@@ -11,6 +11,52 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class AiAskServiceTests
 {
     [Fact]
+    public async Task B1_unhinted_label_context_binds_native_record_and_actual_receipt()
+    {
+        var f = new LabelSummaryRig(); var result = await f.Service().AskAsync(f.ContextRequest());
+        Assert.Equal(AiAskStatusV1.Answered, result.Status);
+        var answer = Assert.IsType<AiAnswerV1>(result.Response!.Answer);
+        var citation = Assert.Single(answer.Citations);
+        Assert.Equal((InventoryLabelSummaryAiToolV1.TargetKind, Target), (citation.TargetKind, citation.TargetId));
+        Assert.Equal(Target, f.Owner.LastId); Assert.Equal(1, f.Owner.Calls);
+        var source = Assert.Single(Assert.Single(f.Composer.Requests).Sources);
+        Assert.Equal(AiSourceVersionV1.Of([source.ContentJson]), citation.SourceVersion);
+        Assert.Equal(Assert.Single(f.Common.ReceiptStore.Receipts).AnswerId, answer.AnswerId);
+    }
+
+    [Theory]
+    [InlineData("foreign-id")] [InlineData("company-argument")] [InlineData("other-tool")]
+    public async Task B1_label_context_plan_drift_is_refused_before_owner_or_receipt(string fault)
+    {
+        var f = new LabelSummaryRig();
+        f.Common.Provider.Plan = request => new([new(fault == "other-tool" ? "inventory.stock-positions.v1" : request.Hint!.ToolId,
+            "1", fault == "company-argument" ? JsonSerializer.Serialize(new { labelId = Target, companyId = Company })
+                : JsonSerializer.Serialize(new { labelId = fault == "foreign-id" ? Guid.NewGuid() : Target }))]);
+        var result = await f.Service().AskAsync(f.ContextRequest());
+        Assert.Equal(AiAskStatusV1.Refused, result.Status); Assert.Null(result.Response); Assert.Equal(0, f.Owner.Calls);
+        Assert.Empty(f.Composer.Requests); Assert.Empty(f.Common.ReceiptStore.Receipts); Assert.Empty(f.Common.GatewayStore.Reservations);
+    }
+
+    [Fact]
+    public async Task B1_label_context_stale_full_source_hash_cannot_be_replaced_with_current_row_version()
+    {
+        var f = new LabelSummaryRig(); var request = f.ContextRequest() with
+            { OpenRecordContext = new(InventoryLabelSummaryAiToolV1.TargetKind, Target, "sha256:" + new string('a', 64)) };
+        var result = await f.Service().AskAsync(request);
+        Assert.Equal(AiAskStatusV1.ToolUnavailable, result.Status); Assert.Null(result.Response); Assert.Equal(1, f.Owner.Calls);
+        Assert.Empty(f.Composer.Requests); Assert.Empty(f.Common.ReceiptStore.Receipts); Assert.Empty(f.Common.GatewayStore.Reservations);
+    }
+
+    [Fact]
+    public async Task B1_label_context_cannot_ground_another_native_label()
+    {
+        var f = new LabelSummaryRig(); f.Owner.Answer = f.Owner.Answer with { Identity = f.Owner.Answer.Identity with { LabelId = Guid.NewGuid() } };
+        var result = await f.Service().AskAsync(f.ContextRequest());
+        Assert.Equal(AiAskStatusV1.ToolUnavailable, result.Status); Assert.Null(result.Response); Assert.Equal(1, f.Owner.Calls);
+        Assert.Empty(f.Composer.Requests); Assert.Empty(f.Common.ReceiptStore.Receipts);
+    }
+
+    [Fact]
     public async Task B1_native_inventory_label_binds_actual_identity_and_current_kg_to_answer_and_real_receipt()
     {
         var f = new LabelSummaryRig(); var result = await f.Service().AskAsync(f.Request());
@@ -118,6 +164,8 @@ public sealed partial class AiAskServiceTests
             using var args = JsonDocument.Parse($"{{\"labelId\":\"{Target}\"}}");
             return new("Bu stok etiketinin kayıtlı fiziksel durumunu özetle", InventoryLabelSummaryAiToolV1.ToolId, "1", args.RootElement.Clone());
         }
+        public AiAskRequestV1 ContextRequest() => new("Bu stok etiketini özetle", null, null, null,
+            OpenRecordContext: new(InventoryLabelSummaryAiToolV1.TargetKind, Target));
         public AiAskService Service(bool receipts = true) => new(Options.Create(options), new TestHostEnvironment("Development"),
             Common.Provider, new AiToolCatalog([tool], Options.Create(options)), new TestUser(Actor, Company), Common.CompanyScope,
             Authority, new FixedSessionResolver(), Common.Correlation, Common.Writer, TimeProvider.System,

@@ -490,11 +490,13 @@ describe('B1 open-record question binding', () => {
   const partyTool = { toolId: 'counterparty.party-summary.v1', version: '1', ownerModule: 'counterparty', dataClass: 'Internal' }
   const instructionTool = { toolId: 'logistics.instruction-shipment-status.v1', version: '1', ownerModule: 'logistics', dataClass: 'Internal' }
   const purchaseTool = { toolId: 'purchasing.order-summary.v1', version: '1', ownerModule: 'Purchasing', dataClass: 'Internal' }
+  const labelTool = { toolId: 'inventory.label-summary.v1', version: '1', ownerModule: 'Inventory', dataClass: 'Internal' }
   const cannotAnswer = { outcome: 'cannot_answer', toolResults: [], answer: null }
   it.each([
     [`/cari/${TARGET_ID}`, 'cari.parties.detail', partyTool, 'counterparty.party.summary'],
     [`/lojistik/yukleme-talimatlari/${TARGET_ID}`, 'logistics.instructions.detail', instructionTool, 'logistics.loading-instruction.shipment-status'],
     [`/satinalma/siparisler/${TARGET_ID}`, 'purchasing.orders.detail', purchaseTool, 'purchasing.order.summary'],
+    [`/stok/etiket/${TARGET_ID}`, 'inventory.stock-positions.list', labelTool, 'inventory.label.summary'],
   ])('asks from %s without manual tool or JSON and never sends a UI row version', async (path, capability, tool, targetKind) => {
     const fetch = installFetch([capability], { capabilities: () => json({ ...READY, tools: [tool] }), ask: () => json(cannotAnswer) })
     renderShell(path)
@@ -507,6 +509,45 @@ describe('B1 open-record question binding', () => {
     await within(panel).findByText(AI_TEXT.cannotAnswer)
     expect(askCalls(fetch)).toHaveLength(1)
     expect(JSON.parse(String(askCalls(fetch)[0]![1]!.body))).toEqual({ question: 'Bu kaydı açıkla', openRecordContext: { targetKind, targetId: TARGET_ID } })
+  })
+  it.each([
+    { capabilities: [], tools: [labelTool] },
+    { capabilities: ['inventory.stock-positions.list'], tools: [purchaseTool] },
+    { capabilities: ['inventory.stock-positions.list'], tools: [{ ...labelTool, version: '2' }] },
+  ])('keeps label record mode closed without exact native capability and tool: %j', async ({ capabilities, tools }) => {
+    const fetch = installFetch(capabilities, { capabilities: () => json({ ...READY, tools }) })
+    renderShell(`/stok/etiket/${TARGET_ID}`)
+    const panel = await openPanel()
+    expect(await within(panel).findByText(AI_TEXT.recordContextUnavailable)).toBeTruthy()
+    expect(within(panel).queryByRole('textbox')).toBeNull()
+    expect(askCalls(fetch)).toHaveLength(0)
+  })
+  it.each(['actor', 'session', 'company', 'route'])('aborts a label answer on %s isolation change and hides the late response', async change => {
+    let release!: (response: Response) => void
+    let identity = { userId: USER_A, authenticationSessionBinding: `v1.${'a1'.repeat(32)}` }
+    const fetch = installFetch(['inventory.stock-positions.list'], {
+      identity: () => identity, capabilities: () => json({ ...READY, tools: [labelTool] }),
+      ask: () => new Promise(resolve => { release = resolve }),
+    })
+    const { queryClient, router } = renderShell(`/stok/etiket/${TARGET_ID}`)
+    const panel = await openPanel()
+    await userEvent.type(await within(panel).findByRole('textbox', { name: AI_TEXT.questionLabel }), 'Önceki etiket kaydı')
+    await userEvent.click(within(panel).getByRole('button', { name: AI_TEXT.submit }))
+    await waitFor(() => expect(askCalls(fetch)).toHaveLength(1))
+    const signal = askCalls(fetch)[0]![1]!.signal!
+    if (change === 'route') await act(async () => { await router.navigate(`/stok/etiket/${B_ID}`) })
+    else if (change === 'company') {
+      await userEvent.selectOptions(screen.getByRole('combobox'), B_ID)
+      await waitFor(() => expect(screen.queryByRole('complementary', { name: AI_TEXT.panelLabel })).toBeNull())
+    } else {
+      identity = { userId: change === 'actor' ? B_ID : USER_A, authenticationSessionBinding: `v1.${'b2'.repeat(32)}` }
+      await act(async () => { await queryClient.refetchQueries({ queryKey: ['shell', 'identity'] }) })
+    }
+    await waitFor(() => expect(signal.aborted).toBe(true))
+    await act(async () => { release(json(ERP_RESPONSE)); await Promise.resolve() })
+    expect(screen.queryByText(ERP_RESPONSE.answer.text)).toBeNull()
+    expect(screen.queryByDisplayValue('Önceki etiket kaydı')).toBeNull()
+    expect(askCalls(fetch)).toHaveLength(1)
   })
   it.each([
     { capabilities: [], tools: [purchaseTool] },
