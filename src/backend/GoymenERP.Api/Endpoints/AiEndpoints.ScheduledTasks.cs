@@ -59,6 +59,28 @@ public static partial class AiEndpoints
 
         var group = endpoints.MapGroup("/api/v1/ai/scheduled-tasks/{taskId:guid}")
             .WithTags("Ai").RequireAuthorization().RequireCompanyContext();
+        group.MapGet("/summary", async (Guid taskId, HttpContext http, [FromServices] IAiScheduledTaskServiceV1 service,
+            ICompanyContext company, ICurrentUser user, ICorrelationContext correlation,
+            IOptions<AiRuntimeOptions> runtime, IOptions<AiScheduledTaskApiOptions> feature, CancellationToken token) =>
+        {
+            NoStore(http);
+            if (taskId == Guid.Empty || http.Request.Query.Count != 0) return ScheduledProblem(400);
+            var captured = ScheduledCapture(company, user, correlation);
+            if (captured is null) return ScheduledProblem(403);
+            try
+            {
+                RequireScheduledCurrent(captured, company, user, correlation, runtime, feature, token);
+                var run = await service.ReadOwnLatestSummaryAsync(taskId, token);
+                RequireScheduledCurrent(captured, company, user, correlation, runtime, feature, token);
+                if (run is null) return Results.NoContent();
+                if (run.CompanyId != captured.Company || run.TaskId != taskId || run.OwnerActorId != captured.Actor
+                    || run.TaskVersion <= 0 || run.Summary is not { } summary || !summary.IsBoundTo(run)) return ScheduledProblem(503);
+                return Results.Json(AiScheduledTaskRunApiReceiptV1.FromNative(run));
+            }
+            catch (AiScheduledTaskException error) { return ScheduledProblem(error.Status, error.Code); }
+        }).WithName("GetOwnAiScheduledTaskSummaryV1").Produces<AiScheduledTaskRunApiReceiptV1>().Produces(204)
+            .ProducesErpBadRequest(ScheduledTaskInvalid).AllowsEmptyErpBadRequestBody()
+            .ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();
         group.MapGet("", async (Guid taskId, HttpContext http, [FromServices] IAiScheduledTaskServiceV1 service,
             ICompanyContext company, ICurrentUser user, ICorrelationContext correlation,
             IOptions<AiRuntimeOptions> runtime, IOptions<AiScheduledTaskApiOptions> feature, CancellationToken token) =>
@@ -163,13 +185,15 @@ public static partial class AiEndpoints
                     if (result.Run is not { } run || run.CompanyId != captured.Company || run.TaskId != taskId
                         || run.OwnerActorId != captured.Actor || run.TaskVersion != target.Version || run.SlotUtc.Offset != TimeSpan.Zero || run.SlotUtc != slot
                         || run.ScheduleVersion != target.Schedule || run.RecordedAtUtc.Offset != TimeSpan.Zero
-                        || !(run.Outcome == "read" && run.SourceReceiptId is not null && run.SourceReceiptId != Guid.Empty
-                            || run.Outcome == "no-content" && run.SourceReceiptId is null))
+                        || !(view.Effect == AiScheduledTaskEffectV1.Read && run.Summary is null
+                                && (run.Outcome == "read" && run.SourceReceiptId is not null && run.SourceReceiptId != Guid.Empty
+                                    || run.Outcome == "no-content" && run.SourceReceiptId is null)
+                            || view.Effect == AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification
+                                && run.Summary is { } summary && summary.IsBoundTo(run)))
                         return ScheduledProblem(503);
                     ScheduledReplay(http, result);
                     return Results.Json(new AiScheduledTaskRunApiResponseV1(AiScheduledTaskApiViewV1.FromNative(view),
-                        new(run.CompanyId, run.TaskId, run.OwnerActorId, run.TaskVersion.ToString(CultureInfo.InvariantCulture),
-                            run.SlotUtc, run.ScheduleVersion, run.Outcome, run.SourceReceiptId, run.RecordedAtUtc),
+                        AiScheduledTaskRunApiReceiptV1.FromNative(run),
                         result.IsReplay, result.OriginalCorrelationId));
                 }
                 ScheduledReplay(http, result);
@@ -206,7 +230,8 @@ public static partial class AiEndpoints
     }
     private static bool ValidScheduledView(AiScheduledTaskViewV1 view, Guid id, ScheduledScope scope) =>
         id != Guid.Empty && view.CompanyId == scope.Company && view.TaskId == id && view.OwnerActorId == scope.Actor && view.Version > 0
-        && view.Purpose == AiScheduledTaskPurposesV1.MorningSummary && view.Effect == AiScheduledTaskEffectV1.Read
+        && view.Purpose == AiScheduledTaskPurposesV1.MorningSummary
+        && view.Effect is (AiScheduledTaskEffectV1.Read or AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification)
         && Enum.IsDefined(view.State) && ScheduledToken(view.ScheduleVersion, 256);
     private static void ScheduledReplay(HttpContext http, AiScheduledTaskResponseV1 result)
     {
@@ -230,7 +255,13 @@ public sealed record AiScheduledTaskUpdateRequestV1(string ExpectedVersion, stri
 public sealed record AiScheduledTaskApiPageV1(IReadOnlyList<AiScheduledTaskApiViewV1> Items, bool HasMore);
 public sealed record AiScheduledTaskRunApiRequestV1(string ExpectedVersion, string SlotUtc, string ScheduleVersion);
 public sealed record AiScheduledTaskRunApiReceiptV1(Guid CompanyId, Guid TaskId, string OwnerActorId, string TaskVersion,
-    DateTimeOffset SlotUtc, string ScheduleVersion, string Outcome, Guid? SourceReceiptId, DateTimeOffset RecordedAtUtc);
+    DateTimeOffset SlotUtc, string ScheduleVersion, string Outcome, Guid? SourceReceiptId, DateTimeOffset RecordedAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AiScheduledTaskSummaryV1? Summary = null)
+{
+    public static AiScheduledTaskRunApiReceiptV1 FromNative(AiScheduledTaskRunReceiptV1 run) =>
+        new(run.CompanyId, run.TaskId, run.OwnerActorId, run.TaskVersion.ToString(CultureInfo.InvariantCulture),
+            run.SlotUtc, run.ScheduleVersion, run.Outcome, run.SourceReceiptId, run.RecordedAtUtc, run.Summary);
+}
 public sealed record AiScheduledTaskRunApiResponseV1(AiScheduledTaskApiViewV1 Task, AiScheduledTaskRunApiReceiptV1 Run,
     bool IsReplay, string OriginalCorrelationId);
 public sealed record AiScheduledTaskVersionRequestV1(string ExpectedVersion);

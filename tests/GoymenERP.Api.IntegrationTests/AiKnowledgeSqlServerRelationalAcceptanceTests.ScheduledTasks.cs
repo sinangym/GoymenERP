@@ -41,7 +41,7 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             owner.User.Actor = Guid.NewGuid().ToString("D");
             var ports = new ScheduledPorts();
             var futureService = new AiScheduledTaskServiceV1(company, owner.User, new ScheduledCutoffClock(cutoff.AddSeconds(1)),
-                owner.Persistence, ports, ports, ports);
+                owner.Persistence, ports, ports, ports, summaries);
             var future = await futureService.CreateAsync(Guid.NewGuid(), ScheduledDefinition, ScheduledMeta("future-create"));
             var futureTask = Assert.IsType<AiScheduledTaskViewV1>(future.Task);
             Assert.True(futureTask.CreatedAtUtc > cutoff);
@@ -350,7 +350,7 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
         internal readonly IAuditEventCollector Collector; internal readonly IAuditTransactionWriterV1 Writer;
         internal readonly AiScheduledTaskServiceV1 Service;
         internal readonly AiScheduledTaskPersistenceV1 Persistence;
-        internal ScheduledScope(ServiceProvider provider, string connection, ScheduledPorts ports, IInterceptor? observer = null)
+        internal ScheduledScope(ServiceProvider provider, string connection, ScheduledPorts ports, IInterceptor? observer = null, IAiScheduledTaskSummaryComposerV1? summaries = null)
         {
             scope = provider.CreateAsyncScope(); var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(TestCompanyIds.CompanyA);
             Collector = scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(); Writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();

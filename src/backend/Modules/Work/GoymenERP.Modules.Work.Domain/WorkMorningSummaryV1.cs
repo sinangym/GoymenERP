@@ -39,3 +39,9 @@ public interface IWorkScheduledReadAuthorityV1
     Task<WorkRecordAccessOutcomeV1> CheckRecordAsync(Guid companyId, Guid ownerUserId, WorkRecordRefV1 record,
         CancellationToken token = default);
 }
+
+/// <summary>Actual released recipient digest counts, under current target-owner grants. No HTTP impersonation.</summary>
+public interface IWorkScheduledMorningGroundingReadV1
+{
+    Task<WorkMorningSummaryV1?> ReadGroundingAsync(WorkScheduledMorningReadRequestV1 request, CancellationToken token = default);
+}

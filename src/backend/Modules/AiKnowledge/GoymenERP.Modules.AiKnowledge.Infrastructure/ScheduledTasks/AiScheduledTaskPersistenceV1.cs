@@ -55,6 +55,28 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
         return new(rows.Take(take).Select(View).ToArray(), rows.Length > take);
     }
 
+    public async Task<AiScheduledTaskRunReceiptV1?> ReadLatestOwnRunAsync(Guid companyId, Guid taskId, string ownerActorId,
+        Func<CancellationToken, Task> fence, CancellationToken token = default)
+    {
+        if (!IsCleanEntry || taskId == Guid.Empty || string.IsNullOrWhiteSpace(ownerActorId)) throw Unavailable();
+        await Fence(companyId, fence, token);
+        var row = await (from run in database.ScheduledTaskRuns.AsNoTracking()
+            join task in database.ScheduledTasks.AsNoTracking() on new { run.CompanyId, run.TaskId } equals new { task.CompanyId, task.TaskId }
+            where run.CompanyId == companyId && run.TaskId == taskId && task.OwnerActorId == ownerActorId
+            orderby run.SlotUtc descending
+            select run).FirstOrDefaultAsync(token);
+        await Fence(companyId, fence, token);
+        if (row is null) return null;
+        AiScheduledTaskRunReceiptV1? result;
+        try { result = JsonSerializer.Deserialize<AiScheduledTaskRunReceiptV1>(row.ReceiptJson, Json); }
+        catch (JsonException) { throw Unavailable(); }
+        if (result is null || result.CompanyId != companyId || result.TaskId != taskId || result.OwnerActorId != ownerActorId
+            || result.SlotUtc != row.SlotUtc || result.Summary is not { } summary || !summary.IsBoundTo(result)
+            || !System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(row.ReceiptJson),
+                System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(result, Json)))) throw Unavailable();
+        return result;
+    }
+
     public async Task<AiScheduledTaskViewV1?> ReadAsync(Guid companyId, Guid taskId, Func<CancellationToken, Task> fence, CancellationToken token = default)
     {
         if (!IsAvailable || database.ScheduledTaskWriteOwner is not null) throw Unavailable();
@@ -79,6 +101,11 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
         {
             transaction = await database.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token);
             await Fence(command.CompanyId, fence, token);
+            // Serialize the actual task before any external model call. Shared Serializable reads alone
+            // allow two readers to dispatch before either inserts the unique slot receipt.
+            var row = await database.ScheduledTasks.FromSqlInterpolated($"SELECT * FROM [ai].[ScheduledTasks] WITH (UPDLOCK, HOLDLOCK) WHERE [CompanyId] = {command.CompanyId} AND [TaskId] = {command.TaskId}")
+                .AsNoTracking().SingleOrDefaultAsync(token);
+            await Fence(command.CompanyId, fence, token);
             var replay = await Replay(command, fence, token);
             if (replay is not null)
             {
@@ -86,8 +113,6 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
                 var replayTransaction = transaction; transaction = null; cleaned = true; await Cleanup(replayTransaction, false, null);
                 await Fence(command.CompanyId, fence, token); return replay;
             }
-            var row = await database.ScheduledTasks.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == command.CompanyId && x.TaskId == command.TaskId, token);
-            await Fence(command.CompanyId, fence, token);
             var activeCount = await database.ScheduledTasks.CountAsync(x => x.CompanyId == command.CompanyId
                 && x.OwnerActorId == command.OwnerActorId && x.State == (int)AiScheduledTaskStateV1.Active, token);
             await Fence(command.CompanyId, fence, token);
@@ -111,7 +136,9 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
             if (mutation.Run is { } run)
             {
                 if (slotRecorded || run.CompanyId != command.CompanyId || run.TaskId != command.TaskId || run.OwnerActorId != command.OwnerActorId
-                    || run.SlotUtc != command.RunSlotUtc || row is null || run.TaskVersion != row.Version) throw Unavailable();
+                    || run.SlotUtc != command.RunSlotUtc || row is null || run.TaskVersion != row.Version
+                    || (run.Summary is null ? row.Effect != (int)AiScheduledTaskEffectV1.Read
+                        : row.Effect != (int)AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification || !run.Summary.IsBoundTo(run))) throw Unavailable();
                 var runRow = new AiScheduledTaskRunRow { CompanyId = run.CompanyId, TaskId = run.TaskId, SlotUtc = run.SlotUtc,
                     ReceiptJson = JsonSerializer.Serialize(run, Json) };
                 ownedRows.Add(runRow); database.ScheduledTaskRuns.Add(runRow);
@@ -178,7 +205,8 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
             || !System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(stored.ResponseJson),
                 System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(answer, Json)))
             || answer.Task is { } t && (t.CompanyId != c.CompanyId || t.TaskId != c.TaskId || t.OwnerActorId != c.OwnerActorId)
-            || answer.Run is { } r && (r.CompanyId != c.CompanyId || r.TaskId != c.TaskId || r.OwnerActorId != c.OwnerActorId)) throw Unavailable();
+            || answer.Run is { } r && (r.CompanyId != c.CompanyId || r.TaskId != c.TaskId || r.OwnerActorId != c.OwnerActorId
+                || r.Summary is { } summary && !summary.IsBoundTo(r))) throw Unavailable();
         return answer with { IsReplay = true };
     }
     private async Task Fence(Guid id, Func<CancellationToken, Task> callback, CancellationToken token)

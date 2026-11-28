@@ -46,3 +46,26 @@ it('cannot create or execute a task without an actual released source',async()=>
  mount(null);await screen.findByText(T.sourceMissing)
  expect(screen.queryByRole('button',{name:T.run})).toBeNull();expect(screen.queryByRole('button',{name:T.create})).toBeNull()
 })
+
+it('reads a native generated result only on request, binds the owner proof and hides it on an unavailable refresh', async () => {
+ let summaryReads = 0
+ installFetch({ capabilities: ['ai.panel.use'], respond: url => {
+  if (url.includes('/ai/scheduled-tasks?')) return json({ items: [{ ...task, effect: 2 }], hasMore: false })
+  if (url.endsWith('/summary')) {
+   if (++summaryReads > 1) return new Response('{}', { status: 503 })
+   return json({ companyId: COMPANY_A, taskId: id, ownerActorId: IDENTITY.userId, taskVersion: task.version,
+    slotUtc: slot, scheduleVersion: task.scheduleVersion, outcome: 'summarized', sourceReceiptId: source.digestId,
+    recordedAtUtc: slot, summary: { text: 'SENTETIK gerçek görev özeti [1]', sourceSha256: 'a'.repeat(64), policyVersion: 'ai.gateway-policy:7',
+     citation: { toolId: 'work.scheduled-morning-summary', toolVersion: 'v1', targetKind: 'work.digest', targetId: source.digestId,
+      title: 'Sabah iş özeti', sourceVersion: 'a'.repeat(64), asOfUtc: slot } } })
+  }
+ } })
+ mount()
+ const read = await screen.findByRole('button', { name: T.showSummary })
+ expect(summaryReads).toBe(0)
+ fireEvent.click(read)
+ expect(await screen.findByText('SENTETIK gerçek görev özeti [1]')).toBeTruthy()
+ fireEvent.click(read)
+ await waitFor(() => expect(screen.queryByText('SENTETIK gerçek görev özeti [1]')).toBeNull())
+ expect(summaryReads).toBe(2)
+})

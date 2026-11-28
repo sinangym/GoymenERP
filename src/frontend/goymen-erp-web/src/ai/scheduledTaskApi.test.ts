@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { canonicalScheduledSlot, decodeScheduledPage, decodeScheduledReceipt, isScheduledCommand, sendScheduledCommand, type ScheduledCommand } from './scheduledTaskApi'
+import { canonicalScheduledSlot, decodeScheduledSummaryRun, decodeScheduledPage, decodeScheduledReceipt, isScheduledCommand, sendScheduledCommand, type ScheduledCommand } from './scheduledTaskApi'
 const company='aaaaaaaa-0000-4000-8000-000000000001',other='bbbbbbbb-0000-4000-8000-000000000002',actor='99999999-9999-4999-8999-999999999999',id='cccccccc-0000-4000-8000-000000000003'
 const slot='2026-11-28T06:00:00.1234567+00:00'
 const task={companyId:company,taskId:id,ownerActorId:actor,purpose:'work.morning-summary.v1',effect:1,state:1,version:'9007199254740993',scheduleVersion:'settings-1',createdAtUtc:slot,updatedAtUtc:slot}
@@ -51,4 +51,21 @@ it('preserves an attested native conflict replay and refuses contradictory repla
  const first=await sendScheduledCommand(company,actor,command,'SENTETIK-key')
  expect(first.type).toBe('refused');if(first.type==='refused')expect(first.replayed).toBe(true)
  expect((await sendScheduledCommand(company,actor,command,'SENTETIK-key')).type).toBe('unknown')
+})
+
+it('keeps generation separate from read and decodes only an owner/digest/hash-bound typed summary', () => {
+  const hash = 'a'.repeat(64)
+  const run = { ...receipt.run, outcome: 'summarized', summary: {
+    text: 'SENTETIK kaynaklı özet [1]', sourceSha256: hash, policyVersion: 'ai.gateway-policy:7',
+    citation: { toolId: 'work.scheduled-morning-summary', toolVersion: 'v1', targetKind: 'work.digest',
+      targetId: id, title: 'Sabah iş özeti', sourceVersion: hash, asOfUtc: slot },
+  } }
+  expect(decodeScheduledPage({ items: [{ ...task, effect: 2 }], hasMore: false }, company, actor)?.items[0].effect).toBe(2)
+  expect(isScheduledCommand({ action: 'create', taskId: id, scheduleVersion: 'settings-1', effect: 2 })).toBe(true)
+  expect(decodeScheduledSummaryRun(run, company, actor, id)?.taskVersion).toBe(task.version)
+  expect(decodeScheduledReceipt({ ...receipt, task: { ...task, effect: 2 }, run }, company, actor, command)?.run).toEqual(run)
+  expect(decodeScheduledReceipt({ ...receipt, run }, company, actor, command)).toBeNull()
+  expect(decodeScheduledSummaryRun({ ...run, ownerActorId: other }, company, actor, id)).toBeNull()
+  expect(decodeScheduledSummaryRun({ ...run, summary: { ...run.summary, sourceSha256: 'b'.repeat(64) } }, company, actor, id)).toBeNull()
+  expect(decodeScheduledSummaryRun({ ...run, summary: { ...run.summary, citation: { ...run.summary.citation, targetId: other } } }, company, actor, id)).toBeNull()
 })

@@ -16,6 +16,7 @@ import {
   type ScheduledReceipt,
 } from './scheduledTaskApi'
 import { SCHEDULED_TASK_TEXT as T } from './scheduledTaskText'
+import { ScheduledTaskSummary } from './ScheduledTaskSummary'
 import type { WorkMorningSummary } from '../work/workMorningSummaryApi'
 export function ScheduledTasks({ source }: {
   readonly source: WorkMorningSummary | null
@@ -87,14 +88,20 @@ function OwnTasks({ namespace, generation, company, actor, source }: {
               {T.create}
             </button>
           )}
+          {source !== null && slot !== null ? (
+            <button type="button" disabled={frozen} onClick={() => void submit({
+              action: 'create', effect: 2, taskId: crypto.randomUUID(), scheduleVersion: source.scheduleVersion,
+            })}>{T.createSummary}</button>
+          ) : null}
           {page.items.length === 0 ? <p>{T.empty}</p> : (
             <ul>
               {page.items.map(task => (
                 <li key={task.taskId}>
-                  <p>{T.task}: {T.states[task.state]}</p>
+                  <p>{T.task}: {T.states[task.state]} Â· {task.effect === 2 ? T.produceEffect : T.readEffect}</p>
+                  {task.effect === 2 ? <ScheduledTaskSummary namespace={namespace} generation={generation} company={company} actor={actor} task={task} /> : null}
                   <details>
                     <summary>{T.source}</summary>
-                    <p>{task.taskId} · {T.version}: {task.version} · {task.scheduleVersion}</p>
+                    <p>{task.taskId} Â· {T.version}: {task.version} Â· {task.scheduleVersion}</p>
                   </details>
                   {task.state === 1 && source !== null && slot !== null && task.scheduleVersion === source.scheduleVersion ? (
                     <button type="button" disabled={frozen} onClick={() => void submit({
@@ -109,7 +116,7 @@ function OwnTasks({ namespace, generation, company, actor, source }: {
                   ) : null}
                   {task.state !== 3 && source !== null && slot !== null && (task.state !== 1 || task.scheduleVersion !== source.scheduleVersion) ? (
                     <button type="button" disabled={frozen} onClick={() => void submit({
-                      action: 'resume',
+                      action: 'resume', effect: task.effect,
                       taskId: task.taskId,
                       expectedVersion: task.version,
                       scheduleVersion: source.scheduleVersion,

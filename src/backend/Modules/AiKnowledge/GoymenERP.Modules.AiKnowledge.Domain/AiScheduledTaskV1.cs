@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GoymenERP.Modules.AiKnowledge.Domain;
 
 // AI-D33 separates effects; this increment dispatches only the existing morning-summary read.
@@ -16,7 +18,8 @@ public sealed record AiScheduledTaskMetadataV1(string IdempotencyKey, string Cor
 public sealed record AiScheduledTaskRunRequestV1(long ExpectedVersion, DateTimeOffset SlotUtc, string ScheduleVersion);
 // Content-free evidence: no questions, ERP facts, summary counts, money, recipient lists or model output.
 public sealed record AiScheduledTaskRunReceiptV1(Guid CompanyId, Guid TaskId, string OwnerActorId, long TaskVersion,
-    DateTimeOffset SlotUtc, string ScheduleVersion, string Outcome, Guid? SourceReceiptId, DateTimeOffset RecordedAtUtc);
+    DateTimeOffset SlotUtc, string ScheduleVersion, string Outcome, Guid? SourceReceiptId, DateTimeOffset RecordedAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AiScheduledTaskSummaryV1? Summary = null);
 public sealed record AiScheduledTaskResponseV1(int Status, string? Code, AiScheduledTaskViewV1? Task,
     AiScheduledTaskRunReceiptV1? Run, bool IsReplay, string OriginalCorrelationId);
 public sealed record AiScheduledTaskAuthorityV1(AiScheduledTaskAuthorityOutcomeV1 Outcome, string? PermissionCode);
@@ -67,6 +70,9 @@ public interface IAiScheduledTaskPersistenceV1
     Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid companyId, string ownerActorId, int offset, int take,
         Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
         throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
+    Task<AiScheduledTaskRunReceiptV1?> ReadLatestOwnRunAsync(Guid companyId, Guid taskId, string ownerActorId,
+        Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
+        throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
     Task<AiScheduledTaskViewV1?> ReadAsync(Guid companyId, Guid taskId, Func<CancellationToken, Task> freshFence,
         CancellationToken cancellationToken = default);
     Task<AiScheduledTaskResponseV1> ExecuteAsync(AiScheduledTaskCommandV1 command,
@@ -75,6 +81,8 @@ public interface IAiScheduledTaskPersistenceV1
 }
 public interface IAiScheduledTaskServiceV1
 {
+    Task<AiScheduledTaskRunReceiptV1?> ReadOwnLatestSummaryAsync(Guid taskId, CancellationToken token = default) =>
+        throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
     Task<AiScheduledTaskResponseV1> CreateAsync(Guid taskId, AiScheduledTaskDefinitionV1 definition, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default);
     Task<AiScheduledTaskResponseV1> UpdateAsync(Guid taskId, long expectedVersion, AiScheduledTaskDefinitionV1 definition, bool active, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default);
     Task<AiScheduledTaskResponseV1> PauseAsync(Guid taskId, long expectedVersion, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default);
@@ -88,3 +96,25 @@ public interface IAiScheduledTaskServiceV1
 }
 public sealed class AiScheduledTaskException(int status, string code, Exception? inner = null) : Exception(code, inner)
 { public int Status { get; } = status; public string Code { get; } = code; }
+
+public sealed record AiScheduledTaskSummaryCitationV1(string ToolId, string ToolVersion, string TargetKind,
+    Guid TargetId, string Title, string SourceVersion, DateTimeOffset AsOfUtc);
+public sealed record AiScheduledTaskSummaryV1(string Text, string SourceSha256, AiScheduledTaskSummaryCitationV1 Citation,
+    string PolicyVersion)
+{
+    public bool IsBoundTo(AiScheduledTaskRunReceiptV1 run) => run.Outcome == "summarized"
+        && run.SourceReceiptId is { } digest && digest != Guid.Empty && Citation is not null && Citation.TargetId == digest
+        && Citation.TargetKind == "work.digest" && Citation.ToolId == "work.scheduled-morning-summary" && Citation.ToolVersion == "v1"
+        && Citation.AsOfUtc == run.SlotUtc && Citation.SourceVersion == SourceSha256
+        && SourceSha256 is { Length: 64 } && SourceSha256.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f')
+        && !string.IsNullOrWhiteSpace(Text) && !string.IsNullOrWhiteSpace(PolicyVersion);
+}
+public sealed record AiScheduledTaskSummaryRequestV1(Guid CompanyId, Guid TaskId, string OwnerActorId, string ActualActorId,
+    DateTimeOffset SlotUtc, string ScheduleVersion, AiScheduledTaskMetadataV1 Metadata);
+public interface IAiScheduledTaskSummaryComposerV1
+{
+    Task<AiScheduledTaskSummaryV1?> ComposeAsync(AiScheduledTaskSummaryRequestV1 request,
+        Func<CancellationToken, Task> freshOwnerFence, CancellationToken token = default);
+    Task<bool> ValidateAsync(AiScheduledTaskSummaryRequestV1 request, AiScheduledTaskSummaryV1 summary,
+        Func<CancellationToken, Task> freshOwnerFence, CancellationToken token = default);
+}

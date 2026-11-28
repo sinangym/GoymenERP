@@ -23,6 +23,14 @@ public sealed partial class WorkCollaborationServiceTests
         Assert.Equal(2, authority.RecordReads); Assert.True(authority.OwnerReads >= 3); Assert.Equal(0, records.Calls);
         Assert.Equal(before, (await db.InboxDigests.CountAsync(), await db.InboxDigestItems.CountAsync(), harness.Audit.Events.Count));
         Assert.False(db.ChangeTracker.HasChanges());
+        var grounding = await service.ReadGroundingAsync(new(Company, Reader, digest.SlotUtc, digest.ScheduleVersion));
+        Assert.NotNull(grounding);
+        Assert.Equal(digest.Id, grounding.DigestId);
+        Assert.Equal(new WorkMorningSummaryCountV1("task-assigned", 1), Assert.Single(grounding.Counts));
+        authority.Record = WorkRecordAccessOutcomeV1.NotReadable;
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkCollaborationException>(() =>
+            service.ReadGroundingAsync(new(Company, Reader, digest.SlotUtc, digest.ScheduleVersion)))).Status);
+        Assert.Equal(before, (await db.InboxDigests.CountAsync(), await db.InboxDigestItems.CountAsync(), harness.Audit.Events.Count));
     }
 
     [Theory]

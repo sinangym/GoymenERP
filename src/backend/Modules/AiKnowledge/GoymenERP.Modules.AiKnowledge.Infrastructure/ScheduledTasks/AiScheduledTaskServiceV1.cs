@@ -10,7 +10,8 @@ namespace GoymenERP.Modules.AiKnowledge.Infrastructure.ScheduledTasks;
 /// <summary>No timer, worker, impersonation, model call, outbound send or business write is introduced.</summary>
 public sealed class AiScheduledTaskServiceV1(ICompanyContext company, ICurrentUser user, TimeProvider time,
     IAiScheduledTaskPersistenceV1? persistence = null, IAiScheduledTaskAuthorityV1? authority = null,
-    IAiScheduledTaskSettingsV1? settings = null, IAiScheduledTaskMorningReadV1? morning = null) : IAiScheduledTaskServiceV1
+    IAiScheduledTaskSettingsV1? settings = null, IAiScheduledTaskMorningReadV1? morning = null,
+    IAiScheduledTaskSummaryComposerV1? summaries = null) : IAiScheduledTaskServiceV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public Task<AiScheduledTaskResponseV1> CreateAsync(Guid id, AiScheduledTaskDefinitionV1 definition, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) =>
@@ -73,6 +74,26 @@ public sealed class AiScheduledTaskServiceV1(ICompanyContext company, ICurrentUs
         if (row is not null && row.OwnerActorId != scope.Actor) throw Denied();
         return row;
     }
+    public async Task<AiScheduledTaskRunReceiptV1?> ReadOwnLatestSummaryAsync(Guid id, CancellationToken token = default)
+    {
+        var scope = Capture(null, AiScheduledTaskActionV1.ReadOwn, token);
+        await Check(scope, token);
+        var task = await Store().ReadAsync(scope.Company, id, ct => Check(scope, ct), token);
+        await Check(scope, token);
+        if (task is null) return null;
+        if (task.OwnerActorId != scope.Owner) throw Denied();
+        if (task.Effect != AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification || summaries is null) return null;
+        var run = await Store().ReadLatestOwnRunAsync(scope.Company, id, scope.Owner, ct => Check(scope, ct), token);
+        if (run?.Summary is not { } summary) return null;
+        var config = await Config(scope, token);
+        if (run.CompanyId != scope.Company || run.TaskId != id || run.OwnerActorId != scope.Owner
+            || run.TaskVersion > task.Version || run.SlotUtc != config.SlotUtc || run.ScheduleVersion != config.ScheduleVersion) return null;
+        var valid = await summaries.ValidateAsync(new(scope.Company, id, scope.Owner, scope.Actor, run.SlotUtc,
+            run.ScheduleVersion, new("summary-read", "summary-read")), summary, ct => Check(scope, ct), token);
+        await Check(scope, token);
+        return valid ? run : null;
+    }
+
     public Task<AiScheduledTaskResponseV1> ViewForManagerAsync(Guid id, string owner, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default)
     {
         // Every served oversight view is audited, including repeated views. No owner notification is produced (AI-D39).
@@ -100,6 +121,28 @@ public sealed class AiScheduledTaskServiceV1(ICompanyContext company, ICurrentUs
             if (request.SlotUtc.Offset != TimeSpan.Zero || request.SlotUtc != config.SlotUtc
                 || request.ScheduleVersion != config.ScheduleVersion || current.ScheduleVersion != config.ScheduleVersion)
                 throw Conflict("ai_scheduled_task_schedule_changed");
+            if (current.Purpose != AiScheduledTaskPurposesV1.MorningSummary) throw Unavailable();
+            if (current.Effect == AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification)
+            {
+                if (summaries is null) throw Unavailable();
+                AiScheduledTaskSummaryV1? summary;
+                async Task DispatchFence(CancellationToken cancelled)
+                {
+                    if ((await Access(scope, cancelled)).Outcome != AiScheduledTaskAuthorityOutcomeV1.Allowed) throw Denied();
+                }
+                try
+                {
+                    summary = await summaries.ComposeAsync(new(scope.Company, id, scope.Owner, scope.Actor,
+                        request.SlotUtc, request.ScheduleVersion, metadata), DispatchFence, ct);
+                }
+                catch (AiScheduledTaskException failure) when (failure.Status is 401 or 403) { return Stop(scope, current); }
+                if (summary?.Citation is null) throw Unavailable();
+                access = await Access(scope, ct);
+                if (access.Outcome == AiScheduledTaskAuthorityOutcomeV1.Denied) return Stop(scope, current);
+                scope.AllowDeniedStop = false;
+                return new(200, null, current, new(scope.Company, id, scope.Owner, current.Version, request.SlotUtc,
+                    request.ScheduleVersion, "summarized", summary.Citation.TargetId, time.GetUtcNow(), summary), "summarized", scope.Permission);
+            }
             if (current.Purpose != AiScheduledTaskPurposesV1.MorningSummary || current.Effect != AiScheduledTaskEffectV1.Read || morning is null)
                 throw Unavailable();
             var result = await morning.ReadCurrentAsync(ct); Same(scope, ct);
@@ -135,7 +178,14 @@ public sealed class AiScheduledTaskServiceV1(ICompanyContext company, ICurrentUs
             Hash(JsonSerializer.Serialize(new { id, owner = scope.Owner, command, payload }, Json)), metadata, time.GetUtcNow(), slot);
         var result = await store.ExecuteAsync(request, (source, ct) => decide(scope, source, ct), ct => Check(scope, ct), token);
         scope.AllowDeniedStop = result.Status == 403 && result.Code == "ai_scheduled_task_owner_authority_revoked";
-        await Check(scope, token); Same(scope, token); return result;
+        await Check(scope, token); Same(scope, token);
+        if (result.Run is { Summary: { } retained } completed)
+        {
+            if (summaries is null || !await summaries.ValidateAsync(new(scope.Company, id, scope.Owner, scope.Actor,
+                completed.SlotUtc, completed.ScheduleVersion, metadata), retained, ct => Check(scope, ct), token)) throw Unavailable();
+            await Check(scope, token);
+        }
+        return result;
     }
     private static AiScheduledTaskMutationV1 Refusal(string code, AiScheduledTaskViewV1? current, Scope scope) => new(409, code, current, null, "refused", scope.Permission);
     private static AiScheduledTaskViewV1 Owned(AiScheduledTaskStoredSourceV1 source, Scope scope)
@@ -190,11 +240,12 @@ public sealed class AiScheduledTaskServiceV1(ICompanyContext company, ICurrentUs
         if (!user.IsAuthenticated || user.UserId != scope.Actor || !company.IsResolved || company.CompanyId != scope.Company
             || !user.CanAccessCompany(scope.Company)) throw Denied();
     }
-    private static void Validate(AiScheduledTaskDefinitionV1 definition)
+    private void Validate(AiScheduledTaskDefinitionV1 definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
         if (!Text(definition.ScheduleVersion, 256)) throw new AiScheduledTaskException(400, "invalid_schedule_version");
-        if (definition.Purpose != AiScheduledTaskPurposesV1.MorningSummary || definition.Effect != AiScheduledTaskEffectV1.Read) throw Unavailable();
+        if (definition.Effect == AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification && summaries is null) throw Unavailable();
+        if (definition.Purpose != AiScheduledTaskPurposesV1.MorningSummary || definition.Effect is not (AiScheduledTaskEffectV1.Read or AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification)) throw Unavailable();
     }
     private IAiScheduledTaskPersistenceV1 Store() => persistence is { IsAvailable: true } ? persistence : throw Unavailable();
     private static bool Text(string? value, int max) => !string.IsNullOrWhiteSpace(value) && value.Length <= max

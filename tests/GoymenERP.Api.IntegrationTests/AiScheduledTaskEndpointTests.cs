@@ -57,7 +57,7 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
             foreach (var status in new[] { 409, 415 }) Assert.Contains(responses, value => value.StatusCode == status);
             Assert.Equal(["application/json"], route.Metadata.GetMetadata<IAcceptsMetadata>()!.ContentTypes);
         }
-        Assert.Equal(6, routes.Count(value => value.RoutePattern.RawText?.StartsWith("/api/v1/ai/scheduled-tasks/", StringComparison.Ordinal) == true));
+        Assert.Equal(7, routes.Count(value => value.RoutePattern.RawText?.StartsWith("/api/v1/ai/scheduled-tasks/", StringComparison.Ordinal) == true));
     }
 
     [Theory]
@@ -451,6 +451,32 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
         await Problem(response, 409, code); Assert.Equal(1, probe.Calls); Assert.Equal(0, probe.Effects);
     }
 
+    [Theory]
+    [InlineData("ready", 200, 1)]
+    [InlineData("missing", 204, 1)]
+    [InlineData("foreign", 503, 1)]
+    [InlineData("off", 503, 0)]
+    [InlineData("late-off", 503, 1)]
+    [InlineData("denied", 403, 1)]
+    public async Task Current_owner_summary_route_revalidates_flags_scope_and_source_without_writing(string fault, int status, int reads)
+    {
+        var probe = new Probe { Summary = fault != "missing", Feature = fault != "off",
+            Fault = fault == "foreign" ? "company" : null, Status = fault == "denied" ? 403 : null };
+        if (fault == "late-off") probe.After = () => probe.Feature = false;
+        using var host = Host(probe); using var client = Client(host);
+        using var response = await client.GetAsync(Path + "/summary");
+        Assert.Equal(status, (int)response.StatusCode);
+        Assert.Equal("private, no-store", response.Headers.CacheControl!.ToString());
+        if (status == 200)
+        {
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal("9007199254740993", document.RootElement.GetProperty("taskVersion").GetString());
+            Assert.Equal("SENTETIK kaynaklı özet [1]", document.RootElement.GetProperty("summary").GetProperty("text").GetString());
+        }
+        else Assert.DoesNotContain("SENTETIK kaynaklı özet", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(reads, probe.Reads); Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Effects);
+    }
+
     private WebApplicationFactory<Program> Host(Probe probe) => factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
     {
         services.RemoveAll<IAiScheduledTaskServiceV1>();
@@ -490,7 +516,7 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
     { public AiScheduledTaskApiOptions Value => new() { Enabled = probe.Feature }; }
     private sealed class Probe
     {
-        public bool Global = true, Feature = true;
+        public bool Global = true, Feature = true, Summary;
         public int Calls, Reads, Effects;
         public int? Status;
         public string? Code, Fault, Actor, RunFault;
@@ -510,6 +536,17 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
         {
             var value = await ReadOwnAsync(Id, token);
             return new(offset == 0 && value is not null ? [value] : [], false);
+        }
+        public Task<AiScheduledTaskRunReceiptV1?> ReadOwnLatestSummaryAsync(Guid taskId, CancellationToken token = default)
+        {
+            probe.Reads++;
+            if (probe.Status is { } status) throw new AiScheduledTaskException(status, "SENTETIK-private-code");
+            AiScheduledTaskRunReceiptV1? result = probe.Summary ? new(
+                probe.Fault == "company" ? TestCompanyIds.CompanyB : company.CompanyId, taskId, user.UserId!, 9007199254740993,
+                At, "settings-v1", "summarized", Id, At, new("SENTETIK kaynaklı özet [1]", new string('a', 64),
+                    new("work.scheduled-morning-summary", "v1", "work.digest", Id, "Sabah iş özeti", new string('a', 64), At), "ai.gateway-policy:7")) : null;
+            probe.After?.Invoke();
+            return Task.FromResult(result);
         }
         public Task<AiScheduledTaskViewV1?> ReadOwnAsync(Guid taskId, CancellationToken token = default)
         {

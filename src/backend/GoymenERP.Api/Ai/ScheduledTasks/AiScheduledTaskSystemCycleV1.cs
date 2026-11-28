@@ -15,7 +15,8 @@ public sealed class AiScheduledTaskSystemCycleV1(ICompanyContext company, IOptio
     IOptions<AiScheduledTaskApiOptions> options, TimeProvider time,
     IWorkScheduledReadAuthorityV1 authority, IAiScheduledTaskPersistenceV1? persistence = null,
     IWorkScheduledMorningReceiptReadV1? morning = null, IWorkDigestScheduleReaderV1? schedules = null,
-    ISettingsAiGatewayPolicyProviderV1? policies = null, ISettingsAiBudgetLedgerV1? budget = null) : IWorkPostDigestCycleV1
+    ISettingsAiGatewayPolicyProviderV1? policies = null, ISettingsAiBudgetLedgerV1? budget = null,
+    IAiScheduledTaskSummaryComposerV1? summaries = null) : IWorkPostDigestCycleV1
 {
     public async Task RunAsync(CancellationToken token = default)
     {
@@ -46,7 +47,7 @@ public sealed class AiScheduledTaskSystemCycleV1(ICompanyContext company, IOptio
                 || page.Items.Any(x => x.CompanyId != companyId || x.TaskId == Guid.Empty || !seen.Add(x.TaskId)
                     || x.CreatedAtUtc > createdThroughUtc || x.Version <= 0 || x.Version == long.MaxValue
                     || !Guid.TryParse(x.OwnerActorId, out var owner) || owner == Guid.Empty || x.State != AiScheduledTaskStateV1.Active
-                    || x.Purpose != AiScheduledTaskPurposesV1.MorningSummary || x.Effect != AiScheduledTaskEffectV1.Read)) throw Unavailable();
+                    || x.Purpose != AiScheduledTaskPurposesV1.MorningSummary || x.Effect is not (AiScheduledTaskEffectV1.Read or AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification))) throw Unavailable();
             foreach (var task in page.Items)
             {
                 try { await Run(task); }
@@ -93,6 +94,31 @@ public sealed class AiScheduledTaskSystemCycleV1(ICompanyContext company, IOptio
                 var latest = await Config();
                 if (latest.ExecutionBudgetAvailable != true || latest != config || current.ScheduleVersion != latest.ScheduleVersion) throw Unavailable();
                 if (await Access(ct) == WorkPersonOutcomeV1.Denied) return Stop(current);
+                if (current.Effect == AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification)
+                {
+                    if (summaries is null) throw Unavailable();
+                    AiScheduledTaskSummaryV1? summary;
+                    async Task SummaryFence(CancellationToken cancelled)
+                    {
+                        if (await Access(cancelled) != WorkPersonOutcomeV1.Found)
+                            throw new WorkCollaborationException(403, "forbidden");
+                    }
+                    try
+                    {
+                        summary = await summaries.ComposeAsync(new(companyId, current.TaskId, current.OwnerActorId,
+                            AiScheduledTaskSystemExecutionV1.ActorId, latest.SlotUtc, latest.ScheduleVersion, metadata), SummaryFence, ct);
+                    }
+                    catch (WorkCollaborationException failure) when (failure.Status is 401 or 403)
+                    { Fresh(); return Stop(current, "ai_scheduled_task_owner_data_access_revoked"); }
+                    catch (AiScheduledTaskException failure) when (failure.Status is 401 or 403)
+                    { Fresh(); return Stop(current, "ai_scheduled_task_owner_data_access_revoked"); }
+                    if (summary?.Citation is null) throw Unavailable();
+                    if (await Access(ct) == WorkPersonOutcomeV1.Denied) return Stop(current);
+                    allowDeniedStop = false;
+                    return new(200, null, current, new(companyId, current.TaskId, current.OwnerActorId, current.Version,
+                        latest.SlotUtc, latest.ScheduleVersion, "summarized", summary.Citation.TargetId, time.GetUtcNow(), summary),
+                        "summarized", ErpPermissions.AiPanelUse);
+                }
                 WorkScheduledMorningReceiptV1? read;
                 try { read = await morning!.ReadAsync(new(companyId, owner, latest.SlotUtc, latest.ScheduleVersion), ct); }
                 catch (WorkCollaborationException failure) when (failure.Status is 401 or 403)

@@ -15,7 +15,7 @@ using GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations;
 namespace GoymenERP.Api.IntegrationTests;
 
 // Controlled native port behavior; MemoryStore is not actual SQL, transaction, Audit or scheduler acceptance.
-public sealed class AiScheduledTaskServiceTests
+public sealed partial class AiScheduledTaskServiceTests
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly DateTimeOffset At = new(2026, 11, 28, 9, 0, 0, TimeSpan.Zero);
@@ -262,9 +262,10 @@ public sealed class AiScheduledTaskServiceTests
     {
         internal readonly MutableCompany Company = new(); internal readonly User User = new(); internal readonly Ports Ports = new(); internal readonly MemoryStore Store = new();
         internal Fixture() { Company.Set(AiScheduledTaskServiceTests.Company); }
+        internal IAiScheduledTaskSummaryComposerV1? Summary;
         internal AiScheduledTaskServiceV1 Service => Make();
         internal AiScheduledTaskServiceV1 Make(bool settings = true, bool dispatch = true) => new(Company, User, TimeProvider.System,
-            Store, Ports, settings ? Ports : null, dispatch ? Ports : null);
+            Store, Ports, settings ? Ports : null, dispatch ? Ports : null, Summary);
     }
     // Controlled drift injection only; production CompanyContext remains immutable.
     private sealed class MutableCompany : ICompanyContext
@@ -291,6 +292,7 @@ public sealed class AiScheduledTaskServiceTests
         private readonly HashSet<DateTimeOffset> slots = [];
         internal int PageReads; internal Guid PageCompany; internal string? PageOwner; internal Action? AfterPage;
         internal bool SystemPageHasMore;
+        internal AiScheduledTaskRunReceiptV1? StoredRun;
         internal Action? AfterDecision;
         internal readonly List<AiScheduledTaskCommandV1> Commands = [];
         public async Task<AiScheduledTaskPageV1> ReadSystemActivePageAsync(Guid company, int take,
@@ -311,6 +313,12 @@ public sealed class AiScheduledTaskServiceTests
                 ? new[] { row } : [];
             AfterPage?.Invoke(); return new(rows, false);
         }
+        public async Task<AiScheduledTaskRunReceiptV1?> ReadLatestOwnRunAsync(Guid company, Guid taskId, string owner,
+            Func<CancellationToken, Task> fence, CancellationToken token = default)
+        {
+            await fence(token);
+            return StoredRun is { } run && run.CompanyId == company && run.TaskId == taskId && run.OwnerActorId == owner ? run : null;
+        }
         public bool IsAvailable => true; public bool IsCleanEntry => Clean;
         public async Task<AiScheduledTaskViewV1?> ReadAsync(Guid company, Guid id, Func<CancellationToken, System.Threading.Tasks.Task> fence, CancellationToken token = default)
         { await fence(token); return StoredTask?.CompanyId == company && StoredTask.TaskId == id ? StoredTask : null; }
@@ -323,7 +331,7 @@ public sealed class AiScheduledTaskServiceTests
             var result = await decide(new(StoredTask, StoredTask?.State == AiScheduledTaskStateV1.Active ? 1 : 0, c.RunSlotUtc is { } slot && slots.Contains(slot)), token);
             AfterDecision?.Invoke();
             await fence(token); Writes++; StoredTask = result.Task ?? StoredTask; Events.Add(result.EventKind); Commands.Add(c);
-            if (result.Run is { } run) slots.Add(run.SlotUtc);
+            if (result.Run is { } run) { slots.Add(run.SlotUtc); StoredRun = run; }
             var answer = new AiScheduledTaskResponseV1(result.Status, result.Code, result.Status == 403 ? null : result.Task, result.Run, false, c.Metadata.CorrelationId);
             receipts.Add(c.ActorId + c.KeyHash, (c.PayloadHash, answer)); return answer;
         }

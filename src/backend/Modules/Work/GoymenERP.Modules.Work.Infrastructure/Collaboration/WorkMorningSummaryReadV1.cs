@@ -11,7 +11,7 @@ namespace GoymenERP.Modules.Work.Infrastructure.Collaboration;
 public sealed class WorkMorningSummaryReadV1(WorkDbContext database, ICompanyContext company, ICurrentUser user,
     IWorkPersonDirectoryV1 people, IWorkRecordAccessPortV1 records, IWorkDigestScheduleReaderV1 schedules, TimeProvider time,
     IWorkScheduledReadAuthorityV1? systemAuthority = null)
-    : IWorkMorningSummaryReadV1, IWorkScheduledMorningReceiptReadV1
+    : IWorkMorningSummaryReadV1, IWorkScheduledMorningReceiptReadV1, IWorkScheduledMorningGroundingReadV1
 {
     public Task<WorkMorningSummaryV1?> ReadAsync(CancellationToken cancellationToken = default)
     {
@@ -21,13 +21,18 @@ public sealed class WorkMorningSummaryReadV1(WorkDbContext database, ICompanyCon
 
     public async Task<WorkScheduledMorningReceiptV1?> ReadAsync(WorkScheduledMorningReadRequestV1 request, CancellationToken token = default)
     {
+        var result = await ReadGroundingAsync(request, token);
+        return result is null ? null : new(result.CompanyId, request.OwnerUserId, result.DigestId, result.SlotUtc, result.ScheduleVersion);
+    }
+
+    public Task<WorkMorningSummaryV1?> ReadGroundingAsync(WorkScheduledMorningReadRequestV1 request, CancellationToken token = default)
+    {
         token.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(request);
         if (request.CompanyId == Guid.Empty || request.OwnerUserId == Guid.Empty || !company.IsResolved
             || company.CompanyId != request.CompanyId) throw Denied();
         if (systemAuthority is null) throw Unavailable();
-        var result = await ReadScopeAsync(new(request.CompanyId, request.OwnerUserId, request.OwnerUserId.ToString("D"), true), request, token);
-        return result is null ? null : new(result.CompanyId, request.OwnerUserId, result.DigestId, result.SlotUtc, result.ScheduleVersion);
+        return ReadScopeAsync(new(request.CompanyId, request.OwnerUserId, request.OwnerUserId.ToString("D"), true), request, token);
     }
 
     private async Task<WorkMorningSummaryV1?> ReadScopeAsync(Scope scope, WorkScheduledMorningReadRequestV1? scheduled,
