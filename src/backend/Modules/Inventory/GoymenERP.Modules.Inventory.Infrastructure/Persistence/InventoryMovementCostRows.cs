@@ -7,6 +7,11 @@ internal sealed class MovementCostStampRow : IInventoryTenantRow
     public Guid MovementId { get; set; }
     public int LineNumber { get; set; }
     public Guid CurrencyId { get; set; }
+    // Existing Status/UnitCostPerKg/Amount remain the legacy kilogram projection. A neutral fact is unavailable there.
+    public int QuantityKind { get; set; } = 1;
+    public decimal? BaseUnitCost { get; set; }
+    public decimal? BaseAmount { get; set; }
+    public long? BaseLedgerVersion { get; set; }
     public int Status { get; set; }
     public decimal? UnitCostPerKg { get; set; }
     public decimal? Amount { get; set; }

@@ -118,6 +118,8 @@ public sealed partial class InventoryStore
                 ?? await context.CurrencyAverageCostLedger.SingleOrDefaultAsync(row => row.LocationId == location && row.ProductId == product && row.CurrencyId == currency, token) : null;
         var exact = context.ExactCostPools.Local.SingleOrDefault(row => row.CompanyId == company.CompanyId && row.LocationId == location && row.ProductId == product && row.CurrencyId == currency)
             ?? await context.ExactCostPools.SingleOrDefaultAsync(row => row.LocationId == location && row.ProductId == product && row.CurrencyId == currency, token);
+        if (exact is { QuantityKind: not 1 })
+            throw new InvalidOperationException("A base-unit pool cannot enter a kilogram cost consumer.");
         ExactAverageCostPool? position = null;
         AverageCostUnreadableReason? reason = null;
         var version = tl?.Version ?? foreign?.Version ?? 0;

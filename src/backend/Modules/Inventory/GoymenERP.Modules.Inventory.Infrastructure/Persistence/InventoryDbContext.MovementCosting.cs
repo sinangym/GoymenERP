@@ -19,6 +19,10 @@ public sealed partial class InventoryDbContext
         var stamp = modelBuilder.Entity<MovementCostStampRow>();
         stamp.ToTable("MovementCostStamps", Schema, table =>
         {
+            table.HasCheckConstraint("CK_MovementCostStamps_BaseUnit", "([QuantityKind] = 1 AND [BaseUnitCost] IS NULL AND [BaseAmount] IS NULL AND [BaseLedgerVersion] IS NULL) OR "
+                + "([QuantityKind] = 2 AND [Status] = 2 AND [UnitCostPerKg] IS NULL AND [Amount] IS NULL AND [UnitCostRatioJson] IS NULL "
+                + "AND (([BaseUnitCost] IS NULL AND [BaseAmount] IS NULL AND [BaseLedgerVersion] IS NULL) OR "
+                + "([BaseUnitCost] >= 0 AND [BaseUnitCost] IS NOT NULL AND [BaseAmount] >= 0 AND [BaseAmount] IS NOT NULL AND [BaseLedgerVersion] >= 1 AND [BaseLedgerVersion] IS NOT NULL)))");
             table.HasCheckConstraint("CK_MovementCostStamps_Identity", "[LineNumber] >= 1 AND [StampVersion] >= 1 "
                 + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND ([SourceIssueMovementId] IS NULL OR [SourceIssueMovementId] <> '00000000-0000-0000-0000-000000000000')");
@@ -47,6 +51,9 @@ public sealed partial class InventoryDbContext
                 + "AND ([EntryExchangeRateRatioJson] IS NULL OR ISJSON([EntryExchangeRateRatioJson], OBJECT) = 1) "
                 + "AND ([FirstEntryRateJson] IS NULL OR ISJSON([FirstEntryRateJson], OBJECT) = 1)");
         });
+        stamp.Property(row => row.QuantityKind).HasDefaultValue(1);
+        stamp.Property(row => row.BaseUnitCost).HasPrecision(18, 4);
+        stamp.Property(row => row.BaseAmount).HasPrecision(38, 18);
         stamp.HasKey(row => new { row.CompanyId, row.MovementId, row.LineNumber, row.CurrencyId });
         var decimalText = new ValueConverter<decimal, string>(value => CostDecimalText(value), value => CostDecimalValue(value));
         stamp.Property(row => row.UnitCostPerKg).HasConversion(decimalText).HasColumnType("varchar(64)");
@@ -63,7 +70,7 @@ public sealed partial class InventoryDbContext
         stamp.Property(row => row.CurrencySourceVersion).HasMaxLength(160).IsUnicode(false).IsRequired();
         stamp.Property(row => row.CorrelationId).HasMaxLength(100).IsRequired();
         stamp.Property(row => row.EvidenceJson).HasColumnType("nvarchar(max)").IsRequired();
-        stamp.HasOne<MovementLineRow>().WithMany().HasForeignKey(row => new { row.CompanyId, row.MovementId, row.LineNumber })
+        stamp.HasOne<MovementLineStorageRow>().WithMany().HasForeignKey(row => new { row.CompanyId, row.MovementId, row.LineNumber })
             .OnDelete(DeleteBehavior.Restrict);
         stamp.HasOne<MovementRow>().WithMany().HasForeignKey(row => new { row.CompanyId, row.SourceIssueMovementId })
             .HasPrincipalKey(row => new { row.CompanyId, row.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -87,13 +94,23 @@ public sealed partial class InventoryDbContext
         LocationOf(ledger);
         ledger.HasQueryFilter(row => row.CompanyId == companyContext.CompanyId);
         var exactPool = modelBuilder.Entity<ExactCostPoolRow>();
-        exactPool.ToTable("ExactCostPools", Schema, table => table.HasCheckConstraint("CK_ExactCostPools_State",
-            "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' "
-            + "AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' "
-            + "AND [Version] >= 1 AND DATEPART(TZOFFSET,[UpdatedAtUtc]) = 0 AND (([Status] = 1 AND [QuantityRatioJson] IS NOT NULL "
-            + "AND ISJSON([QuantityRatioJson], OBJECT) = 1 AND [AverageCostPerKg] >= 0 AND [AverageCostPerKg] IS NOT NULL "
-            + "AND [UnreadableReason] IS NULL) OR ([Status] = 2 AND [QuantityRatioJson] IS NULL AND [AverageCostPerKg] IS NULL "
-            + "AND [UnreadableReason] BETWEEN 1 AND 9 AND [UnreadableReason] IS NOT NULL))"));
+        exactPool.ToTable("ExactCostPools", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_ExactCostPools_State",
+                "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' "
+                + "AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' "
+                + "AND [Version] >= 1 AND DATEPART(TZOFFSET,[UpdatedAtUtc]) = 0 AND (([Status] = 1 AND [QuantityRatioJson] IS NOT NULL "
+                + "AND ISJSON([QuantityRatioJson], OBJECT) = 1 AND (([QuantityKind] = 1 AND [AverageCostPerKg] >= 0 AND [AverageCostPerKg] IS NOT NULL) "
+                + "OR ([QuantityKind] = 2 AND [AverageCostPerBaseUnit] >= 0 AND [AverageCostPerBaseUnit] IS NOT NULL)) "
+                + "AND [UnreadableReason] IS NULL) OR ([Status] = 2 AND [QuantityRatioJson] IS NULL AND [AverageCostPerKg] IS NULL "
+                + "AND [AverageCostPerBaseUnit] IS NULL AND [UnreadableReason] BETWEEN 1 AND 9 AND [UnreadableReason] IS NOT NULL))");
+            table.HasCheckConstraint("CK_ExactCostPools_BaseUnit", "([QuantityKind] = 1 AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL AND [AverageCostPerBaseUnit] IS NULL) OR "
+                + "([QuantityKind] = 2 AND [AverageCostPerKg] IS NULL AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' "
+                + "AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] > 0 AND [UnitProfileVersion] IS NOT NULL "
+                + "AND [QuantityScale] BETWEEN 0 AND 28 AND [QuantityScale] IS NOT NULL)");
+        });
+        exactPool.Property(row => row.QuantityKind).HasDefaultValue(1);
+        exactPool.Property(row => row.AverageCostPerBaseUnit).HasPrecision(18, 4);
         exactPool.HasKey(row => new { row.CompanyId, row.LocationId, row.ProductId, row.CurrencyId });
         exactPool.Property(row => row.QuantityRatioJson).HasColumnType("nvarchar(max)");
         exactPool.Property(row => row.AverageCostPerKg).HasPrecision(18, 4);

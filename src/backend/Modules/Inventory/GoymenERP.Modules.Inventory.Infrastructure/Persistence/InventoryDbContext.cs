@@ -1775,6 +1775,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                     [
                         nameof(ExactCostPoolRow.Status), nameof(ExactCostPoolRow.UnreadableReason),
                         nameof(ExactCostPoolRow.QuantityRatioJson), nameof(ExactCostPoolRow.AverageCostPerKg),
+                        nameof(ExactCostPoolRow.AverageCostPerBaseUnit),
                         nameof(ExactCostPoolRow.Version), nameof(ExactCostPoolRow.UpdatedAtUtc),
                     ],
                     ManufacturingCostGenerationRow =>

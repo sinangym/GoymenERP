@@ -367,7 +367,8 @@ public sealed partial class InventoryStore(
             throw PhysicalStockRefusal(movement, exception.Shortfall, metadata, label.Code, exception);
         }
 
-        if (!hasBaseUnits) await StageMovementCostsAsync(movement, metadata, cancellationToken);
+        if (hasBaseUnits) await StageBaseUnitMovementCostsAsync(movement, metadata, cancellationToken);
+        else await StageMovementCostsAsync(movement, metadata, cancellationToken);
 
         foreach (var position in movement.Lines.Select(line => line.Position).Distinct())
         {
