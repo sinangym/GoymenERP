@@ -6,6 +6,7 @@ using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using GoymenERP.Modules.Purchasing.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
@@ -74,6 +75,25 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var request = new RecordPurchaseUnorderedCommercialReviewV1(Guid.NewGuid(), "0", invoice.Id, "1", lineId,
             source.AcceptanceId, source.AcceptanceLineId, "1", PurchaseUnorderedCommercialDecisionV1.Accepted, "SYN actual invoice reviewed");
         var metadata = new PurchasingCommandMetadata("review-key", "review-original", null, GoodsReceiptTime);
+        var previewSubject = PurchaseUnorderedCommercialReviewContractV1.Subject(request);
+        var previewOwner = new PurchaseUnorderedCommercialReviewServiceV1(db, company, new FixedCurrentUser(run.Actor, CompanyA), authority,
+            correlation, physicalOwner, audit, writer, TimeProvider.System);
+        var preview = await previewOwner.ReadPreviewAsync(previewSubject);
+        Assert.Equal(100m, preview.Amounts.Net);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedCommercialReviews"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", PurchaseUnorderedCommercialReviewContractV1.Command)));
+        Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => previewOwner.RecordAsync(request, metadata))).Status);
+        Assert.Equal(409, (await Assert.ThrowsAsync<PurchasingServiceException>(() => previewOwner.ReadPreviewAsync(previewSubject with { ExpectedInvoiceVersion = "2" }))).Status);
+        Assert.Throws<PurchasingServiceException>(() => PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(snapshot,
+            preview.PhysicalReceipt with { Occurrence = preview.PhysicalReceipt.Occurrence with
+                { UnitProfile = preview.PhysicalReceipt.Occurrence.UnitProfile with { Version = preview.QuantityProof.UnitProfileVersion + 1 } } }, previewSubject));
+        company.Set(CompanyB);
+        Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => previewOwner.ReadPreviewAsync(previewSubject))).Status);
+        company.Set(CompanyA);
+        authority.RevokeAt = authority.Calls + 2;
+        Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => previewOwner.ReadPreviewAsync(previewSubject))).Status);
+        authority.RevokeAt = null;
+
         if (revokeAfterAudit)
         {
             Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => service.RecordAsync(request, metadata))).Status);
@@ -100,10 +120,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     private sealed class CommercialReviewAuthority : IErpAuthorityRevalidationService
     {
         public bool Granted { get; set; } = true;
+        public int Calls { get; private set; }
+        public int? RevokeAt { get; set; }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         {
             Assert.Equal(PurchaseUnorderedCommercialReviewContractV1.Permission, permission);
-            return Task.FromResult(Granted && companyId == CompanyA ? new PermissionScope(true, true,
+            Calls++;
+            return Task.FromResult(Granted && (RevokeAt is null || Calls < RevokeAt) && companyId == CompanyA ? new PermissionScope(true, true,
                 new HashSet<string> { "SYNTHETIC-REVIEW" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
         }
     }

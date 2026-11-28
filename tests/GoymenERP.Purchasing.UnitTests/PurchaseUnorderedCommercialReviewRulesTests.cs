@@ -33,6 +33,27 @@ public sealed class PurchaseUnorderedCommercialReviewRulesTests
         Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize<PurchaseUnorderedCommercialReviewRecordV1>(json, PurchasingJson.Options), PurchasingJson.Options));
     }
 
+    [Fact]
+    public void Preview_reads_real_facts_without_a_review_identity_decision_reason_or_maker_decision_bypass()
+    {
+        var world = World();
+        var subject = PurchaseUnorderedCommercialReviewContractV1.Subject(world.Request);
+        var facts = PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(world.Invoice, world.Receipt, subject);
+        Assert.Equal(100m, facts.Amounts.Net);
+        Assert.Equal(world.Invoice.Source, facts.OfficialSource);
+        var input = JsonSerializer.Serialize(subject, PurchasingJson.Options);
+        Assert.DoesNotContain("reviewId", input, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("decision", input, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("reason", input, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("expectedNet", JsonSerializer.Serialize(facts, PurchasingJson.Options), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(403, Assert.Throws<PurchasingServiceException>(() => PurchaseUnorderedCommercialReviewRulesV1.Decide(
+            facts, world.Request, "invoice-preparer", Now)).Status);
+        Assert.Equal(409, Assert.Throws<PurchasingServiceException>(() => PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(
+            world.Invoice, world.Receipt, subject with { ExpectedInvoiceVersion = "2" })).Status);
+        Assert.Throws<PurchasingServiceException>(() => PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(world.Invoice,
+            world.Receipt with { Occurrence = world.Receipt.Occurrence with { UnitProfile = world.Receipt.Occurrence.UnitProfile with { Version = 2 } } }, subject));
+    }
+
     [Theory]
     [InlineData("company")] [InlineData("supplier")] [InlineData("account")] [InlineData("unit")]
     [InlineData("profile")] [InlineData("quantity")] [InlineData("acceptance-version")] [InlineData("product")]

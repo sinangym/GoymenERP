@@ -3,6 +3,11 @@ using GoymenERP.Modules.Purchasing.Domain.Invoices;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
+/// <summary>Trusted owner read identity only. It contains no decision, price, reason or review identity.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PurchaseUnorderedCommercialReviewSubjectV1(Guid InvoiceId, string ExpectedInvoiceVersion,
+    Guid InvoiceLineId, Guid AcceptanceId, Guid AcceptanceLineId, string ExpectedAcceptanceVersion);
+
 public enum PurchaseUnorderedCommercialDecisionV1 { Accepted = 1, Refused = 2 }
 
 /// <summary>A single material commercial review of an actual official invoice price, never a fabricated PO price.
@@ -26,6 +31,8 @@ public sealed record PurchaseUnorderedCommercialReviewWriteV1(PurchaseUnorderedC
     bool IsReplay, string OriginalCorrelationId);
 public interface IPurchaseUnorderedCommercialReviewServiceV1
 {
+    Task<PurchaseUnorderedCommercialFactsV1> ReadPreviewAsync(PurchaseUnorderedCommercialReviewSubjectV1 subject,
+        CancellationToken cancellationToken = default);
     Task<PurchaseUnorderedCommercialReviewWriteV1> RecordAsync(RecordPurchaseUnorderedCommercialReviewV1 request,
         PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default);
 }
@@ -34,6 +41,13 @@ public static class PurchaseUnorderedCommercialReviewContractV1
     public const string Command = "purchasing.unordered-commercial-review.record.v1";
     // Defined only; central registration/proposal and actual grants remain separate human gates.
     public const string Permission = "purchasing.unordered-commercial-review.decide";
+    public static PurchaseUnorderedCommercialReviewSubjectV1 Subject(RecordPurchaseUnorderedCommercialReviewV1 request) =>
+        new(request.InvoiceId, request.ExpectedInvoiceVersion, request.InvoiceLineId, request.AcceptanceId,
+            request.AcceptanceLineId, request.ExpectedAcceptanceVersion);
+    public static bool Valid(PurchaseUnorderedCommercialReviewSubjectV1? subject) => subject is not null
+        && subject.InvoiceId != Guid.Empty && subject.InvoiceLineId != Guid.Empty && subject.AcceptanceId != Guid.Empty
+        && subject.AcceptanceLineId != Guid.Empty && PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(subject.ExpectedInvoiceVersion, out _)
+        && PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(subject.ExpectedAcceptanceVersion, out _);
     public static bool Valid(RecordPurchaseUnorderedCommercialReviewV1? request) => request is not null
         && request.ReviewId != Guid.Empty && request.ExpectedVersion == "0" && request.InvoiceId != Guid.Empty
         && request.InvoiceLineId != Guid.Empty && request.AcceptanceId != Guid.Empty && request.AcceptanceLineId != Guid.Empty

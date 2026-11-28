@@ -13,10 +13,17 @@ public static class PurchaseUnorderedCommercialReviewRulesV1
         string actor, DateTimeOffset at)
     {
         if (!PurchaseUnorderedCommercialReviewContractV1.Valid(request)) throw Failure(400);
+        return Decide(ReadFacts(snapshot, receipt, PurchaseUnorderedCommercialReviewContractV1.Subject(request)), request, actor, at);
+    }
+
+    public static PurchaseUnorderedCommercialFactsV1 ReadFacts(PurchaseIncomingInvoiceSnapshot snapshot,
+        PurchaseUnorderedPhysicalReceiptRecordV1 receipt, PurchaseUnorderedCommercialReviewSubjectV1 subject)
+    {
+        if (!PurchaseUnorderedCommercialReviewContractV1.Valid(subject)) throw Failure(400);
         var invoice = snapshot.Restore();
-        if (invoice.Id != request.InvoiceId || invoice.Status != PurchaseIncomingInvoiceStatus.Recorded
-            || invoice.Version.ToString(CultureInfo.InvariantCulture) != request.ExpectedInvoiceVersion) throw Failure(409);
-        var line = invoice.Lines.SingleOrDefault(x => x.Id == request.InvoiceLineId);
+        if (invoice.Id != subject.InvoiceId || invoice.Status != PurchaseIncomingInvoiceStatus.Recorded
+            || invoice.Version.ToString(CultureInfo.InvariantCulture) != subject.ExpectedInvoiceVersion) throw Failure(409);
+        var line = invoice.Lines.SingleOrDefault(x => x.Id == subject.InvoiceLineId);
         if (line is null) throw Failure(404);
         if (line.LinePurpose is not ("production-input" or "resale") || line.ServiceTypeId is not null
             || line.ExpenseTypeId is not null || line.ProductId == Guid.Empty) throw Failure(422);
@@ -26,6 +33,13 @@ public static class PurchaseUnorderedCommercialReviewRulesV1
             line.ProductId, line.UnitId, line.LinePurpose, invoice.SupplierPartyId, invoice.CompanyAccountId, invoice.CurrencyId, invoice.FunctionalCurrencyId,
             invoice.MoneyScale, invoice.FunctionalScale, invoice.OfficialRate, invoice.Source, line.Amounts,
             line.FunctionalAmounts, line.Quantity, quantityProof, invoice.RecordedBy, receipt);
+        ValidateFacts(facts, subject);
+        return facts;
+    }
+
+    public static PurchaseUnorderedCommercialReviewRecordV1 Decide(PurchaseUnorderedCommercialFactsV1 facts,
+        RecordPurchaseUnorderedCommercialReviewV1 request, string actor, DateTimeOffset at)
+    {
         var result = new PurchaseUnorderedCommercialReviewRecordV1(1, request, facts, actor, at);
         Validate(result);
         return result;
@@ -34,17 +48,25 @@ public static class PurchaseUnorderedCommercialReviewRulesV1
     public static void Validate(PurchaseUnorderedCommercialReviewRecordV1 record)
     {
         if (record is null || record.Version != 1 || !PurchaseUnorderedCommercialReviewContractV1.Valid(record.Request)
-            || record.Facts is not { } f || f.PhysicalReceipt is not { } receipt || !Text(record.ReviewedBy)
-            || record.ReviewedAtUtc == default || record.ReviewedAtUtc.Offset != TimeSpan.Zero
+            || !Text(record.ReviewedBy) || record.ReviewedAtUtc == default || record.ReviewedAtUtc.Offset != TimeSpan.Zero) throw Failure(503);
+        ValidateFacts(record.Facts, PurchaseUnorderedCommercialReviewContractV1.Subject(record.Request));
+        var f = record.Facts; var receipt = f.PhysicalReceipt;
+        if (record.ReviewedBy == f.InvoicePreparedBy || record.ReviewedBy == receipt.Occurrence.RecordedBy
+            || record.ReviewedBy == receipt.RecordedBy) throw Failure(403);
+    }
+
+    private static void ValidateFacts(PurchaseUnorderedCommercialFactsV1 f, PurchaseUnorderedCommercialReviewSubjectV1 subject)
+    {
+        if (f is null || f.PhysicalReceipt is not { } receipt
             || !PurchaseUnorderedAcceptanceOwnerContractV1.Valid(receipt.Occurrence)
             || !PurchaseUnorderedPhysicalReceiptContractV1.Valid(receipt.Physical)) throw Failure(503);
-        var request = record.Request; var source = receipt.Occurrence.Source; var stock = receipt.Stock;
+        var source = receipt.Occurrence.Source; var stock = receipt.Stock;
         if (source.Subject is not PurchaseUnorderedGoodsSubjectV1 product || f.CompanyId == Guid.Empty
-            || f.LinePurpose is not ("production-input" or "resale") || f.InvoiceId != request.InvoiceId || f.InvoiceLineId != request.InvoiceLineId
-            || f.InvoiceVersion.ToString(CultureInfo.InvariantCulture) != request.ExpectedInvoiceVersion
-            || source.CompanyId != f.CompanyId || source.AcceptanceId != request.AcceptanceId
-            || source.AcceptanceLineId != request.AcceptanceLineId
-            || source.Version.ToString(CultureInfo.InvariantCulture) != request.ExpectedAcceptanceVersion
+            || f.LinePurpose is not ("production-input" or "resale") || f.InvoiceId != subject.InvoiceId || f.InvoiceLineId != subject.InvoiceLineId
+            || f.InvoiceVersion.ToString(CultureInfo.InvariantCulture) != subject.ExpectedInvoiceVersion
+            || source.CompanyId != f.CompanyId || source.AcceptanceId != subject.AcceptanceId
+            || source.AcceptanceLineId != subject.AcceptanceLineId
+            || source.Version.ToString(CultureInfo.InvariantCulture) != subject.ExpectedAcceptanceVersion
             || product.ProductId != f.ProductId || source.SupplierPartyId != f.SupplierPartyId || source.CompanyAccountId != f.CompanyAccountId
             || f.CurrencyId == Guid.Empty || f.FunctionalCurrencyId == Guid.Empty || f.Amounts is null || f.Amounts.Net < 0
             || f.OfficialSource is null || f.OfficialSource.DocumentId == Guid.Empty || f.OfficialSource.DocumentVersion < 1
@@ -58,7 +80,7 @@ public static class PurchaseUnorderedCommercialReviewRulesV1
             || f.Quantity <= 0 || !PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(source.AcceptedQuantity, false, out var quantity)
             || f.Quantity != quantity || source.UninvoicedQuantity != source.AcceptedQuantity
             || stock.CompanyId != f.CompanyId || stock.AcceptanceId != source.AcceptanceId || stock.AcceptanceLineId != source.AcceptanceLineId
-            || stock.AcceptanceVersion != request.ExpectedAcceptanceVersion || stock.AcceptedQuantity != source.AcceptedQuantity
+            || stock.AcceptanceVersion != subject.ExpectedAcceptanceVersion || stock.AcceptedQuantity != source.AcceptedQuantity
             || stock.ReceiptId != receipt.Physical.ReceiptId || stock.ProductId != f.ProductId || stock.ProductVersion != product.ProductVersion
             || f.UnitId != source.UnitId || stock.UnitId != source.UnitId || stock.UnitProfileId != receipt.Occurrence.UnitProfile.ProfileId
             || stock.UnitProfileVersion != receipt.Occurrence.UnitProfile.Version
@@ -67,8 +89,6 @@ public static class PurchaseUnorderedCommercialReviewRulesV1
             || stock.LotId != receipt.Physical.LotId || stock.LabelId != receipt.Physical.LabelId
             || stock.BaseQuantity is not null && stock.BaseQuantity != source.AcceptedQuantity) throw Failure(422);
         if (!Text(f.InvoicePreparedBy) || !Text(receipt.Occurrence.RecordedBy) || !Text(receipt.RecordedBy)) throw Failure(503);
-        if (record.ReviewedBy == f.InvoicePreparedBy || record.ReviewedBy == receipt.Occurrence.RecordedBy
-            || record.ReviewedBy == receipt.RecordedBy) throw Failure(403);
     }
     private static bool Text(string? value) => !string.IsNullOrWhiteSpace(value) && value == value.Trim() && value.Length <= 128;
     private static PurchasingServiceException Failure(int status) => new(status, status == 400 ? "validation_failed"
