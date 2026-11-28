@@ -1,4 +1,5 @@
 export interface TransferSummary {
+  readonly quantityKind?: 'BaseUnit'
   readonly transferId: string; readonly companyId: string; readonly version: string; readonly status: string
   readonly sourceLocationId: string; readonly destinationLocationId: string
   readonly plannedAtUtc: string; readonly dispatchedAtUtc: string | null
@@ -30,7 +31,7 @@ const exact = (v: Record<string, unknown>, fields: readonly string[]) => Object.
 const statuses = ['Planned', 'InTransit', 'PartiallyAccepted', 'Accepted', 'DispatchCancelled', 'Closed']
 export { guid as isTransferGuid, version as isTransferVersion, instant as isTransferInstant }
 const summaryFields = ['transferId', 'companyId', 'version', 'status', 'sourceLocationId', 'destinationLocationId', 'plannedAtUtc', 'dispatchedAtUtc'] as const
-const validSummary = (v: Record<string, unknown>): boolean => guid(v.transferId) && guid(v.companyId) && version(v.version)
+const validSummary = (v: Record<string, unknown>): boolean => (!Object.hasOwn(v, 'quantityKind') || v.quantityKind === 'BaseUnit') && guid(v.transferId) && guid(v.companyId) && version(v.version)
   && typeof v.status === 'string' && statuses.includes(v.status) && guid(v.sourceLocationId) && guid(v.destinationLocationId)
   && instant(v.plannedAtUtc) && (v.dispatchedAtUtc === null || instant(v.dispatchedAtUtc))
 
@@ -40,7 +41,7 @@ export function decodeTransferList(value: unknown): TransferList | null {
   const ids = new Set<string>()
   for (const row of value.items) {
     if (!record(row) || !exact(row, ['transfer', 'sourceLocationCode', 'sourceLocationName', 'destinationLocationCode', 'destinationLocationName'])
-      || !record(row.transfer) || !exact(row.transfer, summaryFields) || !validSummary(row.transfer)
+      || !record(row.transfer) || !exact(row.transfer, [...summaryFields, ...(Object.hasOwn(row.transfer, 'quantityKind') ? ['quantityKind'] : [])]) || !validSummary(row.transfer)
       || row.transfer.companyId !== value.companyId || !text(row.sourceLocationCode) || !text(row.sourceLocationName)
       || !text(row.destinationLocationCode) || !text(row.destinationLocationName) || ids.has(row.transfer.transferId as string)) return null
     ids.add(row.transfer.transferId as string)
