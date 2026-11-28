@@ -76,6 +76,8 @@ export async function sendScheduledCommand(company:string,actor:string,command:S
  }
  // A response-release denial can follow a committed command. Keep its original frozen key and payload.
  if(response.status===403){onLateDenial?.(403);return {type:'unknown',reason:'unexpected'}}
- if([400,401,404,409,415].includes(response.status))return {type:'refused',status:response.status,code:null,companyId:null,groupCode:null,replayed:false}
+ const replayed=response.headers.get('Idempotency-Replayed'),original=response.headers.get('Idempotency-Original-Correlation-Id')
+ if(replayed!==null&&replayed!=='true'||replayed==='true'&&(original===null||original.trim()==='')||replayed===null&&original!==null)return {type:'unknown',reason:'unexpected'}
+ if([400,401,404,409,415].includes(response.status))return {type:'refused',status:response.status,code:null,companyId:null,groupCode:null,replayed:replayed==='true'}
  return {type:'unknown',reason:'server'}
 }

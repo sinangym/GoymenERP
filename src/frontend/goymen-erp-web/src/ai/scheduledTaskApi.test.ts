@@ -43,3 +43,12 @@ it('keeps post-effect denial unknown and does not settle the original attempt',a
  expect((await sendScheduledCommand(company,actor,command,'SENTETIK-key',notify)).type).toBe('unknown')
  expect(notify).toHaveBeenCalledWith(403)
 })
+
+it('preserves an attested native conflict replay and refuses contradictory replay headers',async()=>{
+ const fetch=vi.fn().mockResolvedValueOnce(new Response('{}',{status:409,headers:{'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-original'}}))
+  .mockResolvedValueOnce(new Response('{}',{status:409,headers:{'Idempotency-Replayed':'true'}}))
+ vi.stubGlobal('fetch',fetch)
+ const first=await sendScheduledCommand(company,actor,command,'SENTETIK-key')
+ expect(first.type).toBe('refused');if(first.type==='refused')expect(first.replayed).toBe(true)
+ expect((await sendScheduledCommand(company,actor,command,'SENTETIK-key')).type).toBe('unknown')
+})
