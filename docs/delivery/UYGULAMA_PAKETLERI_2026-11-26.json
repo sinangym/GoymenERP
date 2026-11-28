@@ -8,14 +8,14 @@
   "not_a_new_backlog": true,
   "coordination": {
     "closure_source_checkpoint_2026_11_28": {
-      "source_commit": "eb95de48f",
+      "source_commit": "9cf37b3ac",
       "status": "SOURCE_INTEGRATED_NOT_ACCEPTED",
-      "nopo": "Standalone form and narrow owner selectors integrated. Inventory genuine unordered receipt V2 reuses native participant with Serializable owner transaction, real receipt/source line identities, frozen business date/profile, pending cost and replay/rollback test sources. Purchasing physical claim/host and migration remain pending.",
+      "nopo": "Standalone form, native physical step and narrow owner selectors integrated. Genuine Inventory receipt V2 and Purchasing append-only whole-line claim share one Serializable transaction, real source identities, frozen business date/profile, pending cost and replay/rollback sources. Migration AddUnorderedPhysicalReceiptClaims generated with first locked Down52371. Base-only host and durable reload discovery still in progress; not closed.",
       "bank": "FNS-D130/FNS-D131 native cross-channel claim, six bank effect owners, migration AddVerifiedBankTransactionClaims and synthetic issuer tests integrated. No real bank issuer or production reader activated. Actual SQL pending.",
-      "units": "Product V2 owner and same Inventory physical ledger/cost pools integrated; legacy kg preserved, no fabricated kg, zero/unverified acquisition cost unavailable. Inventory migration, neutral API projection and late invoice valuation pending.",
+      "units": "Product V2 owner, same Inventory physical ledger/cost pools, generated AddInventoryBaseUnitPhysicalQuantities migration with first locked Down52365 and physical label V2 API/existing detail UI integrated. Legacy kg preserved, no fabricated kg, zero/unverified acquisition cost unavailable. Late invoice base valuation and complete receipt paths remain pending. Actual SQL not executed.",
       "classification": "Actual frozen import quantity proof and native journal-state bridge integrated. ALS-D132 amount allocation answered. Persisted share mutation and controlled posted correction remain pending.",
-      "c5": "Native Work post-digest execution, distinct system actor/current owner grants and stop-event outbox/inbox delivery composition integrated. AI/Work migrations, frontend mapping and actual SQL acceptance pending.",
-      "evidence": "Prior bounded proof: Counterparty13, Finance358, frontend147, native host59 and Finance model2 passed with skipped0 at their recorded source heads. Current eb95de48f combined build running; none of these establish current full acceptance. SQL/browser/full CI/two independent exact-head K3 NOT_RUN."
+      "c5": "Native Work post-digest execution, distinct system actor/current owner grants and stop-event outbox/inbox delivery plus authorized existing queue link integrated. AddAiScheduledTaskStopOutboxPosition and AddWorkScheduledTaskStoppedNotification migrations generated, locked Down52369/52368. Actual SQL/system runtime acceptance pending; flags unchanged.",
+      "evidence": "Combined source build eb95de48f passed0warnings/0errors. Product20 at71e8a0a7f passed after genuine nonsteel coating-lookup fix; prior9 failures retained. Inventory126 and native stop host13 at a5f1e22f0 passed. Purchasing model39/Work notification model9 at edff72f4f passed. NOPO/stop frontend51 plus tsc0 at91b071743 passed; base-label frontend57 at9cf37b3ac passed after two subject-title test fixes (first55/57 retained). Cohorts are separate, skipped0, not summed and not full exact-head acceptance. SQL/browser/full CI/two independent exact-head K3 NOT_RUN."
     },
     "coordinator": "Mevcut CODEX-ORCHESTRATOR; yeni servis/ajan kurulmadı",
     "backend": "Codex",
