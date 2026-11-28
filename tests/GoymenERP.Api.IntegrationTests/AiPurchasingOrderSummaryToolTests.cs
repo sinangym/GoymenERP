@@ -18,7 +18,7 @@ public sealed class AiPurchasingOrderSummaryToolTests
         Assert.Equal(AiSourceVersionV1.Of([result.ContentJson!]), result.Source.SourceVersion);
         var data = JsonSerializer.Deserialize<PurchasingOrderSummaryAiContentV1>(result.ContentJson!, Json)!;
         Assert.Equal("9007199254740993", data.Version); Assert.Equal("Approved", data.Status);
-        var line = Assert.Single(data.Lines); Assert.Equal("10.000", line.Ordered); Assert.Equal("-1.25", line.Remaining);
+        var line = Assert.Single(data.Lines); Assert.Equal("10.000", line.Ordered); Assert.Equal("1.25", line.Remaining);
         Assert.Equal(new[] { "lineCount", "lines", "orderId", "status", "version" },
             JsonDocument.Parse(result.ContentJson!).RootElement.EnumerateObject().Select(p => p.Name));
         Assert.DoesNotContain("PRIVATE", result.ContentJson); Assert.DoesNotContain("999999", result.ContentJson);
@@ -60,6 +60,24 @@ public sealed class AiPurchasingOrderSummaryToolTests
             _ => d with { Order = d.Order with { LineCount = 2 }, Lines = [line, line] }
         };
         var answer = await f.Read(); Assert.Equal(AiToolOutcomeV1.Unavailable, answer.Outcome); Assert.Null(answer.Source); Assert.Null(answer.ContentJson);
+    }
+
+    [Theory]
+    [InlineData("ordered")] [InlineData("technical")] [InlineData("committed")]
+    [InlineData("accepted")] [InlineData("remaining")] [InlineData("cancelled")] [InlineData("closed")]
+    public async Task Every_native_commercial_share_refuses_negative_text_without_recomputing_it(string field)
+    {
+        var f = new Fixture(); var line = f.Owner.Answer.Lines[0];
+        line = field switch
+        {
+            "ordered" => line with { Ordered = "-0.01" }, "technical" => line with { Technical = "-0.01" },
+            "committed" => line with { Committed = "-0.01" }, "accepted" => line with { Accepted = "-0.01" },
+            "remaining" => line with { Remaining = "-0.01" }, "cancelled" => line with { Cancelled = "-0.01" },
+            _ => line with { Closed = "-0.01" }
+        };
+        f.Owner.Answer = f.Owner.Answer with { Lines = [line] };
+        var result = await f.Read(); Assert.Equal(AiToolOutcomeV1.Unavailable, result.Outcome);
+        Assert.Null(result.ContentJson); Assert.Null(result.Source); Assert.Equal(1, f.Owner.Calls);
     }
 
     [Theory]
@@ -134,7 +152,7 @@ public sealed class AiPurchasingOrderSummaryToolTests
         Assert.Equal(first.Source!.SourceVersion, (await f.Read()).Source!.SourceVersion);
         f.Owner.Answer = detail with { Order = detail.Order with { Version = "9007199254740994" } };
         Assert.NotEqual(first.Source.SourceVersion, (await f.Read()).Source!.SourceVersion);
-        f.Owner.Answer = detail with { Lines = [detail.Lines[0] with { Accepted = "11.2500" }] };
+        f.Owner.Answer = detail with { Lines = [detail.Lines[0] with { Accepted = "8.7500" }] };
         Assert.NotEqual(first.Source.SourceVersion, (await f.Read()).Source!.SourceVersion);
     }
 
@@ -161,7 +179,7 @@ public sealed class AiPurchasingOrderSummaryToolTests
     internal static PurchaseOrderDetailView Detail(Guid id, Guid company) => new(new(id, company, "Approved", "9007199254740993",
         Guid.NewGuid(), Guid.NewGuid(), null, new(2026, 11, 28), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 1)
         { DocumentNumber = "PRIVATE-SUPPLIER" },
-        [new(Guid.NewGuid(), 1, "General", null, null, Guid.NewGuid(), "7", Guid.NewGuid(), "10.000", "0", "10", "11.25", "-1.25")
+        [new(Guid.NewGuid(), 1, "General", null, null, Guid.NewGuid(), "7", Guid.NewGuid(), "10.000", "0", "10", "8.75", "1.25")
             { Cancelled = "0.00", Closed = "0.000", Price = new("999999.99", Guid.NewGuid(), null, null, "999999.99", "9999999.90"),
                 Closure = new("PRIVATE-ACTOR", DateTimeOffset.UnixEpoch, "PRIVATE-REASON") }]);
     internal sealed class Fixture
