@@ -1,4 +1,8 @@
 using System.Globalization;
+using System.Data;
+using GoymenERP.Api.PurchasingRuntime;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore.Storage;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
@@ -27,7 +31,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public Task Unordered_service_concurrent_invoices_cannot_both_claim_more_than_actual_acceptance() => ServiceClaimsSql(false, false, true);
 
-    private static async Task ServiceClaimsSql(bool lateRevoke, bool saveFailure, bool concurrent = false)
+    [SqlServerFact]
+    public Task Unordered_mixed_invoice_claims_both_families_in_one_native_command_and_replays_once() => ServiceClaimsSql(false, false, mixed: true);
+    [SqlServerFact]
+    public Task Unordered_mixed_invoice_save_failure_rolls_back_both_claim_families_and_same_key_can_retry() => ServiceClaimsSql(false, true, mixed: true);
+
+    private static async Task ServiceClaimsSql(bool lateRevoke, bool saveFailure, bool concurrent = false, bool mixed = false)
     {
         await using var run = await Run.StartAsync();
         await using var scope = run.Factory.Services.CreateAsyncScope();
@@ -35,9 +44,23 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var db = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>(); await db.Database.MigrateAsync();
         var audit = scope.ServiceProvider.GetRequiredService<IAuditEventCollector>();
         var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
+        PurchaseUnorderedAcceptanceRecordV1? materialOccurrence = null;
+        var physicalOwner = new PurchaseUnorderedPhysicalReceiptStoreV1(db, company, audit, writer, TimeProvider.System);
+        if (mixed)
+        {
+            materialOccurrence = await RecordPhysicalOccurrence(run, db, company, audit, writer);
+            var physicalRequest = new RecordPurchaseUnorderedPhysicalReceiptV1(Guid.NewGuid(), "1", Guid.NewGuid(), Guid.NewGuid(), "SYN-MIXED-MATERIAL",
+                null, null, await run.LocationOfAsync(CompanyA), Guid.NewGuid(), materialOccurrence.Source.AcceptedQuantity);
+            var physicalEnvelope = PhysicalEnvelope(run, "mixed-physical", "mixed-physical-original");
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await using var inventory = await InventoryGoodsReceiptParticipant.EnlistAsync(db.Database.GetDbConnection(), tx.GetDbTransaction(), CompanyA, GoodsReceiptSettings(run));
+            var stock = await inventory.StageAsync(PurchaseUnorderedPhysicalReceiptHostV1.StockRequest(materialOccurrence, physicalRequest), ReceiptMetadata(run, physicalEnvelope.IdempotencyKey, physicalEnvelope.CorrelationId));
+            await physicalOwner.StageAsync(materialOccurrence, physicalRequest, PurchaseUnorderedPhysicalReceiptHostV1.StockResult(stock), physicalEnvelope, _ => Task.CompletedTask, default);
+            await tx.CommitAsync(); db.ChangeTracker.Clear();
+        }
         var day = new DateOnly(2026, 9, 23);
         var profile = new UnitProfileV1(CompanyA, Guid.NewGuid(), "SAAT", "time", false, new(Guid.NewGuid(), 1), 2, true, day, null);
-        var occurrenceRequest = new RecordPurchaseUnorderedAcceptanceV1(Guid.NewGuid(), Guid.NewGuid(), "0", Guid.NewGuid(), Guid.NewGuid(), "1", "1",
+        var occurrenceRequest = new RecordPurchaseUnorderedAcceptanceV1(Guid.NewGuid(), Guid.NewGuid(), "0", materialOccurrence?.Source.SupplierPartyId ?? Guid.NewGuid(), materialOccurrence?.Source.CompanyAccountId ?? Guid.NewGuid(), "1", "1",
             new PurchaseUnorderedServiceSubjectV1(Guid.NewGuid(), "1"), profile.UnitId, profile.Profile, "10", GoodsReceiptTime,
             new(Guid.NewGuid(), 1, new string('a', 64), "SYN-service-actual"), []);
         var occurrence = new RecordPurchaseUnorderedAcceptanceV2(occurrenceRequest, day, "SYN actual delivered service");
@@ -62,11 +85,23 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var currency = Guid.NewGuid();
         async Task<PurchaseIncomingInvoice> AddInvoice(decimal quantity)
         {
+            var materialLine = Guid.NewGuid();
+            var goods = materialOccurrence?.Source.Subject as PurchaseUnorderedGoodsSubjectV1;
+            PurchaseInvoiceImportProof? import = mixed ? new(Guid.NewGuid(), "synthetic.v1", "{}",
+                JsonSerializer.Serialize(new[] { new { lineId = materialLine, productId = goods!.ProductId, unitId = materialOccurrence!.Source.UnitId, sourceLineId = "actual-line" } }),
+                Guid.NewGuid(), 1, Guid.NewGuid(), 1,
+                JsonSerializer.Serialize(new[] { new { id = "actual-line", unitId = materialOccurrence!.Source.UnitId,
+                    profile = new { profileId = materialOccurrence!.UnitProfile.ProfileId, version = materialOccurrence!.UnitProfile.Version }, scale = 3 } }), null,
+                FiscalQuantityProofVersion: PurchaseInvoiceFiscalQuantityProofReaderV1.Version) : null;
+            var lines = new List<PurchaseInvoiceLine> { new(Guid.NewGuid(), 1, Guid.Empty, source.UnitId, quantity, "Service", "service", 20m,
+                new(quantity * 10m, quantity * 2m, 0m), null, type.ServiceTypeId) };
+            if (mixed) lines.Add(new(materialLine, 2, goods!.ProductId, materialOccurrence!.Source.UnitId, quantity, "material", "resale", 20m,
+                new(quantity * 10m, quantity * 2m, 0m), null));
+            var factor = mixed ? 2 : 1;
             var invoice = PurchaseIncomingInvoice.Record(Guid.NewGuid(), CompanyA, source.SupplierPartyId, source.CompanyAccountId,
-                currency, currency, 2, 2, null, new(Guid.NewGuid(), 1, new string('d', 64), "SYN-SERVICE-" + Guid.NewGuid().ToString("N"), Guid.NewGuid(), day),
-                new(quantity * 10m, quantity * 2m, 0m), null,
-                [new(Guid.NewGuid(), 1, Guid.Empty, source.UnitId, quantity, "Service", "service", 20m, new(quantity * 10m, quantity * 2m, 0m), null, type.ServiceTypeId)],
-                [new(Guid.NewGuid(), Guid.NewGuid(), 1, day.AddMonths(1), quantity * 12m, null)], run.Actor.ToString("D"), GoodsReceiptTime);
+                currency, currency, 2, 2, null, new(Guid.NewGuid(), 1, new string('d', 64), "SYN-SERVICE-" + Guid.NewGuid().ToString("N"), Guid.NewGuid(), day, import),
+                new(quantity * 10m * factor, quantity * 2m * factor, 0m), null, lines,
+                [new(Guid.NewGuid(), Guid.NewGuid(), 1, day.AddMonths(1), quantity * 12m * factor, null)], run.Actor.ToString("D"), GoodsReceiptTime);
             db.IncomingInvoices.Add(new() { CompanyId = CompanyA, InvoiceId = invoice.Id, SupplierPartyId = invoice.SupplierPartyId,
                 Ettn = invoice.Source.Ettn, OfficialNumber = invoice.Source.OfficialNumber, DocumentId = invoice.Source.DocumentId,
                 DocumentVersion = 1, DocumentSha256 = invoice.Source.Sha256 });
@@ -75,11 +110,21 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             await db.SaveChangesAsync(); db.ChangeTracker.Clear(); return invoice;
         }
         var first = await AddInvoice(concurrent ? 6m : 4m); var second = await AddInvoice(6m); var excess = await AddInvoice(1m);
+        Guid mixedReview = Guid.Empty;
+        if (mixed)
+        {
+            var reviewCorrelation = new CorrelationContext(); reviewCorrelation.Set("mixed-review", null, "Integration", null, null);
+            var reviewOwner = new PurchaseUnorderedCommercialReviewServiceV1(db, company, new FixedCurrentUser(Guid.NewGuid(), CompanyA),
+                new CommercialReviewAuthority(), reviewCorrelation, physicalOwner, audit, writer, TimeProvider.System);
+            mixedReview = Guid.NewGuid();
+            await reviewOwner.RecordAsync(new(mixedReview, "0", first.Id, "1", first.Lines[1].Id,
+                materialOccurrence!.Source.AcceptanceId, materialOccurrence!.Source.AcceptanceLineId, "1", PurchaseUnorderedCommercialDecisionV1.Accepted,
+                "SYN actual material price accepted", "4"), new("mixed-review", "mixed-review-original", null, GoodsReceiptTime));
+        }
         var authority = new UnorderedInvoiceAuthority(); var actor = new FixedCurrentUser(Guid.NewGuid(), CompanyA);
         var correlation = new CorrelationContext(); correlation.Set("service-match", null, "Integration", null, null);
         var profiles = new ServiceClaimProfiles(profile);
-        var physical = new PurchaseUnorderedPhysicalReceiptStoreV1(db, company, audit, writer, TimeProvider.System);
-        var nativeSource = new PurchaseUnorderedInvoiceMatchSourceV1(db, company, physical, profiles);
+        var nativeSource = new PurchaseUnorderedInvoiceMatchSourceV1(db, company, physicalOwner, profiles);
         IPurchaseUnorderedInvoiceMatchSourceV1 reader = lateRevoke ? new ServiceClaimRevocation(nativeSource, () => authority.Granted = false) : nativeSource;
         var fault = saveFailure;
         var nativeWriter = saveFailure ? new CommercialReviewAuditWriter(writer, () => { if (fault) throw new InvalidOperationException("SYN service claim save fault"); }) : writer;
@@ -87,6 +132,28 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var workflow = new PurchaseIncomingInvoiceWorkflow(company, actor, authority, correlation, store, TimeProvider.System, unorderedMatching: reader);
         PurchaseIncomingInvoiceUnorderedServiceMatchRequestV1 Select(PurchaseIncomingInvoice invoice, string quantity) => new("1", [new(invoice.Lines[0].Id, controlRequest.ControlId, quantity)]);
         var metadata = new PurchasingCommandMetadata("service-claim-first", "service-claim-original", null, GoodsReceiptTime);
+        if (mixed)
+        {
+            var request = new PurchaseIncomingInvoiceUnorderedMixedMatchRequestV1("1", [mixedReview], [new(first.Lines[0].Id, controlRequest.ControlId, "4")]);
+            if (saveFailure)
+            {
+                Assert.Equal(503, (await Assert.ThrowsAsync<PurchasingServiceException>(() => workflow.MatchUnorderedMixedAsync(first.Id, request, metadata))).Status);
+                Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedServiceBindings"));
+                Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedMaterialShareBindings"));
+                Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.IncomingInvoiceAttempts"));
+                fault = false;
+            }
+            var matched = await workflow.MatchUnorderedMixedAsync(first.Id, request, metadata);
+            Assert.Single(matched.Invoice.UnorderedMatches!); Assert.Single(matched.Invoice.UnorderedServiceMatches!);
+            Assert.True((await workflow.MatchUnorderedMixedAsync(first.Id, request, metadata with { CorrelationId = "mixed-replay" })).IsReplay);
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedServiceBindings"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedMaterialShareBindings"));
+            var finalized = await workflow.FinalizeAsync(first.Id, new("2"), metadata with { IdempotencyKey = "mixed-finalize" });
+            Assert.Equal(80m, finalized.Invoice.Amounts.Net);
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.OutboxMessages WHERE EventType='purchasing.invoice.finalized.v1'"));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrders"));
+            return;
+        }
         if (!lateRevoke)
         {
             var options = await workflow.ReadUnorderedServiceMatchOptionsAsync(first.Id, "1");
