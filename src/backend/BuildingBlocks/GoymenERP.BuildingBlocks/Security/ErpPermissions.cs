@@ -1856,6 +1856,9 @@ public static class ErpPermissions
     /// </summary>
     public const string AiKnowledgeApprove = "ai.knowledge.approve";
 
+    /// <summary>AI-D55: human approval of exact record-bound email; no grant, provider activation or automatic send.</summary>
+    public const string AiEmailSend = "ai.email.send";
+
     public static IReadOnlySet<string> All { get; } = new HashSet<string>(
         [
             OrganizationCompaniesOpen,
@@ -2160,6 +2163,7 @@ public static class ErpPermissions
             AiDocumentDraftsPrepare,
             AiDocumentDraftsSupplierConfirmation,
             AiKnowledgeApprove,
+            AiEmailSend,
             IdentityUsersManage,
             PlatformSecurityEventsRead,
             WorkNotesWrite,
@@ -2486,6 +2490,7 @@ public static class ErpPermissions
             AiDocumentDraftsPrepare,
             AiDocumentDraftsSupplierConfirmation,
             AiKnowledgeApprove,
+            AiEmailSend,
             IdentityUsersManage,
             PlatformSecurityEventsRead,
             WorkNotesWrite,

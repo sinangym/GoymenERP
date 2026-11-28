@@ -104,8 +104,8 @@ internal static class InventoryAllocationDemandCap
                     .Select(row => new { row.PurchaseUnitId, row.RemainingQuantity }).ToArrayAsync(cancellationToken);
                 if (heldFuture.Any(row => row.PurchaseUnitId != demand.UnitId || row.RemainingQuantity < 0m))
                     return InventoryAllocationDemandCapOutcome.ConversionUnavailable;
-                var total = checked(heldBase + heldFuture.Sum(row => row.RemainingQuantity) + request.Quantity.Value);
-                return total > open ? InventoryAllocationDemandCapOutcome.Exceeds : InventoryAllocationDemandCapOutcome.Fits;
+                var totalBase = checked(heldBase + heldFuture.Sum(row => row.RemainingQuantity) + request.Quantity.Value);
+                return totalBase > open ? InventoryAllocationDemandCapOutcome.Exceeds : InventoryAllocationDemandCapOutcome.Fits;
             }
             catch (Exception error) when (error is ArgumentException or OverflowException)
             { return InventoryAllocationDemandCapOutcome.Unreadable; }
