@@ -87,7 +87,7 @@ public sealed partial class PurchasingHttpAcceptanceTests
         var endpoints = factory.Services.GetServices<EndpointDataSource>().SelectMany(x => x.Endpoints).OfType<RouteEndpoint>();
         foreach (var path in new[] { PurchasingEndpoints.UnorderedCommercialReviewsPath, PurchasingEndpoints.UnorderedCommercialReviewsPath + "/preview", PurchasingEndpoints.UnorderedCommercialReviewsPath + "/candidates" })
         {
-            var endpoint = Assert.Single(endpoints, x => x.RoutePattern.RawText == path);
+            var endpoint = Assert.Single(endpoints, x => x.RoutePattern.RawText?.TrimEnd('/') == path.TrimEnd('/'));
             Assert.Equal([PurchaseUnorderedCommercialReviewContractV1.Permission], endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
                 .Where(x => !string.IsNullOrEmpty(x.Policy)).Select(x => x.Policy!).ToArray());
         }
