@@ -1,0 +1,133 @@
+using System.Data;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
+using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests
+{
+    [SqlServerFact]
+    public async Task Fiscal_quantity_revision_retains_native_command_replay_and_original_admission_without_a_second_financial_event()
+    {
+        await using var run = await Run.StartAsync(false);
+        var request = FiscalSqlPurchase(); await run.AdmitAsync(CompanyA, request);
+        var first = await RecordFiscalSql(run, request, "SENTETIK-fiscal-original");
+        Assert.False(first.IsReplay); Assert.Equal(1, first.Revision.Version);
+        var replay = await RecordFiscalSql(run, request, "SENTETIK-fiscal-original");
+        Assert.True(replay.IsReplay); Assert.Equal(first.OriginalCorrelationId, replay.OriginalCorrelationId);
+        Assert.Equal(first.Revision.Source, replay.Revision.Source);
+        Assert.Equal(first.Revision.Shares, replay.Revision.Shares);
+        await Assert.ThrowsAsync<AccountingStoreException>(() => RecordFiscalSql(run, request, "SENTETIK-fiscal-original", quantity: 6m));
+        await AssertFiscalSqlCounts(run, revisions: 1, commands: 1, audits: 1, drafts: 0);
+        Assert.Equal(10m, first.Revision.Shares.Sum(x => x.Quantity));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentAdmissions WHERE CompanyId=@c AND Status=1 AND VoucherDraftId IS NULL", ("@c", CompanyA)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId=@c", ("@c", CompanyA)));
+    }
+
+    [SqlServerFact]
+    public async Task Fiscal_revision_command_and_actual_audit_append_roll_back_together_after_writer_failure()
+    {
+        await using var run = await Run.StartAsync(false);
+        var request = FiscalSqlPurchase(); await run.AdmitAsync(CompanyA, request);
+        await Assert.ThrowsAsync<IOException>(() => RecordFiscalSql(run, request, "SENTETIK-fiscal-rollback", failAfterAudit: true));
+        await AssertFiscalSqlCounts(run, revisions: 0, commands: 0, audits: 0, drafts: 0);
+        var recovered = await RecordFiscalSql(run, request, "SENTETIK-fiscal-rollback");
+        Assert.False(recovered.IsReplay); Assert.Equal(1, recovered.Revision.Version);
+        await AssertFiscalSqlCounts(run, revisions: 1, commands: 1, audits: 1, drafts: 0);
+    }
+
+    [SqlServerFact]
+    public async Task Two_fiscal_writers_on_one_expected_revision_leave_exactly_one_immutable_quantity_assignment()
+    {
+        await using var run = await Run.StartAsync(false);
+        var request = FiscalSqlPurchase(); await run.AdmitAsync(CompanyA, request);
+        async Task<Exception?> Write(string key) => await Record.ExceptionAsync(() => RecordFiscalSql(run, request, key));
+        var outcomes = await Task.WhenAll(Write("SENTETIK-fiscal-race-a"), Write("SENTETIK-fiscal-race-b"));
+        Assert.Single(outcomes, x => x is null);
+        Assert.All(outcomes.Where(x => x is not null), error => Assert.True(error is AccountingStoreException or SqlException
+            or Microsoft.EntityFrameworkCore.DbUpdateException, error!.ToString()));
+        await AssertFiscalSqlCounts(run, revisions: 1, commands: 1, audits: 1, drafts: 0);
+    }
+
+    [SqlServerFact]
+    public async Task Fiscal_share_writer_and_native_admission_creation_cannot_commit_different_revision_answers()
+    {
+        await using var run = await Run.StartAsync(false);
+        var request = FiscalSqlPurchase(); await run.AdmitAsync(CompanyA, request);
+        await run.ConfigureMappingAsync(purchase: true);
+        // The deliberately old caller has no classification planner. Its native transactional version guard
+        // must refuse if the share wins; a created native voucher must make the concurrent share refuse.
+        async Task<Exception?> Classify() => await Record.ExceptionAsync(() => RecordFiscalSql(run, request, "SENTETIK-fiscal-vs-admission"));
+        var classify = Classify(); var admit = run.AdmitAsync(CompanyA, request);
+        await Task.WhenAll(classify, admit);
+        var revisions = await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalClassificationRevisions WHERE CompanyId=@c", ("@c", CompanyA));
+        var drafts = await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentVoucherDrafts WHERE CompanyId=@c", ("@c", CompanyA));
+        Assert.Equal(1, revisions + drafts);
+        Assert.InRange(revisions, 0, 1); Assert.InRange(drafts, 0, 1);
+        if (drafts == 1) { Assert.NotNull(await classify); Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, (await admit).Outcome); }
+        else { Assert.Null(await classify); Assert.NotEqual(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, (await admit).Outcome); }
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId=@c", ("@c", CompanyA)));
+    }
+
+    private static AccountingSourceDocumentAdmissionRequestV1 FiscalSqlPurchase()
+    {
+        var request = Request(CompanyA);
+        return request with { DocumentKind = AccountingSourceDocumentKindsV1.PurchaseInvoice,
+            IdempotencyKey = AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            Lines = [request.Lines[0] with { ItemType = "goods", LinePurpose = "production-input",
+                QuantityProof = new(Guid.Parse("e0420000-0000-4000-8000-000000000017"), Guid.Parse("e0420000-0000-4000-8000-000000000018"),
+                    Guid.Parse("e0420000-0000-4000-8000-000000000019"), 10m, Guid.Parse("e0420000-0000-4000-8000-000000000020"), 7, 3) },
+                request.Lines[1] with { ItemType = "service", LinePurpose = "service" }] };
+    }
+    private static async Task<AccountingFiscalClassificationWriteV1> RecordFiscalSql(Run run,
+        AccountingSourceDocumentAdmissionRequestV1 request, string key, decimal quantity = 7m, bool failAfterAudit = false)
+    {
+        await using var scope = run.Factory.Services.CreateAsyncScope(); var services = scope.ServiceProvider;
+        var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var db = services.GetRequiredService<AccountingDbContext>();
+        var writer = services.GetRequiredService<IAuditTransactionWriterV1>();
+        var owner = new AccountingFiscalClassificationSharesStoreV1(db, company, new FiscalSqlSource(db, company, request),
+            services.GetRequiredService<IAuditEventCollector>(), failAfterAudit ? new FailAfterFiscalAudit(writer) : writer, TimeProvider.System);
+        var proof = request.Lines[0].QuantityProof!;
+        var command = new RecordAccountingFiscalClassificationSharesV1(request.InvoiceId, proof.SourceLineId, "5", 1, 0,
+            [new("production-input", quantity), new("resale", 10m - quantity)]);
+        var metadata = new AccountingCommandMetadata(VoucherChecker.ToString("D"), AccountingFiscalClassificationPermissionNamesV1.Manage,
+            ["SENTETIK-FISCAL"], "SENTETIK-fiscal-correlation-" + key, null, key, "Integration");
+        return await owner.RecordAsync(command, metadata, _ => Task.CompletedTask);
+    }
+    private static async Task AssertFiscalSqlCounts(Run run, int revisions, int commands, int audits, int drafts)
+    {
+        Assert.Equal(revisions, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalClassificationRevisions WHERE CompanyId=@c", ("@c", CompanyA)));
+        Assert.Equal(commands, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Commands WHERE CompanyId=@c AND CommandName=@command", ("@c", CompanyA), ("@command", AccountingFiscalClassificationSharesStoreV1.Command)));
+        Assert.Equal(audits, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE CompanyId=@c AND EventType=@command", ("@c", CompanyA), ("@command", AccountingFiscalClassificationSharesStoreV1.Command)));
+        Assert.Equal(drafts, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentVoucherDrafts WHERE CompanyId=@c", ("@c", CompanyA)));
+    }
+    /// <summary>SYNTHETIC frozen Purchasing owner adapter over the genuine admitted request. These tests establish
+    /// Accounting SQL transaction behavior; producer master/profile admission has its own owner tests.</summary>
+    private sealed class FiscalSqlSource(AccountingDbContext db, ICompanyContext company,
+        AccountingSourceDocumentAdmissionRequestV1 request) : IAccountingFiscalClassificationSourceReaderV1
+    {
+        public async Task<AccountingFiscalClassificationSourceV1?> ReadAsync(Guid companyId, Guid sourceId, Guid sourceLineId, CancellationToken token = default)
+        {
+            var proof = request.Lines[0].QuantityProof!;
+            if (companyId != request.CompanyId || sourceId != request.InvoiceId || sourceLineId != proof.SourceLineId) return null;
+            var state = await new AccountingFiscalClassificationPostingStateReaderV1(db, company)
+                .ReadAsync(companyId, sourceId, request.FinalizedVersion, request.SourceDocumentId, token);
+            return state is null ? null : new(companyId, sourceId, sourceLineId, "5", proof.UnitId, proof.UnitProfileId,
+                proof.UnitProfileVersion, proof.QuantityScale, proof.Quantity, request.DocumentDate, "goods", "production-input",
+                request.SourceDocumentId, request.FinalizedVersion, state, proof);
+        }
+    }
+    private sealed class FailAfterFiscalAudit(IAuditTransactionWriterV1 inner) : IAuditTransactionWriterV1
+    {
+        public bool HasPendingDrafts => inner.HasPendingDrafts;
+        public async Task WritePendingAsync(IDbTransaction transaction, CancellationToken cancellationToken = default)
+        { await inner.WritePendingAsync(transaction, cancellationToken); throw new IOException("SENTETIK failure after actual audit append"); }
+        public void DiscardPending() => inner.DiscardPending();
+    }
+}
