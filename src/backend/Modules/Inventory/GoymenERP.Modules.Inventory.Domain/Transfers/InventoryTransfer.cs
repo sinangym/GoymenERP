@@ -54,11 +54,20 @@ public sealed record InventoryTransferDocumentReference
         new(InventoryRuleCodes.InvalidTransfer, message);
 }
 
-public sealed record InventoryTransferPlanLine(
-    Guid LineId,
-    Guid LabelId,
-    long ExpectedLabelVersion,
-    Kilograms PlannedQuantity);
+public sealed record InventoryTransferPlanLine
+{
+    public InventoryTransferPlanLine(Guid LineId, Guid LabelId, long ExpectedLabelVersion, Kilograms PlannedQuantity)
+        : this(LineId, LabelId, ExpectedLabelVersion, StockPhysicalQuantityV1.FromKilograms(PlannedQuantity)) { }
+    private InventoryTransferPlanLine(Guid lineId, Guid labelId, long version, StockPhysicalQuantityV1 quantity)
+    { LineId = lineId; LabelId = labelId; ExpectedLabelVersion = version; PhysicalPlannedQuantity = quantity; }
+    public static InventoryTransferPlanLine InBaseUnit(Guid lineId, Guid labelId, long version, StockBaseUnitBindingV1 binding, decimal quantity) =>
+        new(lineId, labelId, version, StockPhysicalQuantityV1.InBaseUnit(binding, quantity));
+    public Guid LineId { get; }
+    public Guid LabelId { get; }
+    public long ExpectedLabelVersion { get; }
+    public Kilograms PlannedQuantity => PhysicalPlannedQuantity.RequireKilograms();
+    [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1 PhysicalPlannedQuantity { get; }
+}
 
 /// <summary>
 /// The exact stored buckets of one planned label at dispatch. Supplying every bucket makes a dispatch a whole-label
@@ -81,20 +90,39 @@ public sealed record InventoryTransferWrittenOffLineState(Guid LineId, DateTimeO
 /// One dispatched bucket. <paramref name="Pieces"/> (KLN-D119, AK-2b) is the bucket's stored piece count on a
 /// piece-tracking label and null on a kg-only label; every transfer leg moves the bucket's pieces with its kilograms.
 /// </summary>
-public sealed record InventoryTransferBucketEffect(StockPosition Position, Kilograms Quantity, PieceCount? Pieces = null);
-
-public sealed record InventoryTransferLineEffect(
-    Guid LineId,
-    Guid LabelId,
-    Kilograms PlannedQuantity,
-    Kilograms ActualQuantity,
-    decimal DifferenceKg,
-    IReadOnlyList<InventoryTransferBucketEffect> Buckets)
+public sealed record InventoryTransferBucketEffect
 {
-    /// <summary>KLN-D119: the whole label's dispatched pieces, or null when the label does not track pieces.</summary>
+    public InventoryTransferBucketEffect(StockPosition Position, Kilograms Quantity, PieceCount? Pieces = null)
+        : this(Position, StockPhysicalQuantityV1.FromKilograms(Quantity), Pieces) { }
+    internal InventoryTransferBucketEffect(StockPosition position, StockPhysicalQuantityV1 quantity, PieceCount? pieces = null)
+    { Position = position; PhysicalQuantity = quantity; Pieces = pieces; }
+    public StockPosition Position { get; }
+    public Kilograms Quantity => PhysicalQuantity.RequireKilograms();
+    public PieceCount? Pieces { get; }
+    [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1 PhysicalQuantity { get; }
+    internal StockMovementLine MovementLine(StockDirection direction) => PhysicalQuantity.Binding is { } binding
+        ? StockMovementLine.InBaseUnit(Position, direction, binding, PhysicalQuantity.Value) : new(Position, direction, Quantity, Pieces);
+}
+
+public sealed record InventoryTransferLineEffect
+{
+    public InventoryTransferLineEffect(Guid LineId, Guid LabelId, Kilograms PlannedQuantity, Kilograms ActualQuantity, decimal DifferenceKg,
+        IReadOnlyList<InventoryTransferBucketEffect> Buckets)
+        : this(LineId, LabelId, StockPhysicalQuantityV1.FromKilograms(PlannedQuantity), StockPhysicalQuantityV1.FromKilograms(ActualQuantity), DifferenceKg, Buckets) { }
+    internal InventoryTransferLineEffect(Guid lineId, Guid labelId, StockPhysicalQuantityV1 planned, StockPhysicalQuantityV1 actual, decimal difference,
+        IReadOnlyList<InventoryTransferBucketEffect> buckets)
+    { LineId = lineId; LabelId = labelId; PhysicalPlannedQuantity = planned; PhysicalActualQuantity = actual; PhysicalDifference = difference; Buckets = buckets; }
+    public Guid LineId { get; }
+    public Guid LabelId { get; }
+    public Kilograms PlannedQuantity => PhysicalPlannedQuantity.RequireKilograms();
+    public Kilograms ActualQuantity => PhysicalActualQuantity.RequireKilograms();
+    public decimal DifferenceKg { get { _ = ActualQuantity; return PhysicalDifference; } }
+    public IReadOnlyList<InventoryTransferBucketEffect> Buckets { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1 PhysicalPlannedQuantity { get; }
+    [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1 PhysicalActualQuantity { get; }
+    [System.Text.Json.Serialization.JsonIgnore] public decimal PhysicalDifference { get; }
     public PieceCount? ActualPieces => Buckets.All(bucket => bucket.Pieces is not null) && Buckets.Count != 0
-        ? Buckets.Aggregate(PieceCount.Zero, (sum, bucket) => sum + bucket.Pieces!.Value)
-        : null;
+        ? Buckets.Aggregate(PieceCount.Zero, (sum, bucket) => sum + bucket.Pieces!.Value) : null;
 }
 
 public sealed record InventoryTransferDispatchEffect(
@@ -111,7 +139,7 @@ public sealed record InventoryTransferDispatchEffect(
         DispatchedAtUtc,
         new StockSourceReference(InventoryTransfer.SourceKind, TransferId),
         Lines.SelectMany(line => line.Buckets)
-            .Select(bucket => new StockMovementLine(bucket.Position, StockDirection.Out, bucket.Quantity, bucket.Pieces)));
+            .Select(bucket => bucket.MovementLine(StockDirection.Out)));
 }
 
 public sealed record InventoryTransferAcceptanceEffect(
@@ -127,7 +155,7 @@ public sealed record InventoryTransferAcceptanceEffect(
         StockMovementKind.TransferAccept,
         AcceptedAtUtc,
         new StockSourceReference(InventoryTransfer.SourceKind, TransferId, Line.LineId),
-        Line.Buckets.Select(bucket => new StockMovementLine(bucket.Position, StockDirection.In, bucket.Quantity, bucket.Pieces)));
+        Line.Buckets.Select(bucket => bucket.MovementLine(StockDirection.In)));
 }
 
 /// <summary>
@@ -211,8 +239,8 @@ public sealed record InventoryTransferTransitLossEffect(
         new StockSourceReference(InventoryTransfer.SourceKind, TransferId, Line.LineId),
         Line.Buckets.SelectMany(bucket => new[]
         {
-            new StockMovementLine(bucket.Position, StockDirection.In, bucket.Quantity, bucket.Pieces),
-            new StockMovementLine(bucket.Position, StockDirection.Out, bucket.Quantity, bucket.Pieces),
+            bucket.MovementLine(StockDirection.In),
+            bucket.MovementLine(StockDirection.Out),
         }));
 }
 
@@ -236,7 +264,7 @@ public sealed record InventoryTransferDispatchCancellationEffect(
         CancelledAtUtc,
         new StockSourceReference(InventoryTransfer.SourceKind, TransferId),
         Lines.SelectMany(line => line.Buckets)
-            .Select(bucket => new StockMovementLine(bucket.Position, StockDirection.In, bucket.Quantity, bucket.Pieces)));
+            .Select(bucket => bucket.MovementLine(StockDirection.In)));
 }
 
 /// <summary>
@@ -278,6 +306,8 @@ public sealed class InventoryTransfer
         PlannedAtUtc = plannedAtUtc;
         ArgumentNullException.ThrowIfNull(lines);
         this.lines = [.. lines.Select(CreateLine)];
+        if (this.lines.Any(line => line.PhysicalPlannedQuantity.Binding is { } binding && binding.CompanyId != companyId))
+            throw Invalid("Plan miktarının şirketi transfer şirketiyle aynı olmalıdır.");
         if (this.lines.Length == 0 || this.lines.Select(line => line.LineId).Distinct().Count() != this.lines.Length
             || this.lines.Select(line => line.LabelId).Distinct().Count() != this.lines.Length)
         {
@@ -454,7 +484,7 @@ public sealed class InventoryTransfer
 
         var targetBuckets = line.Effect.Buckets
             .Select(bucket => new InventoryTransferBucketEffect(
-                bucket.Position.Relocate(DestinationCustodian, DestinationLocationId), bucket.Quantity, bucket.Pieces))
+                bucket.Position.Relocate(DestinationCustodian, DestinationLocationId), bucket.PhysicalQuantity, bucket.Pieces))
             .ToArray();
         line.Accept(acceptedAtUtc, incomingDocument);
         Version = checked(Version + 1);
@@ -711,14 +741,15 @@ public sealed class InventoryTransfer
         var effects = new List<InventoryTransferBucketEffect>(actual.Buckets.Count);
         foreach (var bucket in actual.Buckets)
         {
-            if (bucket is null || bucket.Position is null || bucket.Quantity.Value <= 0m
+            if (bucket is null || bucket.Position is null || bucket.PhysicalQuantity.Value <= 0m
+                || bucket.PhysicalQuantity.Binding != line.PhysicalPlannedQuantity.Binding
                 || bucket.Position.CompanyId != CompanyId || bucket.Position.LabelId != line.LabelId
                 || bucket.Position.LocationId != SourceLocationId || bucket.Position.Custodian != SourceCustodian)
             {
                 throw Invalid("Etiketin bütün bakiyeleri planlanan kaynak şirket/konum/gözeten bağlamında olmalıdır.");
             }
 
-            effects.Add(new(bucket.Position, bucket.Quantity, bucket.Pieces));
+            effects.Add(new(bucket.Position, bucket.PhysicalQuantity, bucket.Pieces));
         }
 
         if (effects.Select(effect => effect.Position.Block).Distinct().Count() != effects.Count
@@ -735,9 +766,11 @@ public sealed class InventoryTransfer
             throw Invalid("Bir etiketin çıkış bakiyeleri tek fiziksel parçayı ve benzersiz blok kovalarını göstermelidir.");
         }
 
-        var actualQuantity = effects.Aggregate(Kilograms.Zero, (sum, effect) => sum + effect.Quantity);
-        return new(line.LineId, line.LabelId, line.PlannedQuantity, actualQuantity,
-            actualQuantity.Value - line.PlannedQuantity.Value, effects.ToArray());
+        var actualValue = effects.Sum(effect => effect.PhysicalQuantity.Value);
+        var actualQuantity = line.PhysicalPlannedQuantity.Binding is { } binding
+            ? StockPhysicalQuantityV1.InBaseUnit(binding, actualValue) : StockPhysicalQuantityV1.FromKilograms(Kilograms.Positive(actualValue));
+        return new(line.LineId, line.LabelId, line.PhysicalPlannedQuantity, actualQuantity,
+            actualValue - line.PhysicalPlannedQuantity.Value, effects.ToArray());
     }
 
     private void RequireVersion(long expectedVersion)
@@ -752,12 +785,12 @@ public sealed class InventoryTransfer
     {
         ArgumentNullException.ThrowIfNull(line);
         if (line.LineId == Guid.Empty || line.LabelId == Guid.Empty || line.ExpectedLabelVersion < 1
-            || line.PlannedQuantity.Value <= 0m)
+            || line.PhysicalPlannedQuantity.Value <= 0m)
         {
             throw Invalid("Transfer satırı kimlik, etiket sürümü ve pozitif plan miktarı ister.");
         }
 
-        return new(line.LineId, line.LabelId, line.ExpectedLabelVersion, line.PlannedQuantity);
+        return new(line.LineId, line.LabelId, line.ExpectedLabelVersion, line.PhysicalPlannedQuantity);
     }
 
     private static Guid RequireId(Guid id, string what) =>
@@ -771,12 +804,12 @@ public sealed class InventoryTransfer
     private static InventoryRuleException Invalid(string message) =>
         new(InventoryRuleCodes.InvalidTransfer, message);
 
-    private sealed class Line(Guid lineId, Guid labelId, long expectedLabelVersion, Kilograms plannedQuantity)
+    private sealed class Line(Guid lineId, Guid labelId, long expectedLabelVersion, StockPhysicalQuantityV1 plannedQuantity)
     {
         public Guid LineId { get; } = lineId;
         public Guid LabelId { get; } = labelId;
         public long ExpectedLabelVersion { get; } = expectedLabelVersion;
-        public Kilograms PlannedQuantity { get; } = plannedQuantity;
+        public StockPhysicalQuantityV1 PhysicalPlannedQuantity { get; } = plannedQuantity;
         public InventoryTransferLineStatus Status { get; private set; } = InventoryTransferLineStatus.Planned;
         public InventoryTransferLineEffect? Effect { get; private set; }
 
@@ -807,17 +840,32 @@ public sealed class InventoryTransfer
         }
 
         public InventoryTransferLineSnapshot Snapshot() => new(LineId, LabelId, ExpectedLabelVersion,
-            PlannedQuantity, Effect?.ActualQuantity, Effect?.DifferenceKg, Status, AcceptedAtUtc, IncomingDocument);
+            PhysicalPlannedQuantity, Effect?.PhysicalActualQuantity, Effect?.PhysicalDifference, Status, AcceptedAtUtc, IncomingDocument);
     }
 }
 
-public sealed record InventoryTransferLineSnapshot(
-    Guid LineId,
-    Guid LabelId,
-    long ExpectedLabelVersion,
-    Kilograms PlannedQuantity,
-    Kilograms? ActualQuantity,
-    decimal? DifferenceKg,
-    InventoryTransferLineStatus Status,
-    DateTimeOffset? AcceptedAtUtc,
-    InventoryTransferDocumentReference? IncomingDocument);
+public sealed record InventoryTransferLineSnapshot
+{
+    public InventoryTransferLineSnapshot(Guid lineId, Guid labelId, long expectedLabelVersion, Kilograms plannedQuantity,
+        Kilograms? actualQuantity, decimal? differenceKg, InventoryTransferLineStatus status, DateTimeOffset? acceptedAtUtc,
+        InventoryTransferDocumentReference? incomingDocument)
+        : this(lineId, labelId, expectedLabelVersion, StockPhysicalQuantityV1.FromKilograms(plannedQuantity),
+            actualQuantity is { } actual ? StockPhysicalQuantityV1.FromKilograms(actual) : null, differenceKg, status, acceptedAtUtc, incomingDocument) { }
+    internal InventoryTransferLineSnapshot(Guid lineId, Guid labelId, long expectedLabelVersion, StockPhysicalQuantityV1 planned,
+        StockPhysicalQuantityV1? actual, decimal? difference, InventoryTransferLineStatus status, DateTimeOffset? acceptedAtUtc,
+        InventoryTransferDocumentReference? incomingDocument)
+    { LineId = lineId; LabelId = labelId; ExpectedLabelVersion = expectedLabelVersion; PhysicalPlannedQuantity = planned; PhysicalActualQuantity = actual;
+      PhysicalDifference = difference; Status = status; AcceptedAtUtc = acceptedAtUtc; IncomingDocument = incomingDocument; }
+    public Guid LineId { get; }
+    public Guid LabelId { get; }
+    public long ExpectedLabelVersion { get; }
+    public Kilograms PlannedQuantity => PhysicalPlannedQuantity.RequireKilograms();
+    public Kilograms? ActualQuantity => PhysicalActualQuantity?.RequireKilograms();
+    public decimal? DifferenceKg { get { _ = PlannedQuantity; return PhysicalDifference; } }
+    public InventoryTransferLineStatus Status { get; }
+    public DateTimeOffset? AcceptedAtUtc { get; }
+    public InventoryTransferDocumentReference? IncomingDocument { get; }
+    [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1 PhysicalPlannedQuantity { get; }
+    [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1? PhysicalActualQuantity { get; }
+    [System.Text.Json.Serialization.JsonIgnore] public decimal? PhysicalDifference { get; }
+}
