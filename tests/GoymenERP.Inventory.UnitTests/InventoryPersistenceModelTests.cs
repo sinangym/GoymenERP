@@ -128,8 +128,13 @@ public sealed class InventoryPersistenceModelTests
             Assert.Contains(entity.GetForeignKeys(), key => key.PrincipalEntityType.GetTableName() == "Locations"
                 && key.PrincipalEntityType.GetSchema() == "organization"
                 && key.Properties.Select(property => property.Name).SequenceEqual(["CompanyId", "LocationId"]));
+            var physical = type == typeof(MovementLineRow) || type == typeof(BalanceRow);
             Assert.Contains(entity.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(LabelRow)
-                && key.Properties.Select(property => property.Name).SequenceEqual(["CompanyId", "LabelId"]));
+                && key.Properties.Select(property => property.Name).SequenceEqual(physical
+                    ? ["CompanyId", "LabelId", "QuantityKind"] : ["CompanyId", "LabelId"])
+                && key.PrincipalKey.Properties.Select(property => property.Name).SequenceEqual(physical
+                    ? ["CompanyId", "Id", "StockQuantityKind"] : ["CompanyId", "Id"])
+                && key.DeleteBehavior == DeleteBehavior.Restrict);
         }
 
         var balances = context.Model.FindEntityType(typeof(BalanceRow))!;
