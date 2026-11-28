@@ -48,7 +48,7 @@ Bu bölüm başlangıç anıdır; güncel teslim ve kalan kabul kanıtları aşa
 | W2-SATINALMA/NOPO-MIN | P0 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | W4-MUHASEBE/CLASSIFY-MIN | P0 / K3 | CONTRACT_REQUIRED | — |
 | W4-MUHASEBE/CORRECTION-MIN | P0 / K3 | SOURCE_REVIEW_REQUIRED | W4-MUHASEBE/CLASSIFY-MIN |
-| W4-FINANS/EXPENSE-CATALOG | P0 / K3 | CONTRACT_REQUIRED | — |
+| W4-FINANS/EXPENSE-CATALOG | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | W2-SATIS/CLOSURE-AXES | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | W4-RISK/SECOND-SHIPMENT | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | W2-ACIKKALEM/LEGAL-IDENTITY | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
@@ -451,3 +451,7 @@ Aynı dar kaynak kapanışında ROLE-UX ilk rol/canlı rol/native komut bağlant
 28 Kasım B1 stok etiketi: beşinci gerçek kayıt ailesi mevcut native etiket okuması/iki izin üzerinden panele bağlandı; maliyet/yeniden hesap yok. a9b25d0da backend282:281pass/1test-fixture sıralama hatası;1df78d6a2 yalnız etkilenen1/1 geçti, aynı sürümde UI115/115/TSC0/lint0 (bir değişmemiş eski uyarı). Kohortlar tek yeşil toplam yapılmaz. Üç kredi binding SQL kaynağı eksik using düzeltmesi sonrası derlendi; gerçekSQL NOT_RUN. FNS-D129 tazmin/gerçek geri ödeme kararı kaydedildi; mevcut kredi paketinde uygulaması sürüyor, yeni paket/aktivasyon yok.
 
 28 Kasım FNS-D129: mevcut kredi sahibiyle banka özkaynak tazmini, bağlantılı kısmi geri ödeme ve açık doğrudan tahsilat ayrıldı; Accounting/Work/native ekran bağları eklendi. Yerel kanıtlar JSON içinde ayrı exact-head fazlardır; ilk kırmızı koşular saklandı. Kredi dışı gider/manuel ödeme ortak banka kimliği Q-CREDIT-BANK-PROOF olarak açık; paket kısmi. SQL kaynakları derlendi, gerçek SQL/tarayıcı/tam CI/iki K3 kabulü yoktur. Tablo durumları mevcut JSON ile eşitlendi; yeni paket veya grant yok.
+
+28 Kasım EXPENSE-CATALOG: mevcut Settings ExpenseType okuma portu Finance ödeme sahibine ve mevcut ekrana bağlandı; ikinci katalog/seed yok. Finance 2602 test, HTTP/Work 126 test ve UI61/TSC0/lint0 ayrı kaynak sürümlerinde geçti; exact-head zaman damgaları paket JSON içindedir. İlk UI koşusundaki üç uyarı saklandı ve kural susturulmadan düzeltildi. Üç gerçekSQL test kaynağı derlendi/envantere alındı, SQL yürütülmedi. Yalnız SOURCE_IMPLEMENTED_LOCAL; tarayıcı/CI/ikiK3/işletme kabulü ve final pinler bekler. 41 paket ve50 referans korunur.
+
+28 Kasım çalışma devri: 41 pakette17 kaynak/yerel uygulama,10 kısmi kaynak ve14 inceleme/sözleşme/karar/bağımlılık/kabul kapısı vardır; bu dağılım canlıya hazır paket sayısı değildir. EXPENSE-CATALOG kaynak/yerel kapanışı kaydedildi. Sıradaki B1 üretim kaydı bağlamı için kısa ön inceleme, alt oturum kullanım sınırı nedeniyle teslim edilmedi; uygulama GO'su verilmedi ve yeni kaynak geliştirmesi tamamlanmış sayılmadı. Ücretli alternatif veya hesap/sağlayıcı değişikliği açılmadı. Mevcut açık kararlar, gerçek SQL/tarayıcı, final pin/tam CI/iki bağımsız K3 ve insan aktivasyon kapıları korunur.

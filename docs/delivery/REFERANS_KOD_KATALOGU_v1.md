@@ -96,3 +96,5 @@ REF-CARD-01, native kimlik kararı güvenlik artımının `cdc4aac0c` kaynağın
 REF-ORDER-01, karma alış atomik onay kaynağı sonrası `1c455df97` sürümüne yenilendi. Aynı sürümde satınalma 1.533/1.533 geçti; admission/revizyon/API/UI, gerçek SQL ve tarayıcı kabulü bekliyor. Önceki referans geçmişi, kaynak/test kanıt sınıfı ve 50 referans korunur.
 
 28 Kasım FNS-D129: REF-CREDIT-01 güncel native kaynak blobuna bağlandı; eski kanıt ayrı korunur. Yeni kredi/muhasebe/Work/UI yerel fazları JSON’da exact-head bazında tutulur; SQL/CI/tarayıcı/K3 kabulüne yükseltilmez. Katalog50/plan41 değişmez; çapraz ödeme kanıtı açık.
+
+28 Kasım EXPENSE-CATALOG: REF-EXPENSE-01 mevcut Settings okuyucusuyla genişletildi; kaynak parmak izleri ve yerel kanıt paket JSON'una bağlandı. Geçmiş CI iddiası yükseltilmedi; 50 referansın23'ü eski CI ağacı eşleşmesi,27'si kaynak/test düzeyinde kalır. SQL/tarayıcı/CI/K3 yeni kullanım kabulü bekler.

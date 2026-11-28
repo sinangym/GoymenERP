@@ -842,10 +842,17 @@
       "sources": [
         {
           "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs",
-          "line": 220,
+          "line": 225,
           "anchor": "public async Task<ExpensePaymentCommandResult> RecordAsync(",
-          "sha256": "a70b866258c381cd705b9831f527daed5aeab943b835d3c57fc8eb2dd2914ce3",
-          "git_blob": "901941a994aeb7e6427b93ddf29ae93288a4426b"
+          "sha256": "67b7a82406e69cece3ecdbc289a84411c717833377f2b106e1d46ca91a8d67e9",
+          "git_blob": "912d285f1a6a41889e47a7d7ed81e79fab8e5186"
+        },
+        {
+          "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/SettingsFinanceExpenseItemCatalog.cs",
+          "line": 15,
+          "anchor": "public async Task<ReadResult<ExpenseItemCatalogView>> ReadAsync(FinanceContext context, CancellationToken token)",
+          "sha256": "edce15dd5e2c69895cca7944fb828285edba356074ca3434c563f6bf0b1f1eb8",
+          "git_blob": "c0ce90238fc36fb301f58db2b9dd889ca7facf16"
         }
       ],
       "tests": [
@@ -855,9 +862,23 @@
           "anchor": "public async Task Draft_approval_and_record_each_save_once_with_their_attempt_and_audit_and_write_no_movement_row()",
           "sha256": "f5d6e8ee84883d544a6e22af599041c56e6eeefb8a281dbfca36c4a14afecf2c",
           "git_blob": "1ec8e63fd005e1a6494fa6569192e1ee7d6772da"
+        },
+        {
+          "path": "tests/GoymenERP.Finance.UnitTests/FinanceExpenseItemCatalogTests.cs",
+          "line": 18,
+          "anchor": "public async Task Finance_module_resolves_the_actual_settings_catalog_without_a_synchronous_or_seeded_fallback()",
+          "sha256": "ae0a9ae475d06d0a641145107136cd77de61ac177a053c872e6757924d7bbe5f",
+          "git_blob": "65b4d5a757d15ef1f07e4d1371dadd0c3ca5a32a"
+        },
+        {
+          "path": "tests/GoymenERP.Api.IntegrationTests/FinanceExpensePaymentSqlServerRelationalAcceptanceTests.SettingsCatalog.cs",
+          "line": 23,
+          "anchor": "public async Task Settings_expense_catalog_drives_native_expense_selection_latest_activation_and_historical_replay_without_seeding()",
+          "sha256": "2a4f76096a28ff24f5a9a90a06e7ec26a32a20b1abb0d4c9922adc95173cb516",
+          "git_blob": "d53c1b602d31d9f9fd65a6bcab98690d1651e51d"
         }
       ],
-      "source_commit": "b19b5567be636da89bbae3e83b895013eba1afcc",
+      "source_commit": "66b3c4415d38b7a8c645b466c830532383ca40ea",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -869,11 +890,10 @@
         "Eski test sonucu yeni kullanım kabulü değildir"
       ],
       "directly_reusable": "Mevcut owner API/port ve fixture; yeni domain verisi doğrudan tabloya yazılmaz.",
-      "adaptations": "SingleExpenseItemCatalog halen bağlı; katalog değiştirmek gider/muhasebe politikasını seçmez.",
+      "adaptations": "Reuse the actual scoped Settings ExpenseType owner and existing payment lifecycle; active latest/authority checks and legacy receipt preservation are required. Accounting mapping is separate.",
       "limitations": [
-        "SingleExpenseItemCatalog halen bağlı; katalog değiştirmek gider/muhasebe politikasını seçmez.",
-        "Kaynak ve test gövdeleri bulundu; bu çalışma ERP runtime testini çalıştırmadı.",
-        "Native karar guvenligi degistigi icin eski CI agaci eslesmesi guncel kaynak icin kullanilmaz; yerel testler gercek SQL ve yeni kullanim kabulunun yerine gecmez."
+        "No catalog seed or fallback; settings data/real grants remain human input.",
+        "Source/local tests do not replace SQL, browser, CI, independent K3 or business acceptance."
       ],
       "decision_refs": [
         "FNS-D11",
@@ -882,7 +902,9 @@
         "FNS-D25",
         "FNS-D50",
         "FNS-D65",
-        "YOL-D23"
+        "YOL-D23",
+        "FNS-D51",
+        "KIM-D49"
       ],
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_historical_evidence": {
@@ -891,10 +913,21 @@
         "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
         "sql_evidence": "HISTORICAL_SUITE_ONLY_NOT_INDIVIDUAL_RESULT"
       },
+      "historical_local_evidence": [
+        {
+          "source_commit": "b19b5567be636da89bbae3e83b895013eba1afcc",
+          "finance_unit": "2284 passed; 0 skipped",
+          "controlled_host": "929 passed; 0 skipped",
+          "sql": "NOT_RUN",
+          "browser": "NOT_RUN",
+          "full_ci": "NOT_RUN",
+          "k3": "NOT_RUN"
+        }
+      ],
       "local_evidence": {
-        "source_commit": "b19b5567be636da89bbae3e83b895013eba1afcc",
-        "finance_unit": "2284 passed; 0 skipped",
-        "controlled_host": "929 passed; 0 skipped",
+        "package_id": "W4-FINANS/EXPENSE-CATALOG",
+        "evidence_source": "docs/delivery/UYGULAMA_PAKETLERI_2026-11-26.json",
+        "source_commit": "66b3c4415d38b7a8c645b466c830532383ca40ea",
         "sql": "NOT_RUN",
         "browser": "NOT_RUN",
         "full_ci": "NOT_RUN",

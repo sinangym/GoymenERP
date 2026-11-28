@@ -1698,7 +1698,7 @@
       "backlog_parent": "W4-FINANS",
       "title": "Tek genel masraf yerine owner katalog bağlantısı",
       "group": "FIRST_USE",
-      "status": "CONTRACT_REQUIRED",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P0",
       "risk": "K3",
       "scope": "FNS-D51/KIM-D49 mevcut Settings listesini Finance okuma portuyla tüket; ikinci katalog veya örnek seed yok. Muhasebe eşlemesi ayrı kaynaklıdır.",
@@ -1719,8 +1719,11 @@
       ],
       "reuse_mode": "SMALL_EXTENSION",
       "source_findings": [
-        "Host IFinanceExpenseItemCatalog için SingleExpenseItemCatalog kaydediyor; hizmet/masraf tip listeleri KIM-D49 ile zaten açılmıştır.",
-        "Settings katalog portunu bağlamak hesap eşlemesini beklemez; fiş üretimi ayrı eşleme kapısındadır."
+        "FNS-D51/KIM-D49: Finance runtime now consumes the existing scoped Settings ExpenseType owner list. No second catalog, seed, synchronous fallback or inferred account mapping.",
+        "Draft and Record recheck active latest entries and current Finance authority after awaited reads; the last draft catalog check is before staging any row/command/audit. Record keeps its existing owned transaction/rollback.",
+        "Optional owner DisplayName preserves legacy two-argument constructor/deconstruction and two-field wire when null. Existing payment identities, history and original-key replay do not require the current active catalog.",
+        "The existing screen uses owner names, rejects malformed catalogs and prevents new drafts with a removed selected item; unknown-result retries preserve the original body/key.",
+        "Source/local evidence is not actual SQL, browser, full CI, two independent exact-head K3 or business acceptance."
       ],
       "decisions": [
         "FNS-D51",
@@ -1743,7 +1746,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Run the 3 registered SQL facts and native owner/browser journeys in the final combined candidate; refresh pins, mandatory CI and two independent exact-head K3. No grants, mapping policy, activation or deployment performed.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -1752,7 +1755,82 @@
         "tests/GoymenERP.Api.IntegrationTests/FinanceExpensePaymentSqlServerRelationalAcceptanceTests.cs",
         "tests/GoymenERP.Api.IntegrationTests/SettingsReferenceListSqlServerRelationalAcceptanceTests.cs"
       ],
-      "change_files": []
+      "change_files": [
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/ExpensePaymentV1.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceModuleExtensions.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/SettingsFinanceExpenseItemCatalog.cs",
+        "src/backend/Modules/Finance/README.md",
+        "src/frontend/goymen-erp-web/src/finance/ExpensePaymentPage.test.tsx",
+        "src/frontend/goymen-erp-web/src/finance/ExpensePaymentPage.tsx",
+        "src/frontend/goymen-erp-web/src/finance/expensePaymentContract.test.ts",
+        "src/frontend/goymen-erp-web/src/finance/expensePaymentContract.ts",
+        "src/frontend/goymen-erp-web/src/finance/expensePaymentText.ts",
+        "tests/GoymenERP.Api.IntegrationTests/FinanceExpensePaymentSqlServerRelationalAcceptanceTests.SettingsCatalog.cs",
+        "tests/GoymenERP.Finance.UnitTests/FinanceExpenseItemCatalogTests.cs",
+        "tools/relational_inventory/finance.txt"
+      ],
+      "execution": {
+        "source_commit": "66b3c4415d38b7a8c645b466c830532383ca40ea",
+        "gate": "SOURCE_IMPLEMENTED_ACCEPTANCE_PENDING",
+        "reuse": [
+          "REF-CATALOG-01: ISettingsReferenceListReaderV1 + native latest/Active semantics",
+          "REF-EXPENSE-01: existing ExpensePaymentService, Prior replay, FinanceTreasuryTransaction, Audit, HTTP/UI fixtures"
+        ],
+        "checks": {
+          "finance": {
+            "exit": 0,
+            "started": "2026-11-28T15:59:47.3036011+00:00",
+            "head": "e5b6b34be28e2ab18ae52b418927289ad551a365",
+            "ended": "2026-11-28T16:00:49.7464435+00:00",
+            "counters": {
+              "total": "2602",
+              "passed": "2602",
+              "failed": "0",
+              "notExecuted": "0"
+            }
+          },
+          "host": {
+            "head": "66b3c4415d38b7a8c645b466c830532383ca40ea",
+            "started": "2026-11-28T16:01:20.2962844+00:00",
+            "exit": 0,
+            "ended": "2026-11-28T16:13:29.9350880+00:00",
+            "counters": {
+              "total": "126",
+              "passed": "126",
+              "failed": "0",
+              "notExecuted": "0"
+            }
+          },
+          "frontend": {
+            "head": "de8a184faa256672de0637aa1a6ef8704d2964b2",
+            "exit": 0,
+            "started": "2026-11-28T15:54:42.3811996+00:00",
+            "ended": "2026-11-28T15:55:45.3032123+00:00",
+            "counters": {
+              "numTotalTests": 61,
+              "numPassedTests": 61,
+              "numFailedTests": 0,
+              "numPendingTests": 0,
+              "lint": 0,
+              "tsc": 0,
+              "vitest": 0
+            }
+          }
+        },
+        "sql": "NOT_RUN; 3 new actual SQL facts registered in existing Finance inventory; their sources compiled in host phase",
+        "browser": "NOT_RUN",
+        "hosted_ci": "NOT_RUN",
+        "independent_review": "Bounded non-author source peers read backend, frontend and SQL sources with unread=0 and no open P1/P2; not formal K3. Two independent exact-head K3 remain NOT_RUN.",
+        "integration_pins": "Deferred to the combined train closure; no gates removed",
+        "migration": "NONE",
+        "token_consumption": "NOT_EXPOSED; no estimated saving reported",
+        "development_duration": "Phase start/end timestamps recorded; whole development cycle not separately measured",
+        "prior_frontend_phase": {
+          "source_commit": "e02ce31f7ccd16c326040b5ad51c01c90fada830",
+          "result": "61/61 passed, zero skipped, tsc/lint exit0; three NEW lint warnings retained in original artifacts. Corrected at de8a184fa with 61/61, tsc0, lint0/no diagnostics."
+        }
+      }
     },
     {
       "id": "W2-SATIS/CLOSURE-AXES",
