@@ -226,6 +226,22 @@ public sealed class InventoryTransferBaseV2HttpAcceptanceTests(GoymenErpApiFacto
         Assert.Equal("SENTETIK-closed", Assert.Single(response.Headers.GetValues("Idempotency-Original-Correlation-Id")));
     }
 
+    [Fact]
+    public async Task Native_typed_document_reload_uses_real_document_identity_and_bounded_owner_cursor()
+    {
+        var owner = new Owner(); using var host = Host(owner); using var client = Client(host);
+        using var read = await client.GetAsync($"{Documents}/{DocumentId:D}");
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        using var body = JsonDocument.Parse(await read.Content.ReadAsStringAsync());
+        Assert.Equal("inventory.transfer-receipt-document.v2", body.RootElement.GetProperty("sourceVersion").GetString());
+        using var list = await client.GetAsync($"{Documents}/by-transfer/{TransferId:D}?cursor=SENTETIK-bound-cursor");
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.Equal((TransferId, "SENTETIK-bound-cursor"), Assert.Single(owner.DocumentLists));
+        using var invalid = await client.GetAsync($"{Documents}/by-transfer/{TransferId:D}?cursor=x&cursor=y");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode); Assert.Single(owner.DocumentLists);
+        Assert.True(list.Headers.CacheControl is { Private: true, NoStore: true });
+    }
+
     private WebApplicationFactory<Program> Host(Owner owner, string[]? permissions = null) => factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
     {
         services.RemoveAll<IInventoryTransferCommandV2>(); services.AddSingleton<IInventoryTransferCommandV2>(owner);
@@ -271,6 +287,7 @@ public sealed class InventoryTransferBaseV2HttpAcceptanceTests(GoymenErpApiFacto
     private sealed class Owner : IInventoryTransferCommandV2, IInventoryTransferReceiptDocumentsV2
     {
         internal bool Replay; internal InventoryTransferException? Failure; internal int Reads; internal List<Call> Calls { get; } = [];
+        internal List<(Guid, string?)> DocumentLists { get; } = [];
         public Task<InventoryTransferViewV2> GetBaseAsync(Guid id, CancellationToken token = default) { Reads++; return Task.FromResult(View()); }
         private Task<InventoryTransferResultV2> Transfer(string operation, object request, InventoryCommandMetadata metadata)
         { Calls.Add(new(operation, request, metadata)); return Failure is null ? Task.FromResult(new InventoryTransferResultV2(View(), Replay, "SENTETIK-original-correlation")) : Task.FromException<InventoryTransferResultV2>(Failure); }
@@ -289,10 +306,19 @@ public sealed class InventoryTransferBaseV2HttpAcceptanceTests(GoymenErpApiFacto
         private Task<InventoryTransferReceiptDocumentResultV2> Document(string operation, object request, InventoryCommandMetadata metadata)
         {
             Calls.Add(new(operation, request, metadata));
-            return Task.FromResult(new InventoryTransferReceiptDocumentResultV2(new(TestCompanyIds.CompanyA, DocumentId, TransferId, Version, "Draft", Version,
-                At, [new(LineId, LineId, LabelId, UnitId, ProfileId, Version, 28, Quantity, Quantity)], "SENTETIK-owner", At, null, null, null,
-                "inventory.transfer-receipt-document.v2"), Replay, "SENTETIK-original-correlation"));
+            return Task.FromResult(new InventoryTransferReceiptDocumentResultV2(DocumentView(), Replay, "SENTETIK-original-correlation"));
         }
+        private static InventoryTransferReceiptDocumentViewV2 DocumentView() => new(TestCompanyIds.CompanyA, DocumentId, TransferId, Version, "Draft", Version,
+            At, [new(LineId, LineId, LabelId, UnitId, ProfileId, Version, 28, Quantity, Quantity)], "SENTETIK-owner", At, null, null, null,
+            "inventory.transfer-receipt-document.v2");
+        public Task<InventoryTransferReceiptDocumentViewV2?> ReadBaseAsync(Guid id, CancellationToken token = default) =>
+            Task.FromResult<InventoryTransferReceiptDocumentViewV2?>(DocumentView());
+        public Task<InventoryTransferReceiptDocumentsV2> ListBaseAsync(Guid id, string? cursor = null, CancellationToken token = default)
+        {
+            DocumentLists.Add((id, cursor));
+            return Task.FromResult(new InventoryTransferReceiptDocumentsV2(TestCompanyIds.CompanyA, id, [DocumentView()], false));
+        }
+
         public Task<InventoryTransferReceiptDocumentResultV2> CreateBaseAsync(CreateInventoryTransferReceiptDocumentV2 r, InventoryCommandMetadata m, CancellationToken t = default) => Document("create-document", r, m);
         public Task<InventoryTransferReceiptDocumentResultV2> FinalizeBaseAsync(Guid id, FinalizeInventoryTransferReceiptDocumentV1 r, InventoryCommandMetadata m, CancellationToken t = default) => Document("finalize-document", r, m);
     }

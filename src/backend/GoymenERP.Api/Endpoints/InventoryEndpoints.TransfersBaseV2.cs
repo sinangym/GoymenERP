@@ -120,6 +120,37 @@ public static partial class InventoryEndpoints
         var documents = endpoints.MapGroup(BaseReceiptDocumentPathV2).WithTags("Inventory")
             .RequireCompanyContext().RequireAuthorization(InventoryPermissionManifestV1.StockTransferWrite)
             .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata());
+        documents.MapGet("/{documentId:guid}", async (Guid documentId, HttpContext context,
+            IInventoryTransferReceiptDocumentsV2 owner, CancellationToken token) =>
+        {
+            SetPrivateNoStore(context.Response);
+            if (context.Request.Query.Count != 0) return ReceiptDocumentProblem(new(400, InventoryTransferReceiptDocumentV1.Invalid));
+            try
+            {
+                var result = await owner.ReadBaseAsync(documentId, token);
+                return result is null ? Results.Problem(statusCode: 404) : Results.Ok(result);
+            }
+            catch (InventoryTransferException error) { return ReceiptDocumentProblem(error); }
+        }).WithName("GetInventoryTransferReceiptDocumentV2").Produces<InventoryTransferReceiptDocumentViewV2>()
+            .ProducesErpBadRequest(InventoryTransferReceiptDocumentV1.Invalid).ProducesErpCodeLessNotFound()
+            .ProducesErpConflict(InventoryTransferReceiptDocumentV1.VersionConflict, InventoryTransferReceiptDocumentV1.BindingConflict,
+                InventoryTransferCodesV1.TransferVersionConflict, InventoryTransferCodesV1.TransferStateConflict, InventoryTransferCodesV1.IdempotencyConflict)
+            .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+        documents.MapGet("/by-transfer/{transferId:guid}", async (Guid transferId, HttpContext context,
+            IInventoryTransferReceiptDocumentsV2 owner, CancellationToken token) =>
+        {
+            SetPrivateNoStore(context.Response);
+            if (context.Request.Query.Any(pair => pair.Key != "cursor" || pair.Value.Count != 1)
+                || context.Request.Query.TryGetValue("cursor", out var supplied) && string.IsNullOrWhiteSpace(supplied[0]))
+                return ReceiptDocumentProblem(new(400, InventoryTransferReceiptDocumentV1.Invalid));
+            var cursor = context.Request.Query.TryGetValue("cursor", out var values) ? values[0] : null;
+            try { return Results.Ok(await owner.ListBaseAsync(transferId, cursor, token)); }
+            catch (InventoryTransferException error) { return ReceiptDocumentProblem(error); }
+        }).WithName("ListInventoryTransferReceiptDocumentsV2").Produces<InventoryTransferReceiptDocumentsV2>()
+            .ProducesErpBadRequest(InventoryTransferReceiptDocumentV1.Invalid).ProducesErpCodeLessNotFound()
+            .ProducesErpConflict(InventoryTransferReceiptDocumentV1.VersionConflict, InventoryTransferReceiptDocumentV1.BindingConflict,
+                InventoryTransferCodesV1.TransferVersionConflict, InventoryTransferCodesV1.TransferStateConflict, InventoryTransferCodesV1.IdempotencyConflict)
+            .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
         BaseReceiptDocumentCommand(documents.MapPost("", async (HttpContext context, IInventoryTransferReceiptDocumentsV2 owner,
             ICurrentUser user, ICorrelationContext correlation, CancellationToken token) =>
         {
