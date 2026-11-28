@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>Controlled native-shaped owner answers; not native Sales/SQL acceptance or a shipped catalogue pin.</summary>
-public sealed class AiSalesDraftSummaryToolTests
+public sealed partial class AiSalesDraftSummaryToolTests
 {
     [Fact]
     public async Task Exact_owner_quantities_are_copied_without_prices_people_notes_or_arithmetic()
@@ -26,14 +26,16 @@ public sealed class AiSalesDraftSummaryToolTests
         Assert.Equal("1.2500", Assert.Single(content.Lines).Quantity);
         Assert.Equal(f.Id, content.DraftId);
         Assert.Equal(f.Id, f.Owner.LastId); Assert.Equal(1, f.Owner.Calls);
+        Assert.Equal(1, f.Owner.StatusCalls); Assert.Equal(f.Id, f.Owner.LastStatusId);
         Assert.Equal([SalesPermissionManifestV1.DraftsRead], f.Tool.Descriptor.RequiredPermissions);
         Assert.DoesNotContain("PRIVATE", answer.ContentJson!);
         using var json = JsonDocument.Parse(answer.ContentJson!);
         // AiReadResultV1 canonicalizes JSON object keys; verify the exact canonical surface, including nested keys.
-        Assert.Equal(["approvalState", "draftId", "lines", "revision", "state", "version"], json.RootElement.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["approvalState", "draftId", "lines", "revision", "state", "statusEvidence", "version"], json.RootElement.EnumerateObject().Select(p => p.Name));
         Assert.Equal(["lineId", "lineNo", "orderUnitId", "productId", "quantity"],
             json.RootElement.GetProperty("lines")[0].EnumerateObject().Select(p => p.Name));
         f.Owner.Answer = f.Owner.Answer with { Draft = f.Owner.Answer.Draft with { Version = "8" } };
+        f.Owner.StatusAnswer = f.Owner.StatusAnswer with { DraftVersion = f.Owner.Answer.Draft.Version };
         Assert.NotEqual(answer.Source.SourceVersion, (await f.Read()).Source!.SourceVersion);
     }
 
@@ -147,6 +149,9 @@ public sealed class AiSalesDraftSummaryToolTests
                     "999999.99", Guid.NewGuid(), null, "PRIVATE-line-note", null, "99", SalesPriceDisclosure.Visible)],
                 null, null, null, null, null, null, new("PRIVATE-submitter", null, "PRIVATE-decider", null, "PRIVATE-reason"),
                 new(false, null, "PRIVATE-acceptor", null, false), false, false);
+            Owner.StatusAnswer = new(draft.Version, draft.Revision, new("Draft"), new(draft.ApprovalState),
+                new("NotRequired", null), new("NoSource"), new("NotStarted", false, null, null, []),
+                new("NoSource", SalesDraftInvoicingGatesV1.NotApproved, null), new("NoSource"), false);
             Tool = new(service, Company, User, Authority, TimeProvider.System);
         }
         public Task<AiReadResultV1> Read() => Tool.ReadAsync(new(JsonSerializer.Serialize(new { draftId = Id })), Context);
@@ -155,12 +160,23 @@ public sealed class AiSalesDraftSummaryToolTests
     public class SummaryOwnerProxy : DispatchProxy
     {
         public SalesOrderDraftDetailView Answer { get; set; } = null!;
+        public SalesOrderDraftStatusResponse StatusAnswer { get; set; } = null!;
         public Exception? Failure { get; set; }
+        public Exception? StatusFailure { get; set; }
         public Action? AfterRead { get; set; }
+        public Action? AfterStatusRead { get; set; }
         public int Calls { get; private set; }
+        public int StatusCalls { get; private set; }
         public Guid LastId { get; private set; }
+        public Guid LastStatusId { get; private set; }
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
+            if (targetMethod?.Name == nameof(ISalesDraftService.GetDraftStatusAsync))
+            {
+                StatusCalls++; LastStatusId = (Guid)args![0]!;
+                if (StatusFailure is { } failure) return Task.FromException<SalesOrderDraftStatusResponse>(failure);
+                AfterStatusRead?.Invoke(); return Task.FromResult(StatusAnswer);
+            }
             if (targetMethod?.Name != nameof(ISalesDraftService.GetDraftDetailAsync)) throw new NotSupportedException();
             Calls++; LastId = (Guid)args![0]!;
             if (Failure is { } error) return Task.FromException<SalesOrderDraftDetailView>(error);
