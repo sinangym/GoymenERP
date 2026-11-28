@@ -597,7 +597,7 @@ export function decodeWorkDecisionPreview(value: unknown, company: string, kind:
       || (proof.block !== 'Free' && proof.block !== 'Blocked') || !transferDispatchUtc(proof.scrappedAtUtc) || !transferDispatchUtc(proof.recordedAtUtc)
       || !text(proof.reason) || proof.reason.length > 1000 || !text(proof.recordedBy) || proof.recordedBy.length > 128
       || value.rules.length !== 1 || !record(value.rules[0]) || value.rules[0].ruleCode !== 'inventory.stock-scrap-request'
-      || value.rules[0].threshold !== null || value.rules[0].actual !== proof.scrapQuantity || value.rules[0].deviation !== null || !same(value.rules[0].unit, proof.unitId)
+      || value.rules[0].threshold !== null || value.rules[0].actual !== proof.scrapQuantity || value.rules[0].deviation !== null || !same(value.rules[0].unit, proof.unitId as string)
       || value.references.length !== 3 || value.references.filter(ref => record(ref) && ref.role === 'inventory-label' && same(ref.recordId, proof.labelId as string) && ref.link === null).length !== 1
       || value.references.filter(ref => record(ref) && ref.role === 'product' && same(ref.recordId, proof.productId as string)).length !== 1
       || value.references.filter(ref => record(ref) && ref.role === 'location' && same(ref.recordId, proof.locationId as string)).length !== 1) return null
