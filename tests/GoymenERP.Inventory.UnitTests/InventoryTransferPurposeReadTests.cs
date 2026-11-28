@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Inventory.UnitTests;
 
-public sealed class InventoryTransferPurposeReadTests
+public sealed partial class InventoryTransferPurposeReadTests
 {
     private static readonly Guid Company = Guid.Parse("635cad21-a981-4484-82b0-f600049f0db3");
     private static readonly Guid Transfer = Guid.Parse("855ce98f-a846-447e-872e-9d374464cda2");

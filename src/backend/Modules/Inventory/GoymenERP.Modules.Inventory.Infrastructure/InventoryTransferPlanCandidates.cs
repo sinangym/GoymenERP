@@ -6,8 +6,9 @@ using GoymenERP.Modules.Inventory.Domain.Labels;
 namespace GoymenERP.Modules.Inventory.Infrastructure;
 
 /// <summary>Bounded owner observation under the consuming transfer permission. No extra report permission or stock write.</summary>
-internal sealed class InventoryTransferPlanCandidates(ICompanyContext company, ICurrentUser user,
-    IErpAuthorityRevalidationService authority, IInventoryStockPositionReader? source) : IInventoryTransferPlanCandidatesV1
+internal sealed partial class InventoryTransferPlanCandidates(ICompanyContext company, ICurrentUser user,
+    IErpAuthorityRevalidationService authority, IInventoryStockPositionReader? source,
+    IInventoryTransferPlanCandidateReaderV2? baseSource = null) : IInventoryTransferPlanCandidatesV1, IInventoryTransferPlanCandidatesV2
 {
     public async Task<InventoryTransferPlanCandidatesV1> SearchAsync(string? query, int limit = 25,
         CancellationToken cancellationToken = default)
@@ -50,23 +51,7 @@ internal sealed class InventoryTransferPlanCandidates(ICompanyContext company, I
             throw Unavailable();
         }
 
-        async Task FenceAsync()
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Same();
-            PermissionScope scope;
-            try { scope = await authority.RevalidatePermissionScopeAsync(InventoryPermissionManifestV1.StockTransferWrite, companyId, cancellationToken); }
-            catch (OperationCanceledException) { throw; }
-            catch { Same(); throw Unavailable(); }
-            Same();
-            if (!scope.IsGranted || !scope.IsCompanyWide) throw new InventoryTransferException(403, InventoryTransferCodesV1.Forbidden);
-        }
-        void Same()
-        {
-            if (companyId == Guid.Empty || !company.IsResolved || company.CompanyId != companyId || !user.IsAuthenticated
-                || string.IsNullOrWhiteSpace(actor) || user.UserId != actor || !user.CanAccessCompany(companyId))
-                throw new InventoryTransferException(403, InventoryTransferCodesV1.Forbidden);
-        }
+        Task FenceAsync() => CandidateFenceAsync(companyId, actor, cancellationToken);
     }
     private static InventoryTransferException Unavailable() => new(503, InventoryTransferCodesV1.Unavailable);
 }
