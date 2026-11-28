@@ -34,7 +34,7 @@ internal sealed class CounterpartyUnorderedSupplierSelectionV1(CounterpartyDbCon
     }
     internal IQueryable<Row> Rows(Guid companyId, string? query = null, Guid? partyId = null, Guid? accountId = null)
     {
-        // Code is a converted value object. Filter exact canonical codes and sort the mapped property,
+        // Code is a converted value object. Filter exact canonical codes without invoking string methods on the mapped code,
         // never ask SQL to translate Code.Value/string methods on that converted value object.
         PartyCode? code = null;
         if (!string.IsNullOrEmpty(query)) { try { code = PartyCode.Parse(query); } catch (ArgumentException) { } }
@@ -44,7 +44,7 @@ internal sealed class CounterpartyUnorderedSupplierSelectionV1(CounterpartyDbCon
                 && (account.Roles & PartyRole.Supplier) == PartyRole.Supplier
                 && (partyId == null || party.Id == partyId) && (accountId == null || account.Id == accountId)
                 && (string.IsNullOrEmpty(query) || party.LegalName.Contains(query) || code != null && party.Code == code)
-            orderby party.Code, account.Id
+            orderby party.LegalName, account.Id
             select new Row(party.Id, account.Id, account.CompanyId, party.Code, party.LegalName, party.Version, account.Version);
     }
     private static CounterpartyUnorderedSupplierV1 Project(Row row)
