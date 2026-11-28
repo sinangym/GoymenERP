@@ -1,0 +1,327 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using GoymenERP.Api.Ai;
+using GoymenERP.Api.Ai.ScheduledTasks;
+using GoymenERP.Api.Endpoints;
+using GoymenERP.Api.Errors;
+using GoymenERP.Api.Multitenancy;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.AiKnowledge.Domain;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+// Actual Program/auth/company/error pipeline with an explicitly synthetic owner port.
+// No route remapping or shell bypass; no native transaction, SQL, Settings policy or scheduler acceptance claim.
+public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : IClassFixture<GoymenErpApiFactory>
+{
+    private static readonly Guid Id = Guid.Parse("d7900000-0000-4000-8000-000000000002");
+    private static readonly DateTimeOffset At = DateTimeOffset.Parse("2026-11-28T06:00:00.1234567Z", CultureInfo.InvariantCulture);
+    private static string Path => $"/api/v1/ai/scheduled-tasks/{Id:D}";
+    private const string Create = "{\"purpose\":\"work.morning-summary.v1\",\"effect\":1,\"scheduleVersion\":\"settings-v1\"}";
+    private const string Version = "{\"expectedVersion\":\"9007199254740993\"}";
+
+    [Theory]
+    [InlineData("GetOwnAiScheduledTaskV1", "GET", "", 200)]
+    [InlineData("CreateOwnAiScheduledTaskV1", "POST", "", 201)]
+    [InlineData("UpdateOwnAiScheduledTaskV1", "POST", "/update", 200)]
+    [InlineData("PauseOwnAiScheduledTaskV1", "POST", "/pause", 200)]
+    [InlineData("CloseOwnAiScheduledTaskV1", "POST", "/close", 200)]
+    public void Real_host_exposes_only_self_routes_with_native_auth_company_and_failure_metadata(string name, string method, string suffix, int success)
+    {
+        using var host = Host(new Probe()); using var client = Client(host);
+        var routes = host.Services.GetServices<EndpointDataSource>().SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
+        var route = Assert.Single(routes, value => value.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == name);
+        Assert.Equal("/api/v1/ai/scheduled-tasks/{taskId:guid}" + suffix, route.RoutePattern.RawText);
+        Assert.Equal([method], route.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
+        Assert.NotEmpty(route.Metadata.GetOrderedMetadata<IAuthorizeData>());
+        Assert.NotNull(route.Metadata.GetMetadata<RequiresCompanyContextAttribute>());
+        var responses = route.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>();
+        Assert.Equal(method == "GET" ? typeof(AiScheduledTaskApiViewV1) : typeof(AiScheduledTaskApiResponseV1),
+            Assert.Single(responses, value => value.StatusCode == success).Type);
+        foreach (var status in new[] { 400, 401, 403, 404, 503 }) Assert.Contains(responses, value => value.StatusCode == status);
+        if (method == "POST") foreach (var status in new[] { 409, 415 }) Assert.Contains(responses, value => value.StatusCode == status);
+        Assert.Equal(5, routes.Count(value => value.RoutePattern.RawText?.StartsWith("/api/v1/ai/scheduled-tasks/", StringComparison.Ordinal) == true));
+    }
+
+    [Theory]
+    [InlineData(false, false)] [InlineData(true, false)] [InlineData(false, true)]
+    public async Task Both_independent_features_are_required_before_any_native_read_or_command(bool global, bool feature)
+    {
+        var probe = new Probe { Global = global, Feature = feature };
+        using var host = Host(probe); using var client = Client(host);
+        using var request = Request(Create); using var post = await client.SendAsync(request);
+        using var get = await client.GetAsync(Path);
+        await Problem(post, 503, ErpProblemCodes.ServiceUnavailable);
+        await Problem(get, 503, ErpProblemCodes.ServiceUnavailable);
+        Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads);
+    }
+
+    [Theory]
+    [InlineData("unknown")] [InlineData("duplicate")] [InlineData("missing")] [InlineData("null-purpose")]
+    [InlineData("null-schedule")] [InlineData("string-effect")] [InlineData("null-body")]
+    [InlineData("owner")] [InlineData("missing-key")] [InlineData("duplicate-key")] [InlineData("query")]
+    public async Task Malformed_or_client_owned_fields_never_reach_the_native_command(string fault)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        var body = fault switch
+        {
+            "unknown" => Create.Insert(1, "\"budget\":1,"),
+            "duplicate" => Create.Insert(1, "\"effect\":1,"),
+            "missing" => "{\"purpose\":\"work.morning-summary.v1\",\"effect\":1}",
+            "null-purpose" => Create.Replace("\"work.morning-summary.v1\"", "null", StringComparison.Ordinal),
+            "null-schedule" => Create.Replace("\"settings-v1\"", "null", StringComparison.Ordinal),
+            "string-effect" => Create.Replace("\"effect\":1", "\"effect\":\"1\"", StringComparison.Ordinal),
+            "null-body" => "null",
+            "owner" => Create.Insert(1, "\"ownerActorId\":\"SENTETIK-other\","),
+            _ => Create
+        };
+        using var request = Request(body, fault == "query" ? "?companyId=" + Guid.NewGuid() : "");
+        if (fault == "missing-key") request.Headers.Remove("Idempotency-Key");
+        if (fault == "duplicate-key") request.Headers.Add("Idempotency-Key", "SENTETIK-other");
+        using var response = await client.SendAsync(request);
+        await Problem(response, 400, "ai_scheduled_task_invalid");
+        Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads);
+    }
+
+    [Theory]
+    [InlineData("0")] [InlineData("01")] [InlineData("+1")] [InlineData(" 1")]
+    [InlineData("9223372036854775807")] [InlineData("9223372036854775808")]
+    public async Task Mutation_version_is_exact_positive_incrementable_Int64_text(string version)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        using var request = Request(JsonSerializer.Serialize(new { expectedVersion = version }), "/pause");
+        using var response = await client.SendAsync(request);
+        await Problem(response, 400, "ai_scheduled_task_invalid"); Assert.Equal(0, probe.Calls);
+    }
+
+    [Fact]
+    public async Task Non_JSON_is_415_and_anonymous_or_foreign_company_never_reaches_the_owner()
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        using var request = Request(Create); request.Content = new StringContent(Create, Encoding.UTF8, "text/plain");
+        using var media = await client.SendAsync(request); Assert.Equal(HttpStatusCode.UnsupportedMediaType, media.StatusCode); NoStore(media);
+        using var anonymous = host.CreateClient(); using var unauthenticated = await anonymous.GetAsync(Path);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+        client.DefaultRequestHeaders.Remove("X-Company-Id"); client.DefaultRequestHeaders.Add("X-Company-Id", Guid.NewGuid().ToString("D"));
+        using var foreign = await client.GetAsync(Path); Assert.Equal(HttpStatusCode.Forbidden, foreign.StatusCode);
+        Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads);
+    }
+
+    [Theory]
+    [InlineData("", 201, "1", AiScheduledTaskStateV1.Active)]
+    [InlineData("/update", 200, "9007199254740994", AiScheduledTaskStateV1.Paused)]
+    [InlineData("/pause", 200, "9007199254740994", AiScheduledTaskStateV1.Paused)]
+    [InlineData("/close", 200, "9007199254740994", AiScheduledTaskStateV1.Closed)]
+    public async Task Commands_forward_exact_native_CAS_and_server_metadata_without_a_human_read(string suffix, int status, string version, AiScheduledTaskStateV1 state)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        var body = suffix == "" ? Create : suffix == "/update" ? "{\"expectedVersion\":\"9007199254740993\",\"purpose\":\"work.morning-summary.v1\",\"effect\":1,\"scheduleVersion\":\"settings-v1\",\"active\":false}" : Version;
+        using var request = Request(body, suffix); using var response = await client.SendAsync(request);
+        Assert.Equal(status, (int)response.StatusCode); NoStore(response);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(["task", "isReplay", "originalCorrelationId"], json.RootElement.EnumerateObject().Select(p => p.Name).ToArray());
+        var task = json.RootElement.GetProperty("task");
+        Assert.Equal(version, task.GetProperty("version").GetString()); Assert.Equal((int)state, task.GetProperty("state").GetInt32());
+        Assert.Equal(TestCompanyIds.CompanyA, task.GetProperty("companyId").GetGuid());
+        Assert.Equal(probe.Actor, task.GetProperty("ownerActorId").GetString());
+        Assert.Equal(At, task.GetProperty("createdAtUtc").GetDateTimeOffset());
+        Assert.False(json.RootElement.GetProperty("isReplay").GetBoolean()); Assert.False(response.Headers.Contains("Idempotency-Replayed"));
+        Assert.Equal("SENTETIK-original-key", probe.Metadata!.IdempotencyKey);
+        Assert.Equal("SENTETIK-correlation-A", probe.Metadata.CorrelationId);
+        Assert.Equal(suffix == "" ? (long?)null : 9007199254740993L, probe.Expected);
+        Assert.Equal(1, probe.Calls); Assert.Equal(1, probe.Effects); Assert.Equal(0, probe.Reads);
+    }
+
+    [Fact]
+    public async Task Read_projects_all_ten_fields_and_max_Int64_without_modifying_native_numeric_wire()
+    {
+        var probe = new Probe { ReadVersion = long.MaxValue }; using var host = Host(probe); using var client = Client(host);
+        using var response = await client.GetAsync(Path); Assert.Equal(HttpStatusCode.OK, response.StatusCode); NoStore(response);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(["companyId", "taskId", "ownerActorId", "purpose", "effect", "state", "version", "scheduleVersion", "createdAtUtc", "updatedAtUtc"],
+            json.RootElement.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(long.MaxValue.ToString(CultureInfo.InvariantCulture), json.RootElement.GetProperty("version").GetString());
+        using var native = JsonDocument.Parse(JsonSerializer.Serialize(probe.ReadView, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        Assert.Equal(JsonValueKind.Number, native.RootElement.GetProperty("version").ValueKind);
+        Assert.Equal(long.MaxValue, native.RootElement.GetProperty("version").GetInt64());
+        Assert.Equal(1, probe.Reads); Assert.Equal(0, probe.Calls);
+    }
+
+    [Theory]
+    [InlineData("{\"expectedVersion\":1}", "/pause")]
+    [InlineData("{\"expectedVersion\":null}", "/close")]
+    [InlineData("{\"expectedVersion\":\"1\",\"purpose\":\"work.morning-summary.v1\",\"effect\":1,\"scheduleVersion\":\"settings-v1\",\"active\":null}", "/update")]
+    [InlineData("{\"expectedVersion\":\"1\",\"purpose\":\"work.morning-summary.v1\",\"effect\":1,\"scheduleVersion\":\"settings-v1\",\"active\":\"false\"}", "/update")]
+    public async Task Update_and_state_commands_preserve_explicit_JSON_member_types(string body, string suffix)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        using var request = Request(body, suffix); using var response = await client.SendAsync(request);
+        await Problem(response, 400, "ai_scheduled_task_invalid"); Assert.Equal(0, probe.Calls);
+    }
+
+    [Fact]
+    public async Task Same_key_with_a_different_native_command_is_conflict_and_never_a_second_effect()
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        using (var first = Request(Create)) using (var response = await client.SendAsync(first)) Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var changed = Request("{\"expectedVersion\":\"1\"}", "/pause"); using var conflict = await client.SendAsync(changed);
+        await Problem(conflict, 409, "ai_scheduled_task_idempotency_conflict");
+        Assert.Equal(2, probe.Calls); Assert.Equal(1, probe.Effects); Assert.Equal(0, probe.Reads);
+    }
+
+    [Fact]
+    public async Task Final_read_feature_loss_releases_no_task_and_cannot_be_treated_as_a_successful_read()
+    {
+        var probe = new Probe(); probe.After = () => probe.Feature = false;
+        using var host = Host(probe); using var client = Client(host); using var response = await client.GetAsync(Path);
+        await Problem(response, 503, ErpProblemCodes.ServiceUnavailable);
+        Assert.Equal(1, probe.Reads); Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Effects);
+    }
+
+    [Theory]
+    [InlineData(401, ErpProblemCodes.AuthenticationRequired)] [InlineData(403, ErpProblemCodes.Forbidden)]
+    [InlineData(503, ErpProblemCodes.ServiceUnavailable)]
+    public async Task Native_refusals_expose_only_safe_platform_codes(int status, string code)
+    {
+        var probe = new Probe { Status = status }; using var host = Host(probe); using var client = Client(host);
+        using var request = Request(Create); using var response = await client.SendAsync(request);
+        await Problem(response, status, code); Assert.Equal(1, probe.Calls); Assert.Equal(0, probe.Effects);
+    }
+
+    [Theory]
+    [InlineData("ai_scheduled_task_version_conflict")] [InlineData("ai_scheduled_task_active_limit")]
+    [InlineData("ai_scheduled_task_purpose_changed")] [InlineData("ai_scheduled_task_closed")]
+    public async Task Exact_native_conflict_codes_are_preserved_without_a_false_success(string code)
+    {
+        var probe = new Probe { Status = 409, Code = code }; using var host = Host(probe); using var client = Client(host);
+        using var request = Request(Create); using var response = await client.SendAsync(request);
+        await Problem(response, 409, code); Assert.Equal(1, probe.Calls); Assert.Equal(0, probe.Effects);
+    }
+
+    [Theory]
+    [InlineData("company")] [InlineData("actor")] [InlineData("id")] [InlineData("version")]
+    [InlineData("correlation")] [InlineData("run")]
+    public async Task Malformed_native_receipt_is_suppressed_after_the_controlled_effect_without_claiming_rollback(string fault)
+    {
+        var probe = new Probe { Fault = fault }; using var host = Host(probe); using var client = Client(host);
+        using var request = Request(Create); using var response = await client.SendAsync(request);
+        await Problem(response, 503, ErpProblemCodes.ServiceUnavailable);
+        Assert.Equal(1, probe.Effects); Assert.Equal(1, probe.Calls); Assert.Equal(0, probe.Reads);
+    }
+
+    [Fact]
+    public async Task Post_effect_feature_loss_is_unknown_then_original_key_recovers_original_result_and_correlation_without_GET()
+    {
+        var probe = new Probe(); probe.After = () => probe.Feature = false;
+        using var host = Host(probe); using var client = Client(host);
+        using (var first = Request(Create)) using (var response = await client.SendAsync(first))
+            await Problem(response, 503, ErpProblemCodes.ServiceUnavailable);
+        Assert.Equal(1, probe.Effects);
+        probe.Feature = true; probe.After = null; probe.ReadVersion = 19; // Current state must not replace the retained command answer.
+        using var retry = Request(Create); retry.Headers.Remove("X-Correlation-Id"); retry.Headers.Add("X-Correlation-Id", "SENTETIK-correlation-B");
+        using var replay = await client.SendAsync(retry); Assert.Equal(HttpStatusCode.Created, replay.StatusCode); NoStore(replay);
+        Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
+        Assert.Equal("SENTETIK-correlation-A", Assert.Single(replay.Headers.GetValues("Idempotency-Original-Correlation-Id")));
+        using var json = JsonDocument.Parse(await replay.Content.ReadAsStringAsync());
+        Assert.True(json.RootElement.GetProperty("isReplay").GetBoolean());
+        Assert.Equal("1", json.RootElement.GetProperty("task").GetProperty("version").GetString());
+        Assert.Equal("SENTETIK-correlation-A", json.RootElement.GetProperty("originalCorrelationId").GetString());
+        Assert.Equal(2, probe.Calls); Assert.Equal(1, probe.Effects); Assert.Equal(0, probe.Reads);
+    }
+
+    private WebApplicationFactory<Program> Host(Probe probe) => factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+    {
+        services.RemoveAll<IAiScheduledTaskServiceV1>();
+        services.AddScoped<IAiScheduledTaskServiceV1>(p => new ScopedOwner(probe, p.GetRequiredService<ICompanyContext>(), p.GetRequiredService<ICurrentUser>()));
+        services.RemoveAll<IOptions<AiRuntimeOptions>>(); services.AddSingleton<IOptions<AiRuntimeOptions>>(new Runtime(probe));
+        services.RemoveAll<IOptions<AiScheduledTaskApiOptions>>(); services.AddSingleton<IOptions<AiScheduledTaskApiOptions>>(new Feature(probe));
+    }));
+    private static HttpClient Client(WebApplicationFactory<Program> host)
+    {
+        var client = host.CreateClient(); client.DefaultRequestHeaders.Add("X-Development-User", TestUsers.GroupAdmin);
+        client.DefaultRequestHeaders.Add("X-Company-Id", TestCompanyIds.CompanyA.ToString("D")); return client;
+    }
+    private static HttpRequestMessage Request(string body, string suffix = "")
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, Path + suffix) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        request.Headers.Add("Idempotency-Key", "SENTETIK-original-key"); request.Headers.Add("X-Correlation-Id", "SENTETIK-correlation-A"); return request;
+    }
+    private static void NoStore(HttpResponseMessage response)
+    {
+        Assert.True(response.Headers.CacheControl!.Private); Assert.True(response.Headers.CacheControl.NoStore);
+        Assert.Contains(response.Headers.Pragma, value => value.Name == "no-cache");
+    }
+    private static async Task Problem(HttpResponseMessage response, int status, string code)
+    {
+        Assert.Equal(status, (int)response.StatusCode); NoStore(response);
+        var body = await response.Content.ReadAsStringAsync(); using var json = JsonDocument.Parse(body);
+        Assert.Equal(code, json.RootElement.GetProperty("code").GetString());
+        Assert.False(json.RootElement.TryGetProperty("task", out _)); Assert.False(json.RootElement.TryGetProperty("run", out _));
+        Assert.DoesNotContain("SENTETIK-private-code", body, StringComparison.Ordinal); Assert.False(response.Headers.Contains("Idempotency-Replayed"));
+    }
+    private sealed class Runtime(Probe probe) : IOptions<AiRuntimeOptions>
+    { public AiRuntimeOptions Value => new() { Enabled = probe.Global }; }
+    private sealed class Feature(Probe probe) : IOptions<AiScheduledTaskApiOptions>
+    { public AiScheduledTaskApiOptions Value => new() { Enabled = probe.Feature }; }
+    private sealed class Probe
+    {
+        public bool Global = true, Feature = true;
+        public int Calls, Reads, Effects;
+        public int? Status;
+        public string? Code, Fault, Actor;
+        public long? Expected;
+        public long ReadVersion = 1;
+        public AiScheduledTaskMetadataV1? Metadata;
+        public AiScheduledTaskViewV1? ReadView;
+        public Action? After;
+        public readonly Dictionary<string, (string Body, AiScheduledTaskResponseV1 Result)> Commands = [];
+    }
+    private sealed class ScopedOwner(Probe probe, ICompanyContext company, ICurrentUser user) : IAiScheduledTaskServiceV1
+    {
+        private AiScheduledTaskViewV1 View(Guid id, long version, AiScheduledTaskStateV1 state) => new(company.CompanyId, id, user.UserId!,
+            AiScheduledTaskPurposesV1.MorningSummary, AiScheduledTaskEffectV1.Read, state, version, "settings-v1", At, At);
+        public Task<AiScheduledTaskViewV1?> ReadOwnAsync(Guid taskId, CancellationToken token = default)
+        {
+            probe.Reads++; probe.Actor = user.UserId; probe.ReadView = View(taskId, probe.ReadVersion, AiScheduledTaskStateV1.Active);
+            probe.After?.Invoke(); return Task.FromResult<AiScheduledTaskViewV1?>(probe.ReadView);
+        }
+        private Task<AiScheduledTaskResponseV1> Command(string action, Guid id, long? expected, AiScheduledTaskStateV1 state,
+            AiScheduledTaskDefinitionV1? definition, AiScheduledTaskMetadataV1 metadata)
+        {
+            probe.Calls++; probe.Actor = user.UserId; probe.Metadata = metadata; probe.Expected = expected;
+            if (probe.Status is { } status) throw new AiScheduledTaskException(status, probe.Code ?? "SENTETIK-private-code");
+            var body = JsonSerializer.Serialize(new { action, id, expected, definition, state });
+            if (probe.Commands.TryGetValue(metadata.IdempotencyKey, out var retained))
+            {
+                if (retained.Body != body) throw new AiScheduledTaskException(409, "ai_scheduled_task_idempotency_conflict");
+                return Task.FromResult(retained.Result with { IsReplay = true });
+            }
+            probe.Effects++;
+            var view = View(id, expected is { } version ? checked(version + 1) : 1, state);
+            view = probe.Fault switch { "company" => view with { CompanyId = TestCompanyIds.CompanyB }, "actor" => view with { OwnerActorId = Guid.NewGuid().ToString() },
+                "id" => view with { TaskId = Guid.NewGuid() }, "version" => view with { Version = 2 }, _ => view };
+            var result = new AiScheduledTaskResponseV1(action == "create" ? 201 : 200, null, view,
+                probe.Fault == "run" ? new(company.CompanyId, id, user.UserId!, 1, At, "settings-v1", "read", null, At) : null,
+                false, probe.Fault == "correlation" ? "SENTETIK-foreign-correlation" : metadata.CorrelationId);
+            probe.Commands.Add(metadata.IdempotencyKey, (body, result)); probe.After?.Invoke(); return Task.FromResult(result);
+        }
+        public Task<AiScheduledTaskResponseV1> CreateAsync(Guid id, AiScheduledTaskDefinitionV1 definition, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => Command("create", id, null, AiScheduledTaskStateV1.Active, definition, metadata);
+        public Task<AiScheduledTaskResponseV1> UpdateAsync(Guid id, long expected, AiScheduledTaskDefinitionV1 definition, bool active, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => Command("update", id, expected, active ? AiScheduledTaskStateV1.Active : AiScheduledTaskStateV1.Paused, definition, metadata);
+        public Task<AiScheduledTaskResponseV1> PauseAsync(Guid id, long expected, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => Command("pause", id, expected, AiScheduledTaskStateV1.Paused, null, metadata);
+        public Task<AiScheduledTaskResponseV1> CloseAsync(Guid id, long expected, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => Command("close", id, expected, AiScheduledTaskStateV1.Closed, null, metadata);
+        public Task<AiScheduledTaskResponseV1> ViewForManagerAsync(Guid taskId, string ownerActorId, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => throw new NotSupportedException();
+        public Task<AiScheduledTaskResponseV1> CloseForManagerAsync(Guid taskId, string ownerActorId, long expectedVersion, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => throw new NotSupportedException();
+        public Task<AiScheduledTaskResponseV1> RunCurrentAsync(Guid taskId, AiScheduledTaskRunRequestV1 request, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => throw new NotSupportedException();
+    }
+}

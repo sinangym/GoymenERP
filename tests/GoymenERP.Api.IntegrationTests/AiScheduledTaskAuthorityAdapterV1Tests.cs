@@ -85,6 +85,37 @@ public sealed class AiScheduledTaskAuthorityAdapterV1Tests
 
     [Theory]
     [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)]
+    public async Task Independent_C5_flag_is_rechecked_after_every_normal_completing_owner_callback(int boundary)
+    {
+        var f = new Fixture();
+        f.Ports.After = step => { if (step == boundary) f.Feature.Feature.Enabled = false; };
+        var answer = await f.Check();
+        Assert.Equal(AiScheduledTaskAuthorityOutcomeV1.Unavailable, answer.Outcome);
+        Assert.Null(answer.PermissionCode);
+        Assert.Equal(boundary, f.Ports.Calls);
+    }
+
+    [Theory]
+    [InlineData("missing")] [InlineData("disabled")] [InlineData("unreadable")]
+    public async Task Global_AI_alone_never_enables_C5(string fault)
+    {
+        var f = new Fixture();
+        f.Feature.Feature.Enabled = fault != "disabled";
+        f.Feature.Unreadable = fault == "unreadable";
+        var adapter = new AiScheduledTaskAuthorityAdapterV1(f.Company, f.User, f.Options, f.Ports, f.Ports,
+            fault == "missing" ? null : f.Feature);
+        var answer = await adapter.CheckAsync(TestCompanyIds.CompanyA, f.Actor, f.Actor, AiScheduledTaskActionV1.ManageOwn);
+        Assert.True(f.Options.Runtime.Enabled);
+        Assert.Equal(AiScheduledTaskAuthorityOutcomeV1.Unavailable, answer.Outcome);
+        Assert.Null(answer.PermissionCode);
+        Assert.Equal(0, f.Ports.Calls);
+    }
+
+    [Fact]
+    public void C5_options_are_off_by_default() => Assert.False(new AiScheduledTaskApiOptions().Enabled);
+
+    [Theory]
+    [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)]
     public async Task Every_normal_completing_owner_callback_honors_cancellation(int boundary)
     {
         var f = new Fixture();
@@ -206,12 +237,13 @@ public sealed class AiScheduledTaskAuthorityAdapterV1Tests
         public readonly Company Company = new();
         public readonly User User = new();
         public readonly RuntimeOptions Options = new();
+        public readonly FeatureOptions Feature = new();
         public readonly Ports Ports = new();
         public AiScheduledTaskAuthorityAdapterV1 Adapter { get; }
         public Fixture()
         {
             User.UserId = Actor;
-            Adapter = new(Company, User, Options, Ports, Ports);
+            Adapter = new(Company, User, Options, Ports, Ports, Feature);
         }
         public Task<AiScheduledTaskAuthorityV1> Check(AiScheduledTaskActionV1 action = AiScheduledTaskActionV1.ReadOwn,
             CancellationToken token = default) => Adapter.CheckAsync(TestCompanyIds.CompanyA, Actor, Actor, action, token);
@@ -235,6 +267,12 @@ public sealed class AiScheduledTaskAuthorityAdapterV1Tests
         public AiRuntimeOptions Runtime { get; } = new() { Enabled = true };
         public bool Unreadable { get; set; }
         public AiRuntimeOptions Value => Unreadable ? throw new InvalidOperationException("controlled configuration failure") : Runtime;
+    }
+    private sealed class FeatureOptions : IOptions<AiScheduledTaskApiOptions>
+    {
+        public AiScheduledTaskApiOptions Feature { get; } = new() { Enabled = true };
+        public bool Unreadable { get; set; }
+        public AiScheduledTaskApiOptions Value => Unreadable ? throw new InvalidOperationException("controlled feature failure") : Feature;
     }
     private sealed class Ports : IErpAuthorityRevalidationService, IUserCompanyMembershipReadPortV1
     {
