@@ -96,6 +96,7 @@ export type ExpensePaymentCommandResult =
 export interface ExpenseItem {
   readonly id: string
   readonly code: string
+  readonly displayName?: string
 }
 
 export interface ExpenseItemCatalog {
@@ -342,11 +343,19 @@ export function decodeExpenseItemCatalog(value: unknown, companyId: string): Exp
   const items: ExpenseItem[] = []
   const seen = new Set<string>()
   for (const raw of value.items) {
-    if (!isRecord(raw) || !hasExactKeys(raw, ['id', 'code'])) return null
-    if (!isBoundUuid(raw.id) || typeof raw.code !== 'string' || !CODE_PATTERN.test(raw.code)) return null
+    if (!isRecord(raw)) return null
+    const named = Object.hasOwn(raw, 'displayName')
+    if (!hasExactKeys(raw, named ? ['id', 'code', 'displayName'] : ['id', 'code'])) return null
+    if (!isBoundUuid(raw.id) || typeof raw.code !== 'string') return null
+    // Settings-owned entries carry their stored name; the two-field legacy contract remains unchanged.
+    if (named) {
+      if (typeof raw.displayName !== 'string' || raw.displayName.length === 0 || raw.displayName.length > 200
+        || raw.displayName.trim() !== raw.displayName || /[\u0000-\u001f\u007f-\u009f]/.test(raw.displayName)
+        || raw.code.length > 32 || !/^[A-Z0-9][A-Z0-9._-]*$/.test(raw.code) || raw.code.trim() !== raw.code) return null
+    } else if (!CODE_PATTERN.test(raw.code)) return null
     if (seen.has(raw.id)) return null
     seen.add(raw.id)
-    items.push({ id: raw.id, code: raw.code })
+    items.push({ id: raw.id, code: raw.code, ...(named ? { displayName: raw.displayName as string } : {}) })
   }
   return { companyId, items }
 }

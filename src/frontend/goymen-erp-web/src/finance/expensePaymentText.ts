@@ -1,7 +1,7 @@
 import { issueText as commonIssueText } from './financeText'
 /**
  * F-25 Masraf ödemeleri — every user-visible text of the screen (TEK-03): the payment not tied to a party
- * (FNS-D25). The expense item is shown by the label of the stable code the server sends; the record keeps only
+ * (FNS-D25). The expense item is shown by its owner name or legacy code label; the record keeps only
  * the item's identity, never this text.
  */
 
@@ -50,6 +50,7 @@ export const EXPENSE_PAYMENT_TEXT = {
   expenseItem: 'Masraf kalemi',
   expenseItemsSubject: 'masraf kalemleri',
   expenseItemsEmpty: 'Şirket için tanımlı masraf kalemi yok; ödeme hazırlanamaz.',
+  expenseItemUnavailable: 'Seçilen masraf kalemi artık listede yok. Güncel listeden yeniden seçim yapın.',
   draftContextSubject: 'para birimi ve para profili',
   draftContextWaiting: 'Para birimi ve para profili, kaynak, hesap ve işlem tarihi seçildikten sonra okunur.',
   currency: 'Para birimi',
@@ -105,8 +106,8 @@ export const STATUS_LABEL: Record<ExpensePaymentStatus, string> = {
 /** FNS-D25: one item today. An unknown code is shown as unknown, never guessed. */
 const EXPENSE_ITEM_LABEL: Readonly<Record<string, string>> = { 'general-expense': 'Masraf' }
 
-export function expenseItemLabel(code: string | null): string {
-  return code === null ? 'Bilinmeyen kalem' : EXPENSE_ITEM_LABEL[code] ?? 'Bilinmeyen kalem'
+export function expenseItemLabel(code: string | null, displayName?: string): string {
+  return displayName ?? (code === null ? 'Bilinmeyen kalem' : EXPENSE_ITEM_LABEL[code] ?? 'Bilinmeyen kalem')
 }
 
 const ISSUE_MESSAGE: Readonly<Record<string, string>> = {

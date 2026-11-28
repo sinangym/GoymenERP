@@ -148,7 +148,7 @@ function Workspace(props: WorkspaceProps) {
     [namespace, generation, companyId])
   const items = useExpenseItems(companyId, props.binding)
   const itemCodes = useMemo(
-    () => items.data?.type === 'ok-single' ? new Map(items.data.data.items.map((item) => [item.id, item.code])) : null,
+    () => items.data?.type === 'ok-single' ? new Map(items.data.data.items.map((item) => [item.id, expenseItemLabel(item.code, item.displayName)])) : null,
     [items.data],
   )
 
@@ -185,12 +185,12 @@ function Workspace(props: WorkspaceProps) {
 // List
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Item id → stable code from the catalog read; `null` while it is not read. */
+/** Item id → owner name or the existing legacy code label; `null` while it is not read. */
 type ItemCodes = ReadonlyMap<string, string> | null
 
-/** FNS-D25: the item is stored by identity; its label comes from the catalog's code, never guessed from the id. */
+/** The item is stored by identity; its label is owner data or the legacy code label, never guessed from the id. */
 const itemShown = (expenseItemId: string, itemCodes: ItemCodes) =>
-  itemCodes === null ? T.noValue : expenseItemLabel(itemCodes.get(expenseItemId) ?? null)
+  itemCodes === null ? T.noValue : itemCodes.get(expenseItemId) ?? expenseItemLabel(null)
 
 function useExpenseItems(companyId: string, binding: Binding) {
   const boundRead = useBoundRead()
@@ -630,8 +630,12 @@ function DraftForm(props: DraftProps) {
 
   const items = useExpenseItems(companyId, binding)
   const catalog = items.data?.type === 'ok-single' ? items.data.data.items : null
-  // FNS-D25: one item today; a single catalog entry is taken as given, more than one must be chosen.
-  const chosenItemId = catalog !== null && catalog.length === 1 ? catalog[0].id : itemId
+  // Preserve the initial single-item convenience, but never replace a previously selected/passivated identity.
+  useEffect(() => {
+    if (itemId === '' && catalog?.length === 1) setItemId(catalog[0].id)
+  }, [catalog, itemId])
+  const chosenItemId = itemId
+  const itemAvailable = catalog !== null && catalog.some((item) => item.id === chosenItemId)
 
   const contextReady = sourceKind !== '' && accountId !== '' && isDateOnly(occurredOn)
   const draftContext = useQuery({
@@ -665,7 +669,7 @@ function DraftForm(props: DraftProps) {
       ...(isDateOnly(occurredOn) ? {} : { occurredOn: T.dateRequired }),
     }
     setErrors(next)
-    if (Object.keys(next).length > 0 || !parsed.ok || context === null || sourceKind === '' || chosenItemId === '') return
+    if (Object.keys(next).length > 0 || !parsed.ok || context === null || sourceKind === '' || !itemAvailable) return
     void command.send({
       action: 'draft',
       body: {
@@ -732,14 +736,16 @@ function DraftForm(props: DraftProps) {
         ? <StateBlock state={stateOf(items.data)} subject={T.expenseItemsSubject} onRetry={() => void items.refetch()} />
         : catalog.length === 0
           ? <p className={styles.error} role="alert">{T.expenseItemsEmpty}</p>
-          : catalog.length === 1
-            ? <dl className={styles.facts}><div><dt>{T.expenseItem}</dt><dd>{expenseItemLabel(catalog[0].code)}</dd></div></dl>
+          : catalog.length === 1 && itemAvailable
+            ? <dl className={styles.facts}><div><dt>{T.expenseItem}</dt><dd>{expenseItemLabel(catalog[0].code, catalog[0].displayName)}</dd></div></dl>
             : <Field label={T.expenseItem}>
                 {(control) => <select {...control} value={itemId} onChange={(event) => setItemId(event.target.value)}>
                   <option value="">{T.expenseItemChoose}</option>
-                  {catalog.map((item) => <option key={item.id} value={item.id}>{expenseItemLabel(item.code)}</option>)}
+                  {catalog.map((item) => <option key={item.id} value={item.id}>{expenseItemLabel(item.code, item.displayName)}</option>)}
                 </select>}
               </Field>}
+      {catalog !== null && chosenItemId !== '' && !itemAvailable
+        ? <p className={styles.error} role="alert">{T.expenseItemUnavailable}</p> : null}
 
       <Field label={T.amount} help={T.amountHelp} error={errors.amount}>
         {(control) => <input {...control} inputMode="decimal" autoComplete="off" value={amount}
@@ -759,7 +765,7 @@ function DraftForm(props: DraftProps) {
 
     <div className={styles.actions}>
       {command.state.phase !== 'unknown'
-        ? <Button type="submit" variant="primary" disabled={locked || context === null || chosenItemId === ''}
+        ? <Button type="submit" variant="primary" disabled={locked || context === null || !itemAvailable}
             aria-busy={command.state.phase === 'sending'}>
             {command.state.phase === 'sending' ? T.saving : T.saveDraft}
           </Button>
