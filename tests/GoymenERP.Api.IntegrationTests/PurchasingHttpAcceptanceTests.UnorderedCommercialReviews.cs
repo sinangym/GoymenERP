@@ -96,11 +96,11 @@ public sealed partial class PurchasingHttpAcceptanceTests
     }
 
     [Fact]
-    public void Commercial_permission_parity_remains_314_total_17_critical_and_ALMM_proposal_only()
+    public void Commercial_permission_parity_remains_316_total_17_critical_and_ALMM_proposal_only()
     {
         const string permission = PurchaseUnorderedCommercialReviewContractV1.Permission;
         Assert.Equal(ErpPermissions.PurchasingUnorderedCommercialReviewDecide, permission);
-        Assert.Equal(314, ErpPermissions.All.Count); Assert.Equal(17, ErpPermissions.Critical.Count);
+        Assert.Equal(316, ErpPermissions.All.Count); Assert.Equal(17, ErpPermissions.Critical.Count);
         Assert.Contains(permission, ErpPermissions.All); Assert.True(ErpPermissions.RequiresCompanyWideScope(permission));
         Assert.False(ErpPermissions.IsCritical(permission));
         var root = new DirectoryInfo(AppContext.BaseDirectory);

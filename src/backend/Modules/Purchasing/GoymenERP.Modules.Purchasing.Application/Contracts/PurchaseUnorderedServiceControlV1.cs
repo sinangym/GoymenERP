@@ -22,6 +22,8 @@ public sealed record PurchaseUnorderedServiceControlWriteV1(PurchaseUnorderedSer
 
 public interface IPurchaseUnorderedServiceControlV1
 {
+    Task<PurchaseUnorderedServiceControlRecordV1?> ReadRecordedAsync(Guid acceptanceId, Guid acceptanceLineId,
+        CancellationToken cancellationToken = default) => throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
     Task<PurchaseUnorderedServiceControlFactsV1> ReadPreviewAsync(PurchaseUnorderedServiceControlSubjectV1 subject,
         CancellationToken cancellationToken = default);
     Task<PurchaseUnorderedServiceControlWriteV1> RecordAsync(RecordPurchaseUnorderedServiceControlV1 request,
@@ -30,6 +32,7 @@ public interface IPurchaseUnorderedServiceControlV1
 
 public static class PurchaseUnorderedServiceControlContractV1
 {
+    public const string Permission = PurchasingPermissionManifestV1.UnorderedServiceControlDecide;
     public const string Command = "purchasing.unordered-service-control.record.v1";
     public static bool Valid(PurchaseUnorderedServiceControlSubjectV1? subject) => subject is not null
         && subject.AcceptanceId != Guid.Empty

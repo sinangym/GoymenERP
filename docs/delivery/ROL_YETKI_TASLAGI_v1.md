@@ -11,6 +11,10 @@
 - **Makine-okunur eş:** [`ROL_YETKI_TASLAGI_v1.csv`](ROL_YETKI_TASLAGI_v1.csv) — her izin için bir satır; §2.3 matrisi o
   dosyadan üretilmiştir. Çelişki olursa CSV'deki hücre esas alınır ve belge yeniden üretilir.
 
+## 29 Kasım 2026 hizmet kabul kontrolü eki
+
+Kayıtlı izin sayısı 316, Critical sayısı 17'dir. ALS-D133 kapsamında `purchasing.unordered-service-control.decide` yalnız şirket kapsamındaki bağımsız ihtiyaç/teslim kontrolüdür. İlgili bölümün gerçek yetkilisi insan tarafından atanır; hiçbir rol veya kişiye otomatik öneri/grant verilmez. Kabulü kaydeden kendi kontrolünü yapamaz; kontrol kısmi faturalar için tekrar istenmez.
+
 ## 29 Kasım 2026 C7 eki
 
 Kayıtlı izin sayısı 315, Critical sayısı 17 oldu. AI-D55/D56 kapsamında `ai.email.send` yalnız kayda bağlı somut gönderimin insan onayı için tanımlandı; hiçbir role öneri hücresi veya etkin grant verilmedi. Kaynak saklama politikası ve gerçek hesap doğrulanmadan gönderim açılmaz.

@@ -47,7 +47,9 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "PURCHASING";
     // WP8 1.19: standalone purpose declarations preserve each native decision permission; invoice variance also requires its existing price read.
-    public const string OwnerContractVersion = "1.25";
+    public const string OwnerContractVersion = "1.26";
+    // 1.26 ALS-D133: independent service acceptance purpose route; registration grants nothing.
+    public const string UnorderedServiceControlCapabilityId = "purchasing.unordered-service-control.decide";
     public const string UnorderedCommercialReviewCapabilityId = "purchasing.unordered-commercial-review.decide";
     public const string UnorderedAcceptanceRecordCapabilityId = "purchasing.unordered-acceptances.record";
     public const string AdditionalCostReadCapabilityId = "purchasing.additional-costs.read";
@@ -124,6 +126,10 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 
         return
         [
+            new ShellCapabilityDeclaration(UnorderedServiceControlCapabilityId, UnorderedServiceControlCapabilityId,
+                "/satinalma/hizmet-kabul-kontrolu", "P-NOPO-SERVICE-CONTROL-01", ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+                [PurchasingPermissionManifestV1.UnorderedServiceControlDecide], ImplementationAvailable: true),
             new ShellCapabilityDeclaration(UnorderedAcceptanceRecordCapabilityId, UnorderedAcceptanceRecordCapabilityId,
                 "/satinalma/siparissiz-kabul", "P-NOPO-01", ShellCapabilityRoutePrecedence.Static,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,

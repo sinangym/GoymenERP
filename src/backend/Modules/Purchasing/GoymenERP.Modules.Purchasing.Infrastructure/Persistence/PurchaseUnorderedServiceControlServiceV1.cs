@@ -85,6 +85,31 @@ public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext
         }
     }
 
+    public async Task<PurchaseUnorderedServiceControlRecordV1?> ReadRecordedAsync(Guid acceptanceId, Guid acceptanceLineId,
+        CancellationToken cancellationToken = default)
+    {
+        var scope = await RequireAsync(cancellationToken);
+        if (acceptanceId == Guid.Empty || acceptanceLineId == Guid.Empty) throw Failure(400);
+        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
+            || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Failure(503);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            var row = await db.Set<PurchaseUnorderedServiceControlRow>().AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == scope.Company
+                && x.AcceptanceId == acceptanceId && x.AcceptanceLineId == acceptanceLineId, cancellationToken);
+            await Fence(scope, cancellationToken);
+            var retained = row is null ? null : Restore(row);
+            if (retained is not null)
+            {
+                var actual = await ReadFactsAsync(scope, retained.Request.Subject, cancellationToken);
+                if (JsonSerializer.Serialize(actual, PurchasingJson.Options) != JsonSerializer.Serialize(retained.Facts, PurchasingJson.Options)) throw Failure(409);
+            }
+            await tx.CommitAsync(cancellationToken); await Fence(scope, cancellationToken); return retained;
+        }
+        catch (Exception error) when (error is not (OperationCanceledException or PurchasingServiceException)) { throw Failure(503); }
+        finally { db.ChangeTracker.Clear(); }
+    }
+
     public async Task<PurchaseUnorderedServiceControlFactsV1> ReadPreviewAsync(PurchaseUnorderedServiceControlSubjectV1 subject,
         CancellationToken cancellationToken = default)
     {
@@ -136,13 +161,17 @@ public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext
             || !Text(row.CorrelationId)) throw Failure(503);
         return record;
     }
-    private Task<Scope> RequireAsync(CancellationToken token)
+    private async Task<Scope> RequireAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        _ = company; _ = user; _ = authority;
-        // The departmental control authority is an explicit human decision still pending.
-        // Neither invoice matching nor recording an occurrence implies this independent control grant.
-        return Task.FromException<Scope>(Failure(503));
+        if (!user.IsAuthenticated || !Text(user.UserId)) throw Failure(401);
+        if (!company.IsResolved || company.CompanyId == Guid.Empty || !user.CanAccessCompany(company.CompanyId)) throw Failure(403);
+        var id = company.CompanyId; var actor = user.UserId!;
+        var grant = await authority.RevalidatePermissionScopeAsync(PurchaseUnorderedServiceControlContractV1.Permission, id, token);
+        token.ThrowIfCancellationRequested();
+        if (grant is null || !grant.IsGranted || !grant.IsCompanyWide || !user.IsAuthenticated || !company.IsResolved
+            || company.CompanyId != id || user.UserId != actor || !user.CanAccessCompany(id)) throw Failure(403);
+        return new(id, actor, PurchaseUnorderedServiceControlContractV1.Permission, grant.RoleCodes.Order(StringComparer.Ordinal).ToArray());
     }
     private async Task Fence(Scope expected, CancellationToken token)
     {

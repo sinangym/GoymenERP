@@ -1287,6 +1287,10 @@ public static class ErpPermissions
     /// <summary>Reviews actual unordered material invoice facts; registered only, never a payment or grant.</summary>
     public const string PurchasingUnorderedCommercialReviewDecide = "purchasing.unordered-commercial-review.decide";
 
+    /// <summary>ALS-D133: independent actual service acceptance control. Company-wide, not Critical.
+    /// Registered, not granted; conveys no receipt recording, invoice, payment or general catalogue read.</summary>
+    public const string PurchasingUnorderedServiceControlDecide = "purchasing.unordered-service-control.decide";
+
     /// <summary>
     /// A1-1 (plan API-01; ALS-D2, No.161 §1): the purchase manager approves a submitted purchase request or rejects a
     /// submitted/approved one — the Purchasing owner's name (PurchasingPermissionManifestV1.RequestsApprove), apart from
@@ -2006,6 +2010,7 @@ public static class ErpPermissions
             PurchasingOrdersApprove,
             PurchasingGoodsReceiptsRecord,
             PurchasingUnorderedCommercialReviewDecide,
+            PurchasingUnorderedServiceControlDecide,
             PurchasingRequestsApprove,
             PurchasingRequestsWithdraw,
             PurchasingOrdersCancel,
@@ -2337,6 +2342,7 @@ public static class ErpPermissions
             PurchasingOrdersApprove,
             PurchasingGoodsReceiptsRecord,
             PurchasingUnorderedCommercialReviewDecide,
+            PurchasingUnorderedServiceControlDecide,
             PurchasingRequestsApprove,
             PurchasingRequestsWithdraw,
             PurchasingOrdersCancel,
