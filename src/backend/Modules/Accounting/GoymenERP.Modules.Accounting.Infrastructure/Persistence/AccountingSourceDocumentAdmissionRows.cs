@@ -44,6 +44,7 @@ internal sealed class AccountingSourceDocumentVoucherDraftRow : IAccountingTenan
     public DateOnly? DueDate { get; set; }
     public Guid? PeriodId { get; set; }
     public long MappingVersion { get; set; }
+    public string? FiscalClassificationVersionsJson { get; set; }
     public int Status { get; set; }
     public Guid? JournalId { get; set; }
     public string? OfficialInvoiceNo { get; set; }

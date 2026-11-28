@@ -21,7 +21,8 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
     IAccountingPostingAccountMappingResolverV1 mappings,
     IAccountingSourceDocumentAdmissionAuthorityV1 authority,
     ICompanyContext companyContext,
-    ICorrelationContext correlation)
+    ICorrelationContext correlation,
+    AccountingFiscalClassificationAdmissionV1? fiscalClassifications = null)
     : IAccountingSourceDocumentAdmissionPortV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -197,6 +198,18 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         AccountingSourceDocumentPlanV1 plan,
         CancellationToken cancellationToken)
     {
+        IReadOnlyDictionary<Guid, long>? classificationVersions = null;
+        if (fiscalClassifications is not null)
+        {
+            try
+            {
+                var classified = await fiscalClassifications.ApplyAsync(request, plan, cancellationToken);
+                plan = classified.Plan;
+                classificationVersions = classified.Versions;
+            }
+            catch (Exception error) when (error is AccountingStoreException or AccountingAmountScaleException or ArgumentException or OverflowException)
+            { return new(AccountingSourceDocumentAdmissionAnswerV1.Unavailable, null, null, false); }
+        }
         var cache = new Dictionary<(string, string?, string?, bool?, string?), AccountingPostingAccountMappingResolutionV1>();
         var lines = new List<AccountingSourceDocumentVoucherLineV1>();
         long? version = null;
@@ -269,7 +282,7 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return new(null, null, AccountingSourceDocumentAdmissionReasonsV1.VoucherUnbalanced, true);
         }
 
-        return new(null, new AccountingSourceDocumentVoucherDraftV1(Guid.NewGuid(), version.Value, lines), null, false);
+        return new(null, new AccountingSourceDocumentVoucherDraftV1(Guid.NewGuid(), version.Value, lines, classificationVersions), null, false);
     }
 
     private async Task<AccountingSourceDocumentAdmissionAnswerV1> WriteAsync(

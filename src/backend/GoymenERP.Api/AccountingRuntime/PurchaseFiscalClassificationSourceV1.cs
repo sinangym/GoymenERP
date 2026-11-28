@@ -58,7 +58,8 @@ public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvo
                 || decimal.Round(line.Quantity, profile.Scale) != line.Quantity) return null;
             return new(companyId, sourceId, sourceLineId, invoice.Version.ToString(CultureInfo.InvariantCulture), line.UnitId,
                 proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale, line.Quantity, date, line.ItemType, line.LinePurpose,
-                admissionId, invoice.FinalizedVersion, posting);
+                admissionId, invoice.FinalizedVersion, posting,
+                new(proof.SourceLineId, proof.ProductId, proof.UnitId, proof.Quantity, proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         { return null; }
@@ -74,6 +75,9 @@ public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvo
     {
         if (!TryActor(companyId, out var current) || current != actor) return false;
         var grant = await authority.RevalidatePermissionScopeAsync(AccountingPostingAccountMappingPermissionNamesV1.Read, companyId, token);
+        token.ThrowIfCancellationRequested();
+        if (grant is not { IsGranted: true, IsCompanyWide: true })
+            grant = await authority.RevalidatePermissionScopeAsync(AccountingFiscalClassificationPermissionNamesV1.Manage, companyId, token);
         token.ThrowIfCancellationRequested();
         return grant is { IsGranted: true, IsCompanyWide: true } && TryActor(companyId, out current) && current == actor;
     }

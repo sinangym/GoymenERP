@@ -116,6 +116,18 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
         var companyId = companyContext.CompanyId;
         var existing = await dbContext.SourceDocumentAdmissions
             .SingleOrDefaultAsync(row => row.SourceDocumentId == request.SourceDocumentId, cancellationToken);
+        // The same Serializable admission key is held by classification writers. A newly created revision cannot
+        // slip between plan resolution and the actual voucher write, including a previously absent revision.
+        if (write.Draft is not null)
+        {
+            var revisions = await dbContext.FiscalClassificationRevisions.AsNoTracking()
+                .Where(x => x.SourceDocumentId == request.SourceDocumentId).GroupBy(x => x.SourceLineId)
+                .Select(group => new { SourceLineId = group.Key, Version = group.Max(x => x.Version) }).ToListAsync(cancellationToken);
+            var expected = write.Draft.FiscalClassificationVersions;
+            if (revisions.Any(x => expected is null || !expected.TryGetValue(x.SourceLineId, out var version) || version != x.Version)
+                || expected is not null && expected.Any(pair => pair.Value != (revisions.SingleOrDefault(x => x.SourceLineId == pair.Key)?.Version ?? 0)))
+                throw new AccountingStoreException(AccountingStoreCodes.ConcurrentChange, "Classification revision changed before voucher creation.");
+        }
         AccountingSourceDocumentAdmissionRow row;
         string before;
         long? versionBefore;
@@ -230,6 +242,8 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
             DueDate = request.DueDate,
             PeriodId = periodId,
             MappingVersion = draft.MappingVersion,
+            FiscalClassificationVersionsJson = draft.FiscalClassificationVersions is { Count: > 0 }
+                ? JsonSerializer.Serialize(draft.FiscalClassificationVersions, Json) : null,
             Status = DraftStatus,
             OfficialInvoiceNo = request.OfficialInvoiceNo,
             DocumentNet = documentNet,
