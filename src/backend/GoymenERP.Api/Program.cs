@@ -715,6 +715,7 @@ app.MapPurchaseOrderPdfEndpoints();
 app.MapSalesQuotePdfEndpoints();
 app.MapLogisticsCustomerReturnEndpoints();
 app.MapPurchasingEndpoints();
+app.MapPurchaseUnorderedServiceControlEndpoints();
 app.MapPurchaseServiceOrderEndpointsV1();
 app.MapPurchaseAdditionalCostEndpointsV1();
 app.MapPurchasingProductCandidateEndpoints();

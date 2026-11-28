@@ -41,6 +41,7 @@ export type PurchasingCapabilityId =
   (typeof PURCHASING_CAPABILITY)[keyof typeof PURCHASING_CAPABILITY]
 
 export const PURCHASING_ROUTE: Record<string, string> = {
+  [PURCHASING_CAPABILITY.unorderedServiceControlDecide]: '/satinalma/hizmet-kabul-kontrolu',
   [PURCHASING_CAPABILITY.unorderedAcceptanceRecord]: '/satinalma/siparissiz-kabul',
   [PURCHASING_CAPABILITY.additionalCostRead]: '/satinalma/ek-masraflar/:sourceKind/:orderId',
   [PURCHASING_CAPABILITY.serviceOrderList]: '/satinalma/hizmet-siparisleri',

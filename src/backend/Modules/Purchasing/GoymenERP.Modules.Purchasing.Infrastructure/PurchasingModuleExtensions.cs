@@ -124,6 +124,7 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchaseNotificationRecipientsV1, PurchaseNotificationRecipients>();
         // NOPO owner follow-up is derived read-only information, not a new approval kind/SLA or persisted task.
         services.AddScoped<IPurchaseUnorderedCommercialFollowUpReadV1, PurchaseUnorderedCommercialFollowUpReadV1>();
+        services.AddScoped<IPurchaseUnorderedServiceFollowUpReadV1, PurchaseUnorderedServiceFollowUpReadV1>();
         // W1-A (AI-D31/AI-D32): the read-only Work inbox sources of Purchasing's pending approvals; they decide nothing.
         services.AddScoped<PurchasingWorkInboxFence>();
         services.AddScoped<IWorkInboxSourceV1, PurchaseOrderWorkInboxSourceV1>();

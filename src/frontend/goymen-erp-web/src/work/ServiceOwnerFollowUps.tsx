@@ -12,7 +12,8 @@ import { classifyOutcome } from '../shell/uiState'
 import { hasCapability } from '../shell/shellState'
 import { hasExactKeys } from '../finance/wireShape'
 import { Button } from '../ui/Button'
-export const SERVICE_FOLLOW_UP_TEXT={heading:'Hizmet kabul kontrolü bekleyenler',scope:'Şirket kapsamındaki yetkinizle gösterilir. İlgili bölüm yetkilisinin gerçek ataması insan tarafından yapılır; bu liste ek onay veya ödeme işi oluşturmaz.',empty:'Bu sayfada bekleyen hizmet kontrolü yok.',open:'Gerçek hizmet kabulünü kontrol et',next:'Sonraki kaynak sayfası',refresh:'Yenile'} as const
+import { SERVICE_FOLLOW_UP_TEXT } from './serviceOwnerFollowUpText'
+export { SERVICE_FOLLOW_UP_TEXT } from './serviceOwnerFollowUpText'
 interface Item{readonly acceptanceId:string;readonly acceptanceLineId:string;readonly acceptanceVersion:string;readonly serviceTypeId:string;readonly serviceTypeVersion:string;readonly unitId:string;readonly quantity:string;readonly occurredAtUtc:string}
 interface Page{readonly companyId:string;readonly items:readonly Item[];readonly nextCursor:string|null}
 const object=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v)
