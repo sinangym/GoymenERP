@@ -40,6 +40,11 @@ internal sealed class InventorySalesOrderAllocationReadPortV2(InventoryDbContext
             return new SalesOrderAllocationReadAnswerV2(companyId, orderId, []);
         }
 
+        if (await dbContext.BaseUnitAllocations.AsNoTracking().AnyAsync(row => row.CompanyId == companyId
+            && row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine && row.DemandId == orderId
+            && row.Status == (int)StockAllocationStatus.Active, cancellationToken))
+            throw new InvalidOperationException("The legacy kilogram allocation contract cannot represent an active base-unit allocation.");
+
         const int physicalActive = (int)StockAllocationStatus.Active;
         var physical = await dbContext.Allocations.AsNoTracking()
             .Where(row => row.CompanyId == companyId
@@ -76,6 +81,11 @@ internal sealed class InventorySalesOrderAllocationReadPortV2(InventoryDbContext
             .ThenBy(line => line.Kind, StringComparer.Ordinal)
             .ThenBy(line => line.UnitId)
             .ToArray();
+        if (await dbContext.BaseUnitAllocations.AsNoTracking().AnyAsync(row => row.CompanyId == companyId
+            && row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine && row.DemandId == orderId
+            && row.Status == (int)StockAllocationStatus.Active, cancellationToken))
+            throw new InvalidOperationException("The legacy kilogram allocation contract cannot represent an active base-unit allocation.");
+
         return new SalesOrderAllocationReadAnswerV2(companyId, orderId, lines);
     }
 }

@@ -41,6 +41,10 @@ internal sealed partial class InventoryFutureAllocationReleaseSession
                 && row.DemandId == request.SalesOrderId && row.DemandLineId == request.SalesOrderLineId
                 && row.Status == (int)FutureSupplyAllocationStatus.Active)
             .ToListAsync(cancellationToken);
+        if (await context.BaseUnitAllocations.AsNoTracking().AnyAsync(row => row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine
+            && row.DemandId == request.SalesOrderId && row.DemandLineId == request.SalesOrderLineId
+            && row.Status == (int)StockAllocationStatus.Active, cancellationToken))
+            throw Engine.Error(409, InventoryFutureAllocationCodesV1.PhysicalReleaseUnavailable);
         var physicalKg = await context.Allocations.AsNoTracking()
             .Where(row => row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine
                 && row.DemandId == request.SalesOrderId && row.DemandLineId == request.SalesOrderLineId

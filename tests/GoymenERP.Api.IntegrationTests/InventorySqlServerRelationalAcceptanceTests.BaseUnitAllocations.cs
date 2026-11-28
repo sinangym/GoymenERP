@@ -21,6 +21,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.False(saved.IsReplay); Assert.Equal("2", saved.Allocation.RemainingQuantity);
             Assert.Equal(receipt.Request.Source.UnitId, saved.Allocation.UnitId);
             Assert.True((await writer.CreateBaseAsync(request, metadata, _ => Task.CompletedTask)).IsReplay);
+            var legacy = new SqlInventoryPhysicalAllocationReader(scope.DbContext);
+            Assert.Equal(503, (await Assert.ThrowsAsync<InventoryPhysicalAllocationReadException>(() => legacy.ReadLabelAsync(CompanyA, request.LabelId, 50, CancellationToken.None))).StatusCode);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => new InventorySalesOrderAllocationReadPort(scope.DbContext, Company(CompanyA)).ReadOrderAllocationsAsync(order));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => new InventorySalesOrderAllocationReadPortV2(scope.DbContext, Company(CompanyA)).ReadOrderAllocationsAsync(order));
         }
         Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id=@id AND QuantityKind=2 AND AllocatedKg IS NULL AND RemainingKg IS NULL", ("@id", request.AllocationId)));

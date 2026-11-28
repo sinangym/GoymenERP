@@ -33,6 +33,11 @@ internal sealed class InventorySalesOrderAllocationReadPort(InventoryDbContext d
             return new SalesOrderAllocationReadAnswerV1(companyId, orderId, []);
         }
 
+        if (await dbContext.BaseUnitAllocations.AsNoTracking().AnyAsync(row => row.CompanyId == companyId
+            && row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine && row.DemandId == orderId
+            && row.Status == (int)StockAllocationStatus.Active, cancellationToken))
+            throw new InvalidOperationException("The legacy kilogram allocation contract cannot represent an active base-unit allocation.");
+
         const int active = (int)StockAllocationStatus.Active;
         var totals = await dbContext.Allocations.AsNoTracking()
             .Where(row => row.CompanyId == companyId
@@ -43,6 +48,11 @@ internal sealed class InventorySalesOrderAllocationReadPort(InventoryDbContext d
             .GroupBy(row => row.DemandLineId!.Value)
             .Select(group => new { LineId = group.Key, Count = group.Count(), RemainingKg = group.Sum(row => row.RemainingKg) })
             .ToListAsync(cancellationToken);
+
+        if (await dbContext.BaseUnitAllocations.AsNoTracking().AnyAsync(row => row.CompanyId == companyId
+            && row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine && row.DemandId == orderId
+            && row.Status == (int)StockAllocationStatus.Active, cancellationToken))
+            throw new InvalidOperationException("The legacy kilogram allocation contract cannot represent an active base-unit allocation.");
 
         return new SalesOrderAllocationReadAnswerV1(companyId, orderId,
             [.. totals.OrderBy(total => total.LineId).Select(total => new SalesOrderLineAllocationV1(total.LineId, total.Count, total.RemainingKg))]);
