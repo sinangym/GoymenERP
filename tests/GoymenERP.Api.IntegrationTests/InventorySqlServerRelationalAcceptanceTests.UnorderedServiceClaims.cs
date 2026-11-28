@@ -148,14 +148,14 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.IncomingInvoiceAttempts"));
                 fault = false;
             }
-            var matched = await workflow.MatchUnorderedMixedAsync(first.Id, request, metadata);
-            Assert.Single(matched.Invoice.UnorderedMatches!); Assert.Single(matched.Invoice.UnorderedServiceMatches!);
+            var mixedMatched = await workflow.MatchUnorderedMixedAsync(first.Id, request, metadata);
+            Assert.Single(mixedMatched.Invoice.UnorderedMatches!); Assert.Single(mixedMatched.Invoice.UnorderedServiceMatches!);
             Assert.True((await workflow.MatchUnorderedMixedAsync(first.Id, request, metadata with { CorrelationId = "mixed-replay" })).IsReplay);
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedServiceBindings"));
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedMaterialShareBindings"));
-            var finalized = await workflow.FinalizeAsync(first.Id, new("2"), metadata with { IdempotencyKey = "mixed-finalize" });
-            Assert.Equal(80m, finalized.Invoice.Amounts.Net);
-            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.OutboxMessages WHERE EventType='purchasing.invoice.finalized.v1'"));
+            var mixedFinalized = await workflow.FinalizeAsync(first.Id, new("2"), metadata with { IdempotencyKey = "mixed-finalize" });
+            Assert.Equal(80m, mixedFinalized.Invoice.Amounts.Net);
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.OutboxMessages WHERE EventType='purchasing.invoice.mixedFinalized.v1'"));
             Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrders"));
             return;
         }
@@ -192,7 +192,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 catch (PurchasingServiceException error) when (error.Status == 409) { return false; }
             }
             var outcomes = await Task.WhenAll(Attempt(first, "service-race-first"), Attempt(second, "service-race-second"));
-            Assert.Single(outcomes.Where(x => x));
+            Assert.Single(outcomes, x => x);
             Assert.Equal(6m, await run.ScalarAsync<decimal>("SELECT SUM(Quantity) FROM purchasing.InvoiceUnorderedServiceBindings"));
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedServiceBindings"));
             Assert.Equal("4", (await occurrenceOwner.ReadAsync(CompanyA, source.AcceptanceId, source.AcceptanceLineId)).Source!.UninvoicedQuantity);

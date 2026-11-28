@@ -98,7 +98,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 catch (PurchasingServiceException error) when (error.Status == 409) { return false; }
             }
             var result = await Task.WhenAll(Attempt(whole, "race-whole"), Attempt(partial, "race-partial"));
-            Assert.Single(result.Where(x => x));
+            Assert.Single(result, x => x);
             var total = await run.ScalarAsync<decimal>("SELECT (SELECT COALESCE(SUM(Quantity),0) FROM purchasing.InvoiceUnorderedReceiptBindings) + (SELECT COALESCE(SUM(Quantity),0) FROM purchasing.InvoiceUnorderedMaterialShareBindings)");
             Assert.Equal(result[0] ? accepted : 4m, total);
         }

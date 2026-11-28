@@ -42,7 +42,7 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             owner.User.Actor = Guid.NewGuid().ToString("D");
             var ports = new ScheduledPorts();
             var futureService = new AiScheduledTaskServiceV1(company, owner.User, new ScheduledCutoffClock(cutoff.AddSeconds(1)),
-                owner.Persistence, ports, ports, ports, summaries);
+                owner.Persistence, ports, ports, ports);
             var future = await futureService.CreateAsync(Guid.NewGuid(), ScheduledDefinition, ScheduledMeta("future-create"));
             var futureTask = Assert.IsType<AiScheduledTaskViewV1>(future.Task);
             Assert.True(futureTask.CreatedAtUtc > cutoff);
