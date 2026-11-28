@@ -53,11 +53,12 @@ export function validMovementBookPreview(v:Record<string,unknown>,company:string
       ||(s.replacesOpeningMovementId===null?(s.expectedOpeningMovementVersion!==null||s.accountingDate!==s.transactionDate)
         :(!guid(s.replacesOpeningMovementId)||s.kind!=='OpeningBalance'||!canonical(s.expectedOpeningMovementVersion,64))))return false
     if(s.bankEffect!==null&&(!guid(s.bankEffect.bankAccountId)||!amount(s.bankEffect.amount)||!canonical(s.bankEffect.sourceReference,200)))return false
-    const rule=v.rules[0],code={Drawdown:'drawdown',Repayment:'repayment',InterestAccrual:'interest-accrual',OpeningBalance:'opening-balance'}[s.kind]
+    const rule=v.rules[0],code={Drawdown:'drawdown',Repayment:'repayment',InterestAccrual:'interest-accrual',OpeningBalance:'opening-balance',NonCashCompensation:'non-cash-compensation',NonCashRepayment:'non-cash-repayment'}[s.kind]
     if(v.rules.length!==1||!record(rule)||rule.ruleCode!=='finance.credit-movement-'+code||rule.threshold!==null||rule.deviation!==null||rule.unit!==null
       ||(s.bankEffect===null?rule.actual!==null:!amount(rule.actual,true)))return false
     targets=[['credit-account',s.creditAccountId],['currency',m.currencyId],...(s.bankEffect?[['bank-account',s.bankEffect.bankAccountId] as const]:[]),
-      ...(s.replacesOpeningMovementId?[['replaced-opening-movement',s.replacesOpeningMovementId] as const]:[])]
+      ...(s.replacesOpeningMovementId?[['replaced-opening-movement',s.replacesOpeningMovementId] as const]:[]),
+      ...(s.nonCashActual?.originalDebt?[['compensation-movement',s.nonCashActual.originalDebt.compensationMovementId] as const]:[])]
   }else{
     const h=v.cashExchangeBookValue
     if(!record(h)||!hasExactKeys(h,['transfer','proposal']))return false

@@ -15,6 +15,7 @@ function valueText(key:string,value:unknown):string {
   }
   if((key==='sourceKind'||key==='targetKind')&&typeof value==='string'&&Object.hasOwn(ACCOUNT_KIND_LABEL,value))return ACCOUNT_KIND_LABEL[value as keyof typeof ACCOUNT_KIND_LABEL]
   if(key==='status')return value==='Pending'||value==='Proposed'?BOOK_VALUE_TEXT.pending:value==='Approved'?BOOK_VALUE_TEXT.approved:BOOK_VALUE_TEXT.rejected
+  if(key==='funding'&&typeof value==='string'&&Object.hasOwn(CREDIT_MOVEMENT_TEXT.funding,value))return CREDIT_MOVEMENT_TEXT.funding[value as keyof typeof CREDIT_MOVEMENT_TEXT.funding]
   if(key==='source'&&value==='Tcmb')return T.movementBookFields.tcmb
   if(key==='source'&&value==='FunctionalCurrency')return T.movementBookFields.functionalCurrency
   return String(value)
@@ -22,7 +23,7 @@ function valueText(key:string,value:unknown):string {
 function Facts({value}:{readonly value:unknown}){
   if(Array.isArray(value))return <ol>{value.map((item,index)=><li key={index}><Facts value={item}/></li>)}</ol>
   if(value!==null&&typeof value==='object')return <dl className={styles.facts}>{Object.entries(value).filter(([key])=>!hidden.has(key)).map(([key,item])=><div key={key}>
-    <dt>{T.movementBookFields[key as keyof typeof T.movementBookFields]??T.nativeFinanceFields[key as keyof typeof T.nativeFinanceFields]}</dt>
+    <dt>{T.movementBookFields[key as keyof typeof T.movementBookFields]??CREDIT_MOVEMENT_TEXT.nonCashFields[key as keyof typeof CREDIT_MOVEMENT_TEXT.nonCashFields]??T.nativeFinanceFields[key as keyof typeof T.nativeFinanceFields]}</dt>
     <dd>{item!==null&&typeof item==='object'?<Facts value={item}/>:valueText(key,item)}</dd></div>)}</dl>
   return null
 }
