@@ -15,7 +15,7 @@ public sealed class AiDurableEmailOwnerV1(IAiCommandLedgerV1 ledger, IDocumentRe
     IAiEmailAuthorityV1 authority, AiEmailRecipientResolverV1 recipients, IOptions<AiCommandOptions> options,
     TimeProvider clock, IAiEmailAccountReadinessV1? account = null) : IAiApprovedEmailOwnerV1
 {
-    public const string ToolId = "ai.email.native-approval";
+    public const string ToolId = "ai.email.native-approval.v1";
     public const string ToolVersion = "1";
     public const string TargetKind = "documents.record-email";
     public const string QueuedVersion = "email.queued.v1";
