@@ -170,6 +170,7 @@ public static partial class AiEndpoints
             .ProducesErpServiceUnavailable(AiDocumentDraftsDisabledCode);
 
         MapFeedbackEndpoints(endpoints);
+        MapScheduledTaskEndpoints(endpoints);
         return endpoints;
     }
 

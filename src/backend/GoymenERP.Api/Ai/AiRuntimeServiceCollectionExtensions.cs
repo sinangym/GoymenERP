@@ -24,6 +24,8 @@ public static class AiRuntimeServiceCollectionExtensions
     public static IServiceCollection AddAiRuntime(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<AiRuntimeOptions>().Bind(configuration.GetSection(AiRuntimeOptions.SectionName));
+        services.AddOptions<ScheduledTasks.AiScheduledTaskApiOptions>()
+            .Bind(configuration.GetSection(ScheduledTasks.AiScheduledTaskApiOptions.SectionName));
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<FakeAiModelProvider>();
         // Metadata admission audit only. No pilot policy, dispatch, endpoint or external access is enabled.
