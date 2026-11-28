@@ -27,7 +27,7 @@ public sealed class ProductBaseUnitStockEligibilityTests
     }
     private static ProductStockEligibilityService Service(World world, DefinitionSource? source) => new(world.Company, world.User,
         world.Authorization, world.Records, world.Family, new ProductUnitProfileAdapter(world.Settings, world.Company), source);
-    private static ProductStockSelectionV1 Selection => new(ProductId, Version, On);
+    private static ProductStockSelectionV1 Selection => new(ProductId, ProductSalesEligibilityServiceTests.Version, On);
 
     [Fact]
     public async Task A_real_active_card_and_released_nonsteel_template_produce_the_actual_base_unit_profile()
@@ -37,7 +37,7 @@ public sealed class ProductBaseUnitStockEligibilityTests
         var result = await Service(world, source).EvaluateBaseUnitAsync(Selection, default);
         Assert.Empty(result.Errors);
         var proof = Assert.IsType<ProductStockSnapshotV2>(result.Snapshot);
-        Assert.Equal((CompanyId, ProductId, Version, FamilyId, TemplateId, "1", StockUnitId, 9007199254740993L, 0, false),
+        Assert.Equal((CompanyId, ProductId, ProductSalesEligibilityServiceTests.Version, FamilyId, TemplateId, "1", StockUnitId, 9007199254740993L, 0, false),
             (proof.CompanyId, proof.ProductId, proof.ProductVersion, proof.FamilyId, proof.TemplateId, proof.TemplateVersion,
                 proof.UnitId, proof.UnitProfileVersion, proof.QuantityScale, proof.IsKilogram));
         Assert.Equal(ProductStockCategoryV2.StockableNonSteelMaterial, proof.Category);
@@ -123,7 +123,7 @@ public sealed class ProductBaseUnitStockEligibilityTests
     private sealed class DefinitionSource(ProductFamilyDefinitionV2 definition) : IProductFamilyDefinitionSourceV2
     {
         public int Calls { get; private set; }
-        public bool ChangeOnReread { get; init; }
+        public bool ChangeOnReread { get; set; }
         public Task<ProductFamilyDefinitionV2> GetAsync(CancellationToken token)
         {
             token.ThrowIfCancellationRequested(); Calls++;
