@@ -101,7 +101,7 @@ export interface AiAskAnswer {
 }
 
 export interface AiOpenRecordContext {
-  readonly targetKind: 'counterparty.party.summary' | 'logistics.loading-instruction.shipment-status' | 'sales.order.draft-summary' | 'purchasing.order.summary'
+  readonly targetKind: 'counterparty.party.summary' | 'logistics.loading-instruction.shipment-status' | 'sales.order.draft-summary' | 'purchasing.order.summary' | 'inventory.label.summary'
   readonly targetId: string
 }
 
