@@ -67,8 +67,10 @@ internal sealed class IdentityAccessRequestImpactReadV1(IIdentityAccessReadServi
 
     private async Task FenceAsync(Scope scope, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         RequireCurrent(scope);
         var grant = await authority.RevalidatePermissionScopeAsync(IdentityPermissionManifestV1.AssignmentsRead, scope.CompanyId, token);
+        token.ThrowIfCancellationRequested();
         RequireCurrent(scope);
         if (grant is not { IsGranted: true, IsCompanyWide: true }) throw new AccessRefused();
     }

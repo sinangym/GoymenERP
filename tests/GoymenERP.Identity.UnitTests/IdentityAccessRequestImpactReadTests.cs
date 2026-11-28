@@ -144,6 +144,25 @@ public sealed class IdentityAccessRequestImpactReadTests
         Assert.Equal(0, cancelled.Reads.UserCalls);
     }
 
+    [Fact]
+    public async Task Normal_completing_final_authority_callback_cannot_release_private_impact_after_cancellation()
+    {
+        var rig = new Rig();
+        using var cancellation = new CancellationTokenSource();
+        // Initial fence, two three-fence native snapshots, then the final release fence.
+        rig.Authority.AfterRead = call => { if (call == 8) cancellation.Cancel(); };
+        IdentityAccessRequestImpactAnswerV1? released = null;
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+        {
+            released = await rig.Service.ReadAsync(Query, cancellation.Token);
+        });
+        Assert.Null(released);
+        Assert.Equal(8, rig.Authority.Calls.Count);
+        Assert.Equal(2, rig.Reads.UserCalls);
+        Assert.Equal(2, rig.Reads.RoleCalls);
+        Assert.All(rig.Authority.Calls, permission => Assert.Equal(IdentityPermissionManifestV1.AssignmentsRead, permission));
+    }
+
     private sealed class Rig
     {
         public MutableCompany Company { get; } = new(IdentityAccessRequestImpactReadTests.Company);
@@ -184,12 +203,15 @@ public sealed class IdentityAccessRequestImpactReadTests
         public List<string> Calls { get; } = [];
         public int DenyAt { get; set; } = int.MaxValue;
         public bool CompanyWide { get; set; } = true;
+        public Action<int>? AfterRead { get; set; }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         {
             Calls.Add(permission);
-            return Task.FromResult(companyId == Company && Calls.Count < DenyAt
+            var answer = companyId == Company && Calls.Count < DenyAt
                 ? new PermissionScope(true, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
-                : PermissionScope.Denied);
+                : PermissionScope.Denied;
+            AfterRead?.Invoke(Calls.Count);
+            return Task.FromResult(answer); // Deliberately completes normally after a callback cancels the token.
         }
     }
 
