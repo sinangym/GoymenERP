@@ -109,7 +109,7 @@ public sealed partial class AiScheduledTaskSettingsAdapterTests
         for (var i = 0; i < 201; i++)
         {
             var owner = Guid.NewGuid();
-            ports.Owners.Add(owner);
+            ports.Owners!.Add(owner);
             cohort.Stores.Add(SystemStore(owner));
         }
         var future = SystemStore(Guid.NewGuid());
@@ -154,12 +154,12 @@ public sealed partial class AiScheduledTaskSettingsAdapterTests
             return new(rows.Take(take).ToArray(), rows.Length > take);
         }
         public Task<AiScheduledTaskViewV1?> ReadAsync(Guid company, Guid taskId, Func<CancellationToken, Task> fence,
-            CancellationToken token = default) => Stores.Single(x => x.StoredTask!.CompanyId == company && x.StoredTask.TaskId == taskId)
+            CancellationToken token = default) => Stores.Single(x => x.StoredTask!.CompanyId == company && x.StoredTask!.TaskId == taskId)
                 .ReadAsync(company, taskId, fence, token);
         public Task<AiScheduledTaskResponseV1> ExecuteAsync(AiScheduledTaskCommandV1 command,
             Func<AiScheduledTaskStoredSourceV1, CancellationToken, Task<AiScheduledTaskMutationV1>> decide,
             Func<CancellationToken, Task> fence, CancellationToken token = default) =>
-            Stores.Single(x => x.StoredTask!.CompanyId == command.CompanyId && x.StoredTask.TaskId == command.TaskId)
+            Stores.Single(x => x.StoredTask!.CompanyId == command.CompanyId && x.StoredTask!.TaskId == command.TaskId)
                 .ExecuteAsync(command, decide, fence, token);
     }
 

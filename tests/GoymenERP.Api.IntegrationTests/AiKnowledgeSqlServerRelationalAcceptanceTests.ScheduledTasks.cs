@@ -43,7 +43,8 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             var futureService = new AiScheduledTaskServiceV1(company, owner.User, new ScheduledCutoffClock(cutoff.AddSeconds(1)),
                 owner.Persistence, ports, ports, ports);
             var future = await futureService.CreateAsync(Guid.NewGuid(), ScheduledDefinition, ScheduledMeta("future-create"));
-            Assert.True(future.Task!.CreatedAtUtc > cutoff);
+            var futureTask = Assert.IsType<AiScheduledTaskViewV1>(future.Task);
+            Assert.True(futureTask.CreatedAtUtc > cutoff);
             var first = await owner.Persistence.ReadSystemActivePageAsync(TestCompanyIds.CompanyA, 100, cutoff, null, _ => Task.CompletedTask);
             Assert.True(first.HasMore);
             Assert.Equal(100, first.Items.Count);
@@ -56,7 +57,7 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             Assert.False(next.HasMore);
             Assert.Equal(tasks.OrderBy(task => new SqlGuid(task.TaskId)).Last().TaskId, Assert.Single(next.Items).TaskId);
             Assert.DoesNotContain(next.Items, task => first.Items.Any(previous => previous.TaskId == task.TaskId));
-            Assert.DoesNotContain(first.Items.Concat(next.Items), task => task.TaskId == future.Task.TaskId);
+            Assert.DoesNotContain(first.Items.Concat(next.Items), task => task.TaskId == futureTask.TaskId);
             await Assert.ThrowsAsync<AiScheduledTaskException>(() => owner.Persistence.ReadSystemActivePageAsync(
                 TestCompanyIds.CompanyB, 100, cutoff, null, _ => Task.CompletedTask));
             Assert.Equal(102, await owner.Database.ScheduledTasks.CountAsync());
