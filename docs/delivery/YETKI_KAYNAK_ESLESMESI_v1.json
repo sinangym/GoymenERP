@@ -1,11 +1,11 @@
 {
   "version": "1.0",
-  "source_commit": "4d39b92873d2c61384358a7847ba12f491a7557d",
+  "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 314,
+  "count": 315,
   "critical_count": 17,
-  "company_wide_count": 299,
-  "role_matrix_rows": 314,
+  "company_wide_count": 300,
+  "role_matrix_rows": 315,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -15,7 +15,8 @@
     "work.approvals.escalate",
     "work.delegations.manage",
     "accounting.fiscal-classifications.manage",
-    "purchasing.unordered-commercial-review.decide"
+    "purchasing.unordered-commercial-review.decide",
+    "ai.email.send"
   ],
   "runtime_acceptance": "NOT_RUN",
   "method": "All/Critical/CompanyWideOnly lexical extraction; source occurrences, not control-flow proof.",
@@ -15706,6 +15707,35 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "ALS-D130 existing NOPO-MIN commercial review: defined and proposed only; native endpoint/UI and final acceptance remain separate. No effective grant."
+    },
+    {
+      "permission": "ai.email.send",
+      "constant": "AiEmailSend",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "RECORD_BOUND_ONLY",
+      "notes": "AI-D55/D56: ungranted narrow human email approval; native source connection in progress. No general email, provider/account or automatic send activation."
     }
   ],
   "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance."

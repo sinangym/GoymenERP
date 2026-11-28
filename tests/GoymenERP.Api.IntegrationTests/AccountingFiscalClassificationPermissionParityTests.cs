@@ -10,9 +10,9 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed class AccountingFiscalClassificationPermissionParityTests
 {
     [Fact]
-    public void Registry_and_proposal_preserve_314_permissions_17_critical_and_no_automatic_assignment()
+    public void Registry_and_proposal_preserve_315_permissions_17_critical_and_no_automatic_assignment()
     {
-        Assert.Equal(314, ErpPermissions.All.Count);
+        Assert.Equal(315, ErpPermissions.All.Count);
         Assert.Equal(17, ErpPermissions.Critical.Count);
         const string name = AccountingFiscalClassificationPermissionNamesV1.Manage;
         Assert.Equal(ErpPermissions.AccountingFiscalClassificationsManage, name);
@@ -28,9 +28,15 @@ public sealed class AccountingFiscalClassificationPermissionParityTests
             Assert.Equal(header[i] is "MUH" or "MUHM" ? "+" : "", row[i]);
         var seed = File.ReadAllText(Path.Combine(root, "src/backend/GoymenERP.Api/Seed/identity-seed.json"));
         Assert.DoesNotContain(name, seed, StringComparison.Ordinal);
+        Assert.False(ErpPermissions.IsCritical(ErpPermissions.AiEmailSend));
+        Assert.True(ErpPermissions.RequiresCompanyWideScope(ErpPermissions.AiEmailSend));
+        Assert.DoesNotContain(ErpPermissions.AiEmailSend, seed, StringComparison.Ordinal);
+        var email = Assert.Single(csv.Skip(1), line => line.StartsWith(ErpPermissions.AiEmailSend + ",", StringComparison.Ordinal)).Split(',');
+        Assert.Equal(("ai", "hayır", "evet"), (email[1], email[2], email[3]));
+        for (var i = 4; i < header.Length - 2; i++) Assert.Equal("", email[i]);
         using var mapping = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "docs/delivery/YETKI_KAYNAK_ESLESMESI_v1.json")));
         var permissions = mapping.RootElement.GetProperty("permissions").EnumerateArray().ToArray();
-        Assert.Equal(314, permissions.Length);
+        Assert.Equal(315, permissions.Length);
         Assert.Single(permissions, entry => entry.GetProperty("permission").GetString() == name);
     }
     [Fact]

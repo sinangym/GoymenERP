@@ -7567,12 +7567,12 @@
         "Tam davranış ve runtime kabulü: NOT_RUN."
       ],
       "decisions": [
-        "AI-D27"
+        "AI-D27",
+        "AI-D55",
+        "AI-D56"
       ],
       "depends_on": [],
-      "open_decisions": [
-        "Q-C7-SEND-AUTHORITY"
-      ],
+      "open_decisions": [],
       "existing_tests": [
         "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
         "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.cs",
@@ -7590,7 +7590,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Reuse the staged ports when the existing approved send-authority/account and durable delivery owner are wired. Keep unknown operations readonly and email inactive; this skeleton does not complete C7.",
+      "next_action": "Complete record-bound durable human preview/approval using C1 and existing Documents vault; narrow ai.email.send is defined without grants. No model tool access to send. Absent source-record approved retention or real account keeps execution closed; native send/outbox and UI source are in progress.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7619,7 +7619,15 @@
         "sql": "NOT_RUN",
         "browser": "NOT_RUN",
         "hosted_ci": "NOT_RUN",
-        "runtime_acceptance": "NOT_RUN"
+        "runtime_acceptance": "NOT_RUN",
+        "approved_source_gate_20261129": {
+          "decision_commit": "2c3f953d1",
+          "permission_commit": "01822f12d",
+          "decision": "AI-D55/D56",
+          "authority": "ai.email.send; nonCritical; no auto grant",
+          "retention": "Source record approved policy via existing Documents vault; no invented TTL",
+          "acceptance": "SQL/browser/full CI/two K3 NOT_RUN"
+        }
       }
     },
     {
@@ -8765,10 +8773,11 @@
     {
       "id": "Q-C7-SEND-AUTHORITY",
       "question": "C7 preparation and batch human-send approval need explicit company-scoped authority mapping.",
-      "recommendation": "Separate prepare and batch-send approval permission definitions/proposal only; no automatic role/grant, no account/provider/activation. User answer pending.",
-      "blocks": "Native human-approval and atomic email outbox admission; independent packages continue. C1 RecordChange cannot be relabelled as ExternalSend. Retention/account owner admission also remains explicitly unconfigured, no invented TTL.",
-      "kind": "WHEN_PACKAGE_REACHES_GATE",
-      "issue": "https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7240537218"
+      "recommendation": "Apply approved AI-D55/D56 through existing native owners, not a second mail store.",
+      "blocks": "No unresolved send-authority policy; actual native durable approval/outbox, vault binding and source-record retention proof still require implementation. Missing real account or retention proof closes execution.",
+      "kind": "RESOLVED_BY_USER",
+      "issue": "https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7240537218",
+      "answer": "AI-D55/D56, user approved 29 November: ai.email.send nonCritical and never auto-granted; one authorized human including initiator approves exact recipients/subject/content/attachments. Record-bound emails only, existing Documents source-record approved retention; automatic send/account activation/general email/destruction remain closed."
     },
     {
       "id": "Q-C5-ACTIVE-LIMIT",

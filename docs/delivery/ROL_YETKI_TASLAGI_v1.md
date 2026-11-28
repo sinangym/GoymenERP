@@ -11,6 +11,10 @@
 - **Makine-okunur eş:** [`ROL_YETKI_TASLAGI_v1.csv`](ROL_YETKI_TASLAGI_v1.csv) — her izin için bir satır; §2.3 matrisi o
   dosyadan üretilmiştir. Çelişki olursa CSV'deki hücre esas alınır ve belge yeniden üretilir.
 
+## 29 Kasım 2026 C7 eki
+
+Kayıtlı izin sayısı 315, Critical sayısı 17 oldu. AI-D55/D56 kapsamında `ai.email.send` yalnız kayda bağlı somut gönderimin insan onayı için tanımlandı; hiçbir role öneri hücresi veya etkin grant verilmedi. Kaynak saklama politikası ve gerçek hesap doğrulanmadan gönderim açılmaz.
+
 ## v1.4.3 WP3 eki — 26 Kasım 2026
 
 Kayıtlı izin sayısı 314 oldu: önceki 311 adına `work.delegations.manage`, ROL-D26/ALS-D132 kapsamında `accounting.fiscal-classifications.manage` ve ALS-D130 siparişsiz ticari kontrol için `purchasing.unordered-commercial-review.decide` eklendi. Critical sayısı 17 kalır. Vekâlet yönetimi GM ve Sistem Yöneticisi, dar mali sınıflandırma MUH/MUHM için yalnız öneridir; ticari onay, yeni grant veya canlı aktivasyon değildir.
