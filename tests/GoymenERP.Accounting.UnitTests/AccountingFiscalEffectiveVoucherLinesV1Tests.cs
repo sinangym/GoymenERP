@@ -6,6 +6,7 @@ using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GoymenERP.Accounting.UnitTests;
 
@@ -84,13 +85,19 @@ public sealed class AccountingFiscalEffectiveVoucherLinesV1Tests
         {
             if (fault == "foreign-company")
             {
-                f.Company.Set(Guid.NewGuid());
-                record = record with { Source = record.Source with { CompanyId = f.Company.CompanyId,
-                    PostingState = record.Source.PostingState! with { CompanyId = f.Company.CompanyId } } };
+                var foreign = new CompanyContext(); foreign.Set(Guid.NewGuid());
+                await using var foreignDb = f.Open(foreign);
+                record = record with { Source = record.Source with { CompanyId = foreign.CompanyId,
+                    PostingState = record.Source.PostingState! with { CompanyId = foreign.CompanyId } } };
+                foreignDb.FiscalClassificationRevisions.Add(f.Stored(record));
+                await foreignDb.SaveChangesAsync(); foreignDb.ChangeTracker.Clear();
+                Assert.NotNull(await foreignDb.FiscalClassificationRevisions.SingleOrDefaultAsync());
+                await Assert.ThrowsAsync<AccountingStoreException>(() => AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db,
+                    f.Voucher, f.Lines, default));
+                return;
             }
             var stored = f.Stored(record);
             db.FiscalClassificationRevisions.Add(stored); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
-            f.Company.Set(f.Voucher.CompanyId);
         }
         if (fault == "unadvanced-cas") f.Voucher.Version = 1;
         await Assert.ThrowsAsync<AccountingStoreException>(() => AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db, f.Voucher, f.Lines, default));
@@ -159,6 +166,8 @@ public sealed class AccountingFiscalEffectiveVoucherLinesV1Tests
 
     private sealed class Fixture
     {
+        private readonly InMemoryDatabaseRoot root = new();
+        private readonly string database = "SENTETIK-effective-fiscal-" + Guid.NewGuid();
         public CompanyContext Company { get; } = new();
         public AccountingDbContext Db { get; }
         public Guid OriginalAccount { get; } = Guid.NewGuid();
@@ -171,7 +180,7 @@ public sealed class AccountingFiscalEffectiveVoucherLinesV1Tests
         public Fixture(bool tiny)
         {
             Company.Set(Guid.NewGuid()); Net = tiny ? .01m : 100m; Tax = tiny ? .01m : 20m;
-            Db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("SENTETIK-effective-fiscal-" + Guid.NewGuid()).Options, Company);
+            Db = Open(Company);
             var lineId = Guid.NewGuid(); var document = Guid.NewGuid(); var invoice = Guid.NewGuid(); var voucherId = Guid.NewGuid();
             var proof = new AccountingSourceDocumentQuantityProofV1(lineId, Guid.NewGuid(), Guid.NewGuid(), 100m, Guid.NewGuid(), 1, 3);
             var state = new AccountingFiscalClassificationPostingStateV1(Company.CompanyId, invoice, 5, document, 1, "AwaitingPosting", voucherId, 1, null);
@@ -188,6 +197,8 @@ public sealed class AccountingFiscalEffectiveVoucherLinesV1Tests
                 FiscalClassificationVersionsJson = JsonSerializer.Serialize(new Dictionary<Guid, long> { [lineId] = 1 }) };
             Lines = [Line(1, "inventory", 1, Net, 1), Line(2, "vat-input", 1, Tax, null), Line(3, "payable", 2, Net + Tax, null)];
         }
+        public AccountingDbContext Open(ICompanyContext company) => new(new DbContextOptionsBuilder<AccountingDbContext>()
+            .UseInMemoryDatabase(database, root).Options, company);
         private AccountingSourceDocumentVoucherDraftLineRow Line(int no, string key, int side, decimal amount, int? sourceLine) => new()
         { CompanyId = Company.CompanyId, DraftId = Voucher.Id, LineNumber = no, MappingKey = key, Side = side,
             AccountId = OriginalAccount, Amount = amount, SourceLineNumber = sourceLine };
