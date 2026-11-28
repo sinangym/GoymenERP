@@ -646,4 +646,160 @@ public sealed class InventoryAverageCostCalculatorTests
         Assert.Null(position.BaseUnitBinding);
     }
 
+    [Theory]
+    [InlineData(0)] [InlineData(2)] [InlineData(3)] [InlineData(28)]
+    public void Base_unit_opening_transfer_and_original_dispatch_cancel_reuse_legacy_math(int scale)
+    {
+        var binding = BaseUnit(scale: scale);
+        var legacy = AverageCostCalculator.ApplyOpeningCost(null, 10m, 12m);
+        var bound = AverageCostCalculator.ApplyOpeningCostInBaseUnit(null, binding, 10m, 12m);
+        AssertBoundEquivalent(legacy, bound, binding);
+        var target = AverageCostCalculator.ApplyOpeningCost(null, 4m, 20m);
+        var boundTarget = AverageCostCalculator.ApplyOpeningCostInBaseUnit(null, binding, 4m, 20m);
+        var transfer = AverageCostCalculator.ApplyTransfer(legacy, 10m, target, 4m, 3m);
+        var boundTransfer = AverageCostCalculator.ApplyTransferInBaseUnit(binding, bound, 10m, boundTarget, 4m, 3m);
+        AssertBoundEquivalent(transfer.Source, boundTransfer.Source, binding);
+        AssertBoundEquivalent(transfer.Target, boundTransfer.Target, binding);
+        // A different price at the source does not reinterpret the original dispatch cost on cancellation.
+        var newSource = AverageCostCalculator.Apply(transfer.Source, Purchase(1m, 7m, 30m));
+        var newBoundSource = AverageCostCalculator.ApplyInBaseUnit(boundTransfer.Source,
+            new(binding, PurchaseReceipt, 1m, 7m, 30m));
+        var cancel = AverageCostCalculator.ApplyTransferDispatchCancel(transfer.Target, 7m, newSource, 8m, 3m, 12m);
+        var boundCancel = AverageCostCalculator.ApplyTransferDispatchCancelInBaseUnit(binding,
+            boundTransfer.Target, 7m, newBoundSource, 8m, 3m, 12m);
+        AssertBoundEquivalent(cancel.DispatchedTo, boundCancel.DispatchedTo, binding);
+        AssertBoundEquivalent(cancel.Source, boundCancel.Source, binding);
+        Assert.Equal(12m, bound.AverageCostPerBaseUnit); // Immutable source history remains untouched.
+    }
+
+    [Theory]
+    [InlineData("company")] [InlineData("unit")] [InlineData("profile")]
+    [InlineData("version")] [InlineData("scale")] [InlineData("currency")]
+    public void Bound_transfer_and_cancel_refuse_either_foreign_history_before_computing(string changed)
+    {
+        var binding = BaseUnit();
+        var position = AverageCostPosition.KnownInBaseUnit(binding, 10m, 12m);
+        var foreign = AverageCostPosition.KnownInBaseUnit(BaseUnit(changed), 10m, 12m);
+        Assert.Throws<InvalidOperationException>(() => AverageCostCalculator.ApplyTransferInBaseUnit(binding,
+            foreign, 10m, position, 10m, 1m));
+        Assert.Throws<InvalidOperationException>(() => AverageCostCalculator.ApplyTransferInBaseUnit(binding,
+            position, 10m, foreign, 10m, 1m));
+        Assert.Throws<InvalidOperationException>(() => AverageCostCalculator.ApplyTransferDispatchCancelInBaseUnit(binding,
+            foreign, 10m, position, 10m, 1m, 12m));
+        Assert.Throws<InvalidOperationException>(() => AverageCostCalculator.ApplyTransferDispatchCancelInBaseUnit(binding,
+            position, 10m, foreign, 10m, 1m, 12m));
+        Assert.Throws<InvalidOperationException>(() => AverageCostCalculator.PurchaseReturnLeavesCostDifferenceInBaseUnit(
+            position, BaseUnit(changed), 1m, 12m));
+        Assert.Equal(10m, position.QuantityInBaseUnit);
+        Assert.Equal(12m, position.AverageCostPerBaseUnit);
+    }
+
+    [Theory]
+    [InlineData("source")] [InlineData("target")] [InlineData("quantity")]
+    public void Bound_transfer_and_cancel_do_not_round_out_of_profile_physical_inputs(string field)
+    {
+        var binding = BaseUnit(scale: 0);
+        var position = AverageCostPosition.KnownInBaseUnit(binding, 10m, 12m);
+        var sourceBefore = field == "source" ? 10.1m : 10m;
+        var targetBefore = field == "target" ? 10.1m : 10m;
+        var quantity = field == "quantity" ? 1.1m : 1m;
+        Assert.Throws<ArgumentOutOfRangeException>(() => AverageCostCalculator.ApplyTransferInBaseUnit(binding,
+            position, sourceBefore, position, targetBefore, quantity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AverageCostCalculator.ApplyTransferDispatchCancelInBaseUnit(binding,
+            position, sourceBefore, position, targetBefore, quantity, 12m));
+    }
+
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public void A_bound_opening_never_overwrites_or_adopts_existing_history(bool bound)
+    {
+        var binding = BaseUnit();
+        var current = bound ? AverageCostPosition.KnownInBaseUnit(binding, 2m, 10m)
+            : AverageCostPosition.Known(2m, 10m);
+        Assert.Throws<InvalidOperationException>(() => AverageCostCalculator.ApplyOpeningCostInBaseUnit(current,
+            binding, 2m, 15m));
+    }
+
+    [Theory]
+    [InlineData("scale")] [InlineData("zero-stock")] [InlineData("zero-cost")] [InlineData("cost-precision")]
+    public void Bound_opening_preserves_existing_positive_price_and_exact_scale_rules(string fault)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AverageCostCalculator.ApplyOpeningCostInBaseUnit(null,
+            BaseUnit(scale: 0), fault == "scale" ? 1.1m : fault == "zero-stock" ? 0m : 2m,
+            fault == "zero-cost" ? 0m : fault == "cost-precision" ? 10.12345m : 10m));
+    }
+
+    [Theory]
+    [InlineData(null)] [InlineData(0)] [InlineData(12)]
+    public void Bound_cancel_retains_missing_zero_or_original_dispatch_price_rules(int? price)
+    {
+        var binding = BaseUnit();
+        var source = AverageCostPosition.Known(2m, 30m);
+        var destination = AverageCostPosition.Known(3m, 20m);
+        var expected = AverageCostCalculator.ApplyTransferDispatchCancel(destination, 3m, source, 2m, 1m, price);
+        var actual = AverageCostCalculator.ApplyTransferDispatchCancelInBaseUnit(binding,
+            AverageCostPosition.KnownInBaseUnit(binding, 3m, 20m), 3m,
+            AverageCostPosition.KnownInBaseUnit(binding, 2m, 30m), 2m, 1m, price);
+        AssertBoundEquivalent(expected.DispatchedTo, actual.DispatchedTo, binding);
+        AssertBoundEquivalent(expected.Source, actual.Source, binding);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void Bound_transfer_from_unknown_source_keeps_identity_on_both_unreadable_results(bool missing)
+    {
+        var binding = BaseUnit();
+        AverageCostPosition? current = missing ? null : AverageCostCalculator.ApplyInBaseUnit(null,
+            new(binding, PurchaseReceipt, 1m, 0m, 0m));
+        var result = AverageCostCalculator.ApplyTransferInBaseUnit(binding, current, 0m, null, 0m, 1m);
+        Assert.Equal(binding, result.Source.BaseUnitBinding);
+        Assert.Equal(binding, result.Target.BaseUnitBinding);
+        Assert.Equal(AverageCostStatus.Unreadable, result.Source.Status);
+        Assert.Equal(TransferSourceUnreadable, result.Target.UnreadableReason);
+        Assert.Null(result.Target.AverageCostPerBaseUnit);
+    }
+
+    [Theory]
+    [InlineData(1, 10)] [InlineData(2, 10)] [InlineData(2, 11)] [InlineData(1, 30)] [InlineData(3, 10)]
+    public void Bound_purchase_return_difference_guard_reuses_existing_rule(int quantity, int cost)
+    {
+        var binding = BaseUnit(scale: 0);
+        var expected = AverageCostCalculator.PurchaseReturnLeavesCostDifference(AverageCostPosition.Known(2m, 10m), quantity, cost);
+        var actual = AverageCostCalculator.PurchaseReturnLeavesCostDifferenceInBaseUnit(
+            AverageCostPosition.KnownInBaseUnit(binding, 2m, 10m), binding, quantity, cost);
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData("source")] [InlineData("target")]
+    public void Bound_transfers_never_adopt_legacy_kilogram_history(string side)
+    {
+        var binding = BaseUnit();
+        var legacy = AverageCostPosition.Known(2m, 10m);
+        var bound = AverageCostPosition.KnownInBaseUnit(binding, 2m, 10m);
+        var source = side == "source" ? legacy : bound;
+        var target = side == "target" ? legacy : bound;
+        Assert.Throws<InvalidOperationException>(() => AverageCostCalculator.ApplyTransferInBaseUnit(binding,
+            source, 2m, target, 2m, 1m));
+        Assert.Throws<InvalidOperationException>(() => AverageCostCalculator.ApplyTransferDispatchCancelInBaseUnit(binding,
+            source, 2m, target, 2m, 1m, 10m));
+    }
+
+    [Fact]
+    public void Bound_entry_points_require_identity_even_when_no_previous_position_exists()
+    {
+        Assert.Throws<ArgumentNullException>(() => AverageCostCalculator.ApplyOpeningCostInBaseUnit(null, null!, 2m, 10m));
+        Assert.Throws<ArgumentNullException>(() => AverageCostCalculator.ApplyTransferInBaseUnit(null!, null, 0m, null, 0m, 1m));
+        Assert.Throws<ArgumentNullException>(() => AverageCostCalculator.ApplyTransferDispatchCancelInBaseUnit(null!,
+            null, 0m, null, 0m, 1m, 10m));
+    }
+
+    private static void AssertBoundEquivalent(AverageCostPosition expected, AverageCostPosition actual,
+        AverageCostBaseUnitBindingV1 binding)
+    {
+        Assert.Equal((expected.Status, expected.QuantityKg, expected.AverageCostPerKg, expected.UnreadableReason),
+            (actual.Status, actual.QuantityInBaseUnit, actual.AverageCostPerBaseUnit, actual.UnreadableReason));
+        Assert.Equal(binding, actual.BaseUnitBinding);
+    }
+
 }
