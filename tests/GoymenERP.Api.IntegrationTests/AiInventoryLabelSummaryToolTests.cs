@@ -25,7 +25,7 @@ public sealed class AiInventoryLabelSummaryToolTests
         Assert.DoesNotContain("genealogy", answer.ContentJson); Assert.DoesNotContain("movement", answer.ContentJson);
         Assert.Equal(new[] { "balances", "classification", "companyId", "documentStatus", "labelId", "labelVersion", "lotId", "productId" },
             JsonDocument.Parse(answer.ContentJson!).RootElement.EnumerateObject().Select(p => p.Name));
-        Assert.Equal(new[] { ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead }, f.Tool.Descriptor.RequiredPermissions);
+        Assert.Equal(new[] { ErpPermissions.InventoryBalancesRead, ErpPermissions.InventoryLabelsRead }, f.Tool.Descriptor.RequiredPermissions);
     }
 
     [Theory]
