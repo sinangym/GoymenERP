@@ -252,7 +252,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             Service = new ExpensePaymentService(Db, Company, User, Permission, new SingleExpenseItemCatalog(), new SyntheticBalance(TreasuryBalanceOutcome.Sufficient),
                 new SyntheticSettings(CompanyA), new SyntheticOpenPeriod(), Collector, new(FinanceMoneyOperations.ExpensePaymentV1),
                 new(new(FinancePermissionNames.ExpensePaymentDraftSave, [], "Web"), new(FinancePermissionNames.ExpensePaymentApprove, [], "Web"), new(FinancePermissionNames.ExpensePaymentRecord, [], "Web")),
-                TimeProvider.System, missingWriter ? null : Writer, new SyntheticFinanceRecordNumbers()).WithApprovalSafety();
+                TimeProvider.System, missingWriter ? null : Writer, new SyntheticFinanceRecordNumbers(), new SyntheticFinanceBankEvidence()).WithApprovalSafety();
         }
         public Task<ExpensePaymentCommandResult> Approve(Guid id, string key, string version = "1") => Service.ApproveAsync(new(CompanyA, Approver, Correlation, null), new(key), new(id, version), default);
         public void AssertClean() { Assert.False(Db.ChangeTracker.HasChanges()); Assert.False(Writer.HasPendingDrafts); Assert.Null(Db.Database.CurrentTransaction); }

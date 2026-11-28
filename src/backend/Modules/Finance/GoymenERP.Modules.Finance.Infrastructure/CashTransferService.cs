@@ -44,7 +44,8 @@ public sealed class CashTransferService(
     CashTransferAuditEnvelopes envelopes,
     TimeProvider timeProvider,
     IAuditTransactionWriterV1? auditOwner = null,
-    IFinanceDocumentNumberReservationV1? documentNumbers = null) : ICashTransferService
+    IFinanceDocumentNumberReservationV1? documentNumbers = null,
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : ICashTransferService
 {
     public const string CommitCommand = "finance.cash-transfer.commit";
 
@@ -147,6 +148,23 @@ public sealed class CashTransferService(
         var now = timeProvider.GetUtcNow();
         var prepared = exchange is null ? request.Preparation : request.Preparation with { Rate = exchange.TransactionRate };
         var row = NewRow(context, prepared, now);
+        var bankLegs = new List<FinanceBankTransactionRequestV1>();
+        if (prepared.SourceKind == CashTransferAccountKind.Bank)
+            bankLegs.Add(new(context.CompanyId, prepared.SourceAccountId, prepared.SourceMoney.CurrencyId,
+                prepared.SourceMoney.Amount, prepared.OccurredOn, FinanceBankDirectionV1.Outgoing, FinanceBankSourceV1.TreasuryTransfer, row.Id));
+        if (prepared.TargetKind == CashTransferAccountKind.Bank)
+            bankLegs.Add(new(context.CompanyId, prepared.TargetAccountId, prepared.TargetMoney.CurrencyId,
+                prepared.TargetMoney.Amount, prepared.OccurredOn, FinanceBankDirectionV1.Incoming, FinanceBankSourceV1.TreasuryTransfer, row.Id));
+        foreach (var facts in bankLegs)
+        {
+            var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(dbContext, bankEvidence, context, facts,
+                async () => await FenceAsync(context, action, cancellationToken) is null, cancellationToken);
+            if (await FenceAsync(context, action, cancellationToken) is { } afterBankProof) return Refused(context, afterBankProof);
+            if (claim != FinanceBankClaimOutcomeV1.Staged)
+                return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
+                    Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
+                        ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+        }
         var numbering = await FinanceDocumentNumbering.ReserveAsync(dbContext, documentNumbers, context, metadata,
             envelopes.Commit, SettingsFinanceDocumentPurposeV1.CashTransferCommit, row.Id, row.OccurredOn, cancellationToken);
         if (await FenceAsync(context, action, cancellationToken) is { } afterNumber) return Refused(context, afterNumber);

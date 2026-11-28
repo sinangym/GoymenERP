@@ -578,7 +578,7 @@ public sealed partial class ExpensePaymentServiceTests
                     Envelope(FinancePermissionNames.ExpensePaymentDraftSave),
                     Envelope(FinancePermissionNames.ExpensePaymentApprove),
                     Envelope(FinancePermissionNames.ExpensePaymentRecord)),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers());
+                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new Scope(context, service,
                 new FinanceContext(Company, actor, $"fns-d25-{Guid.NewGuid():N}", null));
         }

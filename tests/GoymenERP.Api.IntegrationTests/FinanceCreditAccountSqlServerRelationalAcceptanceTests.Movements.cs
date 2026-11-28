@@ -188,7 +188,7 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
                 new InternalLedgerTreasuryBalanceGuard(db, company), audit,
                 new(new(ErpPermissions.FinanceCreditsPropose, ["SENTETIK"], "Web"), new(ErpPermissions.FinanceCreditsApprove, ["SENTETIK"], "Web")), TimeProvider.System,
                 // SENTETIK: the mechanics run as if every FNS-D106 group spec were approved; the host default stays closed.
-                groupGate: new FinanceCreditGroupGateV1(Enum.GetValues<CreditAccountGroup>()));
+                groupGate: new FinanceCreditGroupGateV1(Enum.GetValues<CreditAccountGroup>()), bankEvidence: new SyntheticFinanceBankEvidence());
             return new(db, service, company, new(company.CompanyId, actor, Correlation, null));
         }
     }

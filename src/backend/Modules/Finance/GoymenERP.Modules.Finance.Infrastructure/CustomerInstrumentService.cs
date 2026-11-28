@@ -56,7 +56,8 @@ public sealed class CustomerInstrumentService(
     CustomerInstrumentAuditEnvelopes envelopes,
     TimeProvider timeProvider,
     IAuditTransactionWriterV1? auditOwner = null,
-    IFinanceDocumentNumberReservationV1? documentNumbers = null) : ICustomerInstrumentService
+    IFinanceDocumentNumberReservationV1? documentNumbers = null,
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : ICustomerInstrumentService
 {
     public const string ReceiveCommand = "finance.customer-instrument.receive";
     public const string StatusChangeCommand = "finance.customer-instrument.status-change";
@@ -446,6 +447,15 @@ public sealed class CustomerInstrumentService(
                     Issue("period", period.Code ?? RecordPeriodAnswer.RuleUnavailableCode));
         }
 
+        var facts = new FinanceBankTransactionRequestV1(context.CompanyId, request.TreasuryAccountId, row.CurrencyId,
+            row.AmountText, request.CollectedOn, FinanceBankDirectionV1.Incoming, FinanceBankSourceV1.InstrumentCollection, row.Id);
+        var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(dbContext, bankEvidence, context, facts,
+            async () => await FenceAsync(context, action, row.Id, cancellationToken) is null, cancellationToken);
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
+        if (claim != FinanceBankClaimOutcomeV1.Staged)
+            return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
+                Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
+                    ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
         var source = new ReceiptDraftRow
         {
             Id = Guid.NewGuid(),

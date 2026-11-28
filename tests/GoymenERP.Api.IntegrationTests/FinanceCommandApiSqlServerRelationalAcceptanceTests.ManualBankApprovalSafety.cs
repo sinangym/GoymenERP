@@ -224,7 +224,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
                 auditScope.ServiceProvider.GetRequiredService<ISettingsPrerequisiteProvider>(), new SyntheticOpenPeriodRule(), Collector,
                 new(FinanceMoneyOperations.ManualBankPaymentV1), new(new(FinancePermissionNames.ManualBankPaymentDraftSave, [], "Web"),
                     new(FinancePermissionNames.ManualBankPaymentApprove, [], "Web"), new(FinancePermissionNames.ManualBankPaymentRecord, [], "Web")),
-                TimeProvider.System, new SyntheticSufficientBankBalance(), missingWriter ? null : Writer);
+                TimeProvider.System, new SyntheticSufficientBankBalance(), missingWriter ? null : Writer, bankEvidence: new SyntheticFinanceBankEvidence());
             Service = new GuardedManualBankPaymentService(core, Database, missingWriter ? null : Writer);
         }
         public Task<ManualBankPaymentCommandResult> Approve(Guid id, string key, string version = "1") =>

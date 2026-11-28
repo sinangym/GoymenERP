@@ -343,7 +343,7 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
         var service = new FinanceCreditMovementServiceV1(db, company, new FixedCurrentUser(Maker, CompanyA), new SyntheticPermissions(),
             new SyntheticCreditSources(CompanyA), periods, periods, new InternalLedgerTreasuryBalanceGuard(db, company), audit,
             new(new(ErpPermissions.FinanceCreditsPropose, ["SENTETIK"], "Web"), new(ErpPermissions.FinanceCreditsApprove, ["SENTETIK"], "Web")),
-            TimeProvider.System, groupGate: FinanceCreditGroupGateV1.ApprovedFieldListsV12);
+            TimeProvider.System, groupGate: FinanceCreditGroupGateV1.ApprovedFieldListsV12, bankEvidence: new SyntheticFinanceBankEvidence());
         return new(db, service, company, new(CompanyA, Maker, run.Correlation, null));
     }
     private sealed class NonCashCrossRangeBarrier : DbCommandInterceptor
