@@ -284,12 +284,22 @@ public sealed class AiScheduledTaskServiceTests
         public async Task<AiScheduledTaskMorningReadV1?> ReadCurrentAsync(CancellationToken token = default)
         { await Task.Yield(); Reads++; AfterRead?.Invoke(); return new(Company, "settings-1", At, Guid.NewGuid(), AiScheduledTaskMorningReadOutcomeV1.Available); }
     }
-    private sealed class MemoryStore : IAiScheduledTaskPersistenceV1
+    internal sealed class MemoryStore : IAiScheduledTaskPersistenceV1
     {
         internal AiScheduledTaskViewV1? StoredTask; internal readonly List<string> Events = []; internal int Writes; internal bool Clean = true;
         private readonly Dictionary<string, (string Payload, AiScheduledTaskResponseV1 Response)> receipts = [];
         private readonly HashSet<DateTimeOffset> slots = [];
         internal int PageReads; internal Guid PageCompany; internal string? PageOwner; internal Action? AfterPage;
+        internal bool SystemPageHasMore;
+        internal Action? AfterDecision;
+        internal readonly List<AiScheduledTaskCommandV1> Commands = [];
+        public async Task<AiScheduledTaskPageV1> ReadSystemActivePageAsync(Guid company, int take,
+            Func<CancellationToken, Task> fence, CancellationToken token = default)
+        {
+            await fence(token); PageReads++; PageCompany = company;
+            var rows = StoredTask is { State: AiScheduledTaskStateV1.Active } row && row.CompanyId == company ? new[] { row } : [];
+            AfterPage?.Invoke(); return new(rows, SystemPageHasMore);
+        }
         public async Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid company, string owner, int offset, int take,
             Func<CancellationToken, Task> fence, CancellationToken token = default)
         {
@@ -308,7 +318,8 @@ public sealed class AiScheduledTaskServiceTests
             if (receipts.TryGetValue(c.ActorId + c.KeyHash, out var old))
             { if (old.Payload != c.PayloadHash) throw new AiScheduledTaskException(409, "conflict"); return old.Response with { IsReplay = true }; }
             var result = await decide(new(StoredTask, StoredTask?.State == AiScheduledTaskStateV1.Active ? 1 : 0, c.RunSlotUtc is { } slot && slots.Contains(slot)), token);
-            await fence(token); Writes++; StoredTask = result.Task ?? StoredTask; Events.Add(result.EventKind);
+            AfterDecision?.Invoke();
+            await fence(token); Writes++; StoredTask = result.Task ?? StoredTask; Events.Add(result.EventKind); Commands.Add(c);
             if (result.Run is { } run) slots.Add(run.SlotUtc);
             var answer = new AiScheduledTaskResponseV1(result.Status, result.Code, result.Status == 403 ? null : result.Task, result.Run, false, c.Metadata.CorrelationId);
             receipts.Add(c.ActorId + c.KeyHash, (c.PayloadHash, answer)); return answer;

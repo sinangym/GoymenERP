@@ -76,7 +76,7 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
     [Theory]
     [InlineData("unknown")] [InlineData("duplicate")] [InlineData("missing")] [InlineData("null-purpose")]
     [InlineData("null-schedule")] [InlineData("string-effect")] [InlineData("null-body")]
-    [InlineData("owner")] [InlineData("missing-key")] [InlineData("duplicate-key")] [InlineData("query")]
+    [InlineData("owner")] [InlineData("system-execution")] [InlineData("system-actor")] [InlineData("missing-key")] [InlineData("duplicate-key")] [InlineData("query")]
     public async Task Malformed_or_client_owned_fields_never_reach_the_native_command(string fault)
     {
         var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
@@ -89,6 +89,8 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
             "null-schedule" => Create.Replace("\"settings-v1\"", "null", StringComparison.Ordinal),
             "string-effect" => Create.Replace("\"effect\":1", "\"effect\":\"1\"", StringComparison.Ordinal),
             "null-body" => "null",
+            "system-execution" => Create.Insert(1, "\"isSystemExecution\":true,"),
+            "system-actor" => Create.Insert(1, "\"actorId\":\"ai.scheduled-task.system\","),
             "owner" => Create.Insert(1, "\"ownerActorId\":\"SENTETIK-other\","),
             _ => Create
         };
@@ -98,6 +100,19 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
         using var response = await client.SendAsync(request);
         await Problem(response, 400, "ai_scheduled_task_invalid");
         Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads);
+    }
+
+    [Theory]
+    [InlineData("isSystemExecution", "true")]
+    [InlineData("actorId", "\"ai.scheduled-task.system\"")]
+    [InlineData("ownerActorId", "\"SENTETIK-other-owner\"")]
+    public async Task Public_run_cannot_request_internal_system_execution_or_replace_its_actor(string field, string value)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        var body = "{\"expectedVersion\":\"1\",\"slotUtc\":\"2026-11-28T06:00:00.1234567Z\",\"scheduleVersion\":\"settings-v1\"}";
+        using var request = Request(body.Insert(1, "\"" + field + "\":" + value + ","), "/run-current");
+        using var response = await client.SendAsync(request);
+        await Problem(response, 400, "ai_scheduled_task_invalid"); Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads);
     }
 
     [Theory]

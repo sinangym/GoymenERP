@@ -43,7 +43,12 @@ public interface IAiScheduledTaskMorningReadV1
 }
 public sealed record AiScheduledTaskCommandV1(Guid CompanyId, Guid TaskId, string ActorId, string OwnerActorId,
     string Command, string KeyHash, string PayloadHash, AiScheduledTaskMetadataV1 Metadata, DateTimeOffset RecordedAtUtc,
-    DateTimeOffset? RunSlotUtc = null);
+    DateTimeOffset? RunSlotUtc = null, bool IsSystemExecution = false);
+public static class AiScheduledTaskSystemExecutionV1
+{
+    public const string ActorId = "ai.scheduled-task.system";
+    public const string Command = "system-run";
+}
 public sealed record AiScheduledTaskStoredSourceV1(AiScheduledTaskViewV1? Task, int ActiveTaskCount, bool RunSlotAlreadyRecorded);
 public sealed record AiScheduledTaskMutationV1(int Status, string? Code, AiScheduledTaskViewV1? Task,
     AiScheduledTaskRunReceiptV1? Run, string EventKind, string PermissionCode);
@@ -52,6 +57,9 @@ public interface IAiScheduledTaskPersistenceV1
 {
     bool IsAvailable { get; }
     bool IsCleanEntry { get; }
+    Task<AiScheduledTaskPageV1> ReadSystemActivePageAsync(Guid companyId, int take,
+        Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
+        throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
     Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid companyId, string ownerActorId, int offset, int take,
         Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
         throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");

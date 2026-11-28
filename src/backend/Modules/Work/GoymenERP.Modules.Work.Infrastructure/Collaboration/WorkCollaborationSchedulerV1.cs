@@ -75,6 +75,17 @@ public sealed class WorkCollaborationScheduler(IServiceScopeFactory scopes, ILog
                 var cycle = await scope.ServiceProvider.GetRequiredService<IWorkCollaborationMaintenanceV1>().RunCycleAsync(cancellationToken);
                 if (!cycle.ScheduleAvailable)
                     logger.LogInformation("Company {CompanyId} has no available digest schedule; digest notifications stay held.", companyId);
+                // Normal Work has already completed. Optional AI work must never suppress or roll back its digest.
+                try
+                {
+                    if (scope.ServiceProvider.GetService<IWorkPostDigestCycleV1>() is { } postDigest)
+                        await postDigest.RunAsync(cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception failure)
+                {
+                    logger.LogWarning(failure, "Optional post-digest work unavailable for company {CompanyId}; normal Work completed.", companyId);
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception exception)

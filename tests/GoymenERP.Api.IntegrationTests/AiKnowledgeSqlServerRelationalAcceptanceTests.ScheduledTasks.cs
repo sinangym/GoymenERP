@@ -299,6 +299,7 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
         internal readonly AiKnowledgeDbContext Database; internal readonly ScheduledUser User = new();
         internal readonly IAuditEventCollector Collector; internal readonly IAuditTransactionWriterV1 Writer;
         internal readonly AiScheduledTaskServiceV1 Service;
+        internal readonly AiScheduledTaskPersistenceV1 Persistence;
         internal ScheduledScope(ServiceProvider provider, string connection, ScheduledPorts ports, IInterceptor? observer = null)
         {
             scope = provider.CreateAsyncScope(); var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(TestCompanyIds.CompanyA);
@@ -307,7 +308,8 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", AiKnowledgeDbContext.Schema));
             if (observer is not null) options.AddInterceptors(observer);
             Database = new(options.Options, company);
-            Service = new(company, User, TimeProvider.System, new AiScheduledTaskPersistenceV1(Database, company, Collector, Writer), ports, ports, ports);
+            Persistence = new AiScheduledTaskPersistenceV1(Database, company, Collector, Writer);
+            Service = new(company, User, TimeProvider.System, Persistence, ports, ports, ports);
         }
         public async ValueTask DisposeAsync() { await Database.DisposeAsync(); await scope.DisposeAsync(); }
     }

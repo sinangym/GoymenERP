@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed class AiScheduledTaskSettingsAdapterTests
+public sealed partial class AiScheduledTaskSettingsAdapterTests
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly DateTimeOffset Now = new(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);

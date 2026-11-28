@@ -24,6 +24,17 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
     public bool IsCleanEntry => IsAvailable && !owned && database.ScheduledTaskWriteOwner is null && Transaction.Current is null
         && database.Database.CurrentTransaction is null && !database.ChangeTracker.Entries().Any() && !writer!.HasPendingDrafts;
 
+    public async Task<AiScheduledTaskPageV1> ReadSystemActivePageAsync(Guid companyId, int take,
+        Func<CancellationToken, Task> fence, CancellationToken token = default)
+    {
+        if (!IsCleanEntry || take is < 1 or > 100) throw Unavailable();
+        await Fence(companyId, fence, token);
+        var rows = await database.ScheduledTasks.AsNoTracking().Where(x => x.CompanyId == companyId
+            && x.State == (int)AiScheduledTaskStateV1.Active).OrderBy(x => x.TaskId).Take(take + 1).ToArrayAsync(token);
+        await Fence(companyId, fence, token);
+        return new(rows.Take(take).Select(View).ToArray(), rows.Length > take);
+    }
+
     public async Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid companyId, string ownerActorId, int offset, int take,
         Func<CancellationToken, Task> fence, CancellationToken token = default)
     {
@@ -50,6 +61,8 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
         Func<CancellationToken, Task> fence, CancellationToken token = default)
     {
         if (!IsCleanEntry) throw Unavailable();
+        if (command.IsSystemExecution && (command.ActorId != AiScheduledTaskSystemExecutionV1.ActorId
+            || command.Command != AiScheduledTaskSystemExecutionV1.Command)) throw Unavailable();
         await Fence(command.CompanyId, fence, token);
         // The authority await may have yielded to another writer using this scoped context.
         if (!IsCleanEntry) throw Unavailable();
@@ -112,10 +125,14 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
             // Enqueue only after the owner save: an optional legacy SaveChanges interceptor cannot consume this batch.
             CheckOwnership(); ownAuditPending = true;
             audit!.Enqueue(new AuditEventDraft(command.CompanyId, "ai.scheduled-task." + mutation.EventKind + ".v1", "Ai.ScheduledTask",
-                command.TaskId.ToString("D"), command.Command, null, mutation.Task?.Version, AuditActorTypes.User, command.ActorId,
-                mutation.PermissionCode, [], "{}", JsonSerializer.Serialize(new { command.TaskId, mutation.EventKind,
-                    mutation.Code, Version = mutation.Task?.Version }, Json), mutation.EventKind, null, AuditAiInvolvement.None,
-                null, SourceChannels.Web, null, null, command.Metadata.CorrelationId, command.Metadata.CausationId, command.Metadata.IdempotencyKey));
+                command.TaskId.ToString("D"), command.Command, null, mutation.Task?.Version,
+                command.IsSystemExecution ? AuditActorTypes.System : AuditActorTypes.User, command.ActorId,
+                mutation.PermissionCode, [], "{}", command.IsSystemExecution
+                    ? JsonSerializer.Serialize(new { command.TaskId, mutation.EventKind, mutation.Code, Version = mutation.Task?.Version, command.OwnerActorId }, Json)
+                    : JsonSerializer.Serialize(new { command.TaskId, mutation.EventKind, mutation.Code, Version = mutation.Task?.Version }, Json),
+                mutation.EventKind, null, AuditAiInvolvement.None,
+                null, command.IsSystemExecution ? SourceChannels.System : SourceChannels.Web, null, null,
+                command.Metadata.CorrelationId, command.Metadata.CausationId, command.Metadata.IdempotencyKey));
             await writer!.WritePendingAsync(transaction.GetDbTransaction(), token);
             ownAuditPending = false;
             await Fence(command.CompanyId, fence, token);
