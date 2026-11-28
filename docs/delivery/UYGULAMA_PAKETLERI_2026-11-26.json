@@ -7159,6 +7159,33 @@
       ],
       "change_files": [],
       "execution": {
+        "native_admission_audit_checkpoint": {
+          "source_commits": [
+            "97bb19ea0",
+            "a8075a6b5",
+            "4d914b700",
+            "7aa6887e1",
+            "21502fdb6",
+            "55d254f26",
+            "703a50ec0",
+            "3cf63b274"
+          ],
+          "head": "a55d7a1946ba2348429ff2b7a04b7d8d9fcc17f7",
+          "scope": "Scoped native Audit writer owns a fresh private collector and Serializable transaction; request drafts and borrowed transactions are never adopted. Metadata-only CheckAdmission, not ToolCalled/dispatch/egress proof. Legacy unfenced callers fail closed.",
+          "local_checks": {
+            "total": 37,
+            "passed": 37,
+            "failed": 0,
+            "skipped": 0,
+            "exit": 0,
+            "seconds": 89.6573937,
+            "artifact": "c8-admission-audit-20261128",
+            "api_build": "0 errors/0 warnings; test assembly including six SQL facts compiled."
+          },
+          "sql": "Six native Audit store/rollback/commit/unknown acknowledgement/foreign draft/borrowed transaction source facts registered in platform inventory. Actual SQL NOT_RUN; existing hosted CI path at train closure. No local Docker retry.",
+          "peer": "Full bounded non-author production/test/DI/SQL-source review, unread0. False-positive correlation canary P2 corrected using explicit normally completing synthetic mutable boundary; actual host write-once context unchanged. Not formal K3.",
+          "remaining": "Actual approved pilot policy, external identity/dispatch/release/account integration and real SQL/browser/full CI/exact-head K3 remain separate. No provider/account/allowlist/flags activated; SOURCE_PARTIALLY_IMPLEMENTED_LOCAL unchanged."
+        },
         "source_commits": [
           "ab315",
           "8ff9"
