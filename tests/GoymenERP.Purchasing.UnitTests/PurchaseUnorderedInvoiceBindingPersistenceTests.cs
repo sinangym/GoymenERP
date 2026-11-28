@@ -2,6 +2,9 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations;
 
 namespace GoymenERP.Purchasing.UnitTests;
 
@@ -25,6 +28,40 @@ public sealed class PurchaseUnorderedInvoiceBindingPersistenceTests
         Assert.Contains(ordered.GetForeignKeys(), x => x.PrincipalEntityType.ClrType == typeof(PurchaseOrderLineRow));
         Assert.Contains(ordered.GetForeignKeys(), x => x.PrincipalEntityType.ClrType == typeof(PurchaseAcceptanceRow));
     }
+    [Fact]
+    public void Migration_creates_only_native_binding_history_and_guards_it_before_down_drop()
+    {
+        var migration = new AddUnorderedInvoiceReceiptBindings();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var table = Assert.Single(migration.UpOperations.OfType<CreateTableOperation>());
+        Assert.Equal("purchasing", table.Schema);
+        Assert.Equal("InvoiceUnorderedReceiptBindings", table.Name);
+        Assert.Equal(new[] { "CompanyId", "InvoiceId", "InvoiceLineId" }, table.PrimaryKey!.Columns);
+        Assert.Equal(4, table.ForeignKeys.Count);
+        Assert.All(table.ForeignKeys, foreignKey =>
+        {
+            Assert.Equal("CompanyId", foreignKey.Columns[0]);
+            Assert.Equal(Microsoft.EntityFrameworkCore.Migrations.ReferentialAction.Restrict, foreignKey.OnDelete);
+        });
+        Assert.Equal(3, migration.UpOperations.OfType<CreateIndexOperation>().Count());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("[purchasing].[InvoiceUnorderedReceiptBindings] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 52373", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("requires a forward fix", guard.Sql, StringComparison.Ordinal);
+        var drop = Assert.IsType<DropTableOperation>(Assert.Single(migration.DownOperations.Skip(1)));
+        Assert.Equal(table.Name, drop.Name);
+        Assert.Equal(table.Schema, drop.Schema);
+    }
+
+    [Fact]
+    public void Native_binding_model_matches_generated_snapshot()
+    {
+        using var db = Database();
+        Assert.False(db.Database.HasPendingModelChanges());
+        Assert.EndsWith("20261128200729_AddUnorderedInvoiceReceiptBindings", db.Database.GetMigrations().Last(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public void Claim_history_cannot_be_modified_or_deleted(bool deleted)
