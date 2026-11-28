@@ -3,7 +3,7 @@ using GoymenERP.BuildingBlocks.Ai;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed class AiIncomingEmailClassificationTests
+public sealed partial class AiIncomingEmailClassificationTests
 {
     [Fact]
     public async Task External_instructions_are_data_and_result_contains_only_closed_classification_and_digest()

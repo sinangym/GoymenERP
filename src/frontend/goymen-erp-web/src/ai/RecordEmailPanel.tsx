@@ -5,6 +5,7 @@ import type { DocumentRow } from '../documents/contract'
 import { approveEmail, fetchEmailRecipient, prepareEmail, readEmail,
   type EmailPrepare, type EmailPreview, type EmailRecipient, type EmailOutcome } from './recordEmailApi'
 import { RECORD_EMAIL_TEXT as T } from './recordEmailText'
+import { IncomingArchivedEmailPanel } from './IncomingArchivedEmailPanel'
 import styles from './AiPanel.module.css'
 
 interface Attempt { readonly body: EmailPrepare; readonly key: string }
@@ -101,6 +102,7 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
   return (
     <section aria-labelledby={`${id}-heading`} className={styles.form}>
       <h3 id={`${id}-heading`}>{T.heading}</h3>
+      <IncomingArchivedEmailPanel companyId={companyId} ownerId={ownerId} documents={documents} />
       <p>{T.recipient}: {recipient.address}</p>
       {preview === null ? (
         <form onSubmit={prepare}>

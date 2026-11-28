@@ -38,6 +38,30 @@ public static partial class AiEndpoints
             .ProducesErpBadRequest("email_invalid").AllowsEmptyErpBadRequestBody().ProducesErpAuthenticatedProblems()
             .ProducesErpServiceUnavailable();
 
+        group.MapPost("/classify-reply", async (HttpContext http, [FromServices] AiEmailNativeAuthorityV1 identity,
+            [FromServices] AiIncomingEmailArchiveV1 incoming, CancellationToken token) =>
+        {
+            NoStore(http);
+            if (http.Request.Query.Count != 0) return EmailProblem(400, "email_invalid");
+            if (!http.Request.HasJsonContentType()) return Results.StatusCode(415);
+            try
+            {
+                var request = await EmailBody<AiRecordEmailClassificationRequestV1>(http, token);
+                if (request is null) return EmailProblem(400, "email_invalid");
+                var context = await identity.CaptureAsync(token);
+                if (context is null) return EmailProblem(403, "forbidden");
+                var result = await incoming.ClassifyAsync(new(context.CompanyId, Guid.Parse(context.ActorId), context.SessionId),
+                    new(context.CompanyId, request.OwnerKind, request.OwnerId, request.DocumentId, request.VersionNo, request.Sha256), token);
+                return Results.Json(result);
+            }
+            catch (JsonException) { return EmailProblem(400, "email_invalid"); }
+            catch (AiEmailNativeException error) { return EmailProblem(error.StatusCode, error.Code); }
+            catch (DocumentServiceException error) { return EmailProblem(error.Status, error.Code); }
+        }).WithName("ClassifyOwnArchivedEmailReplyV1").Accepts<AiRecordEmailClassificationRequestV1>("application/json")
+            .Produces<AiArchivedEmailClassificationV1>().ProducesErpBadRequest("email_invalid").AllowsEmptyErpBadRequestBody()
+            .ProducesErpAuthenticatedProblems().ProducesErpConflict("email_not_incoming", "email_source_changed")
+            .ProducesErpServiceUnavailable();
+
         group.MapPost("/preview", async (HttpContext http, [FromServices] AiEmailNativeAuthorityV1 identity,
             [FromServices] AiDurableEmailOwnerV1 owner, CancellationToken token) =>
         {
@@ -111,6 +135,10 @@ public static partial class AiEndpoints
             .ProducesErpServiceUnavailable();
         return endpoints;
     }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    public sealed record AiRecordEmailClassificationRequestV1(string OwnerKind, Guid OwnerId,
+        Guid DocumentId, int VersionNo, string Sha256);
 
     public sealed record AiRecordEmailRecipientApiV1(Guid CompanyId, string Capability, AiEmailRecipientV1 Recipient);
 

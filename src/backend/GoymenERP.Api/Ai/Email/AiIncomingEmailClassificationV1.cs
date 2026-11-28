@@ -14,6 +14,8 @@ public interface IAiIncomingEmailClassifierV1
 }
 public sealed class AiIncomingEmailClassificationV1(IAiIncomingEmailClassifierV1 classifier, IAiEmailAuthorityV1 authority)
 {
+    public bool IsAvailable => classifier.IsLocalAndAvailable;
+
     public async Task<AiEmailReplyClassificationV1?> ClassifyAsync(AiEmailScopeV1 scope, Guid messageId,
         string text, CancellationToken cancellationToken = default)
     {

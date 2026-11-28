@@ -14,6 +14,7 @@ public sealed class AiRecordEmailEndpointContractTests(GoymenErpApiFactory facto
 {
     [Theory]
     [InlineData("GetOwnAiRecordEmailRecipientV1", "GET", "/api/v1/ai/record-emails/recipient")]
+    [InlineData("ClassifyOwnArchivedEmailReplyV1", "POST", "/api/v1/ai/record-emails/classify-reply")]
     [InlineData("PreviewAiRecordEmailV1", "POST", "/api/v1/ai/record-emails/preview")]
     [InlineData("GetOwnAiRecordEmailV1", "GET", "/api/v1/ai/record-emails/{operationId:guid}")]
     [InlineData("ApproveOwnAiRecordEmailV1", "POST", "/api/v1/ai/record-emails/{operationId:guid}/approve")]
@@ -28,6 +29,7 @@ public sealed class AiRecordEmailEndpointContractTests(GoymenErpApiFactory facto
         Assert.Contains(route.Metadata.GetOrderedMetadata<IAuthorizeData>(), metadata => metadata.Policy == ErpPermissions.AiEmailSend);
         var success = Assert.Single(route.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>(), metadata => metadata.StatusCode == 200);
         Assert.Equal(name == "GetOwnAiRecordEmailRecipientV1" ? typeof(AiEndpoints.AiRecordEmailRecipientApiV1)
+            : name == "ClassifyOwnArchivedEmailReplyV1" ? typeof(AiArchivedEmailClassificationV1)
             : name == "ApproveOwnAiRecordEmailV1" ? typeof(AiEmailReceiptV1) : typeof(AiEndpoints.AiRecordEmailPreviewApiV1), success.Type);
     }
     [Fact]
