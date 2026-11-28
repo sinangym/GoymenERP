@@ -469,6 +469,12 @@ public sealed partial class FinanceCreditAccountService(
             return Refused(context, CommandOutcome.ValidationFailed, [.. verdict.Issues]);
         }
 
+        if (status == Approved && await InstrumentBindingRefusalAsync(context, action, row, storedProfile, cancellationToken) is { } bindingRefusal)
+        {
+            dbContext.ChangeTracker.Clear();
+            return bindingRefusal;
+        }
+
         var now = timeProvider.GetUtcNow();
         var versionBefore = row.Version;
         var before = AccountAudit(row, lines);
