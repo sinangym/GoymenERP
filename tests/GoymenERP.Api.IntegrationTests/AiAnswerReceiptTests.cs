@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed class AiAnswerReceiptTests
+public sealed partial class AiAnswerReceiptTests
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly DateTimeOffset At = new(2026, 11, 27, 9, 0, 0, TimeSpan.Zero);
@@ -205,8 +205,9 @@ public sealed class AiAnswerReceiptTests
     private sealed class Capture : IAiAnswerReceiptPersistenceV1
     {
         public List<AiAnswerReceiptV1> Values { get; } = []; public bool Accepted = true;
+        public List<AiAnswerReceiptIdentityV1> Identities { get; } = []; public Action? AfterAdd { get; set; }
         public async Task<bool> TryAddAsync(AiAnswerReceiptV1 receipt, AiAnswerReceiptIdentityV1 identity, Func<CancellationToken, Task> fence, CancellationToken token = default)
-        { await fence(token); Values.Add(receipt); return Accepted; }
+        { await fence(token); Values.Add(receipt); Identities.Add(identity); AfterAdd?.Invoke(); return Accepted; }
         public Task<AiAnswerReceiptV1?> GetOwnAsync(Guid c, Guid id, string a, Func<CancellationToken, Task> fence, CancellationToken token = default) => throw new NotSupportedException();
     }
 }

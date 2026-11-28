@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Ai;
+using GoymenERP.Api.Ai.Answers;
 using GoymenERP.Api.Ai.DocumentDrafts;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Multitenancy;
@@ -669,6 +670,7 @@ public sealed partial class AiDocumentDraftServiceTests
 
     private sealed class Harness
     {
+        public IAiAnswerReceiptWriterV1? Receipts { get; set; } = new DocumentReceiptFake();
         public CapturedTestCompany Context { get; } = new();
         public TestUser User { get; } = new(Actor, Company);
         public Harness() => Context.Set(Company);
@@ -715,7 +717,7 @@ public sealed partial class AiDocumentDraftServiceTests
                 Counterparties,
                 Products,
                 new FixedTime(Now),
-                NullLogger<AiDocumentDraftService>.Instance);
+                NullLogger<AiDocumentDraftService>.Instance, Receipts);
         }
     }
 
