@@ -60,9 +60,9 @@ public sealed class SettingsAiGatewayPersistenceModelTests
     public void The_ai_gateway_migration_is_ddl_only_and_Down_first_refuses_with_52180_while_versions_or_ledger_rows_exist()
     {
         using var database = Create();
-        // WP2 (tren-2) appends the work digest times after the AI gateway migration.
-        Assert.Equal(["20261122202350_AddAiGatewayPolicyAndBudgetLedger", "20261122224127_Wp2WorkDigestTimes"],
-            database.Database.GetMigrations().TakeLast(2).ToArray());
+        Assert.Equal(["20261122202350_AddAiGatewayPolicyAndBudgetLedger", "20261122224127_Wp2WorkDigestTimes",
+                "20261128203148_AddAiScheduledMorningTaskPolicyLimit"],
+            database.Database.GetMigrations().TakeLast(3).ToArray());
         Assert.False(database.Database.HasPendingModelChanges());
         var migration = new AddAiGatewayPolicyAndBudgetLedger();
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
@@ -73,6 +73,30 @@ public sealed class SettingsAiGatewayPersistenceModelTests
         Assert.Contains("[settings].[AiGatewayPolicyVersions]", guard, StringComparison.Ordinal);
         Assert.Contains("[settings].[AiBudgetLedgerEntries]", guard, StringComparison.Ordinal);
         Assert.Contains("[settings].[AiBudgetMonthTotals]", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+    }
+
+    [Fact]
+    public void The_scheduled_limit_is_optional_unseeded_and_its_Down_preserves_every_explicit_policy_value()
+    {
+        using var database = Create();
+        var model = database.GetService<IDesignTimeModel>().Model;
+        var property = model.FindEntityType(typeof(AiGatewayPolicyVersionRow))!
+            .FindProperty(nameof(AiGatewayPolicyVersionRow.MaximumActiveMorningTasks))!;
+        Assert.True(property.IsNullable);
+        Assert.Null(property.GetDefaultValue());
+        Assert.Contains("([MaximumActiveMorningTasks] IS NULL OR [MaximumActiveMorningTasks] > 0)",
+            SettingsDbContext.AiGatewayPolicyVersionCheck, StringComparison.Ordinal);
+        var migration = new AddAiScheduledMorningTaskPolicyLimit();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var column = Assert.Single(migration.UpOperations.OfType<AddColumnOperation>());
+        Assert.Equal("MaximumActiveMorningTasks", column.Name);
+        Assert.True(column.IsNullable);
+        Assert.Null(column.DefaultValue);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52374", guard, StringComparison.Ordinal);
+        Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", guard, StringComparison.Ordinal);
+        Assert.Contains("WHERE [MaximumActiveMorningTasks] IS NOT NULL", guard, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
     }
 

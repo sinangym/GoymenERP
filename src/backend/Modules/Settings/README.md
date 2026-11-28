@@ -1138,3 +1138,5 @@ on a weekend or a company holiday/eve (YOL-D22 calendar) is shown on the first b
 without the holiday calendar of a needed year nothing is moved and the item says so. Settings serves the counters as a Work deadline source
 (`IWorkDeadlineSourceV1`, `GET /api/v1/work/deadlines`) on `settings.legal-deadlines.read` (registered, not granted).
 `20261122202227_AddLegalDeadlineCalendars`: Down refuses with `THROW 52280` while a calendar version exists (forward fix).
+
+C5 / AI-D53: `20261128203148_AddAiScheduledMorningTaskPolicyLimit` adds an optional positive active morning-task limit to existing AI gateway policy versions. No default or backfill changes historical versions. Down first refuses with `THROW 52374` while any explicit limit remains; null-only history may roll back. No grant, provider, budget or activation is introduced.
