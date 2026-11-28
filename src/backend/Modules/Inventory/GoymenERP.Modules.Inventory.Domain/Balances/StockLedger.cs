@@ -396,34 +396,55 @@ public sealed class StockLedger
     {
         ArgumentNullException.ThrowIfNull(storedBalances);
         ArgumentNullException.ThrowIfNull(movements);
-        var stored = new Dictionary<StockPosition, decimal>();
+        var balances = storedBalances.ToArray(); var trace = movements.ToArray();
+        if (trace.Any(movement => movement is null))
+            throw new InventoryRuleException(InventoryRuleCodes.DuplicateMovement, "Uzlaştırmaya aynı hareket iki kez verilemez.");
+        if (balances.Any(balance => balance.PhysicalQuantity.Binding is not null)
+            || trace.SelectMany(movement => movement.Lines).Any(line => line.PhysicalQuantity.Binding is not null))
+            throw new InvalidOperationException("Base-unit reconciliation requires its explicit physical unit result.");
+        return [.. ReconcilePhysical(balances, trace)
+            .Select(difference => new StockReconciliationDifference(difference.Position, difference.Balance, difference.FromMovements))];
+    }
+
+    /// <summary>Same physical reconciliation arithmetic for both carriers; a historical binding is never converted or omitted.</summary>
+    public static IReadOnlyList<StockPhysicalReconciliationDifference> ReconcilePhysical(
+        IEnumerable<StockBalance> storedBalances, IEnumerable<StockMovement> movements)
+    {
+        ArgumentNullException.ThrowIfNull(storedBalances); ArgumentNullException.ThrowIfNull(movements);
+        var stored = new Dictionary<StockPosition, decimal>(); var rebuilt = new Dictionary<StockPosition, decimal>();
+        var bindings = new Dictionary<Guid, StockBaseUnitBindingV1?>();
+        void RequireBinding(StockPosition position, StockPhysicalQuantityV1 quantity)
+        {
+            if (quantity.Binding is { } binding && binding.CompanyId != position.CompanyId
+                || bindings.TryGetValue(position.LabelId, out var previous) && previous != quantity.Binding)
+                throw new InvalidOperationException("Reconciliation cannot combine different historical physical units.");
+            bindings[position.LabelId] = quantity.Binding;
+        }
         foreach (var balance in storedBalances)
         {
-            stored[balance.Position] = stored.GetValueOrDefault(balance.Position) + balance.Quantity.Value;
+            RequireBinding(balance.Position, balance.PhysicalQuantity);
+            stored[balance.Position] = stored.GetValueOrDefault(balance.Position) + balance.PhysicalQuantity.Value;
         }
-
-        var rebuilt = new Dictionary<StockPosition, decimal>();
-        var seen = new HashSet<Guid>();
-        var trace = movements.ToArray();
+        var seen = new HashSet<Guid>(); var trace = movements.ToArray();
         if (trace.Any(movement => movement is null || !seen.Add(movement.Id)))
-        {
-            // A movement read twice would double its effect and look like a missing balance.
-            throw new InventoryRuleException(
-                InventoryRuleCodes.DuplicateMovement, "Uzlaştırmaya aynı hareket iki kez verilemez.");
-        }
-
+            throw new InventoryRuleException(InventoryRuleCodes.DuplicateMovement, "Uzlaştırmaya aynı hareket iki kez verilemez.");
         foreach (var line in trace.SelectMany(movement => movement.Lines))
         {
-            var delta = line.Direction == StockDirection.In ? line.Quantity.Value : -line.Quantity.Value;
+            RequireBinding(line.Position, line.PhysicalQuantity);
+            var delta = line.Direction == StockDirection.In ? line.PhysicalQuantity.Value : -line.PhysicalQuantity.Value;
             rebuilt[line.Position] = rebuilt.GetValueOrDefault(line.Position) + delta;
         }
-
         return [.. stored.Keys.Union(rebuilt.Keys)
-            .Select(position => new StockReconciliationDifference(
-                position, stored.GetValueOrDefault(position), rebuilt.GetValueOrDefault(position)))
+            .Select(position => new StockPhysicalReconciliationDifference(position, bindings[position.LabelId],
+                stored.GetValueOrDefault(position), rebuilt.GetValueOrDefault(position)))
             .Where(difference => difference.Balance != difference.FromMovements)];
     }
+
 }
 
 /// <summary>A bucket whose balance does not match what its movements add up to.</summary>
 public sealed record StockReconciliationDifference(StockPosition Position, decimal Balance, decimal FromMovements);
+
+/// <summary>Physical trace discrepancy with the explicit historical unit; null binding means legacy kilograms.</summary>
+public sealed record StockPhysicalReconciliationDifference(StockPosition Position, StockBaseUnitBindingV1? Binding,
+    decimal Balance, decimal FromMovements);

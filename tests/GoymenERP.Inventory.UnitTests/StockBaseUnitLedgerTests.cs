@@ -25,6 +25,11 @@ public sealed class StockBaseUnitLedgerTests
         Assert.Throws<InvalidOperationException>(() => ledger.QuantityAt(position));
         Assert.Throws<InvalidOperationException>(() => receipt.Lines[0].Quantity);
         Assert.Equal(2, ledger.AppliedMovements.Count);
+        Assert.Empty(StockLedger.ReconcilePhysical(ledger.Balances, ledger.AppliedMovements));
+        Assert.Throws<InvalidOperationException>(() => StockLedger.Reconcile(ledger.Balances, ledger.AppliedMovements));
+        var discrepancy = Assert.Single(StockLedger.ReconcilePhysical([], ledger.AppliedMovements));
+        Assert.Equal(binding, discrepancy.Binding);
+        Assert.Equal(10m, discrepancy.FromMovements);
     }
 
     [Fact]
