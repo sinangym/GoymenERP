@@ -27,12 +27,13 @@ internal interface IInventoryLabelDetailReader
         CancellationToken cancellationToken);
 }
 
-internal sealed class InventoryLabelDetailService(
+internal sealed partial class InventoryLabelDetailService(
     ICompanyContext company,
     ICurrentUser user,
     IErpAuthorityRevalidationService authority,
     IInventoryLabelDetailReader? reader,
-    IInventoryLabelGenealogyReaderV1? genealogyReader) : IInventoryLabelDetailsV1
+    IInventoryLabelGenealogyReaderV1? genealogyReader,
+    IInventoryLabelPhysicalReaderV2? physicalReader = null) : IInventoryLabelDetailsV1, IInventoryLabelPhysicalV2
 {
     public async Task<InventoryLabelDetailV1> GetAsync(
         Guid labelId,

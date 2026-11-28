@@ -14,7 +14,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// Captures one tenant-filtered label and re-reads its version after related facts, refusing a
 /// response assembled across a concurrent stock/document/print write.
 /// </summary>
-internal sealed class SqlInventoryLabelDetailReader(InventoryDbContext db) : IInventoryLabelDetailReader
+internal sealed partial class SqlInventoryLabelDetailReader(InventoryDbContext db) : IInventoryLabelDetailReader, IInventoryLabelPhysicalReaderV2
 {
     private const int MovementWindow = 100;
 
@@ -29,6 +29,9 @@ internal sealed class SqlInventoryLabelDetailReader(InventoryDbContext db) : IIn
         {
             return null;
         }
+
+        // V1 has mandatory kilogram strings. A base label is unavailable here, never an empty kg success.
+        if (row.StockQuantityKind != 1) throw Error(503, InventoryLabelDetailCodesV1.Unavailable);
 
         var lot = await db.Lots.AsNoTracking()
             .SingleOrDefaultAsync(candidate => candidate.CompanyId == companyId && candidate.Id == row.LotId,

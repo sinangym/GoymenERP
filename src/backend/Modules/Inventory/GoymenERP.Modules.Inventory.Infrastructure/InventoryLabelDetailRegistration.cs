@@ -14,16 +14,15 @@ public static class InventoryLabelDetailRegistration
         services.AddScoped<InventoryLabelDetailService>(CreateService);
         services.AddScoped<IInventoryLabelDetailsV1>(provider =>
             provider.GetRequiredService<InventoryLabelDetailService>());
+        services.AddScoped<IInventoryLabelPhysicalV2>(provider => provider.GetRequiredService<InventoryLabelDetailService>());
         return services;
     }
 
-    private static InventoryLabelDetailService CreateService(IServiceProvider services) =>
-        new InventoryLabelDetailService(
-            services.GetRequiredService<ICompanyContext>(),
-            services.GetRequiredService<ICurrentUser>(),
-            services.GetRequiredService<IErpAuthorityRevalidationService>(),
-            services.GetService<InventoryDbContext>() is { } db
-                ? new SqlInventoryLabelDetailReader(db)
-                : null,
-            services.GetService<IInventoryLabelGenealogyReaderV1>());
+    private static InventoryLabelDetailService CreateService(IServiceProvider services)
+    {
+        var reader = services.GetService<InventoryDbContext>() is { } db ? new SqlInventoryLabelDetailReader(db) : null;
+        return new InventoryLabelDetailService(services.GetRequiredService<ICompanyContext>(),
+            services.GetRequiredService<ICurrentUser>(), services.GetRequiredService<IErpAuthorityRevalidationService>(),
+            reader, services.GetService<IInventoryLabelGenealogyReaderV1>(), reader);
+    }
 }

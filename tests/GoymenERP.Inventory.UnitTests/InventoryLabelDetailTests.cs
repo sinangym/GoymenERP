@@ -11,7 +11,7 @@ using GoymenERP.Modules.Inventory.Infrastructure;
 
 namespace GoymenERP.Inventory.UnitTests;
 
-public sealed class InventoryLabelDetailTests
+public sealed partial class InventoryLabelDetailTests
 {
     private static readonly Guid Company = Guid.Parse("10000000-0000-0000-0000-000000000001");
 

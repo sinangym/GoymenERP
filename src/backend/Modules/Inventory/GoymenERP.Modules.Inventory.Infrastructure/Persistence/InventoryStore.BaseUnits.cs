@@ -42,7 +42,7 @@ public sealed partial class InventoryStore
         _ => throw new InvalidOperationException("The stored label physical unit identity is invalid."),
     };
 
-    private static StockBalance StoredBalance(BalanceStorageRow row, MaterialLabel label)
+    internal static StockBalance StoredBalance(BalanceStorageRow row, MaterialLabel label)
     {
         var position = Position(row.CompanyId, row.OwnerKind, row.OwnerId, row.CustodianKind, row.CustodianId,
             row.LocationId, label, row.Block);

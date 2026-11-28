@@ -1116,7 +1116,7 @@ public sealed partial class InventoryStore(
         new MaterialLot(row.Id, row.CompanyId, row.ProductId, row.HeatNumber, row.CoilNumber);
 
     /// <summary>The label facts a position needs (company, product, id); prints and documents do not matter there.</summary>
-    private static MaterialLabel IdentityOnly(LabelRow row)
+    internal static MaterialLabel IdentityOnly(LabelRow row)
     {
         var label = ReadBaseUnitBinding(row) is { } binding
             ? MaterialLabel.InBaseUnit(row.Id, row.CompanyId, row.Code, row.ProductId, row.LotId, row.ProductVersion ?? throw new InvalidOperationException("Base-unit label Product provenance is required."), binding)

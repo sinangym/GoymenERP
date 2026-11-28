@@ -1,4 +1,6 @@
+using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Movements;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Inventory.Domain.Stock;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +22,16 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         // Isolated synthetic rollback fixture only. No runtime Product approval is claimed by this schema guard probe.
         await run.ExecuteAsync("UPDATE inventory.Labels SET StockQuantityKind = 2, StockUnitId = @unit, StockUnitProfileId = @profile, StockUnitProfileVersion = 1, StockQuantityScale = 0 WHERE Id = @id",
             ("@unit", Guid.NewGuid()), ("@profile", Guid.NewGuid()), ("@id", label.Id));
+        await using (var context = run.Context(CompanyA))
+        {
+            var reader = new SqlInventoryLabelDetailReader(context);
+            var refused = await Assert.ThrowsAsync<InventoryLabelDetailException>(() => reader.ReadAsync(CompanyA, label.Id, default));
+            Assert.Equal((503, InventoryLabelDetailCodesV1.Unavailable), (refused.StatusCode, refused.Code));
+            var physical = await reader.ReadPhysicalAsync(CompanyA, label.Id, default);
+            Assert.NotNull(physical);
+            Assert.NotNull(physical.Label.BaseUnitBinding);
+            Assert.Empty(physical.Balances);
+        }
         await AssertBaseUnitRollbackRefusedAsync(run);
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT StockQuantityKind FROM inventory.Labels WHERE Id = @id", ("@id", label.Id)));
         Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id = @id", ("@id", label.Id)));
