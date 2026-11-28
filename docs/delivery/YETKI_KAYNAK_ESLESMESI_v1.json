@@ -15708,5 +15708,5 @@
       "notes": "ALS-D130 existing NOPO-MIN commercial review: defined and proposed only; native endpoint/UI and final acceptance remain separate. No effective grant."
     }
   ],
-  "working_source_extension": "ROL-D27/WP3 and ROL-D26/ALS-D132 CLASSIFY-MIN extend the historical lexical map to 313 permissions; proposal only, no grants or runtime acceptance."
+  "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance."
 }

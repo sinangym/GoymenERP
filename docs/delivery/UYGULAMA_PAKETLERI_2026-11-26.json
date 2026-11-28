@@ -8,12 +8,12 @@
   "not_a_new_backlog": true,
   "coordination": {
     "closure_source_checkpoint_2026_11_28": {
-      "source_commit": "9cf37b3ac",
+      "source_commit": "016c22dfb",
       "status": "SOURCE_INTEGRATED_NOT_ACCEPTED",
-      "nopo": "Standalone form, native physical step and narrow owner selectors integrated. Genuine Inventory receipt V2 and Purchasing append-only whole-line claim share one Serializable transaction, real source identities, frozen business date/profile, pending cost and replay/rollback sources. Migration AddUnorderedPhysicalReceiptClaims generated with first locked Down52371. Base-only host and durable reload discovery still in progress; not closed.",
+      "nopo": "Genuine physical owner/base-only proof and retained-receipt reload are integrated; no fabricated kg or PO. Native whole-line commercial review/history migration20261128193148 (locked Down52372), narrow ungranted Decide permission, lossless preview/decision HTTP and native DI integrated016c22dfb. Actual invoice-to-NOPO candidate selector, serialized invoice match/finalization and responsible Work follow-up remain in progress. Late base valuation remains pending. No package closure or actual SQL acceptance.",
       "bank": "FNS-D130/FNS-D131 native cross-channel claim, six bank effect owners, migration AddVerifiedBankTransactionClaims and synthetic issuer tests integrated. No real bank issuer or production reader activated. Actual SQL pending.",
       "units": "Product V2 owner, same Inventory physical ledger/cost pools, generated AddInventoryBaseUnitPhysicalQuantities migration with first locked Down52365 and physical label V2 API/existing detail UI integrated. Legacy kg preserved, no fabricated kg, zero/unverified acquisition cost unavailable. Late invoice base valuation and complete receipt paths remain pending. Actual SQL not executed.",
-      "classification": "AdmissionWaiting quantity shares now persist as append-only revisions with guarded migration20261128190952/THROW52367; existing native admission consumes exact quantity-ratio Money allocation without changing tax/payable/source. Actual frozen owner workspace and existing queue UI integrated91043f1b7. New narrow permission is proposal only, ungranted. AwaitingPosting effective revisions and posted corrections still pending. Focused67 tests passed619298a2c; later workspace/model additions not included. Actual SQL/browser/final CI/twoK3 NOT_RUN.",
+      "classification": "ALS-D132 quantity-share allocation and append-only migration20261128190952/THROW52367 integrated. AdmissionWaiting and AwaitingPosting exact effective NET revisions reuse native Money/mapping and same voucher CAS; tax/payable/stock/source facts unchanged. Dedicated narrow route uses no general queue permission; native invoice numbers/line numbers and FinanceAck/cancellation handling connected. Posted corrections remain separate. Local75 API/authority/parity/source cases passed98242a07f at313 permissions; later314 permission/new NOPO HTTP not covered. Frontend57/57, pending0 and TSC exit0 at a2ad35826. SQL/browser/full CI/twoK3 NOT_RUN.",
       "c5": "Native Work post-digest execution, distinct system actor/current owner grants and stop-event outbox/inbox delivery plus authorized existing queue link integrated. AddAiScheduledTaskStopOutboxPosition and AddWorkScheduledTaskStoppedNotification migrations generated, locked Down52369/52368. Actual SQL/system runtime acceptance pending; flags unchanged.",
       "evidence": "Combined source build eb95de48f passed0warnings/0errors. Product20 at71e8a0a7f passed after genuine nonsteel coating-lookup fix; prior9 failures retained. Inventory126 and native stop host13 at a5f1e22f0 passed. Purchasing model39/Work notification model9 at edff72f4f passed. NOPO/stop frontend51 plus tsc0 at91b071743 passed; base-label frontend57 at9cf37b3ac passed after two subject-title test fixes (first55/57 retained). Cohorts are separate, skipped0, not summed and not full exact-head acceptance. SQL/browser/full CI/two independent exact-head K3 NOT_RUN."
     },
@@ -1477,7 +1477,8 @@
       "source_findings": [
         "MatchAsync mevcut Receipts yolunda PurchaseOrderId/AcceptanceId ister; yalnız bir flag açmak siparişsiz akışı tamamlamaz.",
         "Latest user answered the general NOPO control distribution: record actual occurrence first; distinct responsibilities do not impose five approvals on every receipt. Do not re-ask that question. Q-NOPO-APPROVER retains only actual type/department/person setup values; no new policy or role assignment is selected. Real document-line/businessDate owner adapter remains a technical dependency.",
-        "V2 now records explicit BusinessDate/raw optional Reason using actual Documents content/hash witness; old v1 JSON/original receipts remain unchanged. Native POST/GET and typed recovery client are connected and locally verified; no Page or purpose-bound selectors yet. Physical stock, commercial matching, classification and payment remain separate pending work."
+        "V2 now records explicit BusinessDate/raw optional Reason using actual Documents content/hash witness; old v1 JSON/original receipts remain unchanged. Native POST/GET and typed recovery client are connected and locally verified; no Page or purpose-bound selectors yet. Physical stock, commercial matching, classification and payment remain separate pending work.",
+        "016c22dfb checkpoint supersedes earlier missing form/base-only/reload notes: those owner paths are connected. Genuine whole-line commercial review preview/decision/history is now native and separate from physical/debt/payment. Invoice match/finalize and Work follow-up are not yet closed."
       ],
       "decisions": [
         "ALS-D130",
@@ -1504,7 +1505,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Product NOPO selection/save authority slice source/local ready. Finish supplier/service/unit owner selectors and native form, commercial matching and separate physical effects; preserve SQL/browser/full CI/K3 gates.",
+      "next_action": "Existing form/dar selectors, genuine base-only physical receipt and durable reload connected. Finish actual invoice-line NOPO candidate selector/UI, native serialized commercial review -> invoice match/finalize binding and existing Work responsible follow-up; then late valuation and mandatory SQL/browser/full CI/K3. No fake PO/stock/debt.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -1651,12 +1652,14 @@
       ],
       "reuse_mode": "SMALL_EXTENSION",
       "source_findings": [
-        "Import panelinde purpose seçimi mevcut; tek mali katalog/satır miktarı sınıflaması kabulü değildir."
+        "Import panelinde purpose seçimi mevcut; tek mali katalog/satır miktarı sınıflaması kabulü değildir.",
+        "016c22dfb checkpoint: actual frozen Purchasing source, append-only quantity shares, native effective AwaitingPosting NET lines and narrow fiscal workspace/UI now connected. Local proof is scoped by source in coordination; this is not integrated acceptance."
       ],
       "decisions": [
         "ROL-D26",
         "ALS-D79",
-        "KIM-D49"
+        "KIM-D49",
+        "ALS-D132"
       ],
       "depends_on": [],
       "open_decisions": [
@@ -1677,7 +1680,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "AdmissionWaiting quantity-share persistence/native admission and actual owner workspace/UI integrated. Complete AwaitingPosting effective-line revision, posted correction dependency, narrow checks then actual SQL/browser/final CI/K3; no role grant or activation.",
+      "next_action": "AdmissionWaiting and AwaitingPosting source/UI connected, with source/voucher CAS and native effective NET reads. Complete actual SQL/browser/final CI/K3 at stable merged head; posted correction remains existing CORRECTION-MIN dependency. No role grant/activation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
