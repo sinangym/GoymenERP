@@ -74,6 +74,41 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalClassificationRevisionRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SourceDocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SourceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("RecordHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RecordJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("CompanyId", "SourceDocumentId", "SourceLineId", "Version");
+
+                    b.ToTable("FiscalClassificationRevisions", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_FiscalClassificationRevisions_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [SourceLineId] <> '00000000-0000-0000-0000-000000000000' AND [Version] > 0");
+
+                            t.HasCheckConstraint("CK_FiscalClassificationRevisions_Record", "ISJSON([RecordJson]) = 1 AND LEN([RecordHash]) = 64");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingInventoryCostProposalRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -756,6 +791,9 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                     b.Property<long>("FinalizedVersion")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("FiscalClassificationVersionsJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("FunctionalNet")
                         .HasPrecision(38, 18)
@@ -2652,6 +2690,15 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalClassificationRevisionRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingSourceDocumentAdmissionRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SourceDocumentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
