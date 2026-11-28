@@ -250,6 +250,13 @@
       "sql": "Existing ubuntu-latest ephemeral SQL2022 service, three relational inventory shards and independent14 exact RCSI tests; SQL10800s/skip0/sticky failure/same-run proof artifacts<=7days remain mandatory. Local Docker/default MSSQLSERVER not needed.",
       "next_action": "Finish candidate owner/API contracts and aggregate source/shell/OpenAPI/guard/recovery pins, freeze exact source and use normal draftPR CI. New NOPO routes currently absent from canonicalOpenAPI; no fresh green claim. Main historical green is not candidate acceptance.",
       "docker": "No further local Docker attempt. Existing MSSQLSERVER/GoymenErp/old80testDBs untouched; only previously owned attempt resources were removed."
+    },
+    "source_closure_checkpoint_20261129": {
+      "source": "90310a7eb",
+      "source_or_local_implemented": 21,
+      "source_partial": 7,
+      "other_statuses": 13,
+      "acceptance": "No integrated SQL/browser/full CI/two K3 acceptance or main merge. NOPO and UNIT remain partial with explicit residuals."
     }
   },
   "packages": [
@@ -6762,7 +6769,7 @@
       "backlog_parent": "W5-AIGATEWAY",
       "title": "Dar doğal dil sorgu",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K2",
       "scope": "Sayı yalnız owner araç/hesaplayıcı; tanımlı ölçüt ve marj anlatımı.",
@@ -6782,8 +6789,8 @@
       ],
       "reuse_mode": "SMALL_EXTENSION",
       "source_findings": [
-        "Existing AiAsk plan/allowlist/schema/fresh permission/grounding and native Sales line-margin calculator are reused. First margin owner bridge staged; general reporting metrics and full B4 remain.",
-        "No shipped tool-catalog entry/description pin/AllowedTools activation was added. Positive tests use synthetic reviewed pins; missing-pin and unavailable-owner tests keep default-deny."
+        "Native margin and explicit dated/paged OTIF query through the existing Ask/citation/receipt pipeline; canonical owner-number source hash and typed native UI fields. Undefined metrics remain unavailable; no new calculator.",
+        "Tool-card catalog/pins are final train generation; flags and AllowedTools remain closed."
       ],
       "decisions": [
         "AI-D22"
@@ -6804,7 +6811,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Native margin and OTIF tools now share the actual Ask/receipt pipeline; do not rewrite them. Complete only approved remaining B4 scope, shipped tool-card/catalog pins at train closure, and actual owner/SQL/browser/full CI/K3 acceptance. No second calculator or activation.",
+      "next_action": "Produce final tool-catalog descriptions/pins once at train closure; complete actual owner SQL/browser/full CI and independent review. No provider or feature activation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -6848,13 +6855,20 @@
         "agent_source_commit": "2ae54875c76b5410ea19d546d32df89a7b63009f",
         "scope": "One Confidential sales.line-margin-explanation.v1 read tool takes draftId/lineId only and reuses native ExplainDraftLineMarginAsync, exact owner values and calculator steps. Drops free-text source detail; requires existing read/price/margin and local gateway.",
         "local_checks": "38 new source cases; build/test NOT_RUN pending serial heavy lease. Root complete4file482line delta and native calculator/read-permission chain reviewed; not full K3.",
-        "remaining": [
-          "Scoped compile/Fake tests and integrated receipt-writer composition",
-          "Remaining B4 defined owner/report measures and natural-language acceptance",
-          "Final reviewed catalog pin/actual provider-human gates and train SQL/browser/CI/K3 where applicable"
-        ],
+        "remaining": "Produce final tool-catalog descriptions/pins once at train closure; complete actual owner SQL/browser/full CI and independent review. No provider or feature activation.",
         "new_permissions": [],
-        "activation": "Closed; no new shipped catalog entry/pin or AllowedTools change."
+        "activation": "Closed; no new shipped catalog entry/pin or AllowedTools change.",
+        "source_closure_20261129": {
+          "scope": "Native margin and explicit dated/paged OTIF query through the existing Ask/citation/receipt pipeline; canonical owner-number source hash and typed native UI fields. Undefined metrics remain unavailable; no new calculator.",
+          "source_commits": [
+            "866efa7d2"
+          ],
+          "minimum_compile_source": "697481f3b2e348fc15b6599c74b36a194e1002b9",
+          "minimum_compile": "Combined graph dependencies freshly compiled; API final delta build 0 errors/0 warnings. Original integration failures retained.",
+          "local_frontend": "75/75 selected difference tests in prior f24 cohort; not a full frontend or latest-head acceptance.",
+          "technical_acceptance": "Real SQL/browser/full CI/two K3 NOT_RUN. SOURCE_IMPLEMENTED_LOCAL is source completion only.",
+          "remaining": "Produce final tool-catalog descriptions/pins once at train closure; complete actual owner SQL/browser/full CI and independent review. No provider or feature activation."
+        }
       }
     },
     {
@@ -7280,7 +7294,7 @@
       "backlog_parent": "W5-AIGATEWAY",
       "title": "Zamanlı görev ve sabah özeti",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K2",
       "scope": "Dört etki ayrımı; çalışırken güncel görev sahibi yetkisi; bütçe ve iptal.",
@@ -7327,7 +7341,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "AI-D53 settings/budget native adapter is source/local ready. Complete remaining existing C5 lifecycle/worker and Settings management UI with native authority, gateway reservation, closed flags; SQL/browser/full CI/K3 pending.",
+      "next_action": "Complete train migration/pin verification and real SQL/browser/full CI/independent review; user schedule settings, provider/budget/legal/activation remain human gates.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7407,10 +7421,7 @@
           "IWorkRecordAccessPortV1/current membership",
           "WorkCollaborationServiceTests existing harness"
         ],
-        "remaining": [
-          "Actual authority/Settings/Work adapters and closed DI/API scheduling lifecycle; no automatic activation or configured business limits.",
-          "Existing morning summary normal HTTP/browser and actual SQL/train acceptance."
-        ],
+        "remaining": "Complete train migration/pin verification and real SQL/browser/full CI/independent review; user schedule settings, provider/budget/legal/activation remain human gates.",
         "migration": "20261128090056_AddAiScheduledTasks; EF generated; Downfirst52354 protects all four tables; actual SQL/pins/CI/K3 pending.",
         "new_permissions": [],
         "activation": "Existing schedulers/AI/provider/grants unchanged and OFF by default.",
@@ -7533,6 +7544,20 @@
           "reuse": "Existing IAiScheduledTaskSettingsV1, WorkDigestSlotsV1, native Work schedule reader, Settings gateway policy/budget ledger and closed AddAiRuntime composition. No second scheduler/budget ledger.",
           "remaining": "Persisted Settings management policy/UI, actual worker/manager lifecycle and model dispatch via gateway reservation; real SQL/browser/full CI/two independent exact-head K3. API options configuration is not a finished Settings editor.",
           "acceptance": "SOURCE_AND_TARGETED_LOCAL_ONLY; AI flags remain false; historical results retain their original heads."
+        },
+        "source_closure_20261129": {
+          "scope": "Native scheduled read/generated morning summaries, existing grounded Work owner and budget Gateway, durable slot CAS/replay and summary receipt, own result UI; AI-D54 narrow company metadata view/close audited without summary/memory access. Actual LastRunAtUtc separated from slot.",
+          "source_commits": [
+            "46174abbd",
+            "570bd52eb",
+            "b97613eae",
+            "f24a3e3b4"
+          ],
+          "minimum_compile_source": "697481f3b2e348fc15b6599c74b36a194e1002b9",
+          "minimum_compile": "Combined graph dependencies freshly compiled; API final delta build 0 errors/0 warnings. Original integration failures retained.",
+          "local_frontend": "75/75 selected difference tests in prior f24 cohort; not a full frontend or latest-head acceptance.",
+          "technical_acceptance": "Real SQL/browser/full CI/two K3 NOT_RUN. SOURCE_IMPLEMENTED_LOCAL is source completion only.",
+          "remaining": "Complete train migration/pin verification and real SQL/browser/full CI/independent review; user schedule settings, provider/budget/legal/activation remain human gates."
         }
       }
     },
@@ -8085,7 +8110,7 @@
       "backlog_parent": "W4-RISK",
       "title": "Onaylı dört kredi grubu",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K3",
       "scope": "FNS-D124…127 alan listesini gate/komut/ekran/fiş bileşenleriyle uygula; kapıyı tek satırla kör açma.",
@@ -8135,7 +8160,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "FNS-D130 answers common verified bank identity. Implement company/account/verified transaction identity across all native Finance channels in the existing owner transaction; no free-text identity, historical rewrite or duplicate bank effect. Leasing mapping and SQL/browser/full CI/two K3 remain.",
+      "next_action": "Bind only the selected real bank format/provider and actual approved company mappings when supplied; retain drafts without verified identity. Complete SQL/browser/full CI/two K3 on the final source. No guessed reference identity or historical rewrite.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -8406,7 +8431,20 @@
           "migration": "20261128150123_AddNonCashCreditActuals; generated model, pure DDL Up, first Down guard THROW52362; actual SQL NOT_RUN",
           "review": "Bounded independent source peer: Accounting/EF/Work, FE/Host and reciprocal credit delta 2820330a9..04b668305 fully read, unread0/no remaining P1/P2 in these deltas; identified lexical P2 fixed and reread. Not formal K3.",
           "remaining": "Q-CREDIT-BANK-PROOF cross-owner identity, actual approved mappings, real SQL/browser/full CI/two exact-head K3; package remains partial."
-        }
+        },
+        "source_closure_20261129": {
+          "scope": "Four approved groups and noncash actuals, leasing VAT owner mapping, common verified bank transaction claim across six native finance channels in the same Serializable transaction. Reversal preserves the original immutable identity. Missing proof issuer and mappings remain closed; real bank reader is an explicit adapter/setup gate.",
+          "source_commits": [
+            "1a60099df",
+            "01822f12d"
+          ],
+          "minimum_compile_source": "697481f3b2e348fc15b6599c74b36a194e1002b9",
+          "minimum_compile": "Combined graph dependencies freshly compiled; API final delta build 0 errors/0 warnings. Original integration failures retained.",
+          "local_frontend": "75/75 selected difference tests in prior f24 cohort; not a full frontend or latest-head acceptance.",
+          "technical_acceptance": "Real SQL/browser/full CI/two K3 NOT_RUN. SOURCE_IMPLEMENTED_LOCAL is source completion only.",
+          "remaining": "Bind only the selected real bank format/provider and actual approved company mappings when supplied; retain drafts without verified identity. Complete SQL/browser/full CI/two K3 on the final source. No guessed reference identity or historical rewrite."
+        },
+        "remaining": "Bind only the selected real bank format/provider and actual approved company mappings when supplied; retain drafts without verified identity. Complete SQL/browser/full CI/two K3 on the final source. No guessed reference identity or historical rewrite."
       }
     },
     {

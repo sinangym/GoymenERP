@@ -64,17 +64,17 @@ Bu bölüm başlangıç anıdır; güncel teslim ve kalan kabul kanıtları aşa
 | T2/WP10 | P1 / K2 | DECISION_REQUIRED | — |
 | T2/WP-B1 | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | T2/WP-B2 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
-| T2/WP-B4 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| T2/WP-B4 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP-B5 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP-C1-LEDGER | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP-C2 | P1 / K3 | DECISION_REQUIRED | T2/WP-C1-LEDGER |
 | T2/WP-C3 | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | T2/WP-C1-LEDGER |
-| T2/WP-C5 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| T2/WP-C5 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP-C7 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | T2/WP-C8 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | T2/WP-C9 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | T2/WP-B2 |
 | T2/YOL-D40 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | T2/WP8 |
-| T2/CREDIT-GROUPS | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| T2/CREDIT-GROUPS | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/SMALL-GAPS | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/RELEASE | P1 / K3 | DEPENDENCIES_PENDING | T2/WP3, T2/WP8, T2/WP10, T2/WP-B1, T2/WP-B2, T2/WP-B4, T2/WP-B5, T2/WP-C1-LEDGER, T2/WP-C2, T2/WP-C3, T2/WP-C5, T2/WP-C7, T2/WP-C8, T2/WP-C9, T2/YOL-D40, T2/CREDIT-GROUPS, T2/SMALL-GAPS, W5-RAPOR/WP14-COVERAGE |
 | W5-RAPOR/PROACTIVE | P1 / K3 | DECISION_REQUIRED | — |
@@ -477,3 +477,5 @@ Aynı dar kaynak kapanışında ROLE-UX ilk rol/canlı rol/native komut bağlant
 28 Kasım C5/B2/NOPO kaynak farkı (`7a9819f10`): C5 sabit zaman kesitli keyset ile 100 görev sınırını aşar; etkin görev sınırı mevcut sürümlü Settings politikası/ekranına bağlandı (migration20261128203148, ilk kilitli Down52374; uygulanmadı). B2 satınalma özeti mevcut kaynak/AnswerId/C9 hattını kullanır. Tek tam ve hiç hareket görmemiş NOPO temel-birim kabulünün ilk fatura maliyeti mevcut Inventory havuzu/defteriyle bağlıdır; diğer stok/tüketim/kısmi-çoklu kaynaklar bekler. Ayrı dar kohortlarda 33 maliyet kaynağı,101 C5/model,66 özetUI,53 ayarUI testi geçti; atlanan0, TSC0, birleşik derleme0hata/0uyarı. İlk compiler ve iki UI beklenti hatası saklandı. Sekiz gerçekSQL senaryo kaynağı derlendi/envanterdedir; SQL/tarayıcı/tamCI/ikiK3 NOT_RUN. Hizmet/kısmi eşleme, bölüm ihtiyaç kontrolü, gerçek sistem özeti ve yönetici görev yetkisi açık; paketler tam kabul edilmiş sayılmadı. Yeni paket/grant/provider/aktivasyon yok.
 
 29 Kasım kaynak kapanışı: CLASSIFY-MIN gerçek owner/API/ekran/test kapsamıyla kaynak seviyesinde kapatıldı (kontrol tabanı1af165834; SOURCE_IMPLEMENTED_LOCAL). Kesinleşmiş fiş düzeltmesi mevcut CORRECTION-MIN; gerçek Mikro eşlemeleri kurulum girdisidir. Yeni kod veya tekrar test üretilmedi; eski dar kanıtlar korunur. SQL/tarayıcı/tamCI/ikiK3/işletme kabulü bekler. Güncel41paket:18kaynak/yerel,10kısmi,13diğer durum; bu canlıya hazır paket sayısı değildir.
+
+29 Kasım kaynak kapanışı: B4 (tanımlı marj/OTIF), C5 (zamanlı okuma/özet ve AI-D54 dar yönetim) ve CREDIT-GROUPS mevcut sahip altyapılarıyla kaynak seviyesinde kapatıldı. 41 paketin 21’i kaynak/yerel tamamlanma, 7’si kaynak kısmi, 13’ü diğer kapı durumlarında. Bu sayım bütünleşik kabul veya canlı hazırlık yüzdesi değildir. Gerçek SQL, tarayıcı, tam CI ve iki bağımsız K3 henüz tamamlanmadı. NOPO ve UNIT açık kalan davranışları nedeniyle kısmi kalır. Yeni C7 kararları AI-D55/D56; 315 izin/17 Critical, otomatik grant yok.
