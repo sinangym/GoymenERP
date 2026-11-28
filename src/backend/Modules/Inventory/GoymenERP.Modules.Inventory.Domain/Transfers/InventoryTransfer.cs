@@ -79,12 +79,15 @@ public sealed record InventoryTransferDispatchLine(
     long LabelVersion,
     IReadOnlyList<StockBalance> Buckets);
 
+public sealed record InventoryTransferBaseBucketSelection(int Sequence, decimal Quantity);
+
 public sealed record InventoryTransferAcceptedLineState(
     Guid LineId,
     DateTimeOffset AcceptedAtUtc,
     InventoryTransferDocumentReference IncomingDocument)
 {
     [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1? PhysicalQuantity { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<InventoryTransferBaseBucketSelection>? BaseBuckets { get; init; }
 }
 
 /// <summary>KLN-D23 (c): an approved transit-loss decision of one still pending line.</summary>
@@ -398,7 +401,7 @@ public sealed class InventoryTransfer
             if (item.Acceptance is { } acceptance)
             {
                 if (acceptance.PhysicalQuantity is { } quantity)
-                    transfer.AcceptBaseLine(transfer.Version, acceptance.LineId, acceptance.AcceptedAtUtc, acceptance.IncomingDocument, quantity);
+                    transfer.AcceptBaseLine(transfer.Version, acceptance.LineId, acceptance.AcceptedAtUtc, acceptance.IncomingDocument, quantity, acceptance.BaseBuckets);
                 else transfer.AcceptLine(transfer.Version, acceptance.LineId, acceptance.AcceptedAtUtc, acceptance.IncomingDocument);
             }
             else if (item.WriteOff is { } writeOff)
@@ -501,7 +504,7 @@ public sealed class InventoryTransfer
     /// <summary>URN-D28: only the declared real base quantity enters the destination. The rest remains in transit.
     /// No automatic loss, tolerance or proportional distribution across blocks is selected here.</summary>
     public InventoryTransferAcceptanceEffect AcceptBaseLine(long expectedVersion, Guid lineId, DateTimeOffset acceptedAtUtc,
-        InventoryTransferDocumentReference incomingDocument, StockPhysicalQuantityV1 received)
+        InventoryTransferDocumentReference incomingDocument, StockPhysicalQuantityV1 received, IReadOnlyList<InventoryTransferBaseBucketSelection>? selected = null)
     {
         RequireVersion(expectedVersion); RequireUtc(acceptedAtUtc, "Kabul zamanı"); ArgumentNullException.ThrowIfNull(incomingDocument);
         var line = lines.SingleOrDefault(item => item.LineId == lineId) ?? throw Invalid("Transfer satırı bulunamadı.");
@@ -510,11 +513,20 @@ public sealed class InventoryTransfer
             || line.Effect is not { } original || original.PhysicalActualQuantity.Binding is not { } binding || received.Binding != binding
             || received.Value <= 0 || received.Value > original.PhysicalActualQuantity.Value - line.AcceptedBaseQuantity)
             throw Invalid("Kabul gerçek yoldaki temel birim miktarını ve aynı donmuş birim kanıtını ister.");
-        if (original.Buckets.Count != 1 && (line.AcceptedBaseQuantity != 0 || received.Value != original.PhysicalActualQuantity.Value))
-            throw Invalid("Birden çok fiziksel kovada kısmi kabul için gerçek kaynak kova seçimi gereklidir.");
-        var buckets = original.Buckets.Select(bucket => new InventoryTransferBucketEffect(bucket.Position.Relocate(DestinationCustodian, DestinationLocationId),
-            original.Buckets.Count == 1 ? received : bucket.PhysicalQuantity)).ToArray();
-        line.AcceptBase(acceptedAtUtc, incomingDocument, received.Value);
+        var selection = selected?.ToArray() ?? (original.Buckets.Count == 1
+            ? [new InventoryTransferBaseBucketSelection(1, received.Value)]
+            : line.AcceptedBaseQuantity == 0 && received.Value == original.PhysicalActualQuantity.Value
+                ? original.Buckets.Select((bucket, index) => new InventoryTransferBaseBucketSelection(index + 1, bucket.PhysicalQuantity.Value)).ToArray()
+                : throw Invalid("Birden çok fiziksel kovada kısmi kabul için gerçek kaynak kova seçimi gereklidir."));
+        if (selection.Length < 1 || selection.Length > original.Buckets.Count || selection.Select(x => x.Sequence).Distinct().Count() != selection.Length
+            || selection.Any(x => x.Sequence < 1 || x.Sequence > original.Buckets.Count || x.Quantity <= 0
+                || x.Quantity > original.Buckets[x.Sequence - 1].PhysicalQuantity.Value - line.AcceptedBuckets.GetValueOrDefault(x.Sequence))
+            || selection.Sum(x => x.Quantity) != received.Value)
+            throw Invalid("Seçilen gerçek kova miktarı yoldaki kaynak miktarını aşamaz.");
+        var buckets = selection.OrderBy(x => x.Sequence).Select(item => new InventoryTransferBucketEffect(
+            original.Buckets[item.Sequence - 1].Position.Relocate(DestinationCustodian, DestinationLocationId),
+            StockPhysicalQuantityV1.InBaseUnit(binding, item.Quantity))).ToArray();
+        line.AcceptBase(acceptedAtUtc, incomingDocument, received.Value, selection);
         Version = checked(Version + 1); Status = Settle();
         return new(Id, Version, incomingDocument, acceptedAtUtc, new(line.LineId, line.LabelId,
             original.PhysicalPlannedQuantity, received, received.Value - original.PhysicalPlannedQuantity.Value, buckets));
@@ -856,9 +868,11 @@ public sealed class InventoryTransfer
             Status = InventoryTransferLineStatus.Accepted;
         }
 
+        public Dictionary<int, decimal> AcceptedBuckets { get; } = [];
         public decimal AcceptedBaseQuantity { get; private set; }
-        public void AcceptBase(DateTimeOffset at, InventoryTransferDocumentReference document, decimal quantity)
+        public void AcceptBase(DateTimeOffset at, InventoryTransferDocumentReference document, decimal quantity, IReadOnlyList<InventoryTransferBaseBucketSelection> selected)
         {
+            foreach (var item in selected) AcceptedBuckets[item.Sequence] = checked(AcceptedBuckets.GetValueOrDefault(item.Sequence) + item.Quantity);
             AcceptedBaseQuantity = checked(AcceptedBaseQuantity + quantity); AcceptedAtUtc = at; IncomingDocument = document;
             Status = AcceptedBaseQuantity == Effect!.PhysicalActualQuantity.Value ? InventoryTransferLineStatus.Accepted : InventoryTransferLineStatus.PartiallyAccepted;
         }

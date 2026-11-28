@@ -1,5 +1,8 @@
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Transfers;
+using GoymenERP.Modules.Inventory.Domain.Costing;
+using GoymenERP.Modules.Inventory.Domain.Movements;
+using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -162,14 +165,52 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatchCancellations WHERE TransferId=@id", ("@id", plan.TransferId)));
         Assert.Equal(1m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
     }
-    private static async Task<AcceptInventoryTransferLineV2> BaseIncomingDocumentAsync(Run run, Guid id, Guid line, string quantity, DateTimeOffset at)
+    [SqlServerFact]
+    public async Task Native_base_partial_receipt_uses_declared_real_bucket_sequence_with_no_proportional_split()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2-BUCKETS");
+        string labelVersion;
+        await using (var stock = run.Store(CompanyA))
+        {
+            var label = (await stock.Labels.FindLabelAsync(receipt.Request.LabelId))!;
+            var position = new StockPosition(CompanyA, new(StockPartyKind.Company, CompanyA), new(StockPartyKind.Company, CompanyA), receipt.Request.LocationId, label, BlockState.Free);
+            await stock.Movements.RecordMovementAsync(new(Guid.NewGuid(), CompanyA, StockMovementKind.Block, At.AddMinutes(10), new("synthetic.transfer.block", Guid.NewGuid()),
+                [StockMovementLine.InBaseUnit(position, StockDirection.Out, label.BaseUnitBinding!, 1m),
+                 StockMovementLine.InBaseUnit(position.WithBlock(BlockState.Blocked), StockDirection.In, label.BaseUnitBinding!, 1m)], CostResult.NotCalculated), Metadata(run));
+            labelVersion = (await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId))).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        var plan = new PlanInventoryTransferV2(Guid.NewGuid(), receipt.Request.LocationId, "Company", CompanyA,
+            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At.AddMinutes(20),
+            [new(Guid.NewGuid(), receipt.Request.LabelId, labelVersion, "3")]); var dispatch = TransferDispatch(); int blockedSequence;
+        await using (var stock = run.Store(CompanyA))
+        {
+            await stock.Store.PlanBaseAsync(plan, Metadata(run), Authorized);
+            var result = await stock.Store.DispatchBaseAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
+            blockedSequence = result.Transfer.Lines[0].Buckets!.Single(x => x.Block == "Blocked").Sequence;
+        }
+        var accept = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2), [new(blockedSequence, "1")]);
+        await using (var stock = run.Store(CompanyA))
+        {
+            await stock.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accept, Metadata(run), Authorized);
+        }
+        await using (var stock = run.Store(CompanyA))
+        {
+            var read = (await stock.Store.ReadBaseAsync(plan.TransferId))!; var buckets = read.Lines[0].Buckets!;
+            Assert.Equal(("2", "0", "2"), (buckets.Single(x => x.Block == "Free").DispatchedQuantity, buckets.Single(x => x.Block == "Free").AcceptedQuantity, buckets.Single(x => x.Block == "Free").RemainingTransitQuantity));
+            Assert.Equal(("1", "1", "0"), (buckets.Single(x => x.Block == "Blocked").DispatchedQuantity, buckets.Single(x => x.Block == "Blocked").AcceptedQuantity, buckets.Single(x => x.Block == "Blocked").RemainingTransitQuantity));
+        }
+        Assert.Equal(1m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location AND Block=2", ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
+        await Assert.ThrowsAsync<InventoryTransferException>(() => BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(3), [new(blockedSequence, "1")]));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferAcceptances WHERE TransferId=@id AND AcceptedBucketsJson IS NOT NULL", ("@id", plan.TransferId)));
+    }
+    private static async Task<AcceptInventoryTransferLineV2> BaseIncomingDocumentAsync(Run run, Guid id, Guid line, string quantity, DateTimeOffset at, IReadOnlyList<InventoryTransferBaseBucketInputV2>? buckets = null)
     {
         await using var docs = ReceiptDocumentScope(run);
         var transfer = await ((IInventoryTransferReaderV2)docs.Transfers).ReadBaseAsync(id) ?? throw new InvalidOperationException("SENTETIK missing base transfer");
-        var input = new CreateInventoryTransferReceiptDocumentV2(Guid.NewGuid(), id, transfer.Version, at, [new(Guid.NewGuid(), line, quantity)]);
+        var input = new CreateInventoryTransferReceiptDocumentV2(Guid.NewGuid(), id, transfer.Version, at, [new(Guid.NewGuid(), line, quantity, buckets)]);
         var draft = await docs.Owner.CreateBaseAsync(input, ReceiptDocumentMetadata(run, Guid.NewGuid().ToString("N")));
         var effective = await docs.Owner.FinalizeBaseAsync(input.DocumentId, new(draft.Document.Version, transfer.Version, "SENTETIK fiziksel miktar doğrulandı"), ReceiptDocumentMetadata(run, Guid.NewGuid().ToString("N")));
-        return new(transfer.Version, at, new(InventoryTransferReceiptDocumentV1.Kind, input.DocumentId, effective.Document.Lines[0].DocumentLineId), effective.Document.Version, quantity);
+        return new(transfer.Version, at, new(InventoryTransferReceiptDocumentV1.Kind, input.DocumentId, effective.Document.Lines[0].DocumentLineId), effective.Document.Version, quantity, buckets);
     }
     private sealed class RejectBaseTransferAcceptanceCommand : SaveChangesInterceptor
     {

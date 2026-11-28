@@ -1345,6 +1345,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 + "([QuantityKind]=2 AND [AcceptedBaseQuantity] IS NOT NULL AND [AcceptedBaseQuantity]>0 AND [AcceptedBaseQuantity]<100000000000000000000 AND [LabelVersionAfterAcceptance] IS NOT NULL AND [LabelVersionAfterAcceptance]>=2 "
                 + "AND [UnitId] IS NOT NULL AND [UnitId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId]<>'00000000-0000-0000-0000-000000000000' "
                 + "AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion]>0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([AcceptedBaseQuantity],[QuantityScale])=[AcceptedBaseQuantity]))");
+            table.HasCheckConstraint("CK_TransferAcceptances_Buckets", "([QuantityKind]=1 AND [AcceptedBucketsJson] IS NULL) OR ([QuantityKind]=2 AND ([AcceptedBucketsJson] IS NULL OR (ISJSON([AcceptedBucketsJson])=1 AND LEFT([AcceptedBucketsJson],1)='[')))");
             table.HasCheckConstraint("CK_TransferAcceptances_Text",
                 "LEN([DocumentKind]) > 0 AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
         });
@@ -1354,6 +1355,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         acceptance.HasOne<InventoryTransferLineRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.QuantityKind })
             .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.QuantityKind }).OnDelete(DeleteBehavior.Restrict);
         acceptance.Property(x => x.AcceptedBaseQuantity).HasPrecision(38, 18);
+        acceptance.Property(x => x.AcceptedBucketsJson).HasMaxLength(4000);
         acceptance.HasIndex(x => new { x.CompanyId, x.DocumentId, x.DocumentLineId }).IsUnique().HasFilter("[AcceptedBaseQuantity] IS NOT NULL");
         acceptance.Property(x => x.DocumentKind).HasMaxLength(64).IsRequired();
         acceptance.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();

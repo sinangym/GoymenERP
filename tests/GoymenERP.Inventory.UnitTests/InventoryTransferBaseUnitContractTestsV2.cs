@@ -35,6 +35,8 @@ public sealed class InventoryTransferBaseUnitContractTestsV2
         var accept = model.FindEntityType(typeof(InventoryTransferAcceptanceRow))!;
         Assert.Equal(new[] { "CompanyId", "TransferId", "LineId", "Sequence" }, accept.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(1, accept.FindProperty(nameof(InventoryTransferAcceptanceRow.Sequence))!.GetDefaultValue());
+        Assert.True(accept.FindProperty(nameof(InventoryTransferAcceptanceRow.AcceptedBucketsJson))!.IsNullable);
+        Assert.Equal(4000, accept.FindProperty(nameof(InventoryTransferAcceptanceRow.AcceptedBucketsJson))!.GetMaxLength());
         Assert.Contains(lines.GetForeignKeys(), fk => fk.Properties.Select(x => x.Name).SequenceEqual(new[] { "CompanyId", "LabelId", "QuantityKind" }));
         Assert.Throws<InvalidOperationException>(() => new InventoryTransferLineRow { QuantityKind = 2, PlannedBaseQuantity = 1m }.PlannedKg);
         Assert.Throws<InvalidOperationException>(() => new InventoryTransferBucketRow { QuantityKind = 2, BaseQuantity = 1m }.QuantityKg);

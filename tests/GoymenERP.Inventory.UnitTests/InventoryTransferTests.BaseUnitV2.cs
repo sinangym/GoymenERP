@@ -62,6 +62,39 @@ public sealed partial class InventoryTransferTests
         Assert.Equal(2m, last.Line.PhysicalActualQuantity.Value); Assert.Equal(InventoryTransferStatus.Accepted, transfer.Status);
     }
     [Fact]
+    public void Explicit_bucket_selection_preserves_actual_block_and_rejects_overdraw_or_unselected_partial_distribution()
+    {
+        var (plan, buckets, binding) = BaseTransferLine(); var transfer = Transfer(plan);
+        transfer.Dispatch(1, At.AddHours(1), Document("outgoing"), [new(plan.LineId, 7, buckets)]);
+        var received = StockPhysicalQuantityV1.InBaseUnit(binding, 1m);
+        Assert.Throws<InventoryRuleException>(() => transfer.AcceptBaseLine(2, plan.LineId, At.AddHours(2), Document("incoming"), received));
+        var first = transfer.AcceptBaseLine(2, plan.LineId, At.AddHours(2), Document("incoming"), received, [new(2, 1m)]);
+        Assert.Equal(BlockState.Blocked, Assert.Single(first.Line.Buckets).Position.Block);
+        Assert.Throws<InventoryRuleException>(() => transfer.AcceptBaseLine(3, plan.LineId, At.AddHours(3), Document("incoming"), StockPhysicalQuantityV1.InBaseUnit(binding, 2m), [new(2, 2m)]));
+        Assert.Throws<InventoryRuleException>(() => transfer.AcceptBaseLine(3, plan.LineId, At.AddHours(3), Document("incoming"), received, [new(1, 1m), new(1, 1m)]));
+        var free = transfer.AcceptBaseLine(3, plan.LineId, At.AddHours(3), Document("incoming"), received, [new(1, 1m)]);
+        Assert.Equal(BlockState.Free, Assert.Single(free.Line.Buckets).Position.Block);
+        Assert.Equal(InventoryTransferStatus.PartiallyAccepted, transfer.Status);
+        transfer.AcceptBaseLine(4, plan.LineId, At.AddHours(4), Document("incoming"), received, [new(2, 1m)]);
+        Assert.Equal(InventoryTransferStatus.Accepted, transfer.Status);
+    }
+    [Fact]
+    public void Null_bucket_history_preserves_earlier_single_bucket_partial_and_multiple_bucket_full_acceptance()
+    {
+        var (plan, buckets, binding) = BaseTransferLine();
+        var document = Document("outgoing"); var received = Document("incoming");
+        var full = InventoryTransfer.Restore(Guid.NewGuid(), Company, Source, new(StockPartyKind.Company, Company), Destination,
+            new(StockPartyKind.Company, Company), At, [plan], 3, InventoryTransferStatus.Accepted, At.AddHours(1), document,
+            [new(plan.LineId, 7, buckets)], [new(plan.LineId, At.AddHours(2), received) { PhysicalQuantity = StockPhysicalQuantityV1.InBaseUnit(binding, 3m) }]);
+        Assert.Equal(InventoryTransferStatus.Accepted, full.Status);
+        var single = StockBalance.InBaseUnit(buckets[0].Position, binding, 3m);
+        var partial = InventoryTransfer.Restore(Guid.NewGuid(), Company, Source, new(StockPartyKind.Company, Company), Destination,
+            new(StockPartyKind.Company, Company), At, [plan], 3, InventoryTransferStatus.PartiallyAccepted, At.AddHours(1), document,
+            [new(plan.LineId, 7, [single])], [new(plan.LineId, At.AddHours(2), received) { PhysicalQuantity = StockPhysicalQuantityV1.InBaseUnit(binding, 1m) }]);
+        partial.AcceptBaseLine(3, plan.LineId, At.AddHours(3), received, StockPhysicalQuantityV1.InBaseUnit(binding, 2m), [new(1, 2m)]);
+        Assert.Equal(InventoryTransferStatus.Accepted, partial.Status);
+    }
+    [Fact]
     public void Kilogram_transfer_effect_json_retains_legacy_fields_without_physical_carrier_fields()
     {
         var plan = Planned("70000000-0000-0000-0000-000000000005", "80000000-0000-0000-0000-000000000005", 3m);

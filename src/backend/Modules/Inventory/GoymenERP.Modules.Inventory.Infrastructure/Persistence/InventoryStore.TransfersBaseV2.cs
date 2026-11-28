@@ -159,7 +159,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         var label = frame.Labels[line.LabelId];
         if (label.Version != expectedLabelVersion) throw TransferError(409, InventoryTransferCodesV1.LabelVersionConflict);
         InventoryTransferAcceptanceEffect effect;
-        try { effect = frame.Aggregate.AcceptBaseLine(version, lineId, request.AcceptedAtUtc, document, StockPhysicalQuantityV1.InBaseUnit(binding, quantity)); }
+        try { effect = frame.Aggregate.AcceptBaseLine(version, lineId, request.AcceptedAtUtc, document, StockPhysicalQuantityV1.InBaseUnit(binding, quantity), BaseTransferSelections(request.Buckets, binding)); }
         catch (InventoryRuleException error) { throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict, error); }
         var declared = effect.Movement(Guid.NewGuid(), header.CompanyId);
         // One real receipt-document line identifies each partial physical event. The original transfer line remains in its owner history.
@@ -168,6 +168,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         await StageTransferMovementAsync(movement, metadata, fence, token);
         var acceptance = new InventoryTransferAcceptanceRow { CompanyId = header.CompanyId, TransferId = id, LineId = lineId, Sequence = (latest?.Sequence ?? 0) + 1,
             QuantityKind = 2, AcceptedBaseQuantity = quantity, LabelVersionAfterAcceptance = label.Version,
+            AcceptedBucketsJson = request.Buckets is null ? null : JsonSerializer.Serialize(request.Buckets, Json),
             UnitId = binding.UnitId, UnitProfileId = binding.ProfileId, UnitProfileVersion = binding.ProfileVersion, QuantityScale = binding.Scale,
             MovementId = movement.Id, DocumentKind = document.Kind, DocumentId = document.Id, DocumentLineId = document.LineId,
             AcceptedAtUtc = request.AcceptedAtUtc, PayloadHash = BaseTransferHash(id, new { lineId, request }), RecordedAtUtc = timeProvider.GetUtcNow(),

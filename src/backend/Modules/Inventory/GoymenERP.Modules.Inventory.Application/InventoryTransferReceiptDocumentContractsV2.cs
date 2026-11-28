@@ -2,13 +2,15 @@ using System.Text.Json.Serialization;
 namespace GoymenERP.Modules.Inventory.Application;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record InventoryTransferReceiptDocumentLineInputV2([property: JsonRequired] Guid DocumentLineId,
-    [property: JsonRequired] Guid TransferLineId, [property: JsonRequired] string ReceivedQuantity);
+    [property: JsonRequired] Guid TransferLineId, [property: JsonRequired] string ReceivedQuantity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<InventoryTransferBaseBucketInputV2>? Buckets = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreateInventoryTransferReceiptDocumentV2([property: JsonRequired] Guid DocumentId, [property: JsonRequired] Guid TransferId,
     [property: JsonRequired] string ExpectedTransferVersion, [property: JsonRequired] DateTimeOffset ReceivedAtUtc,
     [property: JsonRequired] IReadOnlyList<InventoryTransferReceiptDocumentLineInputV2> Lines);
 public sealed record InventoryTransferReceiptDocumentLineV2(Guid DocumentLineId, Guid TransferLineId, Guid LabelId,
-    Guid UnitId, Guid UnitProfileId, string UnitProfileVersion, int QuantityScale, string DispatchedQuantity, string ReceivedQuantity);
+    Guid UnitId, Guid UnitProfileId, string UnitProfileVersion, int QuantityScale, string DispatchedQuantity, string ReceivedQuantity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<InventoryTransferBaseBucketInputV2>? Buckets = null);
 public sealed record InventoryTransferReceiptDocumentViewV2(Guid CompanyId, Guid DocumentId, Guid TransferId,
     string Version, string Status, string SourceTransferVersion, DateTimeOffset ReceivedAtUtc,
     IReadOnlyList<InventoryTransferReceiptDocumentLineV2> Lines, string CreatedBy, DateTimeOffset CreatedAtUtc,

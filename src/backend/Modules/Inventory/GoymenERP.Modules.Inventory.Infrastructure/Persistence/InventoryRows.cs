@@ -754,6 +754,7 @@ internal sealed class InventoryTransferAcceptanceRow : IInventoryTenantRow
 
     public int Sequence { get; set; } = 1;
     public decimal? AcceptedBaseQuantity { get; set; }
+    public string? AcceptedBucketsJson { get; set; }
     public long? LabelVersionAfterAcceptance { get; set; }
 
     public Guid CompanyId { get; set; }

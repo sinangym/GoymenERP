@@ -68,7 +68,8 @@ public sealed partial class InventoryStore
                 header.Version, (InventoryTransferStatus)header.Status, dispatch?.DispatchedAtUtc,
                 dispatch is null ? null : new(dispatch.DocumentKind, dispatch.DocumentId, dispatch.DocumentLineId), inputs,
                 accepted.Select(x => new InventoryTransferAcceptedLineState(x.LineId, x.AcceptedAtUtc, new(x.DocumentKind, x.DocumentId, x.DocumentLineId))
-                    { PhysicalQuantity = StockPhysicalQuantityV1.InBaseUnit(BaseTransferBinding(lines.Single(line => line.LineId == x.LineId)), x.AcceptedBaseQuantity!.Value) }), dispatchCancelledAtUtc: cancellation?.CancelledAtUtc);
+                    { PhysicalQuantity = StockPhysicalQuantityV1.InBaseUnit(BaseTransferBinding(lines.Single(line => line.LineId == x.LineId)), x.AcceptedBaseQuantity!.Value),
+                        BaseBuckets = ReadBaseAcceptedSelections(x, BaseTransferBinding(lines.Single(line => line.LineId == x.LineId))) }), dispatchCancelledAtUtc: cancellation?.CancelledAtUtc);
             return new(header, lines, dispatch, actual, buckets, accepted, labels, aggregate);
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or InventoryRuleException or OverflowException)
@@ -88,7 +89,7 @@ public sealed partial class InventoryStore
                     BaseTransferText(binding.ProfileVersion), binding.Scale, BaseTransferText(line.PlannedBaseQuantity!.Value),
                     dispatched is null ? null : BaseTransferText(dispatched.ActualBaseQuantity!.Value), BaseTransferText(accepted),
                     dispatched is null ? null : BaseTransferText(header.Status == (int)InventoryTransferStatus.DispatchCancelled ? 0m : dispatched.ActualBaseQuantity!.Value - accepted),
-                    frame.Aggregate.Lines.Single(x => x.LineId == line.LineId).Status.ToString());
+                    frame.Aggregate.Lines.Single(x => x.LineId == line.LineId).Status.ToString(), dispatched is null ? null : BaseBucketViews(frame, line));
             }).ToArray());
     }
     private async Task RequireBaseReceiptDocumentProofAsync(BaseTransferFrame frame, InventoryTransferLineRow source,
@@ -108,7 +109,8 @@ public sealed partial class InventoryStore
             || proof.Version != request.ExpectedIncomingDocumentVersion || proof.ReceivedAtUtc != request.AcceptedAtUtc || line is null
             || line.LabelId != source.LabelId || line.UnitId != binding.UnitId || line.UnitProfileId != binding.ProfileId || line.UnitProfileVersion != BaseTransferText(binding.ProfileVersion)
             || line.QuantityScale != binding.Scale || line.ReceivedQuantity != BaseTransferText(quantity)
-            || line.DispatchedQuantity != BaseTransferText(frame.Actual.Single(x => x.LineId == source.LineId).ActualBaseQuantity!.Value))
+            || line.DispatchedQuantity != BaseTransferText(frame.Actual.Single(x => x.LineId == source.LineId).ActualBaseQuantity!.Value)
+            || JsonSerializer.Serialize(line.Buckets, Json) != JsonSerializer.Serialize(request.Buckets, Json))
             throw TransferError(409, InventoryTransferReceiptDocumentV1.BindingConflict);
         if (frame.Accepted.Any(x => x.DocumentId == document.Id && x.DocumentLineId == documentLineId)) throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict);
     }

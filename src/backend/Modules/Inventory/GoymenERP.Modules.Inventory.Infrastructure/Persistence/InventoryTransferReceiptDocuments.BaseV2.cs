@@ -26,8 +26,9 @@ public sealed partial class InventoryTransferReceiptDocuments : IInventoryTransf
             {
                 var line = transfer.Lines.SingleOrDefault(x => x.LineId == input.TransferLineId) ?? throw Error(409, InventoryTransferReceiptDocumentV1.BindingConflict);
                 RequireBaseDocumentQuantity(line, input.ReceivedQuantity, scope.CompanyId);
+                RequireBaseDocumentBuckets(line, input.ReceivedQuantity, input.Buckets);
                 return new InventoryTransferReceiptDocumentLineV2(input.DocumentLineId, input.TransferLineId, line.LabelId, line.UnitId, line.UnitProfileId,
-                    line.UnitProfileVersion, line.QuantityScale, line.DispatchedQuantity!, input.ReceivedQuantity);
+                    line.UnitProfileVersion, line.QuantityScale, line.DispatchedQuantity!, input.ReceivedQuantity, input.Buckets);
             }).ToArray();
             var row = new InventoryTransferReceiptDocumentVersionRow { CompanyId = scope.CompanyId, DocumentId = request.DocumentId, TransferId = request.TransferId,
                 Version = 1, Status = 1, SourceTransferVersion = expected, ReceivedAtUtc = request.ReceivedAtUtc,
@@ -56,6 +57,7 @@ public sealed partial class InventoryTransferReceiptDocuments : IInventoryTransf
                     || current.UnitProfileVersion != line.UnitProfileVersion || current.QuantityScale != line.QuantityScale || current.DispatchedQuantity != line.DispatchedQuantity)
                     throw Error(409, InventoryTransferReceiptDocumentV1.BindingConflict);
                 RequireBaseDocumentQuantity(current, line.ReceivedQuantity, scope.CompanyId);
+                RequireBaseDocumentBuckets(current, line.ReceivedQuantity, line.Buckets);
             }
             var draft = rows[0]; var row = new InventoryTransferReceiptDocumentVersionRow { CompanyId = scope.CompanyId, DocumentId = id,
                 Version = 2, PreviousVersion = 1, Status = 2, TransferId = prior.TransferId, SourceTransferVersion = draft.SourceTransferVersion,
@@ -105,11 +107,38 @@ public sealed partial class InventoryTransferReceiptDocuments : IInventoryTransf
         && view.CreatedAtUtc != default && view.CreatedAtUtc.Offset == TimeSpan.Zero && view.Lines is { Count: > 0 and <= InventoryTransferApiV1.MaximumLines }
         && view.Lines.All(x => x is not null && x.DocumentLineId != Guid.Empty && x.TransferLineId != Guid.Empty && x.LabelId != Guid.Empty && x.UnitId != Guid.Empty && x.UnitProfileId != Guid.Empty
             && Version(x.UnitProfileVersion, out _) && x.QuantityScale is >= 0 and <= 28 && BaseDocumentQuantity(x.DispatchedQuantity, x.QuantityScale, out var dispatched)
-            && BaseDocumentQuantity(x.ReceivedQuantity, x.QuantityScale, out var received) && received <= dispatched)
+            && BaseDocumentQuantity(x.ReceivedQuantity, x.QuantityScale, out var received) && received <= dispatched
+            && ValidBaseDocumentBuckets(x.Buckets, x.ReceivedQuantity, x.QuantityScale))
         && view.Lines.Select(x => x.DocumentLineId).Distinct().Count() == view.Lines.Count && view.Lines.Select(x => x.TransferLineId).Distinct().Count() == view.Lines.Count
         && (view.Version == "1" && view.Status == "Draft" && view.FinalizedBy is null && view.FinalizedAtUtc is null && view.FinalizationReason is null
             || view.Version == "2" && view.Status == "Effective" && Text(view.FinalizedBy, 128) && view.FinalizedAtUtc is { Offset: var offset } at && offset == TimeSpan.Zero
                 && at >= view.CreatedAtUtc && InventoryTransferReceiptApiV1.NormalizeText(view.FinalizationReason) == view.FinalizationReason && view.FinalizationReason is not null);
+    private static bool ValidBaseDocumentBuckets(IReadOnlyList<InventoryTransferBaseBucketInputV2>? selected, string received, int scale)
+    {
+        if (selected is null) return true;
+        if (selected.Count is < 1 or > 2 || selected.Any(x => x is null || x.Sequence is < 1 or > 2 || !BaseDocumentQuantity(x.ReceivedQuantity, scale, out _))
+            || !selected.Select(x => x.Sequence).SequenceEqual(selected.Select(x => x.Sequence).Distinct().Order())
+            || !BaseDocumentQuantity(received, scale, out var total)) return false;
+        return selected.Sum(x => decimal.Parse(x.ReceivedQuantity, CultureInfo.InvariantCulture)) == total;
+    }
+    private static void RequireBaseDocumentBuckets(InventoryTransferLineViewV2 line, string received, IReadOnlyList<InventoryTransferBaseBucketInputV2>? selected)
+    {
+        if (!ValidBaseDocumentBuckets(selected, received, line.QuantityScale) || line.Buckets is not { Count: > 0 and <= 2 } actual)
+            throw Error(409, InventoryTransferReceiptDocumentV1.BindingConflict);
+        if (selected is null)
+        {
+            if (actual.Count > 1 && (line.AcceptedQuantity != "0" || received != line.DispatchedQuantity))
+                throw Error(409, InventoryTransferReceiptDocumentV1.BindingConflict);
+            return;
+        }
+        foreach (var input in selected)
+        {
+            var bucket = actual.SingleOrDefault(x => x.Sequence == input.Sequence);
+            if (bucket is null || !decimal.TryParse(bucket.RemainingTransitQuantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var remaining)
+                || remaining < 0 || decimal.Parse(input.ReceivedQuantity, CultureInfo.InvariantCulture) > remaining)
+                throw Error(409, InventoryTransferReceiptDocumentV1.BindingConflict);
+        }
+    }
     private static bool BaseDocumentQuantity(string? text, int scale, out decimal value) => decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
         && value > 0 && value < StockPhysicalQuantityV1.MaximumStorageMagnitudeExclusive && text == value.ToString("0.############################", CultureInfo.InvariantCulture)
         && decimal.Round(value, StockPhysicalQuantityV1.MaximumStorageScale) == value && decimal.Round(value, scale) == value;
