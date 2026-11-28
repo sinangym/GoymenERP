@@ -161,6 +161,7 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddScoped<AiDurableEmailOwnerV1>();
         services.TryAddScoped<IAiApprovedEmailOwnerV1>(provider => provider.GetRequiredService<AiDurableEmailOwnerV1>());
         services.TryAddScoped<AiApprovedEmailServiceV1>();
+        services.TryAddScoped<AiIncomingEmailArchiveV1>();
         return services;
     }
 
