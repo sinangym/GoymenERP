@@ -132,7 +132,8 @@ public sealed partial class AiIncomingEmailClassificationTests
         public Action<int>? AfterRead { get; set; }
         public Task<DocumentRecordEmailArchiveResultV1> ReadAsync(DocumentRecordEmailArchiveReadV1 request, CancellationToken token = default)
         {
-            AfterRead?.Invoke(++Reads);
+            Reads++;
+            AfterRead?.Invoke(Reads);
             if (Error is not null) throw Error;
             return Task.FromResult(Result);
         }
