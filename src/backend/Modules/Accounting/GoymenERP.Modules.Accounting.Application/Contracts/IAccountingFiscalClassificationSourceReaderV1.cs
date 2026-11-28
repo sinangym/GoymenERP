@@ -7,7 +7,9 @@ namespace GoymenERP.Modules.Accounting.Application.Contracts;
 public sealed record AccountingFiscalClassificationSourceV1(Guid CompanyId, Guid SourceId, Guid SourceLineId,
     string SourceVersion, Guid UnitId, Guid UnitProfileId, long UnitProfileVersion, int QuantityScale,
     decimal SourceQuantity, DateOnly BusinessDate, string ItemType, string CurrentPurpose,
-    Guid? SourceDocumentId = null, long? FinalizedVersion = null, AccountingFiscalClassificationPostingStateV1? PostingState = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingSourceDocumentQuantityProofV1? QuantityProof = null);
+    Guid? SourceDocumentId = null, long? FinalizedVersion = null, AccountingFiscalClassificationPostingStateV1? PostingState = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingSourceDocumentQuantityProofV1? QuantityProof = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SourceLineNumber = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceInvoiceNumber = null);
 
 /// <summary>No authority of its own. Caller must fence Accounting read authority before and after this owner read.
 /// Null means absent/unreadable. No synthetic product, unit, scale, quantity or source version is allowed.</summary>

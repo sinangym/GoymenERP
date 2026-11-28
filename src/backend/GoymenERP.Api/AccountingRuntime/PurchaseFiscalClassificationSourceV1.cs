@@ -84,7 +84,7 @@ public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvo
             return new(companyId, sourceId, sourceLineId, invoice.Version.ToString(CultureInfo.InvariantCulture), line.UnitId,
                 proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale, line.Quantity, date, line.ItemType, line.LinePurpose,
                 admissionId, invoice.FinalizedVersion, posting,
-                new(proof.SourceLineId, proof.ProductId, proof.UnitId, proof.Quantity, proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale));
+                new(proof.SourceLineId, proof.ProductId, proof.UnitId, proof.Quantity, proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale), line.LineNo, invoice.Source.OfficialNumber);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         { return null; }
