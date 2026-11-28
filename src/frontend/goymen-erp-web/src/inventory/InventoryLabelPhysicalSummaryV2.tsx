@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { productDetailPath } from '../product/capabilities'
 import type { InventoryLabelPhysicalV2 } from './labelPhysicalContractV2'
@@ -5,7 +6,8 @@ import { LABEL_PHYSICAL_TEXT_V2 as T } from './labelPhysicalTextV2'
 import { stockPositionsPath } from './stockRowActions'
 import styles from './inventory.module.css'
 
-export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockSearch }: {
+export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockSearch, actions }: {
+  readonly actions?: ReactNode
   readonly detail: InventoryLabelPhysicalV2
   readonly canReadProduct: boolean
   readonly stockSearch: string | null
@@ -21,7 +23,7 @@ export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockS
       <div><dt>{T.product}</dt><dd className={styles.mono}>{detail.productId}{canReadProduct ? <><br /><Link to={productDetailPath(detail.productId)}>{T.productCard}</Link></> : null}</dd></div>
       <div><dt>{T.lot}</dt><dd className={styles.mono}>{detail.lotId}</dd></div>
     </dl>
-    <p role="status">{T.actions}</p>
+    <p role="status">{T.actions}</p>{actions}
     {detail.costStatus === 'Known' ? <section aria-label={T.costHeading}><h2>{T.costHeading}</h2><p>{T.costScope}</p>
       {detail.baseUnitCosts?.map(cost => <dl className={styles.facts} key={cost.locationId}>
         <div><dt>{T.location}</dt><dd className={styles.mono}>{cost.locationId}</dd></div>

@@ -34,6 +34,7 @@ import { LabelAllocationPanel } from './LabelAllocationPanel'
 import { LabelTransformationPanel } from './LabelTransformationPanel'
 import { LabelClassificationPanel } from './LabelClassificationPanel'
 import { StockCountPanel } from './StockCountPanel'
+import { BaseUnitStockScrapPanel } from './BaseUnitStockScrapPanel'
 import { StockScrapPanel } from './StockScrapPanel'
 import { LabelPrintPanel } from './LabelPrintPanel'
 import type { InventoryLabelDetailWithMovementTimeline } from './labelDetailContract'
@@ -142,7 +143,9 @@ function InventoryLabelDetailView({ namespace, labelId, target, stockSearch }: {
     if (state.data.quantityKind !== 'BaseUnit' || state.data.companyId !== companyId || state.data.labelId !== labelId) {
       return <main className={styles.page}><StateBlock state={{ kind: 'malformed-response' }} subject="etiket" onRetry={() => void query.refetch()} /></main>
     }
-    return <InventoryLabelPhysicalSummaryV2 detail={state.data} canReadProduct={canReadProduct} stockSearch={stockSearch} />
+    return <InventoryLabelPhysicalSummaryV2 detail={state.data} canReadProduct={canReadProduct} stockSearch={stockSearch}
+      actions={canRecordScrap || canApproveScrap ? <BaseUnitStockScrapPanel label={state.data} namespace={namespace} entry={shell.routeEntryGeneration}
+        actor={actorId} canRecord={canRecordScrap} canApprove={canApproveScrap} onChanged={() => void query.refetch()} /> : undefined} />
   }
   const { labelVersion, identity, balances, genealogy, movementTimeline } = state.data
   // KLN-D119: the piece column appears only when the server reported pieces at some position.
