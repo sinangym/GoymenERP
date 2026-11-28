@@ -1,5 +1,7 @@
 # Göymen ERP Karar Sicili v1.0
 
+Son tarihli ürün/maliyet kararı: [URN-D27 — onaylı temel birim üzerinden mevcut hareketli ortalama](SINAN_KARARLARI_2026-11-28_TEMEL_BIRIM_MALIYET.md). Sinan'ın son doğrudan cevabı önceki kapalı bırakma cevabının yerini alır; çelik kg hesabı ve geçmiş kayıtlar korunur, onaysız dönüşüm veya yapay kg oluşturulmaz.
+
 Son tarihli cari ek kararı: [KIM-D59 — tek adımlı cari birleştirme ve etki önizlemesi](SINAN_KARARLARI_2026-11-28_CARI_BIRLESTIRME.md). Sinan'ın doğrudan cevabıdır; ayrı bekleyen onay, yeni izin veya bakiye devri oluşturmaz.
 
 Son tarihli finans ek kararı: [FNS-D128 — kayda özel IBAN değişikliği karar önizlemesi](SINAN_KARARLARI_2026-11-27_IBAN_ONAY_ONIZLEMESI.md). Sinan'ın doğrudan cevabıdır; genel banka, bakiye, rapor, AI, dışa aktarım veya ödeme onayı erişimi kazandırmaz.

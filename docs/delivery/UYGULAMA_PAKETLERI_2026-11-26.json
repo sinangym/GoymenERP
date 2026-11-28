@@ -674,11 +674,11 @@
       ],
       "decisions": [
         "DEC-PRD-007",
-        "ALS-D129"
+        "ALS-D129",
+        "URN-D27"
       ],
       "depends_on": [],
       "open_decisions": [
-        "Q-UNIT-COST-BASIS",
         "Q-UNITS"
       ],
       "existing_tests": [
@@ -689,7 +689,8 @@
         "Değişen davranış, negatif şirket/yetki ve stale version; gerekiyorsa replay/rollback/concurrency kanıtı.",
         "K3 mutation/migration: gerçek SQL; ilgili UI: gerçek owner API ile tarayıcı ve erişim iptali.",
         "Mevcut testler korunur; tren head inde pin/tam zorunlu CI ve gerekli bağımsız exact-head review; NOT_RUN ayrı.",
-        "Never fabricate kg for non-steel receipts; added unit identities do not activate company profiles, precision, family eligibility, conversion or physical stock support. Preserve steel/fason golden behavior and require explicit supported physical semantics."
+        "Never fabricate kg for non-steel receipts; added unit identities do not activate company profiles, precision, family eligibility, conversion or physical stock support. Preserve steel/fason golden behavior and require explicit supported physical semantics.",
+        "URN-D27: existing moving average uses approved product base quantity; steel kg remains unchanged. No fabricated mass or unapproved conversion; retain company/ownership/pool/rounding and historical unit-version integrity. Receipt, allocation and valuation contracts must be connected and actual SQL accepted before release."
       ],
       "business_acceptance": [
         "HRC kg; profil kg/adet; motor adet; hizmet fiziksel stok yaratmaz; dönüşüm yoksa tahmin edilmez."
@@ -8083,14 +8084,6 @@
     }
   ],
   "open_questions": [
-    {
-      "id": "Q-UNIT-COST-BASIS",
-      "question": "Kg’siz fiziksel stokta mevcut hareketli ortalama maliyetin onaylı temel birim başına genellenmesi.",
-      "recommendation": "Same ledger and existing pool/company/ownership rules; steel kg unchanged; no invented mass or unapproved unit conversion. Appropriate nonsteel units already approved; only valuation denominator extension awaits user answer.",
-      "blocks": "Nonkg stock cost/receipt/allocation contract; independent packages continue.",
-      "kind": "WHEN_PACKAGE_REACHES_GATE",
-      "issue": "https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7240033545"
-    },
     {
       "id": "Q-C5-ACTIVE-LIMIT",
       "question": "AI-D30 active task count parameter has no approved initial value.",
