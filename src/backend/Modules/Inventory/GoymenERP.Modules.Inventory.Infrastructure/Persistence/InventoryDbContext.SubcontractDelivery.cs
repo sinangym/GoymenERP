@@ -19,7 +19,7 @@ public sealed partial class InventoryDbContext
         entity.Property(x => x.OutputNetKg).HasPrecision(18, 3);
         entity.Property(x => x.SourceJson).HasMaxLength(8000).IsRequired();
         entity.Property(x => x.SourceHash).HasMaxLength(64).IsUnicode(false).IsFixedLength().IsRequired();
-        entity.HasOne<AllocationRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.AllocationId })
+        entity.HasOne<AllocationStorageRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.AllocationId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);

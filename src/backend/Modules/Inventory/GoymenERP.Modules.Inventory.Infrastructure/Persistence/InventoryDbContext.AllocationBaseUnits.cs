@@ -14,7 +14,7 @@ public sealed partial class InventoryDbContext
         + "([QuantityKind] = 2 AND [AllocatedKg] IS NULL AND [RemainingKg] IS NULL AND [ReleasedKg] IS NULL AND [AllocatedPieces] IS NULL AND [RemainingPieces] IS NULL "
         + "AND [AllocatedBaseQuantity] IS NOT NULL AND [RemainingBaseQuantity] IS NOT NULL AND [AllocatedBaseQuantity] > 0 AND [RemainingBaseQuantity] >= 0 AND [RemainingBaseQuantity] <= [AllocatedBaseQuantity] "
         + "AND (([Status] = 1 AND [RemainingBaseQuantity] > 0) OR ([Status] IN (2, 3) AND [RemainingBaseQuantity] = 0)) AND [IsSubstitute] = 0 "
-        + "AND [DemandKind] = 'sales.order-line' AND " + AllocationBaseBindingCheck
+        + "AND [DemandKind] IS NOT NULL AND [DemandKind] = 'sales.order-line' AND " + AllocationBaseBindingCheck
         + " AND ROUND([AllocatedBaseQuantity], [QuantityScale]) = [AllocatedBaseQuantity] AND ROUND([RemainingBaseQuantity], [QuantityScale]) = [RemainingBaseQuantity])";
 
     internal const string AllocationChangePhysicalQuantityCheck = "[SourceVersion] >= 1 AND (([QuantityKind] = 1 AND [SourceRemainingKg] IS NOT NULL AND [TargetRemainingKg] IS NOT NULL "

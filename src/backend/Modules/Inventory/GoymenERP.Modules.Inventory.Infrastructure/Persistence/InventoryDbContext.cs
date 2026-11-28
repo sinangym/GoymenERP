@@ -1694,7 +1694,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
             .HasForeignKey(x => new { x.CompanyId, x.FutureAllocationId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
-        conversion.HasOne<AllocationRow>().WithMany()
+        conversion.HasOne<AllocationStorageRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.PhysicalAllocationId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id })
             .IsRequired(false)
