@@ -4,6 +4,7 @@ using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -139,60 +140,80 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
             if (replay is not null) { await requireStillAuthorized(cancellationToken); return replay; }
             var company = RequireResolvedCompany();
             await using var owned = await dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-            var lockedOrders = orderIdsToLock.Distinct().OrderBy(value => value).ToArray();
-            if (lockedOrders.Contains(Guid.Empty)) throw new ArgumentException("Sipariş kimliği boş olamaz.");
-            var generalLineIds = await dbContext.OrderLines.AsNoTracking()
-                .Where(line => lockedOrders.Contains(line.OrderId) && line.Kind == (int)PurchaseOrderLineKind.General)
-                .Select(line => line.LineId).ToArrayAsync(cancellationToken);
-            var serviceLineIds = await dbContext.ServiceAcceptances.AsNoTracking().Where(row => lockedOrders.Contains(row.OrderId))
-                .Select(row => row.LineId).Distinct().ToArrayAsync(cancellationToken);
-            var expenseIds = await dbContext.AdditionalCosts.AsNoTracking().Where(row => lockedOrders.Contains(row.OrderId))
-                .Select(row => row.CostId).ToArrayAsync(cancellationToken);
             try
             {
-                await PurchaseLineSerializationLock.Bind(dbContext.Database.GetDbConnection(), owned.GetDbTransaction(), company)
-                    .AcquireAllAsync(generalLineIds.Concat(serviceLineIds).Concat(expenseIds), cancellationToken);
-            }
-            catch (PurchaseLineBusyException exception)
-            { throw Refused(PurchasingStoreCodes.LineBusy, "Sipariş satırı başka bir işlem tarafından kilitli; hiçbir şey kaydedilmedi.", exception); }
-            var before = await FindIncomingInvoiceAsync(invoiceId, cancellationToken);
-            if (before is null) return null;
-            var invoice = before.Restore();
-            // ApproveVariance's native callback is a pure domain transition. Preserve its version/state/reason
-            // refusals before reading the approval history; the detached aggregate has not staged any rows.
-            await requireStillAuthorized(cancellationToken); await mutate(invoice, cancellationToken);
-            if (invoice.Version != before.Version + 1 || !ValidInvoiceTransition(command, before.Status, invoice.Status))
-                throw new InvalidOperationException("Fatura komutu tek bir geçerli sürüm adımı yazmalıdır.");
-            if (command == PurchaseIncomingInvoiceCommandsV1.ApproveVariance)
-                await RequireInvoiceVarianceDeciderAsync(invoice, envelope.ActorId.Trim(), cancellationToken);
-            Action? stageBindings = command == PurchaseIncomingInvoiceCommandsV1.Match
-                ? await PrepareIncomingInvoiceReceiptBindingsAsync(invoice, lockedOrders, cancellationToken) : null;
-            var now = timeProvider.GetUtcNow(); var after = PurchaseIncomingInvoiceSnapshot.Capture(invoice);
-            var json = JsonSerializer.Serialize(after, Json);
-            await requireStillAuthorized(cancellationToken);
-            stageBindings?.Invoke();
-            if (command == PurchaseIncomingInvoiceCommandsV1.Finalize)
-            {
-                await RequireRetainedUnorderedBindingsAsync(invoice, cancellationToken);
-                var payload = PurchaseIncomingInvoiceFinalizationV1.Event(invoice);
-                dbContext.OutboxMessages.Add(new()
+                var lockedOrders = orderIdsToLock.Distinct().OrderBy(value => value).ToArray();
+                if (lockedOrders.Contains(Guid.Empty)) throw new ArgumentException("Sipariş kimliği boş olamaz.");
+                var generalLineIds = await dbContext.OrderLines.AsNoTracking()
+                    .Where(line => lockedOrders.Contains(line.OrderId) && line.Kind == (int)PurchaseOrderLineKind.General)
+                    .Select(line => line.LineId).ToArrayAsync(cancellationToken);
+                var serviceLineIds = await dbContext.ServiceAcceptances.AsNoTracking().Where(row => lockedOrders.Contains(row.OrderId))
+                    .Select(row => row.LineId).Distinct().ToArrayAsync(cancellationToken);
+                var expenseIds = await dbContext.AdditionalCosts.AsNoTracking().Where(row => lockedOrders.Contains(row.OrderId))
+                    .Select(row => row.CostId).ToArrayAsync(cancellationToken);
+                try
                 {
-                    Id = Guid.NewGuid(), CompanyId = company, EventType = PurchaseInvoiceFinalizedEventV1.EventType,
-                    SchemaVersion = PurchaseInvoiceFinalizedEventV1.SchemaVersion, SourceOperation = command,
-                    AggregateType = "Purchasing.IncomingInvoice", AggregateId = invoice.Id, AggregateVersion = payload.Version, Sequence = 1,
-                    PayloadJson = JsonSerializer.Serialize(payload, Json), OccurredAtUtc = invoice.FinalizedAtUtc!.Value,
-                    CorrelationId = envelope.CorrelationId.Trim(), CausationId = envelope.CausationId, RecordedAtUtc = now,
-                });
+                    await PurchaseLineSerializationLock.Bind(dbContext.Database.GetDbConnection(), owned.GetDbTransaction(), company)
+                        .AcquireAllAsync(generalLineIds.Concat(serviceLineIds).Concat(expenseIds), cancellationToken);
+                }
+                catch (PurchaseLineBusyException exception)
+                { throw Refused(PurchasingStoreCodes.LineBusy, "Sipariş satırı başka bir işlem tarafından kilitli; hiçbir şey kaydedilmedi.", exception); }
+                var before = await FindIncomingInvoiceAsync(invoiceId, cancellationToken);
+                if (before is null) return null;
+                var invoice = before.Restore();
+                // ApproveVariance's native callback is a pure domain transition. Preserve its version/state/reason
+                // refusals before reading the approval history; the detached aggregate has not staged any rows.
+                await requireStillAuthorized(cancellationToken); await mutate(invoice, cancellationToken);
+                if (invoice.Version != before.Version + 1 || !ValidInvoiceTransition(command, before.Status, invoice.Status))
+                    throw new InvalidOperationException("Fatura komutu tek bir geçerli sürüm adımı yazmalıdır.");
+                if (command == PurchaseIncomingInvoiceCommandsV1.ApproveVariance)
+                    await RequireInvoiceVarianceDeciderAsync(invoice, envelope.ActorId.Trim(), cancellationToken);
+                Action? stageBindings = command == PurchaseIncomingInvoiceCommandsV1.Match
+                    ? await PrepareIncomingInvoiceReceiptBindingsAsync(invoice, lockedOrders, cancellationToken) : null;
+                var now = timeProvider.GetUtcNow(); var after = PurchaseIncomingInvoiceSnapshot.Capture(invoice);
+                var json = JsonSerializer.Serialize(after, Json);
+                await requireStillAuthorized(cancellationToken);
+                stageBindings?.Invoke();
+                if (command == PurchaseIncomingInvoiceCommandsV1.Finalize)
+                {
+                    await RequireRetainedUnorderedBindingsAsync(invoice, cancellationToken);
+                    var payload = PurchaseIncomingInvoiceFinalizationV1.Event(invoice);
+                    dbContext.OutboxMessages.Add(new()
+                    {
+                        Id = Guid.NewGuid(), CompanyId = company, EventType = PurchaseInvoiceFinalizedEventV1.EventType,
+                        SchemaVersion = PurchaseInvoiceFinalizedEventV1.SchemaVersion, SourceOperation = command,
+                        AggregateType = "Purchasing.IncomingInvoice", AggregateId = invoice.Id, AggregateVersion = payload.Version, Sequence = 1,
+                        PayloadJson = JsonSerializer.Serialize(payload, Json), OccurredAtUtc = invoice.FinalizedAtUtc!.Value,
+                        CorrelationId = envelope.CorrelationId.Trim(), CausationId = envelope.CausationId, RecordedAtUtc = now,
+                    });
+                }
+                AddInvoiceRevision(after, json, now); AddInvoiceAttempt(company, command, envelope, requestHash, json, null, now);
+                Audit(envelope, company, "Purchasing.IncomingInvoice", invoice.Id, command.Replace(".v1", ".recorded.v1", StringComparison.Ordinal),
+                    command, before.Version, after.Version, JsonSerializer.Serialize(before, Json), json, "Alış faturası işlem geçmişi");
+                await SaveAsync(cancellationToken);
+                if (command == PurchaseIncomingInvoiceCommandsV1.ApproveVariance)
+                    await RequireInvoiceVarianceDeciderAsync(invoice, envelope.ActorId.Trim(), cancellationToken);
+                await requireStillAuthorized(cancellationToken);
+                await owned.CommitAsync(cancellationToken);
+                return new(after, null, false, envelope.CorrelationId.Trim());
             }
-            AddInvoiceRevision(after, json, now); AddInvoiceAttempt(company, command, envelope, requestHash, json, null, now);
-            Audit(envelope, company, "Purchasing.IncomingInvoice", invoice.Id, command.Replace(".v1", ".recorded.v1", StringComparison.Ordinal),
-                command, before.Version, after.Version, JsonSerializer.Serialize(before, Json), json, "Alış faturası işlem geçmişi");
-            await SaveAsync(cancellationToken);
-            if (command == PurchaseIncomingInvoiceCommandsV1.ApproveVariance)
-                await RequireInvoiceVarianceDeciderAsync(invoice, envelope.ActorId.Trim(), cancellationToken);
-            await requireStillAuthorized(cancellationToken);
-            await owned.CommitAsync(cancellationToken);
-            return new(after, null, false, envelope.CorrelationId.Trim());
+            catch (Exception failure) when (MixedDeadlock(failure))
+            {
+                // SQL may already have rolled back its deadlock victim. Never mask that original failure
+                // by asking an already-detached transaction to roll back again.
+                try
+                {
+                    if (owned.GetDbTransaction() is not SqlTransaction { Connection: null })
+                        await owned.RollbackAsync(CancellationToken.None);
+                }
+                catch (Exception rollback) { throw new AggregateException(failure, rollback); }
+                throw;
+            }
+        }
+        catch (Exception failure) when (MixedDeadlock(failure))
+        {
+            dbContext.ChangeTracker.Clear();
+            throw Refused(PurchasingStoreCodes.ConcurrentChange, "Fatura veya kabul payı başka bir işlemle yarıştı; aynı anahtarla yeniden deneyin.", failure);
         }
         catch { dbContext.ChangeTracker.Clear(); throw; }
         finally { decisionAuditWriter?.DiscardPending(); }
