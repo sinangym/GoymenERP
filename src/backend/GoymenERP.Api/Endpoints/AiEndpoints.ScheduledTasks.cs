@@ -190,7 +190,7 @@ public sealed class AiScheduledTaskTransportMiddleware(RequestDelegate next)
             var tail = remaining.Value ?? "";
             if (tail.EndsWith('/')) tail = tail[..^1]; // Native route accepts one optional trailing slash.
             var segments = tail.Split('/');
-            if (segments.Length is 2 or 3 && segments[0].Length == 0 && Guid.TryParse(segments[1], out var id) && id != Guid.Empty
+            if (segments.Length is 2 or 3 && segments[0].Length == 0 && Guid.TryParse(segments[1], out _)
                 && (segments.Length == 2 || segments[2].Equals("update", StringComparison.OrdinalIgnoreCase)
                     || segments[2].Equals("pause", StringComparison.OrdinalIgnoreCase)
                     || segments[2].Equals("close", StringComparison.OrdinalIgnoreCase)))
