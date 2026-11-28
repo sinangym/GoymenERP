@@ -21,6 +21,36 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
     private static readonly Guid ProfileId = Guid.Parse("99999999-9999-9999-9999-999999999999");
 
     [Fact]
+    public async Task Unordered_form_permission_admits_only_the_dedicated_bounded_candidate_path_not_general_order_creation()
+    {
+        var authority = new ControlledAuthority { AllowedPermission = PurchasingPermissionManifestV1.GoodsReceiptsRecord };
+        var owner = new StubCandidates(new([new(ProductId, "7", "PRD-7", "Bant", UnitId, "kg", ProfileId, "3")], false));
+        using var host = CreateHost(authority, owner); using var client = CreateClient(host);
+        using var response = await client.GetAsync(PurchasingProductCandidateEndpoints.UnorderedPath + "?effectiveOn=2026-09-23&limit=12");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); AssertPrivateNoStore(response);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(new[] { "productId", "productVersion", "code", "name", "unitId", "unitCode", "profileId", "profileVersion" },
+            Assert.Single(json.RootElement.GetProperty("items").EnumerateArray()).EnumerateObject().Select(p => p.Name));
+        Assert.Single(owner.Queries);
+        using var ordinary = await client.GetAsync(PurchasingProductCandidateEndpoints.Path + "?effectiveOn=2026-09-23");
+        Assert.Equal(HttpStatusCode.Forbidden, ordinary.StatusCode); Assert.Single(owner.Queries);
+    }
+
+    [Theory]
+    [InlineData("ordinary-permission")] [InlineData("scoped")] [InlineData("revoked")]
+    public async Task Unordered_form_requires_its_current_company_wide_record_authority(string fault)
+    {
+        var authority = new ControlledAuthority { AllowedPermission = fault == "ordinary-permission"
+            ? PurchasingPermissionManifestV1.OrdersCreate : PurchasingPermissionManifestV1.GoodsReceiptsRecord,
+            CompanyWide = fault != "scoped" };
+        var owner = new StubCandidates(new([], false)) { During = fault == "revoked" ? () => authority.Granted = false : null };
+        using var host = CreateHost(authority, owner); using var client = CreateClient(host);
+        using var response = await client.GetAsync(PurchasingProductCandidateEndpoints.UnorderedPath + "?effectiveOn=2026-09-23");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode); AssertPrivateNoStore(response);
+        if (fault != "revoked") Assert.Empty(owner.Queries); else Assert.Single(owner.Queries);
+    }
+
+    [Fact]
     public async Task Authorized_consumer_gets_exact_purchase_candidates_with_private_no_store()
     {
         var authority = new ControlledAuthority();
@@ -128,6 +158,8 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
             services.AddSingleton<IErpAuthorityRevalidationService>(authority);
             services.RemoveAll<ProductContracts.IProductPurchaseCandidatesV1>();
             services.AddSingleton<ProductContracts.IProductPurchaseCandidatesV1>(owner);
+            services.RemoveAll<ProductContracts.IProductUnorderedAcceptanceSelectionV1>();
+            services.AddSingleton<ProductContracts.IProductUnorderedAcceptanceSelectionV1>(owner);
         }));
 
     private static HttpClient CreateClient(WebApplicationFactory<Program> host)
@@ -146,8 +178,10 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
     }
 
     private sealed class StubCandidates(ProductContracts.ProductPurchaseCandidatesV1 result)
-        : ProductContracts.IProductPurchaseCandidatesV1
+        : ProductContracts.IProductUnorderedAcceptanceSelectionV1
     {
+        public Task<ProductContracts.ProductPurchaseEligibilityV1> EvaluateAsync(ProductContracts.ProductPurchaseSelectionV1 selection,
+            CancellationToken cancellationToken) => throw new NotSupportedException("Candidate HTTP read must not execute a save or eligibility command.");
         public List<ProductContracts.ProductPurchaseCandidateQueryV1> Queries { get; } = [];
         public Action? During { get; init; }
         public string? Failure { get; init; }
@@ -172,6 +206,8 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
     private sealed class ControlledAuthority : IErpAuthorizationService, IErpAuthorityRevalidationService
     {
         public bool Granted { get; set; } = true;
+        public bool CompanyWide { get; init; } = true;
+        public string AllowedPermission { get; init; } = PurchasingPermissionManifestV1.OrdersCreate;
         public int FreshCalls { get; private set; }
 
         public Task<bool> HasPermissionAsync(string permission, Guid companyId,
@@ -182,10 +218,10 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
         {
             FreshCalls++;
             var allowed = Granted
-                && permission == PurchasingPermissionManifestV1.OrdersCreate
+                && permission == AllowedPermission
                 && companyId == TestCompanyIds.CompanyA;
             return Task.FromResult(allowed
-                ? new PermissionScope(true, true, new HashSet<string>(StringComparer.Ordinal),
+                ? new PermissionScope(true, CompanyWide, new HashSet<string>(StringComparer.Ordinal),
                     new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
         }

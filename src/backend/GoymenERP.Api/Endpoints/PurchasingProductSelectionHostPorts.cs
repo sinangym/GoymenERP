@@ -8,7 +8,7 @@ namespace GoymenERP.Api.Endpoints;
 /// Host-owned translation from Purchasing's command-time consumer port to Product's owner contract.
 /// It grants nothing and never turns an owner failure into a positive selection.
 /// </summary>
-public sealed class ProductPurchaseEligibilityPort(ProductContracts.IProductPurchaseEligibilityV1 products)
+public class ProductPurchaseEligibilityPort(ProductContracts.IProductPurchaseEligibilityV1 products)
     : IProductPurchaseEligibilityPortV1
 {
     public async Task<ProductPurchaseEligibilityAnswerV1> EvaluateAsync(
@@ -68,3 +68,7 @@ public sealed class ProductPurchaseEligibilityPort(ProductContracts.IProductPurc
     private static ProductPurchaseEligibilityAnswerV1 Unavailable() =>
         new(ProductPurchaseEligibilityOutcomeV1.Unavailable, null, []);
 }
+
+/// <summary>Same owner translation, bound only to ALS-D131's dedicated Product surface; no general-read alias.</summary>
+public sealed class ProductUnorderedAcceptanceEligibilityPort(ProductContracts.IProductUnorderedAcceptanceSelectionV1 products)
+    : ProductPurchaseEligibilityPort(products), IPurchaseUnorderedProductEligibilityPortV1 { }

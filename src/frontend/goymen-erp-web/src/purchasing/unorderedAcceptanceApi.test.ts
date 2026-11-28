@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchUnorderedAcceptance, prepareUnorderedAcceptanceAttempt, recallUnorderedAcceptanceAttempt, recordUnorderedAcceptance,
+import { fetchUnorderedAcceptanceProductCandidates, fetchUnorderedAcceptance, prepareUnorderedAcceptanceAttempt, recallUnorderedAcceptanceAttempt, recordUnorderedAcceptance,
   type UnorderedAcceptanceScope } from './unorderedAcceptanceApi'
 import type { RecordUnorderedAcceptance } from './unorderedAcceptanceContract'
 
@@ -198,5 +198,35 @@ describe('NOPO native transport and original attempt, controlled fetch only (not
     vi.spyOn(response, 'json').mockImplementation(async () => { r.set({ ...r.scope, contextRevision: 3 }); return r.source() })
     vi.stubGlobal('fetch', vi.fn(async () => response))
     expect(await fetchUnorderedAcceptance(r.scope, id(1), id(2), r.read)).toEqual({ type: 'fence-stale' })
+  })
+})
+
+describe('NOPO Product form selection scope', () => {
+  const page = { items: [{ productId: id(5), productVersion: '7', code: 'SENTETIK', name: 'Sentetik sac',
+    unitId: id(6), unitCode: 'kg', profileId: id(7), profileVersion: '8' }], searchWindowFull: false }
+  it('reuses the strict Product decoder over the dedicated NOPO endpoint without general-list authority', async () => {
+    const r = rig(), fetcher = vi.fn(async () => json(page, 200)); vi.stubGlobal('fetch', fetcher)
+    expect(await fetchUnorderedAcceptanceProductCandidates(r.scope, '2026-11-28', ' sac ', r.read)).toEqual({ type: 'ok-single', data: page })
+    const [path, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
+    expect(path).toBe('/api/v1/purchasing/unordered-acceptances/product-candidates?effectiveOn=2026-11-28&limit=25&q=sac')
+    expect(init.cache).toBe('no-store'); expect(new Headers(init.headers).get('X-Company-Id')).toBe(r.scope.companyId)
+  })
+  it('does not dispatch after permission loss', async () => {
+    const r = rig(), fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher); r.set(null)
+    expect(await fetchUnorderedAcceptanceProductCandidates(r.scope, '2026-11-28', '', r.read)).toEqual({ type: 'fence-stale' })
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+  it.each(['session', 'actor', 'company', 'revision', 'logout'])('discards a departed selection after %s changes', async change => {
+    const r = rig()
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      r.set(change === 'logout' ? null : { ...r.scope, ...(change === 'session' ? { sessionBinding: 'SENTETIK-other' }
+        : change === 'actor' ? { actorId: 'SENTETIK-other' } : change === 'company' ? { companyId: id(90) } : { contextRevision: 2 }) })
+      return json(page, 200)
+    }))
+    expect(await fetchUnorderedAcceptanceProductCandidates(r.scope, '2026-11-28', '', r.read)).toEqual({ type: 'fence-stale' })
+  })
+  it('refuses an overbroad Product response instead of exposing unexpected fields', async () => {
+    const r = rig(); vi.stubGlobal('fetch', vi.fn(async () => json({ ...page, items: [{ ...page.items[0], cost: '123' }] }, 200)))
+    expect(await fetchUnorderedAcceptanceProductCandidates(r.scope, '2026-11-28', '', r.read)).toEqual({ type: 'malformed' })
   })
 })

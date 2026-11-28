@@ -1,5 +1,8 @@
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
+/// <summary>ALS-D131: distinct consumer binding prevents ordinary Product read authority from leaking into the NOPO form/save path.</summary>
+public interface IPurchaseUnorderedProductEligibilityPortV1 : IProductPurchaseEligibilityPortV1 { }
+
 /// <summary>
 /// The Product owner's answer about a line's product at command time (PUR-4a): may this product be bought
 /// in this unit on the business date (Purchasable role, Active lifecycle, the unit being the product's

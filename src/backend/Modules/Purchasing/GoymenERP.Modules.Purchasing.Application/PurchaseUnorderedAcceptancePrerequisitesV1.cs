@@ -9,7 +9,7 @@ namespace GoymenERP.Modules.Purchasing.Application;
 /// v1 retains its legacy semantic-proof path. No order, admission, approval, stock or financial event is manufactured.</summary>
 public sealed class PurchaseUnorderedAcceptancePrerequisitesV1(ICompanyContext company,
     IPurchasingPartyAccountPortV1 parties, ISettingsPrerequisiteProvider profiles, ISettingsReferenceListReaderV1 references,
-    PurchaseUnitVerifier units, IProductPurchaseEligibilityPortV1? products = null,
+    PurchaseUnitVerifier units, IPurchaseUnorderedProductEligibilityPortV1? products = null,
     IPurchaseUnorderedAcceptanceEvidenceReadV1? evidence = null,
     IPurchaseUnorderedAcceptanceDocumentReadV1? documents = null) : IPurchaseUnorderedAcceptancePrerequisitesV1
 {
