@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace GoymenERP.Api.Ai.Pilot;
 
 /// <summary>Records a metadata check only. A committed row proves neither dispatch nor external data release.
-/// No registration is supplied: the policy, identity and legal pilot gates remain independently closed.</summary>
+/// Scoped registration enables metadata audit only; the policy, identity and legal pilot gates remain independently closed.</summary>
 public sealed class AiExternalReadPilotAdmissionAuditV1(AuditDbContext requestDatabase,
     IAuditTransactionWriterV1 requestWriter, ICompanyContext company, ICurrentUser user,
     ICorrelationContext correlation, IErpAuthorityRevalidationService authority, IServiceScopeFactory scopes)
