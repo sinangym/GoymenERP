@@ -13,7 +13,7 @@
       "nopo": "Standalone form, native physical step and narrow owner selectors integrated. Genuine Inventory receipt V2 and Purchasing append-only whole-line claim share one Serializable transaction, real source identities, frozen business date/profile, pending cost and replay/rollback sources. Migration AddUnorderedPhysicalReceiptClaims generated with first locked Down52371. Base-only host and durable reload discovery still in progress; not closed.",
       "bank": "FNS-D130/FNS-D131 native cross-channel claim, six bank effect owners, migration AddVerifiedBankTransactionClaims and synthetic issuer tests integrated. No real bank issuer or production reader activated. Actual SQL pending.",
       "units": "Product V2 owner, same Inventory physical ledger/cost pools, generated AddInventoryBaseUnitPhysicalQuantities migration with first locked Down52365 and physical label V2 API/existing detail UI integrated. Legacy kg preserved, no fabricated kg, zero/unverified acquisition cost unavailable. Late invoice base valuation and complete receipt paths remain pending. Actual SQL not executed.",
-      "classification": "Actual frozen import quantity proof and native journal-state bridge integrated. ALS-D132 amount allocation answered. Persisted share mutation and controlled posted correction remain pending.",
+      "classification": "AdmissionWaiting quantity shares now persist as append-only revisions with guarded migration20261128190952/THROW52367; existing native admission consumes exact quantity-ratio Money allocation without changing tax/payable/source. Actual frozen owner workspace and existing queue UI integrated91043f1b7. New narrow permission is proposal only, ungranted. AwaitingPosting effective revisions and posted corrections still pending. Focused67 tests passed619298a2c; later workspace/model additions not included. Actual SQL/browser/final CI/twoK3 NOT_RUN.",
       "c5": "Native Work post-digest execution, distinct system actor/current owner grants and stop-event outbox/inbox delivery plus authorized existing queue link integrated. AddAiScheduledTaskStopOutboxPosition and AddWorkScheduledTaskStoppedNotification migrations generated, locked Down52369/52368. Actual SQL/system runtime acceptance pending; flags unchanged.",
       "evidence": "Combined source build eb95de48f passed0warnings/0errors. Product20 at71e8a0a7f passed after genuine nonsteel coating-lookup fix; prior9 failures retained. Inventory126 and native stop host13 at a5f1e22f0 passed. Purchasing model39/Work notification model9 at edff72f4f passed. NOPO/stop frontend51 plus tsc0 at91b071743 passed; base-label frontend57 at9cf37b3ac passed after two subject-title test fixes (first55/57 retained). Cohorts are separate, skipped0, not summed and not full exact-head acceptance. SQL/browser/full CI/two independent exact-head K3 NOT_RUN."
     },
@@ -1627,7 +1627,7 @@
       "backlog_parent": "W4-MUHASEBE",
       "title": "Asgari mali sınıflandırma ve miktar payı",
       "group": "FIRST_USE",
-      "status": "CONTRACT_REQUIRED",
+      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
       "priority": "P0",
       "risk": "K3",
       "scope": "Onaylı varsayılanı muhasebe görür/değiştirir; satınalmacıya her işlemde purpose seçtirme. Kısmi lot/satır miktarına sınıf ve kaynak sürümünü bağla; fiziksel hareket yok.",
@@ -1677,7 +1677,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "AdmissionWaiting quantity-share persistence/native admission and actual owner workspace/UI integrated. Complete AwaitingPosting effective-line revision, posted correction dependency, narrow checks then actual SQL/browser/final CI/K3; no role grant or activation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [

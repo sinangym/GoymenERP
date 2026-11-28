@@ -46,7 +46,7 @@ Bu bölüm başlangıç anıdır; güncel teslim ve kalan kabul kanıtları aşa
 | W2-SATINALMA/MULTILINE | P0 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
 | W2-SATINALMA/MIXED-MIN | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | W2-SATINALMA/MULTILINE, W1-URUN/UNIT-SCOPE |
 | W2-SATINALMA/NOPO-MIN | P0 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
-| W4-MUHASEBE/CLASSIFY-MIN | P0 / K3 | CONTRACT_REQUIRED | — |
+| W4-MUHASEBE/CLASSIFY-MIN | P0 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | W4-MUHASEBE/CORRECTION-MIN | P0 / K3 | SOURCE_REVIEW_REQUIRED | W4-MUHASEBE/CLASSIFY-MIN |
 | W4-FINANS/EXPENSE-CATALOG | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | W2-SATIS/CLOSURE-AXES | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
@@ -465,3 +465,5 @@ Aynı dar kaynak kapanışında ROLE-UX ilk rol/canlı rol/native komut bağlant
 28 Kasım birleşik kaynak kapanış notu (eb95de48f): NOPO form/dar seçim, gerçek kaynaklı Inventory receipt V2, banka kanalları ortak claim/migration, temel birim stok/maliyet taşıyıcısı, dondurulmuş fatura miktar kanıtı ve C5 native Work yürütme/durdurma bildirimi ortak dala alındı. ALS-D132 kesinleşmemiş net tutarın miktar oranlı dağıtımını onaylar. Purchasing fiziksel claim/host, mali pay yazımı, Inventory/AI/Work migration, geç fatura değerleme ve ekran bağlantıları hâlâ kısmi; paket sayıları veya kabul seviyeleri yükseltilmedi. Önceki dar yerel kanıtlar kendi kaynak sürümlerine aittir; güncel birleşik derleme sürüyor. Gerçek SQL, tarayıcı, tam CI ve iki bağımsız K3 henüz tamamlanmadı. Ayrıntı mevcut JSON checkpoint kaydındadır.
 
 28 Kasım kaynak/doğrulama kapanış farkı (9cf37b3ac): Siparişsiz fiziksel kabulün native transaction/claim/ekran bağlantısı ve migration'ı, temel birim fiziksel stok migration'ı, V2 etiket okuması ve mevcut ekran bağlantısı, C5 durdurma outbox/bildirim migration'ları ortak dala alındı. Birleşik derleme0 hata/0 uyarı; ayrı sürümlerde Product20, Inventory126, C5host13, Purchasingmodel39, Workmodel9, NOPO/bildirim frontend51 ve temel birim ekranı57 test geçti (skip0; sayılar toplanmaz). Product gerçek kaplama-varsayımı hatası düzeltildi; ilk başarısız koşular saklandı. Temel birim ekranda iki testin başlık beklentisi düzeltildi, üretim reddetme davranışı korunuyor. NOPO base-only/reload, mali sınıflandırma yazımı ve geç fatura değerleme devam ediyor. SQL/tarayıcı/tamCI/ikiK3 veya paket kapanışı ilan edilmedi; ayrıntı JSON checkpoint'tedir.
+
+28 Kasım mali sınıflandırma farkı (91043f1b7): AdmissionWaiting miktar payları, geçmiş korumalı migration52367, native admission tutar dağıtımı ve gerçek owner kaynaklı çalışma alanı/ekran ortak dala alındı. ALS-D132 uygulanıyor; vergi/cari borç ve fiziksel stok değişmiyor. Dar67 test619298a2c sürümünde geçti (0 atlanan); sonraki workspace/model testleri bu kanıta dahil değil. AwaitingPosting efektif satır revizyonu ve kesin fiş düzeltmesi sürüyor. SQL/tarayıcı/tamCI/ikiK3 yapılmadı; paket kapanışı ilan edilmedi.
