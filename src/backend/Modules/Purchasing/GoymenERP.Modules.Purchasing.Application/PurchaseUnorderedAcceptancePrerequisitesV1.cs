@@ -8,7 +8,7 @@ namespace GoymenERP.Modules.Purchasing.Application;
 /// <summary>Existing master owners plus actual document witnesses. V2 uses the explicitly declared business day;
 /// v1 retains its legacy semantic-proof path. No order, admission, approval, stock or financial event is manufactured.</summary>
 public sealed class PurchaseUnorderedAcceptancePrerequisitesV1(ICompanyContext company,
-    IPurchasingPartyAccountPortV1 parties, ISettingsPrerequisiteProvider profiles, ISettingsReferenceListReaderV1 references,
+    IPurchaseUnorderedSupplierPortV1 parties, ISettingsPrerequisiteProvider profiles, ISettingsReferenceListReaderV1 references,
     PurchaseUnitVerifier units, IPurchaseUnorderedProductEligibilityPortV1? products = null,
     IPurchaseUnorderedAcceptanceEvidenceReadV1? evidence = null,
     IPurchaseUnorderedAcceptanceDocumentReadV1? documents = null) : IPurchaseUnorderedAcceptancePrerequisitesV1

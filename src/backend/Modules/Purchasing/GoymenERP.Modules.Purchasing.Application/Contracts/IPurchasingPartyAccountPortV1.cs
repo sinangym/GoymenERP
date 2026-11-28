@@ -26,3 +26,6 @@ public sealed record PurchasingPartyAccountAnswerV1(PurchasingPartyAccountOutcom
 /// <param name="AccountHasSupplierRole">The Cari account's Supplier role flag as the owner stores it; a party without it is not a supplier here (Business: no guessing).</param>
 public sealed record PurchasingPartyAccountV1(Guid PartyId, Guid CompanyAccountId, Guid CompanyId,
     bool PartyIsActive, bool AccountIsActive, bool AccountHasSupplierRole, string PartyVersion, string AccountVersion);
+
+/// <summary>ALS-D131: command-time supplier eligibility under the NOPO record authority only.</summary>
+public interface IPurchaseUnorderedSupplierPortV1 : IPurchasingPartyAccountPortV1 { }

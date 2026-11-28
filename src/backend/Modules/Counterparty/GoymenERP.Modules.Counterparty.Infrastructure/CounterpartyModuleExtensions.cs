@@ -44,6 +44,7 @@ public static class CounterpartyModuleExtensions
             configureDbContext?.Invoke(serviceProvider, options);
         });
         services.AddScoped<ICounterpartyReadService, CounterpartyReadService>();
+        services.AddScoped<ICounterpartyUnorderedSupplierSelectionV1, CounterpartyUnorderedSupplierSelectionV1>();
         // WP7-2 (AI-D31/AI-D32): the read-only Work inbox source(s) of Counterparty pending decisions; they decide nothing.
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<GoymenERP.BuildingBlocks.Work.WorkInboxCompanyWideFenceV1>(services);
         services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.CounterpartyTaxIdentityChangeWorkInboxSourceV1>();

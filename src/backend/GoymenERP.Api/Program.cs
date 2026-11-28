@@ -465,6 +465,8 @@ builder.Services.AddLogisticsModule(
 // (AddProductPurchaseSelection above); while Product's runtime is off or its answer fails, the service answers
 // 503 product_eligibility_unavailable, fail-closed.
 builder.Services.AddScoped<IPurchasingPartyAccountPortV1, CounterpartyPurchasingPartyAccountPortV1>();
+builder.Services.AddScoped<IPurchaseUnorderedSupplierPortV1, PurchaseUnorderedSupplierPortV1>();
+builder.Services.AddScoped<PurchaseUnorderedFormReadV1>();
 builder.Services.AddScoped<IProductPurchaseEligibilityPortV1, ProductPurchaseEligibilityPort>();
 builder.Services.AddScoped<IPurchaseUnorderedProductEligibilityPortV1, ProductUnorderedAcceptanceEligibilityPort>();
 // AK-3 (SAT-D437): a piece line's theoretical kg/piece is read from the Product owner at order approval and recorded on the line.

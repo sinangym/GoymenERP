@@ -6,7 +6,9 @@
 |---|---|---|---|
 | ALS-D131 | Siparişsiz kabul formunun dar seçimi | Siparişsiz kabul yetkisi, yalnız ilgili formda şirket kapsamındaki uygun tedarikçi, ürün, hizmet ve birim kimliği, adı ve sürümünü seçmek için yeterlidir. Genel liste, fiyat, maliyet, bakiye veya rapor erişimi kazandırmaz. Ek izin, grant, rol veya onay aşaması oluşturulmaz. | W2-SATINALMA/NOPO-MIN; sahip modüllerin dar seçim okumaları ve native form |
 | FNS-D130 | Gerçek banka hareketinin ortak kanıtı | Şirket, gerçek banka hesabı ve doğrulanmış banka işlem kimliği üzerinden bütün finans kanallarında mükerrer hareket engellenir. Kimlik doğrulanamıyorsa kayıt taslakta bekler; kesin banka hareketi oluşturulmaz. Geçmiş kayıtlar değiştirilmez. Mevcut finans altyapısı yeniden kullanılır. | T2/CREDIT-GROUPS ve banka hareketi üreten mevcut finans kanalları |
+| FNS-D131 | Bankadan bağımsız işlem kimliği altyapısı | Mevcut Finans içinde ortak banka işlem kimliği sözleşmesi kurulur. CSV, Excel ve MT940 korunur; gelecekte banka API okuyucuları aynı sözleşmeyi kullanabilir. Yalnız bankanın sağladığı doğrulanabilir işlem kimliği kullanılır; serbest referans, tarih, tutar veya açıklama tek başına kesin kimlik değildir. Doğrulanmış kimliği olmayan işlem taslakta bekler. Şimdilik sentetik verilerle ortak altyapı tamamlanır; gerçek banka/format seçildiğinde yalnız gereken okuyucu adapter’ı eklenir. Yeni finans motoru veya gereksiz banka entegrasyonu açılmaz. | T2/CREDIT-GROUPS ve mevcut bütün banka hareketi sahipleri |
 | AI-D53 | Sabah özeti görev sınırı ve mevcut bütçe | Başlangıçta kullanıcı ve şirket başına en çok 1 etkin sabah özeti görevi kullanılır; sınır ayarlanabilir. Mevcut AI bütçe altyapısı kullanılır. Bütçe tükenirse veya doğrulanamazsa AI görevi bekler; normal Work görevleri ve bildirimleri çalışmaya devam eder. Yeni bütçe tutarı, sağlayıcı veya aktivasyon oluşturulmaz. | T2/WP-C5; mevcut Settings/AI bütçe sahibi ve Work sabah özeti bağlantısı |
+
 
 ## Uzlaştırma ve kabul sınırları
 
@@ -15,3 +17,5 @@
 - AI-D53, AI-D30/AI-D33 ve mevcut AI-D24 bütçe defterini tamamlar. Onaylanan başlangıç sayısı, sorudaki kullanıcı/şirket başına 1 etkin görevdir. Bu sayı kodda değiştirilemez işletme sabiti yapılmaz. Bütçe kontrolü ikinci defter veya ikinci harcama üretmez; bilinmeyen bütçe kullanılabilir sayılmaz. Normal Work çalışması AI kapısına bağlanmaz.
 - `Q-NOPO-FORM-READ`, `Q-CREDIT-BANK-PROOF`, `Q-C5-ACTIVE-LIMIT` ve `Q-C5-BUDGET-SOURCE` cevaplanmıştır. Gerçek işletme verileri, kaynak kanıtı ve teknik kabulün ayrıca tamamlanması gerekir; soru cevabı uygulanmış veya kabul edilmiş kod değildir.
 - CompanyId izolasyonu, mevcut görev ayrılığı, expected version, idempotency, audit ve outbox/inbox korunur. Gerçek SQL, tarayıcı, tam CI ve gerekli iki bağımsız exact-head K3 kabulü kaldırılmaz. Rol/grant/Critical ataması, sağlayıcı, secret, deployment, ortam, canlı aktivasyon veya `OPEN-*` kapatma yetkisi verilmez.
+
+28 Kasım ek kaynak: Sinan, banka/format sorusuna doğrudan FNS-D131 yönünü verdi. Bu cevap gerçek banka bağlantısı, kimlik doğrulama sağlayıcısı veya canlı aktivasyon açmaz; sentetik test kanıtı gerçek banka verisiyle kabul sayılmaz.

@@ -136,7 +136,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
         new(world.Company, masters, masters, masters, new(masters), masters, evidence ? masters : null);
 
     // Existing owner port shapes, synthetic data only. This fixture is NOT a real Documents owner or operational NOPO acceptance.
-    private sealed class UnorderedMasterPorts : IPurchasingPartyAccountPortV1, IPurchaseUnorderedProductEligibilityPortV1,
+    private sealed class UnorderedMasterPorts : IPurchaseUnorderedSupplierPortV1, IPurchaseUnorderedProductEligibilityPortV1,
         ISettingsPrerequisiteProvider, ISettingsReferenceListReaderV1, IPurchaseUnorderedAcceptanceEvidenceReadV1
     {
         private readonly RecordPurchaseUnorderedAcceptanceV1 request;

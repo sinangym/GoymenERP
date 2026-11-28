@@ -16,6 +16,30 @@ public static partial class PurchasingEndpoints
     {
         var group = endpoints.MapGroup(UnorderedAcceptancesPath).WithTags("Purchasing")
             .RequireAuthorization().RequireCompanyContext();
+        MapForm("suppliers", false, (host, query, _, token) => host.SuppliersAsync(query, token));
+        MapForm("services", false, (host, query, _, token) => host.ServicesAsync(query, token));
+        MapForm("units", true, (host, query, day, token) => host.UnitsAsync(day, query, token));
+        void MapForm<T>(string kind, bool dated, Func<PurchaseUnorderedFormReadV1, string?, DateOnly, CancellationToken, Task<T>> read)
+        {
+            group.MapGet("/form-" + kind, async (HttpContext http, PurchaseUnorderedFormReadV1 host,
+                ICorrelationContext correlation, CancellationToken token) =>
+            {
+                SetPrivateNoStore(http.Response);
+                try { await host.RequireAsync(token); }
+                catch (PurchasingServiceException error) { return Problem(http, error, correlation); }
+                var query = http.Request.Query;
+                var allowed = dated ? new[] { "q", "effectiveOn" } : new[] { "q" };
+                if (query.Any(pair => !allowed.Contains(pair.Key, StringComparer.Ordinal) || pair.Value.Count != 1))
+                    return Problem(400, "validation_failed", correlation);
+                var day = default(DateOnly);
+                if (dated && (!query.TryGetValue("effectiveOn", out var date) || !DateOnly.TryParseExact(date.ToString(), "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day)))
+                    return Problem(400, "validation_failed", correlation);
+                try { return Results.Ok(await read(host, query.TryGetValue("q", out var q) ? q.ToString() : null, day, token)); }
+                catch (PurchasingServiceException error) { return Problem(http, error, correlation); }
+            }).WithName("GetPurchaseUnorderedForm" + char.ToUpperInvariant(kind[0]) + kind[1..] + "V1")
+                .Produces<T>().ProducesErpBadRequest("validation_failed").ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+        }
         group.MapPost("", (HttpContext http, [FromServices] IPurchaseUnorderedAcceptanceServiceV1 service,
             ICorrelationContext correlation, CancellationToken token) =>
         {
