@@ -35,11 +35,11 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1
             PurchaseUnorderedServiceControlRulesV1.ValidateFacts(current, control.Request.Subject);
             if (JsonSerializer.Serialize(current, PurchasingJson.Options) != JsonSerializer.Serialize(control.Facts, PurchasingJson.Options)
                 || source.Subject is not PurchaseUnorderedServiceSubjectV1 service
-                || !PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(source.AcceptedQuantity, false, out var accepted)) throw Failure();
+                || !PurchaseUnorderedCommercialReviewContractV1.TryCandidateQuantity(source.AcceptedQuantity, out var accepted)) throw Failure();
             var line = invoice.Lines.SingleOrDefault(x => x.Id == selection.InvoiceLineId);
             if (line is null || line.ServiceTypeId != service.ServiceTypeId || line.UnitId != source.UnitId
                 || source.SupplierPartyId != invoice.SupplierPartyId || source.CompanyAccountId != invoice.CompanyAccountId
-                || !PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(selection.Quantity, false, out var share) || share > accepted) throw Failure();
+                || !PurchaseUnorderedCommercialReviewContractV1.TryCandidateQuantity(selection.Quantity, out var share) || share > accepted) throw Failure();
             result.Add(new(invoice.CompanyId, invoice.Id, invoice.Version, selection.InvoiceLineId, source.AcceptanceId,
                 source.AcceptanceLineId, source.Version, sourceRow.RecordHash, service.ServiceTypeId, service.ServiceTypeVersion,
                 source.UnitId, unit.Profile.ProfileId, unit.Profile.Version, unit.IsKilogram ? Math.Min(3, unit.Scale) : unit.Scale,

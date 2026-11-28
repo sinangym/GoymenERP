@@ -30,7 +30,7 @@ public sealed partial class PurchasingStore
                 || facts.Quantity != match.AcceptedQuantity || occurrence.Source.Version != match.AcceptanceVersion
                 || occurrence.Source.Subject is not PurchaseUnorderedServiceSubjectV1 service || service.ServiceTypeId != match.ServiceTypeId
                 || service.ServiceTypeVersion != match.ServiceTypeVersion || occurrence.Source.UnitId != match.UnitId
-                || !PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(occurrence.Source.AcceptedQuantity, false, out var accepted)
+                || !PurchaseUnorderedCommercialReviewContractV1.TryCandidateQuantity(occurrence.Source.AcceptedQuantity, out var accepted)
                 || accepted != match.AcceptedQuantity || occurrence.UnitProfile.ProfileId != match.UnitProfileId
                 || occurrence.UnitProfile.Version != match.UnitProfileVersion || occurrence.RecordedBy != match.AcceptanceRecordedBy
                 || facts.UnitProfile.Profile != occurrence.UnitProfile || (facts.UnitProfile.IsKilogram ? Math.Min(3, facts.UnitProfile.Scale) : facts.UnitProfile.Scale) != match.QuantityScale

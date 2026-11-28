@@ -117,7 +117,7 @@ public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext
         var day = source.Declaration?.BusinessDate ?? throw Failure(503);
         var unit = await profiles.GetUnitProfileAsync(source.UnitId, day, token);
         await Fence(scope, token);
-        if (!PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(source.AcceptedQuantity, false, out var quantity)) throw Failure(400);
+        if (!PurchaseUnorderedCommercialReviewContractV1.TryCandidateQuantity(source.AcceptedQuantity, out var quantity)) throw Failure(400);
         var facts = new PurchaseUnorderedServiceControlFactsV1(occurrence, unit, quantity);
         PurchaseUnorderedServiceControlRulesV1.ValidateFacts(facts, subject);
         return facts;
