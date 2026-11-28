@@ -86,7 +86,7 @@ public sealed class ReportingOtifAiToolV1(IReportingServiceV1? reporting, ICompa
         // This scope metadata describes existing fields; it neither changes nor recomputes their native values.
         var scopes = detached.Summary.Select(item => new ReportingOtifAiSummaryScopeV1(item.Id,
             item.Id == "unmeasuredLines" ? "native-owner-scan-window" : "selected-page")).ToArray();
-        var json = JsonSerializer.Serialize(new ReportingOtifAiContentV1(scopes, detached), Json);
+        var json = AiCanonicalJson.Canonicalize(JsonSerializer.Serialize(new ReportingOtifAiContentV1(scopes, detached), Json));
         if (await Fence() is { } final) return new(final);
         // CompanyId is the real report scope identity, not a fabricated report/entity id.
         return new(AiToolOutcomeV1.Succeeded, json, new(ToolId, ToolVersion, TargetKind, context.CompanyId,
