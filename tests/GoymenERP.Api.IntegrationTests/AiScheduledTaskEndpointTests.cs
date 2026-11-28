@@ -146,6 +146,42 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
     }
 
     [Theory]
+    [InlineData("", "canonical")] [InlineData("", "trailing")] [InlineData("", "case")]
+    [InlineData("/update", "canonical")] [InlineData("/update", "trailing")] [InlineData("/update", "case")]
+    [InlineData("/pause", "canonical")] [InlineData("/pause", "trailing")] [InlineData("/pause", "case")]
+    [InlineData("/close", "canonical")] [InlineData("/close", "trailing")] [InlineData("/close", "case")]
+    public async Task Zero_GUID_native_route_media_refusal_is_private_before_business_validation(string suffix, string variant)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        var path = $"/api/v1/ai/scheduled-tasks/{Guid.Empty:D}" + suffix;
+        if (variant == "trailing") path += "/";
+        if (variant == "case") path = path.ToUpperInvariant();
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        { Content = new StringContent(Create, Encoding.UTF8, "text/plain") };
+        request.Headers.Add("Idempotency-Key", "SENTETIK-zero-media-refusal");
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        NoStore(response);
+        Assert.False(response.Headers.Contains("Idempotency-Replayed"));
+        Assert.False(response.Headers.Contains("Idempotency-Original-Correlation-Id"));
+        Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads); Assert.Equal(0, probe.Effects);
+    }
+
+    [Theory]
+    [InlineData("")] [InlineData("/update")] [InlineData("/pause")] [InlineData("/close")]
+    public async Task Zero_GUID_with_valid_JSON_still_returns_native_business_400_before_owner_IO(string suffix)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        var body = suffix == "" ? Create : suffix == "/update"
+            ? "{\"expectedVersion\":\"1\",\"purpose\":\"work.morning-summary.v1\",\"effect\":1,\"scheduleVersion\":\"settings-v1\",\"active\":false}" : Version;
+        using var request = Request(body, suffix);
+        request.RequestUri = new Uri($"/api/v1/ai/scheduled-tasks/{Guid.Empty:D}" + suffix, UriKind.Relative);
+        using var response = await client.SendAsync(request);
+        await Problem(response, 400, "ai_scheduled_task_invalid");
+        Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads); Assert.Equal(0, probe.Effects);
+    }
+
+    [Theory]
     [InlineData("/api/v1/ai/scheduled-tasks/not-a-guid")]
     [InlineData("/api/v1/ai/scheduled-tasks/d7900000-0000-4000-8000-000000000002/run-current")]
     [InlineData("/api/v1/ai/scheduled-tasks/d7900000-0000-4000-8000-000000000002/manager")]
