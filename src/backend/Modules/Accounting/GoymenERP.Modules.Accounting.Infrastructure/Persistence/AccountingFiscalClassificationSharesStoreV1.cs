@@ -98,9 +98,17 @@ public sealed class AccountingFiscalClassificationSharesStoreV1(AccountingDbCont
             await Fence(); await tx.CommitAsync(token);
             db.ChangeTracker.Clear(); return new(record, false, record.OriginalCorrelationId);
         }
-        catch
+        catch (Exception error)
         {
-            try { await tx.RollbackAsync(CancellationToken.None); }
+            // SQL Server already rolls back a deadlock victim. Preserve that original
+            // error instead of replacing it with a rollback on the completed transaction.
+            var deadlock = error is Microsoft.Data.SqlClient.SqlException { Number: 1205 }
+                || error is DbUpdateException { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 1205 } };
+            try
+            {
+                if (!(deadlock && tx.GetDbTransaction().Connection is null))
+                    await tx.RollbackAsync(CancellationToken.None);
+            }
             finally { db.ChangeTracker.Clear(); auditWriter.DiscardPending(); }
             throw;
         }
