@@ -10,7 +10,7 @@ namespace GoymenERP.Api.Ai.ScheduledTasks;
 /// select a model, or supply task limits/budgets. Settings and the native read owner still gate execution.</summary>
 public sealed class AiScheduledTaskAuthorityAdapterV1(ICompanyContext company, ICurrentUser user,
     IOptions<AiRuntimeOptions> options, IErpAuthorityRevalidationService authority,
-    IUserCompanyMembershipReadPortV1 memberships) : IAiScheduledTaskAuthorityV1
+    IUserCompanyMembershipReadPortV1 memberships, IOptions<AiScheduledTaskApiOptions>? scheduledTasks = null) : IAiScheduledTaskAuthorityV1
 {
     public async Task<AiScheduledTaskAuthorityV1> CheckAsync(Guid companyId, string actualActorId,
         string ownerActorId, AiScheduledTaskActionV1 action, CancellationToken cancellationToken = default)
@@ -25,6 +25,7 @@ public sealed class AiScheduledTaskAuthorityAdapterV1(ICompanyContext company, I
                 || !company.IsResolved || company.CompanyId != companyId || !user.CanAccessCompany(companyId))
                 return AiScheduledTaskAuthorityOutcomeV1.Denied;
             return AiRuntimeOptionsReader.TryRead(options, out var runtime) && runtime!.Enabled
+                && AiScheduledTaskApiOptions.IsEnabled(scheduledTasks)
                 ? AiScheduledTaskAuthorityOutcomeV1.Allowed : AiScheduledTaskAuthorityOutcomeV1.Unavailable;
         }
 
