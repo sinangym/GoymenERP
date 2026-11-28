@@ -20,7 +20,7 @@
         "source_3ad89aa1c": "71 Purchasing domain/workflow/commercial/binding model and migration tests passed, skip0. Later durable-options reader change is not covered by this historical unit result.",
         "source_19b028135": "23 Inventory invoice-cost-source tests passed, skip0, including genuine NOPO pending and company fence.",
         "source_7721261ba": "16 derived Work info UI/decoder tests passed, pending0.",
-        "source_e866f3086": "30 purchasing commercial/matching/page/capability UI tests passed, pending0; TypeScript exit0. Combined backend/API test source compile0warnings/0errors; native Purchasing1.25 authority producer output used for eight exact constants. HTTP+authority confirmation RUNNING, not PASS.",
+        "source_e866f3086": "30 purchasing commercial/matching/page/capability UI tests passed, pending0; TypeScript exit0. Combined backend/API test source compile0warnings/0errors. Native Purchasing1.25 authority producer output used for eight exact constants; subsequent57 API/authority/314-permission parity cases passed, skipped0 (includes15 authority producers). Real SQL/browser/full CI/twoK3 NOT_RUN. Earlier8 expected pin-drift failures, grouped-route fixture failure and compile errors retained; no skipped/deleted/relaxed tests.",
         "mandatory_acceptance": "Actual SQL, browser/runtime, full CI, two independent exact-head K3 NOT_RUN. No grant, provider or activation."
       }
     },
