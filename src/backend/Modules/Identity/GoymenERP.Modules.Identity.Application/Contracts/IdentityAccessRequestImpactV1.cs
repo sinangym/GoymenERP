@@ -9,8 +9,9 @@ public sealed record IdentityRoleRequestImpactQueryV1([property: JsonRequired] G
 public enum IdentityAccessRequestImpactOutcomeV1 { Unavailable = 0, Available = 1, Denied = 2, NotFound = 3 }
 
 /// <summary>Permission CODE union only, from native effective-user and selected-role reads. AlreadyHeldCodes does not mean
-/// the same scope is held. Null SoD/scope assessments mean NOT ASSESSED, never no conflict/safe/approval. Validity dates,
-/// affected operations and similar people are outside this slice. No name, assignment, token or policy is copied.</summary>
+/// the same scope is held. ExpandsScope compares the existing native company-wide request with actual effective assignment
+/// scopes; missing/invalid contribution proof remains null. Null SoD/scope assessments mean NOT ASSESSED, never no conflict/safe/approval.
+/// Requested validity dates, affected operations and similar people are outside this slice. No name, assignment, token or policy is copied.</summary>
 public sealed record IdentityRoleRequestImpactV1(Guid CompanyId, Guid UserId, Guid RoleId,
     IReadOnlyList<IdentityAccessPermission> CurrentPermissionCodes, IReadOnlyList<IdentityAccessPermission> RequestedRolePermissionCodes,
     IReadOnlyList<string> AddedPermissionCodes, IReadOnlyList<string> AlreadyHeldCodes, bool RoleHasCriticalPermissions,

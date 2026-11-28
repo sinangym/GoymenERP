@@ -288,3 +288,13 @@ it('does not restore a late old-session code impact into a new authenticated sel
   expect(screen.queryByRole('heading',{name:T.codeImpactAdded})).toBeNull()
  }finally{Object.assign(IDENTITY,{authenticationSessionBinding:null})}
 })
+
+it.each([true, false])('shows native scope expansion %s while keeping SoD explicitly unassessed and performing no assignment', async expandsScope => {
+ const calls=installFetch({capabilities:selectionCapabilities,respond:url=>url.endsWith(impactPath)?json({...impactFacts,expandsScope}):selectionResponse(url)})
+ renderAtSelected();const user=await selectOneImpactRole();await user.click(screen.getByRole('button',{name:T.codeImpactRead}))
+ const region=await screen.findByRole('region',{name:T.codeImpact});await within(region).findByRole('heading',{name:T.codeImpactAdded})
+ expect(within(region).getByText(T.codeImpactScope).nextElementSibling?.textContent).toBe(expandsScope?T.codeImpactYes:T.codeImpactNo)
+ expect(within(region).getByText(T.codeImpactSoD).nextElementSibling?.textContent).toBe(T.codeImpactUnknown)
+ expect(calls.filter(call=>call.method==='POST')).toHaveLength(1)
+ expect(calls.find(call=>call.method==='POST')?.url.endsWith(impactPath)).toBe(true)
+})

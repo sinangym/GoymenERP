@@ -45,6 +45,62 @@ public sealed class IdentityAccessRequestImpactReadTests
     }
 
     [Theory]
+    [InlineData("Company", false)] [InlineData("Site", true)] [InlineData("Location", true)] [InlineData("WorkCenter", true)]
+    public async Task Existing_native_company_request_uses_actual_effective_scope_contributions(string scopeType, bool expected)
+    {
+        var rig = ScopedRig(scopeType, scopeType == "Company" ? Company : Guid.NewGuid());
+        var impact = (await rig.Service.ReadAsync(Query)).Impact!;
+        Assert.Equal(expected, impact.ExpandsScope); Assert.Null(impact.HasSegregationOfDutiesConflict);
+        Assert.Empty(impact.AddedPermissionCodes); // Same code does not imply the same effective scope.
+    }
+
+    [Theory]
+    [InlineData("missing")] [InlineData("foreign")] [InlineData("ended")] [InlineData("version")] [InlineData("unknown-type")]
+    public async Task Missing_or_unusable_scope_provenance_never_claims_no_expansion(string fault)
+    {
+        var rig = ScopedRig("Company", Company); var target = rig.Reads.User!; var assignment = target.Assignments[0];
+        rig.Reads.User = target with { Assignments = fault switch
+        {
+            "missing" => [],
+            "foreign" => [assignment with { Scopes = [new("Company", Guid.NewGuid())] }],
+            "ended" => [assignment with { Validity = IdentityAccessValidity.Ended }],
+            "version" => [assignment with { Version = "01" }],
+            _ => [assignment with { Scopes = [new("Unknown", Guid.NewGuid())] }]
+        } };
+        var answer = await rig.Service.ReadAsync(Query);
+        Assert.Equal(IdentityAccessRequestImpactOutcomeV1.Available, answer.Outcome);
+        Assert.Null(answer.Impact!.ExpandsScope); Assert.Null(answer.Impact.HasSegregationOfDutiesConflict);
+    }
+
+    [Fact]
+    public async Task Scope_version_drift_is_unavailable_even_when_permission_codes_and_expansion_answer_stay_equal()
+    {
+        var rig = ScopedRig("Site", Guid.NewGuid());
+        rig.Reads.AfterRoleRead = () => rig.Reads.User = rig.Reads.User! with {
+            Assignments = [rig.Reads.User!.Assignments[0] with { Version = (rig.Reads.RoleCalls + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) }] };
+        var answer = await rig.Service.ReadAsync(Query);
+        Assert.Equal(IdentityAccessRequestImpactOutcomeV1.Unavailable, answer.Outcome); Assert.Null(answer.Impact);
+    }
+
+    [Fact]
+    public async Task Fresh_authority_loss_does_not_release_a_previously_proven_scope_comparison()
+    {
+        var rig = ScopedRig("Company", Company);
+        rig.Reads.AfterRoleRead = () => rig.Authority.DenyAt = rig.Authority.Calls.Count + 1;
+        var answer = await rig.Service.ReadAsync(Query);
+        Assert.Equal(IdentityAccessRequestImpactOutcomeV1.Denied, answer.Outcome); Assert.Null(answer.Impact);
+    }
+
+    private static Rig ScopedRig(string type, Guid scopeId)
+    {
+        var rig = new Rig(); var now = DateTimeOffset.UnixEpoch;
+        rig.Reads.Role = rig.Reads.Role! with { Permissions = [Permission(ErpPermissions.SalesDraftsRead)] };
+        rig.Reads.User = rig.Reads.User! with { Assignments = [new(Guid.NewGuid(), Role, "SENTETIK_ROLE", "SENTETIK role", true,
+            "Active", IdentityAccessValidity.Effective, now, null, now, null, [new(type, scopeId)]) { Version = "1" }] };
+        return rig;
+    }
+
+    [Theory]
     [InlineData("unauthenticated")]
     [InlineData("nonmember")]
     [InlineData("unresolved")]
