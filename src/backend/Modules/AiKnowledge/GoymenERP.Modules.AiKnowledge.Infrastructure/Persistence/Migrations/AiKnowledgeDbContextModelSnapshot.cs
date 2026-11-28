@@ -504,6 +504,12 @@ namespace GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<byte[]>("OutboxPosition")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateTimeOffset>("RecordedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -514,6 +520,8 @@ namespace GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("CompanyId", "EventId");
+
+                    b.HasIndex("CompanyId", "OutboxPosition");
 
                     b.HasIndex("CompanyId", "TaskId", "RecordedAtUtc", "EventId");
 
