@@ -46,3 +46,9 @@ describe('purchasing capability contract', () => {
     expect(purchaseOrderDetailPath('a/b')).toBe('/satinalma/siparisler/a%2Fb')
   })
 })
+
+it('publishes the standalone unordered occurrence screen under its own owner capability', () => {
+  expect(PURCHASING_CAPABILITY.unorderedAcceptanceRecord).toBe('purchasing.unordered-acceptances.record')
+  expect(PURCHASING_ROUTE[PURCHASING_CAPABILITY.unorderedAcceptanceRecord]).toBe('/satinalma/siparissiz-kabul')
+  expect(PURCHASING_NAV_LABEL[PURCHASING_CAPABILITY.unorderedAcceptanceRecord]).toBe('Siparişsiz kabul')
+})

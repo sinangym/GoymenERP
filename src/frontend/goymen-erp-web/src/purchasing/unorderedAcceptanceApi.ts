@@ -1,3 +1,4 @@
+import { decodeUnorderedSuppliers, decodeUnorderedServices, decodeUnorderedUnits } from './unorderedAcceptanceFormContract'
 import { API_BASE, fetchUnorderedProductCandidates, purchasingHeaders } from './api'
 import type { ProductPurchaseCandidates } from './contract'
 import { decodeRecordUnorderedAcceptance, decodeUnorderedAcceptanceSource, decodeUnorderedAcceptanceWrite, unorderedGuid,
@@ -109,4 +110,33 @@ export async function fetchUnorderedAcceptanceProductCandidates(scope: Unordered
   if (!current(captured, getCurrentScope, signal)) return { type: 'fence-stale' }
   const result = await fetchUnorderedProductCandidates(captured.companyId, effectiveOn, q, signal)
   return current(captured, getCurrentScope, signal) ? result : { type: 'fence-stale' }
+}
+
+async function formRead<T>(scope: UnorderedAcceptanceScope, kind: string, query: URLSearchParams, decode: (v: unknown) => T | null, getCurrentScope: () => UnorderedAcceptanceScope | null, signal?: AbortSignal): Promise<ViewOutcome<T>> {
+  if (!validScope(scope))
+    return { type: 'fence-stale' }
+  const captured = { ...scope }
+  if (!current(captured, getCurrentScope, signal))
+    return { type: 'fence-stale' }
+  try {
+    const response = await fetch(`${PATH}/form-${kind}${query.size ? '?' + query.toString() : ''}`, { headers: purchasingHeaders(captured.companyId), cache: 'no-store', signal })
+    const body = await bodyOf(response)
+    if (!current(captured, getCurrentScope, signal))
+      return { type: 'fence-stale' }
+    if (response.status !== 200)
+      return { type: 'http', status: response.status, body }
+    const data = decode(body)
+    return data === null ? { type: 'malformed' } : { type: 'ok-single', data }
+  }
+  catch {
+    return current(captured, getCurrentScope, signal) ? { type: 'network-error' } : { type: 'fence-stale' }
+  }
+}
+const formQuery = (q: string) => new URLSearchParams(q.trim() ? { q: q.trim() } : {})
+export const fetchUnorderedSuppliers = (scope: UnorderedAcceptanceScope, q: string, read: () => UnorderedAcceptanceScope | null, signal?: AbortSignal) => formRead(scope, 'suppliers', formQuery(q), v => decodeUnorderedSuppliers(v, scope.companyId), read, signal)
+export const fetchUnorderedServices = (scope: UnorderedAcceptanceScope, q: string, read: () => UnorderedAcceptanceScope | null, signal?: AbortSignal) => formRead(scope, 'services', formQuery(q), decodeUnorderedServices, read, signal)
+export const fetchUnorderedUnits = (scope: UnorderedAcceptanceScope, day: string, q: string, read: () => UnorderedAcceptanceScope | null, signal?: AbortSignal) => {
+  const query = formQuery(q)
+  query.set('effectiveOn', day)
+  return formRead(scope, 'units', query, decodeUnorderedUnits, read, signal)
 }

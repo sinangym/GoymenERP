@@ -1,0 +1,93 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { ShellProvider } from '../shell/ShellProvider'
+import { AppShell } from '../shell/AppShell'
+import { COMPANY_A, IDENTITY, installFetch, json, problem } from '../settings/testHarness'
+import { UnorderedAcceptancePage } from './UnorderedAcceptancePage'
+import { PURCHASING_CAPABILITY as C } from './capabilities'
+import { UNORDERED_ACCEPTANCE_TEXT as T } from './unorderedAcceptanceText'
+import type { RecordUnorderedAcceptance } from './unorderedAcceptanceContract'
+const id = (n:number) => `${n.toString().padStart(8, '0')}-abcd-4abc-8abc-abcdefabcdef`
+const supplier = { partyId:id(1),companyAccountId:id(2),companyId:COMPANY_A,code:'SUP-1',name:'SENTETIK tedarikçi',partyVersion:'9007199254740993',accountVersion:'3' }
+const product = { productId:id(3),productVersion:'7',code:'P-1',name:'SENTETIK ürün',unitId:id(4),unitCode:'kg',profileId:id(5),profileVersion:'8' }
+const unit = { unitId:id(4),code:'kg',dimensionCode:'Mass',isKilogram:true,profileId:id(5),profileVersion:'8',scale:3 }
+const document = { id:id(6),companyId:COMPANY_A,ownerKind:'counterparty.party',ownerId:id(1),versionNo:2,fileName:'SENTETIK.pdf',contentType:'application/pdf',sizeBytes:10,sha256:'a'.repeat(64),scanState:'Clean',downloadable:true,uploadedBy:IDENTITY.userId,uploadedAtUtc:'2026-11-28T06:00:00Z' }
+let sequence = 0
+function mount() {
+  Object.assign(IDENTITY, { authenticationSessionBinding:`SENTETIK-nopo-form-${++sequence}` })
+  const client = new QueryClient({ defaultOptions:{ queries:{ retry:false,gcTime:0,staleTime:0 } } })
+  const router = createMemoryRouter([{path:'/',element:<AppShell/>,children:[{path:'nopo-test',element:<UnorderedAcceptancePage/>}]}],{initialEntries:['/nopo-test']})
+  render(<ShellProvider queryClient={client}><RouterProvider router={router}/></ShellProvider>)
+}
+function nativeResponse(request:RecordUnorderedAcceptance,replay=false) {
+  const occurrence = request.occurrence
+  return new Response(JSON.stringify({ record:{ source:{ companyId:COMPANY_A,acceptanceId:occurrence.acceptanceId,acceptanceLineId:occurrence.acceptanceLineId,version:1,
+    supplierPartyId:occurrence.supplierPartyId,companyAccountId:occurrence.companyAccountId,subject:occurrence.subject,unitId:occurrence.unitId,
+    acceptedQuantity:occurrence.acceptedQuantity,uninvoicedQuantity:occurrence.acceptedQuantity,occurredAtUtc:occurrence.occurredAtUtc,evidence:occurrence.evidence,controlEvidence:[],
+    declaration:{businessDate:request.businessDate,reason:request.reason??null}},partyVersion:occurrence.expectedPartyVersion,accountVersion:occurrence.expectedAccountVersion,
+    unitProfile:occurrence.unitProfile,recordedBy:IDENTITY.userId,recordedAtUtc:'2026-11-28T06:01:00Z'},isReplay:replay,originalCorrelationId:'SENTETIK-original' }),
+    {status:201,headers:replay?{'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-original'}:{}})
+}
+function references(url:string,denyDocuments=false) {
+  if(url.includes('/form-suppliers'))return json({items:[supplier],searchWindowFull:false})
+  if(url.includes('/product-candidates'))return json({items:[product],searchWindowFull:false})
+  if(url.includes('/form-units'))return json({items:[unit],searchWindowFull:false})
+  if(url.includes('/documents?'))return denyDocuments?problem(403):json({items:[document],canUpload:false,canLink:false,
+    limits:{maximumBytes:20971520,extensions:['.pdf'],contentTypes:['application/pdf']}})
+  return undefined
+}
+async function fill() {
+  const user = userEvent.setup()
+  await screen.findByRole('option',{name:'SUP-1 — SENTETIK tedarikçi'})
+  fireEvent.change(screen.getByLabelText(T.businessDate),{target:{value:'2026-11-27'}})
+  fireEvent.change(screen.getByLabelText(T.occurred),{target:{value:'2026-11-28T06:00:00.123'}})
+  await user.selectOptions(screen.getByLabelText(T.supplier),supplier.companyAccountId)
+  await screen.findByRole('option',{name:'P-1 — SENTETIK ürün'})
+  await user.selectOptions(screen.getByLabelText(T.product),product.productId)
+  await screen.findByRole('option',{name:'kg'})
+  await user.selectOptions(screen.getByLabelText(T.unit),unit.unitId)
+  fireEvent.change(screen.getByLabelText(T.quantity),{target:{value:'12,5'}})
+  fireEvent.change(screen.getByLabelText(T.reason),{target:{value:'SENTETIK acil teslim'}})
+  return user
+}
+afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();sessionStorage.clear();Object.assign(IDENTITY,{authenticationSessionBinding:null})})
+it('records only a real occurrence with native owner versions/document provenance and preserves the unknown original retry',async()=>{
+  let sends=0
+  const calls=installFetch({capabilities:[C.unorderedAcceptanceRecord],respond:(url,init)=>{
+    if(init?.method==='POST'&&url.endsWith('/purchasing/unordered-acceptances'))return ++sends===1?problem(503):nativeResponse(JSON.parse(init.body as string) as RecordUnorderedAcceptance,true)
+    return references(url)
+  }})
+  mount();const user=await fill()
+  await screen.findByRole('option',{name:'SENTETIK.pdf — 2'})
+  await user.selectOptions(screen.getByLabelText(T.document),`${document.id}:${document.versionNo}:${document.sha256}`)
+  await user.type(screen.getByLabelText(T.line),'satır-4')
+  await user.click(screen.getByRole('button',{name:T.save}))
+  await screen.findByText(T.unknown)
+  expect((screen.getByLabelText(T.quantity) as HTMLInputElement).disabled||screen.getByLabelText(T.quantity).closest('fieldset')?.disabled).toBe(true)
+  await user.click(screen.getByRole('button',{name:T.retry}));await screen.findByText(T.done)
+  const posts=calls.filter(call=>call.method==='POST'&&call.url.endsWith('/purchasing/unordered-acceptances'))
+  expect(posts).toHaveLength(2);expect(posts[0].body).toEqual(posts[1].body)
+  expect(posts[0].headers['Idempotency-Key']).toBe(posts[1].headers['Idempotency-Key'])
+  const request=posts[0].body as RecordUnorderedAcceptance
+  expect(request.occurrence.expectedPartyVersion).toBe('9007199254740993')
+  expect(request.businessDate).toBe('2026-11-27')
+  expect(request.occurrence.occurredAtUtc).toBe('2026-11-28T06:00:00.123Z')
+  expect(request.occurrence.acceptedQuantity).toBe('12.5')
+  expect(request.occurrence.evidence).toEqual({documentId:document.id,documentVersion:2,sha256:document.sha256,sourceLineId:'satır-4'})
+  expect(calls.some(call=>call.method==='POST'&&/stock|invoice|payment/.test(call.url))).toBe(false)
+})
+it('never substitutes arbitrary IDs or hashes when the actual document owner is unreadable',async()=>{
+  const calls=installFetch({capabilities:[C.unorderedAcceptanceRecord],respond:url=>references(url,true)})
+  mount();const user=await fill();await screen.findByText(T.documentDenied)
+  await user.click(screen.getByRole('button',{name:T.save}));await screen.findByText(T.fields)
+  expect(calls.some(call=>call.method==='POST')).toBe(false)
+  expect(screen.queryByLabelText('DocumentId')).toBeNull();expect(screen.queryByLabelText('SHA256')).toBeNull()
+})
+it('does not read or write under a missing NOPO route capability',async()=>{
+  const calls=installFetch({capabilities:[]});mount()
+  await waitFor(()=>expect(calls.some(call=>call.url.endsWith('/shell/capabilities'))).toBe(true))
+  expect(calls.some(call=>call.url.includes('/unordered-acceptances'))).toBe(false)
+})

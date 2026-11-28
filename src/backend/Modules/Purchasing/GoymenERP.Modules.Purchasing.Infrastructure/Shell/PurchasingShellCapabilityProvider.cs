@@ -47,7 +47,8 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "PURCHASING";
     // WP8 1.19: standalone purpose declarations preserve each native decision permission; invoice variance also requires its existing price read.
-    public const string OwnerContractVersion = "1.22";
+    public const string OwnerContractVersion = "1.23";
+    public const string UnorderedAcceptanceRecordCapabilityId = "purchasing.unordered-acceptances.record";
     public const string AdditionalCostReadCapabilityId = "purchasing.additional-costs.read";
     public const string AdditionalCostRecordCapabilityId = "purchasing.additional-costs.record";
 
@@ -122,6 +123,10 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 
         return
         [
+            new ShellCapabilityDeclaration(UnorderedAcceptanceRecordCapabilityId, UnorderedAcceptanceRecordCapabilityId,
+                "/satinalma/siparissiz-kabul", "P-NOPO-01", ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+                [PurchasingPermissionManifestV1.GoodsReceiptsRecord], ImplementationAvailable: true),
             new ShellCapabilityDeclaration(SupplierReturnWorkDecisionCapabilityId, "purchasing-supplier-return-cost-exception-work-decision",
                 "/onaylarim/purchasing.supplier-return-cost-exception.v1/:approvalId", "W-PURCHASING-SUPPLIER-RETURN-COST-EXCEPTION-01",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,

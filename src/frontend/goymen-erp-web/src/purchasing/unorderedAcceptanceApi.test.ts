@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchUnorderedAcceptanceProductCandidates, fetchUnorderedAcceptance, prepareUnorderedAcceptanceAttempt, recallUnorderedAcceptanceAttempt, recordUnorderedAcceptance,
+import { fetchUnorderedSuppliers, fetchUnorderedServices, fetchUnorderedUnits, fetchUnorderedAcceptanceProductCandidates, fetchUnorderedAcceptance, prepareUnorderedAcceptanceAttempt, recallUnorderedAcceptanceAttempt, recordUnorderedAcceptance,
   type UnorderedAcceptanceScope } from './unorderedAcceptanceApi'
 import type { RecordUnorderedAcceptance } from './unorderedAcceptanceContract'
 
@@ -228,5 +228,25 @@ describe('NOPO Product form selection scope', () => {
   it('refuses an overbroad Product response instead of exposing unexpected fields', async () => {
     const r = rig(); vi.stubGlobal('fetch', vi.fn(async () => json({ ...page, items: [{ ...page.items[0], cost: '123' }] }, 200)))
     expect(await fetchUnorderedAcceptanceProductCandidates(r.scope, '2026-11-28', '', r.read)).toEqual({ type: 'malformed' })
+  })
+})
+
+describe('NOPO narrow native form reference reads', () => {
+  it('uses company context, exact dedicated routes and strict identity-only rows', async () => {
+    const r = rig()
+    const fetcher = vi.fn(async (url: string) => json(url.includes('/form-suppliers')
+      ? { items: [{ partyId: id(3), companyAccountId: id(4), companyId: r.scope.companyId, code: 'SUP', name: 'SENTETIK', partyVersion: '9007199254740993', accountVersion: '3' }], searchWindowFull: false }
+      : url.includes('/form-services') ? { items: [{ serviceTypeId: id(5), code: 'SVC', name: 'SENTETIK', serviceTypeVersion: '7' }], searchWindowFull: false }
+      : { items: [{ unitId: id(6), code: 'kg', dimensionCode: 'Mass', isKilogram: true, profileId: id(7), profileVersion: '8', scale: 3 }], searchWindowFull: false }, 200))
+    vi.stubGlobal('fetch', fetcher)
+    expect((await fetchUnorderedSuppliers(r.scope, ' SUP ', r.read)).type).toBe('ok-single')
+    expect((await fetchUnorderedServices(r.scope, '', r.read)).type).toBe('ok-single')
+    expect((await fetchUnorderedUnits(r.scope, '2026-11-28', '', r.read)).type).toBe('ok-single')
+    expect(fetcher.mock.calls.map(call => call[0])).toEqual(['/api/v1/purchasing/unordered-acceptances/form-suppliers?q=SUP', '/api/v1/purchasing/unordered-acceptances/form-services', '/api/v1/purchasing/unordered-acceptances/form-units?effectiveOn=2026-11-28'])
+  })
+  it('discards a token-ignoring reference answer after company or authority revision changes', async () => {
+    const r = rig()
+    vi.stubGlobal('fetch', vi.fn(async () => { r.set({ ...r.scope, contextRevision: 2 }); return json({ items: [], searchWindowFull: false }, 200) }))
+    expect((await fetchUnorderedSuppliers(r.scope, '', r.read)).type).toBe('fence-stale')
   })
 })
