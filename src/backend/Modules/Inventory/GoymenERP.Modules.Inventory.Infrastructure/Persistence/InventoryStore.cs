@@ -177,7 +177,7 @@ public sealed partial class InventoryStore(
         {
             RequireNewLabelFits(label);
             if (label.BaseUnitBinding is { } binding)
-                await RequireBaseUnitProductAsync(label, binding, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken);
+                await RequireBaseUnitProductAsync(label, binding, receiptLabelBusinessDates.GetValueOrDefault(label.Id, DateOnly.FromDateTime(now.UtcDateTime)), cancellationToken);
             var lotProductId = lotOfThisCall is not null && lotOfThisCall.Id == label.LotId
                 ? lotOfThisCall.ProductId
                 : await dbContext.Lots.AsNoTracking().Where(row => row.Id == label.LotId)
@@ -319,14 +319,14 @@ public sealed partial class InventoryStore(
             foreach (var group in movement.Lines.GroupBy(line => line.PhysicalQuantity.Binding!))
             {
                 foreach (var line in group) RequireBaseQuantityFits(line.PhysicalQuantity.Value);
-                if (!await kilogramScale.CheckBaseUnitAsync(group.Key, DateOnly.FromDateTime(movement.OccurredAtUtc.UtcDateTime),
+                if (!await kilogramScale.CheckBaseUnitAsync(group.Key, receiptMovementBusinessDates.GetValueOrDefault(movement.Id, DateOnly.FromDateTime(movement.OccurredAtUtc.UtcDateTime)),
                     group.Select(line => line.PhysicalQuantity.Value), cancellationToken))
                     throw Refused(InventoryStoreCodes.ValueDoesNotFit, "The approved physical unit profile is unavailable or changed.");
             }
         }
         else
         {
-            var scale = await kilogramScale.CheckAsync(movement.CompanyId, DateOnly.FromDateTime(movement.OccurredAtUtc.UtcDateTime),
+            var scale = await kilogramScale.CheckAsync(movement.CompanyId, receiptMovementBusinessDates.GetValueOrDefault(movement.Id, DateOnly.FromDateTime(movement.OccurredAtUtc.UtcDateTime)),
                 movement.Lines.Select(line => line.Quantity), cancellationToken);
             if (!scale.IsAccepted) throw Refused(scale.Code!, "Miktar şirketin onaylı kilogram profiline uymuyor.");
         }

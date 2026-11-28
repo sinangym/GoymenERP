@@ -9,6 +9,17 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 
 public sealed partial class InventoryStore
 {
+    private readonly Dictionary<Guid, DateOnly> receiptLabelBusinessDates = [];
+    private readonly Dictionary<Guid, DateOnly> receiptMovementBusinessDates = [];
+    // Native owner declaration only; the business day is retained in the immutable V2 command source.
+    internal void UseReceiptBusinessDate(Guid labelId, Guid movementId, DateOnly businessDate)
+    {
+        if (labelId == Guid.Empty || movementId == Guid.Empty || businessDate == default)
+            throw new ArgumentException("The native receipt business date and identities are required.");
+        receiptLabelBusinessDates.Add(labelId, businessDate);
+        receiptMovementBusinessDates.Add(movementId, businessDate);
+    }
+
     private async Task RequireBaseUnitProductAsync(MaterialLabel label, StockBaseUnitBindingV1 binding,
         DateOnly effectiveOn, CancellationToken cancellationToken)
     {
@@ -66,7 +77,8 @@ public sealed partial class InventoryStore
 
     private static void RequireBaseQuantityFits(decimal quantity)
     {
-        if (quantity < 0m || quantity >= 100000000000000000000m || decimal.Round(quantity, 18) != quantity)
+        if (quantity < 0m || quantity >= StockPhysicalQuantityV1.MaximumStorageMagnitudeExclusive
+            || decimal.Round(quantity, StockPhysicalQuantityV1.MaximumStorageScale) != quantity)
             throw Refused(InventoryStoreCodes.ValueDoesNotFit, "The physical quantity cannot be stored exactly; it is never rounded.");
     }
 }

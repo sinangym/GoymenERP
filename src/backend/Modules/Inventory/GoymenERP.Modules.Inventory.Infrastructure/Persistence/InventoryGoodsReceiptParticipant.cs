@@ -26,7 +26,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// Inventory's single-use participant in an already-open goods-receipt transaction. It stages and
 /// flushes Inventory rows but never commits, rolls back or closes the host's connection/transaction.
 /// </summary>
-public sealed class InventoryGoodsReceiptParticipant : IInventoryGoodsReceiptParticipantV1
+public sealed partial class InventoryGoodsReceiptParticipant : IInventoryGoodsReceiptParticipantV1, IInventoryUnorderedGoodsReceiptParticipantV2
 {
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     private readonly InventoryDbContext context;
@@ -37,12 +37,13 @@ public sealed class InventoryGoodsReceiptParticipant : IInventoryGoodsReceiptPar
     private readonly TimeProvider clock;
     private readonly Func<CancellationToken, Task>? onStaged;
     private readonly IInventoryPurchaseReceiptCostSourceV1? costSource;
+    private readonly ISettingsPrerequisiteProvider settings;
     private int started;
     private bool disposed;
 
     private InventoryGoodsReceiptParticipant(InventoryDbContext context, InventoryStore store,
         DbConnection connection, DbTransaction transaction, Guid companyId, TimeProvider clock,
-        Func<CancellationToken, Task>? onStaged, IInventoryPurchaseReceiptCostSourceV1? costSource)
+        Func<CancellationToken, Task>? onStaged, IInventoryPurchaseReceiptCostSourceV1? costSource, ISettingsPrerequisiteProvider settings)
     {
         this.context = context;
         this.store = store;
@@ -52,12 +53,14 @@ public sealed class InventoryGoodsReceiptParticipant : IInventoryGoodsReceiptPar
         this.clock = clock;
         this.onStaged = onStaged;
         this.costSource = costSource;
+        this.settings = settings;
     }
 
     public static async Task<InventoryGoodsReceiptParticipant> EnlistAsync(DbConnection connection,
         DbTransaction transaction, Guid companyId, ISettingsPrerequisiteProvider settings,
         CancellationToken cancellationToken = default, TimeProvider? clock = null,
-        Func<CancellationToken, Task>? onStaged = null, IInventoryPurchaseReceiptCostSourceV1? costSource = null)
+        Func<CancellationToken, Task>? onStaged = null, IInventoryPurchaseReceiptCostSourceV1? costSource = null,
+        IInventoryBaseUnitProductSourceV1? baseUnitProducts = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(transaction);
@@ -81,9 +84,9 @@ public sealed class InventoryGoodsReceiptParticipant : IInventoryGoodsReceiptPar
             await context.Database.UseTransactionAsync(transaction, cancellationToken);
             var effectiveClock = clock ?? TimeProvider.System;
             var store = new InventoryStore(context, company, audit,
-                new InventoryKilogramScale(settings), effectiveClock);
+                new InventoryKilogramScale(settings), effectiveClock, baseUnitProducts: baseUnitProducts);
             return new InventoryGoodsReceiptParticipant(
-                context, store, connection, transaction, companyId, effectiveClock, onStaged, costSource);
+                context, store, connection, transaction, companyId, effectiveClock, onStaged, costSource, settings);
         }
         catch
         {
