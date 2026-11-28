@@ -6,9 +6,9 @@ namespace GoymenERP.Accounting.UnitTests;
 public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
 {
     [Theory]
-    [InlineData("accounting.posting-mappings.read")]
-    [InlineData("accounting.posting-mappings.prepare")]
-    [InlineData("accounting.journals.create")]
+    [InlineData(AccountingPostingAccountMappingPermissionNamesV1.Read)]
+    [InlineData(AccountingPostingAccountMappingPermissionNamesV1.Prepare)]
+    [InlineData(NormalJournalPermissionNamesV1.DraftCreate)]
     public async Task Existing_read_mapping_or_journal_permission_never_authorizes_fiscal_classification(string unrelated)
     {
         var company = Guid.NewGuid(); var context = new CompanyContext(); context.Set(company);
