@@ -715,6 +715,26 @@
         "tests/GoymenERP.Settings.UnitTests/SettingsPhysicalUnitSemanticsTests.cs"
       ],
       "execution": {
+        "base_unit_core_checkpoint": {
+          "source_commits": [
+            "24a1641ea",
+            "127c390e1"
+          ],
+          "head": "127c390e1c1c11eed41cd1c371004afaca79c6fe",
+          "decision": "URN-D27",
+          "scope": "Existing same moving-average math/exact ratio/precision reused through explicit base-unit binding. Historical company/unit/profile/version/scale/currency identity checked; bound states cannot enter legacy kg paths. Structural identity is not approved Settings evidence. No new ledger/consumer activation/implicit conversion.",
+          "local_tests": {
+            "artifact": "unit-base-cost-binding-20261128",
+            "total": 124,
+            "passed": 124,
+            "failed": 0,
+            "skipped": 0,
+            "exit": 0,
+            "seconds": 59.2645438
+          },
+          "peer": "Seven complete production/test deltas plus critical legacy callers, unread0/noP1P2; not formalK3.",
+          "remaining": "Actual active/effective Settings/company/currency proof, ledger/receipt/allocation/product-family contracts and Q-UNITS real data; SQL/browser/fullCI/K3. Source remains partial; nonkg physical runtime not opened."
+        },
         "source_commit": "ee9b403934600f75a8e5695e4a7c36f306ab092b",
         "agent_source_commit": "50e2726de9447eebe36df30c869b1880cb67b81c",
         "scope": "Identity-only litre/kit/set/hour/day/service catalog entries with the existing stable UUIDv5 recipe. Exact four original physical meanings remain; added identities return Unavailable physical semantics instead of inheriting Piece.",
@@ -7207,7 +7227,7 @@
         "AI-D27"
       ],
       "depends_on": [],
-      "open_decisions": [],
+      "open_decisions": ["Q-C7-SEND-AUTHORITY"],
       "existing_tests": [
         "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
         "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.cs",
@@ -7877,7 +7897,7 @@
       "backlog_parent": "W4-FINANS",
       "title": "Devir replay, ShareId ve kalan küçük açıklar",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K3",
       "scope": "Devir özgün correlation başlığı; ShareId çapraz talimat tekilliği; frontend red metni. Ayrı owner dosyaları, ortak paket kararı değil.",
@@ -7925,7 +7945,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "LOJ-D21 ShareId policy is answered and source/migration written. Run historical duplicate preflight and native concurrency/replay/rollback SQL without rewriting history; finish remaining text and full downstream identity journey at train closure.",
+      "next_action": "Listed correlation/ShareId/text/duplicate-kind source work is connected, including downstream journey source cases. Run historical duplicate preflight and native concurrency/replay/rollback SQL without rewriting history; actual full owner/HTTP/browser/CI/K3 acceptance remains required.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7945,6 +7965,16 @@
         "tests/GoymenERP.Api.IntegrationTests/FinancePartyBalanceTransferSqlServerRelationalAcceptanceTests.cs"
       ],
       "execution": {
+        "source_closure_checkpoint": {
+          "head": "e3f1352205889f8d0ab08da630c364ac6de8a7e1",
+          "scope": "Bounded listed package scope only: original correlation native receipt/conditional replay header; company-wide ShareId unique/preflight without historical rewrite/cancel identity release; actual shared identity journey source; truthful plan-excess text and unique Work kind/single opening-cost owner. No new production gap found.",
+          "peer": "Full relevant native/endpoint/migration/journey/text/duplicate-kind source references read; no tests run. Not full transaction/business acceptance.",
+          "runtime_acceptance": "NOT_VERIFIED",
+          "real_sql": "NOT_RUN",
+          "historical_database_preflight": "NOT_RUN",
+          "browser_ci_k3": "NOT_RUN",
+          "remaining": "Native complete external money/ERP source journey, historical duplicate validation and SQL/concurrency/HTTP/browser/pins/fullCI/twoK3; source status only, no OPEN closure."
+        },
         "source_commit": "26497594319c23cd8a98689200d7ce67ec81dbfa",
         "source_commits": [
           "69ffd6ccb",
@@ -8214,6 +8244,14 @@
     }
   ],
   "open_questions": [
+    {
+      "id": "Q-C7-SEND-AUTHORITY",
+      "question": "C7 preparation and batch human-send approval need explicit company-scoped authority mapping.",
+      "recommendation": "Separate prepare and batch-send approval permission definitions/proposal only; no automatic role/grant, no account/provider/activation. User answer pending.",
+      "blocks": "Native human-approval and atomic email outbox admission; independent packages continue. C1 RecordChange cannot be relabelled as ExternalSend. Retention/account owner admission also remains explicitly unconfigured, no invented TTL.",
+      "kind": "WHEN_PACKAGE_REACHES_GATE",
+      "issue": "https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7240537218"
+    },
     {
       "id": "Q-C5-ACTIVE-LIMIT",
       "question": "AI-D30 active task count parameter has no approved initial value.",
