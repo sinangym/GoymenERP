@@ -26,6 +26,9 @@ public sealed partial class AiScheduledTaskPersistenceV1
         // Read only the native run key. ReceiptJson contains private generated text and is never read for oversight.
         var slot = await database.ScheduledTaskRuns.AsNoTracking().Where(x => x.CompanyId == companyId && x.TaskId == taskId)
             .OrderByDescending(x => x.SlotUtc).Select(x => (DateTimeOffset?)x.SlotUtc).FirstOrDefaultAsync(token);
+        var ranAt = await database.ScheduledTaskEvents.AsNoTracking().Where(x => x.CompanyId == companyId && x.TaskId == taskId
+                && (x.Kind == "read" || x.Kind == "summarized"))
+            .OrderByDescending(x => x.RecordedAtUtc).Select(x => (DateTimeOffset?)x.RecordedAtUtc).FirstOrDefaultAsync(token);
         var stopped = task.State == (int)AiScheduledTaskStateV1.StoppedForAuthority
             && await database.ScheduledTaskEvents.AsNoTracking().AnyAsync(x => x.CompanyId == companyId && x.TaskId == taskId
                 && x.Kind == "stopped-authority", token);
@@ -34,6 +37,6 @@ public sealed partial class AiScheduledTaskPersistenceV1
             && x.OwnerActorId == ownerActorId).Select(x => (long?)x.Version).SingleOrDefaultAsync(token);
         await Fence(companyId, fence, token);
         if (version != task.Version) throw Unavailable();
-        return new(task.Version, slot, stopped ? "stopped-authority" : null);
+        return new(task.Version, slot, stopped ? "stopped-authority" : null, ranAt);
     }
 }

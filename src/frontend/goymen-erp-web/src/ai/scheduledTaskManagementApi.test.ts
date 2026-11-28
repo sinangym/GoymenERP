@@ -17,6 +17,9 @@ it('admits metadata from the actual owner row without converting the native vers
   expect(decoded?.items[0].task.ownerActorId).toBe(owner)
   expect(decoded?.items[0].task.version).toBe('9007199254740993')
   expect(decoded?.items[0].lastRunSlotUtc).toBe(slot)
+  const ranAt = '2026-11-28T07:15:00+00:00'
+  expect(decodeManagedScheduledPage({items:[{...item,lastRunAtUtc:ranAt}],hasMore:false},company)?.items[0].lastRunAtUtc).toBe(ranAt)
+  expect(decodeManagedScheduledPage({items:[{...item,lastRunAtUtc:'2026-11-28T10:15:00+03:00'}],hasMore:false},company)).toBeNull()
 })
 
 it.each([

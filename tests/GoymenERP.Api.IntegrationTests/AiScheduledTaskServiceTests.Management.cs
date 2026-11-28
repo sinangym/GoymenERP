@@ -20,11 +20,12 @@ public sealed partial class AiScheduledTaskServiceTests
         Assert.Equal(id, item.Task.TaskId);
         Assert.Equal("SENTETIK-owner", item.Task.OwnerActorId);
         Assert.Equal(At, item.LastRunSlotUtc);
+        Assert.Equal(f.Store.StoredRun!.RecordedAtUtc, item.LastRunAtUtc);
         Assert.Null(item.StopReason);
         Assert.Equal(before + 1, f.Store.Writes);
         Assert.Equal("viewed", f.Store.Events.Last());
         var json = JsonSerializer.Serialize(page);
-        Assert.DoesNotContain("SENTETIK kaynaklÄ±", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("SENTETIK kaynaklı", json, StringComparison.Ordinal);
         Assert.DoesNotContain("SourceSha256", json, StringComparison.Ordinal);
         Assert.Equal(1, summary.Composes);
         Assert.Equal(403, (await Assert.ThrowsAsync<AiScheduledTaskException>(() => f.Service.ReadOwnLatestSummaryAsync(id))).Status);

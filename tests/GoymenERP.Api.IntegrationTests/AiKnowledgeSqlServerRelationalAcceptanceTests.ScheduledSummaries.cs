@@ -26,6 +26,11 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
                 Assert.True(result.Run!.Summary!.IsBoundTo(result.Run));
                 Assert.Equal(1, production.Composes);
                 Assert.Single(await owner.Database.ScheduledTaskRuns.ToArrayAsync());
+                owner.User.Actor = "SENTETIK-manager";
+                var metadata = Assert.Single((await owner.Service.ReadManagementPageAsync(0, 20, ScheduledMeta("summary-metadata"))).Items);
+                Assert.NotNull(metadata.LastRunAtUtc);
+                Assert.Equal(await owner.Database.ScheduledTaskEvents.Where(x => x.TaskId == id && x.Kind == "summarized")
+                    .Select(x => (DateTimeOffset?)x.RecordedAtUtc).SingleAsync(), metadata.LastRunAtUtc);
             }
             await using (var restarted = new ScheduledScope(provider, connection, ports, summaries: production))
             {
@@ -34,7 +39,7 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
                 var replay = await restarted.Service.RunCurrentAsync(id, new(1, ScheduledAt, "settings-1"), ScheduledMeta("produce-summary"));
                 Assert.True(replay.IsReplay);
                 Assert.Equal(1, production.Composes);
-                Assert.Equal(2, await restarted.Database.ScheduledTaskCommands.CountAsync());
+                Assert.Equal(3, await restarted.Database.ScheduledTaskCommands.CountAsync());
                 Assert.Single(await restarted.Database.ScheduledTaskRuns.ToArrayAsync());
                 production.Valid = false;
                 Assert.Null(await restarted.Service.ReadOwnLatestSummaryAsync(id));

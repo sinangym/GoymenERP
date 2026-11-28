@@ -42,10 +42,10 @@ export function ScheduledTaskManagement({ company, namespace }: { readonly compa
         : <StateBlock state={classifyOutcome(outcome)} subject={T.heading} />
       : <>
         {page.items.length === 0 ? <p>{T.empty}</p> : <table><thead><tr>
-          <th>{T.owner}</th><th>{T.state}</th><th>{T.schedule}</th><th>{T.lastSlot}</th><th>{T.reason}</th><th>{T.close}</th>
+          <th>{T.owner}</th><th>{T.state}</th><th>{T.schedule}</th><th>{T.lastSlot}</th><th>{T.lastRun}</th><th>{T.reason}</th><th>{T.close}</th>
         </tr></thead><tbody>{page.items.map(item => <tr key={item.task.taskId}>
           <td>{item.task.ownerActorId}</td><td>{SCHEDULED_TASK_TEXT.states[item.task.state]}</td><td>{item.task.scheduleVersion}</td>
-          <td>{item.lastRunSlotUtc ?? T.unknown}</td><td>{item.stopReason === 'stopped-authority' ? T.stoppedAuthority : T.unknown}</td>
+          <td>{item.lastRunSlotUtc ?? T.unknown}</td><td>{item.lastRunAtUtc ?? T.unknown}</td><td>{item.stopReason === 'stopped-authority' ? T.stoppedAuthority : T.unknown}</td>
           <td>{item.task.state !== 3 ? <button type="button" disabled={frozen} onClick={() => void close({
             taskId: item.task.taskId, ownerActorId: item.task.ownerActorId, expectedVersion: item.task.version,
           })}>{T.close}</button> : null}</td>

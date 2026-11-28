@@ -128,6 +128,8 @@ public interface IAiScheduledTaskSummaryComposerV1
 }
 
 // Deliberately contains no generated text, source content, counts, recipients or personal memory.
-public sealed record AiScheduledTaskManagementItemV1(AiScheduledTaskViewV1 Task, DateTimeOffset? LastRunSlotUtc, string? StopReason);
+public sealed record AiScheduledTaskManagementItemV1(AiScheduledTaskViewV1 Task, DateTimeOffset? LastRunSlotUtc, string? StopReason,
+    DateTimeOffset? LastRunAtUtc = null);
 public sealed record AiScheduledTaskManagementPageV1(IReadOnlyList<AiScheduledTaskManagementItemV1> Items, bool HasMore);
-public sealed record AiScheduledTaskManagementFactsV1(long TaskVersion, DateTimeOffset? LastRunSlotUtc, string? StopReason);
+public sealed record AiScheduledTaskManagementFactsV1(long TaskVersion, DateTimeOffset? LastRunSlotUtc, string? StopReason,
+    DateTimeOffset? LastRunAtUtc = null);

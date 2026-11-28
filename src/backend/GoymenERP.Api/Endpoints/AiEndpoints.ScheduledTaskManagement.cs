@@ -41,9 +41,10 @@ public static partial class AiEndpoints
                 if (page?.Items is null || page.Items.Count > take || page.Items.Select(x => x.Task.TaskId).Distinct().Count() != page.Items.Count
                     || page.Items.Any(x => !ValidManagedScheduledTask(x.Task, x.Task.TaskId, captured.Company)
                         || x.LastRunSlotUtc is { Offset: var offsetUtc } && offsetUtc != TimeSpan.Zero
+                        || x.LastRunAtUtc is { Offset: var actualOffset } && actualOffset != TimeSpan.Zero
                         || x.StopReason is not (null or "stopped-authority"))) return ScheduledProblem(503);
                 return Results.Json(new AiScheduledTaskManagementApiPageV1(page.Items.Select(x =>
-                    new AiScheduledTaskManagementApiItemV1(AiScheduledTaskApiViewV1.FromNative(x.Task), x.LastRunSlotUtc, x.StopReason)).ToArray(), page.HasMore));
+                    new AiScheduledTaskManagementApiItemV1(AiScheduledTaskApiViewV1.FromNative(x.Task), x.LastRunSlotUtc, x.StopReason, x.LastRunAtUtc)).ToArray(), page.HasMore));
             }
             catch (AiScheduledTaskException error) { return ScheduledProblem(error.Status, error.Code); }
         }).WithName("GetCompanyAiScheduledTaskMetadataV1").Produces<AiScheduledTaskManagementApiPageV1>()
@@ -103,5 +104,6 @@ public static partial class AiEndpoints
 }
 
 public sealed record AiScheduledTaskManagementCloseRequestV1(string OwnerActorId, string ExpectedVersion);
-public sealed record AiScheduledTaskManagementApiItemV1(AiScheduledTaskApiViewV1 Task, DateTimeOffset? LastRunSlotUtc, string? StopReason);
+public sealed record AiScheduledTaskManagementApiItemV1(AiScheduledTaskApiViewV1 Task, DateTimeOffset? LastRunSlotUtc, string? StopReason,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? LastRunAtUtc = null);
 public sealed record AiScheduledTaskManagementApiPageV1(IReadOnlyList<AiScheduledTaskManagementApiItemV1> Items, bool HasMore);

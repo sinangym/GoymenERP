@@ -335,7 +335,8 @@ public sealed partial class AiScheduledTaskServiceTests
             if (task is null || task.CompanyId != company || task.TaskId != taskId || task.OwnerActorId != owner)
                 throw new AiScheduledTaskException(503, "unavailable");
             return new(task.Version, StoredRun?.SlotUtc,
-                task.State == AiScheduledTaskStateV1.StoppedForAuthority && Events.Contains("stopped-authority") ? "stopped-authority" : null);
+                task.State == AiScheduledTaskStateV1.StoppedForAuthority && Events.Contains("stopped-authority") ? "stopped-authority" : null,
+                StoredRun?.RecordedAtUtc);
         }
         public async Task<AiScheduledTaskRunReceiptV1?> ReadLatestOwnRunAsync(Guid company, Guid taskId, string owner,
             Func<CancellationToken, Task> fence, CancellationToken token = default)

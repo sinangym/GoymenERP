@@ -26,7 +26,7 @@ public sealed partial class AiScheduledTaskServiceV1
                 throw Unavailable();
             var facts = await Store().ReadManagementFactsAsync(scope.Company, item.TaskId, item.OwnerActorId, ct => Check(scope, ct), token);
             if (facts.TaskVersion != current.Version) throw Unavailable();
-            result.Add(new(current, facts.LastRunSlotUtc, facts.StopReason));
+            result.Add(new(current, facts.LastRunSlotUtc, facts.StopReason, facts.LastRunAtUtc));
         }
         await Check(scope, token);
         return new(result, page.HasMore);

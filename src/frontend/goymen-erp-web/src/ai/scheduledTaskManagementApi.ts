@@ -11,6 +11,7 @@ const version = (raw: unknown): raw is string => typeof raw === 'string' && /^[1
 export interface ManagedScheduledTask {
   readonly task: ScheduledTask
   readonly lastRunSlotUtc: string | null
+  readonly lastRunAtUtc?: string | null
   readonly stopReason: 'stopped-authority' | null
 }
 export interface ManagedScheduledPage { readonly items: readonly ManagedScheduledTask[]; readonly hasMore: boolean }
@@ -21,12 +22,14 @@ export function decodeManagedScheduledPage(raw: unknown, company: string): Manag
   if (!object(raw) || !hasExactKeys(raw, ['items', 'hasMore']) || !Array.isArray(raw.items) || raw.items.length > 20 || typeof raw.hasMore !== 'boolean') return null
   const items: ManagedScheduledTask[] = []
   for (const item of raw.items) {
-    if (!object(item) || !hasExactKeys(item, ['task', 'lastRunSlotUtc', 'stopReason']) || !object(item.task) || !owner(item.task.ownerActorId)
+    if (!object(item) || !hasExactKeys(item, ['task', 'lastRunSlotUtc', 'stopReason'], ['lastRunAtUtc']) || !object(item.task) || !owner(item.task.ownerActorId)
       || !(item.lastRunSlotUtc === null || typeof item.lastRunSlotUtc === 'string' && canonicalScheduledSlot(item.lastRunSlotUtc) !== null)
+      || !(item.lastRunAtUtc === undefined || item.lastRunAtUtc === null || typeof item.lastRunAtUtc === 'string' && canonicalScheduledSlot(item.lastRunAtUtc) !== null)
       || !(item.stopReason === null || item.stopReason === 'stopped-authority')) return null
     const task = decodeScheduledTask(item.task, company, item.task.ownerActorId)
     if (task === null || items.some(previous => previous.task.taskId.toLowerCase() === task.taskId.toLowerCase())) return null
-    items.push({ task, lastRunSlotUtc: item.lastRunSlotUtc, stopReason: item.stopReason })
+    items.push({ task, lastRunSlotUtc: item.lastRunSlotUtc, stopReason: item.stopReason,
+      ...(item.lastRunAtUtc !== undefined ? { lastRunAtUtc: item.lastRunAtUtc as string | null } : {}) })
   }
   return { items, hasMore: raw.hasMore }
 }
