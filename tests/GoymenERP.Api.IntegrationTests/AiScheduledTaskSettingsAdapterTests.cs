@@ -21,9 +21,43 @@ public sealed partial class AiScheduledTaskSettingsAdapterTests
         Assert.NotNull(answer); Assert.Equal(Company, answer.CompanyId); Assert.Equal(1, answer.MaximumActiveTasks);
         Assert.True(answer.ExecutionBudgetAvailable); Assert.Equal("work-schedule-1", answer.ScheduleVersion);
         Assert.Equal(new DateTimeOffset(2026, 11, 28, 9, 0, 0, TimeSpan.Zero), answer.SlotUtc);
-        Assert.Equal(2, f.Schedules.Reads); Assert.Equal(2, f.Policy.Reads); Assert.Equal(1, f.Ledger.Reads);
+        Assert.Equal(2, f.Schedules.Reads); Assert.Equal(3, f.Policy.Reads); Assert.Equal(1, f.Ledger.Reads);
         f.Options.MaximumActiveMorningTasks = 4;
         Assert.Equal(4, (await f.Read())!.MaximumActiveTasks);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(int.MaxValue)]
+    public async Task Versioned_company_limit_overrides_legacy_options_without_spending_or_new_policy_limits(int maximum)
+    {
+        var f = new Fixture();
+        f.Policy.Policy = f.Policy.Policy with { MaximumActiveMorningTasks = maximum };
+        var result = await f.Read();
+        Assert.NotNull(result);
+        Assert.Equal(maximum, result.MaximumActiveTasks);
+        Assert.True(result.ExecutionBudgetAvailable);
+        Assert.Equal(1, f.Options.MaximumActiveMorningTasks);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Corrupt_explicit_company_limit_is_unavailable_instead_of_falling_back(int maximum)
+    {
+        var f = new Fixture();
+        f.Policy.Policy = f.Policy.Policy with { MaximumActiveMorningTasks = maximum };
+        Assert.Null(await f.Read());
+        Assert.Equal(0, f.Ledger.Reads);
+    }
+
+    [Fact]
+    public async Task Same_version_limit_drift_during_budget_read_closes_execution()
+    {
+        var f = new Fixture();
+        f.Policy.Policy = f.Policy.Policy with { MaximumActiveMorningTasks = 2 };
+        f.Ledger.After = () => f.Policy.Policy = f.Policy.Policy with { MaximumActiveMorningTasks = 3 };
+        Assert.Null(await f.Read());
     }
 
     [Theory]
@@ -56,6 +90,11 @@ public sealed partial class AiScheduledTaskSettingsAdapterTests
         if (fault == "unrecorded-policy") f.Policy.Policy = SettingsAiGatewayPolicyV1.NotRecorded(Company);
         if (fault == "changed-policy") f.Policy.After = () => f.Policy.Policy = f.Policy.Policy with { Version = f.Policy.Policy.Version + 1 };
         var answer = await f.Read();
+        if (fault is "policy-unavailable" or "foreign-policy")
+        {
+            Assert.Null(answer); // No native limit proof exists; do not substitute an options limit for an unknown policy.
+            return;
+        }
         Assert.NotNull(answer); Assert.False(answer.ExecutionBudgetAvailable);
         Assert.Equal("work-schedule-1", answer.ScheduleVersion); Assert.Equal(2, f.Schedules.Reads);
     }

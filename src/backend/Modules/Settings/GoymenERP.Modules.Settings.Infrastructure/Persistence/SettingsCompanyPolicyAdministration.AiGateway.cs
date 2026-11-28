@@ -41,7 +41,7 @@ internal sealed partial class SettingsCompanyPolicyAdministration : ISettingsAiG
                 route.Placement.ToString(), route.ModelDeployment)).ToArray(),
             new AiBudgetMonthViewV1(usage.BudgetMonth, usage.CommittedUnits, usage.EntryCount),
             versions.Select(row => new AiGatewayPolicyVersionViewV1(Text(row.Version), row.MonthlyUsageCeiling,
-                row.MaxUnitsPerRequest, row.FeatureCount, row.RouteCount, row.RecordedBy, row.RecordedAtUtc, row.Reason)).ToArray());
+                row.MaxUnitsPerRequest, row.FeatureCount, row.RouteCount, row.RecordedBy, row.RecordedAtUtc, row.Reason, row.MaximumActiveMorningTasks)).ToArray(), policy.MaximumActiveMorningTasks);
     }
 
     /// <summary>
@@ -97,6 +97,8 @@ internal sealed partial class SettingsCompanyPolicyAdministration : ISettingsAiG
         if (request.MaxUnitsPerRequest is < 1 or > SettingsAiGatewayLimitsV1.MaximumUnitsPerRequest)
             return Unstored(Answers.Invalid(string.Create(CultureInfo.InvariantCulture,
                 $"İstek başına ayrılan birim boş (kapalı) ya da 1 ile {SettingsAiGatewayLimitsV1.MaximumUnitsPerRequest} arasında olmalıdır.")), metadata);
+        if (request.MaximumActiveMorningTasks is <= 0)
+            return Unstored(Answers.Invalid("Etkin sabah özeti görevi sınırı boş veya pozitif tam sayı olmalıdır."), metadata);
         if (!TryReadFeatures(request.EnabledFeatures, out var features, out var detail)
             || !TryReadRoutes(request.Routes, out var routes, out detail))
             return Unstored(Answers.Invalid(detail), metadata);
@@ -118,10 +120,15 @@ internal sealed partial class SettingsCompanyPolicyAdministration : ISettingsAiG
             Placement = route.Placement.ToString(),
             route.ModelDeployment,
         }).ToArray();
-        var requestHash = IdempotencyHash.ComputePayload(new
+        // Missing/null preserves the exact legacy canonical payload for retained original-key replay.
+        var requestHash = request.MaximumActiveMorningTasks is null ? IdempotencyHash.ComputePayload(new
         {
             spec.Key, ExpectedVersion = expectedVersion, request.MonthlyUsageCeiling, request.MaxUnitsPerRequest,
             Features = featurePayload, Routes = routePayload, Reason = reason,
+        }) : IdempotencyHash.ComputePayload(new
+        {
+            spec.Key, ExpectedVersion = expectedVersion, request.MonthlyUsageCeiling, request.MaxUnitsPerRequest,
+            Features = featurePayload, Routes = routePayload, Reason = reason, request.MaximumActiveMorningTasks,
         });
         if (await FindExecutionAsync(spec, keyHash, cancellationToken) is { } existing)
         {
@@ -139,7 +146,7 @@ internal sealed partial class SettingsCompanyPolicyAdministration : ISettingsAiG
 
         if (current.Version > 0 && current.MonthlyUsageCeiling == request.MonthlyUsageCeiling
             && current.MaxUnitsPerRequest == request.MaxUnitsPerRequest && current.EnabledFeatures.SetEquals(features)
-            && current.Routes.SequenceEqual(routes))
+            && current.Routes.SequenceEqual(routes) && current.MaximumActiveMorningTasks == request.MaximumActiveMorningTasks)
         {
             await RequireReplayStillAsync(spec, metadata, cancellationToken);
             return Done(spec, metadata, subject,
@@ -153,6 +160,7 @@ internal sealed partial class SettingsCompanyPolicyAdministration : ISettingsAiG
             Version = version,
             MonthlyUsageCeiling = request.MonthlyUsageCeiling,
             MaxUnitsPerRequest = request.MaxUnitsPerRequest,
+            MaximumActiveMorningTasks = request.MaximumActiveMorningTasks,
             FeatureCount = features.Count,
             RouteCount = routes.Count,
             RecordedAtUtc = timeProvider.GetUtcNow(),
@@ -176,6 +184,7 @@ internal sealed partial class SettingsCompanyPolicyAdministration : ISettingsAiG
             {
                 CompanyId = companyId, Version = version, request.MonthlyUsageCeiling, request.MaxUnitsPerRequest,
                 Features = featurePayload, Routes = routePayload,
+                request.MaximumActiveMorningTasks, PreviousMaximumActiveMorningTasks = current.MaximumActiveMorningTasks,
                 PreviousMonthlyUsageCeiling = current.MonthlyUsageCeiling, PreviousMaxUnitsPerRequest = current.MaxUnitsPerRequest,
             }, reason, metadata);
         await RequireReplayStillAsync(spec, metadata, cancellationToken);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using GoymenERP.BuildingBlocks.Ai;
 
 namespace GoymenERP.Modules.Settings.Application.Contracts.V1;
@@ -52,7 +53,8 @@ public sealed record SettingsAiGatewayPolicyV1(
     long? MonthlyUsageCeiling,
     int? MaxUnitsPerRequest,
     IReadOnlySet<AiFeatureV1> EnabledFeatures,
-    IReadOnlyList<SettingsAiModelRouteV1> Routes)
+    IReadOnlyList<SettingsAiModelRouteV1> Routes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaximumActiveMorningTasks = null)
 {
     public string VersionText => $"ai.gateway-policy:{Version.ToString(CultureInfo.InvariantCulture)}";
 
@@ -137,7 +139,8 @@ public sealed record RecordAiGatewayPolicyRequestV1(
     int? MaxUnitsPerRequest,
     IReadOnlyList<string>? EnabledFeatures,
     IReadOnlyList<RecordAiModelRouteV1>? Routes,
-    string? Reason);
+    string? Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaximumActiveMorningTasks = null);
 
 public sealed record AiModelRouteViewV1(string TaskKind, string DataClass, string Placement, string ModelDeployment);
 
@@ -149,7 +152,8 @@ public sealed record AiGatewayPolicyVersionViewV1(
     int RouteCount,
     string RecordedBy,
     DateTimeOffset RecordedAtUtc,
-    string Reason);
+    string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaximumActiveMorningTasks = null);
 
 public sealed record AiBudgetMonthViewV1(int BudgetMonth, long CommittedUnits, int EntryCount);
 
@@ -161,7 +165,8 @@ public sealed record AiGatewayPolicyViewV1(
     IReadOnlyList<string> EnabledFeatures,
     IReadOnlyList<AiModelRouteViewV1> Routes,
     AiBudgetMonthViewV1 CurrentMonth,
-    IReadOnlyList<AiGatewayPolicyVersionViewV1> Versions);
+    IReadOnlyList<AiGatewayPolicyVersionViewV1> Versions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaximumActiveMorningTasks = null);
 
 /// <summary>
 /// WP-A5 (AI-20, DALGA_PLANI_v2 A.5): one feature's line of the current business month, read from the append-only ledger.

@@ -17,8 +17,10 @@ internal static class AiScheduledTaskSettingsReadV1
     {
         cancellationToken.ThrowIfCancellationRequested();
         Fresh();
-        var maximum = ReadMaximum();
-        if (maximum is not > 0 || schedules is null) return null;
+        var optionMaximum = ReadMaximum();
+        var maximum = optionMaximum;
+        SettingsAiGatewayPolicyV1? limitPolicy = null;
+        if (optionMaximum is not > 0 || schedules is null) return null;
         var now = time.GetUtcNow();
         WorkDigestScheduleV1 snapshot;
         try
@@ -39,7 +41,7 @@ internal static class AiScheduledTaskSettingsReadV1
         if (slot is null) return null;
         var available = await BudgetAvailable();
         Fresh();
-        if (ReadMaximum() != maximum) return null;
+        if (limitPolicy is null || maximum is not > 0 || ReadMaximum() != optionMaximum) return null;
         // Schedule may have changed during budget I/O. Do not bind a task to an obsolete slot/version.
         WorkDigestScheduleV1 current;
         try { current = await schedules.ReadAsync(cancellationToken); }
@@ -50,7 +52,18 @@ internal static class AiScheduledTaskSettingsReadV1
             || string.IsNullOrWhiteSpace(current.TimeZoneId)
             || current.LocalTimes is not { Count: > 0 }
             || WorkDigestSlotsV1.LatestSlotAtOrBefore(current with { LocalTimes = [current.LocalTimes.Min()] }, now) != slot
-            || ReadMaximum() != maximum) return null;
+            || ReadMaximum() != optionMaximum) return null;
+        // The limit is a native Settings fact even when budget/feature admission is closed. Never
+        // fall back to options after an unreadable policy, or release a limit changed during later reads.
+        SettingsAiGatewayPolicyV1 latestLimit;
+        try { latestLimit = await policies!.GetAiGatewayPolicyAsync(companyId, cancellationToken); }
+        catch (OperationCanceledException) { throw; }
+        catch { Fresh(); return null; }
+        Fresh();
+        if (latestLimit is null || latestLimit.CompanyId != companyId
+            || latestLimit.MaximumActiveMorningTasks != limitPolicy.MaximumActiveMorningTasks
+            || latestLimit.MaximumActiveMorningTasks is <= 0 || ReadMaximum() != optionMaximum) return null;
+        available = available && latestLimit.Version == limitPolicy.Version;
         return new(companyId, snapshot.Version, slot.Value, maximum, available);
 
         int? ReadMaximum()
@@ -61,13 +74,16 @@ internal static class AiScheduledTaskSettingsReadV1
         void Fresh() { cancellationToken.ThrowIfCancellationRequested(); fresh(); }
         async Task<bool> BudgetAvailable()
         {
-            if (policies is null || budget is null) return false;
+            if (policies is null) return false;
             try
             {
                 Fresh();
                 var first = await policies.GetAiGatewayPolicyAsync(companyId, cancellationToken);
                 Fresh();
-                if (first is null || first.CompanyId != companyId || first.Version <= 0
+                if (first is null || first.CompanyId != companyId) return false;
+                limitPolicy = first;
+                maximum = first.MaximumActiveMorningTasks ?? optionMaximum;
+                if (maximum is not > 0 || budget is null || first.Version <= 0
                     || first.MonthlyUsageCeiling is not > 0 || first.MaxUnitsPerRequest is not > 0
                     || first.EnabledFeatures is null || !first.EnabledFeatures.Contains(AiFeatureV1.Scheduled)) return false;
                 var version = first.Version; var ceiling = first.MonthlyUsageCeiling.Value; var reservation = first.MaxUnitsPerRequest.Value;
@@ -79,6 +95,7 @@ internal static class AiScheduledTaskSettingsReadV1
                 var currentPolicy = await policies.GetAiGatewayPolicyAsync(companyId, cancellationToken);
                 Fresh();
                 return currentPolicy is not null && currentPolicy.CompanyId == companyId && currentPolicy.Version == version
+                    && currentPolicy.MaximumActiveMorningTasks == first.MaximumActiveMorningTasks
                     && currentPolicy.MonthlyUsageCeiling == ceiling && currentPolicy.MaxUnitsPerRequest == reservation
                     && currentPolicy.EnabledFeatures?.Contains(AiFeatureV1.Scheduled) == true
                     && SettingsAiBudgetMonthV1.Of(time.GetUtcNow()) == month

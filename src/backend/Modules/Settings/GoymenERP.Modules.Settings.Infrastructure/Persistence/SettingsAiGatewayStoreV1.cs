@@ -251,6 +251,7 @@ internal static class AiGatewayPolicyReader
         if (version.CompanyId != companyId || version.Version <= 0
             || features.Count != version.FeatureCount || routes.Count != version.RouteCount
             || version.MonthlyUsageCeiling is < 0 or > SettingsAiGatewayLimitsV1.MaximumMonthlyUsageCeiling
+            || version.MaximumActiveMorningTasks is <= 0
             || version.MaxUnitsPerRequest is < 1 or > SettingsAiGatewayLimitsV1.MaximumUnitsPerRequest
             || features.Any(feature => !Enum.IsDefined((AiFeatureV1)feature)) || features.Distinct().Count() != features.Count)
             throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProfileInvalid);
@@ -269,7 +270,7 @@ internal static class AiGatewayPolicyReader
         }
 
         return new SettingsAiGatewayPolicyV1(companyId, version.Version, version.MonthlyUsageCeiling, version.MaxUnitsPerRequest,
-            features.Select(feature => (AiFeatureV1)feature).ToHashSet(), readRoutes);
+            features.Select(feature => (AiFeatureV1)feature).ToHashSet(), readRoutes, version.MaximumActiveMorningTasks);
     }
 
     public static async Task<SettingsAiBudgetMonthUsageV1> ReadMonthAsync(SettingsDbContext database, Guid companyId, int month,

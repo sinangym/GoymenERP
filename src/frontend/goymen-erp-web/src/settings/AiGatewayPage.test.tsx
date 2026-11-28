@@ -168,6 +168,47 @@ describe('/ayarlar/yapay-zeka-ag-gecidi', () => {
     expect(screen.getByText(T.acceptanceScope)).toBeTruthy()
   })
 
+  it.each([1, 7, 2147483647])('decodes the actual optional scheduled limit and keeps current/history proof equal: %s', (maximum) => {
+    const source = recorded()
+    const raw = { ...source, maximumActiveMorningTasks: maximum,
+      versions: source.versions.map((item, index) => index === 0 ? { ...item, maximumActiveMorningTasks: maximum } : item) }
+    expect(decodeAiGatewayPolicy(raw, COMPANY_A)?.maximumActiveMorningTasks).toBe(maximum)
+    expect(decodeAiGatewayPolicy({ ...raw, maximumActiveMorningTasks: maximum + 1 }, COMPANY_A)).toBeNull()
+  })
+
+  it.each([0, -1, 1.5, '2', 2147483648])('refuses invalid explicit scheduled limit without legacy fallback: %s', (maximum) => {
+    expect(decodeAiGatewayPolicy({ ...recorded(), maximumActiveMorningTasks: maximum }, COMPANY_A)).toBeNull()
+  })
+
+  it('sends the optional native scheduled limit with frozen original-key retry and leaves AI closed', async () => {
+    let count = 0
+    const calls = installFetch({ capabilities: MANAGE, respond: respond(closed, (url, init) =>
+      url.endsWith(VERSIONS) && init?.method === 'POST' ? (++count === 1 ? problem(503) : noContent()) : undefined) })
+    renderAt(PATH)
+    const policy = await screen.findByTestId('ai-policy')
+    const user = userEvent.setup()
+    await user.click(within(policy).getByRole('button', { name: T.edit }))
+    const form = within(policy).getByRole('form', { name: T.editorHeading })
+    const input = within(form).getByRole('textbox', { name: T.morningTaskLimit })
+    await user.type(input, '0')
+    expect(within(form).getByText(T.invalidMorningTaskLimit)).toBeTruthy()
+    expect(within(form).getByRole('button', { name: T.save })).toHaveProperty('disabled', true)
+    await user.clear(input)
+    await user.type(input, '7')
+    await user.type(within(form).getByLabelText(T.reason), 'SENTETIK görev sınırı')
+    await user.click(within(form).getByRole('button', { name: T.save }))
+    await within(form).findByText(T.unknown)
+    expect(input.closest('fieldset')).toHaveProperty('disabled', true)
+    await user.click(within(form).getByRole('button', { name: T.retry }))
+    await within(policy).findByText(T.saved)
+    const sent = commands(calls)
+    expect(sent).toHaveLength(2)
+    expect(sent[0].body).toEqual({ expectedVersion: '0', monthlyUsageCeiling: null, maxUnitsPerRequest: null,
+      maximumActiveMorningTasks: 7, enabledFeatures: [], routes: [], reason: 'SENTETIK görev sınırı' })
+    expect(sent[1].body).toEqual(sent[0].body)
+    expect(sent[1].headers['Idempotency-Key']).toBe(sent[0].headers['Idempotency-Key'])
+  })
+
   it('without a budget the feature switches are locked and the sent snapshot keeps every feature closed', async () => {
     const calls = installFetch({ capabilities: MANAGE, respond: respond(closed, (url, init) =>
       url.endsWith(VERSIONS) && init?.method === 'POST' ? noContent() : undefined) })

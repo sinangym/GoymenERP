@@ -64,6 +64,7 @@ export interface AiGatewayPolicyVersion {
   readonly version: string
   readonly monthlyUsageCeiling: number | null
   readonly maxUnitsPerRequest: number | null
+  readonly maximumActiveMorningTasks?: number | null
   readonly featureCount: number
   readonly routeCount: number
   readonly recordedBy: string
@@ -82,6 +83,7 @@ export interface AiGatewayPolicy {
   readonly version: string
   readonly monthlyUsageCeiling: number | null
   readonly maxUnitsPerRequest: number | null
+  readonly maximumActiveMorningTasks?: number | null
   readonly enabledFeatures: readonly AiFeature[]
   readonly routes: readonly AiModelRoute[]
   readonly currentMonth: AiBudgetMonth
@@ -148,6 +150,7 @@ export interface RecordAiGatewayPolicyBody {
   readonly expectedVersion: string
   readonly monthlyUsageCeiling: number | null
   readonly maxUnitsPerRequest: number | null
+  readonly maximumActiveMorningTasks?: number | null
   readonly enabledFeatures: readonly AiFeature[]
   readonly routes: readonly RecordAiModelRouteBody[]
   readonly reason: string
@@ -178,6 +181,10 @@ const budgetMonth = (raw: unknown): raw is number =>
 const ceiling = (raw: unknown): raw is number | null => raw === null || bounded(raw, 0, AI_GATEWAY_LIMITS.maximumMonthlyUsageCeiling)
 const perRequest = (raw: unknown): raw is number | null => raw === null || bounded(raw, 1, AI_GATEWAY_LIMITS.maximumUnitsPerRequest)
 
+const activeTaskLimit = (raw: unknown): raw is number | null | undefined => raw === undefined || raw === null || bounded(raw, 1, 2147483647)
+const exactPolicy = (raw: Record<string, unknown>, keys: readonly string[]) =>
+  exact(raw, Object.hasOwn(raw, 'maximumActiveMorningTasks') ? [...keys, 'maximumActiveMorningTasks'] : keys) && activeTaskLimit(raw.maximumActiveMorningTasks)
+
 const ROOT_KEYS = ['companyId', 'version', 'monthlyUsageCeiling', 'maxUnitsPerRequest', 'enabledFeatures', 'routes', 'currentMonth', 'versions'] as const
 const ROUTE_KEYS = ['taskKind', 'dataClass', 'placement', 'modelDeployment'] as const
 const MONTH_KEYS = ['budgetMonth', 'committedUnits', 'entryCount'] as const
@@ -191,7 +198,7 @@ function decodeRoute(raw: unknown): AiModelRoute | null {
 }
 
 export function decodeAiGatewayPolicy(raw: unknown, company: string): AiGatewayPolicy | null {
-  if (!object(raw) || !exact(raw, ROOT_KEYS) || !sameCompany(raw.companyId, company) || !version(raw.version)
+  if (!object(raw) || !exactPolicy(raw, ROOT_KEYS) || !sameCompany(raw.companyId, company) || !version(raw.version)
     || !ceiling(raw.monthlyUsageCeiling) || !perRequest(raw.maxUnitsPerRequest)
     || !Array.isArray(raw.enabledFeatures) || !Array.isArray(raw.routes) || !Array.isArray(raw.versions)) return null
   const features: AiFeature[] = []
@@ -210,7 +217,7 @@ export function decodeAiGatewayPolicy(raw: unknown, company: string): AiGatewayP
   if (!object(month) || !exact(month, MONTH_KEYS) || !budgetMonth(month.budgetMonth) || !count(month.committedUnits) || !count(month.entryCount)) return null
   const history: AiGatewayPolicyVersion[] = []
   for (const item of raw.versions) {
-    if (!object(item) || !exact(item, VERSION_KEYS) || !version(item.version) || item.version === '0'
+    if (!object(item) || !exactPolicy(item, VERSION_KEYS) || !version(item.version) || item.version === '0'
       || !ceiling(item.monthlyUsageCeiling) || !perRequest(item.maxUnitsPerRequest)
       || !bounded(item.featureCount, 0, AI_FEATURES.length) || !bounded(item.routeCount, 0, AI_GATEWAY_LIMITS.maximumRoutes)
       || !nonempty(item.recordedBy, 256) || !instant(item.recordedAtUtc) || !nonempty(item.reason)
@@ -220,15 +227,17 @@ export function decodeAiGatewayPolicy(raw: unknown, company: string): AiGatewayP
       version: item.version, monthlyUsageCeiling: item.monthlyUsageCeiling, maxUnitsPerRequest: item.maxUnitsPerRequest,
       featureCount: item.featureCount, routeCount: item.routeCount, recordedBy: item.recordedBy, recordedAtUtc: item.recordedAtUtc,
       reason: item.reason,
+      ...(Object.hasOwn(item, 'maximumActiveMorningTasks') ? { maximumActiveMorningTasks: item.maximumActiveMorningTasks as number | null } : {}),
     })
   }
   // Nothing recorded: closed, empty, no history. Recorded: the newest version is the one in force, with its counts.
   if (raw.version === '0') {
     if (features.length !== 0 || routes.length !== 0 || raw.monthlyUsageCeiling !== null || raw.maxUnitsPerRequest !== null
-      || history.length !== 0) return null
+      || history.length !== 0 || raw.maximumActiveMorningTasks != null) return null
   } else {
     const newest = history[0]
     if (newest?.version !== raw.version || newest.monthlyUsageCeiling !== raw.monthlyUsageCeiling
+      || (newest.maximumActiveMorningTasks ?? null) !== (raw.maximumActiveMorningTasks ?? null)
       || newest.maxUnitsPerRequest !== raw.maxUnitsPerRequest || newest.featureCount !== features.length
       || newest.routeCount !== routes.length) return null
   }
@@ -239,6 +248,7 @@ export function decodeAiGatewayPolicy(raw: unknown, company: string): AiGatewayP
     enabledFeatures: features, routes,
     currentMonth: { budgetMonth: month.budgetMonth, committedUnits: month.committedUnits, entryCount: month.entryCount },
     versions: history,
+    ...(Object.hasOwn(raw, 'maximumActiveMorningTasks') ? { maximumActiveMorningTasks: raw.maximumActiveMorningTasks as number | null } : {}),
   }
 }
 

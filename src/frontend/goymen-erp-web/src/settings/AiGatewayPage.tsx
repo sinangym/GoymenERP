@@ -118,6 +118,7 @@ function PolicySection({ policy, changed }: { readonly policy: AiGatewayPolicy; 
     <dl>
       <dt>{T.ceiling}</dt><dd>{budgetText(policy.monthlyUsageCeiling)}</dd>
       <dt>{T.perRequest}</dt><dd>{budgetText(policy.maxUnitsPerRequest)}</dd>
+      <dt>{T.morningTaskLimit}</dt><dd>{policy.maximumActiveMorningTasks ?? T.morningTaskLimitFallback}</dd>
     </dl>
     <table className={styles.table}>
       <caption>{T.featuresHeading}</caption>
@@ -156,12 +157,12 @@ function History({ policy }: { readonly policy: AiGatewayPolicy }) {
     <caption>{T.historyHeading}</caption>
     <thead><tr>
       <th scope="col">{T.version}</th><th scope="col">{T.ceiling}</th><th scope="col">{T.perRequest}</th>
-      <th scope="col">{T.featureCount}</th><th scope="col">{T.routeCount}</th><th scope="col">{T.who}</th>
+      <th scope="col">{T.morningTaskLimit}</th><th scope="col">{T.featureCount}</th><th scope="col">{T.routeCount}</th><th scope="col">{T.who}</th>
       <th scope="col">{T.recordedAt}</th><th scope="col">{T.reason}</th>
     </tr></thead>
     <tbody>{policy.versions.map((item) => <tr key={item.version}>
       <td>{item.version}</td><td>{budgetText(item.monthlyUsageCeiling)}</td><td>{budgetText(item.maxUnitsPerRequest)}</td>
-      <td>{item.featureCount}</td><td>{item.routeCount}</td><td>{item.recordedBy}</td>
+      <td>{item.maximumActiveMorningTasks ?? T.morningTaskLimitFallback}</td><td>{item.featureCount}</td><td>{item.routeCount}</td><td>{item.recordedBy}</td>
       <td><time dateTime={item.recordedAtUtc}>{instantText(item.recordedAtUtc)}</time></td><td>{item.reason}</td>
     </tr>)}</tbody>
   </table>
@@ -192,9 +193,18 @@ const parsePerRequest = (value: string): number | null | undefined => {
 // eslint-disable-next-line no-control-regex
 const modelValid = (value: string) => value.trim().length > 0 && value.trim().length <= AI_GATEWAY_LIMITS.modelDeploymentMaximumLength && !/[\u0000-\u001f\u007f]/.test(value)
 
+const parseMorningTaskLimit = (value: string): number | null | undefined => {
+  const text = value.trim()
+  if (text === '') return null
+  if (!/^[1-9]\d{0,9}$/.test(text)) return undefined
+  const parsed = Number(text)
+  return parsed <= 2147483647 ? parsed : undefined
+}
+
 function Editor({ policy, finish }: { readonly policy: AiGatewayPolicy; readonly finish: (message: string | null) => void }) {
   const [ceiling, setCeiling] = useState(policy.monthlyUsageCeiling === null ? '' : String(policy.monthlyUsageCeiling))
   const [perRequest, setPerRequest] = useState(policy.maxUnitsPerRequest === null ? '' : String(policy.maxUnitsPerRequest))
+  const [morningTaskLimit, setMorningTaskLimit] = useState(policy.maximumActiveMorningTasks == null ? '' : String(policy.maximumActiveMorningTasks))
   const [features, setFeatures] = useState<readonly AiFeature[]>(policy.enabledFeatures)
   const [routes, setRoutes] = useState<readonly DraftRoute[]>(policy.routes.map((route, index) => ({ id: index, ...route })))
   const [nextId, setNextId] = useState(policy.routes.length)
@@ -206,13 +216,14 @@ function Editor({ policy, finish }: { readonly policy: AiGatewayPolicy; readonly
 
   const ceilingValue = parseCeiling(ceiling)
   const perRequestValue = parsePerRequest(perRequest)
+  const morningTaskLimitValue = parseMorningTaskLimit(morningTaskLimit)
   const budgetOk = ceilingValue !== undefined && perRequestValue !== undefined && budgetEntered(ceilingValue, perRequestValue)
   const effectiveFeatures = budgetOk ? AI_FEATURES.filter((feature) => features.includes(feature)) : []
   const duplicate = (route: DraftRoute) =>
     routes.some((other) => other.id !== route.id && other.taskKind === route.taskKind && other.dataClass === route.dataClass)
   const routesValid = routes.length <= AI_GATEWAY_LIMITS.maximumRoutes
     && routes.every((route) => modelValid(route.modelDeployment) && placementAllows(route.placement, route.dataClass) && !duplicate(route))
-  const valid = ceilingValue !== undefined && perRequestValue !== undefined && routesValid && reason.trim().length > 0
+  const valid = morningTaskLimitValue !== undefined && ceilingValue !== undefined && perRequestValue !== undefined && routesValid && reason.trim().length > 0
 
   const updateRoute = (id: number, change: Partial<DraftRoute>) =>
     setRoutes((current) => current.map((route) => {
@@ -233,6 +244,7 @@ function Editor({ policy, finish }: { readonly policy: AiGatewayPolicy; readonly
       expectedVersion: policy.version,
       monthlyUsageCeiling: ceilingValue ?? null,
       maxUnitsPerRequest: perRequestValue ?? null,
+      ...(morningTaskLimitValue == null ? {} : { maximumActiveMorningTasks: morningTaskLimitValue }),
       enabledFeatures: effectiveFeatures,
       routes: routes.map(({ taskKind, dataClass, placement, modelDeployment }) => ({ taskKind, dataClass, placement, modelDeployment: modelDeployment.trim() })),
       reason: reason.trim(),
@@ -256,6 +268,11 @@ function Editor({ policy, finish }: { readonly policy: AiGatewayPolicy; readonly
       <Field label={T.perRequestInput(AI_GATEWAY_LIMITS.maximumUnitsPerRequest)}>{(control) =>
         <input {...control} inputMode="numeric" value={perRequest} onChange={(event) => setPerRequest(event.target.value)} />}</Field>
       {perRequestValue === undefined ? <p role="alert">{T.invalidPerRequest}</p> : null}
+
+      <Field label={T.morningTaskLimit}>{(control) =>
+        <input {...control} inputMode="numeric" value={morningTaskLimit} onChange={(event) => setMorningTaskLimit(event.target.value)} />}</Field>
+      <p className={styles.muted}>{T.morningTaskLimitHint}</p>
+      {morningTaskLimitValue === undefined ? <p role="alert">{T.invalidMorningTaskLimit}</p> : null}
 
       <fieldset className={styles.fieldset} disabled={!budgetOk}>
         <legend>{T.featuresHeading}</legend>
@@ -299,6 +316,7 @@ function Editor({ policy, finish }: { readonly policy: AiGatewayPolicy; readonly
       <section aria-label={T.preview}>
         <h3>{T.preview}</h3>
         <p>{T.ceiling}: {budgetText(policy.monthlyUsageCeiling)} → {ceilingValue === undefined ? '—' : budgetText(ceilingValue)}</p>
+        <p>{T.morningTaskLimit}: {policy.maximumActiveMorningTasks ?? T.morningTaskLimitFallback} → {morningTaskLimitValue === undefined ? '—' : morningTaskLimitValue ?? T.morningTaskLimitFallback}</p>
         <p>{T.perRequest}: {budgetText(policy.maxUnitsPerRequest)} → {perRequestValue === undefined ? '—' : budgetText(perRequestValue)}</p>
         <p>{T.featuresHeading}: {effectiveFeatures.length === 0 ? T.closed : effectiveFeatures.map((feature) => AI_FEATURE_LABEL[feature]).join(', ')}</p>
         <p>{T.effect}</p>
