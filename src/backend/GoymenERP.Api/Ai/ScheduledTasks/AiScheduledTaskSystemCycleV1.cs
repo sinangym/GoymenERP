@@ -29,20 +29,32 @@ public sealed class AiScheduledTaskSystemCycleV1(ICompanyContext company, IOptio
         }
         Fresh();
         if (persistence is not { IsAvailable: true, IsCleanEntry: true } || morning is null) throw Unavailable();
-        var page = await persistence.ReadSystemActivePageAsync(companyId, 100, _ => { Fresh(); return Task.CompletedTask; }, token);
-        Fresh();
-        // A truncated or malformed owner set is not a successful partial scan.
-        if (page is null || page.HasMore || page.Items is null || page.Items.Count > 100
-            || page.Items.Select(x => x.TaskId).Distinct().Count() != page.Items.Count
-            || page.Items.Any(x => x.CompanyId != companyId || x.TaskId == Guid.Empty || x.Version <= 0 || x.Version == long.MaxValue
-                || !Guid.TryParse(x.OwnerActorId, out var owner) || owner == Guid.Empty || x.State != AiScheduledTaskStateV1.Active
-                || x.Purpose != AiScheduledTaskPurposesV1.MorningSummary || x.Effect != AiScheduledTaskEffectV1.Read)) throw Unavailable();
+        // Transport pages are bounded, not the company's number of scheduled tasks. Freeze the creation
+        // cutoff once; stopping an earlier task must not shift or starve later owners as offset paging would.
+        const int pageSize = 100;
+        var createdThroughUtc = time.GetUtcNow();
+        Guid? afterTaskId = null;
+        var seen = new HashSet<Guid>();
         var unavailable = false;
-        foreach (var task in page.Items)
+        while (true)
         {
-            try { await Run(task); }
-            catch (OperationCanceledException) { throw; }
-            catch (AiScheduledTaskException) { unavailable = true; Fresh(); }
+            var page = await persistence.ReadSystemActivePageAsync(companyId, pageSize, createdThroughUtc,
+                afterTaskId, _ => { Fresh(); return Task.CompletedTask; }, token);
+            Fresh();
+            if (page is null || page.Items is null || page.Items.Count > pageSize
+                || page.HasMore && page.Items.Count != pageSize
+                || page.Items.Any(x => x.CompanyId != companyId || x.TaskId == Guid.Empty || !seen.Add(x.TaskId)
+                    || x.CreatedAtUtc > createdThroughUtc || x.Version <= 0 || x.Version == long.MaxValue
+                    || !Guid.TryParse(x.OwnerActorId, out var owner) || owner == Guid.Empty || x.State != AiScheduledTaskStateV1.Active
+                    || x.Purpose != AiScheduledTaskPurposesV1.MorningSummary || x.Effect != AiScheduledTaskEffectV1.Read)) throw Unavailable();
+            foreach (var task in page.Items)
+            {
+                try { await Run(task); }
+                catch (OperationCanceledException) { throw; }
+                catch (AiScheduledTaskException) { unavailable = true; Fresh(); }
+            }
+            if (!page.HasMore) break;
+            afterTaskId = page.Items[^1].TaskId;
         }
         if (unavailable) throw Unavailable();
 

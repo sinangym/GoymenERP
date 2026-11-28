@@ -1,3 +1,4 @@
+using System.Data.SqlTypes;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.AiKnowledge.Domain;
@@ -20,6 +21,54 @@ namespace GoymenERP.Api.IntegrationTests;
 // Real Ai context and real scoped Audit collector/writer; authority/Settings/morning ports are SENTETIK.
 public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
 {
+    [SqlServerFact]
+    public async Task Scheduled_system_keyset_walks_more_than_one_hundred_native_tasks_with_frozen_cutoff_and_no_offset_starvation()
+    {
+        await WithDatabaseAsync(async connection =>
+        {
+            await using var provider = ScheduledServices(connection);
+            await using var owner = new ScheduledScope(provider, connection, new ScheduledPorts());
+            var tasks = new List<AiScheduledTaskViewV1>();
+            for (var i = 0; i < 101; i++)
+            {
+                owner.User.Actor = Guid.NewGuid().ToString("D");
+                var created = await owner.Service.CreateAsync(Guid.NewGuid(), ScheduledDefinition, ScheduledMeta("page-create-" + i));
+                tasks.Add(Assert.IsType<AiScheduledTaskViewV1>(created.Task));
+            }
+            var cutoff = DateTimeOffset.UtcNow;
+            var company = new CompanyContext();
+            company.Set(TestCompanyIds.CompanyA);
+            owner.User.Actor = Guid.NewGuid().ToString("D");
+            var ports = new ScheduledPorts();
+            var futureService = new AiScheduledTaskServiceV1(company, owner.User, new ScheduledCutoffClock(cutoff.AddSeconds(1)),
+                owner.Persistence, ports, ports, ports);
+            var future = await futureService.CreateAsync(Guid.NewGuid(), ScheduledDefinition, ScheduledMeta("future-create"));
+            Assert.True(future.Task!.CreatedAtUtc > cutoff);
+            var first = await owner.Persistence.ReadSystemActivePageAsync(TestCompanyIds.CompanyA, 100, cutoff, null, _ => Task.CompletedTask);
+            Assert.True(first.HasMore);
+            Assert.Equal(100, first.Items.Count);
+            Assert.All(first.Items, task => Assert.Equal(TestCompanyIds.CompanyA, task.CompanyId));
+            Assert.Equal(tasks.OrderBy(task => new SqlGuid(task.TaskId)).Take(100).Select(task => task.TaskId), first.Items.Select(task => task.TaskId));
+            owner.User.Actor = first.Items[0].OwnerActorId;
+            Assert.Equal(200, (await owner.Service.PauseAsync(first.Items[0].TaskId, first.Items[0].Version, ScheduledMeta("pause-first-page"))).Status);
+            var next = await owner.Persistence.ReadSystemActivePageAsync(TestCompanyIds.CompanyA, 100, cutoff,
+                first.Items[^1].TaskId, _ => Task.CompletedTask);
+            Assert.False(next.HasMore);
+            Assert.Equal(tasks.OrderBy(task => new SqlGuid(task.TaskId)).Last().TaskId, Assert.Single(next.Items).TaskId);
+            Assert.DoesNotContain(next.Items, task => first.Items.Any(previous => previous.TaskId == task.TaskId));
+            Assert.DoesNotContain(first.Items.Concat(next.Items), task => task.TaskId == future.Task.TaskId);
+            await Assert.ThrowsAsync<AiScheduledTaskException>(() => owner.Persistence.ReadSystemActivePageAsync(
+                TestCompanyIds.CompanyB, 100, cutoff, null, _ => Task.CompletedTask));
+            Assert.Equal(102, await owner.Database.ScheduledTasks.CountAsync());
+            Assert.Empty(owner.Database.ChangeTracker.Entries());
+        });
+    }
+
+    private sealed class ScheduledCutoffClock(DateTimeOffset value) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => value;
+    }
+
     [SqlServerFact]
     public async Task Scheduled_task_native_command_and_run_receipts_survive_restart_without_a_second_read_or_audit()
     {

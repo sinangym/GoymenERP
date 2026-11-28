@@ -60,6 +60,10 @@ public interface IAiScheduledTaskPersistenceV1
     Task<AiScheduledTaskPageV1> ReadSystemActivePageAsync(Guid companyId, int take,
         Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
         throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
+    // Frozen cycle cutoff plus native company-scoped TaskId keyset; no company-wide task-count policy.
+    Task<AiScheduledTaskPageV1> ReadSystemActivePageAsync(Guid companyId, int take, DateTimeOffset createdThroughUtc,
+        Guid? afterTaskId, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
+        throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
     Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid companyId, string ownerActorId, int offset, int take,
         Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
         throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");

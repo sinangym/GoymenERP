@@ -300,6 +300,9 @@ public sealed class AiScheduledTaskServiceTests
             var rows = StoredTask is { State: AiScheduledTaskStateV1.Active } row && row.CompanyId == company ? new[] { row } : [];
             AfterPage?.Invoke(); return new(rows, SystemPageHasMore);
         }
+        public Task<AiScheduledTaskPageV1> ReadSystemActivePageAsync(Guid company, int take,
+            DateTimeOffset createdThroughUtc, Guid? afterTaskId, Func<CancellationToken, Task> fence, CancellationToken token = default) =>
+            ReadSystemActivePageAsync(company, take, fence, token);
         public async Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid company, string owner, int offset, int take,
             Func<CancellationToken, Task> fence, CancellationToken token = default)
         {

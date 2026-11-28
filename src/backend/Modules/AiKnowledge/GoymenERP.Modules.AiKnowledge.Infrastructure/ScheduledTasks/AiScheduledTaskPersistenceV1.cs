@@ -24,13 +24,21 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
     public bool IsCleanEntry => IsAvailable && !owned && database.ScheduledTaskWriteOwner is null && Transaction.Current is null
         && database.Database.CurrentTransaction is null && !database.ChangeTracker.Entries().Any() && !writer!.HasPendingDrafts;
 
+    public Task<AiScheduledTaskPageV1> ReadSystemActivePageAsync(Guid companyId, int take,
+        Func<CancellationToken, Task> fence, CancellationToken token = default) =>
+        ReadSystemActivePageAsync(companyId, take, DateTimeOffset.MaxValue, null, fence, token);
+
     public async Task<AiScheduledTaskPageV1> ReadSystemActivePageAsync(Guid companyId, int take,
-        Func<CancellationToken, Task> fence, CancellationToken token = default)
+        DateTimeOffset createdThroughUtc, Guid? afterTaskId, Func<CancellationToken, Task> fence,
+        CancellationToken token = default)
     {
-        if (!IsCleanEntry || take is < 1 or > 100) throw Unavailable();
+        if (!IsCleanEntry || take is < 1 or > 100 || createdThroughUtc.Offset != TimeSpan.Zero
+            || afterTaskId == Guid.Empty) throw Unavailable();
         await Fence(companyId, fence, token);
-        var rows = await database.ScheduledTasks.AsNoTracking().Where(x => x.CompanyId == companyId
-            && x.State == (int)AiScheduledTaskStateV1.Active).OrderBy(x => x.TaskId).Take(take + 1).ToArrayAsync(token);
+        var query = database.ScheduledTasks.AsNoTracking().Where(x => x.CompanyId == companyId
+            && x.State == (int)AiScheduledTaskStateV1.Active && x.CreatedAtUtc <= createdThroughUtc);
+        if (afterTaskId is { } cursor) query = query.Where(x => x.TaskId.CompareTo(cursor) > 0);
+        var rows = await query.OrderBy(x => x.TaskId).Take(take + 1).ToArrayAsync(token);
         await Fence(companyId, fence, token);
         return new(rows.Take(take).Select(View).ToArray(), rows.Length > take);
     }
