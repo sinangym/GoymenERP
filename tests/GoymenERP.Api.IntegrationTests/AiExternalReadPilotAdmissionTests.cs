@@ -159,7 +159,9 @@ public sealed class AiExternalReadPilotAdmissionTests
     {
         public bool IsAvailable { get; set; } = true;
         public bool Recorded = true; public int Calls; public Action? AfterWrite; public AiExternalReadPilotAuditV1? Last;
-        public Task<bool> RecordAdmissionAsync(AiExternalReadPilotAuditV1 metadata, CancellationToken cancellationToken)
-        { Calls++; Last = metadata; AfterWrite?.Invoke(); return Task.FromResult(Recorded); }
+        public Task<bool> RecordAdmissionAsync(AiExternalReadPilotAuditV1 metadata, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Admission must pass its fresh consumer fence.");
+        public async Task<bool> RecordAdmissionAsync(AiExternalReadPilotAuditV1 metadata, Func<CancellationToken, Task> fence, CancellationToken cancellationToken)
+        { await fence(cancellationToken); Calls++; Last = metadata; AfterWrite?.Invoke(); await fence(cancellationToken); return Recorded; }
     }
 }

@@ -29,7 +29,7 @@ public sealed class AiExternalReadPilotAdmissionV1(AiToolCatalog catalog, IAiExt
             var digest = Digest(policy!);
             if (!await Fresh()) return false;
             cancellationToken.ThrowIfCancellationRequested();
-            // No fabricated AiToolCalled: this adapter has no implementation until a real admission audit owner exists.
+            // An injected durable admission audit is required; its record proves no tool call, dispatch or activation.
             var recorded = await audit.RecordAdmissionAsync(new(context.CompanyId, context.ActorId, context.SessionId,
                 context.CorrelationId, policy!.PolicyId, policy.Version, digest, descriptor.ToolId, descriptor.Version, release), async _ =>
                 {
