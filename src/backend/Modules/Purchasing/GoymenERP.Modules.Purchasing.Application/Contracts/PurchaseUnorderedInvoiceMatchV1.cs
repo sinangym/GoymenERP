@@ -1,0 +1,15 @@
+using System.Text.Json.Serialization;
+using GoymenERP.Modules.Purchasing.Domain.Invoices;
+
+namespace GoymenERP.Modules.Purchasing.Application.Contracts;
+
+/// <summary>Select actual accepted commercial review identities. No client price, PO, physical quantity or review decision.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PurchaseIncomingInvoiceUnorderedMatchRequestV1(string ExpectedVersion, IReadOnlyList<Guid> ReviewIds);
+/// <summary>Called within the native invoice SERIALIZABLE transaction under the current Match actor/company fence.
+/// A review is not a quantity reservation; the native store must claim the whole genuine receipt separately.</summary>
+public interface IPurchaseUnorderedInvoiceMatchSourceV1
+{
+    Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedReceiptMatch>> ReadAsync(PurchaseIncomingInvoice invoice,
+        IReadOnlyList<Guid> reviewIds, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default);
+}
