@@ -55,7 +55,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""
-                IF EXISTS (SELECT 1 FROM [finance].[BankTransactionClaims])
+                IF EXISTS (SELECT 1 FROM [finance].[BankTransactionClaims] WITH (UPDLOCK, HOLDLOCK))
                 BEGIN
                     THROW 52363, 'Verified bank transaction claims exist; AddVerifiedBankTransactionClaims is not rolled back (forward fix).', 1;
                 END;

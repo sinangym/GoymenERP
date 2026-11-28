@@ -17,8 +17,14 @@ public sealed class CounterpartyUnorderedSupplierSelectionTests
         var company = new Context(Company); var authority = new Authority(); var user = new User();
         await using var db = Database(company);
         var supplier = Seed(db, 1, Company, PartyRole.Supplier);
-        Seed(db, 2, Company, PartyRole.Customer); Seed(db, 3, Guid.NewGuid(), PartyRole.Supplier);
-        await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        Seed(db, 2, Company, PartyRole.Customer);
+        await db.SaveChangesAsync();
+        var otherCompany = Guid.NewGuid();
+        company.Set(otherCompany);
+        Seed(db, 3, otherCompany, PartyRole.Supplier);
+        await db.SaveChangesAsync();
+        company.Set(Company);
+        db.ChangeTracker.Clear();
         var owner = new CounterpartyUnorderedSupplierSelectionV1(db, company, user, authority);
         var page = await owner.SearchAsync("Synthetic supplier", 25);
         var item = Assert.Single(page.Items); Assert.False(page.SearchWindowFull);
