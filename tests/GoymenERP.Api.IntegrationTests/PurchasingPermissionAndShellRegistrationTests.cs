@@ -94,7 +94,7 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
         var purchasing = registry.Registrations
             .Where(item => item.Owner == PurchasingShellCapabilityProvider.OwnerId)
             .ToArray();
-        Assert.Equal(35, purchasing.Length);
+        Assert.Equal(36, purchasing.Length);
         string[] published =
         [
             PurchasingShellCapabilityProvider.AdditionalCostReadCapabilityId,
@@ -126,6 +126,7 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
             PurchasingShellCapabilityProvider.ServiceOrderRevisePricesCapabilityId,
             PurchasingShellCapabilityProvider.SupplierReturnWorkDecisionCapabilityId,
             PurchasingShellCapabilityProvider.SupplierReturnCapabilityId,
+            PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId,
         ];
         Assert.Equal(published, purchasing.Where(item => item.Declaration.ImplementationAvailable)
             .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
