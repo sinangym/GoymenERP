@@ -86,6 +86,54 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         }
     }
 
+    public async Task<PurchaseUnorderedCommercialCandidatesV1> ReadCandidatesAsync(PurchaseUnorderedCommercialCandidateRequestV1 request,
+        CancellationToken cancellationToken = default)
+    {
+        var scope = await RequireAsync(cancellationToken);
+        if (request is null || request.InvoiceId == Guid.Empty || request.InvoiceLineId == Guid.Empty
+            || !PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(request.ExpectedInvoiceVersion, out _)
+            || request.PageIndex is < 0 or > 10000) throw Failure(400);
+        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
+            || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Failure(503);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            var snapshot = await ReadSnapshotAsync(scope, request.InvoiceId, cancellationToken);
+            var invoice = snapshot.Restore();
+            if (invoice.Status != PurchaseIncomingInvoiceStatus.Recorded || invoice.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) != request.ExpectedInvoiceVersion) throw Failure(409);
+            var line = invoice.Lines.SingleOrDefault(x => x.Id == request.InvoiceLineId) ?? throw Failure(404);
+            if (line.LinePurpose is not ("production-input" or "resale") || line.ProductId == Guid.Empty || line.ServiceTypeId is not null
+                || line.ExpenseTypeId is not null || PurchaseInvoiceFiscalQuantityProofReaderV1.Read(invoice, line.Id) is null) throw Failure(422);
+            // Bounded scan of genuine native claims, never a general receipt list. Empty filtered pages retain HasNext.
+            var claims = await db.UnorderedPhysicalReceipts.AsNoTracking().Where(x => x.CompanyId == scope.Company)
+                .OrderBy(x => x.AcceptanceId).ThenBy(x => x.AcceptanceLineId).Skip(request.PageIndex * 20).Take(21).ToArrayAsync(cancellationToken);
+            var items = new List<PurchaseUnorderedCommercialFactsV1>();
+            foreach (var claim in claims.Take(20))
+            {
+                var receipt = await physicalOwner.ReadExistingAsync(scope.Company, claim.AcceptanceId, claim.AcceptanceLineId, cancellationToken) ?? throw Failure(503);
+                await Fence(scope, cancellationToken);
+                var source = receipt.Occurrence.Source;
+                if (source.Subject is not PurchaseUnorderedGoodsSubjectV1 product || product.ProductId != line.ProductId
+                    || source.SupplierPartyId != invoice.SupplierPartyId || source.CompanyAccountId != invoice.CompanyAccountId || source.UnitId != line.UnitId) continue;
+                if (!PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(source.AcceptedQuantity, false, out var quantity)) throw Failure(503);
+                if (quantity != line.Quantity) continue;
+                if (await db.Set<PurchaseUnorderedCommercialReviewRow>().AsNoTracking().AnyAsync(x => x.CompanyId == scope.Company
+                    && x.InvoiceId == invoice.Id && x.InvoiceLineId == line.Id && x.InvoiceVersion == invoice.Version
+                    && x.AcceptanceId == source.AcceptanceId && x.AcceptanceLineId == source.AcceptanceLineId, cancellationToken)) continue;
+                var subject = new PurchaseUnorderedCommercialReviewSubjectV1(invoice.Id, request.ExpectedInvoiceVersion, line.Id,
+                    source.AcceptanceId, source.AcceptanceLineId, source.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                items.Add(PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(snapshot, receipt, subject));
+            }
+            var fresh = await ReadSnapshotAsync(scope, invoice.Id, cancellationToken);
+            if (JsonSerializer.Serialize(fresh, PurchasingJson.Options) != JsonSerializer.Serialize(snapshot, PurchasingJson.Options)) throw Failure(409);
+            if (request.PageIndex == 10000 && claims.Length > 20) throw Failure(503);
+            await Fence(scope, cancellationToken); await tx.CommitAsync(cancellationToken); await Fence(scope, cancellationToken);
+            return new(scope.Company, invoice.Id, line.Id, request.ExpectedInvoiceVersion, request.PageIndex, claims.Length > 20, items.AsReadOnly());
+        }
+        catch (Exception error) when (error is not (OperationCanceledException or PurchasingServiceException)) { throw Failure(503); }
+        finally { db.ChangeTracker.Clear(); }
+    }
+
     public async Task<PurchaseUnorderedCommercialFactsV1> ReadPreviewAsync(PurchaseUnorderedCommercialReviewSubjectV1 subject,
         CancellationToken cancellationToken = default)
     {
@@ -108,17 +156,24 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
     private async Task<PurchaseUnorderedCommercialFactsV1> ReadFactsAsync(Scope scope,
         PurchaseUnorderedCommercialReviewSubjectV1 subject, CancellationToken token)
     {
-        var revision = await db.IncomingInvoiceRevisions.AsNoTracking().Where(x => x.CompanyId == scope.Company && x.InvoiceId == subject.InvoiceId)
-            .OrderByDescending(x => x.Version).FirstOrDefaultAsync(token);
-        await Fence(scope, token);
-        if (revision is null) throw Failure(404);
-        var invoice = JsonSerializer.Deserialize<PurchaseIncomingInvoiceSnapshot>(revision.SnapshotJson, PurchasingJson.Options) ?? throw Failure(503);
-        if (invoice.CompanyId != scope.Company || invoice.Id != subject.InvoiceId || invoice.Version != revision.Version
-            || (int)invoice.Status != revision.Status) throw Failure(503);
+        var invoice = await ReadSnapshotAsync(scope, subject.InvoiceId, token);
         var physical = await physicalOwner.ReadExistingAsync(scope.Company, subject.AcceptanceId, subject.AcceptanceLineId, token);
         await Fence(scope, token);
         if (physical is null) throw Failure(422);
         return PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(invoice, physical, subject);
+    }
+
+    private async Task<PurchaseIncomingInvoiceSnapshot> ReadSnapshotAsync(Scope scope, Guid invoiceId, CancellationToken token)
+    {
+        var revision = await db.IncomingInvoiceRevisions.AsNoTracking().Where(x => x.CompanyId == scope.Company && x.InvoiceId == invoiceId)
+            .OrderByDescending(x => x.Version).FirstOrDefaultAsync(token);
+        await Fence(scope, token);
+        if (revision is null) throw Failure(404);
+        var snapshot = JsonSerializer.Deserialize<PurchaseIncomingInvoiceSnapshot>(revision.SnapshotJson, PurchasingJson.Options) ?? throw Failure(503);
+        if (snapshot.CompanyId != scope.Company || snapshot.Id != invoiceId || snapshot.Version != revision.Version
+            || (int)snapshot.Status != revision.Status) throw Failure(503);
+        _ = snapshot.Restore();
+        return snapshot;
     }
 
     internal static PurchaseUnorderedCommercialReviewRecordV1 Restore(PurchaseUnorderedCommercialReviewRow row)

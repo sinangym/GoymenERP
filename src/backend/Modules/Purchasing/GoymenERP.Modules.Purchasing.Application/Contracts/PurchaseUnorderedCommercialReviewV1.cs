@@ -8,6 +8,12 @@ namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 public sealed record PurchaseUnorderedCommercialReviewSubjectV1(Guid InvoiceId, string ExpectedInvoiceVersion,
     Guid InvoiceLineId, Guid AcceptanceId, Guid AcceptanceLineId, string ExpectedAcceptanceVersion);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PurchaseUnorderedCommercialCandidateRequestV1(Guid InvoiceId, Guid InvoiceLineId,
+    string ExpectedInvoiceVersion, int PageIndex = 0);
+public sealed record PurchaseUnorderedCommercialCandidatesV1(Guid CompanyId, Guid InvoiceId, Guid InvoiceLineId,
+    string InvoiceVersion, int PageIndex, bool HasNext, IReadOnlyList<PurchaseUnorderedCommercialFactsV1> Items);
+
 public enum PurchaseUnorderedCommercialDecisionV1 { Accepted = 1, Refused = 2 }
 
 /// <summary>A single material commercial review of an actual official invoice price, never a fabricated PO price.
@@ -31,6 +37,8 @@ public sealed record PurchaseUnorderedCommercialReviewWriteV1(PurchaseUnorderedC
     bool IsReplay, string OriginalCorrelationId);
 public interface IPurchaseUnorderedCommercialReviewServiceV1
 {
+    Task<PurchaseUnorderedCommercialCandidatesV1> ReadCandidatesAsync(PurchaseUnorderedCommercialCandidateRequestV1 request,
+        CancellationToken cancellationToken = default) => throw new PurchasingServiceException(503, "purchasing_unordered_commercial_source_unavailable");
     Task<PurchaseUnorderedCommercialFactsV1> ReadPreviewAsync(PurchaseUnorderedCommercialReviewSubjectV1 subject,
         CancellationToken cancellationToken = default);
     Task<PurchaseUnorderedCommercialReviewWriteV1> RecordAsync(RecordPurchaseUnorderedCommercialReviewV1 request,

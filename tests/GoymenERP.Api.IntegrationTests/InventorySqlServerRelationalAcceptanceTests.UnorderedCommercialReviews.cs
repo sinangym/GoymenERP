@@ -78,6 +78,14 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var previewSubject = PurchaseUnorderedCommercialReviewContractV1.Subject(request);
         var previewOwner = new PurchaseUnorderedCommercialReviewServiceV1(db, company, new FixedCurrentUser(run.Actor, CompanyA), authority,
             correlation, physicalOwner, audit, writer, TimeProvider.System);
+        var candidates = await service.ReadCandidatesAsync(new(invoice.Id, lineId, "1"));
+        var actualCandidate = Assert.Single(candidates.Items);
+        Assert.Equal((source.AcceptanceId, source.AcceptanceLineId, physical.ReceiptId),
+            (actualCandidate.PhysicalReceipt.Occurrence.Source.AcceptanceId, actualCandidate.PhysicalReceipt.Occurrence.Source.AcceptanceLineId,
+                actualCandidate.PhysicalReceipt.Physical.ReceiptId));
+        Assert.False(candidates.HasNext);
+        Assert.Equal(409, (await Assert.ThrowsAsync<PurchasingServiceException>(() => service.ReadCandidatesAsync(new(invoice.Id, lineId, "2")))).Status);
+        Assert.Equal(400, (await Assert.ThrowsAsync<PurchasingServiceException>(() => service.ReadCandidatesAsync(new(invoice.Id, lineId, "1", -1)))).Status);
         var preview = await previewOwner.ReadPreviewAsync(previewSubject);
         Assert.Equal(100m, preview.Amounts.Net);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedCommercialReviews"));
@@ -104,6 +112,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         else
         {
             var first = await service.RecordAsync(request, metadata); Assert.False(first.IsReplay);
+            Assert.Empty((await service.ReadCandidatesAsync(new(invoice.Id, lineId, "1"))).Items);
             var replay = await service.RecordAsync(request, metadata with { CorrelationId = "retry-correlation" });
             Assert.True(replay.IsReplay); Assert.Equal("review-original", replay.OriginalCorrelationId);
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedCommercialReviews"));

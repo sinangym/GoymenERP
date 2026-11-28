@@ -40,6 +40,22 @@ public sealed partial class PurchasingHttpAcceptanceTests
         Assert.Equal("100.00", answer.GetProperty("record").GetProperty("facts").GetProperty("invoice").GetProperty("amounts").GetProperty("net").GetString());
     }
 
+    [Fact]
+    public async Task Commercial_candidate_read_binds_the_actual_invoice_line_and_preserves_exact_native_wire()
+    {
+        var owner = new CommercialHttpOwner(); using var host = CommercialHost(owner); using var client = CreateClient(host);
+        var subject = CommercialRequest();
+        using var response = await client.SendAsync(Post(PurchasingEndpoints.UnorderedCommercialReviewsPath + "/candidates", "unused",
+            JsonSerializer.Serialize(new PurchaseUnorderedCommercialCandidateRequestV1(subject.InvoiceId, subject.InvoiceLineId, subject.ExpectedInvoiceVersion), PurchasingJson.Options)));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); AssertPrivateNoStore(response);
+        var page = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(subject.InvoiceId, page.GetProperty("invoiceId").GetGuid());
+        Assert.Equal(subject.InvoiceLineId, page.GetProperty("invoiceLineId").GetGuid());
+        Assert.Equal("9007199254740993", page.GetProperty("invoiceVersion").GetString());
+        Assert.Equal("1", page.GetProperty("items")[0].GetProperty("receipt").GetProperty("acceptanceVersion").GetString());
+        Assert.Equal(0, owner.RecordCalls);
+    }
+
     [Theory]
     [InlineData(false, "unknown")] [InlineData(false, "duplicate")] [InlineData(false, "missing")]
     [InlineData(true, "unknown")] [InlineData(true, "duplicate")] [InlineData(true, "missing")]
@@ -69,7 +85,7 @@ public sealed partial class PurchasingHttpAcceptanceTests
         using var response = await client.SendAsync(Post(PurchasingEndpoints.UnorderedCommercialReviewsPath + "/preview", "SYN", JsonSerializer.Serialize(PurchaseUnorderedCommercialReviewContractV1.Subject(CommercialRequest()), PurchasingJson.Options)));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode); Assert.Equal(0, owner.PreviewCalls + owner.RecordCalls);
         var endpoints = factory.Services.GetServices<EndpointDataSource>().SelectMany(x => x.Endpoints).OfType<RouteEndpoint>();
-        foreach (var path in new[] { PurchasingEndpoints.UnorderedCommercialReviewsPath, PurchasingEndpoints.UnorderedCommercialReviewsPath + "/preview" })
+        foreach (var path in new[] { PurchasingEndpoints.UnorderedCommercialReviewsPath, PurchasingEndpoints.UnorderedCommercialReviewsPath + "/preview", PurchasingEndpoints.UnorderedCommercialReviewsPath + "/candidates" })
         {
             var endpoint = Assert.Single(endpoints, x => x.RoutePattern.RawText == path);
             Assert.Equal([PurchaseUnorderedCommercialReviewContractV1.Permission], endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
@@ -108,6 +124,12 @@ public sealed partial class PurchasingHttpAcceptanceTests
     {
         public int PreviewCalls { get; private set; } public int RecordCalls { get; private set; }
         public PurchasingCommandMetadata? Metadata { get; private set; }
+        public Task<PurchaseUnorderedCommercialCandidatesV1> ReadCandidatesAsync(PurchaseUnorderedCommercialCandidateRequestV1 request, CancellationToken token = default)
+        {
+            var facts = Facts(new(request.InvoiceId, request.ExpectedInvoiceVersion, request.InvoiceLineId, AcceptanceId, PurchaseOrderLineId, "1"));
+            return Task.FromResult(new PurchaseUnorderedCommercialCandidatesV1(CompanyA, request.InvoiceId, request.InvoiceLineId,
+                request.ExpectedInvoiceVersion, request.PageIndex, false, [facts]));
+        }
         public Task<PurchaseUnorderedCommercialFactsV1> ReadPreviewAsync(PurchaseUnorderedCommercialReviewSubjectV1 subject, CancellationToken token = default)
         { PreviewCalls++; return Task.FromResult(Facts(subject)); }
         public Task<PurchaseUnorderedCommercialReviewWriteV1> RecordAsync(RecordPurchaseUnorderedCommercialReviewV1 request, PurchasingCommandMetadata metadata, CancellationToken token = default)

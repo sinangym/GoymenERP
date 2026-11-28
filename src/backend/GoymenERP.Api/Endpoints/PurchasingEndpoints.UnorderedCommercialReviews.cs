@@ -16,6 +16,25 @@ public static partial class PurchasingEndpoints
     {
         var group = endpoints.MapGroup(UnorderedCommercialReviewsPath).WithTags("Purchasing").RequireCompanyContext()
             .RequireAuthorization(PurchaseUnorderedCommercialReviewContractV1.Permission);
+        group.MapPost("/candidates", async (HttpContext http, [FromServices] IPurchaseUnorderedCommercialReviewServiceV1 service,
+            ICorrelationContext correlation, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http.Response);
+            if (!http.Request.HasJsonContentType()) return Results.StatusCode(415);
+            if (http.Request.Query.Count != 0) return Problem(400, "validation_failed", correlation);
+            try
+            {
+                var request = PurchaseServiceOrderJsonV1.Read<PurchaseUnorderedCommercialCandidateRequestV1>(await ReadBodyAsync(http, token));
+                var page = await service.ReadCandidatesAsync(request, token);
+                return Results.Json(new PurchaseUnorderedCommercialCandidatePageViewV1(page.CompanyId, page.InvoiceId, page.InvoiceLineId,
+                    page.InvoiceVersion, page.PageIndex, page.HasNext, page.Items.Select(PurchaseUnorderedCommercialWireV1.Preview).ToArray()), PurchasingJson.Options);
+            }
+            catch (JsonException) { return Problem(400, "validation_failed", correlation); }
+            catch (PurchasingServiceException error) { return Problem(http, error, correlation); }
+        }).WithName("GetPurchaseUnorderedCommercialCandidatesV1").Accepts<PurchaseUnorderedCommercialCandidateRequestV1>("application/json")
+            .Produces<PurchaseUnorderedCommercialCandidatePageViewV1>().ProducesErpBadRequest("validation_failed").ProducesErpUnsupportedMediaType()
+            .ProducesErpCodeLessNotFound().ProducesErpConflict("version_conflict")
+            .ProducesErpUnprocessableEntity("purchasing_unordered_commercial_source_unavailable").ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
         group.MapPost("/preview", async (HttpContext http, [FromServices] IPurchaseUnorderedCommercialReviewServiceV1 service,
             ICorrelationContext correlation, CancellationToken token) =>
         {
@@ -55,6 +74,8 @@ public static partial class PurchasingEndpoints
 
 /// <summary>Existing invoice wire conventions: decimals and Int64 identities are exact invariant strings.
 /// No projected field authorizes a general invoice/product read or creates a price benchmark.</summary>
+public sealed record PurchaseUnorderedCommercialCandidatePageViewV1(Guid CompanyId, Guid InvoiceId, Guid InvoiceLineId,
+    string InvoiceVersion, int PageIndex, bool HasNext, IReadOnlyList<PurchaseUnorderedCommercialPreviewV1> Items);
 public sealed record PurchaseUnorderedCommercialPreviewV1(Guid CompanyId, PurchaseUnorderedCommercialInvoiceViewV1 Invoice,
     PurchaseUnorderedCommercialReceiptViewV1 Receipt);
 public sealed record PurchaseUnorderedCommercialInvoiceViewV1(Guid Id, string Version, Guid LineId, Guid ProductId, string ProductVersion,
