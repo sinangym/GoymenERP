@@ -32,7 +32,7 @@ public sealed partial class AiFeedbackPersistenceV1
                 Unreviewed = group.Sum(value => value.Kind == null ? 1 : 0)
             }).ToArrayAsync(cancellationToken);
         await Fence(companyId, actorId, freshConsumerFence, cancellationToken);
-        if (values.Any(value => value.Feature != "Panel")) throw new InvalidOperationException("Unsupported answer feature.");
+        if (values.Any(value => !AiAnswerReceiptRulesV1.SupportsFeature(value.Feature))) throw new InvalidOperationException("Unsupported answer feature.");
         return values.Select(value => new AiFeedbackMonthCountV1(value.Feature, value.Accepted, value.Corrected,
             value.Rejected, value.Reverted, value.Unreviewed, window.AsOfUtc)).ToArray();
     }
