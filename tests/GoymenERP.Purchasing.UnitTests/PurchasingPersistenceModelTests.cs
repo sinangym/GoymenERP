@@ -360,8 +360,10 @@ public sealed class PurchasingPersistenceModelTests
                 "20261122205751_AllowPurchaseSupplierReturnReplacement",
                 "20261127183937_AddPurchaseUnorderedAcceptanceFacts",
                 "20261128042229_AddPurchaseOrderServiceMemberships",
-                "20261128184113_AddUnorderedPhysicalReceiptClaims"],
-            context.Database.GetMigrations().TakeLast(30));
+                "20261128184113_AddUnorderedPhysicalReceiptClaims",
+                "20261128193148_AddUnorderedCommercialReviewHistory", "20261128200729_AddUnorderedInvoiceReceiptBindings",
+                "20261128215848_AddPurchaseUnorderedServiceAndMaterialShares"],
+            context.Database.GetMigrations().TakeLast(33));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var requests = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(PurchaseRequestRow))!;

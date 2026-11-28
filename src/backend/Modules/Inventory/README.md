@@ -1015,3 +1015,5 @@ table and retains the native immutable decision, movement and command ledgers. L
 Down first locks and refuses with **THROW 52377** while a base quantity or frozen unit proof remains.
 `InventoryBaseUnitScrapModelTests` and `InventorySqlServerRelationalAcceptanceTests.BaseUnitScraps.cs`
 contain model/guard/native-command sources; real SQL, full CI and independent K3 remain pending.
+
+- `20261128215859_AddInventoryBaseUnitAllocations`: same-table base-unit allocations and changes; legacy kind remains 1. Generated from the combined model; no data rewrite. Down first refuses protected history with locked THROW 52378 (forward fix). SQL execution and train pins/CI/K3 remain pending.

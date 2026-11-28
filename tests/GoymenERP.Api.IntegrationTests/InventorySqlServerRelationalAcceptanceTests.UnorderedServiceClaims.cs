@@ -42,6 +42,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var scope = run.Factory.Services.CreateAsyncScope();
         var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
         var db = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>(); await db.Database.MigrateAsync();
+        var downGuard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+            new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddPurchaseUnorderedServiceAndMaterialShares().DownOperations[0]).Sql;
+        await run.ExecuteAsync(downGuard);
         var audit = scope.ServiceProvider.GetRequiredService<IAuditEventCollector>();
         var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         PurchaseUnorderedAcceptanceRecordV1? materialOccurrence = null;
@@ -82,6 +85,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             RequestHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(JsonSerializer.Serialize(controlRequest, PurchasingJson.Options)),
             RecordJson = controlJson, RecordHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(controlJson), ActorId = control.ControlledBy, CorrelationId = "synthetic-control-original" });
         await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        Assert.Equal(52376, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(downGuard))).Number);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedServiceControls"));
         var currency = Guid.NewGuid();
         async Task<PurchaseIncomingInvoice> AddInvoice(decimal quantity)
         {

@@ -9,6 +9,19 @@ namespace GoymenERP.Purchasing.UnitTests;
 public sealed partial class PurchaseUnorderedServiceBindingPersistenceTests
 {
     [Fact]
+    public void AddPurchaseUnorderedServiceAndMaterialShares_Down_guards_all_protected_history_before_any_drop()
+    {
+        var migration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddPurchaseUnorderedServiceAndMaterialShares();
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52376", guard, StringComparison.Ordinal);
+        Assert.Contains("UPDLOCK, HOLDLOCK", guard, StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[UnorderedServiceControls]", guard, StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[InvoiceUnorderedServiceBindings]", guard, StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[InvoiceUnorderedMaterialShareBindings]", guard, StringComparison.Ordinal);
+        Assert.DoesNotContain(migration.UpOperations, x => x is Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation);
+    }
+
+    [Fact]
     public void Service_quantity_claim_uses_real_occurrence_and_reusable_control_without_fake_order_or_stock_FK()
     {
         using var db = Database(); var model = db.GetService<IDesignTimeModel>().Model;

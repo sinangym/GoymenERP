@@ -610,3 +610,5 @@ NOPO commercial review source: immutable actual invoice/physical-receipt facts, 
 ### Native unordered invoice receipt binding history
 
 `20261128200729_AddUnorderedInvoiceReceiptBindings` creates only the native company-scoped invoice/real receipt claim table and indexes (pure DDL Up). It preserves the existing ordered-receipt binding ledger. Down first runs one locked `UPDLOCK, HOLDLOCK` history guard and refuses with `THROW 52373` if any claim remains; retained history requires a forward fix. No existing history is rewritten. Unit migration/model parity and genuine occurrence → physical receipt → commercial review → invoice match/finalization SQL guard test sources are present; actual SQL and train acceptance remain pending.
+
+- `20261128215848_AddPurchaseUnorderedServiceAndMaterialShares`: immutable service controls and exact invoice quantity-share bindings. Generated from the combined model; no data rewrite. Down first refuses protected history with locked THROW 52376 (forward fix). SQL execution and train pins/CI/K3 remain pending.

@@ -185,7 +185,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationChangeRow", b =>
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationChangeStorageRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
@@ -209,6 +209,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
+                    b.Property<int>("QuantityKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -220,10 +225,6 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("SourceLabelId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("SourceRemainingKg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
                     b.Property<long>("SourceVersion")
                         .HasColumnType("bigint");
 
@@ -233,46 +234,41 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TargetLabelId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("TargetRemainingKg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("CompanyId", "SourceLabelId");
-
-                    b.HasIndex("CompanyId", "TargetAllocationId")
-                        .HasDatabaseName("IX_AllocationChanges_Target");
-
-                    b.HasIndex("CompanyId", "TargetLabelId");
+                    b.HasIndex("CompanyId", "SourceAllocationId", "QuantityKind");
 
                     b.HasIndex("CompanyId", "SourceAllocationId", "SourceVersion")
                         .IsUnique()
                         .HasDatabaseName("UX_AllocationChanges_SourceVersion");
 
+                    b.HasIndex("CompanyId", "SourceLabelId", "QuantityKind");
+
+                    b.HasIndex("CompanyId", "TargetAllocationId", "QuantityKind")
+                        .HasDatabaseName("IX_AllocationChanges_Target");
+
+                    b.HasIndex("CompanyId", "TargetLabelId", "QuantityKind");
+
                     b.ToTable("AllocationChanges", "inventory", t =>
                         {
                             t.HasCheckConstraint("CK_AllocationChanges_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceAllocationId] <> '00000000-0000-0000-0000-000000000000' AND [TargetAllocationId] <> '00000000-0000-0000-0000-000000000000' AND [SourceLabelId] <> '00000000-0000-0000-0000-000000000000' AND [TargetLabelId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_AllocationChanges_Kind", "([Kind] = 1 AND [SourceAllocationId] = [TargetAllocationId] AND [SourceLabelId] = [TargetLabelId] AND [TargetRemainingKg] <> [SourceRemainingKg]) OR ([Kind] = 2 AND [SourceAllocationId] <> [TargetAllocationId] AND [SourceLabelId] <> [TargetLabelId])");
+                            t.HasCheckConstraint("CK_AllocationChanges_Kind", "([Kind] = 1 AND [SourceAllocationId] = [TargetAllocationId] AND [SourceLabelId] = [TargetLabelId] AND (([QuantityKind] = 1 AND [TargetRemainingKg] <> [SourceRemainingKg]) OR ([QuantityKind] = 2 AND [TargetRemainingBaseQuantity] <> [SourceRemainingBaseQuantity]))) OR ([Kind] = 2 AND [SourceAllocationId] <> [TargetAllocationId] AND [SourceLabelId] <> [TargetLabelId])");
 
-                            t.HasCheckConstraint("CK_AllocationChanges_State", "[SourceVersion] >= 1 AND [SourceRemainingKg] > 0 AND [TargetRemainingKg] > 0");
+                            t.HasCheckConstraint("CK_AllocationChanges_State", "[SourceVersion] >= 1 AND (([QuantityKind] = 1 AND [SourceRemainingKg] IS NOT NULL AND [TargetRemainingKg] IS NOT NULL AND [SourceRemainingKg] > 0 AND [TargetRemainingKg] > 0 AND [SourceRemainingBaseQuantity] IS NULL AND [TargetRemainingBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind] = 2 AND [SourceRemainingKg] IS NULL AND [TargetRemainingKg] IS NULL AND [SourceRemainingBaseQuantity] IS NOT NULL AND [TargetRemainingBaseQuantity] IS NOT NULL AND [SourceRemainingBaseQuantity] > 0 AND [TargetRemainingBaseQuantity] > 0 AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([SourceRemainingBaseQuantity], [QuantityScale]) = [SourceRemainingBaseQuantity] AND ROUND([TargetRemainingBaseQuantity], [QuantityScale]) = [TargetRemainingBaseQuantity]))");
 
                             t.HasCheckConstraint("CK_AllocationChanges_Text", "LEN(LTRIM(RTRIM([Reason]))) > 0 AND LEN([ChangedBy]) > 0 AND LEN([CorrelationId]) > 0");
                         });
+
+                    b.HasDiscriminator<int>("QuantityKind");
+
+                    b.UseTphMappingStrategy();
                 });
 
-            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationRow", b =>
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationStorageRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("AllocatedKg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<int?>("AllocatedPieces")
-                        .HasColumnType("int");
 
                     b.Property<int>("Block")
                         .HasColumnType("int");
@@ -323,6 +319,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<int>("OwnerKind")
                         .HasColumnType("int");
 
+                    b.Property<int>("QuantityKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Reason")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -333,17 +334,6 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("ReleasedAtUtc")
                         .HasColumnType("datetimeoffset");
-
-                    b.Property<decimal?>("ReleasedKg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<decimal>("RemainingKg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<int?>("RemainingPieces")
-                        .HasColumnType("int");
 
                     b.Property<DateTimeOffset?>("ReservedUntilUtc")
                         .HasColumnType("datetimeoffset");
@@ -372,6 +362,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UX_Allocations_ActivePlanInput")
                         .HasFilter("[Status] = 1 AND [DemandKind] = 'manufacturing.plan-input'");
 
+                    b.HasIndex("CompanyId", "LabelId", "QuantityKind");
+
                     b.HasIndex("CompanyId", "DemandKind", "DemandId", "DemandLineId", "Status")
                         .HasDatabaseName("IX_Allocations_Demand");
 
@@ -386,7 +378,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Allocations_Pieces", "([AllocatedPieces] IS NULL AND [RemainingPieces] IS NULL) OR ([AllocatedPieces] IS NOT NULL AND [RemainingPieces] IS NOT NULL AND [AllocatedPieces] > 0 AND [RemainingPieces] >= 0 AND [RemainingPieces] <= [AllocatedPieces])");
 
-                            t.HasCheckConstraint("CK_Allocations_Quantity", "[AllocatedKg] > 0 AND [RemainingKg] >= 0 AND [RemainingKg] <= [AllocatedKg] AND (([Status] = 1 AND [RemainingKg] > 0) OR ([Status] IN (2, 3) AND [RemainingKg] = 0))");
+                            t.HasCheckConstraint("CK_Allocations_Quantity", "([QuantityKind] = 1 AND [AllocatedKg] IS NOT NULL AND [RemainingKg] IS NOT NULL AND [AllocatedKg] > 0 AND [RemainingKg] >= 0 AND [RemainingKg] <= [AllocatedKg] AND (([Status] = 1 AND [RemainingKg] > 0) OR ([Status] IN (2, 3) AND [RemainingKg] = 0)) AND [AllocatedBaseQuantity] IS NULL AND [RemainingBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind] = 2 AND [AllocatedKg] IS NULL AND [RemainingKg] IS NULL AND [ReleasedKg] IS NULL AND [AllocatedPieces] IS NULL AND [RemainingPieces] IS NULL AND [AllocatedBaseQuantity] IS NOT NULL AND [RemainingBaseQuantity] IS NOT NULL AND [AllocatedBaseQuantity] > 0 AND [RemainingBaseQuantity] >= 0 AND [RemainingBaseQuantity] <= [AllocatedBaseQuantity] AND (([Status] = 1 AND [RemainingBaseQuantity] > 0) OR ([Status] IN (2, 3) AND [RemainingBaseQuantity] = 0)) AND [IsSubstitute] = 0 AND [DemandKind] IS NOT NULL AND [DemandKind] = 'sales.order-line' AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([AllocatedBaseQuantity], [QuantityScale]) = [AllocatedBaseQuantity] AND ROUND([RemainingBaseQuantity], [QuantityScale]) = [RemainingBaseQuantity])");
 
                             t.HasCheckConstraint("CK_Allocations_Release", "([Status] = 3 AND [ReleasedAtUtc] IS NOT NULL AND [ReleaseReason] IS NOT NULL AND LEN(LTRIM(RTRIM([ReleaseReason]))) > 0) OR ([Status] <> 3 AND [ReleasedAtUtc] IS NULL AND [ReleaseReason] IS NULL)");
 
@@ -396,6 +388,10 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Allocations_Substitute", "[IsSubstitute] = 0 OR ([DemandKind] IS NOT NULL AND [DemandKind] = 'sales.order-line')");
                         });
+
+                    b.HasDiscriminator<int>("QuantityKind");
+
+                    b.UseTphMappingStrategy();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AverageCostLedgerRow", b =>
@@ -3886,6 +3882,160 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationChangeRow", b =>
+                {
+                    b.HasBaseType("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationChangeStorageRow");
+
+                    b.Property<decimal>("SourceRemainingKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal>("TargetRemainingKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_AllocationChanges_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceAllocationId] <> '00000000-0000-0000-0000-000000000000' AND [TargetAllocationId] <> '00000000-0000-0000-0000-000000000000' AND [SourceLabelId] <> '00000000-0000-0000-0000-000000000000' AND [TargetLabelId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_AllocationChanges_Kind", "([Kind] = 1 AND [SourceAllocationId] = [TargetAllocationId] AND [SourceLabelId] = [TargetLabelId] AND (([QuantityKind] = 1 AND [TargetRemainingKg] <> [SourceRemainingKg]) OR ([QuantityKind] = 2 AND [TargetRemainingBaseQuantity] <> [SourceRemainingBaseQuantity]))) OR ([Kind] = 2 AND [SourceAllocationId] <> [TargetAllocationId] AND [SourceLabelId] <> [TargetLabelId])");
+
+                            t.HasCheckConstraint("CK_AllocationChanges_State", "[SourceVersion] >= 1 AND (([QuantityKind] = 1 AND [SourceRemainingKg] IS NOT NULL AND [TargetRemainingKg] IS NOT NULL AND [SourceRemainingKg] > 0 AND [TargetRemainingKg] > 0 AND [SourceRemainingBaseQuantity] IS NULL AND [TargetRemainingBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind] = 2 AND [SourceRemainingKg] IS NULL AND [TargetRemainingKg] IS NULL AND [SourceRemainingBaseQuantity] IS NOT NULL AND [TargetRemainingBaseQuantity] IS NOT NULL AND [SourceRemainingBaseQuantity] > 0 AND [TargetRemainingBaseQuantity] > 0 AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([SourceRemainingBaseQuantity], [QuantityScale]) = [SourceRemainingBaseQuantity] AND ROUND([TargetRemainingBaseQuantity], [QuantityScale]) = [TargetRemainingBaseQuantity]))");
+
+                            t.HasCheckConstraint("CK_AllocationChanges_Text", "LEN(LTRIM(RTRIM([Reason]))) > 0 AND LEN([ChangedBy]) > 0 AND LEN([CorrelationId]) > 0");
+                        });
+
+                    b.HasDiscriminator().HasValue(1);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.BaseUnitAllocationChangeRow", b =>
+                {
+                    b.HasBaseType("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationChangeStorageRow");
+
+                    b.Property<int>("QuantityScale")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("SourceRemainingBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.Property<decimal>("TargetRemainingBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UnitProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("UnitProfileVersion")
+                        .HasColumnType("bigint");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_AllocationChanges_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceAllocationId] <> '00000000-0000-0000-0000-000000000000' AND [TargetAllocationId] <> '00000000-0000-0000-0000-000000000000' AND [SourceLabelId] <> '00000000-0000-0000-0000-000000000000' AND [TargetLabelId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_AllocationChanges_Kind", "([Kind] = 1 AND [SourceAllocationId] = [TargetAllocationId] AND [SourceLabelId] = [TargetLabelId] AND (([QuantityKind] = 1 AND [TargetRemainingKg] <> [SourceRemainingKg]) OR ([QuantityKind] = 2 AND [TargetRemainingBaseQuantity] <> [SourceRemainingBaseQuantity]))) OR ([Kind] = 2 AND [SourceAllocationId] <> [TargetAllocationId] AND [SourceLabelId] <> [TargetLabelId])");
+
+                            t.HasCheckConstraint("CK_AllocationChanges_State", "[SourceVersion] >= 1 AND (([QuantityKind] = 1 AND [SourceRemainingKg] IS NOT NULL AND [TargetRemainingKg] IS NOT NULL AND [SourceRemainingKg] > 0 AND [TargetRemainingKg] > 0 AND [SourceRemainingBaseQuantity] IS NULL AND [TargetRemainingBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind] = 2 AND [SourceRemainingKg] IS NULL AND [TargetRemainingKg] IS NULL AND [SourceRemainingBaseQuantity] IS NOT NULL AND [TargetRemainingBaseQuantity] IS NOT NULL AND [SourceRemainingBaseQuantity] > 0 AND [TargetRemainingBaseQuantity] > 0 AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([SourceRemainingBaseQuantity], [QuantityScale]) = [SourceRemainingBaseQuantity] AND ROUND([TargetRemainingBaseQuantity], [QuantityScale]) = [TargetRemainingBaseQuantity]))");
+
+                            t.HasCheckConstraint("CK_AllocationChanges_Text", "LEN(LTRIM(RTRIM([Reason]))) > 0 AND LEN([ChangedBy]) > 0 AND LEN([CorrelationId]) > 0");
+                        });
+
+                    b.HasDiscriminator().HasValue(2);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationRow", b =>
+                {
+                    b.HasBaseType("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationStorageRow");
+
+                    b.Property<decimal>("AllocatedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("AllocatedPieces")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("ReleasedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal>("RemainingKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("RemainingPieces")
+                        .HasColumnType("int");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Allocations_Demand", "([DemandKind] IS NULL AND [DemandId] IS NULL AND [DemandLineId] IS NULL AND [DemandProductId] IS NULL AND [DemandProductVersion] IS NULL AND [Reason] IS NULL AND [ReservedUntilUtc] IS NULL) OR ([DemandKind] IS NOT NULL AND [DemandKind] IN ('sales.order-line','sales.subcontract-service-order-line') AND [DemandId] IS NOT NULL AND [DemandId] <> '00000000-0000-0000-0000-000000000000' AND [DemandLineId] IS NOT NULL AND [DemandLineId] <> '00000000-0000-0000-0000-000000000000' AND [DemandProductId] IS NOT NULL AND [DemandProductId] <> '00000000-0000-0000-0000-000000000000' AND [DemandProductVersion] IS NOT NULL AND LEN([DemandProductVersion]) > 0 AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0) OR ([DemandKind] IS NOT NULL AND [DemandKind] = 'manufacturing.plan-input' AND [DemandId] IS NOT NULL AND [DemandId] <> '00000000-0000-0000-0000-000000000000' AND [DemandLineId] IS NOT NULL AND [DemandLineId] = [LabelId] AND [DemandProductId] IS NOT NULL AND [DemandProductId] <> '00000000-0000-0000-0000-000000000000' AND [DemandProductVersion] IS NOT NULL AND LEN([DemandProductVersion]) > 0 AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0 AND [ReservedUntilUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Allocations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [OwnerId] <> '00000000-0000-0000-0000-000000000000' AND [CustodianId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' AND [LabelId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_Allocations_Pieces", "([AllocatedPieces] IS NULL AND [RemainingPieces] IS NULL) OR ([AllocatedPieces] IS NOT NULL AND [RemainingPieces] IS NOT NULL AND [AllocatedPieces] > 0 AND [RemainingPieces] >= 0 AND [RemainingPieces] <= [AllocatedPieces])");
+
+                            t.HasCheckConstraint("CK_Allocations_Quantity", "([QuantityKind] = 1 AND [AllocatedKg] IS NOT NULL AND [RemainingKg] IS NOT NULL AND [AllocatedKg] > 0 AND [RemainingKg] >= 0 AND [RemainingKg] <= [AllocatedKg] AND (([Status] = 1 AND [RemainingKg] > 0) OR ([Status] IN (2, 3) AND [RemainingKg] = 0)) AND [AllocatedBaseQuantity] IS NULL AND [RemainingBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind] = 2 AND [AllocatedKg] IS NULL AND [RemainingKg] IS NULL AND [ReleasedKg] IS NULL AND [AllocatedPieces] IS NULL AND [RemainingPieces] IS NULL AND [AllocatedBaseQuantity] IS NOT NULL AND [RemainingBaseQuantity] IS NOT NULL AND [AllocatedBaseQuantity] > 0 AND [RemainingBaseQuantity] >= 0 AND [RemainingBaseQuantity] <= [AllocatedBaseQuantity] AND (([Status] = 1 AND [RemainingBaseQuantity] > 0) OR ([Status] IN (2, 3) AND [RemainingBaseQuantity] = 0)) AND [IsSubstitute] = 0 AND [DemandKind] IS NOT NULL AND [DemandKind] = 'sales.order-line' AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([AllocatedBaseQuantity], [QuantityScale]) = [AllocatedBaseQuantity] AND ROUND([RemainingBaseQuantity], [QuantityScale]) = [RemainingBaseQuantity])");
+
+                            t.HasCheckConstraint("CK_Allocations_Release", "([Status] = 3 AND [ReleasedAtUtc] IS NOT NULL AND [ReleaseReason] IS NOT NULL AND LEN(LTRIM(RTRIM([ReleaseReason]))) > 0) OR ([Status] <> 3 AND [ReleasedAtUtc] IS NULL AND [ReleaseReason] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Allocations_ReleasedKg", "[ReleasedKg] IS NULL OR ([Status] = 3 AND [ReleasedKg] > 0 AND [ReleasedKg] <= [AllocatedKg])");
+
+                            t.HasCheckConstraint("CK_Allocations_State", "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] = 1 AND [Status] IN (1, 2, 3) AND [Version] >= 1");
+
+                            t.HasCheckConstraint("CK_Allocations_Substitute", "[IsSubstitute] = 0 OR ([DemandKind] IS NOT NULL AND [DemandKind] = 'sales.order-line')");
+                        });
+
+                    b.HasDiscriminator().HasValue(1);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.BaseUnitAllocationRow", b =>
+                {
+                    b.HasBaseType("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationStorageRow");
+
+                    b.Property<decimal>("AllocatedBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.Property<int>("QuantityScale")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("RemainingBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UnitProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("UnitProfileVersion")
+                        .HasColumnType("bigint");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Allocations_Demand", "([DemandKind] IS NULL AND [DemandId] IS NULL AND [DemandLineId] IS NULL AND [DemandProductId] IS NULL AND [DemandProductVersion] IS NULL AND [Reason] IS NULL AND [ReservedUntilUtc] IS NULL) OR ([DemandKind] IS NOT NULL AND [DemandKind] IN ('sales.order-line','sales.subcontract-service-order-line') AND [DemandId] IS NOT NULL AND [DemandId] <> '00000000-0000-0000-0000-000000000000' AND [DemandLineId] IS NOT NULL AND [DemandLineId] <> '00000000-0000-0000-0000-000000000000' AND [DemandProductId] IS NOT NULL AND [DemandProductId] <> '00000000-0000-0000-0000-000000000000' AND [DemandProductVersion] IS NOT NULL AND LEN([DemandProductVersion]) > 0 AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0) OR ([DemandKind] IS NOT NULL AND [DemandKind] = 'manufacturing.plan-input' AND [DemandId] IS NOT NULL AND [DemandId] <> '00000000-0000-0000-0000-000000000000' AND [DemandLineId] IS NOT NULL AND [DemandLineId] = [LabelId] AND [DemandProductId] IS NOT NULL AND [DemandProductId] <> '00000000-0000-0000-0000-000000000000' AND [DemandProductVersion] IS NOT NULL AND LEN([DemandProductVersion]) > 0 AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0 AND [ReservedUntilUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Allocations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [OwnerId] <> '00000000-0000-0000-0000-000000000000' AND [CustodianId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' AND [LabelId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_Allocations_Pieces", "([AllocatedPieces] IS NULL AND [RemainingPieces] IS NULL) OR ([AllocatedPieces] IS NOT NULL AND [RemainingPieces] IS NOT NULL AND [AllocatedPieces] > 0 AND [RemainingPieces] >= 0 AND [RemainingPieces] <= [AllocatedPieces])");
+
+                            t.HasCheckConstraint("CK_Allocations_Quantity", "([QuantityKind] = 1 AND [AllocatedKg] IS NOT NULL AND [RemainingKg] IS NOT NULL AND [AllocatedKg] > 0 AND [RemainingKg] >= 0 AND [RemainingKg] <= [AllocatedKg] AND (([Status] = 1 AND [RemainingKg] > 0) OR ([Status] IN (2, 3) AND [RemainingKg] = 0)) AND [AllocatedBaseQuantity] IS NULL AND [RemainingBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind] = 2 AND [AllocatedKg] IS NULL AND [RemainingKg] IS NULL AND [ReleasedKg] IS NULL AND [AllocatedPieces] IS NULL AND [RemainingPieces] IS NULL AND [AllocatedBaseQuantity] IS NOT NULL AND [RemainingBaseQuantity] IS NOT NULL AND [AllocatedBaseQuantity] > 0 AND [RemainingBaseQuantity] >= 0 AND [RemainingBaseQuantity] <= [AllocatedBaseQuantity] AND (([Status] = 1 AND [RemainingBaseQuantity] > 0) OR ([Status] IN (2, 3) AND [RemainingBaseQuantity] = 0)) AND [IsSubstitute] = 0 AND [DemandKind] IS NOT NULL AND [DemandKind] = 'sales.order-line' AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([AllocatedBaseQuantity], [QuantityScale]) = [AllocatedBaseQuantity] AND ROUND([RemainingBaseQuantity], [QuantityScale]) = [RemainingBaseQuantity])");
+
+                            t.HasCheckConstraint("CK_Allocations_Release", "([Status] = 3 AND [ReleasedAtUtc] IS NOT NULL AND [ReleaseReason] IS NOT NULL AND LEN(LTRIM(RTRIM([ReleaseReason]))) > 0) OR ([Status] <> 3 AND [ReleasedAtUtc] IS NULL AND [ReleaseReason] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Allocations_ReleasedKg", "[ReleasedKg] IS NULL OR ([Status] = 3 AND [ReleasedKg] > 0 AND [ReleasedKg] <= [AllocatedKg])");
+
+                            t.HasCheckConstraint("CK_Allocations_State", "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] = 1 AND [Status] IN (1, 2, 3) AND [Version] >= 1");
+
+                            t.HasCheckConstraint("CK_Allocations_Substitute", "[IsSubstitute] = 0 OR ([DemandKind] IS NOT NULL AND [DemandKind] = 'sales.order-line')");
+                        });
+
+                    b.HasDiscriminator().HasValue(2);
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.BalanceRow", b =>
                 {
                     b.HasBaseType("GoymenERP.Modules.Inventory.Infrastructure.Persistence.BalanceStorageRow");
@@ -4000,7 +4150,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.HasDiscriminator().HasValue(1);
                 });
 
-            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationChangeRow", b =>
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationChangeStorageRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
@@ -4008,53 +4158,53 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationRow", null)
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationStorageRow", null)
                         .WithMany()
-                        .HasForeignKey("CompanyId", "SourceAllocationId")
-                        .HasPrincipalKey("CompanyId", "Id")
+                        .HasForeignKey("CompanyId", "SourceAllocationId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "Id", "QuantityKind")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.LabelRow", null)
                         .WithMany()
-                        .HasForeignKey("CompanyId", "SourceLabelId")
-                        .HasPrincipalKey("CompanyId", "Id")
+                        .HasForeignKey("CompanyId", "SourceLabelId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "Id", "StockQuantityKind")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationRow", null)
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationStorageRow", null)
                         .WithMany()
-                        .HasForeignKey("CompanyId", "TargetAllocationId")
-                        .HasPrincipalKey("CompanyId", "Id")
+                        .HasForeignKey("CompanyId", "TargetAllocationId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "Id", "QuantityKind")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.LabelRow", null)
                         .WithMany()
-                        .HasForeignKey("CompanyId", "TargetLabelId")
-                        .HasPrincipalKey("CompanyId", "Id")
+                        .HasForeignKey("CompanyId", "TargetLabelId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "Id", "StockQuantityKind")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationRow", b =>
+            modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationStorageRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.LabelRow", null)
-                        .WithMany()
-                        .HasForeignKey("CompanyId", "LabelId")
-                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.OrganizationLocationReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.LabelRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LabelId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "Id", "StockQuantityKind")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -4173,7 +4323,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationRow", null)
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationStorageRow", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "PhysicalAllocationId")
                         .HasPrincipalKey("CompanyId", "Id")
@@ -4233,7 +4383,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventorySubcontractAllocationSourceRow", b =>
                 {
-                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationRow", null)
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.AllocationStorageRow", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "AllocationId")
                         .HasPrincipalKey("CompanyId", "Id")

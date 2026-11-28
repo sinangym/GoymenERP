@@ -10,7 +10,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task Native_base_allocations_use_real_base_balance_and_same_ledger_version_audit_and_replay()
     {
-        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "ALLOCATION");
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+            new GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations.AddInventoryBaseUnitAllocations().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var receipt = await NativeBaseReceiptAsync(run, "ALLOCATION");
         var order = Guid.NewGuid(); var line = Guid.NewGuid(); var metadata = Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.PhysicalAllocationWrite };
         var request = new CreatePhysicalSalesAllocationV2(Guid.NewGuid(), order, line, receipt.Request.Source.ProductId, receipt.Request.Source.ExpectedProductVersion,
             receipt.Request.LabelId, receipt.Result.LabelVersion, "2", "SENTETIK gerçek etiket tahsisi", null);
@@ -33,6 +37,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         }
         Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id=@id AND QuantityKind=2 AND AllocatedKg IS NULL AND RemainingKg IS NULL", ("@id", request.AllocationId)));
+        Assert.Equal(52378, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard))).Number);
+        var missingSource = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(
+            "UPDATE inventory.Allocations SET DemandKind=NULL,DemandId=NULL,DemandLineId=NULL,DemandProductId=NULL,DemandProductVersion=NULL,Reason=NULL,ReservedUntilUtc=NULL WHERE Id=@id",
+            ("@id", request.AllocationId)));
+        Assert.Equal(547, missingSource.Number); Assert.Contains("CK_Allocations_Quantity", missingSource.Message, StringComparison.Ordinal);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id=@id AND QuantityKind=2 AND DemandKind='sales.order-line'", ("@id", request.AllocationId)));
         await using (var scope = run.Store(CompanyA))
         {
             var writer = BaseAllocationWriter(scope.Store, scope.DbContext, request, receipt.Request.Source.UnitId, "3");
@@ -48,6 +58,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var history = Assert.Single(Assert.Single(native!.Items).Changes);
             Assert.Equal(("2", "3", "1"), (history.SourceRemainingQuantity, history.TargetRemainingQuantity, history.SourceVersion));
             Assert.Equal("Released", native.Items[0].Allocation.Status);
+            Assert.Equal(52378, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard))).Number);
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.AllocationChanges WHERE SourceAllocationId=@id AND QuantityKind=2", ("@id", request.AllocationId)));
         }
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.AllocationChanges WHERE SourceAllocationId=@id AND QuantityKind=2 AND SourceRemainingKg IS NULL AND TargetRemainingKg IS NULL", ("@id", request.AllocationId)));
         Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
