@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CAPABILITY, CAPABILITY_ROUTE } from '../shell/capabilities'
 import { INVENTORY_STOCK_POSITIONS_CAPABILITY } from '../inventory/capabilities'
 import { INVENTORY_LABEL_DETAIL_ROUTE } from '../inventory/labelDetailRoute'
+import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE } from '../accounting/capabilities'
 import { MANUFACTURING_CAPABILITY, MANUFACTURING_ROUTE } from '../manufacturing/capabilities'
 import { hasOpenRecordTool, openRecordScreen } from './aiOpenRecordContext'
 
@@ -19,6 +20,9 @@ describe('B1 exact supported record routes', () => {
       expect(openRecordScreen(path)?.detailCapability).toBe(capability)
     }
   })
+  it('uses the native Accounting journal detail route and capability', () => {
+    expect(openRecordScreen(ACCOUNTING_ROUTE.journalsDetail.replace(':journalId', id))?.detailCapability).toBe(ACCOUNTING_CAPABILITY.journalsDetail)
+  })
   it('uses the actual label detail route and its existing stock-positions capability', () => {
     expect(openRecordScreen(INVENTORY_LABEL_DETAIL_ROUTE.replace(':labelId', id))?.detailCapability)
       .toBe(INVENTORY_STOCK_POSITIONS_CAPABILITY)
@@ -30,6 +34,7 @@ describe('B1 exact supported record routes', () => {
     expect(openRecordScreen(MANUFACTURING_ROUTE[capability].replace(parameter, id))?.detailCapability).toBe(capability)
   })
   it.each([
+    [`/muhasebe/fisler/${id}`, 'accounting.journal.summary', 'accounting.journals.detail', 'accounting.journal-summary.v1'],
     [`/cari/${id}`, 'counterparty.party.summary', 'cari.parties.detail', 'counterparty.party-summary.v1'],
     [`/lojistik/yukleme-talimatlari/${id}`, 'logistics.loading-instruction.shipment-status', 'logistics.instructions.detail', 'logistics.instruction-shipment-status.v1'],
     [`/satis/siparisler/${id}`, 'sales.order.draft-summary', 'sales.drafts.detail', 'sales.draft-summary.v1'],
@@ -44,7 +49,8 @@ describe('B1 exact supported record routes', () => {
     expect(hasOpenRecordTool(screen!, [{ toolId, version: '2', ownerModule: 'test', dataClass: 'Internal' }])).toBe(false)
     expect(hasOpenRecordTool(screen!, [])).toBe(false)
   })
-  it.each(['/', '/cari', '/cari/yeni', `/cari/${id}/bilgiler`, `/cari/${id}/extra`,
+  it.each(['/muhasebe/fisler', '/muhasebe/fisler/not-a-guid', '/muhasebe/fisler/00000000-0000-0000-0000-000000000000',
+    `/muhasebe/fisler/${id}/extra`, `/muhasebe/fisler/${id}\n`, '/', '/cari', '/cari/yeni', `/cari/${id}/bilgiler`, `/cari/${id}/extra`,
     '/cari/00000000-0000-0000-0000-000000000000', '/cari/not-a-guid',
     '/lojistik/yukleme-talimatlari', '/lojistik/yukleme-talimatlari/yeni', `/onaylarim/counterparty.tax-identity-change.v1/${id}`,
     '/satis/siparisler', '/satis/siparisler/yeni', '/satis/siparisler/00000000-0000-0000-0000-000000000000',

@@ -7,6 +7,9 @@ namespace GoymenERP.Modules.Accounting.Application;
 /// </summary>
 public interface IAccountingOwnerReadV1
 {
+    Task<AccountingApiResult<JournalDetailV1>> GetJournalAsync(Guid journalId, CancellationToken cancellationToken) =>
+        Task.FromResult(new AccountingApiResult<JournalDetailV1>(AccountingApiStatus.Unavailable, null, false, null));
+
     Task<AccountingApiResult<PeriodPageV1>> ListPeriodsAsync(int? pageSize, string? cursor, CancellationToken cancellationToken);
 
     Task<AccountingApiResult<JournalPageV1>> ListJournalsAsync(Guid? periodId, int? pageSize, string? cursor,

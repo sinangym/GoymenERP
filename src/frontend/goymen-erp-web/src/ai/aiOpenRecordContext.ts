@@ -9,6 +9,7 @@ export interface AiOpenRecordScreen {
 
 // Only explicit owner READ families are supported. A route is a reference, never authorization or owner data.
 export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
+  const journal = /^\/muhasebe\/fisler\/([0-9a-f-]+)$/i.exec(pathname)
   const party = /^\/cari\/([0-9a-f-]+)$/i.exec(pathname)
   const instruction = /^\/lojistik\/yukleme-talimatlari\/([0-9a-f-]+)$/i.exec(pathname)
   const draft = /^\/satis\/siparisler\/([0-9a-f-]+)$/i.exec(pathname)
@@ -16,11 +17,14 @@ export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
   const inventoryLabel = /^\/stok\/etiket\/([0-9a-f-]+)$/i.exec(pathname)
   const productionPlan = /^\/uretim\/plan\/([0-9a-f-]+)$/i.exec(pathname)
   const productionOrder = /^\/uretim\/emir\/([0-9a-f-]+)$/i.exec(pathname)
-  const match = party ?? instruction ?? draft ?? purchaseOrder ?? inventoryLabel ?? productionPlan ?? productionOrder
+  const match = journal ?? party ?? instruction ?? draft ?? purchaseOrder ?? inventoryLabel ?? productionPlan ?? productionOrder
   const id = match?.[1]
   if (match?.[0] !== pathname || !id || id.length !== 36 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     || id === '00000000-0000-0000-0000-000000000000') return null
-  return party ? {
+  return journal ? {
+    context: { targetKind: 'accounting.journal.summary', targetId: id },
+    detailCapability: 'accounting.journals.detail', toolId: 'accounting.journal-summary.v1', toolVersion: '1',
+  } : party ? {
     context: { targetKind: 'counterparty.party.summary', targetId: id },
     detailCapability: 'cari.parties.detail', toolId: 'counterparty.party-summary.v1', toolVersion: '1',
   } : instruction ? {

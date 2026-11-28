@@ -18,6 +18,8 @@ internal sealed record AiOpenRecordContextBindingV1(AiOpenRecordContextV1 Contex
         if (context.TargetId == Guid.Empty || context.ExpectedSourceVersion is { } version && !IsSourceVersion(version)) return false;
         binding = context.TargetKind switch
         {
+            AccountingJournalSummaryAiToolV1.TargetKind => new(context, AccountingJournalSummaryAiToolV1.ToolId,
+                AccountingJournalSummaryAiToolV1.ToolVersion, AccountingJournalSummaryAiToolV1.JournalIdField),
             ManufacturingRecordSummaryAiToolV1.PlanTargetKind => new(context, ManufacturingRecordSummaryAiToolV1.PlanToolId,
                 ManufacturingRecordSummaryAiToolV1.ToolVersion, ManufacturingRecordSummaryAiToolV1.PlanIdField),
             ManufacturingRecordSummaryAiToolV1.OrderTargetKind => new(context, ManufacturingRecordSummaryAiToolV1.OrderToolId,

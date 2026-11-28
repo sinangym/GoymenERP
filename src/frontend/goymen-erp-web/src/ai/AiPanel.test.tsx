@@ -488,6 +488,7 @@ describe('WP-B5 existing panel mode boundary',()=>{
 
 
 describe('B1 open-record question binding', () => {
+  const journalTool = { toolId: 'accounting.journal-summary.v1', version: '1', ownerModule: 'Accounting', dataClass: 'Confidential' }
   const partyTool = { toolId: 'counterparty.party-summary.v1', version: '1', ownerModule: 'counterparty', dataClass: 'Internal' }
   const instructionTool = { toolId: 'logistics.instruction-shipment-status.v1', version: '1', ownerModule: 'logistics', dataClass: 'Internal' }
   const purchaseTool = { toolId: 'purchasing.order-summary.v1', version: '1', ownerModule: 'Purchasing', dataClass: 'Internal' }
@@ -496,6 +497,7 @@ describe('B1 open-record question binding', () => {
   const productionOrderTool = { toolId: 'manufacturing.order-summary.v1', version: '1', ownerModule: 'Manufacturing', dataClass: 'Internal' }
   const cannotAnswer = { outcome: 'cannot_answer', toolResults: [], answer: null }
   it.each([
+    [`/muhasebe/fisler/${TARGET_ID}`, 'accounting.journals.detail', journalTool, 'accounting.journal.summary'],
     [`/cari/${TARGET_ID}`, 'cari.parties.detail', partyTool, 'counterparty.party.summary'],
     [`/lojistik/yukleme-talimatlari/${TARGET_ID}`, 'logistics.instructions.detail', instructionTool, 'logistics.loading-instruction.shipment-status'],
     [`/satinalma/siparisler/${TARGET_ID}`, 'purchasing.orders.detail', purchaseTool, 'purchasing.order.summary'],
@@ -516,11 +518,13 @@ describe('B1 open-record question binding', () => {
     expect(JSON.parse(String(askCalls(fetch)[0]![1]!.body))).toEqual({ question: 'Bu kaydı açıkla', openRecordContext: { targetKind, targetId: TARGET_ID } })
   })
   it.each([
+    { path: `/muhasebe/fisler/${TARGET_ID}`, capabilities: [], tools: [journalTool] },
+    { path: `/muhasebe/fisler/${TARGET_ID}`, capabilities: ['accounting.journals.detail'], tools: [{ ...journalTool, version: '2' }] },
     { path: `/uretim/plan/${TARGET_ID}`, capabilities: [], tools: [planTool] },
     { path: `/uretim/plan/${TARGET_ID}`, capabilities: ['manufacturing.plans.detail'], tools: [productionOrderTool] },
     { path: `/uretim/emir/${TARGET_ID}`, capabilities: [], tools: [productionOrderTool] },
     { path: `/uretim/emir/${TARGET_ID}`, capabilities: ['manufacturing.orders.detail'], tools: [{ ...productionOrderTool, version: '2' }] },
-  ])('keeps manufacturing context closed without its native capability and exact tool: %j', async ({ path, capabilities, tools }) => {
+  ])('keeps record context closed without its native capability and exact tool: %j', async ({ path, capabilities, tools }) => {
     const fetch = installFetch(capabilities, { capabilities: () => json({ ...READY, tools }) })
     renderShell(path)
     const panel = await openPanel()
