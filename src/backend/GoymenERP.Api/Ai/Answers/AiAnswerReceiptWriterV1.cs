@@ -19,7 +19,7 @@ public interface IAiAnswerReceiptWriterV1
 
 }
 
-/// <summary>Final visible Panel answers only; explicit ERP and general-chat profiles share the same content-free owner.</summary>
+/// <summary>Final visible Panel and typed Document answers share the same content-free evidence owner.</summary>
 public sealed class AiAnswerReceiptWriterV1(IAiAnswerReceiptPersistenceV1? persistence, TimeProvider clock) : IAiAnswerReceiptWriterV1
 {
     public Task<Guid?> RecordAsync(Guid companyId, string actorId, string correlationId, AiGatewayAnswerV1 answer,

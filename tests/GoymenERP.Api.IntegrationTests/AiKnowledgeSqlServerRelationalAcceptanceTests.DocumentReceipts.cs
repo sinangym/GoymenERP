@@ -1,3 +1,5 @@
+using GoymenERP.Api.Ai.Answers;
+using GoymenERP.Api.Ai.DocumentDrafts;
 using GoymenERP.Modules.AiKnowledge.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -43,14 +45,22 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
         await WithDatabaseAsync(async connection =>
         {
             var panel = AnswerReceipt();
-            var document = AnswerReceipt() with { Feature = "Document", ModelDeployment = null };
-            await using (var first = Db(connection, document.CompanyId))
+            Guid documentId;
+            await using (var first = Db(connection, panel.CompanyId))
             {
-                var owner = AnswerStore(first, document.CompanyId);
+                var owner = AnswerStore(first, panel.CompanyId);
                 Assert.True(await owner.TryAddAsync(panel, AnswerIdentity(panel), _ => Task.CompletedTask));
-                Assert.True(await owner.TryAddAsync(document, AnswerIdentity(document), _ => Task.CompletedTask));
+                // The actual deterministic projection and typed writer are reused; there is no fabricated model deployment.
+                var draft = AiDocumentDraftValidator.Build(AiDocumentDraftKindsV1.IncomingInvoice, AiDocumentReadingTiersV1.StructuredFile,
+                    new(new string('a', 64), AiDocumentMediaTypesV1.Xml, 10, AiDraftRetentionV1.Decision, AnswerAt, AnswerAt.AddDays(90)),
+                    [], new AiExtractedDocumentV1(), new AiDraftMatchesV1(null, new Dictionary<int, AiProductMatchV1>()),
+                    AiDocumentDraftService.OpenIn(AiDocumentDraftKindsV1.IncomingInvoice));
+                documentId = Assert.IsType<Guid>(await new AiAnswerReceiptWriterV1(owner, new AnswerClock(AnswerAt))
+                    .RecordDocumentDraftAsync(panel.CompanyId, Approver.ToString("D"), "SENTETIK-document", draft, "7", _ => Task.CompletedTask));
             }
-            await using var restarted = Db(connection, document.CompanyId);
+            await using var restarted = Db(connection, panel.CompanyId);
+            var document = await AnswerStore(restarted, panel.CompanyId).GetOwnAsync(panel.CompanyId, documentId, Approver.ToString("D"), _ => Task.CompletedTask);
+            Assert.NotNull(document); Assert.Equal("Document", document.Feature); Assert.Null(document.ModelDeployment);
             var now = AnswerAt.AddHours(2); var feedback = FeedbackStore(restarted, document.CompanyId, now);
             var command = FeedbackCommand(document);
             Assert.Equal(AiFeedbackWriteStatusV1.Recorded, (await feedback.AppendAsync(command, _ => Task.CompletedTask)).Status);
