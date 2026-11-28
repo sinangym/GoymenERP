@@ -6224,6 +6224,52 @@
         "src/frontend/goymen-erp-web/src/ai/aiOpenRecordContext.test.ts"
       ],
       "execution": {
+        "purchasing_record_context_checkpoint": {
+          "source_commits": [
+            "8d1afece2",
+            "9286dbdc6",
+            "78df1923d",
+            "3dd5b3ba5",
+            "81de79b11",
+            "eea324d28",
+            "4cfa5b324",
+            "0972b63b6"
+          ],
+          "scope": "Fourth genuine exact-record family: existing Purchasing GetOrderDetail owner, exact OrderId/version/company and original commercial quantity texts only. No supplier/name/price/cost/free reason or derived readiness. Same existing panel/record-reference/capability/gateway/source/citation/receipt pipeline; no company aggregate relabel.",
+          "source_peer": "Full native owner/three source files, P2 negative quantity guard corrected in all7 fields; all four FE/context deltas and root composition read, unread0/no openP1P2; not formalK3.",
+          "backend": {
+            "head": "4cfa5b3245232fabf80a8f730beeac436dac9dd9",
+            "artifact": "b1-purchasing-native-context-20261128",
+            "total": 255,
+            "passed": 255,
+            "failed": 0,
+            "skipped": 0,
+            "api_errors": 0,
+            "api_warnings": 0,
+            "seconds": 92.8268374
+          },
+          "frontend": {
+            "head": "4cfa5b3245232fabf80a8f730beeac436dac9dd9",
+            "artifact": "b1-purchasing-context-ui-20261128",
+            "total": 96,
+            "passed": 96,
+            "failed": 0,
+            "pending": 0,
+            "vitest": 0,
+            "lint": 0,
+            "tsc": 2,
+            "retained_failure": "Client AiOpenRecordContext type union still had only3 families; no runtime assertion weakened."
+          },
+          "client_type_correction": {
+            "head": "0972b63b69802efc8f0a4d7e2a1586021e347f56",
+            "artifact": "b1-purchasing-context-type-fixed-20261128",
+            "tsc": 0,
+            "lint": 0,
+            "seconds": 53.9592203,
+            "scope": "Only literal type union corrected; prior96 runtime tests retained, not repeated."
+          },
+          "remaining": "Other record families/native why-waiting evidence and actual SQL/browser/fullCI/K3; source remains partial. Catalog/pins/allowlist/flags untouched."
+        },
         "sales_status_evidence_checkpoint": {
           "source_commits": [
             "8e7c21583",
