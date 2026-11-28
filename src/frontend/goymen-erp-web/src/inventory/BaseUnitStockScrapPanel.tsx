@@ -66,7 +66,7 @@ export function BaseUnitStockScrapPanel({ label, namespace, entry, actor, canRec
           <Field label={T.decisionReason}>{props => <textarea {...props} maxLength={1000} value={notes[item.scrapId] ?? ''} onChange={event => setNotes(current => ({ ...current, [item.scrapId]: event.target.value }))} />}</Field>
           <Button type="button" onClick={() => decide(item, 'Approve')}>{T.approve}</Button><Button type="button" onClick={() => decide(item, 'Reject')}>{T.reject}</Button>
         </fieldset>}</article>)}{data.windowFull ? <p>{T.more}</p> : null}</>}
-    {attempt.outcome?.type === 'unknown' ? <div role="alert"><p>{T.unknown}</p><Button type="button" disabled={attempt.sending || !retryAllowed} onClick={attempt.retry}>{T.retry}</Button></div> : null}
+    {attempt.snapshot !== null && !attempt.sending ? <div role="alert"><p>{T.unknown}</p><Button type="button" disabled={attempt.sending || !retryAllowed} onClick={attempt.retry}>{T.retry}</Button></div> : null}
     {attempt.outcome?.type === 'failed' ? <p role="alert">{T.failed} ({attempt.outcome.status})</p> : null}
     {attempt.outcome?.type === 'applied' ? <p role="status">{T.saved}</p> : null}
   </section>
