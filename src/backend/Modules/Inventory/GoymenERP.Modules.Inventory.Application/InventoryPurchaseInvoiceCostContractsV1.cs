@@ -25,7 +25,9 @@ public sealed record InventoryPurchaseInvoiceCostLineV1(Guid LineId, int LineNo,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1? UnorderedGoodsCostSource = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    InventoryPurchaseInvoiceFiscalQuantityProofV1? QuantityProof = null);
+    InventoryPurchaseInvoiceFiscalQuantityProofV1? QuantityProof = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1>? UnorderedGoodsCostShares = null);
 
 public sealed record InventoryPurchaseInvoiceCostSourceV1(Guid CompanyId, Guid InvoiceId, long Version,
     Guid AdmissionId, Guid CurrencyId, decimal? Net, decimal? FunctionalNet, DateOnly InvoiceDate,
@@ -57,7 +59,9 @@ public sealed record InventoryPurchaseInvoiceCostProjectionV1(Guid CompanyId, Gu
 public sealed record InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1(Guid ReviewId, string ReviewSha256, long SourceInvoiceVersion,
     Guid AcceptanceId, Guid AcceptanceLineId, long AcceptanceVersion, Guid ReceiptId, Guid MovementId, Guid LabelId,
     string LabelVersion, Guid ProductId, string ProductVersion, Guid UnitId, Guid UnitProfileId,
-    long UnitProfileVersion, int QuantityScale, decimal MatchedQuantity);
+    long UnitProfileVersion, int QuantityScale, decimal MatchedQuantity,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? AcceptedQuantity = null);
 public sealed record InventoryPurchaseInvoiceFiscalQuantityProofV1(Guid SourceLineId, Guid ProductId, Guid UnitId,
     decimal Quantity, Guid UnitProfileId, long UnitProfileVersion, int QuantityScale);
 public sealed record InventoryPurchaseInvoiceUnorderedReceiptCostV1(Guid InvoiceLineId, int InvoiceLineNo,

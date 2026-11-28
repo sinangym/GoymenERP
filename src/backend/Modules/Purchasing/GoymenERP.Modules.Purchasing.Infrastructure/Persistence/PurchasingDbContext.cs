@@ -253,6 +253,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         ConfigureUnorderedAcceptances(modelBuilder);
         ConfigureUnorderedInvoiceBindings(modelBuilder);
         ConfigureUnorderedServiceControls(modelBuilder);
+        ConfigureUnorderedMaterialShareBindings(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -927,6 +928,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         GuardUnorderedAcceptances();
         GuardUnorderedInvoiceBindings();
         GuardUnorderedServiceControls();
+        GuardUnorderedMaterialShareBindings();
         foreach (var entry in ChangeTracker.Entries<IPurchasingTenantRow>())
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))

@@ -7,6 +7,15 @@ namespace GoymenERP.Inventory.UnitTests;
 public sealed partial class InventoryPurchaseInvoiceCostSourceTests
 {
     [Fact]
+    public void Genuine_partial_unordered_cost_sources_remain_retryable_without_silent_legacy_projection()
+    {
+        var source = UnorderedCostSource(); var line = source.Lines![0];
+        var partial = line.UnorderedGoodsCostSource! with { MatchedQuantity = 1, AcceptedQuantity = 3 };
+        source = source with { Lines = [line with { UnorderedGoodsCostSource = null, UnorderedGoodsCostShares = [partial] }] };
+        Assert.Equal("purchase_invoice_unordered_cost_pending", Assert.Throws<InvalidOperationException>(() => Read(source)).Message);
+        Assert.Contains("\"acceptedQuantity\":3", JsonSerializer.Serialize(source, Json), StringComparison.Ordinal);
+    }
+    [Fact]
     public void Whole_unordered_source_uses_actual_frozen_fiscal_quantity_and_net_without_PO_kg_or_tax_allocation()
     {
         var source = UnorderedCostSource(); var result = Read(source);

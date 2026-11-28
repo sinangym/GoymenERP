@@ -37,6 +37,9 @@ public static class InventoryPurchaseInvoiceCostSourceReaderV1
         if (source.Net is null or < 0m || (isTl ? source.FunctionalNet is not null : source.FunctionalNet is null or < 0m))
             throw Invalid("purchase_invoice_cost_amount_unreadable");
 
+        // Quantity matching does not authorize a new multi-source valuation allocation policy.
+        // Retain the actual event for retry instead of silently reading only a legacy whole source.
+        if (source.Lines.Any(x => x?.UnorderedGoodsCostShares is not null)) throw UnorderedPending();
         if (source.Lines.Any(x => x?.UnorderedGoodsCostSource is not null))
             return ReadWholeUnordered(source, isTl);
 
@@ -105,7 +108,7 @@ public static class InventoryPurchaseInvoiceCostSourceReaderV1
             || line.Net != source.Net || line.FunctionalNet != source.FunctionalNet
             || (!isTl && line.FunctionalNet is not > 0m)) throw UnorderedPending();
         var receipt = line.UnorderedGoodsCostSource; var proof = line.QuantityProof;
-        if (receipt is null || proof is null || receipt.ReviewId == Guid.Empty
+        if (receipt is null || proof is null || receipt.AcceptedQuantity is not null || receipt.ReviewId == Guid.Empty
             || receipt.ReviewSha256 is not { Length: 64 } || !receipt.ReviewSha256.All(char.IsAsciiHexDigit)
             || receipt.SourceInvoiceVersion < 1 || receipt.SourceInvoiceVersion >= source.Version
             || receipt.AcceptanceId == Guid.Empty || receipt.AcceptanceLineId == Guid.Empty || receipt.AcceptanceVersion < 1
