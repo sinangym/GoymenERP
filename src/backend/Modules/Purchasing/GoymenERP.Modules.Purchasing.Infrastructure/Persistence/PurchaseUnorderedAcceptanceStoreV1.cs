@@ -165,7 +165,7 @@ public sealed class PurchaseUnorderedAcceptanceStoreV1(PurchasingDbContext db, I
             var service = await db.Set<PurchaseInvoiceUnorderedServiceBindingRow>().AsNoTracking()
                 .Where(x => x.CompanyId == companyId && x.AcceptanceId == acceptanceId && x.AcceptanceLineId == acceptanceLineId)
                 .SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0m;
-            if (!Scope(companyId) || !PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(record.Source.AcceptedQuantity, false, out var accepted)
+            if (!Scope(companyId) || !PurchaseUnorderedCommercialReviewContractV1.TryCandidateQuantity(record.Source.AcceptedQuantity, out var accepted)
                 || material < 0 || service < 0 || checked(material + service) > accepted)
                 return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Unavailable, null);
             return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Found, record.Source with
