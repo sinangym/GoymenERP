@@ -39,7 +39,9 @@ public sealed record InventoryPurchaseInvoiceCostApplicationResultV1(Guid Compan
     string SourceSha256, IReadOnlyList<InventoryPurchaseInvoiceCostReceiptResultV1> Receipts,
     IReadOnlyList<InventoryPurchaseInvoiceCostPositionResultV1> Positions, Guid? CostDifferenceEventId,
     InventoryExactCostRatioV1 UnabsorbedTlDifference,
-    IReadOnlyList<InventoryPurchaseFirstCostRecognitionV1>? InitialRecognitions = null);
+    IReadOnlyList<InventoryPurchaseFirstCostRecognitionV1>? InitialRecognitions = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<InventoryUnorderedBaseUnitCostRecognitionV1>? UnorderedBaseUnitRecognitions = null);
 
 /// <summary>BS-1 first recognition, distinct from a late difference against a known receipt stamp.
 /// Exact physical/profile evidence is retained; uninvoiced material stays pending.</summary>

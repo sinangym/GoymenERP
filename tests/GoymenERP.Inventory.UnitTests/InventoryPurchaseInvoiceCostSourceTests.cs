@@ -8,7 +8,7 @@ using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Inventory.UnitTests;
 
-public sealed class InventoryPurchaseInvoiceCostSourceTests
+public sealed partial class InventoryPurchaseInvoiceCostSourceTests
 {
     private static readonly Guid Company = Guid.NewGuid();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

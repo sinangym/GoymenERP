@@ -37,16 +37,8 @@ public static class InventoryPurchaseInvoiceCostSourceReaderV1
         if (source.Net is null or < 0m || (isTl ? source.FunctionalNet is not null : source.FunctionalNet is null or < 0m))
             throw Invalid("purchase_invoice_cost_amount_unreadable");
 
-        // A genuine NOPO receipt has no purchase-order lineage. Until its native cost
-        // adapter is available, retain the event for retry instead of acknowledging
-        // a zero cost or permanently rejecting a valid, separately owned source.
-        using (var payload = JsonDocument.Parse(envelope.PayloadJson))
-        {
-            if (payload.RootElement.TryGetProperty("lines", out var rawLines) && rawLines.ValueKind == JsonValueKind.Array
-                && rawLines.EnumerateArray().Any(line => line.ValueKind == JsonValueKind.Object
-                    && line.TryGetProperty("unorderedGoodsCostSource", out var pending) && pending.ValueKind != JsonValueKind.Null))
-                throw new InvalidOperationException("purchase_invoice_unordered_cost_pending");
-        }
+        if (source.Lines.Any(x => x?.UnorderedGoodsCostSource is not null))
+            return ReadWholeUnordered(source, isTl);
 
         var lineIds = new HashSet<Guid>(); var lineNumbers = new HashSet<int>(); var acceptanceIds = new HashSet<Guid>();
         var net = ExactCostRatio.Of(0m); var tlNet = ExactCostRatio.Of(0m);
@@ -103,6 +95,34 @@ public static class InventoryPurchaseInvoiceCostSourceReaderV1
         return new(source.CompanyId, source.InvoiceId, source.Version, source.AdmissionId, source.InvoiceDate,
             source.FinalizedBy!, doc, results.OrderBy(x => x.InvoiceLineNo).ThenBy(x => x.AcceptanceId).ToArray());
     }
+
+    private static InventoryPurchaseInvoiceCostProjectionV1 ReadWholeUnordered(InventoryPurchaseInvoiceCostSourceV1 source, bool isTl)
+    {
+        // First admitted cohort: exactly one complete material line. All other allocation/cardinality policies remain pending.
+        if (source.Lines is not { Count: 1 } || source.Lines[0] is not { } line || line.GoodsCostSource is not null
+            || line.LineId == Guid.Empty || line.LineNo < 1 || !Text(line.ItemType, 128)
+            || line.LinePurpose is not ("production-input" or "resale") || line.Net is not > 0m
+            || line.Net != source.Net || line.FunctionalNet != source.FunctionalNet
+            || (!isTl && line.FunctionalNet is not > 0m)) throw UnorderedPending();
+        var receipt = line.UnorderedGoodsCostSource; var proof = line.QuantityProof;
+        if (receipt is null || proof is null || receipt.ReviewId == Guid.Empty
+            || receipt.ReviewSha256 is not { Length: 64 } || !receipt.ReviewSha256.All(char.IsAsciiHexDigit)
+            || receipt.SourceInvoiceVersion < 1 || receipt.SourceInvoiceVersion >= source.Version
+            || receipt.AcceptanceId == Guid.Empty || receipt.AcceptanceLineId == Guid.Empty || receipt.AcceptanceVersion < 1
+            || receipt.ReceiptId == Guid.Empty || receipt.MovementId == Guid.Empty || receipt.LabelId == Guid.Empty
+            || !long.TryParse(receipt.LabelVersion, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var labelVersion)
+            || labelVersion < 1 || receipt.LabelVersion != labelVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            || receipt.ProductId == Guid.Empty || !Text(receipt.ProductVersion, 128) || receipt.UnitId == Guid.Empty
+            || receipt.UnitProfileId == Guid.Empty || receipt.UnitProfileVersion < 1 || receipt.QuantityScale is < 0 or > 28
+            || receipt.MatchedQuantity <= 0m || decimal.Round(receipt.MatchedQuantity, receipt.QuantityScale) != receipt.MatchedQuantity
+            || proof.SourceLineId != line.LineId || proof.ProductId != receipt.ProductId || proof.UnitId != receipt.UnitId
+            || proof.UnitProfileId != receipt.UnitProfileId || proof.UnitProfileVersion != receipt.UnitProfileVersion
+            || proof.QuantityScale != receipt.QuantityScale || proof.Quantity != receipt.MatchedQuantity) throw UnorderedPending();
+        return new(source.CompanyId, source.InvoiceId, source.Version, source.AdmissionId, source.InvoiceDate,
+            source.FinalizedBy!, source.OfficialDocument!, [],
+            [new(line.LineId, line.LineNo, receipt, InventoryExactCostRatioV1.From(ExactCostRatio.Of(isTl ? line.Net.Value : line.FunctionalNet!.Value)))]);
+    }
+    private static InvalidOperationException UnorderedPending() => new("purchase_invoice_unordered_cost_pending");
 
     private static bool Text(string? value, int max) => !string.IsNullOrWhiteSpace(value)
         && value.Length <= max && value == value.Trim();

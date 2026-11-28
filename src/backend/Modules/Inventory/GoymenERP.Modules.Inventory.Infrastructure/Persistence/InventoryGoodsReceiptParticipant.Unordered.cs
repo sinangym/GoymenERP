@@ -120,20 +120,11 @@ public sealed partial class InventoryGoodsReceiptParticipant
 
     private async Task<InventoryUnorderedGoodsReceiptSourceV2> RestoreUnorderedReplayAsync(InventoryCommandRow command, InventoryCommandMetadata metadata, CancellationToken token)
     {
-        InventoryUnorderedGoodsReceiptSourceV2 saved;
-        try { saved = JsonSerializer.Deserialize<InventoryUnorderedGoodsReceiptSourceV2>(command.ResultJson, Json)
-            ?? throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable); }
-        catch (JsonException) { throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable); }
+        var saved = RestoreUnorderedProof(command, companyId);
         var request = saved.OriginalRequest; var result = saved.OriginalResult;
         try { ValidateUnorderedRequest(request, metadata, companyId); }
         catch (Exception exception) when (exception is InventoryGoodsReceiptException or ArgumentException)
         { throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable); }
-        if (request is null || result is null || command.CompanyId != companyId || request.Source.CompanyId != companyId
-            || command.TargetId != request.ReceiptId || result.ReceiptId != request.ReceiptId || result.Source != request.Source
-            || result.LabelId != request.LabelId || result.LotId != request.LotId || result.MovementId != request.MovementId
-            || result.QuantityKg != request.QuantityKg || result.BaseQuantity != request.BaseQuantity || result.PieceCount != request.PieceCount
-            || result.OriginalCorrelationId != command.CorrelationId || result.IsReplay || command.PayloadHash != UnorderedRequestHash(request))
-            throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable);
         var label = await store.FindLabelAsync(request.LabelId, token);
         var lot = await store.FindLotAsync(request.LotId, token);
         var movement = (await store.ReadMovementsAsync(request.LabelId, token)).SingleOrDefault(row => row.Id == request.MovementId);
@@ -160,11 +151,37 @@ public sealed partial class InventoryGoodsReceiptParticipant
         return saved;
     }
 
+    internal static InventoryUnorderedGoodsReceiptSourceV2 RestoreUnorderedProof(InventoryCommandRow command, Guid companyId)
+    {
+        InventoryUnorderedGoodsReceiptSourceV2 saved;
+        try { saved = JsonSerializer.Deserialize<InventoryUnorderedGoodsReceiptSourceV2>(command.ResultJson, Json)
+            ?? throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable); }
+        catch (JsonException) { throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable); }
+        var request = saved.OriginalRequest; var result = saved.OriginalResult;
+        try { ValidateUnorderedSourcePayload(request, companyId); }
+        catch (Exception exception) when (exception is InventoryGoodsReceiptException or ArgumentException)
+        { throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable); }
+        if (request is null || result is null || command.CommandName != InventoryUnorderedGoodsReceiptContractV2.CommandName || command.CompanyId != companyId || request.Source.CompanyId != companyId
+            || command.TargetId != request.ReceiptId || result.ReceiptId != request.ReceiptId || result.Source != request.Source
+            || result.LabelId != request.LabelId || result.LotId != request.LotId || result.MovementId != request.MovementId
+            || result.QuantityKg != request.QuantityKg || result.BaseQuantity != request.BaseQuantity || result.PieceCount != request.PieceCount
+            || result.OriginalCorrelationId != command.CorrelationId || result.IsReplay || command.PayloadHash != UnorderedRequestHash(request))
+            throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable);
+        return saved;
+    }
+
     internal static void ValidateUnorderedRequest(InventoryUnorderedGoodsReceiptRequestV2 request,
         InventoryCommandMetadata metadata, Guid companyId)
     {
         ArgumentNullException.ThrowIfNull(request);
         InventoryGoodsReceiptContractV1.ValidateReplayLookup(request.ReceiptId, metadata, companyId);
+        ValidateUnorderedSourcePayload(request, companyId);
+    }
+
+    private static void ValidateUnorderedSourcePayload(InventoryUnorderedGoodsReceiptRequestV2 request, Guid companyId)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.ReceiptId == Guid.Empty || companyId == Guid.Empty) throw Refused(400, InventoryGoodsReceiptCodesV1.InvalidRequest);
         var source = request.Source;
         if (source is null || source.CompanyId != companyId) throw Refused(404, InventoryGoodsReceiptCodesV1.InvalidReference);
         if (source.AcceptanceId == Guid.Empty || source.AcceptanceLineId == Guid.Empty || source.ProductId == Guid.Empty
