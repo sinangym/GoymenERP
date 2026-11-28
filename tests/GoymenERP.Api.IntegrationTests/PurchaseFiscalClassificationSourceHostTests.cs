@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using System.Text.Json;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using System.Reflection;
@@ -134,6 +135,44 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
         Assert.Null(await f.Host.ReadLinesAsync(TestCompanyIds.CompanyA, f.Invoice.Id));
         Assert.Equal(3, f.Owner.Calls);
     }
+    [Fact]
+    public async Task A_native_finance_acknowledgement_advances_current_CAS_without_stranding_existing_classification()
+    {
+        var f = new Fixture(); var retained = Assert.IsType<AccountingFiscalClassificationSourceV1>(await f.Read());
+        f.Invoice.AcknowledgeFinance(f.Invoice.Version, f.Invoice.AdmissionId!.Value, DateTimeOffset.UtcNow);
+        f.Owner.Snapshot = PurchaseIncomingInvoiceSnapshot.Capture(f.Invoice);
+        var current = Assert.IsType<AccountingFiscalClassificationSourceV1>(await f.Read());
+        Assert.Equal("3", retained.SourceVersion); Assert.Equal("4", current.SourceVersion);
+        Assert.Equal(retained.FinalizedVersion, current.FinalizedVersion);
+        Assert.Equal(retained.QuantityProof, current.QuantityProof);
+        Assert.True(AccountingFiscalClassificationSharesStoreV1.HasSameImmutableSource(retained, current));
+        var lines = await f.Host.ReadLinesAsync(TestCompanyIds.CompanyA, f.Invoice.Id);
+        Assert.Equal("4", Assert.Single(lines!).SourceVersion); // Next write uses current owner CAS, not the retained receipt.
+    }
+    [Theory]
+    [InlineData("company")] [InlineData("invoice")] [InlineData("line")] [InlineData("admission")]
+    [InlineData("finalized")] [InlineData("quantity")] [InlineData("profile")] [InlineData("product-proof")]
+    [InlineData("date")] [InlineData("purpose")] [InlineData("impossible-version")]
+    public async Task Finance_acknowledgement_compatibility_does_not_relax_frozen_source_binding(string fault)
+    {
+        var f = new Fixture(); var retained = Assert.IsType<AccountingFiscalClassificationSourceV1>(await f.Read());
+        var changed = fault switch
+        {
+            "company" => retained with { CompanyId = Guid.NewGuid() },
+            "invoice" => retained with { SourceId = Guid.NewGuid() },
+            "line" => retained with { SourceLineId = Guid.NewGuid() },
+            "admission" => retained with { SourceDocumentId = Guid.NewGuid() },
+            "finalized" => retained with { FinalizedVersion = retained.FinalizedVersion + 1 },
+            "quantity" => retained with { SourceQuantity = retained.SourceQuantity + 1 },
+            "profile" => retained with { UnitProfileVersion = retained.UnitProfileVersion + 1 },
+            "product-proof" => retained with { QuantityProof = retained.QuantityProof! with { ProductId = Guid.NewGuid() } },
+            "date" => retained with { BusinessDate = retained.BusinessDate.AddDays(1) },
+            "purpose" => retained with { CurrentPurpose = "production-input" },
+            _ => retained with { SourceVersion = "99" },
+        };
+        Assert.False(AccountingFiscalClassificationSharesStoreV1.HasSameImmutableSource(retained, changed));
+    }
+
     [Fact]
     public async Task Workspace_rejects_a_native_invoice_version_change_between_enumeration_and_release()
     {

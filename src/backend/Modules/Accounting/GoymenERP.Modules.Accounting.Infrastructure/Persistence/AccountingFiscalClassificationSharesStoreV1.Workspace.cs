@@ -16,6 +16,7 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1
         var admissions = await db.SourceDocumentAdmissions.AsNoTracking().Where(x => x.CompanyId == captured
             && x.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice
             && !db.Journals.Any(j => j.CompanyId == captured && j.SourceId == x.SourceDocumentId)
+            && !db.SourceInvoiceCancellations.Any(c => c.CompanyId == captured && c.SourceDocumentId == x.SourceDocumentId)
             && ((x.Status == 1 && x.VoucherDraftId == null)
                 || (x.Status == 2 && x.VoucherDraftId != null && db.SourceDocumentVoucherDrafts.Any(v => v.CompanyId == captured
                     && v.Id == x.VoucherDraftId && v.SourceDocumentId == x.SourceDocumentId && v.Status == 1 && v.JournalId == null))))
@@ -42,8 +43,7 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1
                             || state.VoucherVersion is not > 0 || state.JournalId is not null)
                     || source.SourceQuantity <= 0 || source.QuantityScale is < 0 or > 28) throw Conflict();
                 var revision = await ReadAsync(admission.SourceDocumentId, source.SourceLineId, token);
-                if (revision is not null && (revision.Source.SourceVersion != source.SourceVersion
-                    || revision.Source.QuantityProof != source.QuantityProof)) throw Conflict();
+                if (revision is not null && !HasSameImmutableSource(revision.Source, source)) throw Conflict();
                 var fresh = await sources.ReadAsync(captured, source.SourceId, source.SourceLineId, token);
                 var latest = await ReadAsync(admission.SourceDocumentId, source.SourceLineId, token);
                 if (fresh != source || latest?.Version != revision?.Version) throw Conflict();
@@ -70,6 +70,26 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1
         if (admissions.Length > 20 && offset >= 10000) throw Conflict();
         return new(captured, result.AsReadOnly(), admissions.Length > 20 ? offset + 20 : null);
     }
+    // Native Purchasing Restore permits only one FinanceAcknowledgement after finalization. Operational
+    // source CAS advances, while the exact finalized identity/quantity binding remains immutable.
+    internal static bool HasSameImmutableSource(AccountingFiscalClassificationSourceV1 retained, AccountingFiscalClassificationSourceV1 current)
+    {
+        if (retained.CompanyId != current.CompanyId || retained.SourceId != current.SourceId || retained.SourceLineId != current.SourceLineId
+            || retained.SourceDocumentId != current.SourceDocumentId || retained.FinalizedVersion != current.FinalizedVersion
+            || current.FinalizedVersion is not > 0 || retained.BusinessDate != current.BusinessDate
+            || retained.ItemType != current.ItemType || retained.CurrentPurpose != current.CurrentPurpose
+            || retained.UnitId != current.UnitId || retained.UnitProfileId != current.UnitProfileId || retained.UnitProfileVersion != current.UnitProfileVersion
+            || retained.QuantityScale != current.QuantityScale || retained.SourceQuantity != current.SourceQuantity
+            || retained.QuantityProof is null || retained.QuantityProof != current.QuantityProof
+            || retained.SourceLineNumber is not null && retained.SourceLineNumber != current.SourceLineNumber
+            || retained.SourceInvoiceNumber is not null && retained.SourceInvoiceNumber != current.SourceInvoiceNumber) return false;
+        static bool Version(string value, out long number) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out number)
+            && value == number.ToString(CultureInfo.InvariantCulture);
+        if (!Version(retained.SourceVersion, out var before) || !Version(current.SourceVersion, out var after)) return false;
+        var finalized = current.FinalizedVersion.Value;
+        return before >= finalized && after >= before && after - finalized <= 1;
+    }
+
     private static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);
     private static string Quantity(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
 }
