@@ -57,7 +57,7 @@ public sealed partial class FinanceCreditAccountTests
         })).Resource!;
         var account = (await run.ApproveAsync(Checker, new(proposedAccount.Id, "1"))).Resource!;
         var proposed = await run.Movement(Maker, service => service.ProposeAsync(Ctx(Maker), new("approved-field-list"),
-            Movement(account), default), gate: FinanceCreditGroupGateV1.ApprovedFieldListsV12);
+            group == CreditAccountGroup.NonCash ? NonCashCompensation(account, "approved-field-list") : Movement(account), default), gate: FinanceCreditGroupGateV1.ApprovedFieldListsV12);
         Assert.Equal(CommandOutcome.Succeeded, proposed.Outcome);
         var selfApproval = await run.Movement(Maker, service => service.DecideAsync(Ctx(Maker), new("self-approval"),
             new(proposed.Resource!.Id, "1", true, null), default), gate: FinanceCreditGroupGateV1.ApprovedFieldListsV12);

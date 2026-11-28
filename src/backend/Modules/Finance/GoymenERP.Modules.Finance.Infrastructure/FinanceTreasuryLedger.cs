@@ -72,7 +72,9 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                     if (source is null || source.TransactionDate == default || source.CreditAccountId != row.CreditAccountId
                         || (int)source.Kind != row.Kind || source.Kind is not (CreditMovementKindV1.Drawdown or CreditMovementKindV1.Repayment
                             or CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment)
-                        || FinanceCreditMovementPolicyV1.Validate(source).Count != 0
+                        || (row.Kind == (int)CreditMovementKindV1.NonCashCompensation
+                            || row.Kind == (int)CreditMovementKindV1.NonCashRepayment)
+                            && FinanceCreditMovementPolicyV1.Validate(source).Count != 0
                         || source.BankEffect is not { } bank || bank.BankAccountId != accountId
                         || bank.Amount != row.BankAmountText) return null;
                     if (throughDate.HasValue && source.TransactionDate > throughDate.Value) continue;

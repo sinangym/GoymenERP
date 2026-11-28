@@ -114,7 +114,8 @@ public sealed class FinanceOfficialInvoiceIdentityClaimPersistenceModelTests
     public void Admission_receipt_FK_migration_refuses_orphans_and_has_a_native_holder_forward_fix_Down()
     {
         using var context = Context();
-        Assert.Equal("20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts", context.Database.GetMigrations().Last());
+        Assert.Equal(new[] { "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts", "20261128150123_AddNonCashCreditActuals" },
+            context.Database.GetMigrations().TakeLast(2));
         Assert.False(context.Database.HasPendingModelChanges());
         var migration = new BindOfficialInvoiceClaimsToAdmissionReceipts();
         var up = Assert.IsType<SqlOperation>(migration.UpOperations[0]).Sql;
