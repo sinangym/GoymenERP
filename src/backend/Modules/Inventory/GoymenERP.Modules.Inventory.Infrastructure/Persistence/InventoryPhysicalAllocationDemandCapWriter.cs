@@ -26,7 +26,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// total, so a line already above its cap (for example after a Sales quantity decrease) can still be brought down.
 /// </para>
 /// </summary>
-public sealed class InventoryPhysicalAllocationDemandCapWriter(
+public sealed partial class InventoryPhysicalAllocationDemandCapWriter(
     InventoryStore inner,
     InventoryDbContext dbContext,
     IInventoryFutureDemandSourceV1 demandSource,
@@ -129,6 +129,26 @@ public sealed class InventoryPhysicalAllocationDemandCapWriter(
     private async Task RequireRoomAsync(Guid salesOrderId, Guid salesOrderLineId, Guid productId,
         InventoryAllocationDemandCapRequest request, decimal replacedKilograms, CancellationToken cancellationToken)
     {
+        var demand = await ReadNativeDemandAsync(salesOrderId, salesOrderLineId, productId, cancellationToken);
+
+        var outcome = await InventoryAllocationDemandCap.CheckAsync(dbContext, unitConverter, demand, request,
+            replacedKilograms, cancellationToken);
+        switch (outcome)
+        {
+            case InventoryAllocationDemandCapOutcome.Fits:
+                return;
+            case InventoryAllocationDemandCapOutcome.Exceeds:
+                throw Engine.Error(409, InventoryAllocationCodesV1.ExceedsDemandOpenQuantity);
+            case InventoryAllocationDemandCapOutcome.ConversionUnavailable:
+                throw Engine.Error(422, InventoryAllocationCodesV1.UnitConversionUnavailable);
+            default:
+                throw Engine.Error(503, InventoryAllocationCodesV1.InvalidReference);
+        }
+    }
+
+    private async Task<InventoryFutureDemandLineV1> ReadNativeDemandAsync(Guid salesOrderId, Guid salesOrderLineId,
+        Guid productId, CancellationToken cancellationToken)
+    {
         var answer = await demandSource.GetDemandLineAsync(salesOrderId, salesOrderLineId, cancellationToken);
         var demand = answer switch
         {
@@ -148,19 +168,7 @@ public sealed class InventoryPhysicalAllocationDemandCapWriter(
             throw Engine.Error(422, InventoryAllocationCodesV1.InvalidReference);
         }
 
-        var outcome = await InventoryAllocationDemandCap.CheckAsync(dbContext, unitConverter, demand, request,
-            replacedKilograms, cancellationToken);
-        switch (outcome)
-        {
-            case InventoryAllocationDemandCapOutcome.Fits:
-                return;
-            case InventoryAllocationDemandCapOutcome.Exceeds:
-                throw Engine.Error(409, InventoryAllocationCodesV1.ExceedsDemandOpenQuantity);
-            case InventoryAllocationDemandCapOutcome.ConversionUnavailable:
-                throw Engine.Error(422, InventoryAllocationCodesV1.UnitConversionUnavailable);
-            default:
-                throw Engine.Error(503, InventoryAllocationCodesV1.InvalidReference);
-        }
+        return demand;
     }
 
     private Task<bool> IsReplayAsync(string command, string idempotencyKey, CancellationToken cancellationToken)

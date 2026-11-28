@@ -1,0 +1,86 @@
+using GoymenERP.Api.Endpoints;
+using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+public sealed partial class InventorySqlServerRelationalAcceptanceTests
+{
+    [SqlServerFact]
+    public async Task Native_base_allocations_use_real_base_balance_and_same_ledger_version_audit_and_replay()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "ALLOCATION");
+        var order = Guid.NewGuid(); var line = Guid.NewGuid(); var metadata = Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.PhysicalAllocationWrite };
+        var request = new CreatePhysicalSalesAllocationV2(Guid.NewGuid(), order, line, receipt.Request.Source.ProductId, receipt.Request.Source.ExpectedProductVersion,
+            receipt.Request.LabelId, receipt.Result.LabelVersion, "2", "SENTETIK gerçek etiket tahsisi", null);
+        await using (var scope = run.Store(CompanyA))
+        {
+            var writer = BaseAllocationWriter(scope.Store, scope.DbContext, request, receipt.Request.Source.UnitId, "3");
+            var saved = await writer.CreateBaseAsync(request, metadata, _ => Task.CompletedTask);
+            Assert.False(saved.IsReplay); Assert.Equal("2", saved.Allocation.RemainingQuantity);
+            Assert.Equal(receipt.Request.Source.UnitId, saved.Allocation.UnitId);
+            Assert.True((await writer.CreateBaseAsync(request, metadata, _ => Task.CompletedTask)).IsReplay);
+        }
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id=@id AND QuantityKind=2 AND AllocatedKg IS NULL AND RemainingKg IS NULL", ("@id", request.AllocationId)));
+        await using (var scope = run.Store(CompanyA))
+        {
+            var writer = BaseAllocationWriter(scope.Store, scope.DbContext, request, receipt.Request.Source.UnitId, "3");
+            var labelVersion = await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", request.LabelId));
+            var changed = await writer.ChangeBaseAsync(request.AllocationId, new("1", order, line, request.ProductId, request.ProductVersion, request.LabelId,
+                labelVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), "3", "SENTETIK artış", null), Metadata(run), _ => Task.CompletedTask);
+            Assert.Equal("3", changed.Change.Allocation.RemainingQuantity); Assert.Equal("2", changed.Change.Allocation.Version);
+            var release = Metadata(run);
+            var released = await writer.ReleaseBaseAsync(request.AllocationId, new("2", "SENTETIK açık serbest bırakma"), release, _ => Task.CompletedTask);
+            Assert.Equal("Released", released.Allocation.Status); Assert.Equal("0", released.Allocation.RemainingQuantity);
+            Assert.True((await writer.ReleaseBaseAsync(request.AllocationId, new("2", "SENTETIK açık serbest bırakma"), release, _ => Task.CompletedTask)).IsReplay);
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.AllocationChanges WHERE SourceAllocationId=@id AND QuantityKind=2 AND SourceRemainingKg IS NULL AND TargetRemainingKg IS NULL", ("@id", request.AllocationId)));
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
+    }
+
+    [SqlServerFact]
+    public async Task Native_base_allocation_refuses_unknown_units_and_late_authority_without_effect()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "ALLOCATION-REFUSAL");
+        var request = new CreatePhysicalSalesAllocationV2(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), receipt.Request.Source.ProductId,
+            receipt.Request.Source.ExpectedProductVersion, receipt.Request.LabelId, receipt.Result.LabelVersion, "1", "SENTETIK", null);
+        await using (var scope = run.Store(CompanyA))
+        {
+            var writer = BaseAllocationWriter(scope.Store, scope.DbContext, request, Guid.NewGuid(), "3");
+            var error = await Assert.ThrowsAsync<InventoryAllocationException>(() => writer.CreateBaseAsync(request, Metadata(run), _ => Task.CompletedTask));
+            Assert.Equal(InventoryAllocationCodesV1.UnitConversionUnavailable, error.Code);
+        }
+        await using (var scope = run.Store(CompanyA))
+        {
+            var writer = BaseAllocationWriter(scope.Store, scope.DbContext, request, receipt.Request.Source.UnitId, "3");
+            var passes = 0;
+            await Assert.ThrowsAsync<InventoryAllocationException>(() => writer.CreateBaseAsync(request, Metadata(run), _ =>
+            {
+                if (++passes >= 3) throw new InventoryAllocationException(403, InventoryAllocationCodesV1.InvalidReference);
+                return Task.CompletedTask;
+            }));
+        }
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id=@id", ("@id", request.AllocationId)));
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
+    }
+
+    // Explicit synthetic approved Sales demand only; locks, receipt/physical balance, allocation, audit and SQL are native.
+    private static InventoryPhysicalAllocationDemandCapWriter BaseAllocationWriter(InventoryStore store, InventoryDbContext db,
+        CreatePhysicalSalesAllocationV2 request, Guid unit, string open) => new(store, db,
+            new BaseAllocationDemand(request, unit, open), new RefuseBaseAllocationConversion(), new SalesOrderLineSerializationLockHostBinder(Company(CompanyA)));
+    private sealed class BaseAllocationDemand(CreatePhysicalSalesAllocationV2 request, Guid unit, string open) : IInventoryFutureDemandSourceV1
+    {
+        public Task<InventoryFutureDemandSourceAnswerV1> GetDemandLineAsync(Guid order, Guid line, CancellationToken token = default) =>
+            Task.FromResult(new InventoryFutureDemandSourceAnswerV1(InventoryFutureDemandSourceOutcomeV1.Open,
+                new(order, line, request.ProductId, request.ProductVersion, unit, open)));
+    }
+    private sealed class RefuseBaseAllocationConversion : IInventoryFutureUnitConverterV1
+    {
+        public Task<InventoryFutureUnitConversionV1> ConvertAsync(Guid product, string version, decimal quantity, Guid from, Guid to, CancellationToken token = default) =>
+            throw new InvalidOperationException("A native base allocation must never call a converter.");
+        public Task<InventoryFutureUnitConversionV1> ConvertToKilogramsAsync(Guid product, string version, decimal quantity, Guid from, CancellationToken token = default) =>
+            throw new InvalidOperationException("A native base allocation must never fabricate kilograms.");
+    }
+}

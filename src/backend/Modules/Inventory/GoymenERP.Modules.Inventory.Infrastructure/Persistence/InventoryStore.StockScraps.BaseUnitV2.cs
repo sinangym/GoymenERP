@@ -129,7 +129,7 @@ public sealed partial class InventoryStore
     private async Task RequireNoBaseScrapAllocations(Guid labelId, Func<CancellationToken, Task> fence, CancellationToken token)
     {
         // The native allocation owner is still kilogram-only. A real existing active claim is unknown in base units, never assumed zero or converted.
-        var claimed = await dbContext.Allocations.AsNoTracking().AnyAsync(x => x.LabelId == labelId && x.Status == (int)StockAllocationStatus.Active, token);
+        var claimed = await dbContext.PhysicalAllocations.AsNoTracking().AnyAsync(x => x.LabelId == labelId && x.Status == (int)StockAllocationStatus.Active, token);
         await fence(token); if (claimed) throw StockScrapError(409, InventoryStockScrapCodesV1.PositionConflict);
     }
     private static bool BaseScrapQuantity(string? text, out decimal value) => decimal.TryParse(text, NumberStyles.AllowDecimalPoint,

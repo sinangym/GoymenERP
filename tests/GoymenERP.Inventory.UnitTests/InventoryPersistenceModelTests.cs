@@ -147,10 +147,10 @@ public sealed class InventoryPersistenceModelTests
         Assert.True(productVersion.IsNullable);
         Assert.Equal(MaterialLabel.MaximumProductVersionLength, productVersion.GetMaxLength());
         Assert.Equal("nvarchar(128)", productVersion.GetColumnType());
-        var allocations = context.Model.FindEntityType(typeof(AllocationRow))!;
+        var allocations = context.Model.FindEntityType(typeof(AllocationStorageRow))!;
         Assert.True(allocations.FindProperty(nameof(AllocationRow.RowVersion))!.IsConcurrencyToken);
-        Assert.Equal(["CompanyId", "Id"], allocations.GetKeys().Single(key => !key.IsPrimaryKey())
-            .Properties.Select(property => property.Name));
+        Assert.Contains(allocations.GetKeys(), key => !key.IsPrimaryKey() && key.Properties.Select(property => property.Name).SequenceEqual(new[] { "CompanyId", "Id" }));
+        Assert.Contains(allocations.GetKeys(), key => !key.IsPrimaryKey() && key.Properties.Select(property => property.Name).SequenceEqual(new[] { "CompanyId", "Id", "QuantityKind" }));
         Assert.Contains(allocations.GetIndexes(), index => index.GetDatabaseName() == "IX_Allocations_ActivePosition");
         Assert.Contains(allocations.GetIndexes(), index => index.GetDatabaseName() == "IX_Allocations_Demand");
     }
@@ -1085,7 +1085,7 @@ public sealed class InventoryPersistenceModelTests
     {
         var migration = new GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations.AddInventoryAllocationSubstituteFlag();
         using var context = Context();
-        var allocations = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AllocationRow))!;
+        var allocations = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AllocationStorageRow))!;
 
         var flag = allocations.FindProperty(nameof(AllocationRow.IsSubstitute))!;
         Assert.False(flag.IsNullable);

@@ -66,6 +66,51 @@ internal static class InventoryAllocationDemandCap
             return InventoryAllocationDemandCapOutcome.Unreadable;
         }
 
+        var baseRows = await (from allocation in dbContext.BaseUnitAllocations.AsNoTracking()
+                              join label in dbContext.Labels.AsNoTracking()
+                                  on new { allocation.CompanyId, allocation.LabelId } equals new { label.CompanyId, LabelId = label.Id }
+                              where allocation.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine
+                                  && allocation.DemandId == demand.OrderId && allocation.DemandLineId == demand.LineId
+                                  && allocation.Status == (int)StockAllocationStatus.Active
+                              select new { Allocation = allocation, Label = label }).ToArrayAsync(cancellationToken);
+        if (baseRows.Length > 0)
+        {
+            // A real base allocation is never omitted by the legacy KG projection or converted into fabricated kilograms.
+            if (replacedPhysicalKilograms != 0m || request.PhysicalKilograms is not null
+                || request.UnitId != demand.UnitId || request.Quantity is null
+                || await dbContext.Allocations.AsNoTracking().AnyAsync(row => row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine
+                    && row.DemandId == demand.OrderId && row.DemandLineId == demand.LineId && row.Status == (int)StockAllocationStatus.Active, cancellationToken))
+                return InventoryAllocationDemandCapOutcome.ConversionUnavailable;
+            decimal heldBase = 0m;
+            try
+            {
+                foreach (var item in baseRows)
+                {
+                    var row = item.Allocation; var label = item.Label;
+                    if (row.UnitId != demand.UnitId || row.DemandProductId != demand.ProductId || label.ProductId != demand.ProductId
+                        || label.StockQuantityKind != 2 || row.UnitId != label.StockUnitId || row.UnitProfileId != label.StockUnitProfileId
+                        || row.UnitProfileVersion != label.StockUnitProfileVersion || row.QuantityScale != label.StockQuantityScale)
+                        return InventoryAllocationDemandCapOutcome.Unreadable;
+                    var binding = new GoymenERP.Modules.Inventory.Domain.Quantities.StockBaseUnitBindingV1(row.CompanyId,
+                        row.UnitId, row.UnitProfileId, row.UnitProfileVersion, row.QuantityScale);
+                    _ = GoymenERP.Modules.Inventory.Domain.Quantities.StockPhysicalQuantityV1.InBaseUnit(binding, row.RemainingBaseQuantity);
+                    if (row.RemainingBaseQuantity <= 0m) return InventoryAllocationDemandCapOutcome.Unreadable;
+                    heldBase = checked(heldBase + row.RemainingBaseQuantity);
+                }
+                var heldFuture = await dbContext.FutureSupplyAllocations.AsNoTracking()
+                    .Where(row => row.DemandKind == InventoryFutureAllocationKindsV1.SalesOrderLine
+                        && row.DemandId == demand.OrderId && row.DemandLineId == demand.LineId
+                        && row.Status == (int)FutureSupplyAllocationStatus.Active)
+                    .Select(row => new { row.PurchaseUnitId, row.RemainingQuantity }).ToArrayAsync(cancellationToken);
+                if (heldFuture.Any(row => row.PurchaseUnitId != demand.UnitId || row.RemainingQuantity < 0m))
+                    return InventoryAllocationDemandCapOutcome.ConversionUnavailable;
+                var total = checked(heldBase + heldFuture.Sum(row => row.RemainingQuantity) + request.Quantity.Value);
+                return total > open ? InventoryAllocationDemandCapOutcome.Exceeds : InventoryAllocationDemandCapOutcome.Fits;
+            }
+            catch (Exception error) when (error is ArgumentException or OverflowException)
+            { return InventoryAllocationDemandCapOutcome.Unreadable; }
+        }
+
         var heldPhysical = await dbContext.Allocations.AsNoTracking()
             .Where(row => row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine
                 && row.DemandId == demand.OrderId && row.DemandLineId == demand.LineId
