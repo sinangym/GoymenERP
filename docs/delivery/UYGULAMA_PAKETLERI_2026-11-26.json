@@ -6225,11 +6225,47 @@
       ],
       "execution": {
         "inventory_record_context_checkpoint": {
-          "source_commits": ["07674caee", "b4c75ec37", "230692c44", "d4b702403", "9fc08a398", "1df78d6a2"],
+          "source_commits": [
+            "07674caee",
+            "b4c75ec37",
+            "230692c44",
+            "d4b702403",
+            "9fc08a398",
+            "1df78d6a2"
+          ],
           "scope": "Fifth genuine exact-record family: existing version-fenced Inventory label owner and existing two companywide permissions; native kg/piece/owner/custodian facts only, exact label/company/source digest. No cost, recalculation, fake kg, history claim or aggregate relabel. Existing panel/context/Ask/receipt reused; no allowlist/flag activation.",
-          "backend_initial": {"head": "a9b25d0dacfed5e07faa71225f2e02200fa928dc", "artifact": "b1-inventory-native-context-20261128", "total": 282, "passed": 281, "failed": 1, "skipped": 0, "seconds": 284.108951, "failure": "Descriptor natively sorts both permission codes; test expected opposite order. All production checks retained."},
-          "affected_fixture_recheck": {"head": "1df78d6a2946c8182e803835b01e8d6fea8bba0c", "artifact": "b1-inventory-descriptor-fixture-fixed-20261128", "total": 1, "passed": 1, "failed": 0, "skipped": 0, "seconds": 62.9264234, "scope": "Only exact two-code canonical expected order changed. Do not report different cohorts as one282/282 run."},
-          "frontend": {"head": "1df78d6a2946c8182e803835b01e8d6fea8bba0c", "artifact": "b1-inventory-context-ui-20261128", "total": 115, "passed": 115, "failed": 0, "pending": 0, "tsc": 0, "lint": 0, "seconds": 121.0692953, "lint_note": "One pre-existing unsafe-optional-chaining test warning, exact line unchanged from3c00fdecd."},
+          "backend_initial": {
+            "head": "a9b25d0dacfed5e07faa71225f2e02200fa928dc",
+            "artifact": "b1-inventory-native-context-20261128",
+            "total": 282,
+            "passed": 281,
+            "failed": 1,
+            "skipped": 0,
+            "seconds": 284.108951,
+            "failure": "Descriptor natively sorts both permission codes; test expected opposite order. All production checks retained."
+          },
+          "affected_fixture_recheck": {
+            "head": "1df78d6a2946c8182e803835b01e8d6fea8bba0c",
+            "artifact": "b1-inventory-descriptor-fixture-fixed-20261128",
+            "total": 1,
+            "passed": 1,
+            "failed": 0,
+            "skipped": 0,
+            "seconds": 62.9264234,
+            "scope": "Only exact two-code canonical expected order changed. Do not report different cohorts as one282/282 run."
+          },
+          "frontend": {
+            "head": "1df78d6a2946c8182e803835b01e8d6fea8bba0c",
+            "artifact": "b1-inventory-context-ui-20261128",
+            "total": 115,
+            "passed": 115,
+            "failed": 0,
+            "pending": 0,
+            "tsc": 0,
+            "lint": 0,
+            "seconds": 121.0692953,
+            "lint_note": "One pre-existing unsafe-optional-chaining test warning, exact line unchanged from3c00fdecd."
+          },
           "remaining": "Other record families and native why/who evidence; actual SQL/browser/fullCI/two exact-head K3. Package remains source partial; catalog/pins deferred."
         },
         "purchasing_record_context_checkpoint": {
@@ -7193,31 +7229,31 @@
           }
         },
         "self_authority_checkpoint": {
-      "source_commits": [
-        "880d25a8f",
-        "343a0f49d",
-        "ed8736a90",
-        "d097afe3e",
-        "c24652af3",
-        "8b2f27786"
-      ],
-      "head": "8b2f27786d0ab506ec02198240ba6c676b1bcac4",
-      "scope": "Current-owner authority with fresh permission and active-company membership; scoped native service/persistence DI. No manager impersonation, configured limit/budget, worker, provider or activation.",
-      "local_tests": {
-        "total": 110,
-        "passed": 110,
-        "failed": 0,
-        "skipped": 0,
-        "exit": 0,
-        "seconds": 103.2751346,
-        "artifact": "c5-self-authority-http-fixed-20261128"
-      },
-      "retained_failure": "Prior exact c24652af3 cohort107/110, three new HTTP tests incorrectly expected no platform code. Test-only8b2 asserts exact safe native platform code plus no private owner code, one owner call and all previous privacy/no-count/no-digest/no-replay assertions. Original failure retained.",
-      "peer": "Non-author bounded full source delta, unread0; counter increment P2 corrected without changing exact-count assertions. Not formal K3.",
-      "pending_questions": "Q-C5-ACTIVE-LIMIT and Q-C5-BUDGET-SOURCE asked once; https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7239621660",
-      "remaining": "Settings owner/configuration, separate manager permission, API lifecycle, real SQL/browser/full CI and two independent exact-head K3. SOURCE_PARTIALLY_IMPLEMENTED_LOCAL remains."
-    },
-    "management_decision_source": "AI-D30 in SINAN_KARARLARI_2026-11-22_WORK_AI_DALGALAR.md includes both memory and scheduled tasks; AI-D39 includes both. Separate management permission is not assigned automatically. No new business decision is inferred.",
+          "source_commits": [
+            "880d25a8f",
+            "343a0f49d",
+            "ed8736a90",
+            "d097afe3e",
+            "c24652af3",
+            "8b2f27786"
+          ],
+          "head": "8b2f27786d0ab506ec02198240ba6c676b1bcac4",
+          "scope": "Current-owner authority with fresh permission and active-company membership; scoped native service/persistence DI. No manager impersonation, configured limit/budget, worker, provider or activation.",
+          "local_tests": {
+            "total": 110,
+            "passed": 110,
+            "failed": 0,
+            "skipped": 0,
+            "exit": 0,
+            "seconds": 103.2751346,
+            "artifact": "c5-self-authority-http-fixed-20261128"
+          },
+          "retained_failure": "Prior exact c24652af3 cohort107/110, three new HTTP tests incorrectly expected no platform code. Test-only8b2 asserts exact safe native platform code plus no private owner code, one owner call and all previous privacy/no-count/no-digest/no-replay assertions. Original failure retained.",
+          "peer": "Non-author bounded full source delta, unread0; counter increment P2 corrected without changing exact-count assertions. Not formal K3.",
+          "pending_questions": "Q-C5-ACTIVE-LIMIT and Q-C5-BUDGET-SOURCE asked once; https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7239621660",
+          "remaining": "Settings owner/configuration, separate manager permission, API lifecycle, real SQL/browser/full CI and two independent exact-head K3. SOURCE_PARTIALLY_IMPLEMENTED_LOCAL remains."
+        },
+        "management_decision_source": "AI-D30 in SINAN_KARARLARI_2026-11-22_WORK_AI_DALGALAR.md includes both memory and scheduled tasks; AI-D39 includes both. Separate management permission is not assigned automatically. No new business decision is inferred.",
         "morning_owner_adapter_checkpoint": {
           "source_commits": [
             "95648ee9f",
@@ -7281,7 +7317,9 @@
         "AI-D27"
       ],
       "depends_on": [],
-      "open_decisions": ["Q-C7-SEND-AUTHORITY"],
+      "open_decisions": [
+        "Q-C7-SEND-AUTHORITY"
+      ],
       "existing_tests": [
         "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
         "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.cs",
@@ -7819,7 +7857,8 @@
       ],
       "depends_on": [],
       "open_decisions": [
-        "Q-LEASING"
+        "Q-LEASING",
+        "Q-CREDIT-BANK-PROOF"
       ],
       "existing_tests": [
         "tests/GoymenERP.Api.IntegrationTests/FinanceCreditMovementHttpAcceptanceTests.cs",
@@ -7836,7 +7875,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Retained instrument uniqueness uses native Serializable decisions;298/298 local CreditAccount tests passed at22c7c8577,skip0. Three actual SQL sources inventoried,execution NOT_RUN. FNS-D129 answers NonCash direction: bank-funded compensation debt without company bank effect, linked actual company repayment, partials, distinct components and actual direct debit without duplicates. Implement in this existing package through native owners. No new release/reuse lifecycle. Actual SQL/browser/CI/K3 remain.",
+      "next_action": "FNS-D129 native compensation/linked partial repayment, actual direct debit and Work/UI/Accounting source are implemented locally; typed credit cross-kind bank duplicate guard is reciprocal. Common bank proof across Expense/Manual remains Q-CREDIT-BANK-PROOF. No inferred reference match; actual mapping/SQL/browser/full CI/two K3 remain.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7846,37 +7885,68 @@
         "tests/GoymenERP.Api.IntegrationTests/FinanceCreditMovementHttpAcceptanceTests.cs"
       ],
       "change_files": [
+        "src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.CreditMovement.cs",
         "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/CreditMovementJournalComponentsV1.cs",
+        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/CreditMovementProposalV1.cs",
         "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/Inbox/CreditMovementProposalInboxConsumerV1.cs",
+        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/CreditMovementNormalJournalSourceProviderV1.cs",
+        "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/CreditMovementProposalStoreV1.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/CreditAccountV1.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/CreditMovementV1.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Contracts/CreditNonCashActualV1.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditAccountProfilePolicy.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditAccountService.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditGroupGateV1.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditLimitServiceV1.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementPolicyV1.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.DecisionRead.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.DecisionReceipt.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.NonCash.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditNonCashActualPolicyV1.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditPlanCalculator.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceModuleExtensions.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceTreasuryLedger.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.Credits.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceDbContext.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/FinanceRows.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261126181654_AddLeasingInstallmentVat.Designer.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261126181654_AddLeasingInstallmentVat.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261128150123_AddNonCashCreditActuals.Designer.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261128150123_AddNonCashCreditActuals.cs",
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/FinanceDbContextModelSnapshot.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceCreditMovementWorkInboxSourceV1.Decision.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceCreditMovementWorkInboxSourceV1.cs",
         "src/backend/Modules/Finance/README.md",
         "src/frontend/goymen-erp-web/src/finance/CreditAccountProposalForm.tsx",
+        "src/frontend/goymen-erp-web/src/finance/CreditAccountingProposalsPanel.tsx",
         "src/frontend/goymen-erp-web/src/finance/CreditAccountsPage.tsx",
         "src/frontend/goymen-erp-web/src/finance/CreditMovementsPanel.tsx",
         "src/frontend/goymen-erp-web/src/finance/creditAccount.test.tsx",
         "src/frontend/goymen-erp-web/src/finance/creditAccountApi.ts",
         "src/frontend/goymen-erp-web/src/finance/creditAccountText.ts",
+        "src/frontend/goymen-erp-web/src/finance/creditMovement.test.tsx",
         "src/frontend/goymen-erp-web/src/finance/creditMovementApi.ts",
         "src/frontend/goymen-erp-web/src/finance/creditMovementText.ts",
+        "src/frontend/goymen-erp-web/src/work/WorkMovementBookFacts.tsx",
+        "src/frontend/goymen-erp-web/src/work/inboxKinds/financeAccountingText.ts",
+        "src/frontend/goymen-erp-web/src/work/workMovementBookDecision.test.tsx",
+        "src/frontend/goymen-erp-web/src/work/workMovementBookDecision.ts",
         "tests/GoymenERP.Accounting.UnitTests/CreditMovementJournalComponentsV1Tests.cs",
+        "tests/GoymenERP.Accounting.UnitTests/CreditMovementProposalPersistenceV1Tests.cs",
+        "tests/GoymenERP.Accounting.UnitTests/CreditMovementProposalV1Tests.cs",
         "tests/GoymenERP.Api.IntegrationTests/FinanceCreditAccountSqlServerRelationalAcceptanceTests.LeasingVat.cs",
+        "tests/GoymenERP.Api.IntegrationTests/FinanceCreditAccountSqlServerRelationalAcceptanceTests.NonCashActuals.cs",
+        "tests/GoymenERP.Api.IntegrationTests/FinanceCreditNonCashWorkInboxTests.cs",
+        "tests/GoymenERP.Api.IntegrationTests/WorkCreditMovementDecisionHostTests.cs",
         "tests/GoymenERP.Finance.UnitTests/FinanceBankAccountTests.cs",
         "tests/GoymenERP.Finance.UnitTests/FinanceBankStatementPersistenceModelTests.cs",
         "tests/GoymenERP.Finance.UnitTests/FinanceCreditAccountTests.LeasingVat.cs",
         "tests/GoymenERP.Finance.UnitTests/FinanceCreditAccountTests.Movements.cs",
         "tests/GoymenERP.Finance.UnitTests/FinanceCreditAccountTests.cs",
+        "tests/GoymenERP.Finance.UnitTests/FinanceCreditNonCashActualTests.cs",
+        "tests/GoymenERP.Finance.UnitTests/FinanceCreditNonCashPersistenceModelTests.cs",
+        "tests/GoymenERP.Finance.UnitTests/FinanceOfficialInvoiceIdentityClaimPersistenceModelTests.cs",
         "tools/relational_inventory/finance.txt"
       ],
       "execution": {
@@ -7936,7 +8006,11 @@
           }
         ],
         "instrument_binding_increment_20261128": {
-          "source_commits": ["e33a6a4f7", "50c015c94", "22c7c8577"],
+          "source_commits": [
+            "e33a6a4f7",
+            "50c015c94",
+            "22c7c8577"
+          ],
           "scope": "FNS-D126 actual retained company instrument identity cannot back two approved credits; existing native Serializable decision, permission/cancellation fences, original immutable replay and audit are reused. No release, tazmin, bank or accounting event is invented.",
           "local_checks": "22c7c8577f047c952ccd7285af56c50ff59c9695: CreditAccount298/298 passed,0 skipped;58.818579seconds including build. Twelve new source cases; existing assertions retained.",
           "source_review": "Full four-file delta and native transaction/replay/EF lifecycle read by a non-author peer; unread0,no P1/P2. Bounded source review, not formal K3.",
@@ -7944,7 +8018,7 @@
           "remaining": "NonCash actual bank/debt direction, real SQL/browser/full CI and two fresh exact-head K3. Package remains source partial."
         },
         "noncash_tazmin_gate": {
-          "status": "ANSWERED_BY_USER_IMPLEMENTATION_PENDING",
+          "status": "SOURCE_PARTIAL_ACCEPTANCE_PENDING",
           "sources": [
             "FNS-D87",
             "FNS-D88",
@@ -7952,8 +8026,126 @@
             "FNS-D129",
             "FINANCE_CREDIT_GROUP_FIELDS_DRAFT_v1.md v1.2"
           ],
-          "gap": "Direction is answered by FNS-D129; native compensation debt, partial settlement and documented actual bank debit connections still need implementation and acceptance. Do not relabel Drawdown inflow or historical OpeningBalance.",
+          "gap": "FNS-D129 direction answered and native source implemented. Cross-owner actual bank proof remains explicitly open; real SQL/browser/full CI/two K3 are pending.",
           "answer": "Bank-funded compensation creates linked credit debt without company bank effect; documented actual company payment creates one outgoing bank movement. Partials and distinct principal/interest/commission/other costs, direct company debit, native deduplication and accounting boundaries required. No new engine or approval chain."
+        },
+        "noncash_actual_increment_20261128": {
+          "source_commit": "1a60099df858aefdbb850b3bfbcedfb69ee95860",
+          "decision": "FNS-D129",
+          "reuse": "Native CreditMovements/Serializable owner/immutable receipt, exact decimal text, bank ledger, Accounting source and approved journal mappings, existing Work formatter/commands and React query/form/frozen retry fixtures. No second engine/table/grant.",
+          "local_proof_phases": [
+            {
+              "artifact": "noncash-finance-unit-20261128",
+              "started": "2026-11-28T15:09:36.5691303+00:00",
+              "exitCode": 1,
+              "ended": "2026-11-28T15:10:32.9642716+00:00",
+              "head": "153132b69573565cd163b66f5db0c76eb57cd350",
+              "test_counters": {
+                "total": 2564,
+                "passed": 2561,
+                "failed": 3,
+                "notExecuted": 0
+              }
+            },
+            {
+              "artifact": "noncash-finance-corrected-20261128",
+              "started": "2026-11-28T15:12:51.5758164+00:00",
+              "exitCode": 0,
+              "ended": "2026-11-28T15:13:47.9723713+00:00",
+              "head": "f71796000fcaafb2d7c97510fc7ce32aaa0973a3",
+              "test_counters": {
+                "total": 2564,
+                "passed": 2564,
+                "failed": 0,
+                "notExecuted": 0
+              }
+            },
+            {
+              "artifact": "noncash-accounting-unit-20261128",
+              "started": "2026-11-28T15:13:59.678972+00:00",
+              "ended": "2026-11-28T15:14:23.9856477+00:00",
+              "head": "f71796000fcaafb2d7c97510fc7ce32aaa0973a3",
+              "exitCode": 0,
+              "test_counters": {
+                "total": 58,
+                "passed": 58,
+                "failed": 0,
+                "notExecuted": 0
+              }
+            },
+            {
+              "artifact": "noncash-work-host-20261128",
+              "ended": "2026-11-28T15:19:31.1389175+00:00",
+              "exitCode": 1,
+              "started": "2026-11-28T15:14:55.3990586+00:00",
+              "head": "a2e1991e01163af478a4750d9149fdbf59ae6069",
+              "test_counters": {
+                "total": 86,
+                "passed": 82,
+                "failed": 4,
+                "notExecuted": 0
+              }
+            },
+            {
+              "artifact": "noncash-work-host-corrected-20261128",
+              "exitCode": 0,
+              "head": "2820330a9e35933cd2f7a80dca2532d39d48d5a7",
+              "ended": "2026-11-28T15:21:09.9657364+00:00",
+              "started": "2026-11-28T15:19:51.3327775+00:00",
+              "test_counters": {
+                "total": 86,
+                "passed": 86,
+                "failed": 0,
+                "notExecuted": 0
+              }
+            },
+            {
+              "artifact": "noncash-credit-ui-20261128",
+              "vitest": 0,
+              "started": "2026-11-28T15:21:30.1849034+00:00",
+              "lint": 0,
+              "head": "2820330a9e35933cd2f7a80dca2532d39d48d5a7",
+              "tsc": 0,
+              "ended": "2026-11-28T15:22:53.3516371+00:00",
+              "test_counters": {
+                "numTotalTests": 108,
+                "numPassedTests": 108,
+                "numFailedTests": 0,
+                "numPendingTests": 0
+              },
+              "lint_warnings": "Two existing only-export-components warnings; same two baseline exports verified. Exit0, not warning-free."
+            },
+            {
+              "artifact": "noncash-crosskind-finance-20261128",
+              "exitCode": 0,
+              "ended": "2026-11-28T15:28:40.7453896+00:00",
+              "head": "1a60099df858aefdbb850b3bfbcedfb69ee95860",
+              "started": "2026-11-28T15:27:44.7734016+00:00",
+              "test_counters": {
+                "total": 2576,
+                "passed": 2576,
+                "failed": 0,
+                "notExecuted": 0
+              }
+            },
+            {
+              "artifact": "noncash-crosskind-host-20261128",
+              "exitCode": 0,
+              "head": "1a60099df858aefdbb850b3bfbcedfb69ee95860",
+              "started": "2026-11-28T15:29:03.0180874+00:00",
+              "ended": "2026-11-28T15:32:56.1700111+00:00",
+              "test_counters": {
+                "total": 86,
+                "passed": 86,
+                "failed": 0,
+                "notExecuted": 0
+              }
+            }
+          ],
+          "scope_limits": "Different heads/cohorts are not summed. SQL source compilation is not SQL execution. Native panel retains its existing GET refetch after unknown; original frozen body/key remain. Work unknown retry does not re-GET. Long raw frontend fixtures prove lexical preservation only, not native settlement admissibility.",
+          "migration": "20261128150123_AddNonCashCreditActuals; generated model, pure DDL Up, first Down guard THROW52362; actual SQL NOT_RUN",
+          "review": "Bounded independent source peer: Accounting/EF/Work, FE/Host and reciprocal credit delta 2820330a9..04b668305 fully read, unread0/no remaining P1/P2 in these deltas; identified lexical P2 fixed and reread. Not formal K3.",
+          "remaining": "Q-CREDIT-BANK-PROOF cross-owner identity, actual approved mappings, real SQL/browser/full CI/two exact-head K3; package remains partial."
         }
       }
     },
@@ -8310,6 +8502,14 @@
   ],
   "open_questions": [
     {
+      "id": "Q-CREDIT-BANK-PROOF",
+      "question": "Gayrinakdi, manuel banka ve gider ödeme kanallarında aynı gerçek banka hareketinin ortak kimliği nasıl doğrulansın?",
+      "recommendation": "Şirket + banka hesabı + bankanın gerçek işlem kimliği ortak kanıt olsun; doğrulanamayan işlem taslak kalsın, kesin banka çıkışı beklesin. Kullanıcı yanıtı bekleniyor; opsiyonel serbest açıklamalar kimlik sayılmaz.",
+      "blocks": "Kredi ile gider/manuel ödeme kanalları arası kesin tekrar engeli. Kredi içindeki typed banka referansı kontrolü ve bağımsız işler devam eder. Mevcut kayıtlar değiştirilmez.",
+      "kind": "WHEN_PACKAGE_REACHES_GATE",
+      "issue": "https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7241405625"
+    },
+    {
       "id": "Q-C7-SEND-AUTHORITY",
       "question": "C7 preparation and batch human-send approval need explicit company-scoped authority mapping.",
       "recommendation": "Separate prepare and batch-send approval permission definitions/proposal only; no automatic role/grant, no account/provider/activation. User answer pending.",
@@ -8425,7 +8625,7 @@
       "kind": "WHEN_PACKAGE_REACHES_GATE"
     },
     {
-    "id": "Q-NOPO-FORM-READ",
+      "id": "Q-NOPO-FORM-READ",
       "question": "Siparişsiz kabul kaydetme izni yalnız bu form için şirketin uygun tedarikçi/ürün/hizmet/birim kimlik, ad ve sürüm seçimlerini okumaya yeterli olsun mu?",
       "recommendation": "Dar form okuması; genel liste/fiyat/maliyet/bakiye/rapor/AI/ayar yetkisi, yeni rol veya otomatik grant yok. User answer pending; existing separate selector permissions remain enforced.",
       "blocks": "NOPO native form selectors only; backend occurrence and independent packages continue.",

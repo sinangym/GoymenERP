@@ -912,8 +912,8 @@
           "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.cs",
           "line": 29,
           "anchor": "public async Task<CreditMovementResultV1> ProposeAsync(FinanceContext context, CommandMetadata metadata,",
-          "sha256": "168c56d4a92fe6ce799d196a12bb29ba9a055347bb9a880f0afeaa24f8849b11",
-          "git_blob": "03b6f2106db7aa3e15121288f85c98dc2f112093"
+          "sha256": "c8d573fdcf74fa142b5c85f6ccfe47d6d19b15973e25dfc13bf1d56105b7813b",
+          "git_blob": "0919777bacc3cd3364e6643f855590675c916138"
         }
       ],
       "tests": [
@@ -925,7 +925,7 @@
           "git_blob": "db61f67f5655e3f1908e9d2e65e22f8e6bd56b44"
         }
       ],
-      "source_commit": "8046fd301ca682a4dda01eb4dbdd71cfc9735b42",
+      "source_commit": "1a60099df858aefdbb850b3bfbcedfb69ee95860",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -947,7 +947,8 @@
         "FNS-D108",
         "FNS-D116",
         "FNS-D97",
-        "FNS-D99"
+        "FNS-D99",
+        "FNS-D129"
       ],
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_baseline": {
@@ -973,6 +974,24 @@
           "skipped": 0,
           "sql_acceptance": "NOT_RUN"
         }
+      },
+      "noncash_previous_source_checkpoint": {
+        "source_commit": "8046fd301ca682a4dda01eb4dbdd71cfc9735b42",
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "historical_ci_url": null,
+        "local_validation": {
+          "status": "TARGETED_LOCAL_ONLY",
+          "source_commit": "ba5abcbfa44a6cccd507295d76f17b4352020ec9",
+          "finance_unit_passed": 2445,
+          "skipped": 0,
+          "sql_acceptance": "NOT_RUN"
+        }
+      },
+      "noncash_local_validation": {
+        "source_commit": "1a60099df858aefdbb850b3bfbcedfb69ee95860",
+        "plan_package": "T2/CREDIT-GROUPS",
+        "evidence_pointer": "execution.noncash_actual_increment_20261128.local_proof_phases",
+        "scope": "Separate exact-head source/local phases; original failures retained. No SQL/browser/CI/K3 acceptance; cross-owner bank proof remains open."
       }
     },
     {

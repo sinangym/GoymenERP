@@ -39,18 +39,18 @@ Bu bölüm başlangıç anıdır; güncel teslim ve kalan kabul kanıtları aşa
 | Kimlik | Öncelik / risk | Durum | Bağımlılık |
 |---|---|---|---|
 | W1-YETKI/ROL-D24-PARITY | P0 / K2 | IMPLEMENTED_LOCAL | — |
-| W1-YETKI/ROLE-UX | P0 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | W1-YETKI/ROL-D24-PARITY |
+| W1-YETKI/ROLE-UX | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | W1-YETKI/ROL-D24-PARITY |
 | W1-ORG/BOOTSTRAP | P0 / K3 | SOURCE_REVIEW_REQUIRED | — |
-| W1-CARI/QUICK-CREATE | P0 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| W1-CARI/QUICK-CREATE | P0 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
 | W1-URUN/UNIT-SCOPE | P0 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | W2-SATINALMA/MULTILINE | P0 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
-| W2-SATINALMA/MIXED-MIN | P0 / K3 | SOURCE_REVIEW_REQUIRED | W2-SATINALMA/MULTILINE, W1-URUN/UNIT-SCOPE |
-| W2-SATINALMA/NOPO-MIN | P0 / K3 | CONTRACT_REQUIRED | — |
+| W2-SATINALMA/MIXED-MIN | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | W2-SATINALMA/MULTILINE, W1-URUN/UNIT-SCOPE |
+| W2-SATINALMA/NOPO-MIN | P0 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | W4-MUHASEBE/CLASSIFY-MIN | P0 / K3 | CONTRACT_REQUIRED | — |
 | W4-MUHASEBE/CORRECTION-MIN | P0 / K3 | SOURCE_REVIEW_REQUIRED | W4-MUHASEBE/CLASSIFY-MIN |
 | W4-FINANS/EXPENSE-CATALOG | P0 / K3 | CONTRACT_REQUIRED | — |
-| W2-SATIS/CLOSURE-AXES | P0 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
-| W4-RISK/SECOND-SHIPMENT | P0 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| W2-SATIS/CLOSURE-AXES | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
+| W4-RISK/SECOND-SHIPMENT | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | W2-ACIKKALEM/LEGAL-IDENTITY | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | W3-URETIM/INPUT-PIECES | P0 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | W3-URETIM/FIVE-ENGINES | P0 / K3 | ACCEPTANCE_REQUIRED | W3-URETIM/INPUT-PIECES |
@@ -60,22 +60,22 @@ Bu bölüm başlangıç anıdır; güncel teslim ve kalan kabul kanıtları aşa
 | W5-RAPOR/WP14-COVERAGE | P0 / K2 | ACCEPTANCE_REQUIRED | — |
 | W5-MIGRASYON/CUTOVER | P0 / K3 | HUMAN_ACTIVATION_REQUIRED | W1-YETKI/ROLE-UX, W1-ORG/BOOTSTRAP, W1-CARI/QUICK-CREATE, W1-URUN/UNIT-SCOPE, W2-SATINALMA/MULTILINE, W2-SATINALMA/MIXED-MIN, W2-SATINALMA/NOPO-MIN, W4-MUHASEBE/CLASSIFY-MIN, W4-MUHASEBE/CORRECTION-MIN, W4-FINANS/EXPENSE-CATALOG, W2-SATIS/CLOSURE-AXES, W4-RISK/SECOND-SHIPMENT, W2-ACIKKALEM/LEGAL-IDENTITY, W3-URETIM/FIVE-ENGINES, W3-URETIM/SUBCONTRACT, W3-LOJISTIK/EXIT-EVIDENCE, W2-BELGE/MIKRO-EDOC, T2/WP8 |
 | T2/WP3 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
-| T2/WP8 | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | T2/WP3 |
+| T2/WP8 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | T2/WP3 |
 | T2/WP10 | P1 / K2 | DECISION_REQUIRED | — |
-| T2/WP-B1 | P1 / K2 | SOURCE_REVIEW_REQUIRED | — |
-| T2/WP-B2 | P1 / K2 | SOURCE_REVIEW_REQUIRED | — |
+| T2/WP-B1 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| T2/WP-B2 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | T2/WP-B4 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
-| T2/WP-B5 | P1 / K2 | SOURCE_REVIEW_REQUIRED | — |
-| T2/WP-C1-LEDGER | P1 / K3 | SOURCE_REVIEW_REQUIRED | — |
+| T2/WP-B5 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
+| T2/WP-C1-LEDGER | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP-C2 | P1 / K3 | DECISION_REQUIRED | T2/WP-C1-LEDGER |
 | T2/WP-C3 | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | T2/WP-C1-LEDGER |
 | T2/WP-C5 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
-| T2/WP-C7 | P1 / K2 | SOURCE_REVIEW_REQUIRED | — |
+| T2/WP-C7 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | T2/WP-C8 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
-| T2/WP-C9 | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | T2/WP-B2 |
-| T2/YOL-D40 | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | T2/WP8 |
-| T2/CREDIT-GROUPS | P1 / K3 | SOURCE_REVIEW_REQUIRED | — |
-| T2/SMALL-GAPS | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| T2/WP-C9 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | T2/WP-B2 |
+| T2/YOL-D40 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | T2/WP8 |
+| T2/CREDIT-GROUPS | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| T2/SMALL-GAPS | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/RELEASE | P1 / K3 | DEPENDENCIES_PENDING | T2/WP3, T2/WP8, T2/WP10, T2/WP-B1, T2/WP-B2, T2/WP-B4, T2/WP-B5, T2/WP-C1-LEDGER, T2/WP-C2, T2/WP-C3, T2/WP-C5, T2/WP-C7, T2/WP-C8, T2/WP-C9, T2/YOL-D40, T2/CREDIT-GROUPS, T2/SMALL-GAPS, W5-RAPOR/WP14-COVERAGE |
 | W5-RAPOR/PROACTIVE | P1 / K3 | DECISION_REQUIRED | — |
 | W4-MUHASEBE/EQUIPMENT-LINK | P2 / K3 | DEFERRED_BY_DECISION | — |
@@ -449,3 +449,5 @@ Aynı dar kaynak kapanışında ROLE-UX ilk rol/canlı rol/native komut bağlant
 28 Kasım CREDIT: mevcut native Serializable onay işlemiyle aynı çek/senedin ikinci krediye bağlanması engellendi. 22c7c8577 üzerinde298/298 CreditAccount testi0skip; üç gerçekSQL vaka kaynağı envantere eklendi, SQL NOT_RUN. Tarihsel kaynak/replay korunur; release yolu icat edilmedi. Gayrinakdi gerçek tazmin/ödeme onaylı kapsamda kalır; yalnız banka/borç yönü için Q-NONCASH-TAZMIN soruldu. Paket kısmi; SQL/tarayıcı/CI/ikiK3 bekler.
 
 28 Kasım B1 stok etiketi: beşinci gerçek kayıt ailesi mevcut native etiket okuması/iki izin üzerinden panele bağlandı; maliyet/yeniden hesap yok. a9b25d0da backend282:281pass/1test-fixture sıralama hatası;1df78d6a2 yalnız etkilenen1/1 geçti, aynı sürümde UI115/115/TSC0/lint0 (bir değişmemiş eski uyarı). Kohortlar tek yeşil toplam yapılmaz. Üç kredi binding SQL kaynağı eksik using düzeltmesi sonrası derlendi; gerçekSQL NOT_RUN. FNS-D129 tazmin/gerçek geri ödeme kararı kaydedildi; mevcut kredi paketinde uygulaması sürüyor, yeni paket/aktivasyon yok.
+
+28 Kasım FNS-D129: mevcut kredi sahibiyle banka özkaynak tazmini, bağlantılı kısmi geri ödeme ve açık doğrudan tahsilat ayrıldı; Accounting/Work/native ekran bağları eklendi. Yerel kanıtlar JSON içinde ayrı exact-head fazlardır; ilk kırmızı koşular saklandı. Kredi dışı gider/manuel ödeme ortak banka kimliği Q-CREDIT-BANK-PROOF olarak açık; paket kısmi. SQL kaynakları derlendi, gerçek SQL/tarayıcı/tam CI/iki K3 kabulü yoktur. Tablo durumları mevcut JSON ile eşitlendi; yeni paket veya grant yok.

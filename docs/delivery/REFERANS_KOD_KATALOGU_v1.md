@@ -94,3 +94,5 @@ REF-CARD-01, native kimlik kararı güvenlik artımının `cdc4aac0c` kaynağın
 28 Kasım `c3fd261c3` ek kaydı aynı `catalog_owner_mapping_native_checkpoint` altındadır: Flow51 source/DTO ve Flow52 owner kaynakları, f487 Muhasebe1236PASS0skip, ayrı a771 CS0246 hatası ve06e7 SQL kaynak faz düzeltmesi ayrıştırılır. Güncel fullAPI/Host/SQL NOT_RUN; eski head sonuçları taşınmaz. Yeni referans yok;50 referans provenance gövdeleri aynen korunur.
 
 REF-ORDER-01, karma alış atomik onay kaynağı sonrası `1c455df97` sürümüne yenilendi. Aynı sürümde satınalma 1.533/1.533 geçti; admission/revizyon/API/UI, gerçek SQL ve tarayıcı kabulü bekliyor. Önceki referans geçmişi, kaynak/test kanıt sınıfı ve 50 referans korunur.
+
+28 Kasım FNS-D129: REF-CREDIT-01 güncel native kaynak blobuna bağlandı; eski kanıt ayrı korunur. Yeni kredi/muhasebe/Work/UI yerel fazları JSON’da exact-head bazında tutulur; SQL/CI/tarayıcı/K3 kabulüne yükseltilmez. Katalog50/plan41 değişmez; çapraz ödeme kanıtı açık.
