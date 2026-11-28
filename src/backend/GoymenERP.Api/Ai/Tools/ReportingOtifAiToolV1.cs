@@ -7,7 +7,8 @@ using GoymenERP.Modules.Reporting.Domain;
 namespace GoymenERP.Api.Ai.Tools;
 
 /// <summary>One native OTIF page. Reporting owns every number and ratio; this bridge neither
-/// aggregates pages nor treats a page summary as a whole-period measure. No export or saved-view command.</summary>
+/// aggregates pages nor treats the native scan-window unmeasured count as a selected-page or whole-period measure.
+/// No export or saved-view command.</summary>
 public sealed class ReportingOtifAiToolV1(IReportingServiceV1? reporting, ICompanyContext? company,
     ICurrentUser? user, IErpAuthorityRevalidationService? authority) : IAiOwnerReadToolV1
 {
@@ -21,10 +22,10 @@ public sealed class ReportingOtifAiToolV1(IReportingServiceV1? reporting, ICompa
     public AiToolDescriptorV1 Descriptor { get; } = new(ToolId, ToolVersion, "Reporting", AiToolRiskClassV1.Read,
         AiDataClassV1.Confidential, Definition.RequiredPermissions, Fields, null,
         new("reporting.otif-page.v1/input@1", "reporting.otif-page.v1/output@1",
-            "reporting.otif-page.v1/native-page-only@1", "reporting.otif-page.v1/one-page@1",
+            "reporting.otif-page.v1/native-per-summary-scopes@1", "reporting.otif-page.v1/one-page@1",
             "contracts/ai/tool-catalog-v1.json", "ai.panel.use+sales.reports.read@1",
             "IReportingServiceV1.RunAsync/otif@v1", "reporting.otif-page.v1/confidential-on-premises-only@1"),
-        "Reads one native OTIF report page with explicit from, to, page and pageSize. All cells and summaries come from Reporting. Summary scope is only this page, never the whole period; no arithmetic, cross-page totals or inferred values.");
+        "Reads one native OTIF report page with explicit from, to, page and pageSize. All cells and summaries come from Reporting. pageLines, otifLines and otifPercent concern only the selected page. unmeasuredLines is the native-owner scan window, not the selected page or a whole-period total. SummaryScopes names the scope of each returned summary. No arithmetic, cross-page totals or inferred values.");
 
     public async Task<AiReadResultV1> ReadAsync(AiToolInputV1 input, AiServerContextV1 context,
         CancellationToken cancellationToken = default)
@@ -81,11 +82,15 @@ public sealed class ReportingOtifAiToolV1(IReportingServiceV1? reporting, ICompa
             Columns = answer.Columns.ToArray(), Rows = answer.Rows.Select(row => (IReadOnlyList<string?>)row.ToArray()).ToArray(),
             Summary = answer.Summary.ToArray(), SourceStatuses = []
         };
-        var json = JsonSerializer.Serialize(new ReportingOtifAiContentV1("page", detached), Json);
+        // The owner accumulates UnmeasuredLines over scanned promise batches BEFORE slicing the target page.
+        // This scope metadata describes existing fields; it neither changes nor recomputes their native values.
+        var scopes = detached.Summary.Select(item => new ReportingOtifAiSummaryScopeV1(item.Id,
+            item.Id == "unmeasuredLines" ? "native-owner-scan-window" : "selected-page")).ToArray();
+        var json = JsonSerializer.Serialize(new ReportingOtifAiContentV1(scopes, detached), Json);
         if (await Fence() is { } final) return new(final);
         // CompanyId is the real report scope identity, not a fabricated report/entity id.
         return new(AiToolOutcomeV1.Succeeded, json, new(ToolId, ToolVersion, TargetKind, context.CompanyId,
-            "OTIF raporu — yalnız seçili sayfa", AiSourceVersionV1.Of([json]), detached.GeneratedAtUtc, AiDataClassV1.Confidential));
+            "OTIF raporu — sayfa ve kaynak tarama kapsamı", AiSourceVersionV1.Of([json]), detached.GeneratedAtUtc, AiDataClassV1.Confidential));
 
         async Task<AiToolOutcomeV1?> Fence()
         {
@@ -103,5 +108,7 @@ public sealed class ReportingOtifAiToolV1(IReportingServiceV1? reporting, ICompa
     private static AiReadResultV1 Invalid(string field) => new(AiToolOutcomeV1.Invalid, invalidFields: [field]);
 }
 
-/// <summary>SummaryScope applies to the native Summary. HasMore/Page/PageSize remain visible; no whole-period claim.</summary>
-public sealed record ReportingOtifAiContentV1(string SummaryScope, ReportingTableV1 Table);
+/// <summary>One scope for each actual native summary field. Rows and measured OTIF belong to the selected page;
+/// unmeasured belongs to the owner's scanned promise window. Neither is declared a whole-period total.</summary>
+public sealed record ReportingOtifAiContentV1(IReadOnlyList<ReportingOtifAiSummaryScopeV1> SummaryScopes, ReportingTableV1 Table);
+public sealed record ReportingOtifAiSummaryScopeV1(string Id, string Scope);

@@ -27,7 +27,10 @@ public sealed partial class AiAskServiceTests
         Assert.Equal(1, rig.Owner.Owner.Calls);
         var source = Assert.Single(Assert.Single(rig.Composer.Requests).Sources);
         using var content = JsonDocument.Parse(source.ContentJson);
-        Assert.Equal("page", content.RootElement.GetProperty("summaryScope").GetString());
+        var scopes = content.RootElement.GetProperty("summaryScopes").EnumerateArray().ToArray();
+        Assert.Equal("native-owner-scan-window", scopes.Single(item => item.GetProperty("id").GetString() == "unmeasuredLines").GetProperty("scope").GetString());
+        Assert.All(scopes.Where(item => item.GetProperty("id").GetString() != "unmeasuredLines"),
+            item => Assert.Equal("selected-page", item.GetProperty("scope").GetString()));
         Assert.True(content.RootElement.GetProperty("table").GetProperty("hasMore").GetBoolean());
         rig.Common.AssertEveryEventIsValid();
     }
@@ -84,7 +87,7 @@ public sealed partial class AiAskServiceTests
         public Harness Common { get; } = new();
         public AiReportingOtifToolTests.Fixture Owner { get; } = new();
         public FakeAuthority Authority { get; } = new(ErpPermissions.AiPanelUse, ErpPermissions.SalesReportsRead);
-        public MarginComposer Composer { get; } = new() { Text = "Seçili sayfada OTIF 100 [1]" };
+        public MarginComposer Composer { get; } = new() { Text = "Seçili sayfanın ölçülen satırlarında OTIF 100 [1]" };
         public AiRuntimeOptions Options { get; } = Harness.ReadyOptions();
         private readonly ReportingOtifAiToolV1 tool;
         public OtifRig()

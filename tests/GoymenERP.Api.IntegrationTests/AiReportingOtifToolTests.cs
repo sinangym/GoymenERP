@@ -21,7 +21,10 @@ public sealed class AiReportingOtifToolTests
         Assert.Equal("2026-11-01", f.Owner.Parameters!["from"]);
         Assert.Equal("2026-11-28", f.Owner.Parameters["to"]);
         var content = JsonSerializer.Deserialize<ReportingOtifAiContentV1>(answer.ContentJson!, Json)!;
-        Assert.Equal("page", content.SummaryScope); Assert.True(content.Table.HasMore);
+        Assert.True(content.Table.HasMore);
+        Assert.Equal(content.Table.Summary.Select(item => item.Id), content.SummaryScopes.Select(item => item.Id));
+        Assert.All(content.SummaryScopes.Where(item => item.Id != "unmeasuredLines"), item => Assert.Equal("selected-page", item.Scope));
+        Assert.Equal("native-owner-scan-window", content.SummaryScopes.Single(item => item.Id == "unmeasuredLines").Scope);
         Assert.Equal(JsonSerializer.Serialize(f.Owner.Answer, Json), JsonSerializer.Serialize(content.Table, Json));
         Assert.Equal("100.0000", content.Table.Rows[0][6]);
         Assert.Equal("7", content.Table.Summary.Single(item => item.Id == "unmeasuredLines").Value);
@@ -31,7 +34,7 @@ public sealed class AiReportingOtifToolTests
         Assert.Equal(AiDataClassV1.Confidential, answer.Source.DataClass);
         Assert.Equal(ReportingCatalogV1.Find(ReportingCatalogV1.Otif)!.RequiredPermissions, f.Tool.Descriptor.RequiredPermissions);
         Assert.Equal(AiSourceVersionV1.Of([answer.ContentJson!]), answer.Source.SourceVersion);
-        Assert.Equal(new[] { "summaryScope", "table" }, JsonDocument.Parse(answer.ContentJson!).RootElement.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(new[] { "summaryScopes", "table" }, JsonDocument.Parse(answer.ContentJson!).RootElement.EnumerateObject().Select(p => p.Name));
     }
 
     [Theory]
@@ -190,6 +193,25 @@ public sealed class AiReportingOtifToolTests
         Assert.Empty(content.Table.Rows);
         Assert.DoesNotContain(content.Table.Summary, item => item.Id == "otifPercent");
         Assert.Equal("5", content.Table.Summary.Single(item => item.Id == "unmeasuredLines").Value);
+        Assert.DoesNotContain(content.SummaryScopes, item => item.Id == "otifPercent");
+        Assert.Equal("native-owner-scan-window", content.SummaryScopes.Single(item => item.Id == "unmeasuredLines").Scope);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Native_scan_window_unmeasured_count_is_not_relabelled_as_page_or_period_even_when_page_has_one_row(bool hasMore)
+    {
+        var f = new Fixture(); f.Owner.Answer = f.Owner.Answer with { HasMore = hasMore };
+        var result = await f.Read(); Assert.Equal(AiToolOutcomeV1.Succeeded, result.Outcome);
+        var content = JsonSerializer.Deserialize<ReportingOtifAiContentV1>(result.ContentJson!, Json)!;
+        Assert.Single(content.Table.Rows);
+        Assert.Equal("7", content.Table.Summary.Single(item => item.Id == "unmeasuredLines").Value);
+        Assert.Equal("native-owner-scan-window", content.SummaryScopes.Single(item => item.Id == "unmeasuredLines").Scope);
+        Assert.Equal("selected-page", content.SummaryScopes.Single(item => item.Id == "pageLines").Scope);
+        Assert.Equal("selected-page", content.SummaryScopes.Single(item => item.Id == "otifLines").Scope);
+        Assert.Equal("selected-page", content.SummaryScopes.Single(item => item.Id == "otifPercent").Scope);
+        Assert.Equal(JsonSerializer.Serialize(f.Owner.Answer, Json), JsonSerializer.Serialize(content.Table, Json));
+        Assert.Contains("native-owner scan window", f.Tool.Descriptor.Description, StringComparison.Ordinal);
     }
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
