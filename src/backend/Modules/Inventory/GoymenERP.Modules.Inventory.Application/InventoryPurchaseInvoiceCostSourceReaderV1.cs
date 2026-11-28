@@ -37,6 +37,17 @@ public static class InventoryPurchaseInvoiceCostSourceReaderV1
         if (source.Net is null or < 0m || (isTl ? source.FunctionalNet is not null : source.FunctionalNet is null or < 0m))
             throw Invalid("purchase_invoice_cost_amount_unreadable");
 
+        // A genuine NOPO receipt has no purchase-order lineage. Until its native cost
+        // adapter is available, retain the event for retry instead of acknowledging
+        // a zero cost or permanently rejecting a valid, separately owned source.
+        using (var payload = JsonDocument.Parse(envelope.PayloadJson))
+        {
+            if (payload.RootElement.TryGetProperty("lines", out var rawLines) && rawLines.ValueKind == JsonValueKind.Array
+                && rawLines.EnumerateArray().Any(line => line.ValueKind == JsonValueKind.Object
+                    && line.TryGetProperty("unorderedGoodsCostSource", out var pending) && pending.ValueKind != JsonValueKind.Null))
+                throw new InvalidOperationException("purchase_invoice_unordered_cost_pending");
+        }
+
         var lineIds = new HashSet<Guid>(); var lineNumbers = new HashSet<int>(); var acceptanceIds = new HashSet<Guid>();
         var net = ExactCostRatio.Of(0m); var tlNet = ExactCostRatio.Of(0m);
         var results = new List<InventoryPurchaseInvoiceCostReceiptV1>();

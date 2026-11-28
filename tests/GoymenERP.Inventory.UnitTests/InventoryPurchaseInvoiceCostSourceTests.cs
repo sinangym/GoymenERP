@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Inventory.Application;
@@ -11,6 +12,26 @@ public sealed class InventoryPurchaseInvoiceCostSourceTests
 {
     private static readonly Guid Company = Guid.NewGuid();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public void Genuine_unordered_cost_source_remains_retryable_without_fabricating_order_lineage_or_zero_cost()
+    {
+        var envelope = Envelope(Source());
+        var payload = JsonNode.Parse(envelope.PayloadJson)!.AsObject();
+        var line = payload["lines"]![0]!.AsObject();
+        line["goodsCostSource"] = null;
+        line["unorderedGoodsCostSource"] = new JsonObject { ["receiptId"] = Guid.NewGuid().ToString("D") };
+        envelope = envelope with { PayloadJson = payload.ToJsonString() };
+        var company = new CompanyContext(); company.Set(Company);
+        var pending = Assert.Throws<InvalidOperationException>(() => InventoryPurchaseInvoiceCostSourceReaderV1.Read(envelope, company));
+        Assert.Equal("purchase_invoice_unordered_cost_pending", pending.Message);
+        var foreign = new CompanyContext(); foreign.Set(Guid.NewGuid());
+        Assert.Equal("purchase_invoice_cost_company_mismatch", Assert.Throws<OutboxPermanentFailureException>(() =>
+            InventoryPurchaseInvoiceCostSourceReaderV1.Read(envelope, foreign)).Code);
+        line["unorderedGoodsCostSource"] = null;
+        Assert.Equal("purchase_invoice_cost_goods_source_unreadable", Assert.Throws<OutboxPermanentFailureException>(() =>
+            InventoryPurchaseInvoiceCostSourceReaderV1.Read(envelope with { PayloadJson = payload.ToJsonString() }, company)).Code);
+    }
 
     [Fact]
     public void Invoice_net_is_preserved_as_exact_receipt_shares_without_tax_or_current_exchange_rate_calculation()
