@@ -58,6 +58,9 @@ public sealed partial class InventoryStore
                         throw TransferError(503, InventoryTransferCodesV1.Unavailable);
                 return new InventoryTransferDispatchLine(line.LineId, line.ExpectedLabelVersion, balances);
             }).ToArray();
+            var cancellation = await dbContext.TransferDispatchCancellations.AsNoTracking().SingleOrDefaultAsync(x => x.TransferId == id, token);
+            if (cancellation is not null && (dispatch is null || accepted.Length != 0 || cancellation.CancelledAtUtc < dispatch.DispatchedAtUtc))
+                throw TransferError(503, InventoryTransferCodesV1.Unavailable);
             var aggregate = InventoryTransfer.Restore(header.Id, header.CompanyId, header.SourceLocationId,
                 new((StockPartyKind)header.SourceCustodianKind, header.SourceCustodianId), header.DestinationLocationId,
                 new((StockPartyKind)header.DestinationCustodianKind, header.DestinationCustodianId), header.PlannedAtUtc,
@@ -65,7 +68,7 @@ public sealed partial class InventoryStore
                 header.Version, (InventoryTransferStatus)header.Status, dispatch?.DispatchedAtUtc,
                 dispatch is null ? null : new(dispatch.DocumentKind, dispatch.DocumentId, dispatch.DocumentLineId), inputs,
                 accepted.Select(x => new InventoryTransferAcceptedLineState(x.LineId, x.AcceptedAtUtc, new(x.DocumentKind, x.DocumentId, x.DocumentLineId))
-                    { PhysicalQuantity = StockPhysicalQuantityV1.InBaseUnit(BaseTransferBinding(lines.Single(line => line.LineId == x.LineId)), x.AcceptedBaseQuantity!.Value) }));
+                    { PhysicalQuantity = StockPhysicalQuantityV1.InBaseUnit(BaseTransferBinding(lines.Single(line => line.LineId == x.LineId)), x.AcceptedBaseQuantity!.Value) }), dispatchCancelledAtUtc: cancellation?.CancelledAtUtc);
             return new(header, lines, dispatch, actual, buckets, accepted, labels, aggregate);
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or InventoryRuleException or OverflowException)
@@ -84,7 +87,7 @@ public sealed partial class InventoryStore
                 return new InventoryTransferLineViewV2(line.LineId, line.LabelId, BaseTransferText(line.ExpectedLabelVersion), binding.UnitId, binding.ProfileId,
                     BaseTransferText(binding.ProfileVersion), binding.Scale, BaseTransferText(line.PlannedBaseQuantity!.Value),
                     dispatched is null ? null : BaseTransferText(dispatched.ActualBaseQuantity!.Value), BaseTransferText(accepted),
-                    dispatched is null ? null : BaseTransferText(dispatched.ActualBaseQuantity!.Value - accepted),
+                    dispatched is null ? null : BaseTransferText(header.Status == (int)InventoryTransferStatus.DispatchCancelled ? 0m : dispatched.ActualBaseQuantity!.Value - accepted),
                     frame.Aggregate.Lines.Single(x => x.LineId == line.LineId).Status.ToString());
             }).ToArray());
     }

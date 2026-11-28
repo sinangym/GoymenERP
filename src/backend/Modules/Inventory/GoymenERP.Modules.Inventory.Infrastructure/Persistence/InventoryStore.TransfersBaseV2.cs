@@ -15,6 +15,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
 {
     private const string BasePlanCommand = "inventory.transfer.plan.v2";
     private const string BaseDispatchCommand = "inventory.transfer.dispatch.v2";
+    private const string BaseCancelCommand = "inventory.transfer.cancel-dispatch.v2";
     private const string BaseAcceptCommand = "inventory.transfer.accept-line.v2";
     private sealed record BaseTransferFrame(InventoryTransferRow Header, InventoryTransferLineRow[] Lines,
         InventoryTransferDispatchRow? Dispatch, InventoryTransferDispatchLineRow[] Actual, InventoryTransferBucketRow[] Buckets,
@@ -198,7 +199,8 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
             {
                 var refusal = JsonSerializer.Deserialize<BaseTransferRefusalReceipt>(row.ResultJson, Json);
                 if (refusal is not null && refusal.RefusalStatus == 409
-                    && command == BaseDispatchCommand && RecordableDispatchRefusals.Contains(refusal.RefusalCode))
+                    && ((command == BaseDispatchCommand && RecordableDispatchRefusals.Contains(refusal.RefusalCode))
+                        || (command == BaseCancelCommand && refusal.RefusalCode == InventoryTransferCodesV1.CancelWindowClosed)))
                     throw new InventoryTransferException(409, refusal.RefusalCode, isReplay: true, row.CorrelationId);
                 throw TransferError(503, InventoryTransferCodesV1.Unavailable);
             }

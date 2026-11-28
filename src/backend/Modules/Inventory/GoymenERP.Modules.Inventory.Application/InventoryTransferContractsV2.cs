@@ -34,6 +34,9 @@ public interface IInventoryTransferWriterV2 : IInventoryTransferReaderV2
     Task<InventoryTransferResultV2> DispatchBaseAsync(Guid id, DispatchInventoryTransferV1 request, InventoryTransferOutgoingDocumentOwnerSnapshotV1 proof,
         GoymenERP.Modules.Inventory.Domain.Transfers.InventoryTransferSourceScaleSetting setting, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<InventoryTransferResultV2?> RecordBaseDispatchRefusalAsync(Guid id, DispatchInventoryTransferV1 request, InventoryTransferException refusal, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<InventoryTransferResultV2?> ReplayBaseCancelDispatchAsync(Guid id, CancelInventoryTransferDispatchV1 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<InventoryTransferResultV2?> RecordBaseCancelClosureAsync(Guid id, CancelInventoryTransferDispatchV1 request, GoymenERP.Modules.Inventory.Domain.Transfers.InventoryTransferCancelClosureBasis basis, DateTimeOffset closedAtUtc, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<InventoryTransferResultV2> CancelBaseDispatchAsync(Guid id, CancelInventoryTransferDispatchV1 request, long? logisticsConfirmationVersion, long? eDispatchConfirmationVersion, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<InventoryTransferResultV2?> ReplayBaseAcceptAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<InventoryTransferResultV2> AcceptBaseAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
 }
@@ -42,5 +45,6 @@ public interface IInventoryTransferCommandV2
     Task<InventoryTransferViewV2> GetBaseAsync(Guid id, CancellationToken token = default);
     Task<InventoryTransferResultV2> PlanBaseAsync(PlanInventoryTransferV2 request, InventoryCommandMetadata metadata, CancellationToken token = default);
     Task<InventoryTransferResultV2> DispatchBaseAsync(Guid id, DispatchInventoryTransferV1 request, InventoryCommandMetadata metadata, CancellationToken token = default);
+    Task<InventoryTransferResultV2> CancelBaseDispatchAsync(Guid id, CancelInventoryTransferDispatchV1 request, InventoryCommandMetadata metadata, CancellationToken token = default);
     Task<InventoryTransferResultV2> AcceptBaseAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 request, InventoryCommandMetadata metadata, CancellationToken token = default);
 }

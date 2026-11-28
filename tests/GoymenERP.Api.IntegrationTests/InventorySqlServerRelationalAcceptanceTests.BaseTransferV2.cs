@@ -105,6 +105,63 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatches WHERE TransferId=@id", ("@id", plan.TransferId)));
         Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
     }
+    [SqlServerFact]
+    public async Task Native_base_dispatch_cancel_restores_exact_source_and_replays_without_a_second_physical_effect()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2-CANCEL");
+        var plan = new PlanInventoryTransferV2(Guid.NewGuid(), receipt.Request.LocationId, "Company", CompanyA,
+            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
+            [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]);
+        var dispatch = TransferDispatch(); var cancel = new CancelInventoryTransferDispatchV1("2", At.AddHours(2), "SENTETIK fiziksel çıkış gerçekleşmedi");
+        var metadata = Metadata(run);
+        await using (var stock = run.Store(CompanyA))
+        {
+            await stock.Store.PlanBaseAsync(plan, Metadata(run), Authorized);
+            await stock.Store.DispatchBaseAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
+            var cancelled = await stock.Store.CancelBaseDispatchAsync(plan.TransferId, cancel, null, null, metadata, Authorized);
+            Assert.Equal("DispatchCancelled", cancelled.Transfer.Status); Assert.Equal("0", cancelled.Transfer.Lines[0].RemainingTransitQuantity);
+        }
+        await using (var stock = run.Store(CompanyA))
+        {
+            var replay = await stock.Store.CancelBaseDispatchAsync(plan.TransferId, cancel, null, null, metadata, Authorized);
+            Assert.True(replay.IsReplay); Assert.Equal("3", replay.Transfer.Version);
+            Assert.Equal("DispatchCancelled", (await stock.Store.ReadBaseAsync(plan.TransferId))!.Status);
+        }
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location", ("@id", receipt.Request.LabelId), ("@location", plan.SourceLocationId)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatchCancellations WHERE TransferId=@id", ("@id", plan.TransferId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.MovementLines WHERE LabelId=@id AND QuantityKg IS NOT NULL", ("@id", receipt.Request.LabelId)));
+    }
+    [SqlServerFact]
+    public async Task Native_base_partial_receipt_blocks_whole_cancel_and_closed_window_receipt_survives_reload()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2-CANCEL-CLOSED");
+        var plan = new PlanInventoryTransferV2(Guid.NewGuid(), receipt.Request.LocationId, "Company", CompanyA,
+            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
+            [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]);
+        var dispatch = TransferDispatch();
+        await using (var stock = run.Store(CompanyA))
+        {
+            await stock.Store.PlanBaseAsync(plan, Metadata(run), Authorized);
+            await stock.Store.DispatchBaseAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
+        }
+        var accept = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2));
+        var cancel = new CancelInventoryTransferDispatchV1("3", At.AddHours(3), "SENTETIK geri alma"); var metadata = Metadata(run);
+        await using (var stock = run.Store(CompanyA))
+        {
+            await stock.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accept, Metadata(run), Authorized);
+            var error = await Assert.ThrowsAsync<InventoryTransferException>(() => stock.Store.CancelBaseDispatchAsync(plan.TransferId, cancel, null, null, Metadata(run), Authorized));
+            Assert.Equal(InventoryTransferCodesV1.TransferStateConflict, error.Code);
+            var basis = InventoryTransferCancelClosureBasis.DispatchRecorded;
+            Assert.Null(await stock.Store.RecordBaseCancelClosureAsync(plan.TransferId, cancel, basis, At.AddHours(3), metadata, Authorized));
+        }
+        await using (var stock = run.Store(CompanyA))
+        {
+            var refusal = await Assert.ThrowsAsync<InventoryTransferException>(() => stock.Store.ReplayBaseCancelDispatchAsync(plan.TransferId, cancel, metadata, Authorized));
+            Assert.Equal(InventoryTransferCodesV1.CancelWindowClosed, refusal.Code); Assert.True(refusal.IsReplay);
+        }
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatchCancellations WHERE TransferId=@id", ("@id", plan.TransferId)));
+        Assert.Equal(1m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+    }
     private static async Task<AcceptInventoryTransferLineV2> BaseIncomingDocumentAsync(Run run, Guid id, Guid line, string quantity, DateTimeOffset at)
     {
         await using var docs = ReceiptDocumentScope(run);
