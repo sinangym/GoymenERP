@@ -7,6 +7,16 @@
   "status": "IMPLEMENTATION_DETAIL_NOT_BACKLOG_STATUS",
   "not_a_new_backlog": true,
   "coordination": {
+    "closure_source_checkpoint_2026_11_28": {
+      "source_commit": "eb95de48f",
+      "status": "SOURCE_INTEGRATED_NOT_ACCEPTED",
+      "nopo": "Standalone form and narrow owner selectors integrated. Inventory genuine unordered receipt V2 reuses native participant with Serializable owner transaction, real receipt/source line identities, frozen business date/profile, pending cost and replay/rollback test sources. Purchasing physical claim/host and migration remain pending.",
+      "bank": "FNS-D130/FNS-D131 native cross-channel claim, six bank effect owners, migration AddVerifiedBankTransactionClaims and synthetic issuer tests integrated. No real bank issuer or production reader activated. Actual SQL pending.",
+      "units": "Product V2 owner and same Inventory physical ledger/cost pools integrated; legacy kg preserved, no fabricated kg, zero/unverified acquisition cost unavailable. Inventory migration, neutral API projection and late invoice valuation pending.",
+      "classification": "Actual frozen import quantity proof and native journal-state bridge integrated. ALS-D132 amount allocation answered. Persisted share mutation and controlled posted correction remain pending.",
+      "c5": "Native Work post-digest execution, distinct system actor/current owner grants and stop-event outbox/inbox delivery composition integrated. AI/Work migrations, frontend mapping and actual SQL acceptance pending.",
+      "evidence": "Prior bounded proof: Counterparty13, Finance358, frontend147, native host59 and Finance model2 passed with skipped0 at their recorded source heads. Current eb95de48f combined build running; none of these establish current full acceptance. SQL/browser/full CI/two independent exact-head K3 NOT_RUN."
+    },
     "coordinator": "Mevcut CODEX-ORCHESTRATOR; yeni servis/ajan kurulmadı",
     "backend": "Codex",
     "frontend": "Codex; Sinan 26 Kasım açık geçici sahiplik devri, Claude kapasitesi yokken",
@@ -8706,11 +8716,11 @@
     {
       "id": "Q-CREDIT-BANK-PROOF",
       "question": "Gayrinakdi, manuel banka ve gider ödeme kanallarında aynı gerçek banka hareketinin ortak kimliği nasıl doğrulansın?",
-      "recommendation": "Şirket + banka hesabı + bankanın gerçek işlem kimliği ortak kanıt olsun; doğrulanamayan işlem taslak kalsın, kesin banka çıkışı beklesin. Kullanıcı yanıtı bekleniyor; opsiyonel serbest açıklamalar kimlik sayılmaz.",
+      "recommendation": "FNS-D130/FNS-D131 ile cevaplandı: şirket + gerçek banka hesabı + bankanın doğrulanabilir işlem kimliği; banka/format bağımsız mevcut Finans sözleşmesi. Doğrulanamayan işlem taslak kalır. Gerçek okuyucu banka/format seçilince bağlanır; sentetik kanıt gerçek banka kabulü değildir.",
       "blocks": "Business question answered; source integration and actual acceptance still required.",
       "kind": "ANSWERED_BY_USER",
       "issue": "https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7241405625",
-      "answer": "FNS-D130: company + actual bank account + verified bank transaction identity across all Finance channels. Unverified remains draft, no new final bank movement; historical records unchanged. Existing Finance infrastructure only."
+      "answer": "FNS-D130/FNS-D131: company + actual bank account + verified bank transaction identity across all Finance channels. Unverified remains draft, no new final bank movement; historical records unchanged. Preserve CSV/Excel/MT940 and future API through a bank-neutral native Finance contract. Free reference/date/amount/description alone is not verified identity. Synthetic implementation now, actual reader after bank/format selection."
     },
     {
       "id": "Q-C7-SEND-AUTHORITY",
@@ -8723,7 +8733,7 @@
     {
       "id": "Q-C5-ACTIVE-LIMIT",
       "question": "AI-D30 active task count parameter has no approved initial value.",
-      "recommendation": "One active morning-summary task per user/company, configurable in Settings; no actual activation or grants. User answer pending.",
+      "recommendation": "Answered by AI-D53: one active morning-summary task per user/company initially, configurable in Settings; no actual activation or grants.",
       "blocks": "Business question answered; source integration and actual acceptance still required.",
       "kind": "ANSWERED_BY_USER",
       "answer": "AI-D53: approved initial maximum one active morning-summary task per actual user/company; configurable; no activation."
@@ -8731,7 +8741,7 @@
     {
       "id": "Q-C5-BUDGET-SOURCE",
       "question": "Should scheduled-task execution use the existing native AI budget owner?",
-      "recommendation": "Reuse native AI budget owner; unreadable/exhausted stops tasks. No second ledger or invented budget amount; user answer pending.",
+      "recommendation": "Answered by AI-D53: reuse native AI budget owner; unreadable/exhausted waits. Normal Work remains independent. No second ledger or invented budget amount.",
       "blocks": "Business question answered; source integration and actual acceptance still required.",
       "kind": "ANSWERED_BY_USER",
       "answer": "AI-D53: existing native AI budget owner; exhausted or unverifiable pauses AI work while normal Work remains independent. No second ledger, budget amount, provider or activation."
