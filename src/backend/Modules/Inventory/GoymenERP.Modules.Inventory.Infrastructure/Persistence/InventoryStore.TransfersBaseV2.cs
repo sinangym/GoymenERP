@@ -96,6 +96,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         var frame = await BaseTransferFrameAsync(header, token);
         if (!SameOutgoingBinding(proof, header.CompanyId, id, request.OutgoingDocumentId, parsed.DocumentVersion, frame.Lines))
             throw TransferError(503, InventoryTransferCodesV1.Unavailable);
+        await RequireBaseReverseDispatchAsync(frame, token);
         var ids = frame.Lines.Select(x => x.LabelId).ToArray();
         if (await dbContext.PhysicalAllocations.AnyAsync(x => ids.Contains(x.LabelId) && x.Status == (int)StockAllocationStatus.Active, token))
             throw TransferError(409, InventoryTransferCodesV1.ActiveAllocationConflict);

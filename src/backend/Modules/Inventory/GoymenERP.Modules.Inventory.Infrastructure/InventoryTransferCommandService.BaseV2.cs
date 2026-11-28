@@ -51,6 +51,17 @@ public sealed partial class InventoryTransferCommandService : IInventoryTransfer
         return await BaseTransferWriter.DispatchBaseAsync(id, request, proof.Effective!, InventoryTransferDispatchCancelMapping.ToDomain(setting), final,
             x => FreshAuthorityFenceAsync(scope, x), token);
     }
+    public async Task<InventoryTransferReverseResultV2> ReverseBaseAsync(Guid originalId, ReverseInventoryTransferV2 request, InventoryCommandMetadata metadata, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var scope = await RequireAsync(InventoryPermissionManifestV1.StockTransferWrite, token);
+        var final = await FinalizeAsync(scope, metadata, token);
+        if (await BaseTransferWriter.ReplayBaseReverseAsync(originalId, request, final, x => FreshAuthorityFenceAsync(scope, x), token) is { } replay) return replay;
+        var original = await ReadBaseWithFenceAsync(scope, originalId, token);
+        await RequireDestinationAsync(scope, original.SourceLocationId, original.SourceCustodianKind, original.SourceCustodianId, token);
+        final = await FinalizeAsync(scope, metadata, token);
+        return await BaseTransferWriter.ReverseBaseAsync(originalId, request, final, x => FreshAuthorityFenceAsync(scope, x), token);
+    }
     public async Task<InventoryTransferResultV2> AcceptBaseAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 request, InventoryCommandMetadata metadata, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(request);

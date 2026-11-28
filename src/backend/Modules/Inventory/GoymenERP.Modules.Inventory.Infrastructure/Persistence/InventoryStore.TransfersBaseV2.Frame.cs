@@ -89,7 +89,10 @@ public sealed partial class InventoryStore
                     BaseTransferText(binding.ProfileVersion), binding.Scale, BaseTransferText(line.PlannedBaseQuantity!.Value),
                     dispatched is null ? null : BaseTransferText(dispatched.ActualBaseQuantity!.Value), BaseTransferText(accepted),
                     dispatched is null ? null : BaseTransferText(header.Status == (int)InventoryTransferStatus.DispatchCancelled ? 0m : dispatched.ActualBaseQuantity!.Value - accepted),
-                    frame.Aggregate.Lines.Single(x => x.LineId == line.LineId).Status.ToString(), dispatched is null ? null : BaseBucketViews(frame, line));
+                    frame.Aggregate.Lines.Single(x => x.LineId == line.LineId).Status.ToString(), dispatched is null ? null : BaseBucketViews(frame, line),
+                    frame.Accepted.Where(x => x.LineId == line.LineId).OrderBy(x => x.Sequence).Select(x => new InventoryTransferAcceptanceViewV2(
+                        x.Sequence, x.AcceptedAtUtc, BaseTransferText(x.AcceptedBaseQuantity!.Value), x.DocumentId, x.DocumentLineId!.Value,
+                        BaseTransferText(x.LabelVersionAfterAcceptance!.Value))).ToArray());
             }).ToArray());
     }
     private async Task RequireBaseReceiptDocumentProofAsync(BaseTransferFrame frame, InventoryTransferLineRow source,
