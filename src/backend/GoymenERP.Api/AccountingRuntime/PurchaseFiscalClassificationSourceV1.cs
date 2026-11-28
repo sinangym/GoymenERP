@@ -1,0 +1,68 @@
+using System.Globalization;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain.Invoices;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
+
+namespace GoymenERP.Api.AccountingRuntime;
+
+/// <summary>Read-only CLASSIFY-MIN source adaptation over actual Purchasing history and Settings. No producer account
+/// choice, new permission or grant. This is whole invoice-line quantity, not a live unallocated stock-share assertion.</summary>
+public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvoiceStoreV1 invoices,
+    ISettingsPrerequisiteProvider settings, ICompanyContext company, ICurrentUser user,
+    IErpAuthorityRevalidationService authority) : IAccountingFiscalClassificationSourceReaderV1
+{
+    public async Task<AccountingFiscalClassificationSourceV1?> ReadAsync(Guid companyId, Guid sourceId, Guid sourceLineId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (companyId == Guid.Empty || sourceId == Guid.Empty || sourceLineId == Guid.Empty
+            || !TryActor(companyId, out var actor) || !await Allowed(companyId, actor, cancellationToken)) return null;
+        try
+        {
+            var snapshot = await invoices.FindIncomingInvoiceAsync(sourceId, cancellationToken);
+            if (!await Allowed(companyId, actor, cancellationToken)) return null;
+            if (snapshot is null || snapshot.CompanyId != companyId || snapshot.Id != sourceId) return null;
+            // Restore validates the actual recorded/matched/finalized state sequence; a client status flag is insufficient.
+            var invoice = snapshot.Restore();
+            if (invoice.Status is not (PurchaseIncomingInvoiceStatus.FinancePending or PurchaseIncomingInvoiceStatus.FinanceAccepted)
+                || invoice.FinalizedVersion is not > 0 || invoice.FinalizedVersion > invoice.Version) return null;
+            var candidates = invoice.Lines.Where(x => x.Id == sourceLineId).ToArray();
+            if (candidates.Length != 1) return null;
+            var line = candidates[0];
+            if (line.ProductId == Guid.Empty || line.UnitId == Guid.Empty || line.Quantity <= 0m
+                || line.LinePurpose is not (AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale)) return null;
+            var date = invoice.Source.InvoiceDate;
+            var profile = await settings.GetUnitProfileAsync(line.UnitId, date, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!await Allowed(companyId, actor, cancellationToken)) return null;
+            if (profile is null || profile.CompanyId != companyId || profile.UnitId != line.UnitId || !profile.IsActive
+                || profile.Profile is not { Version: > 0 } version || version.ProfileId == Guid.Empty
+                || profile.Scale is < 0 or > 28 || profile.IsKilogram && profile.Scale > UnitProfileInputLimitsV1.KilogramMaximumScale
+                || profile.EffectiveFrom > date
+                || profile.EffectiveThrough is { } through && through < date
+                || decimal.Round(line.Quantity, profile.Scale) != line.Quantity) return null;
+            return new(companyId, sourceId, sourceLineId, invoice.Version.ToString(CultureInfo.InvariantCulture), line.UnitId,
+                version.ProfileId, version.Version, profile.Scale, line.Quantity, date, line.ItemType, line.LinePurpose);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        { return null; }
+    }
+
+    private bool TryActor(Guid companyId, out Guid actor)
+    {
+        actor = Guid.Empty;
+        return company.IsResolved && company.CompanyId == companyId && user.IsAuthenticated
+            && Guid.TryParse(user.UserId, out actor) && actor != Guid.Empty && user.CanAccessCompany(companyId);
+    }
+    private async Task<bool> Allowed(Guid companyId, Guid actor, CancellationToken token)
+    {
+        if (!TryActor(companyId, out var current) || current != actor) return false;
+        var grant = await authority.RevalidatePermissionScopeAsync(AccountingPostingAccountMappingPermissionNamesV1.Read, companyId, token);
+        token.ThrowIfCancellationRequested();
+        return grant is { IsGranted: true, IsCompanyWide: true } && TryActor(companyId, out current) && current == actor;
+    }
+}
