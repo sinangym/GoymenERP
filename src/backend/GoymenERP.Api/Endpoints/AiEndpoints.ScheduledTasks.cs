@@ -121,7 +121,7 @@ public static partial class AiEndpoints
             ["expectedVersion", "slotUtc", "scheduleVersion"], (request, service, id, metadata, token) =>
                 service.RunCurrentAsync(id, new(ScheduledVersion(request.ExpectedVersion), ScheduledSlot(request.SlotUtc), request.ScheduleVersion), metadata, token),
             request => (ScheduledVersion(request.ExpectedVersion), AiScheduledTaskStateV1.Active,
-                AiScheduledTaskPurposesV1.MorningSummary, AiScheduledTaskEffectV1.Read, request.ScheduleVersion),
+                AiScheduledTaskPurposesV1.MorningSummary, null, request.ScheduleVersion),
             request => ScheduledSlot(request.SlotUtc));
     }
 
