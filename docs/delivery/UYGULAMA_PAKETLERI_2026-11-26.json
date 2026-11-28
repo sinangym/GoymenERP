@@ -189,10 +189,11 @@
       "source_ready_checkpoint_20261128": {
         "head": "9bb5e3478ce192e09964d607dd6c0e89fd48fdb7",
         "partial_source_count_before": 15,
-        "partial_source_count_after": 13,
+        "partial_source_count_after": 12,
         "packages": [
           "T2/WP-C9",
-          "W4-RISK/SECOND-SHIPMENT"
+          "W4-RISK/SECOND-SHIPMENT",
+          "W1-YETKI/ROLE-UX"
         ],
         "status": "SOURCE_ONLY_NOT_BUSINESS_ACCEPTANCE",
         "canonical_backlog_changed": false
@@ -299,7 +300,7 @@
       "backlog_parent": "W1-YETKI",
       "title": "Şirket ve görev şablonuyla sade kullanıcı yönetimi",
       "group": "FIRST_USE",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P0",
       "risk": "K3",
       "scope": "Mevcut grant talebi üzerine şirket/rol şablonu önizlemesi; çok rol birleşimi, hassas veri ve onay etkisi. Gerçek atamayı mevcut komut yürütür.",
@@ -320,7 +321,8 @@
       ],
       "reuse_mode": "SMALL_EXTENSION",
       "source_findings": [
-        "AccessGrantPanel mevcut; hazır persona matrisi gerçek kullanıcılara atanmış değildir."
+        "AccessGrantPanel mevcut; hazır persona matrisi gerçek kullanıcılara atanmış değildir.",
+        "28 November9bb5e3478 bounded role source close: live active role selection/first-role path, separate selected union/effective permissions/unknown SoD, native single-role commands and critical request fences are connected. No source/UI/API gap found. Actual persona/people/company/role assignments and grants remain human gates; no role/template/17Critical activation. Existing first-role/unknown/replay/no-fanout/company-reset test sources retained; historical35PASS is not fresh-head acceptance. Root verifier at9bb source validated proposal parity only, not effective grants."
       ],
       "decisions": [
         "ROL-D3",
@@ -352,7 +354,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Live role selection and first-role management UI reuse native single-role commands. Real persona templates/people-company-role assignments remain human gates; verify actual backend effective visibility, SoD/revocation, browser/SQL/full CI/K3 before acceptance.",
+      "next_action": "Run actual backend/UI effective visibility, SoD and revocation acceptance across API/report/export/Work/AI/scheduled tasks, realSQL/browser/fullCI/K3. Persona/people/company-role setup remains human-gated; no automatic grants.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
