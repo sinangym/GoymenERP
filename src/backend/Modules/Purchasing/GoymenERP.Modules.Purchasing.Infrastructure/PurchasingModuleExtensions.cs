@@ -53,6 +53,7 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchaseUnorderedAcceptanceStoreV1>(sp => sp.GetRequiredService<PurchaseUnorderedAcceptanceStoreV1>());
         services.AddScoped<IPurchaseUnorderedAcceptanceSourceV1>(sp => sp.GetRequiredService<PurchaseUnorderedAcceptanceStoreV1>());
         services.AddScoped<IPurchaseUnorderedAcceptanceServiceV1, PurchaseUnorderedAcceptanceServiceV1>();
+        services.AddScoped<IPurchaseUnorderedCommercialReviewServiceV1, PurchaseUnorderedCommercialReviewServiceV1>();
         services.AddScoped<IPurchaseUnorderedAcceptancePrerequisitesV1, PurchaseUnorderedAcceptancePrerequisitesV1>();
         // No permissive substitute for the actual NOPO document-line/business-date owner bridge is registered.
         services.AddScoped<PurchaseServiceOrderStoreV1>();

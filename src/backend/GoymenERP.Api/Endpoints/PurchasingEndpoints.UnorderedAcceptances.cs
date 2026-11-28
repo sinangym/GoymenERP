@@ -17,6 +17,7 @@ public static partial class PurchasingEndpoints
         var group = endpoints.MapGroup(UnorderedAcceptancesPath).WithTags("Purchasing")
             .RequireAuthorization().RequireCompanyContext();
         MapUnorderedPhysicalReceipts(group);
+        MapUnorderedCommercialReviews(endpoints);
         MapForm("suppliers", false, (host, query, _, token) => host.SuppliersAsync(query, token));
         MapForm("services", false, (host, query, _, token) => host.ServicesAsync(query, token));
         MapForm("units", true, (host, query, day, token) => host.UnitsAsync(day, query, token));
