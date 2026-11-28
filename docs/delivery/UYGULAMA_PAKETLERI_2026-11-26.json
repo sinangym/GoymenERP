@@ -6759,6 +6759,21 @@
         "tests/GoymenERP.Identity.UnitTests/IdentityAccessRequestImpactReadTests.cs"
       ],
       "execution": {
+        "impact_cancellation_checkpoint": {
+          "source_commit": "a5ca22b13a75d3a8c7bd58b748ce611e59e8d2cd",
+          "agent_commit": "509932ea84f49db2d57a459db1e98e495b4d4089",
+          "scope": "Before/after cancellation fences around native role-impact authority await; final normally completing cancellation cannot release private impact. Existing owner/API/UI reused; no grant or new SoD policy.",
+          "local_tests": {
+            "total": 21,
+            "passed": 21,
+            "failed": 0,
+            "skipped": 0,
+            "exit": 0,
+            "seconds": 27.8799636,
+            "artifact": "c3-impact-cancellation-20261128"
+          },
+          "remaining": "C3 natural-language preparation and actual side-effect-free SoD/scope/affected-operations owner remain separate gaps. Null means unassessed; no fabricated safe result. SQL/browser/CI/K3 pending; package remains partial."
+        },
         "source_commits": [
           "5fe224f0c",
           "bad87c329",
