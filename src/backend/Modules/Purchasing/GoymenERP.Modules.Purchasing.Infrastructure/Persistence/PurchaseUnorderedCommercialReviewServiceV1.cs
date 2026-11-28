@@ -102,8 +102,7 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
             var invoice = snapshot.Restore();
             if (invoice.Status != PurchaseIncomingInvoiceStatus.Recorded || invoice.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) != request.ExpectedInvoiceVersion) throw Failure(409);
             var line = invoice.Lines.SingleOrDefault(x => x.Id == request.InvoiceLineId) ?? throw Failure(404);
-            if (line.LinePurpose is not ("production-input" or "resale") || line.ProductId == Guid.Empty || line.ServiceTypeId is not null
-                || line.ExpenseTypeId is not null || PurchaseInvoiceFiscalQuantityProofReaderV1.Read(invoice, line.Id) is null) throw Failure(422);
+            if (!PurchaseUnorderedCommercialReviewRulesV1.SupportsCandidateLine(invoice, line)) throw Failure(422);
             // Bounded scan of genuine native claims, never a general receipt list. Empty filtered pages retain HasNext.
             var claims = await db.UnorderedPhysicalReceipts.AsNoTracking().Where(x => x.CompanyId == scope.Company)
                 .OrderBy(x => x.AcceptanceId).ThenBy(x => x.AcceptanceLineId).Skip(request.PageIndex * 20).Take(21).ToArrayAsync(cancellationToken);

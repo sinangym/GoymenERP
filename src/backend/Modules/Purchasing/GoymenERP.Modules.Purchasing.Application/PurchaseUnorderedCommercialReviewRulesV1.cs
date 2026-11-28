@@ -8,6 +8,10 @@ namespace GoymenERP.Modules.Purchasing.Application;
 /// unavailable; accepting the official price is an explicit reviewer decision, not a tolerance bypass.</summary>
 public static class PurchaseUnorderedCommercialReviewRulesV1
 {
+    public static bool SupportsCandidateLine(PurchaseIncomingInvoice invoice, PurchaseInvoiceLine line) =>
+        line.LinePurpose is "production-input" or "resale" && line.ProductId != Guid.Empty && line.ServiceTypeId is null
+        && line.ExpenseTypeId is null && PurchaseInvoiceFiscalQuantityProofReaderV1.Read(invoice, line.Id) is not null;
+
     public static PurchaseUnorderedCommercialReviewRecordV1 Prepare(PurchaseIncomingInvoiceSnapshot snapshot,
         PurchaseUnorderedPhysicalReceiptRecordV1 receipt, RecordPurchaseUnorderedCommercialReviewV1 request,
         string actor, DateTimeOffset at)
