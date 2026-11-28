@@ -70,6 +70,16 @@ public sealed class StockBaseUnitLedgerTests
         Assert.Throws<ArgumentOutOfRangeException>(() => StockPhysicalQuantityV1.InBaseUnit(Binding(), value));
 
     [Fact]
+    public void Profile_28_is_retained_but_a_quantity_exceeding_physical_storage_precision_is_refused()
+    {
+        var binding = Binding(28);
+        Assert.Equal(28, binding.Scale);
+        Assert.Throws<ArgumentOutOfRangeException>(() => StockPhysicalQuantityV1.InBaseUnit(binding, 0.0000000000000000001m));
+        Assert.Equal(0.000000000000000001m, StockPhysicalQuantityV1.InBaseUnit(binding, 0.000000000000000001m).Value);
+        Assert.Throws<ArgumentException>(() => Binding(29));
+    }
+
+    [Fact]
     public void Base_unit_identity_participates_in_movement_idempotency_hash()
     {
         var binding = Binding(); var position = Position();

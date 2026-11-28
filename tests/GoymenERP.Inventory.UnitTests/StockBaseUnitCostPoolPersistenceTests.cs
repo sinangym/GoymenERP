@@ -76,6 +76,16 @@ public sealed class StockBaseUnitCostPoolPersistenceTests
         Assert.False(InventoryStore.MatchesBaseReceiptProof(proof, movement, line, Currency));
     }
 
+    [Fact]
+    public void Zero_receipt_price_does_not_admit_a_known_zero_cost_pool()
+    {
+        var binding = Physical(); var line = StockMovementLine.InBaseUnit(Position(), StockDirection.In, binding, 3m);
+        var movement = Movement(StockMovementKind.Receipt, line);
+        var zero = new InventoryBaseUnitReceiptCostV1(CompanyA, movement.Source.Kind, movement.Source.Id,
+            movement.Source.LineId, "native-finalized-v1", binding, 3m, Currency, 0m);
+        Assert.False(InventoryStore.MatchesBaseReceiptProof(zero, movement, line, Currency));
+    }
+
     private static ExactCostPoolRow Row(StockBaseUnitBindingV1 binding) => new()
     {
         CompanyId = CompanyA, LocationId = Warehouse1, ProductId = BandProduct, CurrencyId = Currency,

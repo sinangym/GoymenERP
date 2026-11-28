@@ -17,7 +17,7 @@ public sealed partial class InventoryStore
     internal void UseBaseUnitReceiptCost(Guid movementId, int lineNumber, InventoryBaseUnitReceiptCostV1 proof)
     {
         ArgumentNullException.ThrowIfNull(proof);
-        if (movementId == Guid.Empty || lineNumber < 1 || proof.CurrencyId == Guid.Empty || proof.Amount < 0m
+        if (movementId == Guid.Empty || lineNumber < 1 || proof.CurrencyId == Guid.Empty || proof.Amount <= 0m
             || string.IsNullOrWhiteSpace(proof.SourceVersion) || proof.SourceVersion.Length > 160)
             throw new ArgumentException("Complete native receipt cost evidence is required.");
         baseReceiptCosts.Add((movementId, lineNumber, proof.CurrencyId), proof);
@@ -99,7 +99,7 @@ public sealed partial class InventoryStore
     internal static bool MatchesBaseReceiptProof(InventoryBaseUnitReceiptCostV1 proof, StockMovement movement,
         StockMovementLine line, Guid currency) => proof.CompanyId == movement.CompanyId && proof.UnitBinding == line.PhysicalQuantity.Binding
         && proof.SourceKind == movement.Source.Kind && proof.SourceId == movement.Source.Id && proof.SourceLineId == movement.Source.LineId
-        && proof.CurrencyId == currency && proof.AcceptedQuantity == line.PhysicalQuantity.Value && proof.Amount >= 0m
+        && proof.CurrencyId == currency && proof.AcceptedQuantity == line.PhysicalQuantity.Value && proof.Amount > 0m
         && !string.IsNullOrWhiteSpace(proof.SourceVersion) && proof.SourceVersion.Length <= 160;
 
     internal static ExactAverageCostPool? ReadBaseCostPool(ExactCostPoolRow? row, AverageCostBaseUnitBindingV1 binding)

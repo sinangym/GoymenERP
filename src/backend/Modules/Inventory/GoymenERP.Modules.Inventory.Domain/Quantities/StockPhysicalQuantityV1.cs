@@ -19,6 +19,8 @@ public sealed record StockBaseUnitBindingV1
 /// <summary>Exactly one physical carrier. A base quantity is never a kilogram value, even when numerically equal.</summary>
 public sealed record StockPhysicalQuantityV1
 {
+    public const int MaximumStorageScale = 18;
+    public const decimal MaximumStorageMagnitudeExclusive = 100000000000000000000m;
     private StockPhysicalQuantityV1(decimal value, StockBaseUnitBindingV1? binding) { Value = value; Binding = binding; }
     public decimal Value { get; }
     public StockBaseUnitBindingV1? Binding { get; }
@@ -29,7 +31,8 @@ public sealed record StockPhysicalQuantityV1
     public static StockPhysicalQuantityV1 InBaseUnit(StockBaseUnitBindingV1 binding, decimal value)
     {
         ArgumentNullException.ThrowIfNull(binding);
-        if (value < 0m || decimal.Round(value, binding.Scale) != value)
+        if (value < 0m || value >= MaximumStorageMagnitudeExclusive || decimal.Round(value, binding.Scale) != value
+            || decimal.Round(value, MaximumStorageScale) != value)
             throw new ArgumentOutOfRangeException(nameof(value), "A physical quantity must retain its approved profile scale exactly.");
         return new(value, binding);
     }
