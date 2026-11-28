@@ -102,8 +102,10 @@ export interface AiAskAnswer {
 
 export interface AiOpenRecordContext {
   readonly targetKind: 'counterparty.party.summary' | 'logistics.loading-instruction.shipment-status' | 'sales.order.draft-summary'
-    | 'purchasing.order.summary' | 'inventory.label.summary' | 'manufacturing.plan.summary' | 'manufacturing.order.summary' | 'accounting.journal.summary'
+    | 'purchasing.order.summary' | 'inventory.label.summary' | 'manufacturing.plan.summary' | 'manufacturing.order.summary' | 'accounting.journal.summary' | 'work.approval'
   readonly targetId: string
+  readonly expectedSourceVersion?: string
+  readonly workApproval?: { readonly kind: string; readonly expectedOwnerVersion: string }
 }
 
 export interface AiErpAskRequest {

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Ai.External;
+using GoymenERP.Api.WorkRuntime.Ai;
 using GoymenERP.Api.Ai.Answers;
 using GoymenERP.Modules.AiKnowledge.Domain;
 using GoymenERP.Api.Ai.Evaluation;
@@ -205,7 +206,34 @@ public sealed partial class AiAskService(
             return AiAskResultV1.Of(AiAskStatusV1.Refused);
         }
 
-        return await ComposeAnswerAsync(question, results, companyId, actorId, cancellationToken, releasedTools: usedTools);
+        Func<CancellationToken, Task<bool>>? freshRecordFence = null;
+        var workResults = results.Select((result, index) => (result, index))
+            .Where(entry => entry.result.ToolId == WorkApprovalEvidenceAiToolV1.ToolId).ToArray();
+        if (workResults.Length > 0)
+        {
+            var session = await sessionBindingResolver.ResolveAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(session)
+                || catalog.Find(WorkApprovalEvidenceAiToolV1.ToolId, WorkApprovalEvidenceAiToolV1.ToolVersion)
+                    is not WorkApprovalEvidenceAiToolV1 workTool)
+                return AiAskResultV1.Of(AiAskStatusV1.Unavailable);
+            var frozenContext = new AiServerContextV1(companyId, actorId, session, $"company:{companyId:D}",
+                AuthorityRevisionOf(grantedRoleCodes), correlationContext.CorrelationId, correlationContext.CausationId, null, null);
+            // Both exact-record context requests and explicit native tool calls retain their original input.
+            // Dynamic kind authority is not represented by the descriptor's static permission list.
+            var checks = workResults.Where(entry => entry.result.Outcome == AiToolResultOutcomesV1.Succeeded)
+                .Select(entry => (Input: new AiToolInputV1(plan.ToolCalls[entry.index].ArgumentsJson),
+                    Version: entry.result.Source?.SourceVersion)).ToArray();
+            freshRecordFence = async ct =>
+            {
+                foreach (var check in checks)
+                    if (check.Version is null || !await workTool.RevalidateAsync(check.Input, frozenContext, check.Version, ct))
+                        return false;
+                return true;
+            };
+            if (!await freshRecordFence(cancellationToken)) return AiAskResultV1.Of(AiAskStatusV1.Refused);
+        }
+        return await ComposeAnswerAsync(question, results, companyId, actorId, cancellationToken,
+            releasedTools: usedTools, freshRecordFence: freshRecordFence);
     }
 
     /// <summary>
@@ -219,7 +247,8 @@ public sealed partial class AiAskService(
         string actorId,
         CancellationToken cancellationToken,
         IReadOnlyList<AiToolDescriptorV1>? releasedTools = null,
-        bool generalChat = false)
+        bool generalChat = false,
+        Func<CancellationToken, Task<bool>>? freshRecordFence = null)
     {
         var grounding = new List<AiGroundingItemV1>(results.Count);
         foreach (var result in results)
@@ -246,7 +275,8 @@ public sealed partial class AiAskService(
                 new AiGatewayCallerV1(companyId, actorId, correlationContext.CorrelationId, correlationContext.CausationId)),
             cancellationToken);
 
-        if (!await RemainsCurrentAsync(actorId, companyId, releasedTools ?? [], cancellationToken))
+        if (!await RemainsCurrentAsync(actorId, companyId, releasedTools ?? [], cancellationToken)
+            || freshRecordFence is not null && !await freshRecordFence(cancellationToken))
         {
             await RefuseAsync(SecurityEventTypesV1.AiAuthorizationDenied, SecurityEventReasonCodesV1.PermissionMissing,
                 companyId, actorId, ErpPermissions.AiPanelUse, null, cancellationToken);
@@ -269,7 +299,8 @@ public sealed partial class AiAskService(
                     async Task ReceiptFence(CancellationToken ct)
                     {
                         ct.ThrowIfCancellationRequested();
-                        if (!await RemainsCurrentAsync(actorId, companyId, releasedTools ?? [], ct))
+                        if (!await RemainsCurrentAsync(actorId, companyId, releasedTools ?? [], ct)
+                            || freshRecordFence is not null && !await freshRecordFence(ct))
                             throw new AiAnswerReceiptAuthorityLostException();
                         ct.ThrowIfCancellationRequested();
                     }
@@ -293,7 +324,8 @@ public sealed partial class AiAskService(
                     if (answerId is null || answerId == Guid.Empty) return AiAskResultV1.Of(AiAskStatusV1.Unavailable);
                     // The owner fences the durable receipt, but authority can change during its commit await.
                     // A persisted receipt is not proof that this response was released to the caller.
-                    if (!await RemainsCurrentAsync(actorId, companyId, releasedTools ?? [], cancellationToken))
+                    if (!await RemainsCurrentAsync(actorId, companyId, releasedTools ?? [], cancellationToken)
+                        || freshRecordFence is not null && !await freshRecordFence(cancellationToken))
                     {
                         await RefuseAsync(SecurityEventTypesV1.AiAuthorizationDenied, SecurityEventReasonCodesV1.PermissionMissing,
                             companyId, actorId, ErpPermissions.AiPanelUse, null, cancellationToken);

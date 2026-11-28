@@ -11,7 +11,7 @@ using GoymenERP.Modules.Work.Infrastructure.Delegations;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>Host composition and fresh owner fence; synthetic owners do not prove SQL acceptance.</summary>
-public sealed class WorkDecisionHostTests
+public sealed partial class WorkDecisionHostTests
 {
     private static readonly Guid Company = Guid.Parse("d8210000-0000-4000-8000-000000000001");
     private static readonly Guid ItemId = Guid.Parse("d8210000-0000-4000-8000-000000000002");
@@ -96,13 +96,13 @@ public sealed class WorkDecisionHostTests
     {
         public readonly RawAuthority Raw = new(); public readonly Delegations Delegations = new(); public readonly Source Source;
         public readonly Owner Owner; public readonly WorkDecisionAuthorityV1 Authority; public readonly WorkDecisionHostV1 Host;
-        public Run(string kind)
+        public Run(string kind, Guid? actualCompany = null, string? actualActor = null)
         {
-            var company = new CompanyContext(); company.Set(Company);
+            var company = new CompanyContext(); company.Set(actualCompany ?? Company);
             var correlation = new CorrelationContext(); correlation.Set("SENTETIK-correlation", null, "api", null, null);
             var fence = new WorkDecisionExecutionFenceV1(); Authority = new(Raw, fence); Delegations.Authority = Authority;
-            Source = new(kind); Owner = new(Authority, Source);
-            Host = new(company, new User(), correlation, Authority, [Source], Delegations, fence, Owner, Owner);
+            Source = new(kind) { CompanyId = actualCompany ?? Company }; Owner = new(Authority, Source);
+            Host = new(company, new User(actualActor, actualCompany), correlation, Authority, [Source], Delegations, fence, Owner, Owner);
         }
     }
     private sealed class RawAuthority : IErpAuthorityRevalidationService
@@ -124,6 +124,10 @@ public sealed class WorkDecisionHostTests
     private sealed class Source(string kind) : IWorkApprovalDecisionSourceV1
     {
         public Guid CompanyId = Company; public string Maker = "SENTETIK-maker"; public bool Pending = true;
+        public string Version = "7";
+        public readonly DateTimeOffset WaitingSince = new(2026, 11, 16, 7, 0, 0, TimeSpan.Zero);
+        public IReadOnlyList<WorkApprovalRuleResultV1> Rules = [];
+        public IReadOnlyList<WorkApprovalReferenceV1> References = [];
         public string Module => kind.StartsWith("finance", StringComparison.Ordinal) ? "finance" : "inventory";
         public string Kind => kind;
         public string ApproverPermission => kind switch {
@@ -132,14 +136,14 @@ public sealed class WorkDecisionHostTests
             "finance.cash-account-reactivation.v1" => ErpPermissions.FinanceCashAccountReactivationApprove,
             _ => ErpPermissions.FinanceCashAccountApprove };
         public Task<WorkApprovalDecisionSnapshotV1?> ReadDecisionAsync(WorkInboxSourceContextV1 context, Guid itemId, CancellationToken cancellationToken) =>
-            Task.FromResult<WorkApprovalDecisionSnapshotV1?>(new(CompanyId, new(Module, Kind, itemId, "SENTETIK source", DateTimeOffset.UtcNow,
-                "/onaylarim", Maker, [], []), kind == WorkDecisionHostV1.OpeningCost ? "submission/" + itemId.ToString("D") : "7", Pending));
+            Task.FromResult<WorkApprovalDecisionSnapshotV1?>(new(CompanyId, new(Module, Kind, itemId, "SENTETIK source", WaitingSince,
+                "/onaylarim", Maker, Rules, References), kind == WorkDecisionHostV1.OpeningCost ? "submission/" + itemId.ToString("D") : Version, Pending));
         public Task<WorkInboxSourceResultV1> ListPendingAsync(WorkInboxSourceContextV1 context, int maxCount, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
-    private sealed class User : ICurrentUser
+    private sealed class User(string? actorId = null, Guid? companyId = null) : ICurrentUser
     {
-        public bool IsAuthenticated => true; public string? UserId => Actor.ToString("D");
-        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid>([Company]); public bool CanAccessCompany(Guid companyId) => companyId == Company;
+        public bool IsAuthenticated => true; public string? UserId => actorId ?? Actor.ToString("D");
+        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid>([companyId ?? Company]); public bool CanAccessCompany(Guid requestedCompany) => requestedCompany == (companyId ?? Company);
     }
     private sealed class Owner(IErpAuthorityRevalidationService authority, Source source) : IFinanceCashAccountMaster, IInventoryOpeningCostCommandV1
     {

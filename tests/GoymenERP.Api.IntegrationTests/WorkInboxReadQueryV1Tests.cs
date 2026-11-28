@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed class WorkInboxReadQueryV1Tests
+public sealed partial class WorkInboxReadQueryV1Tests
 {
     private static readonly Guid Company = Guid.Parse("d1000000-0000-0000-0000-000000000001");
     private static readonly Guid OtherCompany = Guid.Parse("d1000000-0000-0000-0000-000000000002");

@@ -16,7 +16,11 @@ public sealed record AiAskRequestV1(string? Question, string? ToolId, string? To
 /// the exact owner tool source digest, not a mutable party/instruction row version.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiOpenRecordContextV1(string? TargetKind, Guid TargetId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpectedSourceVersion = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpectedSourceVersion = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AiWorkApprovalContextV1? WorkApproval = null);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AiWorkApprovalContextV1(string Kind, string ExpectedOwnerVersion);
 
 public static class AiAskModesV1
 {

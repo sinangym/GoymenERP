@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Ai.Tools;
+using GoymenERP.Api.WorkRuntime;
+using GoymenERP.Api.WorkRuntime.Ai;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.Modules.Counterparty.Infrastructure.Ai;
 using GoymenERP.Modules.Logistics.Application.Ai;
@@ -16,6 +18,14 @@ internal sealed record AiOpenRecordContextBindingV1(AiOpenRecordContextV1 Contex
     {
         binding = null;
         if (context.TargetId == Guid.Empty || context.ExpectedSourceVersion is { } version && !IsSourceVersion(version)) return false;
+        if (context.TargetKind == WorkApprovalEvidenceAiToolV1.TargetKind)
+        {
+            if (context.WorkApproval is not { } work || !WorkDecisionHostV1.SupportsAiEvidenceKind(work.Kind)
+                || !WorkApprovalEvidenceAiToolV1.IsOwnerVersion(work.ExpectedOwnerVersion)) return false;
+            binding = new(context, WorkApprovalEvidenceAiToolV1.ToolId, WorkApprovalEvidenceAiToolV1.ToolVersion, WorkApprovalEvidenceAiToolV1.ItemIdField);
+            return true;
+        }
+        if (context.WorkApproval is not null) return false;
         binding = context.TargetKind switch
         {
             AccountingJournalSummaryAiToolV1.TargetKind => new(context, AccountingJournalSummaryAiToolV1.ToolId,
@@ -43,8 +53,16 @@ internal sealed record AiOpenRecordContextBindingV1(AiOpenRecordContextV1 Contex
     private static bool IsSourceVersion(string? value) => value is { Length: 71 } && value.StartsWith("sha256:", StringComparison.Ordinal)
         && value[7..].All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
 
-    public AiToolHintV1 Hint() => new(ToolId, ToolVersion,
-        JsonSerializer.Serialize(new Dictionary<string, string> { [IdField] = Context.TargetId.ToString("D") }));
+    public AiToolHintV1 Hint()
+    {
+        var fields = new Dictionary<string, string> { [IdField] = Context.TargetId.ToString("D") };
+        if (Context.WorkApproval is { } work)
+        {
+            fields[WorkApprovalEvidenceAiToolV1.KindField] = work.Kind;
+            fields[WorkApprovalEvidenceAiToolV1.VersionField] = work.ExpectedOwnerVersion;
+        }
+        return new(ToolId, ToolVersion, JsonSerializer.Serialize(fields));
+    }
 
     public bool Matches(string? tool, string? version, string? arguments, int maxArgumentBytes)
     {
@@ -55,6 +73,8 @@ internal sealed record AiOpenRecordContextBindingV1(AiOpenRecordContextV1 Contex
             using var document = JsonDocument.Parse(arguments);
             if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
             var fields = document.RootElement.EnumerateObject().ToArray();
+            if (Context.WorkApproval is not null)
+                return AiCanonicalJson.Canonicalize(arguments) == AiCanonicalJson.Canonicalize(Hint().ArgumentsJson);
             return fields.Length == 1 && fields[0].Name == IdField
                 && AiReadToolArgumentsV1.TryId(fields[0].Value, out var id) && id == Context.TargetId;
         }
