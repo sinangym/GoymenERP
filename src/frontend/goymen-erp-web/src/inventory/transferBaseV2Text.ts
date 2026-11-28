@@ -9,4 +9,7 @@ export const BASE_TRANSFER_TEXT = {
   unknown: 'İşlem sonucu doğrulanamadı. Aynı anahtar ve içerikle sonucu sorgulayarak yeniden deneyin.', retry: 'Özgün işlemi yeniden dene',
   saved: 'Transfer planı kaydedildi.', detail: 'Temel birimli transfer kaydı', sourceVersion: 'Kaynak sürümü', buckets: 'Gerçek sevk payları',
   accepted: 'Kabul edilen miktar', remaining: 'Yoldaki miktar', readUnavailable: 'Güncel transfer kaydı okunamadı.',
+  actionSaved: 'İşlem kaydedildi. Güncel kaynak yeniden okunuyor.', actionInvalid: 'Güncel kaynakları, işlem zamanını ve gerekli gerekçeyi kontrol edin.',
+  cancelDispatch: 'Sevki iptal et', cancelAt: 'Sevk iptal zamanı',
+  cancelDispatchNote: 'İptal edilebilirlik ve güncel dış belge teyitleri mevcut sahip modüllerce yeniden doğrulanır. Kabul edilmiş miktar geri alınmaz.',
 } as const
