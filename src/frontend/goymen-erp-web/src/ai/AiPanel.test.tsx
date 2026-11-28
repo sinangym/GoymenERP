@@ -10,6 +10,7 @@ import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../shell/api'
 import { AI_PANEL_CAPABILITY } from './aiCapabilities'
 import { AI_TEXT } from './aiText'
 import { DRAFT_TEXT } from './documentDraftText'
+import { AI_DEFINED_QUERY_TEXT as QUERY } from './aiDefinedQueryText'
 
 const A_ID = 'aaaaaaaa-0000-0000-0000-000000000001'
 const B_ID = 'bbbbbbbb-0000-0000-0000-000000000002'
@@ -788,4 +789,59 @@ it.each(['company','actor','session','mode'] as const)('does not fetch feedback 
  expect(screen.queryByRole('region',{name:FEEDBACK.heading})).toBeNull()
  expect(fetch.mock.calls.some(([url])=>String(url).includes('/ai/answers/'))).toBe(false)
  expect(askCalls(fetch)).toHaveLength(1)
+})
+
+
+describe('B4 native OTIF query fields', () => {
+  const tool = { toolId: 'reporting.otif-page.v1', version: '1', ownerModule: 'Reporting', dataClass: 'Confidential' }
+  const source = { targetKind: 'reporting.company.otif-page', targetId: A_ID, title: 'OTIF sayfa kaynağı',
+    sourceVersion: `sha256:${'a'.repeat(64)}`, asOfUtc: '2026-11-28T08:00:00+00:00', dataClass: 'Confidential' }
+
+  it('submits the four explicit native fields through existing Ask and renders only returned source-backed values', async () => {
+    const asked: unknown[] = []
+    installFetch([], { capabilities: () => json({ ...READY, tools: [tool] }), ask: (body, companyId) => {
+      asked.push({ body, companyId })
+      return json({ outcome: 'answered', toolResults: [{ toolId: tool.toolId, toolVersion: '1', outcome: 'succeeded',
+        contentJson: JSON.stringify({ summaryScopes: [{ id: 'otifPercent', scope: 'selected-page' }], table: { summary: [{ id: 'otifPercent', value: '100' }] } }), source }],
+        answer: { text: 'Seçilen sayfada OTIF 100 [1]', citations: [{ toolId: tool.toolId, toolVersion: '1',
+          targetKind: source.targetKind, targetId: source.targetId, title: source.title, sourceVersion: source.sourceVersion, asOfUtc: source.asOfUtc }],
+          modelDeployment: 'sentetik-yerel-model', policyVersion: 'ai.gateway-policy:1' } })
+    } })
+    renderShell()
+    const panel = await openPanel()
+    const user = userEvent.setup()
+    await user.type(await within(panel).findByRole('textbox', { name: AI_TEXT.questionLabel }), 'Bu sayfanın OTIF sonucunu açıkla')
+    expect(within(panel).queryByRole('textbox', { name: AI_TEXT.argumentsLabel })).toBeNull()
+    fireEvent.change(within(panel).getByLabelText(QUERY.from), { target: { value: '2026-11-01' } })
+    fireEvent.change(within(panel).getByLabelText(QUERY.to), { target: { value: '2026-11-28' } })
+    await user.type(within(panel).getByRole('textbox', { name: QUERY.page }), '2')
+    await user.type(within(panel).getByRole('textbox', { name: QUERY.pageSize }), '50')
+    expect(within(panel).getByText(QUERY.scope)).toBeTruthy()
+    await user.click(within(panel).getByRole('button', { name: AI_TEXT.submit }))
+    expect(await within(panel).findByText('Seçilen sayfada OTIF 100 [1]')).toBeTruthy()
+    expect(within(panel).getByText(source.title)).toBeTruthy()
+    expect(asked).toEqual([{ companyId: A_ID, body: { question: 'Bu sayfanın OTIF sonucunu açıkla', toolId: tool.toolId,
+      toolVersion: '1', arguments: { from: '2026-11-01', to: '2026-11-28', page: 2, pageSize: 50 } } }])
+  })
+
+  it('does not fabricate missing dates or pagination and does not send an invalid native query', async () => {
+    const fetch = installFetch([], { capabilities: () => json({ ...READY, tools: [tool] }), ask: () => json({}, 500) })
+    renderShell()
+    const panel = await openPanel()
+    const user = userEvent.setup()
+    await user.type(await within(panel).findByRole('textbox', { name: AI_TEXT.questionLabel }), 'OTIF açıkla')
+    await user.click(within(panel).getByRole('button', { name: AI_TEXT.submit }))
+    expect(within(panel).getByText(AI_TEXT.argumentsInvalid)).toBeTruthy()
+    expect(askCalls(fetch)).toHaveLength(0)
+    expect((within(panel).getByLabelText(QUERY.from) as HTMLInputElement).value).toBe('')
+    expect((within(panel).getByRole('textbox', { name: QUERY.page }) as HTMLInputElement).value).toBe('')
+  })
+
+  it('keeps an unknown future OTIF schema on the existing generic tool contract', async () => {
+    installFetch([], { capabilities: () => json({ ...READY, tools: [{ ...tool, version: '2' }] }) })
+    renderShell()
+    const panel = await openPanel()
+    expect(await within(panel).findByRole('textbox', { name: AI_TEXT.argumentsLabel })).toBeTruthy()
+    expect(within(panel).queryByText(QUERY.heading)).toBeNull()
+  })
 })

@@ -40,6 +40,8 @@ import { AI_DATA_CLASS_LABEL, AI_TEXT } from './aiText'
 import { DocumentDraftPanel } from './DocumentDraftPanel'
 import { DRAFT_TEXT } from './documentDraftText'
 import styles from './AiPanel.module.css'
+import { AiDefinedQueryFields } from './AiDefinedQueryFields'
+import { buildOtifQueryArguments, EMPTY_OTIF_QUERY, isOtifQueryTool, type OtifQueryFields } from './aiDefinedQuery'
 
 export const AI_PANEL_ID = 'ai-panel'
 
@@ -243,6 +245,8 @@ function AskForm({ companyId, tools, mode, recordScreen }: { readonly companyId:
   const [question, setQuestion] = useState('')
   const [selected, setSelected] = useState(() => (tools.length > 0 ? toolKey(tools[0] as AiToolCapability) : ''))
   const [argumentsText, setArgumentsText] = useState('')
+  const [otifQuery, setOtifQuery] = useState<OtifQueryFields>(EMPTY_OTIF_QUERY)
+  const definedOtif = !general && !bound && isOtifQueryTool(tools.find(candidate => toolKey(candidate) === selected))
   const [localInvalid, setLocalInvalid] = useState<readonly AiInvalidField[]>([])
   const [view, setView] = useState<AskView>({ kind: 'idle' })
   const inFlight = useRef<AbortController | null>(null)
@@ -255,7 +259,7 @@ function AskForm({ companyId, tools, mode, recordScreen }: { readonly companyId:
     if (view.kind === 'pending') return
     const trimmed = question.trim()
     const tool = tools.find((candidate) => toolKey(candidate) === selected)
-    const parsedArguments = parseToolArguments(argumentsText)
+    const parsedArguments = definedOtif ? buildOtifQueryArguments(otifQuery) : parseToolArguments(argumentsText)
     const invalid: AiInvalidField[] = []
     if (trimmed === '') invalid.push('question')
     if (!general && !bound && tool === undefined) invalid.push('tool')
@@ -328,7 +332,7 @@ function AskForm({ companyId, tools, mode, recordScreen }: { readonly companyId:
           </select>
         </label>
         {isInvalid('tool') ? <p className={styles.fieldError}>{AI_TEXT.toolInvalid}</p> : null}
-        <label className={styles.field}>
+        {definedOtif ? <AiDefinedQueryFields value={otifQuery} onChange={setOtifQuery} invalid={isInvalid('arguments')} disabled={pending} /> : <label className={styles.field}>
           {AI_TEXT.argumentsLabel}
           <textarea
             value={argumentsText}
@@ -338,7 +342,7 @@ function AskForm({ companyId, tools, mode, recordScreen }: { readonly companyId:
             aria-describedby="ai-arguments-hint"
             onChange={(event) => setArgumentsText(event.target.value)}
           />
-        </label>
+        </label>}
         <p id="ai-arguments-hint" className={isInvalid('arguments') ? styles.fieldError : styles.hint}>
           {isInvalid('arguments') ? AI_TEXT.argumentsInvalid : AI_TEXT.argumentsHint}
         </p></> : null}

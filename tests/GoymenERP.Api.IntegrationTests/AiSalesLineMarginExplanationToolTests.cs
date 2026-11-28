@@ -31,6 +31,7 @@ public sealed class AiSalesLineMarginExplanationToolTests
         Assert.DoesNotContain("987654321.99", answer.ContentJson);
         Assert.Equal(SalesLineMarginExplanationAiToolV1.TargetKind, answer.Source.TargetKind);
         Assert.Equal(f.Draft, answer.Source.TargetId);
+        Assert.Equal(AiSourceVersionV1.Of([answer.ContentJson!]), answer.Source.SourceVersion);
     }
 
     [Theory]

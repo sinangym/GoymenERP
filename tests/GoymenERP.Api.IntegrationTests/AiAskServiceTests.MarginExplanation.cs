@@ -41,6 +41,9 @@ public sealed partial class AiAskServiceTests
         var answer = Assert.IsType<AiAnswerV1>(result.Response!.Answer);
         Assert.Equal("Marj 20.00 ve oran 20.00 [1]", answer.Text);
         Assert.Equal(InMemoryAiGatewayStore.LocalDeployment, answer.ModelDeployment);
+        var receipt = Assert.Single(rig.Common.ReceiptStore.Receipts);
+        Assert.Equal(receipt.AnswerId, answer.AnswerId);
+        Assert.Equal("Panel", receipt.Feature);
         var citation = Assert.Single(answer.Citations);
         Assert.Equal((SalesLineMarginExplanationAiToolV1.ToolId, rig.Owner.Draft), (citation.ToolId, citation.TargetId));
         Assert.Equal(1, rig.Owner.Owner.Calls);
@@ -49,6 +52,7 @@ public sealed partial class AiAskServiceTests
         var source = Assert.Single(rig.Composer.Requests[0].Sources);
         Assert.Contains("20.00", source.ContentJson);
         Assert.DoesNotContain("SENTETIK-PRIVATE", source.ContentJson);
+        Assert.Equal(AiSourceVersionV1.Of([source.ContentJson]), citation.SourceVersion);
         rig.Common.AssertEveryEventIsValid();
     }
 
@@ -60,6 +64,7 @@ public sealed partial class AiAskServiceTests
         Assert.Equal(AiAskStatusV1.Answered, result.Status);
         Assert.Equal(AiAskOutcomesV1.CannotAnswer, result.Response!.Outcome);
         Assert.Null(result.Response.Answer);
+        Assert.Empty(rig.Common.ReceiptStore.Receipts);
         Assert.Single(result.Response.ToolResults);
         Assert.Equal(1, rig.Owner.Owner.Calls);
     }
