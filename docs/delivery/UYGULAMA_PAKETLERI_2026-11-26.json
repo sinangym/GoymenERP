@@ -1494,7 +1494,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "ALS-D131 answered narrow native form selection. Reuse owner identity/name/version readers under GoodsReceiptsRecord without general master grants. Complete native form, commercial matching and separate physical effects; SQL/browser/full CI/K3 remain.",
+      "next_action": "Product NOPO selection/save authority slice source/local ready. Finish supplier/service/unit owner selectors and native form, commercial matching and separate physical effects; preserve SQL/browser/full CI/K3 gates.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -1558,7 +1558,58 @@
         ],
         "sql": "9 native SQL Fact sources compiled; actualSQL NOT_RUN. Purchasing inventory203 unique source names.",
         "runtime_acceptance": "NOT_IMPLEMENTED",
-        "permissions": "No new permission/grant/role; operational control assignments use existing decisions, real people/policy values remain setup gates."
+        "permissions": "No new permission/grant/role; operational control assignments use existing decisions, real people/policy values remain setup gates.",
+        "product_form_selection_checkpoint_20261128": {
+          "source_commits": [
+            "75653045817bc4a66c7ebbe804f410ee8b5d02b6",
+            "947f2897b",
+            "337a6915b"
+          ],
+          "integrated_source_head": "9710208c8bfb732afe66b7cc20f7a10617a5c19e",
+          "scope": "ALS-D131 Product-only NOPO selection/save slice. Dedicated company-wide GoodsReceiptsRecord owner/HTTP and typed Purchasing eligibility port reuse unchanged native purchase algorithms; ordinary Product/PO read still requires its original authority. No new permission/grant.",
+          "local": {
+            "product": {
+              "head": "9710208c8bfb732afe66b7cc20f7a10617a5c19e",
+              "passed": 104,
+              "failed": 0,
+              "skipped": 0,
+              "started": "2026-11-28T17:17:29.8792989+00:00",
+              "ended": "2026-11-28T17:21:03.6126324+00:00"
+            },
+            "purchasing": {
+              "head": "9710208c8bfb732afe66b7cc20f7a10617a5c19e",
+              "passed": 39,
+              "failed": 0,
+              "skipped": 0,
+              "started": "2026-11-28T17:21:03.7586136+00:00",
+              "ended": "2026-11-28T17:21:18.9546820+00:00"
+            },
+            "host-corrected": {
+              "head": "9710208c8bfb732afe66b7cc20f7a10617a5c19e",
+              "passed": 16,
+              "failed": 0,
+              "skipped": 0,
+              "started": "2026-11-28T17:23:08.2219406+00:00",
+              "ended": "2026-11-28T17:23:59.9036268+00:00"
+            }
+          },
+          "retained_initial_run": "host filter mistakenly used file name; zero tests matched. Harness rejected empty TRX. Source compiled successfully; corrected actual class filter reused same-head compiled assembly, no source changes or assertion relaxation.",
+          "frontend": "Shared strict8-field decoder/transport plus session/actor/company/revision-fenced NOPO wrapper and source tests. No operational form/browser claim.",
+          "sql": "One new native SQL owner/late-role-revoke fact using existing unique DB fixture and Product inventory; source compiled, execution NOT_RUN.",
+          "remaining": "Supplier/service/unit bounded owner selection, actual form/command wiring, commercial matching and distinct physical effects, canonical OpenAPI/pins, real SQL/browser/full CI/two exact-head K3; package remains partial.",
+          "frontend_local": {
+            "head": "9710208c8bfb732afe66b7cc20f7a10617a5c19e",
+            "ended": "2026-11-28T17:25:58.5577581+00:00",
+            "tsc": 0,
+            "started": "2026-11-28T17:24:40.9059389+00:00",
+            "lint": 0,
+            "vitest": 0,
+            "passed": 66,
+            "failed": 0,
+            "skipped": 0,
+            "scope": "Existing purchasing API and NOPO transport test files; controlled fetch only, not actual browser acceptance."
+          }
+        }
       }
     },
     {
@@ -7226,7 +7277,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "AI-D53 answers configurable initial1/user/company and native AI budget reuse. Bind actual Work schedule, limit configuration and native budget; unknown/exhausted budget waits without blocking normal Work. Finish remaining existing C5 lifecycle/worker/UI under closed flags; SQL/browser/full CI/K3 remain.",
+      "next_action": "AI-D53 settings/budget native adapter is source/local ready. Complete remaining existing C5 lifecycle/worker and Settings management UI with native authority, gateway reservation, closed flags; SQL/browser/full CI/K3 pending.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7417,6 +7468,21 @@
           "reuse": "Actual IWorkMorningSummaryReadV1 under current actor/company; content-free existing digest/slot/version receipt. Scoped read-only DI registration; no task service, worker, provider or activation.",
           "retained_failure": "First new registration Fact failed xUnit2031 compilation; test-only predicate Assert.Single fix, no test assertion removed.",
           "remaining": "Actual Settings task-count/read-budget owner and separate scheduled-task authority adapter; actual SQL/runtime/browser/full CI/exact-head K3 remain pending."
+        },
+        "settings_budget_checkpoint_20261128": {
+          "source_commit": "7d20861aec782c41b60b992ed8d55fb8c1cca8f9",
+          "scope": "AI-D53 native Work first-slot schedule, configurable initial1 positive limit, scoped Settings policy/current-month budget read, before/after owner/version/month/limit fences; unavailable/exhausted budget stays closed. No reserve/spend/model dispatch or normal Work dependency.",
+          "local": {
+            "head": "7d20861aec782c41b60b992ed8d55fb8c1cca8f9",
+            "passed": 199,
+            "failed": 0,
+            "skipped": 0,
+            "started": "2026-11-28T17:00:51.3932235+00:00",
+            "ended": "2026-11-28T17:16:35.2389883+00:00"
+          },
+          "reuse": "Existing IAiScheduledTaskSettingsV1, WorkDigestSlotsV1, native Work schedule reader, Settings gateway policy/budget ledger and closed AddAiRuntime composition. No second scheduler/budget ledger.",
+          "remaining": "Persisted Settings management policy/UI, actual worker/manager lifecycle and model dispatch via gateway reservation; real SQL/browser/full CI/two independent exact-head K3. API options configuration is not a finished Settings editor.",
+          "acceptance": "SOURCE_AND_TARGETED_LOCAL_ONLY; AI flags remain false; historical results retain their original heads."
         }
       }
     },
