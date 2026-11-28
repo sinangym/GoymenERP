@@ -7,6 +7,7 @@ export const AI_TEXT = {
   recordContextInvalid: 'Açık kayıt bağlamı doğrulanamadı. Kaydı yeniden açıp deneyin.',
   recordParty: 'Açık cari kaydı',
   recordInstruction: 'Açık yükleme talimatı',
+  recordOther: 'Açık ERP kaydı',
 
   modesLabel: 'Sohbet modu',
   erpMode: 'ERP',

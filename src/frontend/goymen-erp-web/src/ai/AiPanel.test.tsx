@@ -491,12 +491,16 @@ describe('B1 open-record question binding', () => {
   const instructionTool = { toolId: 'logistics.instruction-shipment-status.v1', version: '1', ownerModule: 'logistics', dataClass: 'Internal' }
   const purchaseTool = { toolId: 'purchasing.order-summary.v1', version: '1', ownerModule: 'Purchasing', dataClass: 'Internal' }
   const labelTool = { toolId: 'inventory.label-summary.v1', version: '1', ownerModule: 'Inventory', dataClass: 'Internal' }
+  const planTool = { toolId: 'manufacturing.plan-summary.v1', version: '1', ownerModule: 'Manufacturing', dataClass: 'Internal' }
+  const productionOrderTool = { toolId: 'manufacturing.order-summary.v1', version: '1', ownerModule: 'Manufacturing', dataClass: 'Internal' }
   const cannotAnswer = { outcome: 'cannot_answer', toolResults: [], answer: null }
   it.each([
     [`/cari/${TARGET_ID}`, 'cari.parties.detail', partyTool, 'counterparty.party.summary'],
     [`/lojistik/yukleme-talimatlari/${TARGET_ID}`, 'logistics.instructions.detail', instructionTool, 'logistics.loading-instruction.shipment-status'],
     [`/satinalma/siparisler/${TARGET_ID}`, 'purchasing.orders.detail', purchaseTool, 'purchasing.order.summary'],
     [`/stok/etiket/${TARGET_ID}`, 'inventory.stock-positions.list', labelTool, 'inventory.label.summary'],
+    [`/uretim/plan/${TARGET_ID}`, 'manufacturing.plans.detail', planTool, 'manufacturing.plan.summary'],
+    [`/uretim/emir/${TARGET_ID}`, 'manufacturing.orders.detail', productionOrderTool, 'manufacturing.order.summary'],
   ])('asks from %s without manual tool or JSON and never sends a UI row version', async (path, capability, tool, targetKind) => {
     const fetch = installFetch([capability], { capabilities: () => json({ ...READY, tools: [tool] }), ask: () => json(cannotAnswer) })
     renderShell(path)
@@ -509,6 +513,19 @@ describe('B1 open-record question binding', () => {
     await within(panel).findByText(AI_TEXT.cannotAnswer)
     expect(askCalls(fetch)).toHaveLength(1)
     expect(JSON.parse(String(askCalls(fetch)[0]![1]!.body))).toEqual({ question: 'Bu kaydı açıkla', openRecordContext: { targetKind, targetId: TARGET_ID } })
+  })
+  it.each([
+    { path: `/uretim/plan/${TARGET_ID}`, capabilities: [], tools: [planTool] },
+    { path: `/uretim/plan/${TARGET_ID}`, capabilities: ['manufacturing.plans.detail'], tools: [productionOrderTool] },
+    { path: `/uretim/emir/${TARGET_ID}`, capabilities: [], tools: [productionOrderTool] },
+    { path: `/uretim/emir/${TARGET_ID}`, capabilities: ['manufacturing.orders.detail'], tools: [{ ...productionOrderTool, version: '2' }] },
+  ])('keeps manufacturing context closed without its native capability and exact tool: %j', async ({ path, capabilities, tools }) => {
+    const fetch = installFetch(capabilities, { capabilities: () => json({ ...READY, tools }) })
+    renderShell(path)
+    const panel = await openPanel()
+    expect(await within(panel).findByText(AI_TEXT.recordContextUnavailable)).toBeTruthy()
+    expect(within(panel).queryByRole('textbox')).toBeNull()
+    expect(askCalls(fetch)).toHaveLength(0)
   })
   it.each([
     { capabilities: [], tools: [labelTool] },

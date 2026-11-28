@@ -4,6 +4,7 @@ using GoymenERP.Api.Ai.Tools;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.Modules.Counterparty.Infrastructure.Ai;
 using GoymenERP.Modules.Logistics.Application.Ai;
+using GoymenERP.Modules.Manufacturing.Application.Ai;
 
 namespace GoymenERP.Api.Ai;
 
@@ -17,6 +18,10 @@ internal sealed record AiOpenRecordContextBindingV1(AiOpenRecordContextV1 Contex
         if (context.TargetId == Guid.Empty || context.ExpectedSourceVersion is { } version && !IsSourceVersion(version)) return false;
         binding = context.TargetKind switch
         {
+            ManufacturingRecordSummaryAiToolV1.PlanTargetKind => new(context, ManufacturingRecordSummaryAiToolV1.PlanToolId,
+                ManufacturingRecordSummaryAiToolV1.ToolVersion, ManufacturingRecordSummaryAiToolV1.PlanIdField),
+            ManufacturingRecordSummaryAiToolV1.OrderTargetKind => new(context, ManufacturingRecordSummaryAiToolV1.OrderToolId,
+                ManufacturingRecordSummaryAiToolV1.ToolVersion, ManufacturingRecordSummaryAiToolV1.OrderIdField),
             InventoryLabelSummaryAiToolV1.TargetKind => new(context, InventoryLabelSummaryAiToolV1.ToolId,
                 InventoryLabelSummaryAiToolV1.ToolVersion, InventoryLabelSummaryAiToolV1.LabelIdField),
             PurchasingOrderSummaryAiToolV1.TargetKind => new(context, PurchasingOrderSummaryAiToolV1.ToolId,

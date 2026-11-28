@@ -8,6 +8,10 @@ namespace GoymenERP.Modules.Manufacturing.Application.Ai;
 /// </summary>
 public interface IManufacturingAiReadSourceV1
 {
+    Task<ManufacturingApiResult<PlanViewV1>> GetPlanAsync(Guid planId, CancellationToken cancellationToken);
+
+    Task<ManufacturingApiResult<OrderViewV1>> GetOrderAsync(Guid orderId, CancellationToken cancellationToken);
+
     Task<ManufacturingApiResult<OrderListViewV1>> ListOrdersAsync(int pageSize, string? cursor, string? status,
         CancellationToken cancellationToken);
 
@@ -20,6 +24,12 @@ public interface IManufacturingAiReadSourceV1
 
 public sealed class ManufacturingAiReadSourceV1(ManufacturingCommandService service) : IManufacturingAiReadSourceV1
 {
+    public Task<ManufacturingApiResult<PlanViewV1>> GetPlanAsync(Guid planId,
+        CancellationToken cancellationToken) => service.GetPlanAsync(planId, cancellationToken);
+
+    public Task<ManufacturingApiResult<OrderViewV1>> GetOrderAsync(Guid orderId,
+        CancellationToken cancellationToken) => service.GetOrderAsync(orderId, cancellationToken);
+
     public Task<ManufacturingApiResult<OrderListViewV1>> ListOrdersAsync(int pageSize, string? cursor, string? status,
         CancellationToken cancellationToken) => service.ListOrdersAsync(pageSize, cursor, status, cancellationToken);
 

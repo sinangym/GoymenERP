@@ -14,7 +14,9 @@ export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
   const draft = /^\/satis\/siparisler\/([0-9a-f-]+)$/i.exec(pathname)
   const purchaseOrder = /^\/satinalma\/siparisler\/([0-9a-f-]+)$/i.exec(pathname)
   const inventoryLabel = /^\/stok\/etiket\/([0-9a-f-]+)$/i.exec(pathname)
-  const match = party ?? instruction ?? draft ?? purchaseOrder ?? inventoryLabel
+  const productionPlan = /^\/uretim\/plan\/([0-9a-f-]+)$/i.exec(pathname)
+  const productionOrder = /^\/uretim\/emir\/([0-9a-f-]+)$/i.exec(pathname)
+  const match = party ?? instruction ?? draft ?? purchaseOrder ?? inventoryLabel ?? productionPlan ?? productionOrder
   const id = match?.[1]
   if (match?.[0] !== pathname || !id || id.length !== 36 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     || id === '00000000-0000-0000-0000-000000000000') return null
@@ -30,6 +32,12 @@ export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
   } : purchaseOrder ? {
     context: { targetKind: 'purchasing.order.summary', targetId: id },
     detailCapability: 'purchasing.orders.detail', toolId: 'purchasing.order-summary.v1', toolVersion: '1',
+  } : productionPlan ? {
+    context: { targetKind: 'manufacturing.plan.summary', targetId: id },
+    detailCapability: 'manufacturing.plans.detail', toolId: 'manufacturing.plan-summary.v1', toolVersion: '1',
+  } : productionOrder ? {
+    context: { targetKind: 'manufacturing.order.summary', targetId: id },
+    detailCapability: 'manufacturing.orders.detail', toolId: 'manufacturing.order-summary.v1', toolVersion: '1',
   } : {
     context: { targetKind: 'inventory.label.summary', targetId: id },
     detailCapability: 'inventory.stock-positions.list', toolId: 'inventory.label-summary.v1', toolVersion: '1',

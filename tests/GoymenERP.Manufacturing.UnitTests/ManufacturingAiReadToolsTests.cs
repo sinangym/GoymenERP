@@ -247,6 +247,10 @@ public sealed class ManufacturingAiReadToolsTests
 
     private sealed class FakeSource : IManufacturingAiReadSourceV1
     {
+        public Task<ManufacturingApiResult<PlanViewV1>> GetPlanAsync(Guid planId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("This aggregate fixture must never read an exact record.");
+        public Task<ManufacturingApiResult<OrderViewV1>> GetOrderAsync(Guid orderId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("This aggregate fixture must never read an exact record.");
         public List<OrderSummaryViewV1> Orders { get; } = [];
         public List<PlanSummaryViewV1> Plans { get; } = [];
         public PlanWorkCenterQueueViewV1? Queue { get; init; }

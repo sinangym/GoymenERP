@@ -91,6 +91,14 @@ public static class ManufacturingModuleExtensions
         services.AddScoped<IAiOwnerToolV1, ManufacturingOrderStatusAiTool>();
         services.AddScoped<IAiOwnerToolV1, ManufacturingPlanStatusAiTool>();
         services.AddScoped<IAiOwnerToolV1, ManufacturingWorkCenterQueueAiTool>();
+        // B1 exact record reads; registering descriptors does not allowlist or activate AI.
+        foreach (var kind in new[] { ManufacturingRecordKindV1.Plan, ManufacturingRecordKindV1.Order })
+            services.AddScoped<IAiOwnerToolV1>(provider => new ManufacturingRecordSummaryAiToolV1(kind,
+                provider.GetRequiredService<IManufacturingAiReadSourceV1>(),
+                provider.GetRequiredService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+                provider.GetRequiredService<GoymenERP.BuildingBlocks.Security.ICurrentUser>(),
+                provider.GetRequiredService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>(),
+                provider.GetRequiredService<TimeProvider>()));
         // W1-A (AI-D31, AI-D32, YOL-D18): a read-only Work inbox source over Manufacturing's own plans waiting for approval.
         services.AddScoped<WorkInbox.ManufacturingWorkInboxFence>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.ManufacturingPlanWorkInboxSourceV1>();

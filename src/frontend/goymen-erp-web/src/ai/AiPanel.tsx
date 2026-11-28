@@ -293,7 +293,9 @@ function AskForm({ companyId, tools, mode, recordScreen }: { readonly companyId:
   return (
     <div className={styles.ask}>
       <p className={styles.hint}>{general ? AI_TEXT.generalNotice : AI_TEXT.readOnlyNotice}</p>
-      {bound ? <p className={styles.hint}>{recordScreen.context.targetKind === 'counterparty.party.summary' ? AI_TEXT.recordParty : AI_TEXT.recordInstruction}: {recordScreen.context.targetId}. {AI_TEXT.recordContextNotice}</p> : null}
+      {bound ? <p className={styles.hint}>{recordScreen.context.targetKind === 'counterparty.party.summary' ? AI_TEXT.recordParty
+        : recordScreen.context.targetKind === 'logistics.loading-instruction.shipment-status' ? AI_TEXT.recordInstruction
+          : AI_TEXT.recordOther}: {recordScreen.context.targetId}. {AI_TEXT.recordContextNotice}</p> : null}
       <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate aria-busy={pending || undefined}>
         <label className={styles.field}>
           {AI_TEXT.questionLabel}

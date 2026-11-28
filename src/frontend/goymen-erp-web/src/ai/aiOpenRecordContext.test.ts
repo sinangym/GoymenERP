@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CAPABILITY, CAPABILITY_ROUTE } from '../shell/capabilities'
 import { INVENTORY_STOCK_POSITIONS_CAPABILITY } from '../inventory/capabilities'
 import { INVENTORY_LABEL_DETAIL_ROUTE } from '../inventory/labelDetailRoute'
+import { MANUFACTURING_CAPABILITY, MANUFACTURING_ROUTE } from '../manufacturing/capabilities'
 import { hasOpenRecordTool, openRecordScreen } from './aiOpenRecordContext'
 
 const id = 'cccccccc-0000-0000-0000-000000000003'
@@ -23,11 +24,19 @@ describe('B1 exact supported record routes', () => {
       .toBe(INVENTORY_STOCK_POSITIONS_CAPABILITY)
   })
   it.each([
+    [MANUFACTURING_CAPABILITY.planDetail, ':planId'],
+    [MANUFACTURING_CAPABILITY.orderDetail, ':orderId'],
+  ])('reuses the native manufacturing route and capability %s', (capability, parameter) => {
+    expect(openRecordScreen(MANUFACTURING_ROUTE[capability].replace(parameter, id))?.detailCapability).toBe(capability)
+  })
+  it.each([
     [`/cari/${id}`, 'counterparty.party.summary', 'cari.parties.detail', 'counterparty.party-summary.v1'],
     [`/lojistik/yukleme-talimatlari/${id}`, 'logistics.loading-instruction.shipment-status', 'logistics.instructions.detail', 'logistics.instruction-shipment-status.v1'],
     [`/satis/siparisler/${id}`, 'sales.order.draft-summary', 'sales.drafts.detail', 'sales.draft-summary.v1'],
     [`/satinalma/siparisler/${id}`, 'purchasing.order.summary', 'purchasing.orders.detail', 'purchasing.order-summary.v1'],
     [`/stok/etiket/${id}`, 'inventory.label.summary', 'inventory.stock-positions.list', 'inventory.label-summary.v1'],
+    [`/uretim/plan/${id}`, 'manufacturing.plan.summary', 'manufacturing.plans.detail', 'manufacturing.plan-summary.v1'],
+    [`/uretim/emir/${id}`, 'manufacturing.order.summary', 'manufacturing.orders.detail', 'manufacturing.order-summary.v1'],
   ])('binds only the native record reference for %s', (path, targetKind, detailCapability, toolId) => {
     const screen = openRecordScreen(path)
     expect(screen).toEqual({ context: { targetKind, targetId: id }, detailCapability, toolId, toolVersion: '1' })
@@ -46,6 +55,9 @@ describe('B1 exact supported record routes', () => {
     '/stok/etiket', '/stok/etiket/yeni', '/stok/etiket/hareketler', '/stok/etiket/not-a-guid',
     '/stok/etiket/00000000-0000-0000-0000-000000000000',
     `/stok/etiket/${id}/duzenle`, `/stok/etiket/${id}/hareketler`, `/stok/etiket/${id}/extra`, `/stok/etiket/${id}\n`,
+    '/uretim/planlar', '/uretim/emirler', '/uretim/plan/yeni', '/uretim/emir/yeni',
+    '/uretim/plan/00000000-0000-0000-0000-000000000000', '/uretim/emir/not-a-guid',
+    `/uretim/plan/${id}/duzenle`, `/uretim/emir/${id}/extra`, `/uretim/plan/${id}\n`, `/uretim/emir/${id}\r`,
     `/cari/${id}\n`, `/lojistik/yukleme-talimatlari/${id}\r`])
   ('preserves legacy mode outside exact supported record paths: %s', path => {
     expect(openRecordScreen(path)).toBeNull()
