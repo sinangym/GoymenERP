@@ -68,7 +68,8 @@ public sealed class ReceiptDraftService(
     FinanceAuditEnvelope? recordEnvelope = null,
     IFinanceRecordPeriodRule? periodRule = null,
     IAuditTransactionWriterV1? auditOwner = null,
-    IFinanceDocumentNumberReservationV1? documentNumbers = null) : IManualReceiptService
+    IFinanceDocumentNumberReservationV1? documentNumbers = null,
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : IManualReceiptService
 {
     public const string SaveDraftCommand = "finance.manual-receipt.draft.save";
 
@@ -630,6 +631,22 @@ public sealed class ReceiptDraftService(
                     Issue("period", period.Code ?? RecordPeriodAnswer.RuleUnavailableCode));
         }
 
+        // POS bank evidence binds the retained native NET, while the customer's credit keeps its GROSS.
+        var bankAmount = row.PosBankNetAmountText ?? row.AmountText;
+        if (!FinanceExactDecimalText.TryParseNonNegative(bankAmount, out var actualBankAmount))
+            return Refused(context, CommandOutcome.Unavailable, Issue("treasuryAccountId", FinanceBankTransactionClaimV1.UnavailableCode));
+        if (actualBankAmount.Unscaled.Sign > 0)
+        {
+            var facts = new FinanceBankTransactionRequestV1(context.CompanyId, row.TreasuryAccountId, row.CurrencyId,
+                bankAmount, row.OccurredOn, FinanceBankDirectionV1.Incoming, FinanceBankSourceV1.Receipt, row.Id);
+            var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(dbContext, bankEvidence, context, facts,
+                async () => await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is null, cancellationToken);
+            if (await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
+            if (claim != FinanceBankClaimOutcomeV1.Staged)
+                return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
+                    Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
+                        ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+        }
         var before = DraftAudit(row);
         var numbering = await FinanceDocumentNumbering.ReserveAsync(dbContext, documentNumbers, context, metadata,
             recordEnvelope ?? envelope, SettingsFinanceDocumentPurposeV1.ManualReceiptRecord, row.Id, row.OccurredOn, cancellationToken);

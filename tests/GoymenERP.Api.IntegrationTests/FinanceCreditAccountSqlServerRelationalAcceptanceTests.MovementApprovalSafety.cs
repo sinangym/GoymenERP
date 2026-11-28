@@ -335,7 +335,7 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
             Service = new FinanceCreditMovementServiceV1(Db, Company, User, Permission, new SyntheticCreditSources(CompanyA), periods, periods,
                 new InternalLedgerTreasuryBalanceGuard(Db, Company), Collector,
                 new(new(ErpPermissions.FinanceCreditsPropose, ["SENTETIK"], "Web"), new(ErpPermissions.FinanceCreditsApprove, ["SENTETIK"], "Web")),
-                TimeProvider.System, missingWriter ? null : Writer, FinanceCreditGroupGateV1.ApprovedFieldListsV12).WithApprovalSafety();
+                TimeProvider.System, missingWriter ? null : Writer, FinanceCreditGroupGateV1.ApprovedFieldListsV12, new SyntheticFinanceBankEvidence()).WithApprovalSafety();
         }
         public Task<CreditMovementResultV1> Decide(Guid id, string key, bool approve) => Service.DecideAsync(new(CompanyA, Checker, OriginalCorrelation, null), new(key), new(id, "1", approve, approve ? null : "SENTETIK literal ret"), default);
         public void AssertClean() { Assert.False(Db.ChangeTracker.HasChanges()); Assert.False(Writer.HasPendingDrafts); Assert.Null(Db.Database.CurrentTransaction); }

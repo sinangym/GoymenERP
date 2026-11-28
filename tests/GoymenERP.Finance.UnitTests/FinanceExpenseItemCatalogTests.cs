@@ -205,7 +205,7 @@ public sealed partial class ExpensePaymentServiceTests
             new FixedBalance(TreasuryBalanceOutcome.Sufficient), new SettingsPort(), new OpenPeriod(), audits,
             new(FinanceMoneyOperations.ExpensePaymentV1), new(new(FinancePermissionNames.ExpensePaymentDraftSave, [], "Web"),
                 new(FinancePermissionNames.ExpensePaymentApprove, [], "Web"), new(FinancePermissionNames.ExpensePaymentRecord, [], "Web")),
-            TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers());
+            TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
         return new(db, service, CatalogContext(actor), permission, audits);
     }
     private sealed record CatalogExpenseScope(FinanceDbContext Database, ExpensePaymentService Service, FinanceContext Context,

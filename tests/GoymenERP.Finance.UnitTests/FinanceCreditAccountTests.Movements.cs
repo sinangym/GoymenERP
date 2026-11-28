@@ -229,7 +229,7 @@ public sealed partial class FinanceCreditAccountTests
     {
         public async Task<CreditMovementResultV1> Movement(string actor, Func<FinanceCreditMovementServiceV1, Task<CreditMovementResultV1>> call,
             MovementPeriods? periods = null, IFinancePermissionPort? permissions = null, Action? auditObserved = null,
-            FinanceCreditGroupGateV1? gate = null)
+            FinanceCreditGroupGateV1? gate = null, bool bankProofAvailable = true, IFinanceBankTransactionEvidenceV1? evidence = null)
         {
             var company = new CompanyContext(); company.Set(CompanyA);
             var collector = new AuditEventCollector();
@@ -238,7 +238,7 @@ public sealed partial class FinanceCreditAccountTests
             periods ??= new();
             return await call(new(db, company, new FixedUser(actor, CompanyA), permissions ?? new RecordingPermission(PermissionDecision.Allowed),
                 new SyntheticCreditSources(CompanyA), periods, periods, new SyntheticMovementBalance(), new ObservedMovementAudit(collector, auditObserved), Envelopes(), new FixedClock(),
-                groupGate: gate ?? OpenGroups));
+                groupGate: gate ?? OpenGroups, bankEvidence: bankProofAvailable ? evidence ?? new SyntheticFinanceBankEvidence() : null));
         }
     }
     private sealed class ObservedMovementAudit(IAuditEventCollector inner, Action? observed) : IAuditEventCollector

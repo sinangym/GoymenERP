@@ -189,7 +189,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
                 new SyntheticBalance(TreasuryBalanceOutcome.Sufficient), new SyntheticSettings(companyId), new SyntheticOpenPeriod(), audit,
                 new(FinanceMoneyOperations.ExpensePaymentV1), new(new(FinancePermissionNames.ExpensePaymentDraftSave, ["SENTETIK"], "Web"),
                     new(FinancePermissionNames.ExpensePaymentApprove, ["SENTETIK"], "Web"), new(FinancePermissionNames.ExpensePaymentRecord, ["SENTETIK"], "Web")),
-                TimeProvider.System, Writer, new SyntheticFinanceRecordNumbers()).WithApprovalSafety();
+                TimeProvider.System, Writer, new SyntheticFinanceRecordNumbers(), new SyntheticFinanceBankEvidence()).WithApprovalSafety();
             Context = new(companyId, actor, run.Correlation, null);
         }
         public void AssertClean() { Assert.False(Db.ChangeTracker.HasChanges()); Assert.False(Writer.HasPendingDrafts); Assert.Null(Db.Database.CurrentTransaction); }

@@ -50,7 +50,8 @@ public sealed partial class ExpensePaymentService(
     ExpensePaymentAuditEnvelopes envelopes,
     TimeProvider timeProvider,
     IAuditTransactionWriterV1? auditOwner = null,
-    IFinanceDocumentNumberReservationV1? documentNumbers = null) : IExpensePaymentService
+    IFinanceDocumentNumberReservationV1? documentNumbers = null,
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : IExpensePaymentService
 {
     public const string DraftCommand = "finance.expense-payment.draft.save";
     public const string ApproveCommand = "finance.expense-payment.approve";
@@ -315,6 +316,18 @@ public sealed partial class ExpensePaymentService(
             return Refused(context, CommandOutcome.ValidationFailed,
                 Issue("money.amount", TreasuryBalanceAnswer.InsufficientCode));
 
+        if (preparation.SourceKind == ExpensePaymentSourceKind.Bank)
+        {
+            var facts = new FinanceBankTransactionRequestV1(context.CompanyId, row.TreasuryAccountId, row.CurrencyId,
+                row.AmountText, row.OccurredOn, FinanceBankDirectionV1.Outgoing, FinanceBankSourceV1.ExpensePayment, row.Id);
+            var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(dbContext, bankEvidence, context, facts,
+                async () => await FenceAsync(context, action, row.Id, cancellationToken) is null, cancellationToken);
+            if (await FenceAsync(context, action, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
+            if (claim != FinanceBankClaimOutcomeV1.Staged)
+                return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
+                    Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
+                        ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+        }
         var before = AuditJson(row);
         var numbering = await FinanceDocumentNumbering.ReserveAsync(dbContext, documentNumbers, context, metadata,
             envelopes.Record, SettingsFinanceDocumentPurposeV1.ExpensePaymentRecord, row.Id, row.OccurredOn, cancellationToken);

@@ -178,6 +178,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigurePeriodCarry(modelBuilder);
         ConfigureBankStatements(modelBuilder);
         ConfigureDocumentNumbers(modelBuilder);
+        ConfigureBankTransactionClaims(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -2327,6 +2328,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     {
         GuardCashExchangeBookValues();
         GuardDocumentNumbers();
+        GuardBankTransactionClaims();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");

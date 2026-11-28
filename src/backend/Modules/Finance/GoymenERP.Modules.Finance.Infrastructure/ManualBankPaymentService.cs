@@ -43,7 +43,8 @@ public sealed partial class ManualBankPaymentService(
     TimeProvider timeProvider,
     IFinanceTreasuryBalanceGuard balanceGuard,
     IAuditTransactionWriterV1? auditOwner = null,
-    IFinanceDocumentNumberReservationV1? documentNumbers = null) : IManualBankPaymentService
+    IFinanceDocumentNumberReservationV1? documentNumbers = null,
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : IManualBankPaymentService
 {
     public const string DraftCommand = "finance.manual-bank-payment.draft.save";
     public const string ApproveCommand = "finance.manual-bank-payment.approve";
@@ -317,6 +318,15 @@ public sealed partial class ManualBankPaymentService(
             return Refused(context, CommandOutcome.ValidationFailed,
                 Issue("money.amount", TreasuryBalanceAnswer.InsufficientCode));
 
+        var facts = new FinanceBankTransactionRequestV1(context.CompanyId, row.TreasuryAccountId, row.CurrencyId,
+            row.AmountText, row.OccurredOn, FinanceBankDirectionV1.Outgoing, FinanceBankSourceV1.ManualPayment, row.Id);
+        var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(dbContext, bankEvidence, context, facts,
+            async () => await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is null, cancellationToken);
+        if (await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
+        if (claim != FinanceBankClaimOutcomeV1.Staged)
+            return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
+                Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
+                    ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
         var before = AuditJson(row);
         var numbering = await FinanceDocumentNumbering.ReserveAsync(dbContext, documentNumbers, context, metadata,
             envelopes.Record, SettingsFinanceDocumentPurposeV1.ManualBankPaymentRecord, row.Id, row.OccurredOn, cancellationToken);

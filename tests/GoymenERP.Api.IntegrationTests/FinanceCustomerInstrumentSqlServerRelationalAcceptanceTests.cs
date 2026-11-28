@@ -473,7 +473,7 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
                     new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentReceive, ["SENTETIK-FINANCE"], "Web"),
                     new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentStatusChange, ["SENTETIK-FINANCE"], "Web"),
                     new FinanceAuditEnvelope(FinancePermissionNames.CustomerInstrumentCollect, ["SENTETIK-FINANCE"], "Web")),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers());
+                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new Scope<ICustomerInstrumentService>(dbContext, service,
                 new FinanceContext(company, actor ?? Actor, correlation ?? Correlation, null));
         }

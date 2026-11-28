@@ -16,7 +16,8 @@ public sealed partial class FinanceCreditMovementServiceV1(FinanceDbContext db, 
     IFinancePermissionPort permissions, ISettingsPrerequisiteProvider settings, IFinanceOpeningPeriodReader openingPeriod,
     IFinanceCreditAccountingPeriodPortV1 accountingPeriod, IFinanceTreasuryBalanceGuard treasury,
     IAuditEventCollector audit, FinanceCreditAccountEnvelopes envelopes, TimeProvider time,
-    IAuditTransactionWriterV1? auditOwner = null, FinanceCreditGroupGateV1? groupGate = null) : IFinanceCreditMovementServiceV1
+    IAuditTransactionWriterV1? auditOwner = null, FinanceCreditGroupGateV1? groupGate = null,
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : IFinanceCreditMovementServiceV1
 {
     // FNS-D106: without an explicit gate every group is closed (fail-closed).
     private readonly FinanceCreditGroupGateV1 _groupGate = groupGate ?? FinanceCreditGroupGateV1.NoneApproved;
@@ -109,6 +110,21 @@ public sealed partial class FinanceCreditMovementServiceV1(FinanceDbContext db, 
                         return Failure(context, balance.Outcome == TreasuryBalanceOutcome.Insufficient ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
                             new ValidationIssue("bankEffect", balance.Code ?? TreasuryBalanceAnswer.UnavailableCode));
                 }
+            }
+            if (request.Approve && source.BankEffect is { } finalBank)
+            {
+                var facts = new FinanceBankTransactionRequestV1(context.CompanyId, finalBank.BankAccountId, row.CurrencyId,
+                    finalBank.Amount, source.TransactionDate,
+                    source.Kind == CreditMovementKindV1.Drawdown ? FinanceBankDirectionV1.Incoming : FinanceBankDirectionV1.Outgoing,
+                    FinanceBankSourceV1.CreditMovement, row.Id);
+                // Original command replay ran first. Unknown proof leaves the pending proposal and key untouched.
+                var claim = await FinanceBankTransactionClaimV1.VerifyAndStageAsync(db, bankEvidence, context, facts,
+                    async () => await Fence(context, action, cancellationToken) is null, cancellationToken);
+                if (await Fence(context, action, cancellationToken) is { } afterClaim) { db.ChangeTracker.Clear(); auditOwner?.DiscardPending(); return afterClaim; }
+                if (claim != FinanceBankClaimOutcomeV1.Staged)
+                    return Failure(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
+                        new ValidationIssue("bankEffect", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
+                            ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
             }
             var before = JsonSerializer.Serialize(View(row, context.ActorId), Json);
             var version = row.Version;
