@@ -235,8 +235,9 @@ internal sealed class BaseUnitBalanceRow : BalanceStorageRow
 /// allocation protects. Only remaining kg, status and version change when a definite shipment
 /// consumes it; allocation creation/release policies are outside this predecessor.
 /// </summary>
-internal sealed class AllocationRow : IInventoryTenantRow
+internal abstract class AllocationStorageRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public int OwnerKind { get; set; }
@@ -253,17 +254,7 @@ internal sealed class AllocationRow : IInventoryTenantRow
     public string? DemandProductVersion { get; set; }
     public string? Reason { get; set; }
     public DateTimeOffset? ReservedUntilUtc { get; set; }
-    public decimal AllocatedKg { get; set; }
-    public decimal RemainingKg { get; set; }
 
-    /// <summary>
-    /// KLN-D119 / SAT-D434 (AK-4b): the pieces the allocation reserved on a piece-tracking label; null when it holds
-    /// kilograms only (a kg-only label, or a row written before AK-4b: no backfill).
-    /// </summary>
-    public int? AllocatedPieces { get; set; }
-
-    /// <summary>KLN-D119: the pieces still reserved; null exactly when <see cref="AllocatedPieces"/> is null.</summary>
-    public int? RemainingPieces { get; set; }
     public int Status { get; set; }
     public long Version { get; set; }
     public byte[] RowVersion { get; set; } = [];
@@ -272,8 +263,6 @@ internal sealed class AllocationRow : IInventoryTenantRow
     public DateTimeOffset? ReleasedAtUtc { get; set; }
     public string? ReleaseReason { get; set; }
 
-    /// <summary>B-01: the kg a plan-input release returned to free stock, so consumed = allocated − remaining − released.</summary>
-    public decimal? ReleasedKg { get; set; }
 
     /// <summary>
     /// KLN-D39: a sales allocation whose label is of another, similar product ("muadil") than the demand product. Only a
@@ -282,28 +271,64 @@ internal sealed class AllocationRow : IInventoryTenantRow
     public bool IsSubstitute { get; set; }
 }
 
+internal sealed class AllocationRow : AllocationStorageRow
+{
+    public decimal AllocatedKg { get; set; }
+    public decimal RemainingKg { get; set; }
+    public decimal? ReleasedKg { get; set; }
+    public int? AllocatedPieces { get; set; }
+    public int? RemainingPieces { get; set; }
+}
+
+internal sealed class BaseUnitAllocationRow : AllocationStorageRow
+{
+    public BaseUnitAllocationRow() { QuantityKind = 2; }
+    public decimal AllocatedBaseQuantity { get; set; }
+    public decimal RemainingBaseQuantity { get; set; }
+    public Guid UnitId { get; set; }
+    public Guid UnitProfileId { get; set; }
+    public long UnitProfileVersion { get; set; }
+    public int QuantityScale { get; set; }
+}
+
 /// <summary>
 /// INV-AL-1 change: one append-only history fact of an allocation change. A resize names the same allocation as
 /// source and target (its version moved from <see cref="SourceVersion"/> to <see cref="SourceVersion"/> + 1); a move
 /// names the released source and the new target allocation (version 1). Kilograms are the remaining kilograms before
 /// (source) and after (target). One change per source version: (company, source allocation, source version) is unique.
 /// </summary>
-internal sealed class AllocationChangeRow : IInventoryTenantRow
+internal abstract class AllocationChangeStorageRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public int Kind { get; set; }
     public Guid SourceAllocationId { get; set; }
     public long SourceVersion { get; set; }
     public Guid SourceLabelId { get; set; }
-    public decimal SourceRemainingKg { get; set; }
     public Guid TargetAllocationId { get; set; }
     public Guid TargetLabelId { get; set; }
-    public decimal TargetRemainingKg { get; set; }
     public string Reason { get; set; } = string.Empty;
     public string ChangedBy { get; set; } = string.Empty;
     public string CorrelationId { get; set; } = string.Empty;
     public DateTimeOffset ChangedAtUtc { get; set; }
+}
+
+internal sealed class AllocationChangeRow : AllocationChangeStorageRow
+{
+    public decimal SourceRemainingKg { get; set; }
+    public decimal TargetRemainingKg { get; set; }
+}
+
+internal sealed class BaseUnitAllocationChangeRow : AllocationChangeStorageRow
+{
+    public BaseUnitAllocationChangeRow() { QuantityKind = 2; }
+    public decimal SourceRemainingBaseQuantity { get; set; }
+    public decimal TargetRemainingBaseQuantity { get; set; }
+    public Guid UnitId { get; set; }
+    public Guid UnitProfileId { get; set; }
+    public long UnitProfileVersion { get; set; }
+    public int QuantityScale { get; set; }
 }
 
 /// <summary>
