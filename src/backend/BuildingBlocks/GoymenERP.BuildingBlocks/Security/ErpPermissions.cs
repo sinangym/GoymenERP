@@ -1284,6 +1284,9 @@ public static class ErpPermissions
     /// <summary>Records a physical receipt; registered separately from order create/read/approve and grants nothing.</summary>
     public const string PurchasingGoodsReceiptsRecord = "purchasing.goods-receipts.record";
 
+    /// <summary>Reviews actual unordered material invoice facts; registered only, never a payment or grant.</summary>
+    public const string PurchasingUnorderedCommercialReviewDecide = "purchasing.unordered-commercial-review.decide";
+
     /// <summary>
     /// A1-1 (plan API-01; ALS-D2, No.161 §1): the purchase manager approves a submitted purchase request or rejects a
     /// submitted/approved one — the Purchasing owner's name (PurchasingPermissionManifestV1.RequestsApprove), apart from
@@ -1999,6 +2002,7 @@ public static class ErpPermissions
             PurchasingOrdersRead,
             PurchasingOrdersApprove,
             PurchasingGoodsReceiptsRecord,
+            PurchasingUnorderedCommercialReviewDecide,
             PurchasingRequestsApprove,
             PurchasingRequestsWithdraw,
             PurchasingOrdersCancel,
@@ -2328,6 +2332,7 @@ public static class ErpPermissions
             PurchasingOrdersRead,
             PurchasingOrdersApprove,
             PurchasingGoodsReceiptsRecord,
+            PurchasingUnorderedCommercialReviewDecide,
             PurchasingRequestsApprove,
             PurchasingRequestsWithdraw,
             PurchasingOrdersCancel,

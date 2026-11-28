@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "4d39b92873d2c61384358a7847ba12f491a7557d",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 313,
+  "count": 314,
   "critical_count": 17,
-  "company_wide_count": 298,
-  "role_matrix_rows": 313,
+  "company_wide_count": 299,
+  "role_matrix_rows": 314,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -14,7 +14,8 @@
     "finance.treasury-balance.read",
     "work.approvals.escalate",
     "work.delegations.manage",
-    "accounting.fiscal-classifications.manage"
+    "accounting.fiscal-classifications.manage",
+    "purchasing.unordered-commercial-review.decide"
   ],
   "runtime_acceptance": "NOT_RUN",
   "method": "All/Critical/CompanyWideOnly lexical extraction; source occurrences, not control-flow proof.",
@@ -15670,6 +15671,41 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "ROL-D26 / ALS-D132 narrow classification route requires Manage alone; proposal and lexical source references only, no effective grant or runtime acceptance."
+    },
+    {
+      "permission": "purchasing.unordered-commercial-review.decide",
+      "constant": "PurchasingUnorderedCommercialReviewDecide",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {
+        "ALMM": "+"
+      },
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 1,
+          "locations": [
+            "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/Contracts/PurchaseUnorderedCommercialReviewV1.cs"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Purchasing.UnitTests/PurchaseUnorderedCommercialReviewRulesTests.cs"
+          ]
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "ALS-D130 existing NOPO-MIN commercial review: defined and proposed only; native endpoint/UI and final acceptance remain separate. No effective grant."
     }
   ],
   "working_source_extension": "ROL-D27/WP3 and ROL-D26/ALS-D132 CLASSIFY-MIN extend the historical lexical map to 313 permissions; proposal only, no grants or runtime acceptance."

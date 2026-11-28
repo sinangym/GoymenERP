@@ -13,7 +13,7 @@
 
 ## v1.4.3 WP3 eki — 26 Kasım 2026
 
-Kayıtlı izin sayısı 313 oldu: önceki 311 adına `work.delegations.manage` ve ROL-D26/ALS-D132 kapsamında `accounting.fiscal-classifications.manage` eklendi. Critical sayısı 17 kalır. Vekâlet yönetimi GM ve Sistem Yöneticisi, dar mali sınıflandırma MUH/MUHM için yalnız öneridir; ticari onay, yeni grant veya canlı aktivasyon değildir.
+Kayıtlı izin sayısı 314 oldu: önceki 311 adına `work.delegations.manage` ve ROL-D26/ALS-D132 kapsamında `accounting.fiscal-classifications.manage` eklendi. Critical sayısı 17 kalır. Vekâlet yönetimi GM ve Sistem Yöneticisi, dar mali sınıflandırma MUH/MUHM için yalnız öneridir; ticari onay, yeni grant veya canlı aktivasyon değildir.
 
 ## v1.4.2 başlangıç kaynak eşliği — 26 Kasım 2026
 
@@ -826,3 +826,5 @@ Atama öncesi taslak kişi listesiyle Sinan'a yeniden sunulur.
 - Kayıtlı olmayan izin adları (grup raporu, `quality.*`, dönem yeniden açma) icat edilmedi.
 - v1.4: §2.4 adları tren-2 `ErpPermissions.cs` (`All` 306, Critical 17) ile karşılaştırıldı; kayıtlı olmayan 5 ROL-D24
   adı matrise satır olarak eklenmedi, icat edilmedi (§2.4.2).
+
+Siparişsiz hammadde/ticari mal için `purchasing.unordered-commercial-review.decide` yalnız Satınalma Müdürü (ALMM) taslağına önerildi. Gerçek fatura fiyatı ve kabul kaynağının tek ticari kontrolüdür; sahte sipariş tolerans sonucu ödeme veya muhasebe yetkisi üretmez. Critical 17 kalır; hiçbir rol veya kullanıcıya atanmadı.

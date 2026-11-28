@@ -10,9 +10,9 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed class AccountingFiscalClassificationPermissionParityTests
 {
     [Fact]
-    public void Registry_and_proposal_preserve_313_permissions_17_critical_and_no_automatic_assignment()
+    public void Registry_and_proposal_preserve_314_permissions_17_critical_and_no_automatic_assignment()
     {
-        Assert.Equal(313, ErpPermissions.All.Count);
+        Assert.Equal(314, ErpPermissions.All.Count);
         Assert.Equal(17, ErpPermissions.Critical.Count);
         const string name = AccountingFiscalClassificationPermissionNamesV1.Manage;
         Assert.Equal(ErpPermissions.AccountingFiscalClassificationsManage, name);
@@ -30,7 +30,7 @@ public sealed class AccountingFiscalClassificationPermissionParityTests
         Assert.DoesNotContain(name, seed, StringComparison.Ordinal);
         using var mapping = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "docs/delivery/YETKI_KAYNAK_ESLESMESI_v1.json")));
         var permissions = mapping.RootElement.GetProperty("permissions").EnumerateArray().ToArray();
-        Assert.Equal(313, permissions.Length);
+        Assert.Equal(314, permissions.Length);
         Assert.Single(permissions, entry => entry.GetProperty("permission").GetString() == name);
     }
     [Fact]
