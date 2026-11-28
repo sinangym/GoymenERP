@@ -27,6 +27,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.True((await stock.Store.DispatchBaseAsync(plan.TransferId, dispatch,
                 EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, dispatchMetadata, Authorized)).IsReplay);
             Assert.Equal(503, (await Assert.ThrowsAsync<InventoryTransferException>(() => stock.Transfers.ReadAsync(plan.TransferId))).Status);
+            var reference = (await stock.Store.ReadPhysicalReferenceAsync(plan.TransferId))!;
+            Assert.Equal("BaseUnit", reference.QuantityKind); Assert.Equal("InTransit", reference.Status);
+            Assert.Equal(new[] { plan.Lines[0].LineId }, reference.OrderedLineIds);
         }
         Assert.Equal(0m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
         var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2));
