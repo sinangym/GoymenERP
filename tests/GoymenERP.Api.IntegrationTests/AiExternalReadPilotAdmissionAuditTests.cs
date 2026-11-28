@@ -61,7 +61,7 @@ public sealed class AiExternalReadPilotAdmissionAuditTests
     public async Task A_completed_first_fence_cannot_leave_foreign_caller_state_or_rebind_the_admission(string fault)
     {
         using var provider = Services(); using var scope = provider.CreateScope(); var sp = scope.ServiceProvider; var adapter = Request(sp);
-        var db = sp.GetRequiredService<AuditDbContext>(); var caller = CallerRow(); var calls = 0;
+        var db = sp.GetRequiredService<AuditDbContext>(); var caller = CallerRow(); var calls = 0; var completed = 0;
         Assert.False(await adapter.RecordAdmissionAsync(Metadata(), _ => {
             calls++;
             if (fault == "tracked") db.Attach(caller);
@@ -69,10 +69,16 @@ public sealed class AiExternalReadPilotAdmissionAuditTests
             if (fault == "membership") provider.GetRequiredService<PilotUser>().Member = false;
             if (fault == "actor") provider.GetRequiredService<PilotUser>().ActorId = Guid.NewGuid().ToString("D");
             if (fault == "correlation") sp.GetRequiredService<ICorrelationContext>().Set("changed", null, SourceChannels.Web, null, null);
+            completed++;
             return Task.CompletedTask;
         }, default));
         Assert.Equal(0, provider.GetRequiredService<NoSqlProbe>().Calls);
-        Assert.Equal(1, calls); Assert.Null(db.Database.CurrentTransaction);
+        Assert.Equal(1, calls); Assert.Equal(1, completed); Assert.Null(db.Database.CurrentTransaction);
+        if (fault == "correlation")
+        {
+            var changed = Assert.IsType<PilotCorrelation>(sp.GetRequiredService<ICorrelationContext>());
+            Assert.Equal("changed", changed.CorrelationId); Assert.Equal(2, changed.SetCalls);
+        }
         Assert.Equal(fault == "pending", sp.GetRequiredService<IAuditTransactionWriterV1>().HasPendingDrafts);
         if (fault == "tracked") Assert.Same(caller, Assert.Single(db.ChangeTracker.Entries()).Entity);
     }
@@ -99,7 +105,7 @@ public sealed class AiExternalReadPilotAdmissionAuditTests
             ["Audit:RefusedAttempts:Retention:AutoDisposalEnabled"] = "false", ["Audit:RefusedAttempts:StandaloneWrite:Timeout"] = "00:00:02",
         }).Build();
         var services = new ServiceCollection(); services.AddScoped<ICompanyContext, CompanyContext>();
-        services.AddScoped<ICorrelationContext, CorrelationContext>(); services.AddSingleton<PilotUser>();
+        services.AddScoped<ICorrelationContext, PilotCorrelation>(); services.AddSingleton<PilotUser>();
         services.AddSingleton<ICurrentUser>(sp => sp.GetRequiredService<PilotUser>());
         services.AddSingleton<PilotAuthority>(); services.AddSingleton<IErpAuthorityRevalidationService>(sp => sp.GetRequiredService<PilotAuthority>()); services.AddAuditModule(configuration);
         var noSql = new NoSqlProbe(); services.AddSingleton(noSql);
@@ -124,6 +130,23 @@ public sealed class AiExternalReadPilotAdmissionAuditTests
             "Record", null, null, AuditActorTypes.User, Actor.ToString("D"), ErpPermissions.AiPanelUse, "[]", "{}", "{}", "SENTETIK caller row", null,
             AuditAiInvolvement.None, null, SourceChannels.Web, null, null, Metadata().CorrelationId, null, new string('A', 64), AuditOutcomes.Succeeded, 1);
         return AuditEvent.Create(new(envelope, AuditEventIntegrity.Compute(envelope)));
+    }
+    // Synthetic mutable boundary only: the actual host CorrelationContext remains write-once.
+    internal sealed class PilotCorrelation : ICorrelationContext
+    {
+        public PilotCorrelation() { }
+        public int SetCalls { get; private set; }
+        public bool IsResolved { get; private set; }
+        public string CorrelationId { get; private set; } = string.Empty;
+        public string? CausationId { get; private set; }
+        public string SourceChannel { get; private set; } = string.Empty;
+        public string? ClientIpAddress { get; private set; }
+        public string? UserAgent { get; private set; }
+        public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress, string? userAgent)
+        {
+            SetCalls++; IsResolved = true; CorrelationId = correlationId; CausationId = causationId;
+            SourceChannel = sourceChannel; ClientIpAddress = clientIpAddress; UserAgent = userAgent;
+        }
     }
     internal sealed class PilotUser : ICurrentUser
     {
