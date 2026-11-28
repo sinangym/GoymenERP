@@ -21,12 +21,11 @@ export function decodeUnorderedMatchOptions(v: unknown, invoice: IncomingInvoice
   for (const item of v.items) {
     if (!record(item) || !exact(item, Object.hasOwn(item, 'acceptedQuantity') ? [...keys, 'acceptedQuantity'] : keys) || !['reviewId','invoiceLineId','acceptanceId','acceptanceLineId','receiptId','productId','unitId','unitProfileId'].every(k => guid(item[k]))
       || !version(item.acceptanceVersion) || !version(item.unitProfileVersion)) return null
-    const line = invoice.lines.find(x => x.id === item.invoiceLineId)
+    const line = invoice.lines.find(x => x.id === item.invoiceLineId), matched = quantity(item.quantity), accepted = quantity(item.acceptedQuantity)
     if (line === undefined || !['production-input','resale'].includes(line.linePurpose) || item.productId !== line.productId || item.unitId !== line.unitId
-      || item.currencyId !== invoice.currencyId || quantity(item.quantity) === null || (item.acceptedQuantity === undefined ? quantity(item.quantity) !== quantity(line.quantity)
-        : quantity(item.acceptedQuantity) === null || !(sameDecimal(item.quantity, item.acceptedQuantity as string)
-          || positiveDifference(item.acceptedQuantity as string, item.quantity) !== null)
-          || !(sameDecimal(item.quantity, line.quantity) || positiveDifference(line.quantity, item.quantity) !== null))
+      || item.currencyId !== invoice.currencyId || matched === null || (item.acceptedQuantity === undefined ? matched !== quantity(line.quantity)
+        : accepted === null || !(sameDecimal(matched, accepted) || positiveDifference(accepted, matched) !== null)
+          || !(sameDecimal(matched, line.quantity) || positiveDifference(line.quantity, matched) !== null))
       || !amounts(item.amounts, line.amounts) || !amounts(item.functionalAmounts, line.functionalAmounts)) return null
   }
   if (new Set(v.items.map(item => item.reviewId)).size !== v.items.length) return null
