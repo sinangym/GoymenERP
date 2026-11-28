@@ -1476,8 +1476,7 @@
       ],
       "depends_on": [],
       "open_decisions": [
-        "Q-NOPO-APPROVER",
-        "Q-NOPO-FORM-READ"
+        "Q-NOPO-APPROVER"
       ],
       "existing_tests": [
         "tests/GoymenERP.Purchasing.UnitTests/PurchaseIncomingInvoiceWorkflowTests.cs",
@@ -1495,7 +1494,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Resolve Q-NOPO-FORM-READ, reuse actual versioned selectors and typed client in native form; then complete approved commercial matching/separate physical effects and actual SQL/browser acceptance. No fake PO or inferred prior approval.",
+      "next_action": "ALS-D131 answered narrow native form selection. Reuse owner identity/name/version readers under GoodsReceiptsRecord without general master grants. Complete native form, commercial matching and separate physical effects; SQL/browser/full CI/K3 remain.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7210,10 +7209,7 @@
         "AI-D33"
       ],
       "depends_on": [],
-      "open_decisions": [
-        "Q-C5-ACTIVE-LIMIT",
-        "Q-C5-BUDGET-SOURCE"
-      ],
+      "open_decisions": [],
       "existing_tests": [
         "tests/GoymenERP.Api.IntegrationTests/WorkNotificationSqlServerRelationalAcceptanceTests.cs",
         "tests/GoymenERP.Work.UnitTests/WorkCollaborationServiceTests.Wp9.cs",
@@ -7230,7 +7226,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Current-owner authority, native persistence/service DI and Work read adapters are source connected. Complete Settings and closed API lifecycle after Q-C5-ACTIVE-LIMIT/Q-C5-BUDGET-SOURCE; no invented limits/budget or manager permission. SQL/browser/full CI/K3 remain train gates.",
+      "next_action": "AI-D53 answers configurable initial1/user/company and native AI budget reuse. Bind actual Work schedule, limit configuration and native budget; unknown/exhausted budget waits without blocking normal Work. Finish remaining existing C5 lifecycle/worker/UI under closed flags; SQL/browser/full CI/K3 remain.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7998,8 +7994,7 @@
       ],
       "depends_on": [],
       "open_decisions": [
-        "Q-LEASING",
-        "Q-CREDIT-BANK-PROOF"
+        "Q-LEASING"
       ],
       "existing_tests": [
         "tests/GoymenERP.Api.IntegrationTests/FinanceCreditMovementHttpAcceptanceTests.cs",
@@ -8016,7 +8011,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "FNS-D129 native compensation/linked partial repayment, actual direct debit and Work/UI/Accounting source are implemented locally; typed credit cross-kind bank duplicate guard is reciprocal. Common bank proof across Expense/Manual remains Q-CREDIT-BANK-PROOF. No inferred reference match; actual mapping/SQL/browser/full CI/two K3 remain.",
+      "next_action": "FNS-D130 answers common verified bank identity. Implement company/account/verified transaction identity across all native Finance channels in the existing owner transaction; no free-text identity, historical rewrite or duplicate bank effect. Leasing mapping and SQL/browser/full CI/two K3 remain.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -8646,9 +8641,10 @@
       "id": "Q-CREDIT-BANK-PROOF",
       "question": "Gayrinakdi, manuel banka ve gider ödeme kanallarında aynı gerçek banka hareketinin ortak kimliği nasıl doğrulansın?",
       "recommendation": "Şirket + banka hesabı + bankanın gerçek işlem kimliği ortak kanıt olsun; doğrulanamayan işlem taslak kalsın, kesin banka çıkışı beklesin. Kullanıcı yanıtı bekleniyor; opsiyonel serbest açıklamalar kimlik sayılmaz.",
-      "blocks": "Kredi ile gider/manuel ödeme kanalları arası kesin tekrar engeli. Kredi içindeki typed banka referansı kontrolü ve bağımsız işler devam eder. Mevcut kayıtlar değiştirilmez.",
-      "kind": "WHEN_PACKAGE_REACHES_GATE",
-      "issue": "https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7241405625"
+      "blocks": "Business question answered; source integration and actual acceptance still required.",
+      "kind": "ANSWERED_BY_USER",
+      "issue": "https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7241405625",
+      "answer": "FNS-D130: company + actual bank account + verified bank transaction identity across all Finance channels. Unverified remains draft, no new final bank movement; historical records unchanged. Existing Finance infrastructure only."
     },
     {
       "id": "Q-C7-SEND-AUTHORITY",
@@ -8662,15 +8658,17 @@
       "id": "Q-C5-ACTIVE-LIMIT",
       "question": "AI-D30 active task count parameter has no approved initial value.",
       "recommendation": "One active morning-summary task per user/company, configurable in Settings; no actual activation or grants. User answer pending.",
-      "blocks": "C5 Settings configuration and task creation, independent work continues.",
-      "kind": "WHEN_PACKAGE_REACHES_GATE"
+      "blocks": "Business question answered; source integration and actual acceptance still required.",
+      "kind": "ANSWERED_BY_USER",
+      "answer": "AI-D53: approved initial maximum one active morning-summary task per actual user/company; configurable; no activation."
     },
     {
       "id": "Q-C5-BUDGET-SOURCE",
       "question": "Should scheduled-task execution use the existing native AI budget owner?",
       "recommendation": "Reuse native AI budget owner; unreadable/exhausted stops tasks. No second ledger or invented budget amount; user answer pending.",
-      "blocks": "C5 Settings/budget adapter; normal Work remains independent.",
-      "kind": "WHEN_PACKAGE_REACHES_GATE"
+      "blocks": "Business question answered; source integration and actual acceptance still required.",
+      "kind": "ANSWERED_BY_USER",
+      "answer": "AI-D53: existing native AI budget owner; exhausted or unverifiable pauses AI work while normal Work remains independent. No second ledger, budget amount, provider or activation."
     },
     {
       "id": "Q-PEOPLE",
@@ -8769,8 +8767,9 @@
       "id": "Q-NOPO-FORM-READ",
       "question": "Siparişsiz kabul kaydetme izni yalnız bu form için şirketin uygun tedarikçi/ürün/hizmet/birim kimlik, ad ve sürüm seçimlerini okumaya yeterli olsun mu?",
       "recommendation": "Dar form okuması; genel liste/fiyat/maliyet/bakiye/rapor/AI/ayar yetkisi, yeni rol veya otomatik grant yok. User answer pending; existing separate selector permissions remain enforced.",
-      "blocks": "NOPO native form selectors only; backend occurrence and independent packages continue.",
-      "kind": "WHEN_PACKAGE_REACHES_GATE"
+      "blocks": "Business question answered; source integration and actual acceptance still required.",
+      "kind": "ANSWERED_BY_USER",
+      "answer": "ALS-D131: existing unordered acceptance permission admits only company-bound supplier/product/service/unit identity/name/version selection in the native form; no general list/price/cost/balance/report permission, grant or extra approval."
     }
   ],
   "activation_gates": [
