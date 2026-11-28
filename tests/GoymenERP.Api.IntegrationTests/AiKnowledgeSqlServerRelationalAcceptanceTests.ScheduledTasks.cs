@@ -30,6 +30,12 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             await using (var owner = new ScheduledScope(provider, connection, ports))
             {
                 Assert.Equal(201, (await owner.Service.CreateAsync(id, ScheduledDefinition, ScheduledMeta("create"))).Status);
+                Assert.Equal(id, Assert.Single((await owner.Service.ReadOwnPageAsync(0, 20)).Items).TaskId);
+                owner.User.Actor = "SENTETIK-other-owner";
+                Assert.Empty((await owner.Service.ReadOwnPageAsync(0, 20)).Items);
+                owner.User.Actor = "SENTETIK-owner";
+                Assert.Empty((await owner.Service.ReadOwnPageAsync(1, 20)).Items);
+                Assert.Empty(owner.Database.ChangeTracker.Entries());
                 var first = await owner.Service.RunCurrentAsync(id, new(1, ScheduledAt, "settings-1"), ScheduledMeta("run"));
                 Assert.Equal("read", first.Run!.Outcome); Assert.Equal(1, ports.Reads);
                 Assert.Equal(2, await owner.Database.ScheduledTaskCommands.CountAsync());

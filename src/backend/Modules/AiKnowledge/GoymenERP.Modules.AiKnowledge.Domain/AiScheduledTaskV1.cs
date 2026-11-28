@@ -10,6 +10,7 @@ public static class AiScheduledTaskPurposesV1 { public const string MorningSumma
 public sealed record AiScheduledTaskViewV1(Guid CompanyId, Guid TaskId, string OwnerActorId, string Purpose,
     AiScheduledTaskEffectV1 Effect, AiScheduledTaskStateV1 State, long Version, string ScheduleVersion,
     DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc);
+public sealed record AiScheduledTaskPageV1(IReadOnlyList<AiScheduledTaskViewV1> Items, bool HasMore);
 public sealed record AiScheduledTaskDefinitionV1(string Purpose, AiScheduledTaskEffectV1 Effect, string ScheduleVersion);
 public sealed record AiScheduledTaskMetadataV1(string IdempotencyKey, string CorrelationId, string? CausationId = null);
 public sealed record AiScheduledTaskRunRequestV1(long ExpectedVersion, DateTimeOffset SlotUtc, string ScheduleVersion);
@@ -51,6 +52,9 @@ public interface IAiScheduledTaskPersistenceV1
 {
     bool IsAvailable { get; }
     bool IsCleanEntry { get; }
+    Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid companyId, string ownerActorId, int offset, int take,
+        Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
+        throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
     Task<AiScheduledTaskViewV1?> ReadAsync(Guid companyId, Guid taskId, Func<CancellationToken, Task> freshFence,
         CancellationToken cancellationToken = default);
     Task<AiScheduledTaskResponseV1> ExecuteAsync(AiScheduledTaskCommandV1 command,
@@ -63,6 +67,8 @@ public interface IAiScheduledTaskServiceV1
     Task<AiScheduledTaskResponseV1> UpdateAsync(Guid taskId, long expectedVersion, AiScheduledTaskDefinitionV1 definition, bool active, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default);
     Task<AiScheduledTaskResponseV1> PauseAsync(Guid taskId, long expectedVersion, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default);
     Task<AiScheduledTaskResponseV1> CloseAsync(Guid taskId, long expectedVersion, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default);
+    Task<AiScheduledTaskPageV1> ReadOwnPageAsync(int offset, int take, CancellationToken token = default) =>
+        throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
     Task<AiScheduledTaskViewV1?> ReadOwnAsync(Guid taskId, CancellationToken token = default);
     Task<AiScheduledTaskResponseV1> ViewForManagerAsync(Guid taskId, string ownerActorId, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default);
     Task<AiScheduledTaskResponseV1> CloseForManagerAsync(Guid taskId, string ownerActorId, long expectedVersion, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default);
