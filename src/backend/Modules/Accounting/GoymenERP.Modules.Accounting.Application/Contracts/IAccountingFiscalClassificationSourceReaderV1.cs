@@ -13,6 +13,8 @@ public sealed record AccountingFiscalClassificationSourceV1(Guid CompanyId, Guid
 /// Null means absent/unreadable. No synthetic product, unit, scale, quantity or source version is allowed.</summary>
 public interface IAccountingFiscalClassificationSourceReaderV1
 {
+    Task<IReadOnlyList<AccountingFiscalClassificationSourceV1>?> ReadLinesAsync(Guid companyId, Guid sourceId,
+        CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<AccountingFiscalClassificationSourceV1>?>(null);
     Task<AccountingFiscalClassificationSourceV1?> ReadAsync(Guid companyId, Guid sourceId, Guid sourceLineId,
         CancellationToken cancellationToken = default);
 }

@@ -14,6 +14,7 @@
  */
 
 export const ACCOUNTING_CAPABILITY = {
+  fiscalClassificationsManage: 'accounting.fiscal-classifications.manage',
   invoicedShipmentPrepare: 'accounting.invoiced-shipment-costs.prepare',
   invoicedShipmentApprove: 'accounting.invoiced-shipment-costs.approve',
   invoicedShipmentReverse: 'accounting.invoiced-shipment-costs.reverse',

@@ -32,6 +32,16 @@ public static partial class AccountingEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        endpoints.MapGet("/api/v1/accounting/fiscal-classifications/workspace", async (
+            int? offset, AccountingFiscalClassificationServiceV1 service, HttpContext http, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http.Response.Headers);
+            if (http.Request.Query.Keys.Any(x => x != "offset") || http.Request.Query["offset"].Count > 1)
+                return Problem(400, AccountingApiCodes.RequestInvalid, "request");
+            return ToHttpResult(http, await service.WorkspaceAsync(offset ?? 0, token), null);
+        }).RequireCompanyContext().RequireAuthorization(AccountingFiscalClassificationPermissionNamesV1.Manage)
+            .WithName("GetAccountingFiscalClassificationWorkspaceV1")
+            .Produces<AccountingFiscalClassificationWorkspaceV1>().WithReadProblems(notFound: false);
         endpoints.MapPost("/api/v1/accounting/fiscal-classifications/shares", async (
             AccountingFiscalClassificationServiceV1 service, HttpContext http, CancellationToken token) =>
         {
@@ -48,8 +58,7 @@ public static partial class AccountingEndpoints
                     || quantities.GetArrayLength() is < 1 or > 2
                     || quantities.EnumerateArray().Any(share => share.ValueKind != JsonValueKind.Object
                         || !share.TryGetProperty("quantity", out var quantity) || quantity.ValueKind != JsonValueKind.Number
-                        || !AccountingSourceDocumentAmountsV1.TryParse(quantity.GetRawText(), out var exact) || exact <= 0
-                        || decimal.Round(exact, 6) != exact)) throw new JsonException();
+                        || !AccountingFiscalQuantityTextV1.TryRead(quantity.GetRawText(), out _))) throw new JsonException();
                 request = document.RootElement.Deserialize<RecordAccountingFiscalClassificationSharesV1>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
                     { PropertyNameCaseInsensitive = false });
             }

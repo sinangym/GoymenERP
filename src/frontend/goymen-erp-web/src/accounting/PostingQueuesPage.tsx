@@ -21,10 +21,12 @@ import {
 } from './accountingText'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { useShellState } from '../shell/shellContext'
-import { contextKey, contextKeyString } from '../shell/shellState'
+import { hasCapability, contextKey, contextKeyString } from '../shell/shellState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { StateBlock } from '../shell/StateBlock'
 import styles from './Accounting.module.css'
+import { FiscalClassificationPanel } from './FiscalClassificationPanel'
+import { ACCOUNTING_CAPABILITY } from './capabilities'
 
 export function PostingQueuesPage() {
   const shell = useShellState()
@@ -74,6 +76,8 @@ function Queues({ namespace }: { readonly namespace: string | null }) {
   const { exceptions, pending } = state.data
   return (
     <Frame>
+      {hasCapability(shell, ACCOUNTING_CAPABILITY.fiscalClassificationsManage) && namespace !== null
+        ? <FiscalClassificationPanel key={`${namespace}:${shell.routeEntryGeneration}`} namespace={namespace} /> : null}
       <section aria-labelledby="accounting-exceptions-title" data-queue="exceptions">
         <h2 id="accounting-exceptions-title">{EXCEPTIONS_TITLE}</h2>
         <p className={styles.help}>{EXCEPTIONS_NOTE}</p>

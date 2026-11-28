@@ -14,7 +14,7 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 
 /// <summary>Append-only classification revisions; existing Accounting.Commands retains the original command receipt.
 /// The admission row is the shared Serializable lock with native voucher creation. No posting or physical effect.</summary>
-public sealed class AccountingFiscalClassificationSharesStoreV1(AccountingDbContext db, ICompanyContext company,
+public sealed partial class AccountingFiscalClassificationSharesStoreV1(AccountingDbContext db, ICompanyContext company,
     IAccountingFiscalClassificationSourceReaderV1 sources, IAuditEventCollector audit,
     IAuditTransactionWriterV1 auditWriter, TimeProvider clock) : IAccountingFiscalClassificationSharesStoreV1
 {

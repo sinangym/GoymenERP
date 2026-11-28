@@ -32,6 +32,24 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
     }
 
     [Fact]
+    public async Task Workspace_enumerates_only_actual_native_invoice_line_identities()
+    {
+        var f = new Fixture();
+        var lines = await f.Host.ReadLinesAsync(TestCompanyIds.CompanyA, f.Invoice.Id);
+        var line = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<AccountingFiscalClassificationSourceV1>>(lines));
+        Assert.Equal(f.Invoice.Lines[0].Id, line.SourceLineId);
+        Assert.Equal(f.Invoice.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), line.SourceVersion);
+        Assert.Equal(3, f.Owner.Calls);
+    }
+    [Fact]
+    public async Task Workspace_does_not_turn_unreadable_native_quantity_proof_into_an_empty_success()
+    {
+        var f = new Fixture();
+        f.Settings.Profile = f.Settings.Profile with { IsActive = false };
+        Assert.Null(await f.Host.ReadLinesAsync(TestCompanyIds.CompanyA, f.Invoice.Id));
+    }
+
+    [Fact]
     public void Finalization_event_freezes_the_actual_import_profile_and_omits_the_bridge_on_legacy_sources()
     {
         var invoice = Invoice();

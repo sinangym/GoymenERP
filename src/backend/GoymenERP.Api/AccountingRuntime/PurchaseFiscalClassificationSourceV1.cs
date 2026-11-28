@@ -15,6 +15,31 @@ public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvo
     ISettingsPrerequisiteProvider settings, ICompanyContext company, ICurrentUser user,
     IErpAuthorityRevalidationService authority, IAccountingFiscalClassificationPostingStateReaderV1? postings = null) : IAccountingFiscalClassificationSourceReaderV1
 {
+    public async Task<IReadOnlyList<AccountingFiscalClassificationSourceV1>?> ReadLinesAsync(Guid companyId, Guid sourceId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryActor(companyId, out var actor) || !await Allowed(companyId, actor, cancellationToken)) return null;
+        var snapshot = await invoices.FindIncomingInvoiceAsync(sourceId, cancellationToken);
+        if (!await Allowed(companyId, actor, cancellationToken) || snapshot is null
+            || snapshot.CompanyId != companyId || snapshot.Id != sourceId) return null;
+        var invoice = snapshot.Restore();
+        if (invoice.Status is not (PurchaseIncomingInvoiceStatus.FinancePending or PurchaseIncomingInvoiceStatus.FinanceAccepted)
+            || invoice.FinalizedVersion is not > 0 || invoice.FinalizedVersion > invoice.Version) return null;
+        var lines = invoice.Lines.Where(x => x.ProductId != Guid.Empty
+            && x.LinePurpose is AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale).ToArray();
+        var result = new List<AccountingFiscalClassificationSourceV1>();
+        foreach (var line in lines)
+        {
+            var source = await ReadAsync(companyId, sourceId, line.Id, cancellationToken);
+            if (source is null || source.FinalizedVersion != invoice.FinalizedVersion) return null;
+            result.Add(source);
+        }
+        var fresh = await invoices.FindIncomingInvoiceAsync(sourceId, cancellationToken);
+        if (!await Allowed(companyId, actor, cancellationToken) || fresh is null || fresh.CompanyId != companyId
+            || fresh.Id != sourceId || fresh.Restore().Version != invoice.Version) return null;
+        return result.AsReadOnly();
+    }
+
     public async Task<AccountingFiscalClassificationSourceV1?> ReadAsync(Guid companyId, Guid sourceId, Guid sourceLineId,
         CancellationToken cancellationToken = default)
     {

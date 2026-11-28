@@ -5,7 +5,7 @@ using GoymenERP.BuildingBlocks.Security;
 namespace GoymenERP.Modules.Accounting.Application;
 
 /// <summary>Narrow current-user write authority. No role assignments, posting-mapping mutation or journal approval.</summary>
-public sealed class AccountingFiscalClassificationServiceV1(IAccountingFiscalClassificationSharesStoreV1 store,
+public sealed partial class AccountingFiscalClassificationServiceV1(IAccountingFiscalClassificationSharesStoreV1 store,
     ICompanyContext company, ICurrentUser user, IErpAuthorityRevalidationService authority, ICorrelationContext correlation)
 {
     private sealed class Denied : Exception { }

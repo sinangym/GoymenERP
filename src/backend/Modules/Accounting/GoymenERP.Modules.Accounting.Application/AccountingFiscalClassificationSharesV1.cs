@@ -34,6 +34,9 @@ public sealed record AccountingFiscalClassificationWriteV1(AccountingFiscalClass
     bool IsReplay, string OriginalCorrelationId);
 public interface IAccountingFiscalClassificationSharesStoreV1
 {
+    Task<AccountingFiscalClassificationWorkspaceV1> WorkspaceAsync(int offset,
+        Func<CancellationToken, Task> freshAuthorityFence, CancellationToken token = default)
+        => throw new NotSupportedException("Classification workspace owner is unavailable.");
     Task<AccountingFiscalClassificationRevisionV1?> ReadAsync(Guid sourceDocumentId, Guid sourceLineId, CancellationToken token = default);
     Task<AccountingFiscalClassificationWriteV1> RecordAsync(RecordAccountingFiscalClassificationSharesV1 request,
         AccountingCommandMetadata metadata, Func<CancellationToken, Task> freshAuthorityFence, CancellationToken token = default);
