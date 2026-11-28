@@ -94,7 +94,7 @@ public sealed class CreditMovementProposalStoreV1(AccountingDbContext db, ICompa
                 var source = await journalSource.ResolveAsync(companyId, row.Id, cancellationToken);
                 Fence(companyId);
                 view = source is null ? view with { MappingStatus = "MappingMissing", MappingVersion = null,
-                    WaitingReasons = [CreditMovementJournalComponentsV1.Purpose(view.Source.Kind) is null || row.IsReversal
+                    WaitingReasons = [CreditMovementJournalComponentsV1.Purpose(view.Source) is null || row.IsReversal
                         ? "credit_opening_journal_source_unavailable" : "credit_approved_source_package_missing"] }
                     : view with { Status = "ReadyForPreparation", MappingStatus = "MappingReady", MappingVersion = null, WaitingReasons = [] };
             }

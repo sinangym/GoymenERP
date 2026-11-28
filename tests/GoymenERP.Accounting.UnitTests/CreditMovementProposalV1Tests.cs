@@ -77,6 +77,7 @@ public sealed class CreditMovementProposalV1Tests
     [Theory]
     [InlineData("missing")] [InlineData("occurrence")] [InlineData("funding")] [InlineData("own-bank")] [InlineData("own-settled")]
     [InlineData("direct-no-bank")] [InlineData("direct-no-settled")] [InlineData("direct-negative")] [InlineData("direct-excess")]
+    [InlineData("direct-bank-excess")] [InlineData("comp-zero-principal")]
     [InlineData("comp-debt")] [InlineData("comp-no-principal")] [InlineData("rep-no-bank")] [InlineData("rep-funding")]
     [InlineData("rep-settled")] [InlineData("rep-debt")] [InlineData("rep-id")] [InlineData("rep-self")] [InlineData("rep-version")]
     [InlineData("reversal")]
@@ -92,6 +93,8 @@ public sealed class CreditMovementProposalV1Tests
             "direct-no-settled" => NonCash(funding: "CompanyDirectDebit") with { NonCashActual = a with { Funding = "CompanyDirectDebit" } },
             "direct-negative" => NonCash(funding: "CompanyDirectDebit") with { NonCashActual = a with { Funding = "CompanyDirectDebit", PrincipalSettledAtCompensation = "-1" } },
             "direct-excess" => NonCash(funding: "CompanyDirectDebit") with { NonCashActual = a with { Funding = "CompanyDirectDebit", PrincipalSettledAtCompensation = "100.01" } },
+            "direct-bank-excess" => NonCash(funding: "CompanyDirectDebit") with { NonCashActual = a with { Funding = "CompanyDirectDebit", PrincipalSettledAtCompensation = "30.01" } },
+            "comp-zero-principal" => value with { Components = [new("principal", "0.00", null), new("fee", "1", null)] },
             "comp-debt" => value with { NonCashActual = a with { OriginalDebt = new(Guid.NewGuid(), "2") } },
             "comp-no-principal" => value with { Components = [new("fee", "1", null)] },
             "rep-no-bank" => value with { BankEffect = null }, "rep-funding" => value with { NonCashActual = a with { Funding = "BankOwnFunds" } },
@@ -108,8 +111,26 @@ public sealed class CreditMovementProposalV1Tests
     [InlineData("0")] [InlineData("100.00")]
     public void Explicit_direct_settled_principal_may_be_zero_or_exact_documented_principal(string settled)
     {
-        var value = NonCash(funding: "CompanyDirectDebit"); value = value with { NonCashActual = value.NonCashActual! with { PrincipalSettledAtCompensation = settled } };
+        var value = NonCash(funding: "CompanyDirectDebit"); value = value with
+        {
+            NonCashActual = value.NonCashActual! with { PrincipalSettledAtCompensation = settled },
+            BankEffect = value.BankEffect! with { Amount = settled == "0" ? "30" : settled },
+            Components = settled == "0" ? [new("principal", "100.00", null), new("fee", "30", null)] : value.Components,
+        };
         Assert.Equal(settled, CreditMovementProposalInboxConsumerV1.Read(Envelope(value), Context()).NonCashActual!.PrincipalSettledAtCompensation);
+    }
+    [Theory]
+    [InlineData("99999999999999999999999999999999999999", "99999999999999999999999999999999999998", true)]
+    [InlineData("0.1234567890123456789012345678901", "0.1234567890123456789012345678900", true)]
+    [InlineData("0.1234567890123456789012345678901", "0.1234567890123456789012345678902", false)]
+    [InlineData("00030.00", "30", true)]
+    public void Direct_settlement_comparison_keeps_source_precision_without_rounding(string bank, string settled, bool valid)
+    {
+        var value = NonCash(funding: "CompanyDirectDebit");
+        value = value with { Components = [new("principal", bank, null)], BankEffect = value.BankEffect! with { Amount = bank },
+            NonCashActual = value.NonCashActual! with { PrincipalSettledAtCompensation = settled } };
+        if (valid) Assert.Equal(settled, CreditMovementProposalInboxConsumerV1.Read(Envelope(value), Context()).NonCashActual!.PrincipalSettledAtCompensation);
+        else Assert.Throws<OutboxPermanentFailureException>(() => CreditMovementProposalInboxConsumerV1.Read(Envelope(value), Context()));
     }
     [Fact]
     public void New_carrier_closed_JSON_and_foreign_company_cannot_enter_source()

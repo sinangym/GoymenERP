@@ -52,12 +52,14 @@ public sealed class CreditMovementProposalInboxConsumerV1(ICreditMovementProposa
                 && ValidBank(value.BankEffect);
         if (actual.OriginalDebt is not null || value.Components is null) return false;
         var principals = value.Components.Where(x => x is not null && x.Kind == "principal").ToArray();
-        if (principals.Length != 1 || !NormalJournalDraftSourcePreparationV1.TryExactAmount(principals[0].Amount, out var principal)) return false;
+        if (principals.Length != 1 || !Amount(principals[0].Amount)
+            || !principals[0].Amount.Any(c => c is >= '1' and <= '9')) return false;
         return actual.Funding switch
         {
             "BankOwnFunds" => value.BankEffect is null && actual.PrincipalSettledAtCompensation is null,
-            "CompanyDirectDebit" => ValidBank(value.BankEffect) && NonNegative(actual.PrincipalSettledAtCompensation, out var settled)
-                && settled <= principal,
+            "CompanyDirectDebit" => ValidBank(value.BankEffect) && Amount(actual.PrincipalSettledAtCompensation)
+                && AmountAtMost(actual.PrincipalSettledAtCompensation!, principals[0].Amount)
+                && AmountAtMost(actual.PrincipalSettledAtCompensation!, value.BankEffect!.Amount),
             _ => false,
         };
     }
@@ -65,10 +67,18 @@ public sealed class CreditMovementProposalInboxConsumerV1(ICreditMovementProposa
         && Amount(bank.Amount) && bank.Amount.Any(c => c is >= '1' and <= '9') && Text(bank.SourceReference, 200);
     private static bool Version(string? value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
         && version > 0 && version.ToString(CultureInfo.InvariantCulture) == value;
-    private static bool NonNegative(string? text, out decimal value)
+    // Compare validated source text losslessly; journal Decimal representability is a later gate.
+    private static bool AmountAtMost(string value, string maximum)
     {
-        value = 0m;
-        return Amount(text) && (text!.All(c => c is '0' or '.') || NormalJournalDraftSourcePreparationV1.TryExactAmount(text, out value));
+        var left = value.Split('.'); var right = maximum.Split('.');
+        var wholeLeft = left[0].TrimStart('0'); var wholeRight = right[0].TrimStart('0');
+        if (wholeLeft.Length != wholeRight.Length) return wholeLeft.Length < wholeRight.Length;
+        var whole = string.CompareOrdinal(wholeLeft, wholeRight);
+        if (whole != 0) return whole < 0;
+        var fractionLeft = left.Length == 2 ? left[1] : "";
+        var fractionRight = right.Length == 2 ? right[1] : "";
+        var scale = Math.Max(fractionLeft.Length, fractionRight.Length);
+        return string.CompareOrdinal(fractionLeft.PadRight(scale, '0'), fractionRight.PadRight(scale, '0')) <= 0;
     }
     private static bool Text(string? value, int maximum) => !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim();
     private static bool Amount(string? value)
