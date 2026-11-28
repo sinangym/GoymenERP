@@ -33,6 +33,7 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         var requestHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(JsonSerializer.Serialize(request, PurchasingJson.Options));
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var committing = false;
+        var knownDeadlock = false;
         try
         {
             var rows = db.Set<PurchaseUnorderedCommercialReviewRow>();
@@ -79,13 +80,17 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
             committing = true; await tx.CommitAsync(cancellationToken);
             return new(record, false, metadata.CorrelationId);
         }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 or 1205 }) { throw Failure(409); }
-        catch (SqlException error) when (error.Number == 1205) { throw Failure(409); }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 or 1205 })
+        { knownDeadlock = error.InnerException is SqlException { Number: 1205 }; throw Failure(409); }
+        catch (SqlException error) when (error.Number == 1205) { knownDeadlock = true; throw Failure(409); }
         catch (Exception error) when (error is not (OperationCanceledException or PurchasingServiceException)) { throw Failure(503); }
         finally
         {
-            try { if (!committing) await tx.RollbackAsync(CancellationToken.None); }
-            catch (Exception) { /* SQL may already have rolled back a failed transaction. */ }
+            try
+            {
+                if (!committing && !(knownDeadlock && tx.GetDbTransaction() is SqlTransaction { Connection: null }))
+                    await tx.RollbackAsync(CancellationToken.None);
+            }
             finally { db.ChangeTracker.Clear(); auditWriter.DiscardPending(); }
         }
     }
