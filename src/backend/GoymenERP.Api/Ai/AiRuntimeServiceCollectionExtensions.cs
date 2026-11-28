@@ -26,6 +26,8 @@ public static class AiRuntimeServiceCollectionExtensions
         services.AddOptions<AiRuntimeOptions>().Bind(configuration.GetSection(AiRuntimeOptions.SectionName));
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<FakeAiModelProvider>();
+        // Metadata admission audit only. No pilot policy, dispatch, endpoint or external access is enabled.
+        services.TryAddScoped<Pilot.IAiExternalReadPilotAdmissionAuditV1, Pilot.AiExternalReadPilotAdmissionAuditV1>();
 
         // External provider (Issue #66 NS-06): adapter code only. No provider is selected, no key is configured and
         // the registered transport has no egress, so the external provider stays closed (OPEN-020, AI-D5..AI-D7).
