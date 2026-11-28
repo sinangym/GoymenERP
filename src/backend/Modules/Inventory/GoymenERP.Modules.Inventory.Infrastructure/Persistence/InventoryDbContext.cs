@@ -1043,7 +1043,13 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 + "AND [ProductId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_StockScraps_State",
                 "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2) AND [LabelVersion] >= 1 "
-                + "AND [BookKg] > 0 AND [ScrapKg] > 0 AND [ScrapKg] <= [BookKg]");
+                + "AND (([QuantityKind] = 1 AND [BookKg] IS NOT NULL AND [ScrapKg] IS NOT NULL AND [BookKg] > 0 AND [ScrapKg] > 0 AND [ScrapKg] <= [BookKg] "
+                + "AND [BookBaseQuantity] IS NULL AND [ScrapBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) "
+                + "OR ([QuantityKind] = 2 AND [BookKg] IS NULL AND [ScrapKg] IS NULL AND [BookPieceCount] IS NULL AND [ScrapPieceCount] IS NULL "
+                + "AND [BookBaseQuantity] IS NOT NULL AND [ScrapBaseQuantity] IS NOT NULL AND [BookBaseQuantity] > 0 AND [ScrapBaseQuantity] > 0 AND [ScrapBaseQuantity] <= [BookBaseQuantity] "
+                + "AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' "
+                + "AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 "
+                + "AND ROUND([BookBaseQuantity], [QuantityScale]) = [BookBaseQuantity] AND ROUND([ScrapBaseQuantity], [QuantityScale]) = [ScrapBaseQuantity]))");
             table.HasCheckConstraint("CK_StockScraps_PieceCount", StockScrapPieceCountCheck);
             table.HasCheckConstraint("CK_StockScraps_Text",
                 "LEN(LTRIM(RTRIM([Reason]))) > 0 AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 "
@@ -1052,6 +1058,11 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         scrap.HasKey(x => x.Id);
         scrap.HasAlternateKey(x => new { x.CompanyId, x.Id });
         scrap.Property(x => x.Id).ValueGeneratedNever();
+        scrap.Property(x => x.QuantityKind).HasDefaultValue(1);
+        scrap.Property(x => x.BookBaseQuantity).HasPrecision(38, 18);
+        scrap.Property(x => x.ScrapBaseQuantity).HasPrecision(38, 18);
+        scrap.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind }).OnDelete(DeleteBehavior.Restrict);
         scrap.Property(x => x.BookKg).HasPrecision(18, 3);
         scrap.Property(x => x.ScrapKg).HasPrecision(18, 3);
         scrap.Property(x => x.Reason).HasMaxLength(1000).IsRequired();

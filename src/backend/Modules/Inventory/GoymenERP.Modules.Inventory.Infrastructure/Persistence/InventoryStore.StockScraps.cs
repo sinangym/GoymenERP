@@ -536,7 +536,7 @@ public sealed partial class InventoryStore : IInventoryStockScrapWriterV1, IInve
     /// <summary>Rebuilds a stored scrap through the domain: a stored row that breaks a rule is unavailable, not repaired.</summary>
     private static StockScrap RestoreStockScrap(StockScrapRow row, LabelRow label)
     {
-        if (label.Id != row.LabelId || label.ProductId != row.ProductId)
+        if (row.QuantityKind != 1 || row.BookKg is null || row.ScrapKg is null || label.StockQuantityKind != 1 || label.Id != row.LabelId || label.ProductId != row.ProductId)
         {
             throw StockScrapError(503, InventoryStockScrapCodesV1.Unavailable);
         }
@@ -546,7 +546,7 @@ public sealed partial class InventoryStore : IInventoryStockScrapWriterV1, IInve
             return new StockScrap(row.Id, row.CompanyId,
                 Position(row.CompanyId, row.OwnerKind, row.OwnerId, row.CustodianKind, row.CustodianId, row.LocationId,
                     IdentityOnly(label), row.Block),
-                Kilograms.Positive(row.BookKg), Kilograms.Positive(row.ScrapKg), row.ScrappedAtUtc, row.Reason,
+                Kilograms.Positive(row.BookKg.Value), Kilograms.Positive(row.ScrapKg.Value), row.ScrappedAtUtc, row.Reason,
                 row.BookPieceCount is { } bookPieces ? PieceCount.Of(bookPieces) : null,
                 row.ScrapPieceCount is { } scrapPieces ? PieceCount.Of(scrapPieces) : null);
         }
@@ -558,6 +558,8 @@ public sealed partial class InventoryStore : IInventoryStockScrapWriterV1, IInve
 
     internal static InventoryStockScrapViewV1 StockScrapView(StockScrapRow row, StockScrapDecisionRow? decision)
     {
+        if (row.QuantityKind != 1 || row.BookKg is null || row.ScrapKg is null)
+            throw StockScrapError(503, InventoryStockScrapCodesV1.Unavailable);
         var status = decision?.Decision switch
         {
             DecisionApproved => InventoryStockScrapStatusesV1.Approved,
@@ -577,9 +579,9 @@ public sealed partial class InventoryStore : IInventoryStockScrapWriterV1, IInve
             row.LocationId,
             row.ProductId,
             ((BlockState)row.Block).ToString(),
-            Kilograms.Of(row.BookKg).ToString(),
-            Kilograms.Of(row.ScrapKg).ToString(),
-            Kilograms.Of(row.BookKg - row.ScrapKg).ToString(),
+            Kilograms.Of(row.BookKg.Value).ToString(),
+            Kilograms.Of(row.ScrapKg.Value).ToString(),
+            Kilograms.Of(row.BookKg.Value - row.ScrapKg.Value).ToString(),
             row.ScrappedAtUtc,
             row.Reason,
             row.RecordedAtUtc,

@@ -29,6 +29,14 @@ public sealed class StockScrap
 
     public StockScrap(Guid id, Guid companyId, StockPosition position, Kilograms book, Kilograms scrap,
         DateTimeOffset scrappedAtUtc, string reason, PieceCount? bookPieces = null, PieceCount? scrapPieces = null)
+        : this(id, companyId, position, StockPhysicalQuantityV1.FromKilograms(book), StockPhysicalQuantityV1.FromKilograms(scrap), scrappedAtUtc, reason, bookPieces, scrapPieces) { }
+
+    public static StockScrap InBaseUnit(Guid id, Guid companyId, StockPosition position, StockBaseUnitBindingV1 binding,
+        decimal book, decimal scrap, DateTimeOffset scrappedAtUtc, string reason) =>
+        new(id, companyId, position, StockPhysicalQuantityV1.InBaseUnit(binding, book), StockPhysicalQuantityV1.InBaseUnit(binding, scrap), scrappedAtUtc, reason, null, null);
+
+    private StockScrap(Guid id, Guid companyId, StockPosition position, StockPhysicalQuantityV1 book, StockPhysicalQuantityV1 scrap,
+        DateTimeOffset scrappedAtUtc, string reason, PieceCount? bookPieces, PieceCount? scrapPieces)
     {
         Id = id == Guid.Empty
             ? throw new InventoryRuleException(InventoryRuleCodes.MissingReference, "Hurda kimliği zorunludur.")
@@ -62,10 +70,13 @@ public sealed class StockScrap
             throw Invalid("Hurda miktarı sıfırdan büyük ve parçanın defter miktarından fazla olmamalıdır.");
         }
 
-        RequirePieces(book, scrap, bookPieces, scrapPieces);
+        if (book.Binding != scrap.Binding || book.Binding is { } binding && binding.CompanyId != companyId)
+            throw Invalid("Hurda miktarı aynı kayıtlı şirket ve birime bağlı olmalıdır.");
+        if (book.IsKilogram) RequirePieces(book.RequireKilograms(), scrap.RequireKilograms(), bookPieces, scrapPieces);
+        else if (bookPieces is not null || scrapPieces is not null) throw Invalid("Temel birim miktarında ayrıca adet/kg dönüşümü yapılamaz.");
         Position = position;
-        Book = book;
-        Scrap = scrap;
+        PhysicalBook = book;
+        PhysicalScrap = scrap;
         BookPieces = bookPieces;
         ScrapPieces = scrapPieces;
         ScrappedAtUtc = scrappedAtUtc;
@@ -79,9 +90,15 @@ public sealed class StockScrap
     /// <summary>The scrapped position: owner, custodian, location, label, product and block state as stored.</summary>
     public StockPosition Position { get; }
 
-    public Kilograms Book { get; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public StockPhysicalQuantityV1 PhysicalBook { get; }
+    public Kilograms Book => PhysicalBook.RequireKilograms();
 
-    public Kilograms Scrap { get; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public StockPhysicalQuantityV1 PhysicalScrap { get; }
+    public Kilograms Scrap => PhysicalScrap.RequireKilograms();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public decimal RemainingQuantity => PhysicalBook.Value - PhysicalScrap.Value;
 
     /// <summary>KLN-D119 (AK-2b): the stored pieces the recorder saw on a piece-tracking label; null on a kg-only label.</summary>
     public PieceCount? BookPieces { get; }
@@ -105,7 +122,8 @@ public sealed class StockScrap
     public StockMovement WriteOff(Guid movementId, DateTimeOffset occurredAtUtc) =>
         new(movementId, CompanyId, StockMovementKind.Scrap, occurredAtUtc,
             new StockSourceReference(SourceKind, Id),
-            [new StockMovementLine(Position, StockDirection.Out, Scrap, ScrapPieces)]);
+            [PhysicalScrap.Binding is { } binding ? StockMovementLine.InBaseUnit(Position, StockDirection.Out, binding, PhysicalScrap.Value)
+                : new StockMovementLine(Position, StockDirection.Out, Scrap, ScrapPieces)]);
 
     /// <summary>
     /// KLN-D119 (AK-2b): a piece-tracking label is scrapped with its pieces, a kg-only label never is (no backfill). The

@@ -487,8 +487,15 @@ internal sealed class StockScrapRow : IInventoryTenantRow
     public Guid LocationId { get; set; }
     public Guid ProductId { get; set; }
     public int Block { get; set; }
-    public decimal BookKg { get; set; }
-    public decimal ScrapKg { get; set; }
+    public int QuantityKind { get; set; } = 1;
+    public decimal? BookKg { get; set; }
+    public decimal? ScrapKg { get; set; }
+    public decimal? BookBaseQuantity { get; set; }
+    public decimal? ScrapBaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
     /// <summary>KLN-D119 (AK-2b): the book and scrapped pieces of a piece-tracking label; both null on a kg-only label.</summary>
     public int? BookPieceCount { get; set; }
     public int? ScrapPieceCount { get; set; }

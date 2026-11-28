@@ -8,7 +8,7 @@ using static GoymenERP.Inventory.UnitTests.InventoryFixture;
 namespace GoymenERP.Inventory.UnitTests;
 
 /// <summary>Storage contracts only. SQL migration/rollback execution is separate mandatory acceptance.</summary>
-public sealed class InventoryBaseUnitPhysicalModelTests
+public sealed partial class InventoryBaseUnitPhysicalModelTests
 {
     [Theory]
     [InlineData("Balances")]
