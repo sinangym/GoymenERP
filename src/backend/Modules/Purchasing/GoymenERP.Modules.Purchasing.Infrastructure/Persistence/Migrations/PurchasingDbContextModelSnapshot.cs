@@ -2349,6 +2349,88 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseUnorderedCommercialReviewRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AcceptanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AcceptanceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("AcceptanceVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvoiceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("InvoiceVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RecordHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RecordJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("CompanyId", "ReviewId");
+
+                    b.HasIndex("CompanyId", "KeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "AcceptanceId", "AcceptanceLineId");
+
+                    b.HasIndex("CompanyId", "InvoiceId", "InvoiceVersion");
+
+                    b.HasIndex("CompanyId", "InvoiceId", "InvoiceLineId", "InvoiceVersion", "AcceptanceId", "AcceptanceLineId", "AcceptanceVersion")
+                        .IsUnique();
+
+                    b.ToTable("UnorderedCommercialReviews", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_UnorderedCommercialReviews_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ReviewId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceLineId] <> '00000000-0000-0000-0000-000000000000' AND [AcceptanceId] <> '00000000-0000-0000-0000-000000000000' AND [AcceptanceLineId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceVersion] > 0 AND [AcceptanceVersion] > 0");
+
+                            t.HasCheckConstraint("CK_UnorderedCommercialReviews_Record", "ISJSON([RecordJson]) = 1 AND LEN([RecordHash]) = 64 AND LEN([KeyHash]) = 64 AND LEN([RequestHash]) = 64 AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseUnorderedPhysicalReceiptAttemptRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -2960,6 +3042,21 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseUnorderedCommercialReviewRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseUnorderedPhysicalReceiptRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "AcceptanceId", "AcceptanceLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseIncomingInvoiceRevisionRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InvoiceId", "InvoiceVersion")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
