@@ -381,7 +381,7 @@ internal static class C01E2eStagedDeclarations
     // would have started offering a create screen, and the two disposable authority constants would
     // have moved with it: a silent widening of an acceptance surface as a side effect of an
     // unrelated flip. An envelope's contents are DECLARED, not inherited — so this switch is
-    // exhaustive over the owner's six capabilities and the default arm now refuses an unknown one
+    // exhaustive over the owner's known capabilities and the default arm now refuses an unknown one
     // rather than quietly admitting it with the owner's flag.
     internal static IReadOnlyCollection<ShellCapabilityDeclaration> Open(
         CounterpartyShellCapabilityProvider source, bool detail) =>
@@ -402,7 +402,10 @@ internal static class C01E2eStagedDeclarations
                 CounterpartyShellCapabilityProvider.CreateCapabilityId
                     or CounterpartyShellCapabilityProvider.LinkCapabilityId
                     or CounterpartyShellCapabilityProvider.PartyIbansReadCapabilityId
-                    or CounterpartyShellCapabilityProvider.PartyIbansManageCapabilityId => declaration with
+                    or CounterpartyShellCapabilityProvider.PartyIbansManageCapabilityId
+                    or CounterpartyShellCapabilityProvider.TaxIdentityWorkDecisionCapabilityId
+                    or CounterpartyShellCapabilityProvider.LegalNameWorkDecisionCapabilityId
+                    or CounterpartyShellCapabilityProvider.PartyMergeCapabilityId => declaration with
                 {
                     ImplementationAvailable = false,
                 },
