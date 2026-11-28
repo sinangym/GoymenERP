@@ -8,14 +8,21 @@
   "not_a_new_backlog": true,
   "coordination": {
     "closure_source_checkpoint_2026_11_28": {
-      "source_commit": "016c22dfb",
+      "source_commit": "e866f3086",
       "status": "SOURCE_INTEGRATED_NOT_ACCEPTED",
-      "nopo": "Genuine physical owner/base-only proof and retained-receipt reload are integrated; no fabricated kg or PO. Native whole-line commercial review/history migration20261128193148 (locked Down52372), narrow ungranted Decide permission, lossless preview/decision HTTP and native DI integrated016c22dfb. Actual invoice-to-NOPO candidate selector, serialized invoice match/finalization and responsible Work follow-up remain in progress. Late base valuation remains pending. No package closure or actual SQL acceptance.",
+      "nopo": "Current whole-material-line cohort: native occurrence/physical V2, immutable commercial review, real bounded candidates/preview/decision UI, durable accepted-review choices, native invoice match/finalize with same admission/outbox/replay and serialized whole-receipt claim connected. Purchasing migration20261128200729 AddUnorderedInvoiceReceiptBindings/locked Down52373 generated; not applied. Work information derives real pending commercial controls with no extra approval/SLA/task store. NOPO valuation stays explicitly retryable pending instead of zero-cost/permanent acknowledgement. Partial/many receipts, service matching, department-needs routing and late cost remain open; package is partial.",
       "bank": "FNS-D130/FNS-D131 native cross-channel claim, six bank effect owners, migration AddVerifiedBankTransactionClaims and synthetic issuer tests integrated. No real bank issuer or production reader activated. Actual SQL pending.",
       "units": "Product V2 owner, same Inventory physical ledger/cost pools, generated AddInventoryBaseUnitPhysicalQuantities migration with first locked Down52365 and physical label V2 API/existing detail UI integrated. Legacy kg preserved, no fabricated kg, zero/unverified acquisition cost unavailable. Late invoice base valuation and complete receipt paths remain pending. Actual SQL not executed.",
       "classification": "ALS-D132 quantity-share allocation and append-only migration20261128190952/THROW52367 integrated. AdmissionWaiting and AwaitingPosting exact effective NET revisions reuse native Money/mapping and same voucher CAS; tax/payable/stock/source facts unchanged. Dedicated narrow route uses no general queue permission; native invoice numbers/line numbers and FinanceAck/cancellation handling connected. Posted corrections remain separate. Local75 API/authority/parity/source cases passed98242a07f at313 permissions; later314 permission/new NOPO HTTP not covered. Frontend57/57, pending0 and TSC exit0 at a2ad35826. SQL/browser/full CI/twoK3 NOT_RUN.",
       "c5": "Native Work post-digest execution, distinct system actor/current owner grants and stop-event outbox/inbox delivery plus authorized existing queue link integrated. AddAiScheduledTaskStopOutboxPosition and AddWorkScheduledTaskStoppedNotification migrations generated, locked Down52369/52368. Actual SQL/system runtime acceptance pending; flags unchanged.",
-      "evidence": "Combined source build eb95de48f passed0warnings/0errors. Product20 at71e8a0a7f passed after genuine nonsteel coating-lookup fix; prior9 failures retained. Inventory126 and native stop host13 at a5f1e22f0 passed. Purchasing model39/Work notification model9 at edff72f4f passed. NOPO/stop frontend51 plus tsc0 at91b071743 passed; base-label frontend57 at9cf37b3ac passed after two subject-title test fixes (first55/57 retained). Cohorts are separate, skipped0, not summed and not full exact-head acceptance. SQL/browser/full CI/two independent exact-head K3 NOT_RUN."
+      "evidence": "Combined source build eb95de48f passed0warnings/0errors. Product20 at71e8a0a7f passed after genuine nonsteel coating-lookup fix; prior9 failures retained. Inventory126 and native stop host13 at a5f1e22f0 passed. Purchasing model39/Work notification model9 at edff72f4f passed. NOPO/stop frontend51 plus tsc0 at91b071743 passed; base-label frontend57 at9cf37b3ac passed after two subject-title test fixes (first55/57 retained). Cohorts are separate, skipped0, not summed and not full exact-head acceptance. SQL/browser/full CI/two independent exact-head K3 NOT_RUN.",
+      "current_scoped_evidence": {
+        "source_3ad89aa1c": "71 Purchasing domain/workflow/commercial/binding model and migration tests passed, skip0. Later durable-options reader change is not covered by this historical unit result.",
+        "source_19b028135": "23 Inventory invoice-cost-source tests passed, skip0, including genuine NOPO pending and company fence.",
+        "source_7721261ba": "16 derived Work info UI/decoder tests passed, pending0.",
+        "source_e866f3086": "30 purchasing commercial/matching/page/capability UI tests passed, pending0; TypeScript exit0. Combined backend/API test source compile0warnings/0errors; native Purchasing1.25 authority producer output used for eight exact constants. HTTP+authority confirmation RUNNING, not PASS.",
+        "mandatory_acceptance": "Actual SQL, browser/runtime, full CI, two independent exact-head K3 NOT_RUN. No grant, provider or activation."
+      }
     },
     "coordinator": "Mevcut CODEX-ORCHESTRATOR; yeni servis/ajan kurulmadı",
     "backend": "Codex",
@@ -1505,7 +1512,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Existing form/dar selectors, genuine base-only physical receipt and durable reload connected. Finish actual invoice-line NOPO candidate selector/UI, native serialized commercial review -> invoice match/finalize binding and existing Work responsible follow-up; then late valuation and mandatory SQL/browser/full CI/K3. No fake PO/stock/debt.",
+      "next_action": "Whole genuine material-line commercial review, durable match-options/UI, native match/finalize/admission/outbox and derived Work info connected. Complete partial/many receipt and service matching, real department-needs routing and late/base valuation; then mandatory SQL/browser/full CI/twoK3. No fake PO/price/stock/debt.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -1621,6 +1628,13 @@
             "scope": "Existing purchasing API and NOPO transport test files; controlled fetch only, not actual browser acceptance."
           }
         }
+      },
+      "source_delivery_2026_11_28": {
+        "source_commit": "e866f3086",
+        "status": "WHOLE_MATERIAL_COHORT_SOURCE_CONNECTED_LOCAL_PROOF_SEPARATE",
+        "migration": "20261128200729_AddUnorderedInvoiceReceiptBindings; locked Down52373",
+        "work": "Native pending commercial controls in information view, no 65th approval/SLA/assignment. Invoice deep link only existing real InvoiceDetail capability.",
+        "limits": "No blanket NOPO completion: service, partial/many, department-needs and valuation remain open. Current scoped proof in coordination."
       }
     },
     {
