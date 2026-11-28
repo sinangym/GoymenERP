@@ -86,7 +86,7 @@ function MovementForm({ account, namespace, original, frozen, compensations, sub
   const bankRequired = kind === 'NonCashRepayment' || kind === 'NonCashCompensation' && funding === 'CompanyDirectDebit'
   const bankAllowed = bankRequired || account.group !== 'NonCash' && (kind === 'Drawdown' || kind === 'Repayment')
   const bankSelected = bankAllowed && (bankRequired || hasBank)
-  const debt = compensations.find(x => x.id === debtSelection?.id && x.version === debtSelection.version)
+  const debt = compensations.find(x => debtSelection !== null && x.id === debtSelection.id && x.version === debtSelection.version)
   const banks = useQuery({ queryKey: [namespace, 'credit-actual-banks'], enabled: bankSelected, queryFn: ({ signal }) => fetchCreditBanks(account.companyId, signal) })
   const bankState = (banks.isPending ? { kind: 'initial-loading' } : classifyOutcome(banks.data ?? { type: 'malformed' })) as RemoteViewState<BankAccountMasterPage>
   const eligible = bankState.kind === 'ready' ? bankState.data.items.filter(x => x.account.currencyId === account.currencyId && x.account.isActive && x.account.isUsableForReceipt && x.card.moneyEligibility === 'Eligible') : []
