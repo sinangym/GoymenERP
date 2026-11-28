@@ -76,6 +76,35 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE SourceId=@id AND Kind=9", ("@id", plan.TransferId)));
         Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM inventory.Transfers WHERE Id=@id", ("@id", plan.TransferId)));
     }
+    [SqlServerFact]
+    public async Task Native_base_dispatch_terminal_refusal_is_a_durable_actor_bound_receipt_without_stock_effect()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2-REFUSAL");
+        var plan = new PlanInventoryTransferV2(Guid.NewGuid(), receipt.Request.LocationId, "Company", CompanyA,
+            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
+            [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]);
+        var dispatch = TransferDispatch(); var metadata = Metadata(run);
+        await using (var stock = run.Store(CompanyA))
+        {
+            await stock.Store.PlanBaseAsync(plan, Metadata(run), Authorized);
+            Assert.Null(await stock.Store.RecordBaseDispatchRefusalAsync(plan.TransferId, dispatch,
+                new InventoryTransferException(409, InventoryTransferCodesV1.OutgoingDocumentCancelled), metadata, Authorized));
+        }
+        await using (var stock = run.Store(CompanyA))
+        {
+            var refusal = await Assert.ThrowsAsync<InventoryTransferException>(() => stock.Store.DispatchBaseAsync(plan.TransferId, dispatch,
+                EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, metadata, Authorized));
+            Assert.Equal(InventoryTransferCodesV1.OutgoingDocumentCancelled, refusal.Code); Assert.True(refusal.IsReplay);
+            var changed = await Assert.ThrowsAsync<InventoryTransferException>(() => stock.Store.ReplayBaseDispatchAsync(plan.TransferId,
+                dispatch with { ExpectedOutgoingDocumentVersion = "2" }, metadata, Authorized));
+            Assert.Equal(InventoryTransferCodesV1.IdempotencyConflict, changed.Code);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => stock.Store.RecordBaseDispatchRefusalAsync(plan.TransferId, dispatch,
+                new InventoryTransferException(503, InventoryTransferCodesV1.Unavailable), Metadata(run), Authorized));
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Commands WHERE TargetId=@id AND CommandName='inventory.transfer.dispatch.v2'", ("@id", plan.TransferId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatches WHERE TransferId=@id", ("@id", plan.TransferId)));
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+    }
     private static async Task<AcceptInventoryTransferLineV2> BaseIncomingDocumentAsync(Run run, Guid id, Guid line, string quantity, DateTimeOffset at)
     {
         await using var docs = ReceiptDocumentScope(run);

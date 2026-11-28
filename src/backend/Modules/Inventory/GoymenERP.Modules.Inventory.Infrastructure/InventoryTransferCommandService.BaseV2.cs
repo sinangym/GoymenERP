@@ -39,7 +39,13 @@ public sealed partial class InventoryTransferCommandService : IInventoryTransfer
         var transfer = await ReadBaseWithFenceAsync(scope, id, token);
         var proof = await RequireCurrentEffectiveOutgoingDocumentAsync(scope, new(scope.CompanyId, id, request.OutgoingDocumentId, version,
             transfer.Lines.Select(x => x.LineId)), token);
-        if (proof.Refusal is { } refusal) throw refusal;
+        if (proof.Refusal is { } refusal)
+        {
+            final = await FinalizeAsync(scope, metadata, token);
+            if (await BaseTransferWriter.RecordBaseDispatchRefusalAsync(id, request, refusal, final,
+                    x => FreshAuthorityFenceAsync(scope, x), token) is { } winner) return winner;
+            throw refusal;
+        }
         var setting = await ReadSourceScaleSettingAsync(scope, transfer.SourceLocationId, token);
         final = await FinalizeAsync(scope, metadata, token);
         return await BaseTransferWriter.DispatchBaseAsync(id, request, proof.Effective!, InventoryTransferDispatchCancelMapping.ToDomain(setting), final,

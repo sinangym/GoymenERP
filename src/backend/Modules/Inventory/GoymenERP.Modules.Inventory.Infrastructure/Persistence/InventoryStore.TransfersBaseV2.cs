@@ -192,6 +192,16 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         var row = await dbContext.Commands.AsNoTracking().SingleOrDefaultAsync(x => x.CommandName == command && x.IdempotencyKeyHash == key, token);
         await RequireFreshAuthorityAsync(fence, token); if (row is null) return null;
         if (row.ActorId != metadata.ActorId || row.TargetId != id || row.PayloadHash != BaseTransferHash(id, payload)) throw TransferError(409, InventoryTransferCodesV1.IdempotencyConflict);
+        // Existing successful V2 receipts remain bare views; terminal refusals are additive and command-bound.
+        using (var document = JsonDocument.Parse(row.ResultJson))
+            if (document.RootElement.TryGetProperty("refusalStatus", out _))
+            {
+                var refusal = JsonSerializer.Deserialize<BaseTransferRefusalReceipt>(row.ResultJson, Json);
+                if (refusal is not null && refusal.RefusalStatus == 409
+                    && command == BaseDispatchCommand && RecordableDispatchRefusals.Contains(refusal.RefusalCode))
+                    throw new InventoryTransferException(409, refusal.RefusalCode, isReplay: true, row.CorrelationId);
+                throw TransferError(503, InventoryTransferCodesV1.Unavailable);
+            }
         var result = JsonSerializer.Deserialize<InventoryTransferViewV2>(row.ResultJson, Json) ?? throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         if (result.CompanyId != companyContext.CompanyId || result.TransferId != id) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         return new(result, true, row.CorrelationId);
@@ -211,6 +221,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         { throw TransferError(409, InventoryTransferCodesV1.ConcurrentChange, error); }
         await RequireFreshAuthorityAsync(fence, token); return new(view, false, metadata.CorrelationId);
     }
+    private sealed record BaseTransferRefusalReceipt(int RefusalStatus, string RefusalCode);
     private static string BaseTransferHash(Guid id, object payload) => GenealogyPayloadHash(new { transferId = id, request = payload });
     private static string BaseTransferText(long value) => value.ToString(CultureInfo.InvariantCulture);
     private static string BaseTransferText(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);

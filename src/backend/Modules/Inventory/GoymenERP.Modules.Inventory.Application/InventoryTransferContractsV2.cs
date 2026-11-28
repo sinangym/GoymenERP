@@ -33,6 +33,7 @@ public interface IInventoryTransferWriterV2 : IInventoryTransferReaderV2
     Task<InventoryTransferResultV2?> ReplayBaseDispatchAsync(Guid id, DispatchInventoryTransferV1 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<InventoryTransferResultV2> DispatchBaseAsync(Guid id, DispatchInventoryTransferV1 request, InventoryTransferOutgoingDocumentOwnerSnapshotV1 proof,
         GoymenERP.Modules.Inventory.Domain.Transfers.InventoryTransferSourceScaleSetting setting, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<InventoryTransferResultV2?> RecordBaseDispatchRefusalAsync(Guid id, DispatchInventoryTransferV1 request, InventoryTransferException refusal, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<InventoryTransferResultV2?> ReplayBaseAcceptAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<InventoryTransferResultV2> AcceptBaseAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
 }
