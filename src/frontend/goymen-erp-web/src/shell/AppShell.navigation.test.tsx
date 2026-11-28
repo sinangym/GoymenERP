@@ -179,6 +179,19 @@ describe('AppShell navigation reachability and active leaf', () => {
     ).toEqual([])
   })
 
+  it('publishes unordered acceptance only under its standalone capability without requiring the order-list menu', async () => {
+    const capability = CAPABILITY.purchasingUnorderedAcceptanceRecord
+    const navigation = await renderShell('/', [capability])
+    const link = within(navigation).getByRole('link', { name: 'Siparişsiz kabul' })
+    expect(link.getAttribute('href')).toBe('/satinalma/siparissiz-kabul')
+    expect(within(navigation).queryByRole('link', { name: CAPABILITY_NAV_LABEL[CAPABILITY.purchasingOrdersList] })).toBeNull()
+  })
+
+  it('does not expose unordered acceptance through an ordinary order-list capability', async () => {
+    const navigation = await renderShell('/', [CAPABILITY.purchasingOrdersList])
+    expect(within(navigation).queryByRole('link', { name: 'Siparişsiz kabul' })).toBeNull()
+  })
+
   it('publishes the existing price-list owner capability as one exact, authorized menu path', async () => {
     const navigation = await renderShell(PRICE_LIST_ROUTE.list, [PRICE_LIST_CAPABILITY.list])
 

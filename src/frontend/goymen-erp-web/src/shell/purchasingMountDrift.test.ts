@@ -46,6 +46,8 @@ describe('shell ↔ Purchasing lane route catalogue', () => {
     expect(CAPABILITY.purchasingOrdersCreate).toBe(PURCHASING_CAPABILITY.orderCreate)
     expect(CAPABILITY.purchasingOrdersDetail).toBe(PURCHASING_CAPABILITY.orderDetail)
 
+    expect(CAPABILITY.purchasingUnorderedAcceptanceRecord).toBe(PURCHASING_CAPABILITY.unorderedAcceptanceRecord)
+
     const shellIds = (Object.values(CAPABILITY) as string[]).filter((id) => id.startsWith('purchasing.'))
     expect([...shellIds].sort()).toEqual([
       CAPABILITY.purchasingRequestWorkDecision,
@@ -54,6 +56,7 @@ describe('shell ↔ Purchasing lane route catalogue', () => {
       CAPABILITY.purchasingGoodsReceiptBatchWorkDecision,
       CAPABILITY.purchasingInvoiceVarianceWorkDecision,
       CAPABILITY.purchasingServiceOrderWorkDecision,
+      PURCHASING_CAPABILITY.unorderedAcceptanceRecord,
       PURCHASING_CAPABILITY.requestCreate,
       PURCHASING_CAPABILITY.requestDetail,
       PURCHASING_CAPABILITY.requestList,
@@ -150,6 +153,20 @@ describe('shell ↔ Purchasing lane route catalogue', () => {
       route.path === PURCHASING_ROUTE[PURCHASING_CAPABILITY.orderCreate].slice(1))
     expect(ownerCreate).toBeDefined()
     expect(shellChildren.filter((route) => route.path === ownerCreate?.path)).toEqual([ownerCreate])
+  })
+
+  it('mounts the standalone unordered acceptance once with its exact native owner capability and menu entry', () => {
+    const capability = CAPABILITY.purchasingUnorderedAcceptanceRecord
+    const path = '/satinalma/siparissiz-kabul'
+    expect(CAPABILITY_ROUTE[capability]).toBe(PURCHASING_ROUTE[PURCHASING_CAPABILITY.unorderedAcceptanceRecord])
+    expect(CAPABILITY_NAV_LABEL[capability]).toBe(PURCHASING_NAV_LABEL[PURCHASING_CAPABILITY.unorderedAcceptanceRecord])
+    expect(NAV_CAPABILITIES).toContain(capability)
+    const ownerRoutes = purchasingRoutes.filter(route => route.path === path.slice(1))
+    expect(ownerRoutes).toHaveLength(1)
+    expect(ownerRoutes[0]?.element).toMatchObject({ props: { capability } })
+    const children = shellRoutes[0]?.children ?? []
+    expect(children.filter(route => route.path === path.slice(1))).toEqual(ownerRoutes)
+    expect(matchRoutes(shellRoutes, path)?.at(-1)?.route).toBe(ownerRoutes[0])
   })
 
   it('gives only the two lists their lane navigation labels', () => {

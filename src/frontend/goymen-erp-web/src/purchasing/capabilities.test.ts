@@ -4,6 +4,7 @@ import { PURCHASING_CAPABILITY, PURCHASING_NAV_LABEL, PURCHASING_ROUTE, purchase
 describe('purchasing capability contract', () => {
   it('pins the owner ids and paths without publishing a create navigation entry', () => {
     expect(PURCHASING_CAPABILITY).toEqual({
+      unorderedAcceptanceRecord: 'purchasing.unordered-acceptances.record',
       additionalCostRead: 'purchasing.additional-costs.read',
       additionalCostRecord: 'purchasing.additional-costs.record',
       serviceOrderList: 'purchasing.service-orders.list',

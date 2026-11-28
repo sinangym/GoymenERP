@@ -175,6 +175,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
    * under K5, and each detail is reached from a row. Submit and approve are controls inside their
    * respective details, never routes or navigation items.
    */
+  'purchasing.unordered-acceptances.record',
   'purchasing.requests.list',
   'purchasing.orders.list',
   'purchasing.invoices.list',
@@ -488,6 +489,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'purchasing.goods-receipt-batch.work-decision': '',
   'purchasing.invoice-variance.work-decision': '',
   'purchasing.service-order.work-decision': '',
+  'purchasing.unordered-acceptances.record': 'Siparişsiz kabul',
   'purchasing.requests.list': 'Satın alma talepleri',
   // K5: create is reached through the list's single action; detail is reached from a row.
   'purchasing.requests.create': '',
@@ -570,7 +572,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: 'Satış',
     entries: ['sales.requests.list', 'sales.quotes.list', 'sales.drafts.list', 'sales.dispatches.list', 'sales.invoice-candidates.list', 'sales.invoices.list', 'sales.invoices.official-cancellation', 'sales.customer-returns.list', 'sales.reports.view', 'price-lists.list'],
   },
-  { id: 'purchasing', label: 'Satın Alma', entries: ['purchasing.requests.list', 'purchasing.orders.list', 'purchasing.service-orders.list', 'purchasing.invoices.list'] },
+  { id: 'purchasing', label: 'Satın Alma', entries: ['purchasing.requests.list', 'purchasing.orders.list', 'purchasing.unordered-acceptances.record', 'purchasing.service-orders.list', 'purchasing.invoices.list'] },
   { id: 'manufacturing', label: 'Üretim', entries: ['manufacturing.orders.list'] },
   {
     id: 'stock-logistics',

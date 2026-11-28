@@ -489,6 +489,7 @@ export const CAPABILITY = {
   purchasingSupplierReturnWorkDecision: 'purchasing.supplier-return-cost-exception.work-decision',
   purchasingGoodsReceiptBatchWorkDecision: 'purchasing.goods-receipt-batch.work-decision',
   purchasingOrderWorkDecision: 'purchasing.order.work-decision',
+  purchasingUnorderedAcceptanceRecord: 'purchasing.unordered-acceptances.record',
   purchasingRequestsList: 'purchasing.requests.list',
   /** P-01 new request. Route `/satinalma/talepler/yeni`; reached from the list under K5. */
   purchasingRequestsCreate: 'purchasing.requests.create',
@@ -757,6 +758,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.purchasingSupplierReturnWorkDecision]: '/onaylarim/purchasing.supplier-return-cost-exception.v1/:approvalId',
   [CAPABILITY.purchasingGoodsReceiptBatchWorkDecision]: '/onaylarim/purchasing.goods-receipt-batch.v1/:approvalId',
   [CAPABILITY.purchasingOrderWorkDecision]: '/onaylarim/purchasing.order.v1/:approvalId',
+  [CAPABILITY.purchasingUnorderedAcceptanceRecord]: '/satinalma/siparissiz-kabul',
   [CAPABILITY.purchasingRequestsList]: '/satinalma/talepler',
   // K5 keeps creation inside the P-01 list. Static `yeni` must never be read as a request id.
   [CAPABILITY.purchasingRequestsCreate]: '/satinalma/talepler/yeni',
