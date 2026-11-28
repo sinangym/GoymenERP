@@ -287,6 +287,10 @@ public static class ProductFamilyDefinitionRulesV2
             }
         }
 
+        // Stockable non-steel has no steel coating role; its explicitly released fields have already passed
+        // the same structural and controlled-reference checks above. Steel keeps its explicit-none requirement.
+        if (nonSteel) return true;
+
         // The coating field's dictionary states exactly one explicit "none" (Kaplamasız).
         var coating = fields.Single(field => field.Role == ProductTemplateFieldRolesV2.Coating);
         return definition.Entries.Count(entry => entry.Dictionary == coating.Dictionary && entry.IsExplicitNone) == 1;

@@ -120,6 +120,52 @@ public sealed class ProductBaseUnitStockEligibilityTests
             { Families = [definition.Families[0] with { RuleSet = "unsupported" }] }));
     }
 
+    [Fact]
+    public void Nonsteel_template_keeps_its_released_required_dictionary_field_without_inventing_a_coating_none_value()
+    {
+        var definition = Definition();
+        var field = new ProductTemplateFieldV2("syn-material-kind", ProductTemplateFieldKindV2.DictionaryReference,
+            null, true, "syn-material-kinds", false, null, null, null);
+        definition = definition with
+        {
+            Templates = [definition.Templates[0] with { Fields = [field] }],
+            Entries = [new("syn-material-kinds", "approved", "Synthetic approved kind", ProductDefinitionEntryStatusV2.Approved,
+                "SYNTHETIC-URN-D27", null, null, false)]
+        };
+        ProductFamilyDefinitionRulesV2.RequireWellFormed(definition);
+        var template = definition.Templates[0];
+        Assert.Contains(ProductFamilyDefinitionRulesV2.ValidateAttributes(definition, template, null, requireComplete: true),
+            error => error.Field == "references.attributes.syn-material-kind" && error.Code == ProductFamilyPolicyCodesV1.Required);
+        var attributes = new Dictionary<string, JsonElement> { [field.Key] = JsonSerializer.SerializeToElement("approved") };
+        Assert.Empty(ProductFamilyDefinitionRulesV2.ValidateAttributes(definition, template, attributes, requireComplete: true));
+        attributes[field.Key] = JsonSerializer.SerializeToElement("unreleased");
+        Assert.Contains(ProductFamilyDefinitionRulesV2.ValidateAttributes(definition, template, attributes, requireComplete: true),
+            error => error.Code == ProductFamilyPolicyCodesV1.NotControlled);
+    }
+
+    [Theory]
+    [InlineData("steel-role")] [InlineData("required-candidate")] [InlineData("missing-dictionary")]
+    [InlineData("unknown-condition")] [InlineData("unknown-parent")] [InlineData("duplicate-key")]
+    public void Nonsteel_exception_does_not_bypass_shared_template_structure_or_controlled_reference_guards(string fault)
+    {
+        var definition = Definition();
+        var field = new ProductTemplateFieldV2("syn-material-kind", ProductTemplateFieldKindV2.DictionaryReference,
+            null, true, "syn-material-kinds", false, null, null, null);
+        field = fault switch
+        {
+            "steel-role" => field with { Role = ProductTemplateFieldRolesV2.Coating },
+            "required-candidate" => field with { AllowsCandidate = true },
+            "missing-dictionary" => field with { Dictionary = null },
+            "unknown-condition" => field with { AppliesWhenField = "unknown", AppliesWhenCode = "approved" },
+            "unknown-parent" => field with { ParentField = "unknown" },
+            _ => field,
+        };
+        definition = definition with { Templates = [definition.Templates[0] with
+            { Fields = fault == "duplicate-key" ? [field, field] : [field] }] };
+        var refused = Assert.Throws<ProductOperationException>(() => ProductFamilyDefinitionRulesV2.RequireWellFormed(definition));
+        Assert.Equal((503, ProductFamilyDefinitionRulesV2.InvalidDefinitionCode), (refused.StatusCode, refused.Code));
+    }
+
     private sealed class DefinitionSource(ProductFamilyDefinitionV2 definition) : IProductFamilyDefinitionSourceV2
     {
         public int Calls { get; private set; }
