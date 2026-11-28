@@ -141,6 +141,16 @@ function fillNativeForm() {
   fireEvent.change(screen.getByLabelText(T.component), { target: { value: 'principal' } })
 }
 describe('FNS-D129 explicit noncash facts', () => {
+  it.each(['1\n', '1\r', '1\r\n', '1'.repeat(129), '١', '1e2', '-1', '.1'])('refuses a non-native explicit settled principal %j', text => {
+    const source = nonCashInput('direct')
+    const changed = { ...source, nonCashActual: { ...source.nonCashActual!, principalSettledAtCompensation: text } }
+    expect(decodeCreditMovement({ ...row(), source: changed }, Company, Account)).toBeNull()
+  })
+  it.each(['1'.repeat(128), '0.' + '1'.repeat(126), '0000.0000000000000000000000000000000001'])('preserves native raw settled text without JS or decimal28 rounding: %s', text => {
+    const source = nonCashInput('direct')
+    const changed = { ...source, nonCashActual: { ...source.nonCashActual!, principalSettledAtCompensation: text } }
+    expect(decodeCreditMovement({ ...row(), source: changed }, Company, Account)?.source.nonCashActual?.principalSettledAtCompensation).toBe(text)
+  })
   it.each(['NonCash', 'Cash'] as const)('shows only the four native %s movement kinds and keeps the empty explicit choice', async group => {
     boundary.propose = true
     vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: Company, items: [] })))

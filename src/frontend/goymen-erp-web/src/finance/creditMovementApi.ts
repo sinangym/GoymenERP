@@ -50,6 +50,8 @@ const BANK_EFFECT_FIELDS = ['amount', 'bankAccountId', 'sourceReference']
 const PROFILE_FIELDS = ['currencyScale', 'profileId', 'profileVersion', 'smallestCurrencyUnit']
 const PAGE_FIELDS = ['companyId', 'items']
 const ISSUE_FIELDS = ['code', 'field']
+const nonCashAmount = (value: unknown): value is string => typeof value === 'string' && value.length <= 128
+  && value === value.trim() && /^[0-9]+(?:\.[0-9]+)?$/.test(value)
 // Only native shape/syntax is checked. Remaining debt and settlement/component limits stay with Finance.
 export function validCreditNonCashSource(kind: unknown, actual: unknown, bank: unknown): boolean {
   if (kind !== 'NonCashCompensation' && kind !== 'NonCashRepayment') return actual === undefined || actual === null
@@ -59,7 +61,7 @@ export function validCreditNonCashSource(kind: unknown, actual: unknown, bank: u
     && record(actual.originalDebt) && hasExactKeys(actual.originalDebt, ['compensationMovementId', 'expectedCompensationVersion'])
     && isBoundUuid(actual.originalDebt.compensationMovementId) && isPositiveInt64Text(actual.originalDebt.expectedCompensationVersion)
   return actual.originalDebt === null && (actual.funding === 'BankOwnFunds' ? bank === null && actual.principalSettledAtCompensation === null
-    : actual.funding === 'CompanyDirectDebit' && bank !== null && isNonNegativeDecimalText(actual.principalSettledAtCompensation))
+    : actual.funding === 'CompanyDirectDebit' && bank !== null && nonCashAmount(actual.principalSettledAtCompensation))
 }
 export function decodeCreditMovement(value: unknown, company: string, accountId: string, dateValidator: (value: string) => boolean = isDateOnly): CreditMovement | null {
   const date = (value: unknown): value is string => typeof value === 'string' && dateValidator(value)

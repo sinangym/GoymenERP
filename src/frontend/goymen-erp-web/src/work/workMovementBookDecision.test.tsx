@@ -157,6 +157,16 @@ describe('movement and book human decision states',()=>{
 })
 
 describe('FNS-D129 native noncash decision evidence',()=>{
+  it.each(['1\n','1\r','1\r\n','1'.repeat(129)])('refuses explicit settled principal outside native text bounds: %j',text=>{
+    const value=nonCashPreview('direct'),m=value.creditMovement.movement,s=m.source
+    const changed={...value,creditMovement:{...value.creditMovement,movement:{...m,source:{...s,nonCashActual:{...s.nonCashActual,principalSettledAtCompensation:text}}}}}
+    expect(decodeWorkDecisionPreview(changed,COMPANY_A,kinds[0],ID)).toBeNull()
+  })
+  it.each(['1'.repeat(128),'0.'+'1'.repeat(126),'0000.0000000000000000000000000000000001'])('keeps long/high-scale native settled text losslessly: %s',text=>{
+    const value=nonCashPreview('direct'),m=value.creditMovement.movement,s=m.source
+    const changed={...value,creditMovement:{...value.creditMovement,movement:{...m,source:{...s,nonCashActual:{...s.nonCashActual,principalSettledAtCompensation:text}}}}}
+    expect(decodeWorkDecisionPreview(changed,COMPANY_A,kinds[0],ID)).toEqual(changed)
+  })
   it.each(['own','direct','repayment'] as const)('strictly decodes complete %s native facts and exact original-debt reference',mode=>{
     const value=nonCashPreview(mode)
     expect(decodeWorkDecisionPreview(value,COMPANY_A,kinds[0],ID)).toEqual(value)
