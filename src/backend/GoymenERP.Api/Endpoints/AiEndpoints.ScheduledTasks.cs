@@ -11,6 +11,7 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.AiKnowledge.Domain;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace GoymenERP.Api.Endpoints;
 
@@ -175,4 +176,36 @@ public sealed record AiScheduledTaskApiViewV1(Guid CompanyId, Guid TaskId, strin
 {
     public static AiScheduledTaskApiViewV1 FromNative(AiScheduledTaskViewV1 value) => new(value.CompanyId, value.TaskId, value.OwnerActorId,
         value.Purpose, value.Effect, value.State, value.Version.ToString(CultureInfo.InvariantCulture), value.ScheduleVersion, value.CreatedAtUtc, value.UpdatedAtUtc);
+}
+
+/// <summary>Keep self-service command refusals private when JSON media matching runs before the endpoint handler.
+/// This changes headers only; native routing, authentication, feature gates and owner dispatch are unchanged.</summary>
+public sealed class AiScheduledTaskTransportMiddleware(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        if (HttpMethods.IsPost(context.Request.Method)
+            && context.Request.Path.StartsWithSegments("/api/v1/ai/scheduled-tasks", StringComparison.OrdinalIgnoreCase, out var remaining))
+        {
+            var segments = (remaining.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length is 1 or 2 && Guid.TryParse(segments[0], out var id) && id != Guid.Empty
+                && (segments.Length == 1 || segments[1].Equals("update", StringComparison.OrdinalIgnoreCase)
+                    || segments[1].Equals("pause", StringComparison.OrdinalIgnoreCase)
+                    || segments[1].Equals("close", StringComparison.OrdinalIgnoreCase)))
+            {
+                context.Response.OnStarting(static state =>
+                {
+                    var headers = ((HttpContext)state).Response.Headers;
+                    headers[HeaderNames.CacheControl] = "private, no-store";
+                    headers[HeaderNames.Pragma] = "no-cache";
+                    headers.Remove(HeaderNames.ETag);
+                    headers.Remove(HeaderNames.LastModified);
+                    headers.Remove(HeaderNames.Expires);
+                    return Task.CompletedTask;
+                }, context);
+            }
+        }
+
+        await next(context);
+    }
 }
