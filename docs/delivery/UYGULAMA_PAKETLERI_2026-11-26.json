@@ -185,6 +185,17 @@
         "scope": "Captured actor/company/fresh companywide permissions before/after source storage, OCR/read, local model and each matcher; cancellation and unavailable authority fail closed. Existing stored source is not claimed rolled back/deleted. Observable boundary checks do not imply hidden ABA epochs.",
         "peer": "Full three-file source review unread0/no concreteP1/P2; not formalK3.",
         "remaining": "B3 final output receipt and new real SQL/browser/aggregate train acceptance pending; no package/backlog promotion."
+      },
+      "source_ready_checkpoint_20261128": {
+        "head": "9bb5e3478ce192e09964d607dd6c0e89fd48fdb7",
+        "partial_source_count_before": 15,
+        "partial_source_count_after": 13,
+        "packages": [
+          "T2/WP-C9",
+          "W4-RISK/SECOND-SHIPMENT"
+        ],
+        "status": "SOURCE_ONLY_NOT_BUSINESS_ACCEPTANCE",
+        "canonical_backlog_changed": false
       }
     },
     "sql_readonly_preflight_20261128": {
@@ -209,6 +220,15 @@
       "setup_failure_retained": "DPAPI text trailing newline caused credential decoding failure before readiness; script trim corrected. No connection string or secret output.",
       "cleanup": "Only this run container/data/credential removed; manifests retained; Docker Desktop restored to its previously stopped state. Existing images and services preserved.",
       "next_action": "Wait for sufficient available RAM or a user-specified isolated test environment; do not use the unclassified default SQL instance."
+    },
+    "sql_acceptance_hosted_ci_20261128": {
+      "inspected_remote_head": "e714fdcac9dd7d7bb4797e57ead58d68508e2040",
+      "workflow_blob": "1d7800d24dfb2f8cb9ae09f0d06468fb063c104d",
+      "result": "EXISTING_HOSTED_PATH_AVAILABLE_NOT_RUN",
+      "trigger": "Current CI triggers on pull_request and pushmain only; draft PR is not excluded. Existing own branch had no PR/run/check. No dispatch/rerun/new runner/secret/environment/paid fallback or workflow edit performed.",
+      "sql": "Existing ubuntu-latest ephemeral SQL2022 service, three relational inventory shards and independent14 exact RCSI tests; SQL10800s/skip0/sticky failure/same-run proof artifacts<=7days remain mandatory. Local Docker/default MSSQLSERVER not needed.",
+      "next_action": "Finish candidate owner/API contracts and aggregate source/shell/OpenAPI/guard/recovery pins, freeze exact source and use normal draftPR CI. New NOPO routes currently absent from canonicalOpenAPI; no fresh green claim. Main historical green is not candidate acceptance.",
+      "docker": "No further local Docker attempt. Existing MSSQLSERVER/GoymenErp/old80testDBs untouched; only previously owned attempt resources were removed."
     }
   },
   "packages": [
@@ -1927,7 +1947,7 @@
       "backlog_parent": "W4-RISK",
       "title": "İkinci sevk risk kaynağı ve çift sayım",
       "group": "FIRST_USE",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P0",
       "risk": "K3",
       "scope": "Mevcut EvaluateShipmentRiskGateAsync hesabını koruyup faturalanmış/faturalanmamış/açık kalem owner zincirini izle; yalnız kopuk bağlantıyı düzelt.",
@@ -1952,7 +1972,8 @@
         "Finance V1 implementation did not supply the existing V2 processed-invoice contract; Sales now composes native finalized invoice/share history with the same Finance snapshot as open receivables.",
         "Existing deterministic risk calculator, admission and allocation rules are reused. Awaiting-Finance is a sub-row of shipped-unbilled; it is not added twice.",
         "Fully settled finalized invoices stay in processed membership with zero receivables. Official cancellation removes membership only when the native Finance reversal has actually completed.",
-        "Foreign-company, unavailable processed membership, missing native identity and changing history are fail-closed; no partial risk total or legacy fallback."
+        "Foreign-company, unavailable processed membership, missing native identity and changing history are fail-closed; no partial risk total or legacy fallback.",
+        "28 November9bb5e3478 bounded source close: current native Sales risk calculator+FinanceV2 serializable processed-invoice membership+Logistics issued/unshipped plan and second-shipment gate are wired. Exact invoice/share provenance prevents repeat counting; unavailable identity/read stays closed. Existing Finance3/Logistics3 actualSQL source facts cover admission/settlement/second shipment/replay/lateauthority; no source/DI/test-source gap found. No new test executed by this inspection; prior-head tests remain prior-head only."
       ],
       "decisions": [
         "FNS-D30",
@@ -1979,7 +2000,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Complete real SQL and native shipment-chain acceptance at train closure; no new risk formula or activation.",
+      "next_action": "Complete actual SQL/native second-shipment chain, normal runtime/browser as applicable, aggregate pins/fullCI/two exact-head K3. Source-ready only; no new formula, role or activation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7107,7 +7128,7 @@
       "backlog_parent": "W5-AIGATEWAY",
       "title": "Geri bildirim defteri",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K3",
       "scope": "Kabul/düzeltme/ret/sonradan geri alma; otomatik politika öneri/yayımı yok.",
@@ -7133,7 +7154,8 @@
         "B2 real immutable answer-receipt dependency is now source implemented97a6/dbfe/2d3/c870; model/SQL/runtime acceptance pending. C9 event writer, closed reason codes and A5 measured counts are still absent; budget IDs are not answer proof.",
         "Sinan directly approved AI-D51 closed reason list/no free text and AI-D52 one latest month-end category per answer plus separate unreviewed answers. Feedback never changes business rules or reverses ERP commands; implementation in progress, no measured-count source yet.",
         "C9 source5963901/e396/dcb24 and EF22e935 now provide append-only receipt-bound feedback, separate identity, CAS/replay, approved fixed reasons and actual A5 last-state counts. Root03328 wires strict GET/POST; frontendf3ed/d34 isolates route generations and freezes original retry. This supersedes the earlier absent-source notes; actual SQL/HTTP/browser/CI/K3 remain NOT_RUN.",
-        "28 November final-producer check: grounded Ask receipt/C9/A5/UI chain exists, but general-chat explicitly skips receipt/feedback and B3 draft output has no C9 AnswerId. AI-D52 has no verified exclusion; this is still a source/dependency gap, not merely pending SQL acceptance. No source-complete promotion."
+        "28 November final-producer check: grounded Ask receipt/C9/A5/UI chain exists, but general-chat explicitly skips receipt/feedback and B3 draft output has no C9 AnswerId. AI-D52 has no verified exclusion; this is still a source/dependency gap, not merely pending SQL acceptance. No source-complete promotion.",
+        "28 November9bb5e3478: typed B3 final validated output now has its own Document receipt and real server AnswerId; existing feedback UI/count source connected. No additional registered user-visible AI producer gap found in bounded actual endpoint/DI check. C5/Work deterministic facts and C10/internal Gateway tool steps are not invented as independent AI answers. Supersedes preceding missing-B3 notes; actualSQL/browser/CI/K3 remain pending."
       ],
       "decisions": [
         "AI-D12",
@@ -7161,7 +7183,7 @@
       ],
       "migration_owner": "AI owner single writer; separate feedback persistence with K10/No159 retention, never reuse immutable CommandEvents or Work notes as feedback storage. Actual schema/contract needs normal K3 review.",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Extend existing immutable answer receipts/feedback to remaining user-visible producers, starting general-chat then document drafts; avoid counting internal Gateway calls separately. Then actual SQL history/count/cleanup/Down/replay, normalHTTP/browser and aggregate CI/K3. Flags remain closed.",
+      "next_action": "Run actual SQL receipt/history/count/rollback/replay and normalHTTP/browser acceptance, then aggregate train pins/fullCI/two exact-head K3. Registered Ask ERP/general and typed B3 final producers now share actual receipt/feedback/count ownership; no activation or business acceptance is implied.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7297,6 +7319,47 @@
           "retained_failure": "First test compilation at5a4c9f87a failed CS0103 missing AiModelPlacementV1 import; one existing-type using added in1d490ee88. Original log retained; no assertion loosened.",
           "peer": "Full backend/FE source diffs and required callers reviewed by nonauthors, unread0/no concrete P1/P2; not formal K3.",
           "remaining": "C9 stays SOURCE_PARTIALLY_IMPLEMENTED_LOCAL: B3 typed final draft still lacks independent feedback receipt; Document native feature exists but current SQL receipt constraint is Panel-only. General-chat SQL/real HTTP/browser/fullCI/two exact-head K3 NOT_RUN."
+        },
+        "document_receipt_checkpoint": {
+          "head": "9bb5e3478ce192e09964d607dd6c0e89fd48fdb7",
+          "source_commits": [
+            "5570fdd3a",
+            "17e9708f0",
+            "ad89e7f39",
+            "d5864a1a0",
+            "0394fe0de",
+            "a90c38efc",
+            "c72757dd3",
+            "e6b60bb23",
+            "2e0efefd3",
+            "9bb5e3478"
+          ],
+          "reuse": "Existing native Document enum, immutable receipt/separate identity, existing persistence/feedback/counts and existing feedback panel. Typed final full response hashed with actual policy and independent AnswerId; no raw extraction copy, fake model or source-SHA identity.",
+          "backend": {
+            "artifact": "document-receipt-owner-20261128",
+            "passed": 317,
+            "total": 317,
+            "failed": 0,
+            "skipped": 0,
+            "seconds": 106.5447942,
+            "build": "AiKnowledge Infrastructure/API refreshed0errors0warnings; selected receipt/Ask/feedback/document/model cohort and complete integration test assembly compiled. Actual SQL NOT_RUN."
+          },
+          "frontend": {
+            "artifact": "document-receipt-ui-20261128",
+            "passed": 71,
+            "total": 71,
+            "failed": 0,
+            "pending": 0,
+            "tsc_exit": 0,
+            "lint_exit": 0,
+            "lint_warnings": 0,
+            "seconds": 105.9423119,
+            "files": 4
+          },
+          "migration": "EF10.0.8 generated20261128124443_AddDocumentAnswerReceiptEvidence; Document permits unavailable actual model metadata as NULL, Panel still requires model; policy/90day/content-free evidence unchanged. FirstDown guard52314 protects new evidence. Source/open11PR collision check0; actualDown/SQL NOT_RUN.",
+          "sql_source": "Two native SQL facts registered platform/C; typed validator/writer->receipt->restart->feedback/replay/separate feature counts and guarded migration rollback. Synthetic extraction input is explicit; no OCR/model/HTTP acceptance claim.",
+          "peer": "Non-author bounded backend7files, FE4files, domain/model/migration/snapshot and subsequent typedSQLdelta source checks unread0/no concreteP1/P2. Not formalK3.",
+          "remaining": "Actual SQL/normalHTTP/browser/fullCI/two exact-head K3 and train-wide generated pins. Local source-ready is not integrated acceptance/completion."
         }
       }
     },

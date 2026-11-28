@@ -1723,22 +1723,22 @@
       "sources": [
         {
           "path": "src/backend/GoymenERP.Api/Ai/DocumentDrafts/AiDocumentDraftService.cs",
-          "line": 45,
+          "line": 49,
           "anchor": "public async Task<AiDocumentDraftResultV1> DraftAsync(AiDocumentDraftRequestV1? request, CancellationToken cancellationToken = default)",
-          "sha256": "fc9072a616c72eb1116777efa11cca023fd10b41567e49d1bd6f60f00bef6997",
-          "git_blob": "cf423342d816acd48de70176a567b18e366f5e86"
+          "sha256": "a68f68b7f0241e25cda7bf7d75d4ea7008595d2030c8074421eea680575d138d",
+          "git_blob": "019299eab7ff7dcb13767933ec1e406c129d34d6"
         }
       ],
       "tests": [
         {
           "path": "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.cs",
-          "line": 35,
+          "line": 36,
           "anchor": "public async Task An_e_invoice_is_read_from_its_fields_by_the_owner_reader_matched_and_creates_no_record()",
-          "sha256": "3ab2cabe30525a26d89bf6e9211e388a35f3888ddc91dd8114a1a5f6c922aef5",
-          "git_blob": "da25cc92eaaafda02fb9c29f6fd13eb7879ac255"
+          "sha256": "5a52ca56651c3cb68736a13f52ca29e980feea27110ae4b7cd8a7845bdd12f21",
+          "git_blob": "d0494ad7251b2bcf47fc9abb790b9c1b47eeae2b"
         }
       ],
-      "source_commit": "0e7dfb75260c7dec54726dae8ee26c1fdda1eeb6",
+      "source_commit": "9bb5e3478ce192e09964d607dd6c0e89fd48fdb7",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -1764,10 +1764,14 @@
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "prior_source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
       "local_verification": {
-        "head": "0e7dfb75260c7dec54726dae8ee26c1fdda1eeb6",
-        "artifact": "b3-captured-authority-20261128",
-        "result": "API build0errors0warnings;60/60controlled draft tests PASS0skip. ActualSQL/browser/CI/K3 NOT_RUN.",
-        "additional_tests": "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.CapturedAuthority.cs"
+        "head": "9bb5e3478ce192e09964d607dd6c0e89fd48fdb7",
+        "artifact": "document-receipt-owner-20261128",
+        "result": "API/AI infrastructure0errors0warnings;317/317selected receipt/Ask/document/feedback/model tests PASS0skip. SourceDocument SQL facts compiled, actualSQL/browser/fullCI/K3 NOT_RUN.",
+        "additional_tests": [
+          "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.CapturedAuthority.cs",
+          "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.AnswerReceipts.cs",
+          "tests/GoymenERP.Api.IntegrationTests/AiAnswerReceiptTests.DocumentDraft.cs"
+        ]
       }
     },
     {
