@@ -114,12 +114,14 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
                 if (source.Subject is not PurchaseUnorderedGoodsSubjectV1 product || product.ProductId != line.ProductId
                     || source.SupplierPartyId != invoice.SupplierPartyId || source.CompanyAccountId != invoice.CompanyAccountId || source.UnitId != line.UnitId) continue;
                 if (!PurchaseUnorderedCommercialReviewContractV1.TryCandidateQuantity(source.AcceptedQuantity, out var quantity)) throw Failure(503);
-                if (quantity != line.Quantity) continue;
+                if (request.MatchedQuantity is null) { if (quantity != line.Quantity) continue; }
+                else if (!PurchaseUnorderedCommercialReviewContractV1.TryCandidateQuantity(request.MatchedQuantity, out var selected)
+                    || selected > quantity || selected > line.Quantity) continue;
                 if (await db.Set<PurchaseUnorderedCommercialReviewRow>().AsNoTracking().AnyAsync(x => x.CompanyId == scope.Company
                     && x.InvoiceId == invoice.Id && x.InvoiceLineId == line.Id && x.InvoiceVersion == invoice.Version
                     && x.AcceptanceId == source.AcceptanceId && x.AcceptanceLineId == source.AcceptanceLineId, cancellationToken)) continue;
                 var subject = new PurchaseUnorderedCommercialReviewSubjectV1(invoice.Id, request.ExpectedInvoiceVersion, line.Id,
-                    source.AcceptanceId, source.AcceptanceLineId, source.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    source.AcceptanceId, source.AcceptanceLineId, source.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), request.MatchedQuantity);
                 items.Add(PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(snapshot, receipt, subject));
             }
             var fresh = await ReadSnapshotAsync(scope, invoice.Id, cancellationToken);

@@ -56,7 +56,8 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow
                 throw new PurchasingServiceException(503, "service_unavailable");
             }
             await FenceAsync(scope, token);
-            invoice.MatchUnordered(expected, sources, scope.Actor);
+            if (sources.Any(x => x.AcceptedQuantity is not null)) invoice.MatchUnorderedReceiptShares(expected, sources, scope.Actor);
+            else invoice.MatchUnordered(expected, sources, scope.Actor);
         }, cancellationToken);
     }
 }

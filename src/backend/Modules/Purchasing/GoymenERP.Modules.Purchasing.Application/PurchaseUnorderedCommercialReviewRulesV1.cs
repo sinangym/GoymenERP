@@ -1,11 +1,12 @@
 using System.Globalization;
+using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 
 namespace GoymenERP.Modules.Purchasing.Application;
 
-/// <summary>NOPO-MIN whole material receipt/line cohort only. Unsupported partial/many cardinalities remain
-/// unavailable; accepting the official price is an explicit reviewer decision, not a tolerance bypass.</summary>
+/// <summary>Genuine whole material receipts and explicitly selected partial shares. Accepting the official
+/// invoice price is a human reviewer decision, never a fabricated PO benchmark or tolerance bypass.</summary>
 public static class PurchaseUnorderedCommercialReviewRulesV1
 {
     public static bool SupportsCandidateLine(PurchaseIncomingInvoice invoice, PurchaseInvoiceLine line) =>
@@ -36,7 +37,8 @@ public static class PurchaseUnorderedCommercialReviewRulesV1
         var facts = new PurchaseUnorderedCommercialFactsV1(invoice.CompanyId, invoice.Id, invoice.Version, line.Id,
             line.ProductId, line.UnitId, line.LinePurpose, invoice.SupplierPartyId, invoice.CompanyAccountId, invoice.CurrencyId, invoice.FunctionalCurrencyId,
             invoice.MoneyScale, invoice.FunctionalScale, invoice.OfficialRate, invoice.Source, line.Amounts,
-            line.FunctionalAmounts, line.Quantity, quantityProof, invoice.RecordedBy, receipt);
+            line.FunctionalAmounts, line.Quantity, quantityProof, invoice.RecordedBy, receipt,
+            Share(subject, receipt));
         ValidateFacts(facts, subject);
         return facts;
     }
@@ -55,8 +57,8 @@ public static class PurchaseUnorderedCommercialReviewRulesV1
             || !Text(record.ReviewedBy) || record.ReviewedAtUtc == default || record.ReviewedAtUtc.Offset != TimeSpan.Zero) throw Failure(503);
         ValidateFacts(record.Facts, PurchaseUnorderedCommercialReviewContractV1.Subject(record.Request));
         var f = record.Facts; var receipt = f.PhysicalReceipt;
-        if (record.ReviewedBy == f.InvoicePreparedBy || record.ReviewedBy == receipt.Occurrence.RecordedBy
-            || record.ReviewedBy == receipt.RecordedBy) throw Failure(403);
+        if (WorkInboxRulesV1.SameUser(record.ReviewedBy, f.InvoicePreparedBy) || WorkInboxRulesV1.SameUser(record.ReviewedBy, receipt.Occurrence.RecordedBy)
+            || WorkInboxRulesV1.SameUser(record.ReviewedBy, receipt.RecordedBy)) throw Failure(403);
     }
 
     private static void ValidateFacts(PurchaseUnorderedCommercialFactsV1 f, PurchaseUnorderedCommercialReviewSubjectV1 subject)
@@ -82,7 +84,12 @@ public static class PurchaseUnorderedCommercialReviewRulesV1
             || unitProof.UnitProfileVersion != receipt.Occurrence.UnitProfile.Version || unitProof.QuantityScale is < 0 or > 28
             || decimal.Round(f.Quantity, unitProof.QuantityScale) != f.Quantity
             || f.Quantity <= 0 || !PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(source.AcceptedQuantity, false, out var quantity)
-            || f.Quantity != quantity || source.UninvoicedQuantity != source.AcceptedQuantity
+            || f.Share is null && (subject.MatchedQuantity is not null || f.Quantity != quantity)
+            || f.Share is { } share && (subject.MatchedQuantity is null
+                || !PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(subject.MatchedQuantity, false, out var selected)
+                || share.AcceptedQuantity != quantity || share.MatchedQuantity != selected
+                || selected > quantity || selected > f.Quantity || decimal.Round(selected, f.QuantityProof.QuantityScale) != selected)
+            || source.UninvoicedQuantity != source.AcceptedQuantity
             || stock.CompanyId != f.CompanyId || stock.AcceptanceId != source.AcceptanceId || stock.AcceptanceLineId != source.AcceptanceLineId
             || stock.AcceptanceVersion != subject.ExpectedAcceptanceVersion || stock.AcceptedQuantity != source.AcceptedQuantity
             || stock.ReceiptId != receipt.Physical.ReceiptId || stock.ProductId != f.ProductId || stock.ProductVersion != product.ProductVersion
@@ -93,6 +100,14 @@ public static class PurchaseUnorderedCommercialReviewRulesV1
             || stock.LotId != receipt.Physical.LotId || stock.LabelId != receipt.Physical.LabelId
             || stock.BaseQuantity is not null && stock.BaseQuantity != source.AcceptedQuantity) throw Failure(422);
         if (!Text(f.InvoicePreparedBy) || !Text(receipt.Occurrence.RecordedBy) || !Text(receipt.RecordedBy)) throw Failure(503);
+    }
+    private static PurchaseUnorderedCommercialShareV1? Share(PurchaseUnorderedCommercialReviewSubjectV1 subject,
+        PurchaseUnorderedPhysicalReceiptRecordV1 receipt)
+    {
+        if (subject.MatchedQuantity is null) return null;
+        if (!PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(subject.MatchedQuantity, false, out var selected)
+            || !PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(receipt.Occurrence.Source.AcceptedQuantity, false, out var accepted)) throw Failure(422);
+        return new(accepted, selected);
     }
     private static bool Text(string? value) => !string.IsNullOrWhiteSpace(value) && value == value.Trim() && value.Length <= 128;
     private static PurchasingServiceException Failure(int status) => new(status, status == 400 ? "validation_failed"

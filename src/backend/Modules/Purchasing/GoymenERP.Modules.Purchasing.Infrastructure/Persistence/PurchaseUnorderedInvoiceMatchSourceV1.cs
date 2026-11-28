@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 
 /// <summary>Trusted accepted review owner. Reads genuine immutable records inside the invoice owner's transaction.
-/// This reader does not reserve a receipt; the native typed binding performs the single whole-receipt claim.</summary>
+/// This reader does not reserve a receipt; native typed whole/share bindings serialize the actual quantity claim.</summary>
 public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbContext db, ICompanyContext company,
     PurchaseUnorderedPhysicalReceiptStoreV1 physical, ISettingsPrerequisiteProvider? profiles = null) : IPurchaseUnorderedInvoiceMatchSourceV1
 {
@@ -21,7 +21,7 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbCo
     {
         RequireTransaction(invoice.CompanyId);
         await requireStillAuthorized(token);
-        if (reviewIds.Count != invoice.Lines.Count || reviewIds.Distinct().Count() != reviewIds.Count) throw Failure();
+        if (reviewIds.Count == 0 || reviewIds.Distinct().Count() != reviewIds.Count) throw Failure();
         var result = new List<PurchaseInvoiceAcceptedUnorderedReceiptMatch>();
         foreach (var id in reviewIds)
         {
@@ -51,9 +51,9 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbCo
         return new(invoice.CompanyId, invoice.Id, invoice.Version, current.InvoiceLineId, row.ReviewId, row.RecordHash,
             review.ReviewedBy, row.AcceptanceId, row.AcceptanceLineId, row.AcceptanceVersion, stock.ReceiptId,
             stock.MovementId, stock.LabelId, stock.LabelVersion, current.ProductId, stock.ProductVersion, current.UnitId,
-            proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale, current.Quantity,
+            proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale, current.Share?.MatchedQuantity ?? current.Quantity,
             current.CurrencyId, current.FunctionalCurrencyId, current.Amounts, current.FunctionalAmounts,
-            current.OfficialSource.DocumentId, current.OfficialSource.DocumentVersion, current.OfficialSource.Sha256, current.OfficialSource.Ettn);
+            current.OfficialSource.DocumentId, current.OfficialSource.DocumentVersion, current.OfficialSource.Sha256, current.OfficialSource.Ettn, current.Share?.AcceptedQuantity);
     }
 
     private void RequireTransaction(Guid id)
@@ -63,5 +63,5 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbCo
             throw new PurchasingServiceException(503, "service_unavailable");
     }
     private static PurchasingRuleException Failure() => new(PurchaseIncomingInvoice.SourceMismatch,
-        "Kabul edilmiÅŸ ticari kontrol ve gÃ¼ncel gerÃ§ek kabul kanÄ±tÄ± uyuÅŸmuyor.");
+        "Kabul edilmiş ticari kontrol ve güncel gerçek kabul kanıtı uyuşmuyor.");
 }

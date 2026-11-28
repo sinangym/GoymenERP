@@ -38,7 +38,8 @@ public sealed record PurchaseUnorderedInvoiceMatchOptionsV1(Guid InvoiceId, stri
 public sealed record PurchaseUnorderedInvoiceMatchOptionV1(Guid ReviewId, Guid InvoiceLineId, Guid AcceptanceId,
     Guid AcceptanceLineId, string AcceptanceVersion, Guid ReceiptId, Guid ProductId, Guid UnitId,
     Guid UnitProfileId, string UnitProfileVersion, string Quantity, Guid CurrencyId,
-    PurchaseInvoiceAmountsViewV1 Amounts, PurchaseInvoiceAmountsViewV1? FunctionalAmounts);
+    PurchaseInvoiceAmountsViewV1 Amounts, PurchaseInvoiceAmountsViewV1? FunctionalAmounts,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedQuantity = null);
 
 /// <summary>Native accepted service-control identities only. No caller price, PO or fabricated stock receipt.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

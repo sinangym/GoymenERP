@@ -24,7 +24,7 @@ public sealed partial class PurchaseIncomingInvoice
         if (frozen.Length == 0 || frozen.Any(x => x is null)
             || frozen.Select(x => (x.InvoiceLineId, x.AcceptanceId, x.AcceptanceLineId)).Distinct().Count() != frozen.Length
             || Lines.Any(line => !frozen.Any(x => x.InvoiceLineId == line.Id)))
-            throw new PurchasingRuleException(MatchRequired, "Her hizmet fatura satÃ„Â±rÃ„Â± gerÃƒÂ§ek kabul paylarÃ„Â±yla eÃ…Å¸lenmelidir.");
+            throw new PurchasingRuleException(MatchRequired, "Her hizmet fatura satırı gerçek kabul paylarıyla eşlenmelidir.");
         foreach (var match in frozen)
         {
             var line = Lines.SingleOrDefault(x => x.Id == match.InvoiceLineId);
@@ -42,11 +42,11 @@ public sealed partial class PurchaseIncomingInvoice
                 || string.IsNullOrWhiteSpace(match.ControlledBy) || string.IsNullOrWhiteSpace(match.AcceptanceRecordedBy)
                 || match.ControlledBy != match.ControlledBy.Trim() || match.AcceptanceRecordedBy != match.AcceptanceRecordedBy.Trim()
                 || WorkInboxRulesV1.SameUser(match.ControlledBy, match.AcceptanceRecordedBy))
-                throw new PurchasingRuleException(SourceMismatch, "Hizmet kabul payÃ„Â± ve baÃ„Å¸Ã„Â±msÃ„Â±z teslim kontrolÃƒÂ¼ fatura kaynaÃ„Å¸Ã„Â±yla uyuÃ…Å¸muyor.");
+                throw new PurchasingRuleException(SourceMismatch, "Hizmet kabul payı ve bağımsız teslim kontrolü fatura kaynağıyla uyuşmuyor.");
         }
         foreach (var line in Lines)
             if (frozen.Where(x => x.InvoiceLineId == line.Id).Sum(x => x.Quantity) != line.Quantity)
-                throw new PurchasingRuleException(SourceMismatch, "Hizmet kabul paylarÃ„Â± fatura satÃ„Â±rÃ„Â±nÃ„Â±n gerÃƒÂ§ek miktarÃ„Â±na eÃ…Å¸it olmalÃ„Â±dÃ„Â±r.");
+                throw new PurchasingRuleException(SourceMismatch, "Hizmet kabul payları fatura satırının gerçek miktarına eşit olmalıdır.");
         foreach (var group in frozen.GroupBy(x => (x.AcceptanceId, x.AcceptanceLineId)))
         {
             var source = group.First();
@@ -55,7 +55,7 @@ public sealed partial class PurchaseIncomingInvoice
                     || x.UnitId != source.UnitId || x.UnitProfileId != source.UnitProfileId || x.UnitProfileVersion != source.UnitProfileVersion
                     || x.QuantityScale != source.QuantityScale || x.AcceptedQuantity != source.AcceptedQuantity)
                 || group.Sum(x => x.Quantity) > source.AcceptedQuantity)
-                throw new PurchasingRuleException(SourceMismatch, "AynÃ„Â± hizmet kabulÃƒÂ¼nÃƒÂ¼n deÃ„Å¸iÃ…Å¸mez miktarÃ„Â± aÃ…Å¸Ã„Â±lmÃ„Â±Ã…Å¸ veya kaynak kanÃ„Â±tÃ„Â± deÃ„Å¸iÃ…Å¸tirilmiÃ…Å¸.");
+                throw new PurchasingRuleException(SourceMismatch, "Aynı hizmet kabulünün değişmez miktarı aşılmış veya kaynak kanıtı değiştirilmiş.");
         }
         UnorderedServiceMatches = Array.AsReadOnly(frozen);
         MatchedBy = actor; Status = PurchaseIncomingInvoiceStatus.Matched; Version = checked(Version + 1);

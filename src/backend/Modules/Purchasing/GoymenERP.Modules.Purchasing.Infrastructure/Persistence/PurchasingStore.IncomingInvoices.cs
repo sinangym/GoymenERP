@@ -176,7 +176,8 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
                 stageBindings?.Invoke();
                 if (command == PurchaseIncomingInvoiceCommandsV1.Finalize)
                 {
-                    await RequireRetainedUnorderedBindingsAsync(invoice, cancellationToken);
+                    if (invoice.UnorderedMatches.Any(x => x.AcceptedQuantity is not null)) await RequireRetainedUnorderedMaterialSharesAsync(invoice, cancellationToken);
+                    else await RequireRetainedUnorderedBindingsAsync(invoice, cancellationToken);
                     await RequireRetainedUnorderedServiceBindingsAsync(invoice, cancellationToken);
                     var payload = PurchaseIncomingInvoiceFinalizationV1.Event(invoice);
                     dbContext.OutboxMessages.Add(new()
@@ -258,6 +259,7 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
     private async Task<Action> PrepareIncomingInvoiceReceiptBindingsAsync(PurchaseIncomingInvoice invoice, Guid[] lockedOrders, CancellationToken token)
     {
         if (invoice.UnorderedServiceMatches.Count > 0) return await PrepareUnorderedServiceInvoiceBindingsAsync(invoice, token);
+        if (invoice.UnorderedMatches.Any(x => x.AcceptedQuantity is not null)) return await PrepareUnorderedMaterialShareBindingsAsync(invoice, token);
         if (invoice.UnorderedMatches.Count > 0) return await PrepareUnorderedInvoiceBindingsAsync(invoice, token);
         var receipts = new List<PurchaseInvoiceReceiptBindingRow>();
         var services = new List<PurchaseServiceInvoiceBindingRow>();

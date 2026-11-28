@@ -162,14 +162,17 @@ public sealed class PurchaseUnorderedAcceptanceStoreV1(PurchasingDbContext db, I
             var material = await db.Set<PurchaseInvoiceUnorderedReceiptBindingRow>().AsNoTracking()
                 .Where(x => x.CompanyId == companyId && x.AcceptanceId == acceptanceId && x.AcceptanceLineId == acceptanceLineId)
                 .SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0m;
+            var partial = await db.Set<PurchaseInvoiceUnorderedMaterialShareBindingRow>().AsNoTracking()
+                .Where(x => x.CompanyId == companyId && x.AcceptanceId == acceptanceId && x.AcceptanceLineId == acceptanceLineId)
+                .SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0m;
             var service = await db.Set<PurchaseInvoiceUnorderedServiceBindingRow>().AsNoTracking()
                 .Where(x => x.CompanyId == companyId && x.AcceptanceId == acceptanceId && x.AcceptanceLineId == acceptanceLineId)
                 .SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0m;
             if (!Scope(companyId) || !PurchaseUnorderedCommercialReviewContractV1.TryCandidateQuantity(record.Source.AcceptedQuantity, out var accepted)
-                || material < 0 || service < 0 || checked(material + service) > accepted)
+                || material < 0 || partial < 0 || service < 0 || checked(material + partial + service) > accepted)
                 return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Unavailable, null);
             return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Found, record.Source with
-            { UninvoicedQuantity = (accepted - material - service).ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture) });
+            { UninvoicedQuantity = (accepted - material - partial - service).ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture) });
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or System.Data.Common.DbException or PurchasingServiceException)
         { return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Unavailable, null); }

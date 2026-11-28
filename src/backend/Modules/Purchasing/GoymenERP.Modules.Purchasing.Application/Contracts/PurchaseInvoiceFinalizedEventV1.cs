@@ -20,14 +20,18 @@ public sealed record PurchaseInvoiceFinalizedLineV1(Guid LineId, int LineNo, str
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     PurchaseInvoiceFiscalQuantityProofV1? QuantityProof = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    PurchaseInvoiceUnorderedGoodsCostSourceV1? UnorderedGoodsCostSource = null);
+    PurchaseInvoiceUnorderedGoodsCostSourceV1? UnorderedGoodsCostSource = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<PurchaseInvoiceUnorderedGoodsCostSourceV1>? UnorderedGoodsCostShares = null);
 
 /// <summary>A real NOPO receipt and accepted commercial review, never a fabricated PO share. Cost recognition is
 /// pending until Inventory explicitly supports this typed immutable source; absence of PO metadata is not success.</summary>
 public sealed record PurchaseInvoiceUnorderedGoodsCostSourceV1(Guid ReviewId, string ReviewSha256, long SourceInvoiceVersion,
     Guid AcceptanceId, Guid AcceptanceLineId, long AcceptanceVersion, Guid ReceiptId, Guid MovementId, Guid LabelId,
     string LabelVersion, Guid ProductId, string ProductVersion, Guid UnitId, Guid UnitProfileId,
-    long UnitProfileVersion, int QuantityScale, decimal MatchedQuantity);
+    long UnitProfileVersion, int QuantityScale, decimal MatchedQuantity,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? AcceptedQuantity = null);
 
 /// <summary>Actual frozen import profile and invoice line quantity; absent on historical sources, never reconstructed from current Settings.</summary>
 public sealed record PurchaseInvoiceFiscalQuantityProofV1(Guid SourceLineId, Guid ProductId, Guid UnitId,

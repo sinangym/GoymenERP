@@ -50,17 +50,17 @@ public sealed partial class PurchasingDbContext
         foreach (var entry in ChangeTracker.Entries<PurchaseUnorderedServiceControlRow>())
         {
             if (entry.State is EntityState.Modified or EntityState.Deleted)
-                throw new InvalidOperationException("SipariÅŸsiz hizmet kontrol geÃ§miÅŸi deÄŸiÅŸtirilemez.");
+                throw new InvalidOperationException("Siparişsiz hizmet kontrol geçmişi değiştirilemez.");
             if (entry.State == EntityState.Added) _ = PurchaseUnorderedServiceControlServiceV1.Restore(entry.Entity);
         }
         foreach (var entry in ChangeTracker.Entries<PurchaseInvoiceUnorderedServiceBindingRow>())
         {
             if (entry.State is EntityState.Modified or EntityState.Deleted)
-                throw new InvalidOperationException("SipariÅŸsiz hizmet miktar payÄ± geÃ§miÅŸi deÄŸiÅŸtirilemez.");
+                throw new InvalidOperationException("Siparişsiz hizmet miktar payı geçmişi değiştirilemez.");
             if (entry.State == EntityState.Added && (entry.Entity.SourceInvoiceVersion < 1 || entry.Entity.AcceptanceVersion < 1
                 || entry.Entity.Quantity <= 0 || entry.Entity.ControlSha256 is not { Length: 64 }
                 || !entry.Entity.ControlSha256.All(char.IsAsciiHexDigit)))
-                throw new InvalidOperationException("SipariÅŸsiz hizmet miktar payÄ± kanÄ±tÄ± geÃ§ersiz.");
+                throw new InvalidOperationException("Siparişsiz hizmet miktar payı kanıtı geçersiz.");
         }
     }
 }

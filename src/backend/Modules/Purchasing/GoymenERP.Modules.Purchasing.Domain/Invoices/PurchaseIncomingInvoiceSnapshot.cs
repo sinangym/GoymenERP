@@ -43,7 +43,8 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
             else if (UnorderedMatches is { Length: > 0 })
             {
                 if (Matches.Length != 0 || AdditionalCosts is { Length: > 0 } || Policy is not null || VarianceDecision is not null) throw Invalid();
-                invoice.MatchUnordered(invoice.Version, UnorderedMatches, MatchedBy);
+                if (UnorderedMatches.Any(x => x.AcceptedQuantity is not null)) invoice.MatchUnorderedReceiptShares(invoice.Version, UnorderedMatches, MatchedBy);
+                else invoice.MatchUnordered(invoice.Version, UnorderedMatches, MatchedBy);
             }
             else invoice.Match(invoice.Version, Matches, Policy, MatchedBy, AdditionalCosts);
             if (VarianceDecision is { } decision)

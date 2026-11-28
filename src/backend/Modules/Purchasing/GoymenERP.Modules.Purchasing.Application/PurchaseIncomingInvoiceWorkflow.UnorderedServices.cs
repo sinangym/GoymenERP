@@ -20,7 +20,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow
         {
             if (invoice.Version != expected) throw new PurchasingVersionConflictException(expected, invoice.Version);
             if (invoice.Status != PurchaseIncomingInvoiceStatus.Recorded)
-                throw new PurchasingRuleException(PurchaseIncomingInvoice.StateConflict, "Fatura eÅŸleÅŸtirme durumunda deÄŸil.");
+                throw new PurchasingRuleException(PurchaseIncomingInvoice.StateConflict, "Fatura eşleştirme durumunda değil.");
             if (unorderedMatching is null) throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
             IReadOnlyList<PurchaseInvoiceAcceptedUnorderedServiceMatch> sources;
             try { sources = await unorderedMatching.ReadServicesAsync(invoice, request.Selections, t => FenceAsync(scope, t), token); }

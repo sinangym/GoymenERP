@@ -52,11 +52,17 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1
                 var review = PurchaseUnorderedCommercialReviewServiceV1.Restore(row);
                 if (review.Request.Decision == PurchaseUnorderedCommercialDecisionV1.Refused) continue;
                 var source = await ReadAcceptedAsync(invoice, row, requireStillAuthorized, token);
+                var partial = await db.Set<PurchaseInvoiceUnorderedMaterialShareBindingRow>().AsNoTracking()
+                    .Where(x => x.CompanyId == companyId && x.AcceptanceId == source.AcceptanceId && x.AcceptanceLineId == source.AcceptanceLineId)
+                    .SumAsync(x => (decimal?)x.Quantity, token) ?? 0m;
+                await requireStillAuthorized(token); RequireTransaction(companyId);
+                if (partial < 0) throw UnavailableOptions();
+                if (source.AcceptedQuantity is { } accepted ? source.Quantity > accepted - partial : partial != 0) continue;
                 options.Add(new(source.ReviewId, source.InvoiceLineId, source.AcceptanceId, source.AcceptanceLineId,
                     Text(source.AcceptanceVersion), source.ReceiptId, source.ProductId, source.UnitId,
                     source.UnitProfileId, Text(source.UnitProfileVersion), Text(source.Quantity), source.CurrencyId,
                     Amounts(source.Amounts, invoice.MoneyScale), source.FunctionalAmounts is { } functional
-                        ? Amounts(functional, invoice.FunctionalScale) : null));
+                        ? Amounts(functional, invoice.FunctionalScale) : null, source.AcceptedQuantity is { } total ? Text(total) : null));
             }
             await requireStillAuthorized(token); RequireTransaction(companyId);
             await tx.CommitAsync(token); await requireStillAuthorized(token);

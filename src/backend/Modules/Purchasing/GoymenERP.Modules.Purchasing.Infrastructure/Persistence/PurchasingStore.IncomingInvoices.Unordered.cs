@@ -30,6 +30,9 @@ public sealed partial class PurchasingStore
             if (await dbContext.Set<PurchaseInvoiceUnorderedReceiptBindingRow>().AsNoTracking().AnyAsync(x =>
                 x.CompanyId == invoice.CompanyId && x.AcceptanceId == match.AcceptanceId && x.AcceptanceLineId == match.AcceptanceLineId, token))
                 throw InvalidUnorderedBinding();
+            if (await dbContext.Set<PurchaseInvoiceUnorderedMaterialShareBindingRow>().AsNoTracking().AnyAsync(x =>
+                x.CompanyId == invoice.CompanyId && x.AcceptanceId == match.AcceptanceId && x.AcceptanceLineId == match.AcceptanceLineId, token))
+                throw InvalidUnorderedBinding();
             bindings.Add(new() { CompanyId = invoice.CompanyId, InvoiceId = invoice.Id, InvoiceLineId = match.InvoiceLineId,
                 SourceInvoiceVersion = match.SourceInvoiceVersion, ReviewId = match.ReviewId, ReviewSha256 = match.ReviewSha256,
                 AcceptanceId = match.AcceptanceId, AcceptanceLineId = match.AcceptanceLineId, AcceptanceVersion = match.AcceptanceVersion,
