@@ -6829,7 +6829,10 @@
         "AI-D33"
       ],
       "depends_on": [],
-      "open_decisions": [],
+      "open_decisions": [
+        "Q-C5-ACTIVE-LIMIT",
+        "Q-C5-BUDGET-SOURCE"
+      ],
       "existing_tests": [
         "tests/GoymenERP.Api.IntegrationTests/WorkNotificationSqlServerRelationalAcceptanceTests.cs",
         "tests/GoymenERP.Work.UnitTests/WorkCollaborationServiceTests.Wp9.cs",
@@ -6846,7 +6849,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Complete actual authority/Settings/Work adapters and closed DI/API task lifecycle inside this package; no invented budgets/limits or activation. Generated scheduled schema/model local checks are recorded; run actual SQL and aggregate train gates at closure.",
+      "next_action": "Current-owner authority, native persistence/service DI and Work read adapters are source connected. Complete Settings and closed API lifecycle after Q-C5-ACTIVE-LIMIT/Q-C5-BUDGET-SOURCE; no invented limits/budget or manager permission. SQL/browser/full CI/K3 remain train gates.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -6944,7 +6947,32 @@
             }
           }
         },
-        "management_decision_source": "AI-D30 in SINAN_KARARLARI_2026-11-22_WORK_AI_DALGALAR.md includes both memory and scheduled tasks; AI-D39 includes both. Separate management permission is not assigned automatically. No new business decision is inferred.",
+        "self_authority_checkpoint": {
+      "source_commits": [
+        "880d25a8f",
+        "343a0f49d",
+        "ed8736a90",
+        "d097afe3e",
+        "c24652af3",
+        "8b2f27786"
+      ],
+      "head": "8b2f27786d0ab506ec02198240ba6c676b1bcac4",
+      "scope": "Current-owner authority with fresh permission and active-company membership; scoped native service/persistence DI. No manager impersonation, configured limit/budget, worker, provider or activation.",
+      "local_tests": {
+        "total": 110,
+        "passed": 110,
+        "failed": 0,
+        "skipped": 0,
+        "exit": 0,
+        "seconds": 103.2751346,
+        "artifact": "c5-self-authority-http-fixed-20261128"
+      },
+      "retained_failure": "Prior exact c24652af3 cohort107/110, three new HTTP tests incorrectly expected no platform code. Test-only8b2 asserts exact safe native platform code plus no private owner code, one owner call and all previous privacy/no-count/no-digest/no-replay assertions. Original failure retained.",
+      "peer": "Non-author bounded full source delta, unread0; counter increment P2 corrected without changing exact-count assertions. Not formal K3.",
+      "pending_questions": "Q-C5-ACTIVE-LIMIT and Q-C5-BUDGET-SOURCE asked once; https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7239621660",
+      "remaining": "Settings owner/configuration, separate manager permission, API lifecycle, real SQL/browser/full CI and two independent exact-head K3. SOURCE_PARTIALLY_IMPLEMENTED_LOCAL remains."
+    },
+    "management_decision_source": "AI-D30 in SINAN_KARARLARI_2026-11-22_WORK_AI_DALGALAR.md includes both memory and scheduled tasks; AI-D39 includes both. Separate management permission is not assigned automatically. No new business decision is inferred.",
         "morning_owner_adapter_checkpoint": {
           "source_commits": [
             "95648ee9f",
@@ -7989,6 +8017,20 @@
   ],
   "open_questions": [
     {
+      "id": "Q-C5-ACTIVE-LIMIT",
+      "question": "AI-D30 active task count parameter has no approved initial value.",
+      "recommendation": "One active morning-summary task per user/company, configurable in Settings; no actual activation or grants. User answer pending.",
+      "blocks": "C5 Settings configuration and task creation, independent work continues.",
+      "kind": "WHEN_PACKAGE_REACHES_GATE"
+    },
+    {
+      "id": "Q-C5-BUDGET-SOURCE",
+      "question": "Should scheduled-task execution use the existing native AI budget owner?",
+      "recommendation": "Reuse native AI budget owner; unreadable/exhausted stops tasks. No second ledger or invented budget amount; user answer pending.",
+      "blocks": "C5 Settings/budget adapter; normal Work remains independent.",
+      "kind": "WHEN_PACKAGE_REACHES_GATE"
+    },
+    {
       "id": "Q-PEOPLE",
       "question": "Gerçek kişi–şirket–rol–yedek listesi",
       "recommendation": "Mevcut şablonları kişi/şirket bazında önizleyip Sinan uygulasın; Critical ayrı.",
@@ -8074,7 +8116,7 @@
       "kind": "WHEN_PACKAGE_REACHES_GATE"
     },
     {
-      "id": "Q-NOPO-FORM-READ",
+    "id": "Q-NOPO-FORM-READ",
       "question": "Siparişsiz kabul kaydetme izni yalnız bu form için şirketin uygun tedarikçi/ürün/hizmet/birim kimlik, ad ve sürüm seçimlerini okumaya yeterli olsun mu?",
       "recommendation": "Dar form okuması; genel liste/fiyat/maliyet/bakiye/rapor/AI/ayar yetkisi, yeni rol veya otomatik grant yok. User answer pending; existing separate selector permissions remain enforced.",
       "blocks": "NOPO native form selectors only; backend occurrence and independent packages continue.",
