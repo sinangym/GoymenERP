@@ -1,0 +1,40 @@
+import { Link } from 'react-router'
+import { productDetailPath } from '../product/capabilities'
+import type { InventoryLabelPhysicalV2 } from './labelPhysicalContractV2'
+import { LABEL_PHYSICAL_TEXT_V2 as T } from './labelPhysicalTextV2'
+import { stockPositionsPath } from './stockRowActions'
+import styles from './inventory.module.css'
+
+export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockSearch }: {
+  readonly detail: InventoryLabelPhysicalV2
+  readonly canReadProduct: boolean
+  readonly stockSearch: string | null
+}) {
+  return <main className={styles.page}>
+    {stockSearch !== null ? <nav aria-label="Stok pozisyonu"><Link to={stockPositionsPath(stockSearch)}>{T.back}</Link></nav> : null}
+    <header className={styles.header}><h1>{detail.labelCode}</h1></header>
+    <dl className={styles.facts}>
+      <div><dt>{T.physical}</dt><dd>{detail.physicalQuantity}</dd></div>
+      <div><dt>{T.free}</dt><dd>{detail.freePhysicalQuantity}</dd></div>
+      <div><dt>{T.blocked}</dt><dd>{detail.blockedPhysicalQuantity}</dd></div>
+      <div><dt>{T.version}</dt><dd>{detail.labelVersion}</dd></div>
+      <div><dt>{T.product}</dt><dd className={styles.mono}>{detail.productId}{canReadProduct ? <><br /><Link to={productDetailPath(detail.productId)}>{T.productCard}</Link></> : null}</dd></div>
+      <div><dt>{T.lot}</dt><dd className={styles.mono}>{detail.lotId}</dd></div>
+    </dl>
+    <p role="status">{T.actions}</p><p>{T.cost}</p>
+    <section aria-labelledby="base-label-position-heading"><h2 id="base-label-position-heading">{T.positions}</h2>
+      {detail.balances.length === 0 ? <p>{T.noPosition}</p> : <div className={styles.tableWrap}><table>
+        <thead><tr><th scope="col">{T.owner}</th><th scope="col">{T.custodian}</th><th scope="col">{T.location}</th><th scope="col">{T.status}</th><th scope="col">{T.quantity}</th></tr></thead>
+        <tbody>{detail.balances.map((row) => <tr key={[row.ownerKind, row.ownerId, row.custodianKind, row.custodianId, row.locationId, row.block].join(':')}>
+          <td>{row.ownerKind === 'Company' ? T.ownCompany : T.counterparty}<br /><span className={styles.mono}>{row.ownerId}</span></td>
+          <td>{row.custodianKind === 'Company' ? T.ownCompany : T.counterparty}<br /><span className={styles.mono}>{row.custodianId}</span></td>
+          <td className={styles.mono}>{row.locationId}</td><td>{row.block === 'Free' ? T.freeState : T.blockedState}</td><td>{row.quantity}</td>
+        </tr>)}</tbody></table></div>}
+    </section>
+    <details><summary>{T.evidence}</summary><dl className={styles.facts}>
+      <div><dt>{T.unit}</dt><dd className={styles.mono}>{detail.unitId}</dd></div>
+      <div><dt>{T.profile}</dt><dd className={styles.mono}>{detail.unitProfileId}</dd></div>
+      <div><dt>{T.profileVersion}</dt><dd>{detail.unitProfileVersion}</dd></div>
+    </dl></details>
+  </main>
+}

@@ -9,7 +9,7 @@ import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
-import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
+import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shell/uiState'
 import {
   INVENTORY_LABEL_TRANSFORMATION_CAPABILITY,
   INVENTORY_LABEL_CLASSIFICATION_WRITE_CAPABILITY,
@@ -27,6 +27,9 @@ import { ALLOCATION_PIECE_TEXT as PT } from './allocationPieceText'
 import { LABEL_TRACE_TEXT } from './labelTraceText'
 import { MOVEMENT_KIND_TEXT, MOVEMENT_TIMELINE_TEXT } from './movementTimelineText'
 import { fetchInventoryLabelDetail } from './labelDetailApi'
+import { fetchInventoryLabelPhysicalV2 } from './labelPhysicalApiV2'
+import type { InventoryLabelPhysicalV2 } from './labelPhysicalContractV2'
+import { InventoryLabelPhysicalSummaryV2 } from './InventoryLabelPhysicalSummaryV2'
 import { LabelAllocationPanel } from './LabelAllocationPanel'
 import { LabelTransformationPanel } from './LabelTransformationPanel'
 import { LabelClassificationPanel } from './LabelClassificationPanel'
@@ -110,16 +113,23 @@ function InventoryLabelDetailView({ namespace, labelId, target, stockSearch }: {
     queryKey: ['inventory-label-detail', namespace, labelId, shell.routeEntryGeneration],
     enabled: namespace !== null && companyId !== null && labelId !== undefined,
     retry: false,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<ViewOutcome<InventoryLabelDetailWithMovementTimeline | InventoryLabelPhysicalV2>> => {
       const snapshot = boundary.capture()
       const result = await fetchInventoryLabelDetail(companyId!, labelId!, signal)
       if (result.type === 'http' && (result.status === 401 || result.status === 403)) boundary.report(result.status, snapshot)
+      if (result.type === 'http' && result.status === 503 && typeof result.body === 'object' && result.body !== null
+        && 'code' in result.body && result.body.code === 'inventory_label_detail_unavailable') {
+        const physical = await fetchInventoryLabelPhysicalV2(companyId!, labelId!, signal)
+        if (physical.type === 'http' && (physical.status === 401 || physical.status === 403)) boundary.report(physical.status, snapshot)
+        if (physical.type === 'ok-single') return physical.data.quantityKind === 'BaseUnit' ? physical : { type: 'malformed' as const }
+        return physical
+      }
       return result
     },
   })
   const state = (query.isPending
     ? { kind: 'initial-loading' }
-    : classifyOutcome(query.data ?? { type: 'malformed' })) as RemoteViewState<InventoryLabelDetailWithMovementTimeline>
+    : classifyOutcome(query.data ?? { type: 'malformed' })) as RemoteViewState<InventoryLabelDetailWithMovementTimeline | InventoryLabelPhysicalV2>
 
   if (companyId === null || namespace === null) {
     return <main className={styles.page}><StateBlock state={{ kind: 'no-authorized-company' }} subject="etiket" /></main>
@@ -128,6 +138,12 @@ function InventoryLabelDetailView({ namespace, labelId, target, stockSearch }: {
     return <main className={styles.page}><StateBlock state={state} subject="etiket" onRetry={() => void query.refetch()} /></main>
   }
 
+  if ('quantityKind' in state.data) {
+    if (state.data.quantityKind !== 'BaseUnit' || state.data.companyId !== companyId || state.data.labelId !== labelId) {
+      return <main className={styles.page}><StateBlock state={{ kind: 'malformed-response' }} subject="etiket" onRetry={() => void query.refetch()} /></main>
+    }
+    return <InventoryLabelPhysicalSummaryV2 detail={state.data} canReadProduct={canReadProduct} stockSearch={stockSearch} />
+  }
   const { labelVersion, identity, balances, genealogy, movementTimeline } = state.data
   // KLN-D119: the piece column appears only when the server reported pieces at some position.
   const showPositionPieces = balances.positions.some((position) => position.pieceCount !== undefined)

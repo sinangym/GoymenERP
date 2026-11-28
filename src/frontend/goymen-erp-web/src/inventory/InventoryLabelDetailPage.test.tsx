@@ -21,13 +21,14 @@ const TRANSFORMATION = '88888888-8888-8888-8888-888888888888'
 const MOVEMENT = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 const OTHER_COMPANY = '99999999-9999-9999-9999-999999999999'
 const clients: QueryClient[] = []
-const api = vi.hoisted(() => ({ detail: vi.fn() }))
+const api = vi.hoisted(() => ({ detail: vi.fn(), physical: vi.fn() }))
 const documents = vi.hoisted(() => ({ panel: vi.fn() }))
 const scenario = vi.hoisted(() => ({
   companyId: '11111111-1111-1111-1111-111111111111', namespace: 'SENTETIK-a' as string | null,
   generation: 1, canReadProduct: true, canReadLabel: true, canOpenOpening: true, report: vi.fn(),
 }))
 vi.mock('./labelDetailApi', () => ({ fetchInventoryLabelDetail: api.detail }))
+vi.mock('./labelPhysicalApiV2', () => ({ fetchInventoryLabelPhysicalV2: api.physical }))
 vi.mock('../documents/DocumentsPanel', () => ({
   DocumentsPanel: (props: unknown) => {
     documents.panel(props)
@@ -124,11 +125,54 @@ beforeEach(() => {
   scenario.companyId = COMPANY; scenario.namespace = 'SENTETIK-a'; scenario.generation = 1
   scenario.canReadProduct = true; scenario.canReadLabel = true; scenario.canOpenOpening = true; scenario.report.mockReset()
   api.detail.mockReset().mockResolvedValue({ type: 'ok-single', data: fixture() })
+  api.physical.mockReset().mockResolvedValue({ type: 'http', status: 503, body: {} })
   documents.panel.mockReset()
 })
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.clear()) })
 
 describe('InventoryLabelDetailPage', () => {
+  it('shows owner-proven base quantities only after explicit V1 unavailability without kg actions or inferred cost', async () => {
+    api.detail.mockResolvedValue({ type: 'http', status: 503, body: { code: 'inventory_label_detail_unavailable' } })
+    api.physical.mockResolvedValue({ type: 'ok-single', data: {
+      companyId: COMPANY, labelId: LABEL, labelVersion: '7', labelCode: 'SYN-BASE-LABEL', productId: PRODUCT,
+      productVersion: 'product-v1', lotId: LOT, quantityKind: 'BaseUnit', unitId: PARTY, unitProfileId: TRANSFORMATION,
+      unitProfileVersion: 2, quantityScale: 2, physicalQuantity: '10.25', freePhysicalQuantity: '10.25', blockedPhysicalQuantity: '0',
+      quantityKg: null, costStatus: 'NotProjected', balances: [{ ownerKind: 'Company', ownerId: COMPANY,
+        custodianKind: 'Company', custodianId: COMPANY, locationId: LOCATION, block: 'Free', quantity: '10.25', quantityKg: null, pieceCount: null }],
+    } })
+    mount(); await screen.findByRole('heading', { name: 'SYN-BASE-LABEL' })
+    expect(screen.getByText('Onaylı temel birim miktarı')).not.toBeNull()
+    expect(screen.getAllByText('10.25', { selector: 'dd' })).toHaveLength(2)
+    expect(screen.queryByText(/10.25 kg/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Soy ağacı' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Stok hareketleri' })).toBeNull()
+    expect(documents.panel).not.toHaveBeenCalled()
+    expect(api.physical).toHaveBeenCalledWith(COMPANY, LABEL, expect.any(AbortSignal))
+  })
+  it('does not replace a legacy V1 problem with an unproven kilogram fallback', async () => {
+    api.detail.mockResolvedValue({ type: 'http', status: 503, body: { code: 'inventory_label_detail_unavailable' } })
+    api.physical.mockResolvedValue({ type: 'ok-single', data: { quantityKind: 'Kilogram' } })
+    mount(); expect(await screen.findByText('Beklenmeyen yanıt')).not.toBeNull()
+    expect(screen.queryByText('Onaylı temel birim miktarı')).toBeNull()
+  })
+  it('reports revoked authorization on the V2 fallback without displaying stock', async () => {
+    api.detail.mockResolvedValue({ type: 'http', status: 503, body: { code: 'inventory_label_detail_unavailable' } })
+    api.physical.mockResolvedValue({ type: 'http', status: 403, body: {} })
+    mount(); expect(await screen.findByText('Yetkiniz yok')).not.toBeNull()
+    expect(scenario.report).toHaveBeenCalledWith(403, { generation: 1 })
+    expect(screen.queryByText('Onaylı temel birim miktarı')).toBeNull()
+  })
+  it.each([401, 403, 404, 409])('does not probe another read surface after V1 status %s', async (status) => {
+    api.detail.mockResolvedValue({ type: 'http', status, body: {} })
+    mount(); await waitFor(() => expect(api.detail).toHaveBeenCalled())
+    expect(api.physical).not.toHaveBeenCalled()
+  })
+  it('does not interpret an unrelated V1 503 as a base label', async () => {
+    api.detail.mockResolvedValue({ type: 'http', status: 503, body: { code: 'other_unavailable' } })
+    mount(); await waitFor(() => expect(api.detail).toHaveBeenCalled())
+    expect(api.physical).not.toHaveBeenCalled()
+  })
+
   it('reopens one actual label identity together with its ownership, location and quantities', async () => {
     mount(); await ready()
     expect(screen.getByText(LABEL)).not.toBeNull()

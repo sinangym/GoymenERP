@@ -1,0 +1,46 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { decodeInventoryLabelPhysicalV2, type InventoryLabelPhysicalV2 } from './labelPhysicalContractV2'
+import { fetchInventoryLabelPhysicalV2 } from './labelPhysicalApiV2'
+
+const COMPANY = '11111111-1111-1111-1111-111111111111'
+const LABEL = '22222222-2222-2222-2222-222222222222'
+const ID = '33333333-3333-3333-3333-333333333333'
+function fixture(): InventoryLabelPhysicalV2 {
+  return { companyId: COMPANY, labelId: LABEL, labelVersion: '3', labelCode: 'SYN-BASE', productId: ID,
+    productVersion: 'product-v1', lotId: ID, quantityKind: 'BaseUnit', unitId: ID, unitProfileId: ID,
+    unitProfileVersion: 3, quantityScale: 2, physicalQuantity: '10.25', freePhysicalQuantity: '10.25', blockedPhysicalQuantity: '0',
+    quantityKg: null, costStatus: 'NotProjected', balances: [{ ownerKind: 'Company', ownerId: COMPANY,
+      custodianKind: 'Company', custodianId: COMPANY, locationId: ID, block: 'Free', quantity: '10.25', quantityKg: null, pieceCount: null }] }
+}
+beforeEach(() => vi.restoreAllMocks())
+
+describe('frozen physical label contract V2', () => {
+  it('retains exact decimal strings, the actual profile and null kg without computing quantities', () => {
+    expect(decodeInventoryLabelPhysicalV2(fixture(), COMPANY, LABEL)).toEqual(fixture())
+  })
+  it.each([
+    { companyId: ID }, { labelId: ID }, { quantityKg: '10.25' }, { costStatus: 'Known' }, { productVersion: null },
+    { unitProfileVersion: 9007199254740992 }, { quantityScale: 0 }, { unitProfileId: null }, { unknown: true },
+    { physicalQuantity: 10.25 }, { physicalQuantity: '10.250' }, { quantityKind: 'Other' },
+  ])('rejects mismatched or unproven fields %s', (change) => {
+    expect(decodeInventoryLabelPhysicalV2({ ...fixture(), ...change }, COMPANY, LABEL)).toBeNull()
+  })
+  it('rejects missing members, unknown row fields, duplicate rows and enum coercion', () => {
+    const { unitProfileId: omitted, ...missing } = fixture()
+    expect(omitted).not.toBeNull()
+    expect(decodeInventoryLabelPhysicalV2(missing, COMPANY, LABEL)).toBeNull()
+    for (const change of [{ quantityKg: '0' }, { ownerKind: ['Company'] }, { quantity: '1.001' }, { extra: true }]) {
+      expect(decodeInventoryLabelPhysicalV2({ ...fixture(), balances: [{ ...fixture().balances[0], ...change }] }, COMPANY, LABEL)).toBeNull()
+    }
+    expect(decodeInventoryLabelPhysicalV2({ ...fixture(), balances: [...fixture().balances, ...fixture().balances] }, COMPANY, LABEL)).toBeNull()
+  })
+  it('uses the V2 owner path with the existing private company request boundary', async () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify(fixture()), { status: 200 }))
+    await expect(fetchInventoryLabelPhysicalV2(COMPANY, LABEL)).resolves.toEqual({ type: 'ok-single', data: fixture() })
+    expect(request).toHaveBeenCalledWith(`/api/v2/inventory/labels/${LABEL}/physical`, expect.objectContaining({ cache: 'no-store', headers: expect.objectContaining({ 'X-Company-Id': COMPANY }) }))
+  })
+  it.each([401, 403, 404, 409, 503])('preserves owner HTTP failure %s', async (status) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status }))
+    await expect(fetchInventoryLabelPhysicalV2(COMPANY, LABEL)).resolves.toEqual({ type: 'http', status, body: {} })
+  })
+})

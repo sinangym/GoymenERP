@@ -1,0 +1,73 @@
+export interface InventoryLabelPhysicalBalanceV2 {
+  readonly ownerKind: 'Company' | 'Counterparty'
+  readonly ownerId: string
+  readonly custodianKind: 'Company' | 'Counterparty'
+  readonly custodianId: string
+  readonly locationId: string
+  readonly block: 'Free' | 'Blocked'
+  readonly quantity: string
+  readonly quantityKg: string | null
+  readonly pieceCount: number | null
+}
+export interface InventoryLabelPhysicalV2 {
+  readonly companyId: string
+  readonly labelId: string
+  readonly labelVersion: string
+  readonly labelCode: string
+  readonly productId: string
+  readonly productVersion: string | null
+  readonly lotId: string
+  readonly quantityKind: 'Kilogram' | 'BaseUnit'
+  readonly unitId: string
+  readonly unitProfileId: string | null
+  readonly unitProfileVersion: number | null
+  readonly quantityScale: number | null
+  readonly physicalQuantity: string
+  readonly freePhysicalQuantity: string
+  readonly blockedPhysicalQuantity: string
+  readonly quantityKg: string | null
+  readonly costStatus: 'NotProjected'
+  readonly balances: readonly InventoryLabelPhysicalBalanceV2[]
+}
+type ObjectValue = Record<string, unknown>
+const object = (value: unknown): value is ObjectValue => typeof value === 'object' && value !== null && !Array.isArray(value)
+const exact = (value: ObjectValue, keys: readonly string[]) => Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
+const guid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) && value !== '00000000-0000-0000-0000-000000000000'
+const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value === value.trim() && !/[\u0000-\u001f\u007f]/.test(value)
+const quantity = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9]\d*)(\.\d{0,17}[1-9])?$/.test(value) && value.replace('.', '').length <= 29
+const keys = ['companyId', 'labelId', 'labelVersion', 'labelCode', 'productId', 'productVersion', 'lotId', 'quantityKind', 'unitId', 'unitProfileId', 'unitProfileVersion', 'quantityScale', 'physicalQuantity', 'freePhysicalQuantity', 'blockedPhysicalQuantity', 'quantityKg', 'costStatus', 'balances'] as const
+const balanceKeys = ['ownerKind', 'ownerId', 'custodianKind', 'custodianId', 'locationId', 'block', 'quantity', 'quantityKg', 'pieceCount'] as const
+const KG = 'c5ef643e-a6e8-51f3-89f2-8e68b00cb983'
+/** Exact frozen owner contract. No arithmetic, quantity conversion, guessed profile or tolerance. */
+export function decodeInventoryLabelPhysicalV2(value: unknown, companyId: string, labelId: string): InventoryLabelPhysicalV2 | null {
+  if (!object(value) || !exact(value, keys) || value.companyId !== companyId || value.labelId !== labelId || !guid(value.companyId) || !guid(value.labelId)
+    || !text(value.labelVersion) || !/^[1-9]\d{0,18}$/.test(value.labelVersion) || BigInt(value.labelVersion) > 9223372036854775807n
+    || !text(value.labelCode) || value.labelCode.length > 64 || !guid(value.productId) || !guid(value.lotId) || !guid(value.unitId)
+    || value.productVersion !== null && (!text(value.productVersion) || value.productVersion.length > 128)
+    || !quantity(value.physicalQuantity) || !quantity(value.freePhysicalQuantity) || !quantity(value.blockedPhysicalQuantity)
+    || value.costStatus !== 'NotProjected' || !Array.isArray(value.balances) || value.balances.length > 1000) return null
+  if (value.quantityKind === 'BaseUnit') {
+    if (value.productVersion === null || !guid(value.unitProfileId) || !Number.isSafeInteger(value.unitProfileVersion) || (value.unitProfileVersion as number) < 1
+      || !Number.isInteger(value.quantityScale) || (value.quantityScale as number) < 0 || (value.quantityScale as number) > 28 || value.quantityKg !== null) return null
+  } else if (value.quantityKind === 'Kilogram') {
+    if (value.unitId !== KG || value.unitProfileId !== null || value.unitProfileVersion !== null || value.quantityScale !== null || value.quantityKg !== value.physicalQuantity) return null
+  } else return null
+  if (value.quantityKind === 'BaseUnit' && [value.physicalQuantity, value.freePhysicalQuantity, value.blockedPhysicalQuantity]
+    .some((amount) => (amount.split('.')[1]?.length ?? 0) > (value.quantityScale as number))) return null
+  if (value.quantityKind === 'Kilogram' && [value.physicalQuantity, value.freePhysicalQuantity, value.blockedPhysicalQuantity]
+    .some((amount) => (amount.split('.')[1]?.length ?? 0) > 3)) return null
+  const positions = new Set<string>()
+  for (const row of value.balances) {
+    if (!object(row) || !exact(row, balanceKeys) || !['Company', 'Counterparty'].some((kind) => kind === row.ownerKind) || !guid(row.ownerId)
+      || !['Company', 'Counterparty'].some((kind) => kind === row.custodianKind) || !guid(row.custodianId) || !guid(row.locationId)
+      || !['Free', 'Blocked'].some((block) => block === row.block) || !quantity(row.quantity) || row.quantity === '0'
+      || row.pieceCount !== null && (!Number.isSafeInteger(row.pieceCount) || (row.pieceCount as number) < 1)) return null
+    if (value.quantityKind === 'BaseUnit' && (row.quantity.split('.')[1]?.length ?? 0) > (value.quantityScale as number)) return null
+    if (value.quantityKind === 'Kilogram' && (row.quantity.split('.')[1]?.length ?? 0) > 3) return null
+    if (value.quantityKind === 'BaseUnit' ? row.quantityKg !== null || row.pieceCount !== null : row.quantityKg !== row.quantity) return null
+    const key = [row.ownerKind, row.ownerId, row.custodianKind, row.custodianId, row.locationId, row.block].join(':')
+    if (positions.has(key)) return null
+    positions.add(key)
+  }
+  return value as unknown as InventoryLabelPhysicalV2
+}
