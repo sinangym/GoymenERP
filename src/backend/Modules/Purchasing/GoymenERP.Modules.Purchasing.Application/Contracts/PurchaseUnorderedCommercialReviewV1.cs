@@ -56,6 +56,8 @@ public static class PurchaseUnorderedCommercialReviewContractV1
         && request.InvoiceId != Guid.Empty && request.InvoiceLineId != Guid.Empty
         && PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(request.ExpectedInvoiceVersion, out _)
         && request.PageIndex is >= 0 and <= 10000;
+    public static bool TryNativeVersion(string? text, out long version) =>
+        PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(text, out version);
     public static bool TryCandidateQuantity(string? text, out decimal quantity) =>
         PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(text, false, out quantity);
     public static bool Valid(PurchaseUnorderedCommercialReviewSubjectV1? subject) => subject is not null
