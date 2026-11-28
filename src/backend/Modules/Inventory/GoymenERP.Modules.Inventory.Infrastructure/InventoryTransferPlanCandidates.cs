@@ -26,7 +26,9 @@ internal sealed class InventoryTransferPlanCandidates(ICompanyContext company, I
                 new InventoryStockPositionReadQuery(q ?? "", limit, null, null, null, null, null, null,
                     null, null, null, null, null, null, null), cancellationToken);
             await FenceAsync();
-            if (window.Records is null || window.Records.Count > limit) throw Unavailable();
+            if (window.Records is null || window.Records.Count > limit
+                || window.Records.Any(item => item.Label.BaseUnitBinding is not null
+                    || item.Balances.Any(balance => balance.PhysicalQuantity.Binding is not null))) throw Unavailable();
             var projected = window.Records.Select(item => InventoryStockPositionService.View(item, companyId)).ToArray();
             if (projected.Select(x => x.LabelId).Distinct().Count() != projected.Length) throw Unavailable();
             var items = projected.Select(x => new InventoryTransferPlanCandidateV1(x.LabelId, x.LabelCode, x.LabelVersion,

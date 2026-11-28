@@ -980,15 +980,24 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
         CancellationToken cancellationToken)
     {
         var labelIds = lines.Select(line => line.LabelId).ToArray();
-        var labelCount = await dbContext.Labels.AsNoTracking()
-            .CountAsync(row => labelIds.Contains(row.Id), cancellationToken);
+        var labels = await dbContext.Labels.AsNoTracking()
+            .Where(row => labelIds.Contains(row.Id))
+            .Select(row => new { row.Id, row.StockQuantityKind }).ToArrayAsync(cancellationToken);
         var sourceExists = await dbContext.Set<OrganizationLocationReference>().AsNoTracking()
             .AnyAsync(row => row.CompanyId == companyId && row.Id == sourceLocationId, cancellationToken);
         await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
 
-        if (labelCount != labelIds.Length)
+        if (labels.Length != labelIds.Length)
         {
             throw TransferError(404, InventoryTransferCodesV1.LabelNotFound);
+        }
+
+        // V1 plan quantities and every later dispatch/receipt row are kilograms. A base label cannot acquire
+        // an invented KG plan merely because no physical effect is written until dispatch. Its immutable
+        // quantity kind must be supported before creating the plan, command receipt or audit record.
+        if (labels.Any(label => label.StockQuantityKind != 1))
+        {
+            throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         }
 
         if (!sourceExists)
