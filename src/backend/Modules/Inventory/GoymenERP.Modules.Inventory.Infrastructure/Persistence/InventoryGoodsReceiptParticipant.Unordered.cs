@@ -49,6 +49,7 @@ public sealed partial class InventoryGoodsReceiptParticipant
             || !profile.IsActive || profile.Scale is < 0 or > 28 || profile.EffectiveFrom > day
             || profile.EffectiveThrough is { } through && through < day)
             throw Refused(503, InventoryGoodsReceiptCodesV1.QuantityProfileUnavailable);
+        ValidateUnorderedPhysicalQuantity(request, profile.IsKilogram);
         var accepted = DecimalQuantity(source.AcceptedQuantity);
         if (decimal.Round(accepted, profile.IsKilogram ? Math.Min(Kilograms.MaximumDecimals, profile.Scale) : profile.Scale) != accepted)
             throw Refused(400, InventoryGoodsReceiptCodesV1.InvalidQuantity);
@@ -192,6 +193,27 @@ public sealed partial class InventoryGoodsReceiptParticipant
             if (decimal.Round(kilograms, Kilograms.MaximumDecimals) != kilograms || request.PieceCount is < 1)
                 throw Refused(400, InventoryGoodsReceiptCodesV1.InvalidQuantity);
         }
+    }
+
+    internal static void ValidateUnorderedPhysicalQuantity(InventoryUnorderedGoodsReceiptRequestV2 request, bool isKilogram)
+    {
+        var accepted = DecimalQuantity(request.Source.AcceptedQuantity);
+        if (request.BaseQuantity is { } physical)
+        {
+            if (physical != accepted) throw Refused(400, InventoryGoodsReceiptCodesV1.InvalidQuantity);
+            return;
+        }
+        if (isKilogram)
+        {
+            if (DecimalQuantity(request.QuantityKg!) != accepted)
+                throw Refused(400, InventoryGoodsReceiptCodesV1.InvalidQuantity);
+        }
+        else if (request.Source.UnitId == SettingsUnitIdentitiesV1.Piece)
+        {
+            if (request.PieceCount is not { } count || count != accepted)
+                throw Refused(400, InventoryGoodsReceiptCodesV1.InvalidQuantity);
+        }
+        else throw Refused(503, InventoryGoodsReceiptCodesV1.QuantityProfileUnavailable);
     }
 
     private static decimal DecimalQuantity(string text)
