@@ -9,11 +9,11 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 
 public sealed partial class PurchasingStore
 {
-    private async Task<Action> PrepareUnorderedServiceInvoiceBindingsAsync(PurchaseIncomingInvoice invoice, CancellationToken token)
+    private async Task<Action> PrepareUnorderedServiceInvoiceBindingsAsync(PurchaseIncomingInvoice invoice, CancellationToken token, bool mixed = false)
     {
         if (dbContext.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel != IsolationLevel.Serializable
             || invoice.Matches.Count != 0 || invoice.AdditionalCosts.Count != 0 || invoice.Policy is not null
-            || invoice.UnorderedMatches.Count != 0 || invoice.UnorderedServiceMatches.Count == 0) throw InvalidUnorderedBinding();
+            || (!mixed && invoice.UnorderedMatches.Count != 0) || invoice.UnorderedServiceMatches.Count == 0) throw InvalidUnorderedBinding();
         var bindings = new List<PurchaseInvoiceUnorderedServiceBindingRow>();
         foreach (var match in invoice.UnorderedServiceMatches)
         {

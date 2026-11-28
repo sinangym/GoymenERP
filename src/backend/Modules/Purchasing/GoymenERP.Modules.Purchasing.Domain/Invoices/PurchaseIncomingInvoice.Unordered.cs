@@ -35,15 +35,24 @@ public sealed partial class PurchaseIncomingInvoice
     public void MatchUnorderedReceiptShares(long expectedVersion, IEnumerable<PurchaseInvoiceAcceptedUnorderedReceiptMatch> sources, string matchedBy)
     {
         RequireVersion(expectedVersion); RequireStatus(PurchaseIncomingInvoiceStatus.Recorded);
+        var actor = Actor(matchedBy);
+        var frozen = ValidateUnorderedMaterialShares(expectedVersion, sources, requireAllLines: true);
+        UnorderedMatches = Array.AsReadOnly(frozen);
+        MatchedBy = actor; Status = PurchaseIncomingInvoiceStatus.Matched; Version = checked(Version + 1);
+    }
+
+    private PurchaseInvoiceAcceptedUnorderedReceiptMatch[] ValidateUnorderedMaterialShares(long expectedVersion,
+        IEnumerable<PurchaseInvoiceAcceptedUnorderedReceiptMatch> sources, bool requireAllLines)
+    {
         ArgumentNullException.ThrowIfNull(sources);
-        var frozen = sources.ToArray(); var actor = Actor(matchedBy);
+        var frozen = sources.ToArray();
         if (frozen.Length == 0 || frozen.Any(x => x is null || x.AcceptedQuantity is null)
             || frozen.Select(x => (x.InvoiceLineId, x.AcceptanceId, x.AcceptanceLineId)).Distinct().Count() != frozen.Length
             || frozen.Select(x => x.ReviewId).Distinct().Count() != frozen.Length
-            || Lines.Any(line => !frozen.Any(x => x.InvoiceLineId == line.Id)))
+            || requireAllLines && Lines.Any(line => !frozen.Any(x => x.InvoiceLineId == line.Id)))
             throw new PurchasingRuleException(MatchRequired, "Her malzeme fatura satırı gerçek ve kontrol edilmiş kabul paylarıyla eşlenmelidir.");
         foreach (var match in frozen) ValidateUnorderedMaterialProof(match, expectedVersion, whole: false);
-        foreach (var line in Lines)
+        foreach (var line in Lines.Where(line => frozen.Any(x => x.InvoiceLineId == line.Id)))
             if (frozen.Where(x => x.InvoiceLineId == line.Id).Sum(x => x.Quantity) != line.Quantity)
                 throw new PurchasingRuleException(SourceMismatch, "Kabul payları fatura satırının gerçek miktarına eşit olmalıdır.");
         foreach (var group in frozen.GroupBy(x => (x.AcceptanceId, x.AcceptanceLineId)))
@@ -55,8 +64,7 @@ public sealed partial class PurchaseIncomingInvoice
                 || group.Sum(x => x.Quantity) > first.AcceptedQuantity!.Value)
                 throw new PurchasingRuleException(SourceMismatch, "Aynı gerçek mal kabulünün miktarı veya kaynak kimliği uyuşmuyor.");
         }
-        UnorderedMatches = Array.AsReadOnly(frozen);
-        MatchedBy = actor; Status = PurchaseIncomingInvoiceStatus.Matched; Version = checked(Version + 1);
+        return frozen;
     }
 
     private void ValidateUnorderedMaterialProof(PurchaseInvoiceAcceptedUnorderedReceiptMatch match, long expectedVersion, bool whole)

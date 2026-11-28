@@ -29,6 +29,9 @@ public static class PurchaseUnorderedInvoiceMatchContractV1
     public static bool ValidOptions(string? expectedVersion, int pageIndex) =>
         PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(expectedVersion, out _)
         && pageIndex >= 0 && pageIndex <= int.MaxValue / OptionsPageSize;
+    public static bool ValidMixed(PurchaseIncomingInvoiceUnorderedMixedMatchRequestV1? request) => request is not null
+        && Valid(new(request.ExpectedVersion, request.ReviewIds))
+        && ValidService(new(request.ExpectedVersion, request.ServiceSelections));
     public static bool ValidService(PurchaseIncomingInvoiceUnorderedServiceMatchRequestV1? request) => request is not null
         && PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(request.ExpectedVersion, out _)
         && request.Selections is { Count: > 0 } && request.Selections.All(x => x is not null && x.InvoiceLineId != Guid.Empty && x.ControlId != Guid.Empty
@@ -60,3 +63,8 @@ public sealed record PurchaseUnorderedServiceInvoiceMatchOptionsV1(Guid InvoiceI
 public sealed record PurchaseUnorderedServiceInvoiceMatchOptionV1(Guid ControlId, Guid AcceptanceId, Guid AcceptanceLineId,
     string AcceptanceVersion, Guid ServiceTypeId, string ServiceTypeVersion, Guid UnitId, Guid UnitProfileId,
     string UnitProfileVersion, int QuantityScale, string AcceptedQuantity, string AvailableQuantity, IReadOnlyList<Guid> InvoiceLineIds);
+
+/// <summary>One native invoice match containing both actual source families. No client price or PO.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PurchaseIncomingInvoiceUnorderedMixedMatchRequestV1(string ExpectedVersion,
+    IReadOnlyList<Guid> ReviewIds, IReadOnlyList<PurchaseUnorderedServiceInvoiceSelectionV1> ServiceSelections);

@@ -35,7 +35,13 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
         if (Status >= PurchaseIncomingInvoiceStatus.Matched)
         {
             if (MatchedBy is null) throw Invalid();
-            if (UnorderedServiceMatches is { Length: > 0 })
+            if (UnorderedServiceMatches is { Length: > 0 } && UnorderedMatches is { Length: > 0 })
+            {
+                if (Matches.Length != 0 || AdditionalCosts is { Length: > 0 } || Policy is not null || VarianceDecision is not null
+                    || !Lines.Any(x => x.LinePurpose == "service") || !Lines.Any(x => x.LinePurpose is "production-input" or "resale")) throw Invalid();
+                invoice.MatchUnorderedMixed(invoice.Version, UnorderedMatches, UnorderedServiceMatches, MatchedBy);
+            }
+            else if (UnorderedServiceMatches is { Length: > 0 })
             {
                 if (UnorderedMatches is { Length: > 0 } || Matches.Length != 0 || AdditionalCosts is { Length: > 0 } || Policy is not null || VarianceDecision is not null) throw Invalid();
                 invoice.MatchUnorderedServices(invoice.Version, UnorderedServiceMatches, MatchedBy);

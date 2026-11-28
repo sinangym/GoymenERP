@@ -252,3 +252,28 @@ it('reloads service controls and submits only chosen real control identities and
   await waitFor(() => expect(submitInvoiceCommand).toHaveBeenCalledTimes(2))
   expect(vi.mocked(submitInvoiceCommand).mock.calls[1]).toEqual(original)
 })
+
+it('submits mixed genuine material reviews and service controls in one retained invoice attempt', async () => {
+  const existing = incomingInvoiceFixture(), material = { ...existing.lines[0], linePurpose: 'resale' },
+    service = { ...material, id: id(65), lineNo: 2, linePurpose: 'service', itemType: 'Service', serviceTypeId: id(70) }, invoice = { ...existing, lines: [material, service] }
+  vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: invoice })
+  vi.mocked(fetchUnorderedMatchOptions).mockResolvedValue({ type: 'ok-single', data: { invoiceId: invoice.id, invoiceVersion: invoice.version,
+    pageIndex: 0, hasMore: false, items: [{ reviewId: id(91), invoiceLineId: material.id, acceptanceId: id(92), acceptanceLineId: id(93), acceptanceVersion: '1',
+      receiptId: id(94), productId: material.productId, unitId: material.unitId, unitProfileId: id(95), unitProfileVersion: '7', quantity: material.quantity,
+      currencyId: invoice.currencyId, amounts: material.amounts, functionalAmounts: material.functionalAmounts }] } })
+  vi.mocked(fetchUnorderedServiceMatchOptions).mockResolvedValue({ type: 'ok-single', data: { invoiceId: invoice.id, invoiceVersion: invoice.version,
+    pageIndex: 0, hasMore: false, items: [{ controlId: id(71), acceptanceId: id(72), acceptanceLineId: id(73), acceptanceVersion: '1',
+      serviceTypeId: id(70), serviceTypeVersion: '1', unitId: service.unitId, unitProfileId: id(74), unitProfileVersion: '7', quantityScale: 2,
+      acceptedQuantity: '10', availableQuantity: '6', invoiceLineIds: [service.id] }] } })
+  mount(true); fireEvent.click(await screen.findByRole('button', { name: UM.open }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: UM.select }))
+  fireEvent.click(screen.getByRole('button', { name: UM.mixedSubmit }))
+  expect(submitInvoiceCommand).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: UM.serviceOpen }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: UM.serviceSelect }))
+  fireEvent.change(screen.getByLabelText(UM.serviceQuantity), { target: { value: '2,00' } })
+  fireEvent.click(screen.getByRole('button', { name: UM.mixedSubmit }))
+  await waitFor(() => expect(submitInvoiceCommand).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(submitInvoiceCommand).mock.calls[0][2]).toEqual({ action: 'unordered-mixed-matching', request: { expectedVersion: invoice.version,
+    reviewIds: [id(91)], serviceSelections: [{ invoiceLineId: service.id, controlId: id(71), quantity: '2' }] } })
+})

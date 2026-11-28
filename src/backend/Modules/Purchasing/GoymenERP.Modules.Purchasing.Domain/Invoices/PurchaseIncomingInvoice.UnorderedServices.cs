@@ -19,11 +19,21 @@ public sealed partial class PurchaseIncomingInvoice
         IEnumerable<PurchaseInvoiceAcceptedUnorderedServiceMatch> sources, string matchedBy)
     {
         RequireVersion(expectedVersion); RequireStatus(PurchaseIncomingInvoiceStatus.Recorded);
+        var actor = Actor(matchedBy);
+        var frozen = ValidateUnorderedServiceShares(expectedVersion, sources, requireAllLines: true);
+        UnorderedServiceMatches = Array.AsReadOnly(frozen);
+        MatchedBy = actor; Status = PurchaseIncomingInvoiceStatus.Matched; Version = checked(Version + 1);
+        // Actual invoice amounts remain on the invoice line. No share-price allocation or synthetic PO policy is created.
+    }
+
+    private PurchaseInvoiceAcceptedUnorderedServiceMatch[] ValidateUnorderedServiceShares(long expectedVersion,
+        IEnumerable<PurchaseInvoiceAcceptedUnorderedServiceMatch> sources, bool requireAllLines)
+    {
         ArgumentNullException.ThrowIfNull(sources);
-        var frozen = sources.ToArray(); var actor = Actor(matchedBy);
+        var frozen = sources.ToArray();
         if (frozen.Length == 0 || frozen.Any(x => x is null)
             || frozen.Select(x => (x.InvoiceLineId, x.AcceptanceId, x.AcceptanceLineId)).Distinct().Count() != frozen.Length
-            || Lines.Any(line => !frozen.Any(x => x.InvoiceLineId == line.Id)))
+            || requireAllLines && Lines.Any(line => !frozen.Any(x => x.InvoiceLineId == line.Id)))
             throw new PurchasingRuleException(MatchRequired, "Her hizmet fatura satırı gerçek kabul paylarıyla eşlenmelidir.");
         foreach (var match in frozen)
         {
@@ -44,7 +54,7 @@ public sealed partial class PurchaseIncomingInvoice
                 || WorkInboxRulesV1.SameUser(match.ControlledBy, match.AcceptanceRecordedBy))
                 throw new PurchasingRuleException(SourceMismatch, "Hizmet kabul payı ve bağımsız teslim kontrolü fatura kaynağıyla uyuşmuyor.");
         }
-        foreach (var line in Lines)
+        foreach (var line in Lines.Where(line => frozen.Any(x => x.InvoiceLineId == line.Id)))
             if (frozen.Where(x => x.InvoiceLineId == line.Id).Sum(x => x.Quantity) != line.Quantity)
                 throw new PurchasingRuleException(SourceMismatch, "Hizmet kabul payları fatura satırının gerçek miktarına eşit olmalıdır.");
         foreach (var group in frozen.GroupBy(x => (x.AcceptanceId, x.AcceptanceLineId)))
@@ -57,9 +67,7 @@ public sealed partial class PurchaseIncomingInvoice
                 || group.Sum(x => x.Quantity) > source.AcceptedQuantity)
                 throw new PurchasingRuleException(SourceMismatch, "Aynı hizmet kabulünün değişmez miktarı aşılmış veya kaynak kanıtı değiştirilmiş.");
         }
-        UnorderedServiceMatches = Array.AsReadOnly(frozen);
-        MatchedBy = actor; Status = PurchaseIncomingInvoiceStatus.Matched; Version = checked(Version + 1);
-        // Actual invoice amounts remain on the invoice line. No share-price allocation or synthetic PO policy is created.
+        return frozen;
     }
 
     private static bool Hash(string value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);

@@ -258,6 +258,12 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
 
     private async Task<Action> PrepareIncomingInvoiceReceiptBindingsAsync(PurchaseIncomingInvoice invoice, Guid[] lockedOrders, CancellationToken token)
     {
+        if (invoice.UnorderedServiceMatches.Count > 0 && invoice.UnorderedMatches.Count > 0)
+        {
+            var stageMaterials = await PrepareUnorderedMaterialShareBindingsAsync(invoice, token);
+            var stageServices = await PrepareUnorderedServiceInvoiceBindingsAsync(invoice, token, mixed: true);
+            return () => { stageMaterials(); stageServices(); };
+        }
         if (invoice.UnorderedServiceMatches.Count > 0) return await PrepareUnorderedServiceInvoiceBindingsAsync(invoice, token);
         if (invoice.UnorderedMatches.Any(x => x.AcceptedQuantity is not null)) return await PrepareUnorderedMaterialShareBindingsAsync(invoice, token);
         if (invoice.UnorderedMatches.Count > 0) return await PrepareUnorderedInvoiceBindingsAsync(invoice, token);

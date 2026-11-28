@@ -47,6 +47,18 @@ public static partial class PurchasingEndpoints
             .ProducesErpCodeLessNotFound().ProducesErpConflict(PurchasingProblemCodesV1.VersionConflict)
             .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
 
+        InvoiceMutation(group.MapPost("/{id:guid}/unordered-mixed-matching", (Guid id, HttpContext context,
+            [FromServices] IPurchaseIncomingInvoiceWorkflowV1 service, ICorrelationContext correlation, CancellationToken token) =>
+        {
+            SetPrivateNoStore(context.Response);
+            if (context.Request.Query.Count != 0) return Task.FromResult(Problem(400, "validation_failed", correlation));
+            return MutateAsync(context, correlation, ReadUnorderedMixedInvoiceMatch,
+                async (request, metadata) => PurchaseIncomingInvoiceWireV1.Response(
+                    await service.MatchUnorderedMixedAsync(id, request, metadata, token)), token);
+        }).WithName("MatchPurchaseIncomingInvoiceUnorderedMixedV1")
+            .RequireAuthorization(PurchaseIncomingInvoicePermissionNamesV1.Match)
+            .Accepts<PurchaseIncomingInvoiceUnorderedMixedMatchRequestV1>("application/json"));
+
         InvoiceMutation(group.MapPost("/{id:guid}/unordered-service-matching", (Guid id, HttpContext context,
             [FromServices] IPurchaseIncomingInvoiceWorkflowV1 service, ICorrelationContext correlation, CancellationToken token) =>
         {
@@ -70,6 +82,13 @@ public static partial class PurchasingEndpoints
         }).WithName("MatchPurchaseIncomingInvoiceUnorderedV1")
             .RequireAuthorization(PurchaseIncomingInvoicePermissionNamesV1.Match)
             .Accepts<PurchaseIncomingInvoiceUnorderedMatchRequestV1>("application/json"));
+    }
+
+    private static PurchaseIncomingInvoiceUnorderedMixedMatchRequestV1 ReadUnorderedMixedInvoiceMatch(string text)
+    {
+        var request = PurchaseServiceOrderJsonV1.Read<PurchaseIncomingInvoiceUnorderedMixedMatchRequestV1>(text);
+        if (!PurchaseUnorderedInvoiceMatchContractV1.ValidMixed(request)) throw new JsonException();
+        return request;
     }
 
     private static PurchaseIncomingInvoiceUnorderedServiceMatchRequestV1 ReadUnorderedServiceInvoiceMatch(string text)

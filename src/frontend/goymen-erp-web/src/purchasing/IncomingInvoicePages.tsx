@@ -152,6 +152,22 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
     const selections = serviceSelected.map(x => ({ ...x, quantity: x.quantity.includes('.') ? x.quantity.replace(/0+$/, '').replace(/\.$/, '') : x.quantity }))
     setError(null); attempt.submit({ action: 'unordered-service-matching', request: { expectedVersion: invoice.version, selections } })
   }
+  function matchUnorderedMixed() {
+    if (attempt.locked || Object.values(commercialPending).some(Boolean) || !canMatch) return
+    const materialLines = invoice.lines.filter(line => ['production-input', 'resale'].includes(line.linePurpose))
+    const serviceLines = invoice.lines.filter(line => line.linePurpose === 'service')
+    if (materialLines.length === 0 || serviceLines.length === 0 || materialLines.length + serviceLines.length !== invoice.lines.length
+      || materialLines.some(line => !unorderedSelected.some(x => x.invoiceLineId === line.id))
+      || serviceLines.some(line => !serviceSelected.some(x => x.invoiceLineId === line.id))
+      || unorderedSelected.some(x => !materialLines.some(line => line.id === x.invoiceLineId))
+      || serviceSelected.some(x => !serviceLines.some(line => line.id === x.invoiceLineId) || !invoiceQuantity(x.quantity))
+      || new Set(unorderedSelected.map(x => x.reviewId)).size !== unorderedSelected.length
+      || new Set(unorderedSelected.map(x => `${x.invoiceLineId}:${x.acceptanceId}:${x.acceptanceLineId}`)).size !== unorderedSelected.length
+      || new Set(serviceSelected.map(x => `${x.invoiceLineId}:${x.controlId}`)).size !== serviceSelected.length) { setError(UM.invalid); return }
+    const serviceSelections = serviceSelected.map(x => ({ ...x, quantity: x.quantity.includes('.') ? x.quantity.replace(/0+$/, '').replace(/\.$/, '') : x.quantity }))
+    setError(null); attempt.submit({ action: 'unordered-mixed-matching', request: { expectedVersion: invoice.version,
+      reviewIds: unorderedSelected.map(x => x.reviewId), serviceSelections } })
+  }
   const workflowLocked = attempt.locked || Object.values(commercialPending).some(Boolean)
   const answer = attempt.outcome
   return <>
@@ -175,10 +191,10 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
         ? <ExpenseChoices binding={binding} invoice={invoice} line={line} selected={expenseSelected} locked={workflowLocked} onSelected={setExpenseSelected} />
         : <ReceiptChoices binding={binding} invoice={invoice} line={line} selected={selected} locked={workflowLocked} onSelected={setSelected} /> : null}
     </article>)}
-    {invoice.status === 'Recorded' && canMatch && invoice.lines.every(line => ['production-input', 'resale'].includes(line.linePurpose))
+    {invoice.status === 'Recorded' && canMatch && invoice.lines.some(line => ['production-input', 'resale'].includes(line.linePurpose))
       ? <UnorderedInvoiceMatchChoices company={binding.company} namespace={binding.namespace} entry={binding.entry} invoice={invoice}
         selected={unorderedSelected} locked={workflowLocked} onSelected={setUnorderedSelected} /> : null}
-    {invoice.status === 'Recorded' && canMatch && invoice.lines.every(line => line.linePurpose === 'service')
+    {invoice.status === 'Recorded' && canMatch && invoice.lines.some(line => line.linePurpose === 'service')
       ? <UnorderedServiceInvoiceMatchChoices company={binding.company} namespace={binding.namespace} entry={binding.entry} invoice={invoice}
         selected={serviceSelected} locked={workflowLocked} onSelected={setServiceSelected} /> : null}
     {invoice.variances.length === 0 ? null : <section aria-label={T.variances}>
@@ -200,7 +216,10 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
       {invoice.status === 'Recorded' && canMatch ? <><p>{T.matchingHint}</p><Button type="button" onClick={match}>{T.match}</Button>
         {invoice.lines.every(line => ['production-input', 'resale'].includes(line.linePurpose))
           ? <Button type="button" onClick={matchUnordered}>{UM.submit}</Button> : null}
-        {invoice.lines.every(line => line.linePurpose === 'service') ? <Button type="button" onClick={matchUnorderedServices}>{UM.serviceSubmit}</Button> : null}</> : null}
+        {invoice.lines.every(line => line.linePurpose === 'service') ? <Button type="button" onClick={matchUnorderedServices}>{UM.serviceSubmit}</Button> : null}
+        {invoice.lines.some(line => line.linePurpose === 'service') && invoice.lines.some(line => ['production-input', 'resale'].includes(line.linePurpose))
+          && invoice.lines.every(line => ['production-input', 'resale', 'service'].includes(line.linePurpose))
+          ? <Button type="button" onClick={matchUnorderedMixed}>{UM.mixedSubmit}</Button> : null}</> : null}
       {invoice.status === 'Matched' && invoice.variances.length > 0 && invoice.varianceDecision === null && canApprove ? <>
         <Field label={T.reason}>{(props) => <textarea {...props} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
         <Button type="button" onClick={() => { if (!reason.trim()) { setError(T.invalidReason); return }
