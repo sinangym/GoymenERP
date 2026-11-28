@@ -8,6 +8,17 @@ namespace GoymenERP.Api.Ai.Pilot;
 /// a missing selected field, duplicate key or unsupported selected structure refuses the complete result.</summary>
 public static class AiExternalReadPilotProjectionV1
 {
+    public static bool TryProjectApproved(string toolId, string json, IReadOnlyList<AiFieldTagV1> approved, out string? projected)
+    {
+        projected = null;
+        if (approved.Any(field => field is null || !AiExternalReadPilotApprovedScopeV1.Allows(toolId, field.FieldName))
+            || !TryProject(json, approved, out var candidate)) return false;
+        using var document = JsonDocument.Parse(candidate!);
+        if (document.RootElement.EnumerateObject().Any(field => !AiExternalReadPilotApprovedScopeV1.ValidValue(field.Name, field.Value))) return false;
+        projected = candidate;
+        return true;
+    }
+
     public static bool TryProject(string json, IReadOnlyList<AiFieldTagV1> approved, out string? projected)
     {
         projected = null;

@@ -1,7 +1,7 @@
 namespace GoymenERP.Api.Ai.Pilot;
 
-/// <summary>Current native user's exact read bridge. No policy implementation is supplied or inferred; without it
-/// this adapter remains closed. No external identity registration, protocol server, model or parallel tool runner.</summary>
+/// <summary>Current native user's exact read bridge. Without an explicit approved policy this adapter remains
+/// closed. No external identity registration, protocol server, model or parallel tool runner.</summary>
 public sealed class AiExternalReadPilotServiceV1(AiAskService native,
     AiExternalReadPilotAdmissionV1? admission = null)
 {

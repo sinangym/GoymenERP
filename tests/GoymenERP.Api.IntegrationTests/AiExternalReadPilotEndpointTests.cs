@@ -22,8 +22,10 @@ public sealed class AiExternalReadPilotEndpointTests(GoymenErpApiFactory factory
         Assert.Equal(["POST"], endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods);
         Assert.Contains(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(), x => x.Policy == ErpPermissions.AiPanelUse);
         Assert.NotNull(endpoint.Metadata.GetMetadata<PrivateNoStoreOnAuthorizationFailureMetadata>());
-        Assert.Null(factory.Services.GetService<IAiExternalReadPilotPolicyV1>());
-        Assert.Null(factory.Services.GetService<AiExternalReadPilotAdmissionV1>());
+        using var scope = factory.Services.CreateScope();
+        Assert.IsType<ConfiguredAiExternalReadPilotPolicyV1>(scope.ServiceProvider.GetRequiredService<IAiExternalReadPilotPolicyV1>());
+        var options = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<AiExternalReadPilotOptionsV1>>().Value;
+        Assert.False(options.Enabled); Assert.Empty(options.Policies);
     }
 
     [Fact]

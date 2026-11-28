@@ -56,7 +56,7 @@ public sealed partial class AiAskService
                 || dataClass > descriptor.DataClass || dataClass > AiDataClassV1.Internal
                 || source.AsOfUtc == default || source.AsOfUtc.Offset != TimeSpan.Zero
                 || string.IsNullOrWhiteSpace(source.SourceVersion)) return Closed(AiExternalReadPilotStatusV1.Refused);
-            if (!AiExternalReadPilotProjectionV1.TryProject(content, approved.Tool.OutputFields, out var projected))
+            if (!AiExternalReadPilotProjectionV1.TryProjectApproved(descriptor.ToolId, content, approved.Tool.OutputFields, out var projected))
                 return Closed(AiExternalReadPilotStatusV1.Refused);
             // No callback/model/owner can widen the exact captured approval between read and release.
             if (!await Fresh(token) || !await admission.CheckBoundAsync(context, descriptor.ToolId, descriptor.Version,

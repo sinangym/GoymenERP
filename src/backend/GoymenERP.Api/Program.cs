@@ -664,6 +664,7 @@ app.MapIdentityEndpoints();
 app.MapAuditEndpoints();
 app.MapSecurityEventsEndpoints();
 app.MapAiEndpoints();
+app.MapAiExternalReadPilotEndpoints();
 app.MapAiRecordEmailEndpoints();
 app.MapAiKnowledgeEndpoints();
 app.MapCounterpartyEndpoints();

@@ -110,8 +110,9 @@ public sealed class AiExternalReadPilotAdmissionAuditTests
         var audit = Assert.IsType<AiExternalReadPilotAdmissionAuditV1>(first.ServiceProvider.GetRequiredService<IAiExternalReadPilotAdmissionAuditV1>());
         Assert.Same(audit, first.ServiceProvider.GetRequiredService<IAiExternalReadPilotAdmissionAuditV1>());
         Assert.NotSame(audit, second.ServiceProvider.GetRequiredService<IAiExternalReadPilotAdmissionAuditV1>());
-        Assert.Null(first.ServiceProvider.GetService<IAiExternalReadPilotPolicyV1>());
-        Assert.Null(first.ServiceProvider.GetService<AiExternalReadPilotAdmissionV1>());
+        Assert.IsType<ConfiguredAiExternalReadPilotPolicyV1>(first.ServiceProvider.GetRequiredService<IAiExternalReadPilotPolicyV1>());
+        var pilot = first.ServiceProvider.GetRequiredService<IOptions<AiExternalReadPilotOptionsV1>>().Value;
+        Assert.False(pilot.Enabled); Assert.Empty(pilot.Policies);
         var options = first.ServiceProvider.GetRequiredService<IOptions<AiRuntimeOptions>>().Value;
         Assert.False(options.Enabled); Assert.Empty(options.AllowedTools);
         Assert.Equal(0, provider.GetRequiredService<NoSqlProbe>().Calls);

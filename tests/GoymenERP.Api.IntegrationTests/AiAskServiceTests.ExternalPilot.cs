@@ -96,6 +96,8 @@ public sealed partial class AiAskServiceTests
         Assert.NotEqual(AiExternalReadPilotStatusV1.Read, (await g.Read()).Status);
     }
 
+    private const string ExternalToolId = "work.inbox-awaiting-me.v1";
+
     private sealed class ExternalFixture
     {
         public AiRuntimeOptions Options { get; } = Harness.ReadyOptions();
@@ -111,13 +113,13 @@ public sealed partial class AiAskServiceTests
         public AiAskService Native { get; }
         public AiExternalReadPilotAdmissionV1 Admission { get; }
         public AiExternalReadPilotRequestV1 Request { get; }
-        public AiSourceV1 Source => new(ToolId, ToolVersion, "item", Target, "SENTETIK private title", "native-rv-1",
+        public AiSourceV1 Source => new(ExternalToolId, ToolVersion, "item", Target, "SENTETIK private title", "native-rv-1",
             new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero), AiDataClassV1.Internal);
         public ExternalFixture()
         {
-            Tools = [new(Descriptor(ToolId, AiToolRiskClassV1.Read, ["itemId"])),
-                new(Descriptor("test.pilot-two.v1", AiToolRiskClassV1.Read, ["itemId"])),
-                new(Descriptor("test.pilot-three.v1", AiToolRiskClassV1.Read, ["itemId"]))];
+            Tools = [new(Descriptor(ExternalToolId, AiToolRiskClassV1.Read, ["itemId"])),
+                new(Descriptor("work.my-tasks.v1", AiToolRiskClassV1.Read, ["itemId"])),
+                new(Descriptor("counterparty.role-counts.v1", AiToolRiskClassV1.Read, ["itemId"]))];
             Options.AllowedTools = Tools.Select(tool => new AiAllowedToolOptions { ToolId = tool.Descriptor.ToolId,
                 Version = tool.Descriptor.Version, DescriptionSha256 = AiToolDescriptionPinV1.Compute(tool.Descriptor) }).ToList();
             var catalog = new AiToolCatalog(Tools, Microsoft.Extensions.Options.Options.Create(Options));
@@ -125,13 +127,15 @@ public sealed partial class AiAskServiceTests
             Policy.Value = new(AiAskServiceTests.Company, Actor.ToString("D"), "SENTETIK-approved", 1, true,
                 Tools.Select(tool => new AiExternalReadPilotToolV1(tool.Descriptor.ToolId, tool.Descriptor.Version,
                     AiToolDescriptionPinV1.Compute(tool.Descriptor), tool.Descriptor.Contract.FieldPolicy, true,
-                    [new("complete", AiDataClassV1.Internal, AiSensitiveDataTypeV1.None), new("count", AiDataClassV1.Internal, AiSensitiveDataTypeV1.None)])).ToArray());
+                    tool.Descriptor.ToolId == ExternalToolId
+                        ? [new("complete", AiDataClassV1.Internal, AiSensitiveDataTypeV1.None), new("count", AiDataClassV1.Internal, AiSensitiveDataTypeV1.None)]
+                        : [new("complete", AiDataClassV1.Internal, AiSensitiveDataTypeV1.None)])).ToArray());
             Admission = new(catalog, Policy, Company, user, Session, Authority, Audit);
             var correlation = new CorrelationContext(); correlation.Set("SENTETIK-correlation", null, SourceChannels.Web, null, null);
             Native = new(Microsoft.Extensions.Options.Options.Create(Options), new TestHostEnvironment("Development"), Provider,
                 catalog, user, Company, Authority, Session, correlation, Writer, TimeProvider.System, Gateway);
             using var args = JsonDocument.Parse("{\"itemId\":\"cccccccc-0000-4000-8000-000000000003\"}");
-            Request = new(ToolId, ToolVersion, args.RootElement.Clone());
+            Request = new(ExternalToolId, ToolVersion, args.RootElement.Clone());
             Tools[0].NextResult = new(AiToolOutcomeV1.Succeeded,
                 "{\"count\":9007199254740993,\"complete\":true,\"items\":[{\"title\":\"SENTETIK private title\"}]}", Source);
         }

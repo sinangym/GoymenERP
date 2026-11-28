@@ -29,7 +29,12 @@ public static class AiRuntimeServiceCollectionExtensions
             .Bind(configuration.GetSection(ScheduledTasks.AiScheduledTaskApiOptions.SectionName));
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<FakeAiModelProvider>();
-        // Metadata admission audit only. No pilot policy, dispatch, endpoint or external access is enabled.
+        // AI-D57: source wiring only; default-disabled policy has no approved users or activation.
+        services.AddOptions<Pilot.AiExternalReadPilotOptionsV1>()
+            .Bind(configuration.GetSection(Pilot.AiExternalReadPilotOptionsV1.SectionName));
+        services.TryAddScoped<Pilot.IAiExternalReadPilotPolicyV1, Pilot.ConfiguredAiExternalReadPilotPolicyV1>();
+        services.TryAddScoped<Pilot.AiExternalReadPilotAdmissionV1>();
+        services.TryAddScoped<Pilot.AiExternalReadPilotServiceV1>();
         services.TryAddScoped<Pilot.IAiExternalReadPilotAdmissionAuditV1, Pilot.AiExternalReadPilotAdmissionAuditV1>();
 
         // External provider (Issue #66 NS-06): adapter code only. No provider is selected, no key is configured and
