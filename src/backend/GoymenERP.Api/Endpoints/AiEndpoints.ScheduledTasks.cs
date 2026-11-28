@@ -20,7 +20,7 @@ public static partial class AiEndpoints
     private static readonly JsonSerializerOptions ScheduledTaskJson = new(JsonSerializerDefaults.Web)
     { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true };
     private static readonly string[] ScheduledConflicts = ["ai_scheduled_task_exists", "ai_scheduled_task_active_limit",
-        "ai_scheduled_task_schedule_changed", "ai_scheduled_task_idempotency_conflict", "ai_scheduled_task_version_conflict", "ai_scheduled_task_closed"];
+        "ai_scheduled_task_schedule_changed", "ai_scheduled_task_idempotency_conflict", "ai_scheduled_task_version_conflict", "ai_scheduled_task_closed", "ai_scheduled_task_purpose_changed"];
 
     // Root composes this once from MapAiEndpoints. No manager, execution, timer or dispatch route exists here.
     private static void MapScheduledTaskEndpoints(IEndpointRouteBuilder endpoints)
