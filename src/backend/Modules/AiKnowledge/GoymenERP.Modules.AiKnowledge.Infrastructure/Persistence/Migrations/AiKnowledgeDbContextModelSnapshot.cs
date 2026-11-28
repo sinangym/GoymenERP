@@ -582,7 +582,7 @@ namespace GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ScheduledTasks", "ai", t =>
                         {
-                            t.HasCheckConstraint("CK_AiScheduledTasks_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [TaskId] <> '00000000-0000-0000-0000-000000000000' AND LEN([OwnerActorId]) > 0 AND [Purpose] = 'work.morning-summary.v1' AND [Effect] = 1 AND [State] BETWEEN 1 AND 4 AND [Version] > 0 AND LEN([ScheduleVersion]) > 0 AND [UpdatedAtUtc] >= [CreatedAtUtc]");
+                            t.HasCheckConstraint("CK_AiScheduledTasks_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [TaskId] <> '00000000-0000-0000-0000-000000000000' AND LEN([OwnerActorId]) > 0 AND [Purpose] = 'work.morning-summary.v1' AND [Effect] IN (1, 2) AND [State] BETWEEN 1 AND 4 AND [Version] > 0 AND LEN([ScheduleVersion]) > 0 AND [UpdatedAtUtc] >= [CreatedAtUtc]");
                         });
                 });
 

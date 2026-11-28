@@ -151,6 +151,13 @@ public sealed partial class AiScheduledTaskServiceTests
             Assert.All(entity.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
         }
         Assert.False(db.Database.HasPendingModelChanges());
+        var generatedEffect = new AddAiScheduledGeneratedSummaryEffect();
+        Assert.DoesNotContain(generatedEffect.UpOperations, operation => operation is SqlOperation);
+        Assert.Contains(generatedEffect.UpOperations.OfType<AddCheckConstraintOperation>(), operation => operation.Sql.Contains("[Effect] IN (1, 2)", StringComparison.Ordinal));
+        var effectGuard = Assert.IsType<SqlOperation>(generatedEffect.DownOperations[0]);
+        Assert.Contains("THROW 52375", effectGuard.Sql, StringComparison.Ordinal);
+        Assert.Contains("UPDLOCK, HOLDLOCK", effectGuard.Sql, StringComparison.Ordinal);
+        Assert.Single(generatedEffect.DownOperations.OfType<SqlOperation>());
         var snapshot = db.GetService<IMigrationsAssembly>().ModelSnapshot!.Model;
         var scheduledTables = new[] { "ScheduledTasks", "ScheduledTaskCommands", "ScheduledTaskRuns", "ScheduledTaskEvents" };
         foreach (var type in new[] { typeof(AiScheduledTaskRow), typeof(AiScheduledTaskCommandRow), typeof(AiScheduledTaskRunRow), typeof(AiScheduledTaskEventRow) })

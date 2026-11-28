@@ -54,3 +54,10 @@ model adı uydurulmaz. `Panel` için model bilgisi, her iki özellik için polit
 İçerik kopyalanmaz; mevcut 90 günlük hash/ayrı kimlik düzeni korunur. Down ilk işlemde **THROW 52314**
 ile Document veya eski şemaya sığmayan kanıtı korur; yalnız eski Panel kanıtları geri almaya engel değildir.
 52314 kaynakta ve 28 Kasım kontrolündeki 11 açık PR farkında kullanılmıyordu. Gerçek SQL ve K3 kabulü bekler.
+
+### Scheduled summary effect
+
+`20261128212925_AddAiScheduledGeneratedSummaryEffect` widens the native task check from read-only to
+read or produce-summary. Existing receipt tables are reused. Down first locks and refuses with
+**THROW 52375** while a non-read task remains; no task or receipt is deleted. Migration/model and
+real SQL guard sources are in the scheduled-task tests. SQL, full CI and independent K3 remain pending.

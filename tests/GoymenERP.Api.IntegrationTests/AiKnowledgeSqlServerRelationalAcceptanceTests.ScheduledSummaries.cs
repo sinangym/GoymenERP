@@ -16,7 +16,12 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             var production = new ScheduledSummaryPort(); var ports = new ScheduledPorts(); var id = Guid.NewGuid();
             await using (var owner = new ScheduledScope(provider, connection, ports, summaries: production))
             {
+                var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+                    new GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations.AddAiScheduledGeneratedSummaryEffect().DownOperations[0]).Sql;
+                await owner.Database.Database.ExecuteSqlRawAsync(guard);
                 await owner.Service.CreateAsync(id, ScheduledDefinition with { Effect = AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification }, ScheduledMeta("create-summary"));
+                Assert.Equal(52375, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(
+                    () => owner.Database.Database.ExecuteSqlRawAsync(guard))).Number);
                 var result = await owner.Service.RunCurrentAsync(id, new(1, ScheduledAt, "settings-1"), ScheduledMeta("produce-summary"));
                 Assert.True(result.Run!.Summary!.IsBoundTo(result.Run));
                 Assert.Equal(1, production.Composes);
