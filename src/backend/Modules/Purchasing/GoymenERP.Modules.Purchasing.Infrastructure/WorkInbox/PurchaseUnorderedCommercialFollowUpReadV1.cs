@@ -114,7 +114,8 @@ public sealed class PurchaseUnorderedCommercialFollowUpReadV1(PurchasingDbContex
     private async Task<(Guid Company, string Actor)> RequireAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!user.IsAuthenticated || !Guid.TryParse(user.UserId, out var actor) || actor == Guid.Empty) throw Failure(401);
+        if (!user.IsAuthenticated || string.IsNullOrWhiteSpace(user.UserId) || user.UserId != user.UserId.Trim()
+            || user.UserId.Length > 128) throw Failure(401);
         if (!company.IsResolved || company.CompanyId == Guid.Empty || !user.CanAccessCompany(company.CompanyId)) throw Failure(403);
         var id = company.CompanyId; var actorText = user.UserId!;
         var grant = await authority.RevalidatePermissionScopeAsync(PurchaseUnorderedCommercialReviewContractV1.Permission, id, token);
