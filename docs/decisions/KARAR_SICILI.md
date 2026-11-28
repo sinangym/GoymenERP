@@ -1,5 +1,7 @@
 # Göymen ERP Karar Sicili v1.0
 
+Son kapanış kararları: [ALS-D133 / URN-D28 — siparişsiz hizmette dar tek kontrol ve temel birim transferinde kısmi kabul](SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md). Kontrol gerçek kabulün içerik/sürümüne bağlıdır; kalan transfer miktarı yoldaki stokta açık kalır. Otomatik grant, tolerans, kayıp veya stok silme açılmaz.
+
 Son zamanlı görev yönetimi kararı: [AI-D54 — mevcut şirket AI yönetim izniyle yalnız görev meta verisi ve kapatma](SINAN_KARARLARI_2026-11-29_ZAMANLI_AI_YONETIMI.md). Özet ve kişisel hafıza açılmaz; başka kullanıcı adına oluşturma, değiştirme veya yeniden etkinleştirme verilmez.
 
 Son bağlantı kararları: [AI-D55/D56 — kayda bağlı e-postada dar gönderim yetkisi ve mevcut Belge Kasası saklaması](SINAN_KARARLARI_2026-11-29_EPOSTA.md). İnsan somut içeriği onaylar; grant, gerçek hesap ve otomatik gönderim açılmaz.
