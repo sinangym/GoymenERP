@@ -24,8 +24,8 @@ public sealed class InventoryPersistenceModelTests
             typeof(LabelTransformationRow), typeof(LabelTransformationInputRow), typeof(LabelTransformationOutputRow),
             typeof(MovementRow), typeof(MovementLineStorageRow),
             typeof(BalanceStorageRow), typeof(SourceGrainRow), typeof(OpeningCountRow), typeof(OpeningCountLineRow),
-            typeof(InventoryCommandRow), typeof(AllocationRow), typeof(InventoryOutboxRow),
-            typeof(StockCountRow), typeof(StockCountDecisionRow), typeof(AllocationChangeRow),
+            typeof(InventoryCommandRow), typeof(AllocationStorageRow), typeof(InventoryOutboxRow),
+            typeof(StockCountRow), typeof(StockCountDecisionRow), typeof(AllocationChangeStorageRow),
             typeof(InventoryTransferRow), typeof(InventoryTransferLineRow),
             typeof(InventoryTransferDispatchRow), typeof(InventoryTransferDispatchLineRow),
             typeof(InventoryTransferBucketRow), typeof(InventoryTransferAcceptanceRow), typeof(AverageCostLedgerRow),
@@ -128,7 +128,7 @@ public sealed class InventoryPersistenceModelTests
             Assert.Contains(entity.GetForeignKeys(), key => key.PrincipalEntityType.GetTableName() == "Locations"
                 && key.PrincipalEntityType.GetSchema() == "organization"
                 && key.Properties.Select(property => property.Name).SequenceEqual(["CompanyId", "LocationId"]));
-            var physical = type == typeof(MovementLineRow) || type == typeof(BalanceRow);
+            var physical = type == typeof(MovementLineRow) || type == typeof(BalanceRow) || type == typeof(AllocationRow);
             Assert.Contains(entity.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(LabelRow)
                 && key.Properties.Select(property => property.Name).SequenceEqual(physical
                     ? ["CompanyId", "LabelId", "QuantityKind"] : ["CompanyId", "LabelId"])
@@ -1045,7 +1045,7 @@ public sealed class InventoryPersistenceModelTests
             && index.Properties.Select(property => property.Name).SequenceEqual(["CompanyId", "PhysicalAllocationId"]));
         Assert.Contains(conversions.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(FutureSupplyAllocationRow)
             && key.Properties.Select(property => property.Name).SequenceEqual(["CompanyId", "FutureAllocationId"]));
-        Assert.Contains(conversions.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(AllocationRow)
+        Assert.Contains(conversions.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(AllocationStorageRow)
             && key.Properties.Select(property => property.Name).SequenceEqual(["CompanyId", "PhysicalAllocationId"]));
         Assert.Contains(conversions.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(LabelRow)
             && key.Properties.Select(property => property.Name).SequenceEqual(["CompanyId", "LabelId"]));

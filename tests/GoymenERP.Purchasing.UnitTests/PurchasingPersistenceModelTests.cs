@@ -147,9 +147,9 @@ public sealed class PurchasingPersistenceModelTests
     public void The_request_and_order_screens_and_their_controls_are_published()
     {
         var declarations = new PurchasingShellCapabilityProvider().GetDeclarations();
-        Assert.Equal("1.24", PurchasingShellCapabilityProvider.OwnerContractVersion);
-        Assert.Equal(36, declarations.Count);
-        Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal), declaration.ImplementationAvailable));
+        Assert.Equal("1.25", PurchasingShellCapabilityProvider.OwnerContractVersion);
+        Assert.Equal(37, declarations.Count);
+        Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal) && declaration.CapabilityId != PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId, declaration.ImplementationAvailable));
         var byId = declarations.ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
         var unordered = byId[PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId];
         Assert.Null(unordered.ParentCapabilityId);
@@ -157,6 +157,11 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, unordered.ScopeRequirement);
         Assert.Equal([PurchasingPermissionManifestV1.GoodsReceiptsRecord], unordered.RequiredPermissions);
         Assert.True(unordered.ImplementationAvailable);
+        var review = byId[PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId];
+        Assert.False(review.ImplementationAvailable);
+        Assert.Equal(PurchasingShellCapabilityProvider.InvoiceDetailCapabilityId, review.ParentCapabilityId);
+        Assert.Equal([PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead,
+            PurchaseUnorderedCommercialReviewContractV1.Permission], review.RequiredPermissions);
         var variancePurpose = byId[PurchasingShellCapabilityProvider.InvoiceVarianceWorkDecisionCapabilityId];
         Assert.Null(variancePurpose.ParentCapabilityId);
         Assert.Equal("/onaylarim/purchasing.incoming-invoice-variance.v1/:approvalId", variancePurpose.RoutePath);
@@ -297,6 +302,7 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Contains("purchasing.orders.price.read", PurchasingPermissionManifestV1.Names);
         Assert.All(declarations.Where(declaration => declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.OrdersPriceRead)),
             declaration => Assert.True(declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal)
+                || declaration.CapabilityId == PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId
                 || declaration.CapabilityId == PurchasingShellCapabilityProvider.InvoiceVarianceWorkDecisionCapabilityId
                 || declaration.CapabilityId == PurchasingShellCapabilityProvider.AdditionalCostReadCapabilityId
                 || declaration.CapabilityId == PurchasingShellCapabilityProvider.AdditionalCostRecordCapabilityId));
