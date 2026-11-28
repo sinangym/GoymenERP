@@ -1713,7 +1713,7 @@ const summaryPreview={...preview,kind:summaryKind,sourceVersion:summaryVersion,r
 const summaryReady={availability:'ready',panelAvailable:true,tools:[{toolId:'sales.draft-summary.v1',version:'1',ownerModule:'Sales',dataClass:'Internal'}]}
 function salesSummaryAnswer(version=summaryVersion){
  const source={targetKind:'sales.order.draft-summary',targetId:id,title:'SENTETIK kaynak taslak',sourceVersion:summaryDigest,asOfUtc:'2026-11-27T08:00:00Z',dataClass:'Internal'}
- return {outcome:'answered',toolResults:[{toolId:'sales.draft-summary.v1',toolVersion:'1',outcome:'succeeded',contentJson:JSON.stringify({draftId:id,version,revision:'Rev.0',state:'Draft',approvalState:'PendingApproval',lines:[]}),source}],
+ return {outcome:'answered',toolResults:[{toolId:'sales.draft-summary.v1',toolVersion:'1',outcome:'succeeded',contentJson:JSON.stringify({draftId:id,version,revision:'Rev.0',state:'Draft',approvalState:'PendingApproval',lines:[],statusEvidence:{lifecycle:'Draft',internalApproval:'PendingApproval',customerAcceptance:'Pending',source:'NoSource',realization:'NotStarted',invoicing:'NoSource',invoicingGate:'NotApproved',financialClosure:'NoSource',readyToClose:false}}),source}],
  answer:{text:'SENTETIK kaynaklı Work satış özeti',citations:[{toolId:'sales.draft-summary.v1',toolVersion:'1',targetKind:source.targetKind,targetId:id,title:source.title,sourceVersion:summaryDigest,asOfUtc:source.asOfUtc}],modelDeployment:'SENTETIK-local',policyVersion:'SENTETIK-policy',answerId:summaryAnswerId}}
 }
 it.each([{extras:[]},{extras:[AI_PANEL_CAPABILITY]},{extras:['sales.drafts.detail']}])('does not mount sales summary without both separate capabilities and leaves Work approval usable: %j',async({extras})=>{

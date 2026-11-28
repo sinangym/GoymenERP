@@ -17,8 +17,10 @@ const toolId = 'sales.draft-summary.v1', targetKind = 'sales.order.draft-summary
 const summary = 'SENTETIK yalnız kayıtlı durum ve miktar özeti'
 const capabilities = [AI_PANEL_CAPABILITY, 'sales.drafts.detail']
 const ready = { availability: 'ready', panelAvailable: true, tools: [{ toolId, version: '1', ownerModule: 'Sales', dataClass: 'Internal' }] }
+const statusEvidence = { lifecycle: 'Draft', internalApproval: 'PendingApproval', customerAcceptance: 'Pending', source: 'NoSource',
+  realization: 'NotStarted', invoicing: 'NoSource', invoicingGate: 'NotApproved', financialClosure: 'NoSource', readyToClose: false }
 const content = { draftId, version: '7', revision: 'Rev.0', state: 'Draft', approvalState: 'PendingApproval',
-  lines: [{ lineId: draftId, lineNo: 1, productId: draftId, orderUnitId: draftId, quantity: '1.2500' }] }
+  lines: [{ lineId: draftId, lineNo: 1, productId: draftId, orderUnitId: draftId, quantity: '1.2500' }], statusEvidence }
 const source = { targetKind, targetId: draftId, title: 'SENTETIK satış taslağı', sourceVersion: digest, asOfUtc: '2026-11-27T08:00:00Z', dataClass: 'Internal' }
 function reply() { return { outcome: 'answered', toolResults: [{ toolId, toolVersion: '1', outcome: 'succeeded', contentJson: JSON.stringify(content), source: { ...source } }],
   answer: { text: summary, citations: [{ toolId, toolVersion: '1', targetKind, targetId: draftId, title: source.title, sourceVersion: digest, asOfUtc: source.asOfUtc }],
@@ -139,4 +141,57 @@ it('reports a fresh Ask 403 through the real shell boundary without showing text
   } }); mount(); fireEvent.click(await screen.findByRole('button', { name: T.request }))
   await waitFor(() => expect(document.querySelector('[data-state="not-found"]')).not.toBeNull()); expect(screen.queryByText(summary)).toBeNull()
   expect(calls.filter(call => call.url.endsWith('/ai/ask'))).toHaveLength(1)
+})
+
+it('keeps legitimate legacy six-field summaries unavailable instead of inventing native status evidence', async () => {
+  const legacy: Record<string, unknown> = { ...content }; delete legacy.statusEvidence
+  const value = reply(); value.toolResults[0]!.contentJson = JSON.stringify(legacy)
+  const calls = install({ answer: () => json(value) }); mount()
+  fireEvent.click(await screen.findByRole('button', { name: T.request }))
+  expect(await screen.findByText(T.unavailable)).toBeTruthy()
+  expect(screen.queryByText(summary)).toBeNull(); expect(screen.queryByRole('region', { name: FEEDBACK.heading })).toBeNull()
+  expect(calls.filter(call => call.url.endsWith('/ai/ask'))).toHaveLength(1)
+  expect(calls.some(call => call.url.includes('/ai/answers/'))).toBe(false)
+})
+
+it.each([
+  { lifecycle: 'Unknown' }, { internalApproval: 'Approved' }, { customerAcceptance: 'Safe' }, { source: 'Complete' },
+  { realization: 'guessed-blocker' }, { invoicing: 'Ready' }, { invoicingGate: 'ApprovedByAi' }, { financialClosure: 'Settled' },
+  { readyToClose: 'false' }, { readyToClose: null }, { riskScore: 0 }, { reason: 'private free text' }, { amount: '1.00' },
+])('withholds every answer and feedback for malformed or cross-bound native status evidence %j', async delta => {
+  const value = reply(); value.toolResults[0]!.contentJson = JSON.stringify({ ...content, statusEvidence: { ...statusEvidence, ...delta } })
+  const calls = install({ answer: () => json(value) }); mount()
+  fireEvent.click(await screen.findByRole('button', { name: T.request }))
+  expect(await screen.findByText(T.stale)).toBeTruthy(); expect(screen.queryByText(summary)).toBeNull()
+  expect(calls.some(call => call.url.includes('/ai/answers/'))).toBe(false)
+})
+
+it.each(['lifecycle', 'internalApproval', 'customerAcceptance', 'source', 'realization', 'invoicing', 'invoicingGate', 'financialClosure', 'readyToClose'])
+  ('requires each of the nine native status fields without defaults: %s', async field => {
+    const partial: Record<string, unknown> = { ...statusEvidence }; delete partial[field]
+    const value = reply(); value.toolResults[0]!.contentJson = JSON.stringify({ ...content, statusEvidence: partial })
+    const calls = install({ answer: () => json(value) }); mount()
+    fireEvent.click(await screen.findByRole('button', { name: T.request }))
+    expect(await screen.findByText(T.stale)).toBeTruthy(); expect(screen.queryByText(summary)).toBeNull()
+    expect(calls.some(call => call.url.includes('/ai/answers/'))).toBe(false)
+  })
+
+it.each([null, [], 'unknown'])('does not treat nonobject status evidence as a grounded source: %j', async status => {
+  const value = reply(); value.toolResults[0]!.contentJson = JSON.stringify({ ...content, statusEvidence: status })
+  const calls = install({ answer: () => json(value) }); mount()
+  fireEvent.click(await screen.findByRole('button', { name: T.request }))
+  expect(await screen.findByText(T.stale)).toBeTruthy(); expect(screen.queryByText(summary)).toBeNull()
+  expect(calls.some(call => call.url.includes('/ai/answers/'))).toBe(false)
+})
+
+it('accepts actual native missing-owner states without changing them into readiness or a recommendation', async () => {
+  const value = reply()
+  value.toolResults[0]!.contentJson = JSON.stringify({ ...content, statusEvidence: { ...statusEvidence,
+    lifecycle: 'Active', source: 'Unreadable', realization: 'PolicyUnavailable', invoicingGate: 'AwaitingReapproval' } })
+  const calls = install({ answer: () => json(value) }); mount()
+  fireEvent.click(await screen.findByRole('button', { name: T.request }))
+  expect(await screen.findByText(summary)).toBeTruthy(); expect(screen.getByText(T.scope)).toBeTruthy()
+  expect(await screen.findByRole('region', { name: FEEDBACK.heading })).toBeTruthy()
+  const ask = calls.filter(call => call.url.endsWith('/ai/ask')); expect(ask).toHaveLength(1)
+  expect(ask[0]!.body).toMatchObject({ question: T.question, openRecordContext: { targetKind, targetId: draftId } })
 })
