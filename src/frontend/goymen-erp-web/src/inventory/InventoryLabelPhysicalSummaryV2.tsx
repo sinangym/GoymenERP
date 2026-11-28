@@ -32,6 +32,20 @@ export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockS
         <div><dt>{T.costPoolVersion}</dt><dd>{cost.poolVersion}</dd></div>
         <div><dt>{T.currency}</dt><dd className={styles.mono}>{cost.currencyId}</dd></div>
       </dl>)}</section> : <p>{detail.costStatus === 'Hidden' ? T.costHidden : detail.costStatus === 'Unavailable' ? T.costUnavailable : T.cost}</p>}
+    {detail.baseUnitInvoiceShares === undefined ? null : <section aria-label={T.shareHeading}><h2>{T.shareHeading}</h2><p>{T.shareScope}</p>
+      {detail.baseUnitInvoiceShares.map(share => <article key={`${share.sourceEventId}:${share.invoiceLineId}:${share.receiptId}`}>
+        <h3>{T.shareLine} {share.invoiceLineNo}</h3><dl className={styles.facts}>
+          <div><dt>{T.shareMatched}</dt><dd>{share.matchedQuantity}</dd></div>
+          <div><dt>{T.shareAccepted}</dt><dd>{share.acceptedQuantity}</dd></div>
+          {share.exactInvoiceValue === null ? null : <div><dt>{T.shareValue}</dt><dd>{share.exactInvoiceValue}</dd></div>}
+        </dl><details><summary>{T.shareExact}</summary><dl className={styles.facts}>
+          <div><dt>{T.shareRatio}</dt><dd>{share.invoiceValue.numerator} / {share.invoiceValue.denominator}</dd></div>
+          <div><dt>{T.shareInvoice}</dt><dd className={styles.mono}>{share.invoiceId}</dd></div>
+          <div><dt>{T.shareEvent}</dt><dd className={styles.mono}>{share.sourceEventId}</dd></div>
+          <div><dt>{T.currency}</dt><dd className={styles.mono}>{share.currencyId}</dd></div>
+        </dl></details>
+      </article>)}
+    </section>}
     <section aria-labelledby="base-label-position-heading"><h2 id="base-label-position-heading">{T.positions}</h2>
       {detail.balances.length === 0 ? <p>{T.noPosition}</p> : <div className={styles.tableWrap}><table>
         <thead><tr><th scope="col">{T.owner}</th><th scope="col">{T.custodian}</th><th scope="col">{T.location}</th><th scope="col">{T.status}</th><th scope="col">{T.quantity}</th></tr></thead>

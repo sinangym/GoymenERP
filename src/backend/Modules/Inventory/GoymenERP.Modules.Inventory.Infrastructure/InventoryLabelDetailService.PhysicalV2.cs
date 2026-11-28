@@ -13,6 +13,8 @@ internal interface IInventoryLabelPhysicalReaderV2
 {
     Task<IReadOnlyList<InventoryLabelBaseUnitCostV2>?> ReadBaseUnitCostsAsync(InventoryLabelPhysicalRecordV2 record,
         CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<InventoryLabelBaseUnitCostV2>?>(null);
+    Task<IReadOnlyList<InventoryLabelBaseUnitInvoiceShareV2>?> ReadBaseUnitInvoiceSharesAsync(InventoryLabelPhysicalRecordV2 record,
+        CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<InventoryLabelBaseUnitInvoiceShareV2>?>(null);
     Task<InventoryLabelPhysicalRecordV2?> ReadPhysicalAsync(Guid companyId, Guid labelId, CancellationToken cancellationToken);
 }
 
@@ -27,6 +29,7 @@ internal sealed partial class InventoryLabelDetailService
         if (record is null) throw Error(404, InventoryLabelDetailCodesV1.NotFound);
         var view = PhysicalView(record, scope.CompanyId, labelId);
         IReadOnlyList<InventoryLabelBaseUnitCostV2>? costs = null;
+        IReadOnlyList<InventoryLabelBaseUnitInvoiceShareV2>? shares = null;
         var mayReadCosts = record.Label.BaseUnitBinding is not null && await RequireCostAsync(scope, false, cancellationToken);
         if (mayReadCosts)
         {
@@ -37,6 +40,12 @@ internal sealed partial class InventoryLabelDetailService
             if ((costs is null) != (currentCosts is null) || costs is not null && !costs.SequenceEqual(currentCosts!))
                 throw Error(409, InventoryLabelDetailCodesV1.ReadConflict);
             if (costs is not null && !ValidBaseCosts(record, costs)) throw Error(503, InventoryLabelDetailCodesV1.Unavailable);
+            shares = await FencedAsync(() => source.ReadBaseUnitInvoiceSharesAsync(record, cancellationToken), scope, cancellationToken);
+            await RequireCostAsync(scope, true, cancellationToken);
+            var confirmedShares = await FencedAsync(() => source.ReadBaseUnitInvoiceSharesAsync(record, cancellationToken), scope, cancellationToken);
+            await RequireCostAsync(scope, true, cancellationToken);
+            if ((shares is null) != (confirmedShares is null) || shares is not null && !shares.SequenceEqual(confirmedShares!))
+                throw Error(409, InventoryLabelDetailCodesV1.ReadConflict);
         }
         var confirmed = await FencedAsync(() => source.ReadPhysicalAsync(scope.CompanyId, labelId, cancellationToken), scope, cancellationToken);
         if (confirmed is null || confirmed.Version != record.Version || confirmed.Label.Id != record.Label.Id
@@ -44,7 +53,7 @@ internal sealed partial class InventoryLabelDetailService
             throw Error(409, InventoryLabelDetailCodesV1.ReadConflict);
         if (mayReadCosts) await RequireCostAsync(scope, true, cancellationToken);
         return record.Label.BaseUnitBinding is null ? view : view with
-        { CostStatus = !mayReadCosts ? "Hidden" : costs is null ? "Unavailable" : "Known", BaseUnitCosts = costs };
+        { CostStatus = !mayReadCosts ? "Hidden" : costs is null ? "Unavailable" : "Known", BaseUnitCosts = costs, BaseUnitInvoiceShares = shares is { Count: > 0 } ? shares : null };
     }
 
     private async Task<bool> RequireCostAsync(Scope scope, bool required, CancellationToken token)

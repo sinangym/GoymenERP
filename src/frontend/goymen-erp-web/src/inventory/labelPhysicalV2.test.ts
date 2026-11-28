@@ -64,3 +64,18 @@ it('does not disclose a supplied cost under hidden/unavailable or duplicate/part
   expect(decodeInventoryLabelPhysicalV2({ ...value, costStatus: 'Unavailable' }, COMPANY, LABEL)).toBeNull()
   expect(decodeInventoryLabelPhysicalV2({ ...value, baseUnitCosts: [...value.baseUnitCosts!, ...value.baseUnitCosts!] }, COMPANY, LABEL)).toBeNull()
 })
+
+const invoiceShare = { invoiceId: ID, invoiceLineId: ID, invoiceLineNo: 1, sourceEventId: ID, receiptId: ID, locationId: ID,
+  unitId: ID, unitProfileId: ID, unitProfileVersion: '3', quantityScale: 2, acceptedQuantity: '10.25', matchedQuantity: '2', currencyId: ID,
+  invoiceValue: { numerator: '1501', denominator: '100' }, exactInvoiceValue: '15.01' }
+it('retains invoiced-share evidence separately from the unavailable whole pool', () => {
+  const value = { ...fixture(), costStatus: 'Unavailable', baseUnitInvoiceShares: [invoiceShare] }
+  expect(decodeInventoryLabelPhysicalV2(value, COMPANY, LABEL)).toEqual(value)
+  expect(decodeInventoryLabelPhysicalV2({ ...value, costStatus: 'Hidden' }, COMPANY, LABEL)).toBeNull()
+  expect(decodeInventoryLabelPhysicalV2({ ...value, costStatus: 'NotProjected' }, COMPANY, LABEL)).toBeNull()
+  expect(decodeInventoryLabelPhysicalV2({ ...value, baseUnitInvoiceShares: [invoiceShare, invoiceShare] }, COMPANY, LABEL)).toBeNull()
+})
+it.each([{ unitProfileVersion: '4' }, { matchedQuantity: 2 }, { matchedQuantity: '2.001' }, { invoiceValue: { numerator: '1501', denominator: '0' } },
+  { exactInvoiceValue: '15.010' }, { invoiceLineNo: 0 }, { amount: 0 }])('refuses malformed or differently bound invoice-share evidence %j', delta => {
+  expect(decodeInventoryLabelPhysicalV2({ ...fixture(), costStatus: 'Unavailable', baseUnitInvoiceShares: [{ ...invoiceShare, ...delta }] }, COMPANY, LABEL)).toBeNull()
+})

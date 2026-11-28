@@ -9,5 +9,8 @@ export const LABEL_PHYSICAL_TEXT_V2 = {
   costHidden: 'Maliyet bilgisi için yetkiniz yok.', costUnavailable: 'Bu konumun doğrulanmış temel birim maliyeti henüz okunamıyor.',
   costHeading: 'Konum ve ürünün kayıtlı ortalama maliyeti', costAverage: 'Temel birim başına ortalama maliyet', costPool: 'Maliyet havuzu miktarı',
   costPoolVersion: 'Maliyet havuzu sürümü', currency: 'Para birimi kimliği', costScope: 'Bu değer konum ve ürünün ortalamasıdır; etikete ait toplam tutar değildir.',
+  shareHeading: 'Kaydedilmiş faturalanan payların maliyet kanıtı', shareScope: 'Her tutar yalnız ilgili faturalanan kabul payına aittir. Kalan stokun maliyeti veya havuzun ortalaması değildir.',
+  shareLine: 'Fatura satırı', shareMatched: 'Faturalanan temel birim miktarı', shareAccepted: 'Kaynak kabul miktarı', shareValue: 'Bu payın kesin TL değeri',
+  shareExact: 'Kaydedilmiş tam oran ve kaynak kanıtı', shareRatio: 'Kesin TL oranı (pay / payda)', shareInvoice: 'Fatura kimliği', shareEvent: 'Kaynak olay kimliği',
   actions: 'Kilogram gerektiren diğer stok işlemleri bu görünümde kullanılamaz.',
 } as const

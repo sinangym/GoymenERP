@@ -15,6 +15,8 @@ public sealed record InventoryLabelPhysicalViewV2(Guid CompanyId, Guid LabelId, 
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<InventoryLabelBaseUnitCostV2>? BaseUnitCosts { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<InventoryLabelBaseUnitInvoiceShareV2>? BaseUnitInvoiceShares { get; init; }
 }
 /// <summary>Stored location/product pool average, not a label total. Quantities and averages are never converted or rounded by this read.</summary>
 public sealed record InventoryLabelBaseUnitCostV2(Guid LocationId, Guid CurrencyId, string PoolVersion, Guid UnitId,
@@ -27,3 +29,9 @@ public interface IInventoryLabelPhysicalV2
 {
     Task<InventoryLabelPhysicalViewV2> GetPhysicalAsync(Guid labelId, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Retained invoiced receipt fraction only. It is not the current pool average or a valuation of the remaining stock.</summary>
+public sealed record InventoryLabelBaseUnitInvoiceShareV2(Guid InvoiceId, Guid InvoiceLineId, int InvoiceLineNo,
+    Guid SourceEventId, Guid ReceiptId, Guid LocationId, Guid UnitId, Guid UnitProfileId, string UnitProfileVersion,
+    int QuantityScale, string AcceptedQuantity, string MatchedQuantity, Guid CurrencyId,
+    InventoryExactCostRatioV1 InvoiceValue, string? ExactInvoiceValue);

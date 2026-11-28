@@ -126,6 +126,58 @@ public sealed partial class InventoryLabelDetailTests
         await Refused(PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id), 409, InventoryLabelDetailCodesV1.ReadConflict);
     }
 
+    [Fact]
+    public async Task Physical_V2_retained_invoice_share_does_not_turn_unknown_pool_into_known_cost()
+    {
+        var world = new World(); var physical = new PhysicalReader { Record = BasePhysicalRecord() };
+        var binding = physical.Record.Label.BaseUnitBinding!;
+        var share = new InventoryLabelBaseUnitInvoiceShareV2(Guid.NewGuid(), Guid.NewGuid(), 1, Guid.NewGuid(), Guid.NewGuid(),
+            physical.Record.Balances[0].Position.LocationId, binding.UnitId, binding.ProfileId, "3", binding.Scale, "10.25", "2",
+            GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira, new("1501", "100"), "15.01");
+        physical.Shares = [share];
+        var result = await PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id);
+        Assert.Equal("Unavailable", result.CostStatus); Assert.Null(result.BaseUnitCosts);
+        Assert.Equal(share, Assert.Single(result.BaseUnitInvoiceShares!)); Assert.Equal(2, physical.ShareReads);
+        physical.DuringShares = () => world.Authority.Denied = ErpPermissions.InventoryAverageCostRead;
+        await Refused(PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id), 403, InventoryLabelDetailCodesV1.Forbidden);
+        physical.DuringShares = null;
+        var hidden = await PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id);
+        Assert.Equal("Hidden", hidden.CostStatus); Assert.Null(hidden.BaseUnitInvoiceShares);
+    }
+    [Fact]
+    public async Task Physical_V2_changed_retained_invoice_share_is_a_read_conflict()
+    {
+        var world = new World(); var physical = new PhysicalReader { Record = BasePhysicalRecord() };
+        physical.Shares = [];
+        physical.DuringShares = () => physical.Shares = null;
+        await Refused(PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id), 409, InventoryLabelDetailCodesV1.ReadConflict);
+    }
+    [Theory]
+    [InlineData("valid")][InlineData("company")][InlineData("profile")][InlineData("amount")][InlineData("quantity")][InlineData("product")]
+    public void Retained_invoice_share_projection_requires_actual_frozen_receipt_binding(string fault)
+    {
+        var record = BasePhysicalRecord(); var label = record.Label; var binding = label.BaseUnitBinding!;
+        var acceptance = Guid.NewGuid(); var line = Guid.NewGuid(); var receipt = Guid.NewGuid(); var movement = Guid.NewGuid();
+        var source = new InventoryUnorderedAcceptanceReceiptSourceV2(label.CompanyId, acceptance, line, "1", label.ProductId,
+            label.ProductVersion!, binding.UnitId, binding.ProfileId, binding.ProfileVersion, "10.25", DateTimeOffset.UtcNow, new(2026, 11, 29));
+        var request = new InventoryUnorderedGoodsReceiptRequestV2(receipt, source, label.LotId, label.Id, label.Code, null, null, [],
+            StockPartyKind.Company, label.CompanyId, StockPartyKind.Company, label.CompanyId, record.Balances[0].Position.LocationId,
+            BlockState.Free, movement, null, BaseQuantity: 10.25m);
+        var physical = new InventoryUnorderedGoodsReceiptSourceV2(request, new(receipt, source, label.LotId, label.Id, "1", movement, null, null, 10.25m, false, "synthetic"));
+        var costSource = new InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1(Guid.NewGuid(), new string('a', 64), 1, acceptance, line, 1,
+            receipt, movement, label.Id, "1", label.ProductId, label.ProductVersion!, binding.UnitId, binding.ProfileId, binding.ProfileVersion, binding.Scale, 2m, 10.25m);
+        var share = new InventoryUnorderedBaseUnitInvoiceShareV1("inventory.unordered-base-invoice-share.v1", label.CompanyId, Guid.NewGuid(), 1, Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), 1, costSource, 10.25m, 2m, new("1501", "100"), new("2", "1"), new("1501", "100"), "synthetic", "synthetic", false, null);
+        if (fault == "company") share = share with { CompanyId = Guid.NewGuid() };
+        if (fault == "profile") share = share with { Source = share.Source with { UnitProfileVersion = binding.ProfileVersion + 1 } };
+        if (fault == "amount") share = share with { InvoiceValue = new("0", "1") };
+        if (fault == "quantity") share = share with { MatchedQuantity = 11m };
+        if (fault == "product") share = share with { Source = share.Source with { ProductId = Guid.NewGuid() } };
+        var answer = SqlInventoryLabelDetailReader.BaseInvoiceShareView(record, share, physical);
+        if (fault == "valid") { Assert.NotNull(answer); Assert.Equal("15.01", answer.ExactInvoiceValue); Assert.Equal("2", answer.MatchedQuantity); }
+        else Assert.Null(answer);
+    }
+
     private static InventoryLabelDetailService PhysicalService(World world, PhysicalReader physical) =>
         new(world.Context, world.User, world.Authority, null, null, physical);
     private static InventoryLabelPhysicalRecordV2 BasePhysicalRecord()
@@ -143,6 +195,11 @@ public sealed partial class InventoryLabelDetailTests
         public Action? During { get; set; }
         public int Reads { get; private set; }
         public int CostReads { get; private set; }
+        public int ShareReads { get; private set; }
+        public IReadOnlyList<InventoryLabelBaseUnitInvoiceShareV2>? Shares { get; set; }
+        public Action? DuringShares { get; set; }
+        public Task<IReadOnlyList<InventoryLabelBaseUnitInvoiceShareV2>?> ReadBaseUnitInvoiceSharesAsync(InventoryLabelPhysicalRecordV2 record, CancellationToken token)
+        { ShareReads++; var result = Shares; DuringShares?.Invoke(); return Task.FromResult(result); }
         public IReadOnlyList<InventoryLabelBaseUnitCostV2>? Costs { get; set; }
         public Action? DuringCost { get; set; }
         public Task<IReadOnlyList<InventoryLabelBaseUnitCostV2>?> ReadBaseUnitCostsAsync(InventoryLabelPhysicalRecordV2 record, CancellationToken token)

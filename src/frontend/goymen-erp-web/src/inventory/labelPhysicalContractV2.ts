@@ -14,6 +14,12 @@ export interface InventoryLabelBaseUnitCostV2 {
   readonly unitProfileId: string; readonly unitProfileVersion: string; readonly quantityScale: number;
   readonly poolQuantity: string; readonly averageCostPerBaseUnit: string
 }
+export interface InventoryLabelBaseUnitInvoiceShareV2 {
+  readonly invoiceId: string; readonly invoiceLineId: string; readonly invoiceLineNo: number; readonly sourceEventId: string; readonly receiptId: string;
+  readonly locationId: string; readonly unitId: string; readonly unitProfileId: string; readonly unitProfileVersion: string; readonly quantityScale: number;
+  readonly acceptedQuantity: string; readonly matchedQuantity: string; readonly currencyId: string;
+  readonly invoiceValue: { readonly numerator: string; readonly denominator: string }; readonly exactInvoiceValue: string | null
+}
 export interface InventoryLabelPhysicalV2 {
   readonly companyId: string
   readonly labelId: string
@@ -32,6 +38,7 @@ export interface InventoryLabelPhysicalV2 {
   readonly blockedPhysicalQuantity: string
   readonly quantityKg: string | null
   readonly costStatus: 'NotProjected' | 'Hidden' | 'Unavailable' | 'Known'
+  readonly baseUnitInvoiceShares?: readonly InventoryLabelBaseUnitInvoiceShareV2[]
   readonly baseUnitCosts?: readonly InventoryLabelBaseUnitCostV2[]
   readonly balances: readonly InventoryLabelPhysicalBalanceV2[]
 }
@@ -46,7 +53,7 @@ const balanceKeys = ['ownerKind', 'ownerId', 'custodianKind', 'custodianId', 'lo
 const KG = 'c5ef643e-a6e8-51f3-89f2-8e68b00cb983'
 /** Exact frozen owner contract. No arithmetic, quantity conversion, guessed profile or tolerance. */
 export function decodeInventoryLabelPhysicalV2(value: unknown, companyId: string, labelId: string): InventoryLabelPhysicalV2 | null {
-  if (!object(value) || !exact(value, Object.hasOwn(value, 'baseUnitCosts') ? [...keys, 'baseUnitCosts'] : keys) || value.companyId !== companyId || value.labelId !== labelId || !guid(value.companyId) || !guid(value.labelId)
+  if (!object(value) || !exact(value, [...keys, ...(Object.hasOwn(value, 'baseUnitCosts') ? ['baseUnitCosts'] : []), ...(Object.hasOwn(value, 'baseUnitInvoiceShares') ? ['baseUnitInvoiceShares'] : [])]) || value.companyId !== companyId || value.labelId !== labelId || !guid(value.companyId) || !guid(value.labelId)
     || !text(value.labelVersion) || !/^[1-9]\d{0,18}$/.test(value.labelVersion) || BigInt(value.labelVersion) > 9223372036854775807n
     || !text(value.labelCode) || value.labelCode.length > 64 || !guid(value.productId) || !guid(value.lotId) || !guid(value.unitId)
     || value.productVersion !== null && (!text(value.productVersion) || value.productVersion.length > 128)
@@ -93,6 +100,26 @@ export function decodeInventoryLabelPhysicalV2(value: unknown, companyId: string
       costLocations.add(cost.locationId)
     }
     if (costLocations.size !== eligible.size) return null
+  }
+  if (Object.hasOwn(value, 'baseUnitInvoiceShares')) {
+    if (value.quantityKind !== 'BaseUnit' || !['Known','Unavailable'].includes(value.costStatus as string)
+      || !Array.isArray(value.baseUnitInvoiceShares) || value.baseUnitInvoiceShares.length === 0 || value.baseUnitInvoiceShares.length > 100) return null
+    const shares = new Set<string>()
+    for (const share of value.baseUnitInvoiceShares) {
+      if (!object(share) || !exact(share, ['invoiceId','invoiceLineId','invoiceLineNo','sourceEventId','receiptId','locationId','unitId','unitProfileId','unitProfileVersion','quantityScale','acceptedQuantity','matchedQuantity','currencyId','invoiceValue','exactInvoiceValue'])
+        || !guid(share.invoiceId) || !guid(share.invoiceLineId) || !guid(share.sourceEventId) || !guid(share.receiptId) || !guid(share.locationId)
+        || !Number.isSafeInteger(share.invoiceLineNo) || (share.invoiceLineNo as number) < 1 || !guid(share.currencyId)
+        || share.unitId !== value.unitId || share.unitProfileId !== value.unitProfileId || share.unitProfileVersion !== String(value.unitProfileVersion) || share.quantityScale !== value.quantityScale
+        || !quantity(share.acceptedQuantity) || share.acceptedQuantity === '0' || !quantity(share.matchedQuantity) || share.matchedQuantity === '0'
+        || [share.acceptedQuantity,share.matchedQuantity].some(q => (q.split('.')[1]?.length ?? 0) > (value.quantityScale as number))
+        || !object(share.invoiceValue) || !exact(share.invoiceValue, ['numerator','denominator'])
+        || typeof share.invoiceValue.numerator !== 'string' || !/^[1-9][0-9]*$/.test(share.invoiceValue.numerator)
+        || typeof share.invoiceValue.denominator !== 'string' || !/^[1-9][0-9]*$/.test(share.invoiceValue.denominator)
+        || share.exactInvoiceValue !== null && (typeof share.exactInvoiceValue !== 'string' || !/^(0|[1-9][0-9]*)(\.[0-9]{0,27}[1-9])?$/.test(share.exactInvoiceValue) || share.exactInvoiceValue === '0' || share.exactInvoiceValue.replace('.', '').length > 29)) return null
+      const identity = `${share.sourceEventId}:${share.invoiceLineId}:${share.receiptId}`
+      if (shares.has(identity)) return null
+      shares.add(identity)
+    }
   }
   return value as unknown as InventoryLabelPhysicalV2
 }
