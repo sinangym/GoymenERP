@@ -43,7 +43,7 @@ public sealed class AccountingFiscalClassificationPermissionParityTests
         {
             var endpoint = Assert.Single(endpoints, item => item.RoutePattern.RawText == path);
             Assert.Equal([AccountingFiscalClassificationPermissionNamesV1.Manage], endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
-                .Where(data => !string.IsNullOrEmpty(data.Policy)).Select(data => data.Policy).ToArray());
+                .Where(data => !string.IsNullOrEmpty(data.Policy)).Select(data => data.Policy!).ToArray());
         }
     }
     private static string RepositoryRoot()
