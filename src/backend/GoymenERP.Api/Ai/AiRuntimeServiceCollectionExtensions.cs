@@ -6,6 +6,7 @@ using GoymenERP.Api.Ai.Gateway;
 using GoymenERP.Api.Ai.Knowledge;
 using GoymenERP.Api.Ai.SecurityWatch;
 using GoymenERP.BuildingBlocks.Ai;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Api.Security;
 using GoymenERP.BuildingBlocks.Security.SecretStore;
 using GoymenERP.Modules.AiKnowledge.Domain;
@@ -66,6 +67,12 @@ public static class AiRuntimeServiceCollectionExtensions
         services.AddSingleton<IAiAnswerComposerV1>(_ => new FakeAiAnswerComposer(AiModelPlacementV1.OnPremises));
         services.AddScoped<IAiGatewayV1, AiGateway>();
         services.AddScoped<AiAskService>();
+        services.AddScoped<IAiOwnerToolV1>(provider => new WorkRuntime.Ai.WorkApprovalEvidenceAiToolV1(
+            provider.GetService<WorkRuntime.WorkDecisionHostV1>(),
+            provider.GetService<WorkRuntime.WorkInboxReadQueryV1>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+            provider.GetService<ICurrentUser>(), provider.GetService<IErpAuthorityRevalidationService>(),
+            provider.GetRequiredService<TimeProvider>()));
         // AI-D53: current-owner controls and optional native Work-cycle execution; activation remains closed.
         services.TryAddScoped<IAiScheduledTaskMorningReadV1, ScheduledTasks.AiScheduledTaskMorningReadAdapterV1>();
         services.TryAddScoped<IAiScheduledTaskAuthorityV1, ScheduledTasks.AiScheduledTaskAuthorityAdapterV1>();
