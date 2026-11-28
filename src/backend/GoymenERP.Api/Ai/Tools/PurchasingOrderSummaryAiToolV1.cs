@@ -83,7 +83,7 @@ public sealed class PurchasingOrderSummaryAiToolV1(IPurchasingOrderRecordReadSou
             return !Current() ? AiToolOutcomeV1.Denied : refusal;
         }
     }
-    private static bool Quantity(string? value) => AiExactDecimalV1.TryParse(value, out _);
+    private static bool Quantity(string? value) => AiExactDecimalV1.TryParse(value, out var quantity) && quantity >= 0;
 }
 
 public sealed record PurchasingOrderSummaryAiContentV1(Guid OrderId, string Version, string Status, int LineCount,
