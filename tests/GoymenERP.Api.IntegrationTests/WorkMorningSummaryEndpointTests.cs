@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using GoymenERP.Api.Errors;
 using GoymenERP.Api.Multitenancy;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
@@ -56,15 +57,21 @@ public sealed class WorkMorningSummaryEndpointTests(GoymenErpApiFactory factory)
     }
 
     [Theory]
-    [InlineData(401)] [InlineData(403)] [InlineData(503)]
-    public async Task Owner_refusal_remains_code_less_and_never_discloses_a_partial_summary(int status)
+    [InlineData(401, ErpProblemCodes.AuthenticationRequired)]
+    [InlineData(403, ErpProblemCodes.Forbidden)]
+    [InlineData(503, ErpProblemCodes.ServiceUnavailable)]
+    public async Task Owner_refusal_uses_safe_platform_code_without_private_code_or_partial_summary(int status, string expectedCode)
     {
         var owner = new Owner { Status = status }; using var host = Host(owner); using var client = Client(host);
         using var response = await client.GetAsync(Path);
         Assert.Equal(status, (int)response.StatusCode);
         NoStore(response);
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.False(json.RootElement.TryGetProperty("code", out _));
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+        Assert.True(json.RootElement.TryGetProperty("code", out var code));
+        Assert.Equal(expectedCode, code.GetString());
+        Assert.DoesNotContain("SENTETIK-private-code", body, StringComparison.Ordinal);
+        Assert.Equal(1, owner.Calls);
         Assert.False(json.RootElement.TryGetProperty("counts", out _));
         Assert.False(json.RootElement.TryGetProperty("digestId", out _));
         Assert.False(response.Headers.Contains("Idempotency-Replayed"));
