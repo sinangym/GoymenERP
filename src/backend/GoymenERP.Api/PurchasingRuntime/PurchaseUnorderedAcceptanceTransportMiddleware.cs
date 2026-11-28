@@ -8,10 +8,8 @@ public sealed class PurchaseUnorderedAcceptanceTransportMiddleware(RequestDelega
 {
     public async Task InvokeAsync(HttpContext context)
     {
-        var path = context.Request.Path.Value;
         if (HttpMethods.IsPost(context.Request.Method)
-            && (string.Equals(path, PurchasingEndpoints.UnorderedAcceptancesPath, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(path, PurchasingEndpoints.UnorderedAcceptancesPath + "/", StringComparison.OrdinalIgnoreCase)))
+            && context.Request.Path.StartsWithSegments(PurchasingEndpoints.UnorderedAcceptancesPath, StringComparison.OrdinalIgnoreCase))
         {
             context.Response.OnStarting(static state =>
             {

@@ -1,0 +1,115 @@
+using System.Data;
+using GoymenERP.Api.PurchasingRuntime;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace GoymenERP.Api.IntegrationTests;
+
+public sealed partial class InventorySqlServerRelationalAcceptanceTests
+{
+    [SqlServerFact]
+    public async Task Unordered_owner_claim_and_native_stock_commit_once_and_original_key_reads_both_immutable_receipts()
+    {
+        await using var run = await Run.StartAsync();
+        await using var scope = run.Factory.Services.CreateAsyncScope();
+        var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var db = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>(); await db.Database.MigrateAsync();
+        var audit = scope.ServiceProvider.GetRequiredService<IAuditEventCollector>();
+        var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
+        var source = await RecordPhysicalOccurrence(run, db, company, audit, writer);
+        var request = new RecordPurchaseUnorderedPhysicalReceiptV1(Guid.NewGuid(), "1", Guid.NewGuid(), Guid.NewGuid(),
+            "SYN-NOPO-CLAIM", null, null, await run.LocationOfAsync(CompanyA), Guid.NewGuid(), source.Source.AcceptedQuantity);
+        var envelope = PhysicalEnvelope(run, "nopo-shared-claim", "nopo-original");
+        var owner = new PurchaseUnorderedPhysicalReceiptStoreV1(db, company, audit, writer, TimeProvider.System);
+        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        {
+            await using var inventory = await InventoryGoodsReceiptParticipant.EnlistAsync(db.Database.GetDbConnection(), tx.GetDbTransaction(), CompanyA, GoodsReceiptSettings(run));
+            Assert.Null(await owner.ReadReplayAsync(CompanyA, source.Source.AcceptanceId, source.Source.AcceptanceLineId, request, envelope, default));
+            var stock = await inventory.StageAsync(PurchaseUnorderedPhysicalReceiptHostV1.StockRequest(source, request), ReceiptMetadata(run, envelope.IdempotencyKey, envelope.CorrelationId));
+            var committed = await owner.StageAsync(source, request, PurchaseUnorderedPhysicalReceiptHostV1.StockResult(stock), envelope, _ => Task.CompletedTask, default);
+            Assert.False(committed.IsReplay);
+            await tx.CommitAsync();
+        }
+        db.ChangeTracker.Clear();
+        var occurrenceBefore = await run.ScalarAsync<string>("SELECT RecordJson FROM purchasing.UnorderedAcceptanceFacts WHERE AcceptanceId=@id", ("@id", source.Source.AcceptanceId));
+        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        {
+            await using var inventory = await InventoryGoodsReceiptParticipant.EnlistAsync(db.Database.GetDbConnection(), tx.GetDbTransaction(), CompanyA, GoodsReceiptSettings(run));
+            var replay = await owner.ReadReplayAsync(CompanyA, source.Source.AcceptanceId, source.Source.AcceptanceLineId,
+                request, envelope with { CorrelationId = "nopo-retry" }, default);
+            Assert.NotNull(replay); Assert.True(replay.IsReplay); Assert.Equal("nopo-original", replay.OriginalCorrelationId);
+            var stock = await inventory.ReadUnorderedReplayAsync(request.ReceiptId, ReceiptMetadata(run, envelope.IdempotencyKey, "nopo-retry"));
+            Assert.NotNull(stock); Assert.Equal(replay.Record.Stock, PurchaseUnorderedPhysicalReceiptHostV1.StockResult(stock.OriginalResult));
+            var conflict = await Assert.ThrowsAsync<PurchasingServiceException>(() => owner.ReadReplayAsync(CompanyA,
+                source.Source.AcceptanceId, source.Source.AcceptanceLineId, request with { MeasuredQuantityKg = "1" }, envelope, default));
+            Assert.Equal(409, conflict.Status);
+            await tx.CommitAsync();
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id=@id", ("@id", request.MovementId)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedPhysicalReceipts WHERE ReceiptId=@id", ("@id", request.ReceiptId)));
+        Assert.Equal(occurrenceBefore, await run.ScalarAsync<string>("SELECT RecordJson FROM purchasing.UnorderedAcceptanceFacts WHERE AcceptanceId=@id", ("@id", source.Source.AcceptanceId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrders"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.IncomingInvoices"));
+    }
+
+    [SqlServerFact]
+    public async Task Unordered_native_physical_and_claim_rollback_together_after_the_actual_audit_append()
+    {
+        await using var run = await Run.StartAsync();
+        await using var scope = run.Factory.Services.CreateAsyncScope();
+        var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var db = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>(); await db.Database.MigrateAsync();
+        var audit = scope.ServiceProvider.GetRequiredService<IAuditEventCollector>();
+        var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
+        var source = await RecordPhysicalOccurrence(run, db, company, audit, writer);
+        var request = new RecordPurchaseUnorderedPhysicalReceiptV1(Guid.NewGuid(), "1", Guid.NewGuid(), Guid.NewGuid(),
+            "SYN-NOPO-ROLLBACK", null, null, await run.LocationOfAsync(CompanyA), Guid.NewGuid(), source.Source.AcceptedQuantity);
+        var envelope = PhysicalEnvelope(run, "nopo-shared-rollback", "nopo-rollback");
+        var owner = new PurchaseUnorderedPhysicalReceiptStoreV1(db, company, audit, writer, TimeProvider.System);
+        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        {
+            await using var inventory = await InventoryGoodsReceiptParticipant.EnlistAsync(db.Database.GetDbConnection(), tx.GetDbTransaction(), CompanyA, GoodsReceiptSettings(run));
+            var stock = await inventory.StageAsync(PurchaseUnorderedPhysicalReceiptHostV1.StockRequest(source, request), ReceiptMetadata(run, envelope.IdempotencyKey, envelope.CorrelationId));
+            await owner.StageAsync(source, request, PurchaseUnorderedPhysicalReceiptHostV1.StockResult(stock), envelope, _ => Task.CompletedTask, default);
+            Assert.False(writer.HasPendingDrafts);
+            await tx.RollbackAsync();
+        }
+        db.ChangeTracker.Clear();
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id=@id", ("@id", request.MovementId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Labels WHERE Id=@id", ("@id", request.LabelId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Commands WHERE TargetId=@id", ("@id", request.ReceiptId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedPhysicalReceipts WHERE ReceiptId=@id", ("@id", request.ReceiptId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedPhysicalReceiptAttempts"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", PurchaseUnorderedPhysicalReceiptContractV1.Command)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedAcceptanceFacts WHERE AcceptanceId=@id", ("@id", source.Source.AcceptanceId)));
+    }
+
+    private static async Task<PurchaseUnorderedAcceptanceRecordV1> RecordPhysicalOccurrence(Run run, PurchasingDbContext db,
+        ICompanyContext company, IAuditEventCollector audit, IAuditTransactionWriterV1 writer)
+    {
+        var day = new DateOnly(2026, 9, 23);
+        var profile = await GoodsReceiptSettings(run).GetUnitProfileAsync(SettingsUnitIdentitiesV1.Kilogram, day);
+        var request = new RecordPurchaseUnorderedAcceptanceV1(Guid.NewGuid(), Guid.NewGuid(), "0", Guid.NewGuid(), Guid.NewGuid(), "1", "1",
+            new PurchaseUnorderedGoodsSubjectV1(Product, "product-v1"), profile.UnitId, profile.Profile, "12.345", GoodsReceiptTime,
+            new(Guid.NewGuid(), 1, new string('a', 64), "actual-source-line"), []);
+        var occurrence = new RecordPurchaseUnorderedAcceptanceV2(request, day, null);
+        var envelope = PhysicalEnvelope(run, "nopo-real-occurrence", "nopo-occurrence");
+        var owner = new PurchaseUnorderedAcceptanceStoreV1(db, company, audit, writer);
+        var write = await owner.RecordOccurrenceAsync(CompanyA, occurrence, envelope, PurchaseUnorderedAcceptanceOwnerContractV1.RequestHash(occurrence),
+            _ => Task.FromResult(new PurchaseUnorderedAcceptanceRecordV1(new(CompanyA, request.AcceptanceId, request.AcceptanceLineId, 1,
+                request.SupplierPartyId, request.CompanyAccountId, request.Subject, request.UnitId, request.AcceptedQuantity, request.AcceptedQuantity,
+                request.OccurredAtUtc, request.Evidence, request.ControlEvidence) { Declaration = new(day, null) }, "1", "1", request.UnitProfile,
+                envelope.ActorId, GoodsReceiptTime)), _ => Task.CompletedTask, default);
+        return write.Record;
+    }
+    private static PurchasingWriteEnvelope PhysicalEnvelope(Run run, string key, string correlation) => new(run.Actor.ToString("D"),
+        PurchasingPermissionManifestV1.GoodsReceiptsRecord, ["SENTETIK-PURCHASING"], correlation, null, key, "Integration", null, null);
+}
