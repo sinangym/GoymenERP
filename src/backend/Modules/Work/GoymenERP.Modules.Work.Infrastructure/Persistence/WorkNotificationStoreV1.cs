@@ -82,6 +82,8 @@ public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompan
                     }));
             if (command.PreparedByUserId is { } preparer)
                 database.InboxNotifications.Add(Row(companyId, command, preparer, now, _ => { }));
+            if (command.ScheduledTaskOwnerUserId is { } taskOwner)
+                database.InboxNotifications.Add(Row(companyId, command, taskOwner, now, _ => { }));
             RequireOriginalCompany(companyId);
             await database.SaveChangesAsync(cancellationToken);
             RequireOriginalCompany(companyId);
@@ -130,6 +132,7 @@ public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompan
         WorkNotificationKindV1.AllocationReleased => WorkInboxNotificationKindV1.AllocationReleased,
         WorkNotificationKindV1.PurchaseSupplyRevived => WorkInboxNotificationKindV1.PurchaseSupplyRevived,
         WorkNotificationKindV1.AccountingCostProposalStale => WorkInboxNotificationKindV1.AccountingCostProposalStale,
+        WorkNotificationKindV1.AiScheduledTaskStopped => WorkInboxNotificationKindV1.AiScheduledTaskStopped,
         _ => throw new OutboxPermanentFailureException("notification_event_invalid", "The notification kind is unknown."),
     };
 
@@ -152,7 +155,7 @@ public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompan
 
     private static readonly int[] EventKinds =
         [(int)WorkInboxNotificationKindV1.AllocationReleased, (int)WorkInboxNotificationKindV1.PurchaseSupplyRevived,
-         (int)WorkInboxNotificationKindV1.AccountingCostProposalStale];
+         (int)WorkInboxNotificationKindV1.AccountingCostProposalStale, (int)WorkInboxNotificationKindV1.AiScheduledTaskStopped];
 
     internal static IQueryable<WorkInboxNotificationRow> EventRows(WorkDbContext database) =>
         database.InboxNotifications.Where(row => EventKinds.Contains(row.Kind));
@@ -191,14 +194,20 @@ public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompan
     private static bool ValidKindTarget(DeliverWorkNotificationV1 value) => value.Kind switch
     {
         WorkNotificationKindV1.AllocationReleased => value.EventType == "inventory.future-allocation.released.v1"
-            && value.Targets?.Count == 1 && value.PurchaseTarget is null && value.PreparedByUserId is null && value.CostKind is null,
+            && value.ScheduledTaskOwnerUserId is null && value.Targets?.Count == 1 && value.PurchaseTarget is null && value.PreparedByUserId is null && value.CostKind is null,
         WorkNotificationKindV1.PurchaseSupplyRevived => value.EventType == "purchasing.order-line.revived.v1"
-            && value.PreparedByUserId is null && value.CostKind is null && value.PurchaseTarget is { } target && target.PurchaseOrderId != Guid.Empty
+            && value.ScheduledTaskOwnerUserId is null && value.PreparedByUserId is null && value.CostKind is null && value.PurchaseTarget is { } target && target.PurchaseOrderId != Guid.Empty
             && target.PurchaseOrderLineId != Guid.Empty && value.SourceEntityId == target.PurchaseOrderLineId,
         WorkNotificationKindV1.AccountingCostProposalStale => value.SourceName == "accounting.cost-proposals"
-            && value.EventType == "accounting.inventory-cost.proposal-stale.v1" && value.Targets?.Count == 0
+            && value.EventType == "accounting.inventory-cost.proposal-stale.v1" && value.ScheduledTaskOwnerUserId is null && value.Targets?.Count == 0
             && value.PurchaseTarget is null && value.PreparedByUserId is { } preparer && preparer != Guid.Empty
             && value.CostKind is 1 or 2 && value.ReasonCode == "inventory_cost_preparation_stale" && value.ReasonText == "Bayatladı",
+        WorkNotificationKindV1.AiScheduledTaskStopped => value.SourceName == "ai.scheduled-tasks"
+            && value.EventType == "ai.scheduled-task.authority-stopped.v1" && value.Targets?.Count == 0
+            && value.PurchaseTarget is null && value.PreparedByUserId is null && value.CostKind is null
+            && value.ScheduledTaskOwnerUserId is { } owner && owner != Guid.Empty
+            && value.ReasonCode == "ai_scheduled_task_authority_revoked"
+            && value.ReasonText == "Zamanlı görev, geçerli kullanıcı yetkisi bulunmadığı için durduruldu.",
         _ => false,
     };
 }
@@ -231,7 +240,7 @@ public sealed class WorkNotificationReadV1(WorkDbContext database, ICompanyConte
             orderby item.RecordedAtUtc descending, item.Id
             select new WorkNotificationItemV1(item.Id, item.CompanyId,
                 item.Kind == (int)WorkInboxNotificationKindV1.AllocationReleased ? "allocation-released"
-                    : item.Kind == (int)WorkInboxNotificationKindV1.PurchaseSupplyRevived ? "purchase-supply-revived" : "accounting-cost-proposal-stale",
+                    : item.Kind == (int)WorkInboxNotificationKindV1.PurchaseSupplyRevived ? "purchase-supply-revived" : item.Kind == (int)WorkInboxNotificationKindV1.AccountingCostProposalStale ? "accounting-cost-proposal-stale" : "ai-scheduled-task-stopped",
                 item.SalesOrderId, item.SalesOrderLineId, item.SourceEntityId!.Value, item.SourceVersion!, item.ReasonCode!,
                 item.ReasonText!, item.OccurredAtUtc!.Value, item.RecordedAtUtc, passive == null ? null : passive.PassivatedAtUtc,
                 item.PurchaseOrderId, item.PurchaseOrderLineId, item.CostKind)).Take(101).ToArrayAsync(cancellationToken);

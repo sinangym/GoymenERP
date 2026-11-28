@@ -62,6 +62,8 @@ public sealed partial class AiKnowledgeDbContext
         evidence.Property(row => row.ActorId).HasMaxLength(128).IsRequired();
         evidence.Property(row => row.Kind).HasMaxLength(64).IsRequired();
         evidence.Property(row => row.CorrelationId).HasMaxLength(128).IsRequired();
+        evidence.Property(row => row.OutboxPosition).IsRowVersion().HasConversion<byte[]>();
+        evidence.HasIndex(row => new { row.CompanyId, row.OutboxPosition });
         evidence.HasIndex(row => new { row.CompanyId, row.TaskId, row.RecordedAtUtc, row.EventId });
         evidence.HasQueryFilter(row => companyContext.IsResolved && row.CompanyId == companyContext.CompanyId);
         evidence.HasOne<AiKnowledgeCompanyReference>().WithMany().HasForeignKey(row => row.CompanyId).OnDelete(DeleteBehavior.Restrict);

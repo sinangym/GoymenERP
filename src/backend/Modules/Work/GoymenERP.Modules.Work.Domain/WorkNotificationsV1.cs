@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace GoymenERP.Modules.Work.Domain;
 
-public enum WorkNotificationKindV1 { AllocationReleased = 1, PurchaseSupplyRevived = 2, AccountingCostProposalStale = 3 }
+public enum WorkNotificationKindV1 { AllocationReleased = 1, PurchaseSupplyRevived = 2, AccountingCostProposalStale = 3, AiScheduledTaskStopped = 4 }
 public enum WorkNotificationRecipientOutcomeV1 { Found = 1, NotFound = 2, Unassigned = 3, Unavailable = 4 }
 public sealed record WorkNotificationRecipientV1(WorkNotificationRecipientOutcomeV1 Outcome, Guid CompanyId,
     Guid SalesOrderId, Guid SalesOrderLineId, Guid? UserId, long? ObservedSalesOrderVersion);
@@ -33,7 +33,8 @@ public sealed record DeliverWorkNotificationV1(Guid CompanyId, string SourceName
     string ReasonCode, string ReasonText, DateTimeOffset OccurredAtUtc, string CorrelationId, string? CausationId,
     IReadOnlyList<WorkNotificationTargetV1> Targets, WorkPurchaseNotificationTargetV1? PurchaseTarget = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PreparedByUserId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CostKind = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CostKind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ScheduledTaskOwnerUserId = null);
 public interface IWorkNotificationDeliveryV1
 {
     Task DeliverAsync(DeliverWorkNotificationV1 command, CancellationToken cancellationToken = default);

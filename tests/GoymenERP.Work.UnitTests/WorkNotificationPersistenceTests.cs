@@ -61,16 +61,21 @@ public sealed class WorkNotificationPersistenceTests
         var evidence = row.GetCheckConstraints().Single(check => check.Name == "CK_WorkInboxNotifications_Event").Sql;
         Assert.Equal(WorkDbContext.InboxNotificationCheck, identity);
         Assert.Equal(WorkDbContext.InboxNotificationEventCheck, evidence);
-        Assert.Contains("[Kind] IN (4, 5, 10) AND [Class] = 2", identity);
+        Assert.Contains("[Kind] IN (4, 5, 10, 11) AND [Class] = 2", identity);
         Assert.Contains("[Kind] = 10 AND [SourceName] = 'accounting.cost-proposals' AND [ReasonCode] = 'inventory_cost_preparation_stale'", evidence);
-        Assert.Contains("[Kind] NOT IN (4, 5, 10)", evidence);
+        Assert.Contains("[Kind] NOT IN (4, 5, 10, 11)", evidence);
         var migration = new AddStaleCostProposalNotification();
+        var historicalEvidence = Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>(), check => check.Name == "CK_WorkInboxNotifications_Event").Sql;
+        var historicalIdentity = Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>(), check => check.Name == "CK_WorkInboxNotifications_Identity").Sql;
+        Assert.Contains("[Kind] IN (4, 5, 10) AND [Class] = 2", historicalIdentity);
+        Assert.Contains("[Kind] NOT IN (4, 5, 10)", historicalEvidence);
+        Assert.DoesNotContain("ai.scheduled-tasks", historicalEvidence);
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
         Assert.Collection(migration.UpOperations,
             operation => Assert.IsType<DropCheckConstraintOperation>(operation),
             operation => Assert.IsType<DropCheckConstraintOperation>(operation),
-            operation => Assert.Equal(evidence, Assert.IsType<AddCheckConstraintOperation>(operation).Sql),
-            operation => Assert.Equal(identity, Assert.IsType<AddCheckConstraintOperation>(operation).Sql));
+            operation => Assert.Equal(historicalEvidence, Assert.IsType<AddCheckConstraintOperation>(operation).Sql),
+            operation => Assert.Equal(historicalIdentity, Assert.IsType<AddCheckConstraintOperation>(operation).Sql));
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
         Assert.Contains("[work].[InboxNotifications] WHERE [Kind] = 10", guard); Assert.Contains("THROW 52142", guard);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
@@ -80,6 +85,18 @@ public sealed class WorkNotificationPersistenceTests
         Assert.Equal(WorkInboxNotificationClassV1.Digest, WorkInboxNotificationClassesV1.Of(WorkInboxNotificationKindV1.AccountingCostProposalStale));
         Assert.Equal("accounting-cost-proposal-stale", WorkInboxNotificationClassesV1.Wire(WorkInboxNotificationKindV1.AccountingCostProposalStale));
         Assert.Equal(WorkInboxNotificationKindV1.AccountingCostProposalStale, WorkNotificationStoreV1.StoredKind(WorkNotificationKindV1.AccountingCostProposalStale));
+    }
+
+    [Fact]
+    public void Scheduled_stop_uses_its_own_digest_kind_and_owner_event_evidence_without_a_new_notification_store()
+    {
+        using var database = Database();
+        var row = database.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(WorkInboxNotificationRow))!;
+        Assert.Contains("[Kind] = 11 AND [SourceName] = 'ai.scheduled-tasks' AND [ReasonCode] = 'ai_scheduled_task_authority_revoked'",
+            row.GetCheckConstraints().Single(check => check.Name == "CK_WorkInboxNotifications_Event").Sql);
+        Assert.Equal(WorkInboxNotificationClassV1.Digest, WorkInboxNotificationClassesV1.Of(WorkInboxNotificationKindV1.AiScheduledTaskStopped));
+        Assert.Equal("ai-scheduled-task-stopped", WorkInboxNotificationClassesV1.Wire(WorkInboxNotificationKindV1.AiScheduledTaskStopped));
+        Assert.Equal(WorkInboxNotificationKindV1.AiScheduledTaskStopped, WorkNotificationStoreV1.StoredKind(WorkNotificationKindV1.AiScheduledTaskStopped));
     }
 
     [Fact]

@@ -152,7 +152,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         Guid.NewGuid(), "inventory.future-allocation.released.v1", 1, "{\"synthetic\":true}", WorkNotificationKindV1.AllocationReleased,
         Guid.NewGuid(), "2", "acceptance-link-failed", "SENTETIK ayrım bırakıldı", DateTimeOffset.Parse("2026-11-17T00:00:00Z"),
         "SENTETIK-notification", null, [new(Guid.NewGuid(), Guid.NewGuid())]);
-    private static ServiceProvider NotificationServices(string connectionString)
+    internal static ServiceProvider NotificationServices(string connectionString)
     {
         var services = new ServiceCollection();
         services.AddScoped<ICompanyContext, CompanyContext>();

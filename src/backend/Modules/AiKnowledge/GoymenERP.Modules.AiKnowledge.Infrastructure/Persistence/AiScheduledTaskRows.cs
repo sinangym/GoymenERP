@@ -42,4 +42,5 @@ internal sealed class AiScheduledTaskEventRow
     public long? Version { get; set; }
     public string CorrelationId { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }
+    public ulong OutboxPosition { get; set; }
 }
