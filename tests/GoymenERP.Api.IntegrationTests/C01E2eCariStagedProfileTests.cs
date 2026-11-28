@@ -45,6 +45,13 @@ public sealed class C01E2eCariStagedProfileTests
     }
 
     [Fact]
+    public void The_list_only_authority_is_the_registry_revision_of_its_provider()
+    {
+        var actual = ShellCapabilityRegistry.ComputeCandidateRevision([new C01E2eShellCapabilityProvider()]);
+        Assert.True(ShellCapabilityRegistryAuthorities.C01DisposableListOnlyV1 == actual, $"Actual: {actual}");
+    }
+
+    [Fact]
     public void The_detail_keeps_the_canonical_declaration_except_its_availability()
     {
         var canonical = new CounterpartyShellCapabilityProvider().GetDeclarations()
