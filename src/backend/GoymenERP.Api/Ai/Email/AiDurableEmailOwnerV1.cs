@@ -36,8 +36,9 @@ public sealed class AiDurableEmailOwnerV1(IAiCommandLedgerV1 ledger, IDocumentRe
             || request.Attachments is null) throw Failure(400, "email_invalid");
         var selected = request.Recipients.ToArray();
         var attachments = request.Attachments.ToArray();
-        var targets = await recipients.ResolveAsync(scope, selected, token) ?? throw Failure(409, "email_recipient_changed");
+        var targets = await recipients.ResolveAsync(scope, selected, token);
         await Fence(scope, token);
+        if (targets is null) throw Failure(409, "email_recipient_changed");
         var saved = await archive.StoreAsync(new(scope.CompanyId, request.OwnerKind, request.OwnerId, request.OperationId,
             "outgoing", request.Subject, request.Body, targets.Select(x => x.Address).ToArray(), attachments), metadata, token);
         await Fence(scope, token);
@@ -69,6 +70,7 @@ public sealed class AiDurableEmailOwnerV1(IAiCommandLedgerV1 ledger, IDocumentRe
         // Copy all caller-owned collections before the first external read.
         var refs = recipientReferences.ToArray();
         var source = await archive.ReadAsync(document, token);
+        await Fence(scope, token);
         RequireArchive(document, source);
         var targets = Targets(source, refs, operationId, scope);
         if (!await recipients.MatchesAsync(scope, targets, token)) throw Failure(409, "email_recipient_changed");
@@ -167,6 +169,7 @@ public sealed class AiDurableEmailOwnerV1(IAiCommandLedgerV1 ledger, IDocumentRe
         var binding = Binding(record);
         if (binding.Document.CompanyId != scope.CompanyId) throw Failure(404, "not_found");
         var source = await archive.ReadAsync(binding.Document, token);
+        await Fence(scope, token);
         RequireArchive(binding.Document, source);
         var targets = Targets(source, binding.Recipients, record.PreviewId, scope);
         if (!Fixed(binding.ContentDigest, Digest(scope, targets, source))
