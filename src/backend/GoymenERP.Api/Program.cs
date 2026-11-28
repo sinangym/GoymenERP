@@ -692,6 +692,7 @@ app.MapReportingEndpoints();
 app.MapSalesEndpoints();
 app.MapSalesProductCandidateEndpoints();
 app.MapInventoryEndpoints();
+app.MapInventoryLabelPhysicalV2();
 app.MapInventorySubcontractAllocationReleaseEndpoints();
 app.MapInventoryTransferPlanCandidateEndpoints();
 app.MapInventoryTransferReceiptDocumentEndpoints();
