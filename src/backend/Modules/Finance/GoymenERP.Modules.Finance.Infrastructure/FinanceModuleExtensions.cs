@@ -366,7 +366,7 @@ public static class FinanceModuleExtensions
             new FinanceCreditAccountEnvelopes(Envelope(provider, ErpPermissions.FinanceCreditsPropose, permissions, FinanceAction.ProposeCredit),
                 Envelope(provider, ErpPermissions.FinanceCreditsApprove, permissions, FinanceAction.ApproveCredit)),
             provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IAuditTransactionWriterV1>(),
-            FinanceCreditGroupGateV1.ApprovedFieldListsV12);
+            FinanceCreditGroupGateV1.ApprovedFieldListsV12, bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static FinanceCreditLimitServiceV1 CreateCreditLimitService(IServiceProvider provider)
@@ -399,7 +399,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IFinanceRecordPeriodRule>(),
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static ReversalProposalService CreateReversalProposalService(IServiceProvider provider)
@@ -467,7 +468,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IFinanceTreasuryBalanceGuard>(),
             provider.GetRequiredService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
         return new GuardedManualBankPaymentService(core, provider.GetRequiredService<FinanceDbContext>(),
             provider.GetRequiredService<IAuditTransactionWriterV1>());
     }
@@ -498,7 +500,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static CashTransferService CreateCashTransferService(IServiceProvider provider)
@@ -523,7 +526,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static FinanceAllocationService CreateAllocationService(IServiceProvider provider)
@@ -577,7 +581,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static PartyLedgerService CreatePartyLedgerService(IServiceProvider provider) =>
