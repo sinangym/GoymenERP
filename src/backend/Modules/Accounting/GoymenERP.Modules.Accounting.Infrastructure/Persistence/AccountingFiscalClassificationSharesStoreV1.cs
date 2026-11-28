@@ -86,7 +86,7 @@ public sealed class AccountingFiscalClassificationSharesStoreV1(AccountingDbCont
                 PayloadHash = hash, ResultJson = json, CorrelationId = metadata.CorrelationId, RecordedAtUtc = record.RecordedAtUtc });
             audit.Enqueue(new AuditEventDraft(captured, Command, "Accounting.FiscalClassification", documentId.ToString("D"), "Record",
                 prior?.Version, record.Version, AuditActorTypes.User, metadata.ActorId, metadata.PermissionCode, metadata.RoleCodes,
-                prior is null ? null : JsonSerializer.Serialize(prior, Json), json, "Kesin fiş oluşturmadan kaynak miktarın mali kullanım payları kaydedildi.",
+                prior is null ? "{}" : JsonSerializer.Serialize(prior, Json), json, "Kesin fiş oluşturmadan kaynak miktarın mali kullanım payları kaydedildi.",
                 null, AuditAiInvolvement.None, null, metadata.SourceChannel, metadata.ClientIpAddress, metadata.UserAgent,
                 metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
             var currentSource = await sources.ReadAsync(captured, frozen.SourceId, frozen.SourceLineId, token);
