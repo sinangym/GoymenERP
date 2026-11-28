@@ -15,7 +15,8 @@ public sealed partial class InventoryLabelDetailTests
     [Fact]
     public async Task Physical_V2_returns_frozen_base_unit_and_nullable_kg_without_reading_todays_profile_or_cost()
     {
-        var world = new World(); var physical = new PhysicalReader { Record = BasePhysicalRecord() };
+        var world = new World(); world.Authority.Denied = ErpPermissions.InventoryAverageCostRead;
+        var physical = new PhysicalReader { Record = BasePhysicalRecord() };
         var result = await PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id);
         Assert.Equal("BaseUnit", result.QuantityKind);
         Assert.Equal(physical.Record.Label.BaseUnitBinding!.UnitId, result.UnitId);
@@ -24,7 +25,8 @@ public sealed partial class InventoryLabelDetailTests
         Assert.Equal("10.25", result.PhysicalQuantity);
         Assert.Null(result.QuantityKg);
         Assert.Null(Assert.Single(result.Balances).QuantityKg);
-        Assert.Equal("NotProjected", result.CostStatus);
+        Assert.Equal("Hidden", result.CostStatus);
+        Assert.Equal(0, physical.CostReads);
         Assert.Equal(2, physical.Reads);
         var json = JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Contains("\"quantityKg\":null", json, StringComparison.Ordinal);
@@ -92,6 +94,38 @@ public sealed partial class InventoryLabelDetailTests
         Assert.Throws<InvalidOperationException>(() => InventoryStore.StoredBalance(row, record.Label));
     }
 
+    [Fact]
+    public async Task Physical_V2_returns_stored_base_average_only_with_fresh_cost_authority_and_two_equal_snapshots()
+    {
+        var world = new World(); var physical = new PhysicalReader { Record = BasePhysicalRecord() };
+        var binding = physical.Record.Label.BaseUnitBinding!;
+        physical.Costs = [new(physical.Record.Balances[0].Position.LocationId,
+            GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira,
+            "9007199254740993", binding.UnitId, binding.ProfileId, "3", binding.Scale, "20.5", "123.4567")];
+        var result = await PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id);
+        Assert.Equal("Known", result.CostStatus); Assert.Equal(physical.Costs, result.BaseUnitCosts);
+        Assert.Equal(2, physical.CostReads); Assert.Equal("123.4567", Assert.Single(result.BaseUnitCosts!).AverageCostPerBaseUnit);
+        Assert.Null(result.QuantityKg);
+    }
+    [Fact]
+    public async Task Physical_V2_unknown_pool_is_not_zero_and_late_cost_revocation_releases_no_answer()
+    {
+        var world = new World(); var physical = new PhysicalReader { Record = BasePhysicalRecord() };
+        var result = await PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id);
+        Assert.Equal("Unavailable", result.CostStatus); Assert.Null(result.BaseUnitCosts);
+        physical.DuringCost = () => world.Authority.Denied = ErpPermissions.InventoryAverageCostRead;
+        await Refused(PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id), 403, InventoryLabelDetailCodesV1.Forbidden);
+    }
+    [Fact]
+    public async Task Physical_V2_does_not_release_changed_cost_pool_version()
+    {
+        var world = new World(); var physical = new PhysicalReader { Record = BasePhysicalRecord() }; var binding = physical.Record.Label.BaseUnitBinding!;
+        var cost = new InventoryLabelBaseUnitCostV2(physical.Record.Balances[0].Position.LocationId,
+            GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira, "1", binding.UnitId, binding.ProfileId, "3", binding.Scale, "10.25", "2");
+        physical.Costs = [cost]; physical.DuringCost = () => physical.Costs = [cost with { PoolVersion = "2" }];
+        await Refused(PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id), 409, InventoryLabelDetailCodesV1.ReadConflict);
+    }
+
     private static InventoryLabelDetailService PhysicalService(World world, PhysicalReader physical) =>
         new(world.Context, world.User, world.Authority, null, null, physical);
     private static InventoryLabelPhysicalRecordV2 BasePhysicalRecord()
@@ -108,6 +142,11 @@ public sealed partial class InventoryLabelDetailTests
         public InventoryLabelPhysicalRecordV2? Record { get; set; }
         public Action? During { get; set; }
         public int Reads { get; private set; }
+        public int CostReads { get; private set; }
+        public IReadOnlyList<InventoryLabelBaseUnitCostV2>? Costs { get; set; }
+        public Action? DuringCost { get; set; }
+        public Task<IReadOnlyList<InventoryLabelBaseUnitCostV2>?> ReadBaseUnitCostsAsync(InventoryLabelPhysicalRecordV2 record, CancellationToken token)
+        { CostReads++; var result = Costs; DuringCost?.Invoke(); return Task.FromResult(result); }
         public Task<InventoryLabelPhysicalRecordV2?> ReadPhysicalAsync(Guid companyId, Guid labelId, CancellationToken cancellationToken)
         { Reads++; var result = Record; During?.Invoke(); return Task.FromResult(result); }
     }

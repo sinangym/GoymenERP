@@ -21,7 +21,15 @@ export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockS
       <div><dt>{T.product}</dt><dd className={styles.mono}>{detail.productId}{canReadProduct ? <><br /><Link to={productDetailPath(detail.productId)}>{T.productCard}</Link></> : null}</dd></div>
       <div><dt>{T.lot}</dt><dd className={styles.mono}>{detail.lotId}</dd></div>
     </dl>
-    <p role="status">{T.actions}</p><p>{T.cost}</p>
+    <p role="status">{T.actions}</p>
+    {detail.costStatus === 'Known' ? <section aria-label={T.costHeading}><h2>{T.costHeading}</h2><p>{T.costScope}</p>
+      {detail.baseUnitCosts?.map(cost => <dl className={styles.facts} key={cost.locationId}>
+        <div><dt>{T.location}</dt><dd className={styles.mono}>{cost.locationId}</dd></div>
+        <div><dt>{T.costAverage}</dt><dd>{cost.averageCostPerBaseUnit}</dd></div>
+        <div><dt>{T.costPool}</dt><dd>{cost.poolQuantity}</dd></div>
+        <div><dt>{T.costPoolVersion}</dt><dd>{cost.poolVersion}</dd></div>
+        <div><dt>{T.currency}</dt><dd className={styles.mono}>{cost.currencyId}</dd></div>
+      </dl>)}</section> : <p>{detail.costStatus === 'Hidden' ? T.costHidden : detail.costStatus === 'Unavailable' ? T.costUnavailable : T.cost}</p>}
     <section aria-labelledby="base-label-position-heading"><h2 id="base-label-position-heading">{T.positions}</h2>
       {detail.balances.length === 0 ? <p>{T.noPosition}</p> : <div className={styles.tableWrap}><table>
         <thead><tr><th scope="col">{T.owner}</th><th scope="col">{T.custodian}</th><th scope="col">{T.location}</th><th scope="col">{T.status}</th><th scope="col">{T.quantity}</th></tr></thead>

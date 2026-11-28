@@ -44,3 +44,23 @@ describe('frozen physical label contract V2', () => {
     await expect(fetchInventoryLabelPhysicalV2(COMPANY, LABEL)).resolves.toEqual({ type: 'http', status, body: {} })
   })
 })
+
+function pricedFixture(): InventoryLabelPhysicalV2 {
+  return { ...fixture(), costStatus: 'Known', baseUnitCosts: [{ locationId: ID, currencyId: ID, poolVersion: '9007199254740993', unitId: ID,
+    unitProfileId: ID, unitProfileVersion: '3', quantityScale: 2, poolQuantity: '20.5', averageCostPerBaseUnit: '123.4567' }] }
+}
+it('decodes only actual bound stored base-unit pool costs and retains I64/text losslessly', () => {
+  expect(decodeInventoryLabelPhysicalV2(pricedFixture(), COMPANY, LABEL)).toEqual(pricedFixture())
+  for (const costStatus of ['Hidden','Unavailable'] as const) expect(decodeInventoryLabelPhysicalV2({ ...fixture(), costStatus }, COMPANY, LABEL)?.costStatus).toBe(costStatus)
+})
+it.each([{ poolVersion: '9007199254740992x' }, { unitProfileVersion: '4' }, { poolQuantity: '0' }, { averageCostPerBaseUnit: '0' },
+  { averageCostPerBaseUnit: '123.45678' }, { locationId: LABEL }, { quantityScale: 3 }, { extra: true }])('refuses mismatched or unproven cost fields %j', delta => {
+  const value = pricedFixture()
+  expect(decodeInventoryLabelPhysicalV2({ ...value, baseUnitCosts: [{ ...value.baseUnitCosts![0], ...delta }] }, COMPANY, LABEL)).toBeNull()
+})
+it('does not disclose a supplied cost under hidden/unavailable or duplicate/partial location proof', () => {
+  const value = pricedFixture()
+  expect(decodeInventoryLabelPhysicalV2({ ...value, costStatus: 'Hidden' }, COMPANY, LABEL)).toBeNull()
+  expect(decodeInventoryLabelPhysicalV2({ ...value, costStatus: 'Unavailable' }, COMPANY, LABEL)).toBeNull()
+  expect(decodeInventoryLabelPhysicalV2({ ...value, baseUnitCosts: [...value.baseUnitCosts!, ...value.baseUnitCosts!] }, COMPANY, LABEL)).toBeNull()
+})

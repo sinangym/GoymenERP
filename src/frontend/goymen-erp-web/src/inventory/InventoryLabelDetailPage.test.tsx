@@ -149,6 +149,22 @@ describe('InventoryLabelDetailPage', () => {
     expect(documents.panel).not.toHaveBeenCalled()
     expect(api.physical).toHaveBeenCalledWith(COMPANY, LABEL, expect.any(AbortSignal))
   })
+  it('shows only the server-authorized stored location average without creating a label total or kg cost', async () => {
+    api.detail.mockResolvedValue({ type: 'http', status: 503, body: { code: 'inventory_label_detail_unavailable' } })
+    api.physical.mockResolvedValue({ type: 'ok-single', data: {
+      companyId: COMPANY, labelId: LABEL, labelVersion: '3', labelCode: 'SYN-BASE-COST', productId: PRODUCT,
+      productVersion: 'p1', lotId: LOT, quantityKind: 'BaseUnit', unitId: PRODUCT, unitProfileId: TRANSFORMATION,
+      unitProfileVersion: 2, quantityScale: 2, physicalQuantity: '10.25', freePhysicalQuantity: '10.25', blockedPhysicalQuantity: '0',
+      quantityKg: null, costStatus: 'Known', balances: [{ ownerKind: 'Company', ownerId: COMPANY,
+        custodianKind: 'Company', custodianId: COMPANY, locationId: LOCATION, block: 'Free', quantity: '10.25', quantityKg: null, pieceCount: null }],
+      baseUnitCosts: [{ locationId: LOCATION, currencyId: PRODUCT, poolVersion: '9007199254740993', unitId: PRODUCT,
+        unitProfileId: TRANSFORMATION, unitProfileVersion: '2', quantityScale: 2, poolQuantity: '20.5', averageCostPerBaseUnit: '123.4567' }],
+    } })
+    mount(); await screen.findByRole('heading', { name: 'SYN-BASE-COST' })
+    expect(screen.getByText('123.4567')).toBeTruthy(); expect(screen.getByText('9007199254740993')).toBeTruthy()
+    expect(screen.getByText('Bu değer konum ve ürünün ortalamasıdır; etikete ait toplam tutar değildir.')).toBeTruthy()
+    expect(screen.queryByText(/123.4567 kg/)).toBeNull()
+  })
   it('does not replace a legacy V1 problem with an unproven kilogram fallback', async () => {
     api.detail.mockResolvedValue({ type: 'http', status: 503, body: { code: 'inventory_label_detail_unavailable' } })
     api.physical.mockResolvedValue({ type: 'ok-single', data: { quantityKind: 'Kilogram' } })

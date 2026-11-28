@@ -11,6 +11,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure;
 internal sealed record InventoryLabelPhysicalRecordV2(long Version, MaterialLabel Label, IReadOnlyList<StockBalance> Balances);
 internal interface IInventoryLabelPhysicalReaderV2
 {
+    Task<IReadOnlyList<InventoryLabelBaseUnitCostV2>?> ReadBaseUnitCostsAsync(InventoryLabelPhysicalRecordV2 record,
+        CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<InventoryLabelBaseUnitCostV2>?>(null);
     Task<InventoryLabelPhysicalRecordV2?> ReadPhysicalAsync(Guid companyId, Guid labelId, CancellationToken cancellationToken);
 }
 
@@ -23,11 +25,53 @@ internal sealed partial class InventoryLabelDetailService
         var source = physicalReader ?? throw Error(503, InventoryLabelDetailCodesV1.Unavailable);
         var record = await FencedAsync(() => source.ReadPhysicalAsync(scope.CompanyId, labelId, cancellationToken), scope, cancellationToken);
         if (record is null) throw Error(404, InventoryLabelDetailCodesV1.NotFound);
+        var view = PhysicalView(record, scope.CompanyId, labelId);
+        IReadOnlyList<InventoryLabelBaseUnitCostV2>? costs = null;
+        var mayReadCosts = record.Label.BaseUnitBinding is not null && await RequireCostAsync(scope, false, cancellationToken);
+        if (mayReadCosts)
+        {
+            costs = await FencedAsync(() => source.ReadBaseUnitCostsAsync(record, cancellationToken), scope, cancellationToken);
+            await RequireCostAsync(scope, true, cancellationToken);
+            var currentCosts = await FencedAsync(() => source.ReadBaseUnitCostsAsync(record, cancellationToken), scope, cancellationToken);
+            await RequireCostAsync(scope, true, cancellationToken);
+            if ((costs is null) != (currentCosts is null) || costs is not null && !costs.SequenceEqual(currentCosts!))
+                throw Error(409, InventoryLabelDetailCodesV1.ReadConflict);
+            if (costs is not null && !ValidBaseCosts(record, costs)) throw Error(503, InventoryLabelDetailCodesV1.Unavailable);
+        }
         var confirmed = await FencedAsync(() => source.ReadPhysicalAsync(scope.CompanyId, labelId, cancellationToken), scope, cancellationToken);
         if (confirmed is null || confirmed.Version != record.Version || confirmed.Label.Id != record.Label.Id
             || confirmed.Label.BaseUnitBinding != record.Label.BaseUnitBinding || !confirmed.Balances.SequenceEqual(record.Balances))
             throw Error(409, InventoryLabelDetailCodesV1.ReadConflict);
-        return PhysicalView(record, scope.CompanyId, labelId);
+        if (mayReadCosts) await RequireCostAsync(scope, true, cancellationToken);
+        return record.Label.BaseUnitBinding is null ? view : view with
+        { CostStatus = !mayReadCosts ? "Hidden" : costs is null ? "Unavailable" : "Known", BaseUnitCosts = costs };
+    }
+
+    private async Task<bool> RequireCostAsync(Scope scope, bool required, CancellationToken token)
+    {
+        await RequireAsync(scope, token); RequireIdentity(scope);
+        GoymenERP.BuildingBlocks.Security.PermissionScope grant;
+        try { grant = await authority.RevalidatePermissionScopeAsync(GoymenERP.BuildingBlocks.Security.ErpPermissions.InventoryAverageCostRead, scope.CompanyId, token); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) { RequireIdentity(scope); throw Error(503, InventoryLabelDetailCodesV1.Unavailable, exception); }
+        token.ThrowIfCancellationRequested(); RequireIdentity(scope);
+        if (grant.IsGranted && grant.IsCompanyWide) return true;
+        if (required) throw Error(403, InventoryLabelDetailCodesV1.Forbidden);
+        return false;
+    }
+    private static bool ValidBaseCosts(InventoryLabelPhysicalRecordV2 record, IReadOnlyList<InventoryLabelBaseUnitCostV2> costs)
+    {
+        var binding = record.Label.BaseUnitBinding!;
+        var locations = record.Balances.Where(x => x.Position.Owner.Kind == StockPartyKind.Company && x.Position.Owner.Id == record.Label.CompanyId
+            && x.Position.Custodian.Kind == StockPartyKind.Company && x.Position.Custodian.Id == record.Label.CompanyId)
+            .Select(x => x.Position.LocationId).Distinct().Order().ToArray();
+        return costs.Count > 0 && costs.Select(x => x.LocationId).Order().SequenceEqual(locations)
+            && costs.All(x => x.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira && x.UnitId == binding.UnitId && x.UnitProfileId == binding.ProfileId
+                && x.UnitProfileVersion == binding.ProfileVersion.ToString(CultureInfo.InvariantCulture) && x.QuantityScale == binding.Scale
+                && long.TryParse(x.PoolVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version > 0
+                && x.PoolVersion == version.ToString(CultureInfo.InvariantCulture)
+                && decimal.TryParse(x.PoolQuantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity) && quantity > 0
+                && decimal.TryParse(x.AverageCostPerBaseUnit, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var average) && average > 0);
     }
 
     internal static InventoryLabelPhysicalViewV2 PhysicalView(InventoryLabelPhysicalRecordV2 record, Guid companyId, Guid labelId)

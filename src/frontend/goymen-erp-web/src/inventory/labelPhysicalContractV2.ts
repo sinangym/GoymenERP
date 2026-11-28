@@ -9,6 +9,11 @@ export interface InventoryLabelPhysicalBalanceV2 {
   readonly quantityKg: string | null
   readonly pieceCount: number | null
 }
+export interface InventoryLabelBaseUnitCostV2 {
+  readonly locationId: string; readonly currencyId: string; readonly poolVersion: string; readonly unitId: string;
+  readonly unitProfileId: string; readonly unitProfileVersion: string; readonly quantityScale: number;
+  readonly poolQuantity: string; readonly averageCostPerBaseUnit: string
+}
 export interface InventoryLabelPhysicalV2 {
   readonly companyId: string
   readonly labelId: string
@@ -26,7 +31,8 @@ export interface InventoryLabelPhysicalV2 {
   readonly freePhysicalQuantity: string
   readonly blockedPhysicalQuantity: string
   readonly quantityKg: string | null
-  readonly costStatus: 'NotProjected'
+  readonly costStatus: 'NotProjected' | 'Hidden' | 'Unavailable' | 'Known'
+  readonly baseUnitCosts?: readonly InventoryLabelBaseUnitCostV2[]
   readonly balances: readonly InventoryLabelPhysicalBalanceV2[]
 }
 type ObjectValue = Record<string, unknown>
@@ -40,12 +46,12 @@ const balanceKeys = ['ownerKind', 'ownerId', 'custodianKind', 'custodianId', 'lo
 const KG = 'c5ef643e-a6e8-51f3-89f2-8e68b00cb983'
 /** Exact frozen owner contract. No arithmetic, quantity conversion, guessed profile or tolerance. */
 export function decodeInventoryLabelPhysicalV2(value: unknown, companyId: string, labelId: string): InventoryLabelPhysicalV2 | null {
-  if (!object(value) || !exact(value, keys) || value.companyId !== companyId || value.labelId !== labelId || !guid(value.companyId) || !guid(value.labelId)
+  if (!object(value) || !exact(value, Object.hasOwn(value, 'baseUnitCosts') ? [...keys, 'baseUnitCosts'] : keys) || value.companyId !== companyId || value.labelId !== labelId || !guid(value.companyId) || !guid(value.labelId)
     || !text(value.labelVersion) || !/^[1-9]\d{0,18}$/.test(value.labelVersion) || BigInt(value.labelVersion) > 9223372036854775807n
     || !text(value.labelCode) || value.labelCode.length > 64 || !guid(value.productId) || !guid(value.lotId) || !guid(value.unitId)
     || value.productVersion !== null && (!text(value.productVersion) || value.productVersion.length > 128)
     || !quantity(value.physicalQuantity) || !quantity(value.freePhysicalQuantity) || !quantity(value.blockedPhysicalQuantity)
-    || value.costStatus !== 'NotProjected' || !Array.isArray(value.balances) || value.balances.length > 1000) return null
+    || !['NotProjected', 'Hidden', 'Unavailable', 'Known'].includes(value.costStatus as string) || !Array.isArray(value.balances) || value.balances.length > 1000) return null
   if (value.quantityKind === 'BaseUnit') {
     if (value.productVersion === null || !guid(value.unitProfileId) || !Number.isSafeInteger(value.unitProfileVersion) || (value.unitProfileVersion as number) < 1
       || !Number.isInteger(value.quantityScale) || (value.quantityScale as number) < 0 || (value.quantityScale as number) > 28 || value.quantityKg !== null) return null
@@ -68,6 +74,25 @@ export function decodeInventoryLabelPhysicalV2(value: unknown, companyId: string
     const key = [row.ownerKind, row.ownerId, row.custodianKind, row.custodianId, row.locationId, row.block].join(':')
     if (positions.has(key)) return null
     positions.add(key)
+  }
+  if (value.costStatus !== 'Known') {
+    if (Object.hasOwn(value, 'baseUnitCosts')) return null
+  } else {
+    if (value.quantityKind !== 'BaseUnit' || !Array.isArray(value.baseUnitCosts) || value.baseUnitCosts.length === 0) return null
+    const costLocations = new Set<string>()
+    const eligible = new Set((value.balances as ObjectValue[]).filter(row => row.ownerKind === 'Company' && row.ownerId === companyId
+      && row.custodianKind === 'Company' && row.custodianId === companyId).map(row => row.locationId))
+    for (const cost of value.baseUnitCosts) {
+      if (!object(cost) || !exact(cost, ['locationId','currencyId','poolVersion','unitId','unitProfileId','unitProfileVersion','quantityScale','poolQuantity','averageCostPerBaseUnit'])
+        || !guid(cost.locationId) || !guid(cost.currencyId) || !eligible.has(cost.locationId) || costLocations.has(cost.locationId)
+        || cost.unitId !== value.unitId || cost.unitProfileId !== value.unitProfileId || cost.unitProfileVersion !== String(value.unitProfileVersion)
+        || cost.quantityScale !== value.quantityScale || !text(cost.poolVersion) || !/^[1-9]\d{0,18}$/.test(cost.poolVersion)
+        || BigInt(cost.poolVersion) > 9223372036854775807n || !quantity(cost.poolQuantity) || cost.poolQuantity === '0'
+        || !quantity(cost.averageCostPerBaseUnit) || cost.averageCostPerBaseUnit === '0'
+        || (cost.averageCostPerBaseUnit.split('.')[1]?.length ?? 0) > 4) return null
+      costLocations.add(cost.locationId)
+    }
+    if (costLocations.size !== eligible.size) return null
   }
   return value as unknown as InventoryLabelPhysicalV2
 }
