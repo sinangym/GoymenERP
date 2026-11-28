@@ -155,7 +155,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedMaterialShareBindings"));
             var mixedFinalized = await workflow.FinalizeAsync(first.Id, new("2"), metadata with { IdempotencyKey = "mixed-finalize" });
             Assert.Equal(80m, mixedFinalized.Invoice.Amounts.Net);
-            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.OutboxMessages WHERE EventType='purchasing.invoice.mixedFinalized.v1'"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.OutboxMessages WHERE EventType='purchasing.invoice.finalized.v1'"));
             Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrders"));
             return;
         }
