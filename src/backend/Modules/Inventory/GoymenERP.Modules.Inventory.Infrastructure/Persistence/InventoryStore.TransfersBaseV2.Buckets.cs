@@ -41,6 +41,6 @@ public sealed partial class InventoryStore
         }
         return buckets.Select(x => new InventoryTransferBaseBucketViewV2(x.Sequence, ((BlockState)x.Block).ToString(),
             BaseTransferText(x.BaseQuantity!.Value), BaseTransferText(totals.GetValueOrDefault(x.Sequence)),
-            BaseTransferText(frame.Header.Status == (int)InventoryTransferStatus.DispatchCancelled ? 0m : x.BaseQuantity.Value - totals.GetValueOrDefault(x.Sequence)))).ToArray();
+            BaseTransferText(frame.Header.Status == (int)InventoryTransferStatus.DispatchCancelled ? 0m : x.BaseQuantity!.Value - totals.GetValueOrDefault(x.Sequence)))).ToArray();
     }
 }

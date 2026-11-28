@@ -22,6 +22,21 @@ public sealed class InventoryTransferBaseUnitContractTestsV2
         Assert.Equal(52380, InventoryTransferPhysicalMigrationGuardV2.ThrowCode);
     }
     [Fact]
+    public void Reverse_contract_binds_real_acceptance_occurrence_and_keeps_versions_and_quantities_lossless()
+    {
+        var line = new ReverseInventoryTransferLineV2(Guid.NewGuid(), Guid.NewGuid(), 2, "9007199254740993", "0.123456789012345678");
+        var request = new ReverseInventoryTransferV2(Guid.NewGuid(), "9007199254740994", DateTimeOffset.UtcNow,
+            "SENTETIK gerçek kabul iadesi", [line]);
+        var encoded = JsonSerializer.Serialize(request, Json);
+        var decoded = JsonSerializer.Deserialize<ReverseInventoryTransferV2>(encoded, Json)!;
+        Assert.Equal(request, decoded with { Lines = request.Lines });
+        Assert.Equal(line, Assert.Single(decoded.Lines));
+        Assert.DoesNotContain("plannedKg", encoded); Assert.DoesNotContain("quantityKg", encoded);
+        var received = new AcceptInventoryTransferLineV2("3", DateTimeOffset.UtcNow, new("inventory.transfer.incoming", Guid.NewGuid(), Guid.NewGuid()), "2", "1");
+        Assert.DoesNotContain("buckets", JsonSerializer.Serialize(received, Json));
+        Assert.Equal(2, JsonSerializer.Deserialize<AcceptInventoryTransferLineV2>(JsonSerializer.Serialize(received with { Buckets = [new(2, "1")] }, Json), Json)!.Buckets![0].Sequence);
+    }
+    [Fact]
     public void Same_transfer_tables_keep_nullable_kg_and_typed_frozen_quantities_with_strict_sequence_history()
     {
         var company = new CompanyContext(); company.Set(Guid.NewGuid());
