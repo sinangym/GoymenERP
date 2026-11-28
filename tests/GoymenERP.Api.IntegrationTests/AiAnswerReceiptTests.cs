@@ -164,6 +164,27 @@ public sealed class AiAnswerReceiptTests
         Assert.Empty(store.Values);
     }
 
+    [Theory]
+    [InlineData("Panel", true)] [InlineData("Document", true)]
+    [InlineData("Summary", false)] [InlineData("Query", false)] [InlineData("Write", false)] [InlineData("Chat", false)]
+    [InlineData("3", false)] [InlineData("document", false)] [InlineData("Document ", false)]
+    [InlineData("Document\n", false)] [InlineData("Panel\r", false)] [InlineData("", false)]
+    public void Receipt_and_count_feature_allowlist_is_exact_and_does_not_enable_other_gateway_producers(string feature, bool allowed)
+    {
+        var receipt = new AiAnswerReceiptV1(Company, Guid.NewGuid(), new string('a', 64), new string('b', 64),
+            feature, "SENTETIK-model", "7", At, At.AddDays(90));
+        Assert.Equal(allowed, AiAnswerReceiptRulesV1.SupportsFeature(feature));
+        Assert.Equal(allowed, AiAnswerReceiptRulesV1.IsValid(receipt));
+        Assert.False(AiAnswerReceiptRulesV1.SupportsFeature(null));
+        Assert.Equal(3, (int)AiFeatureV1.Document);
+        if (allowed)
+        {
+            Assert.False(AiAnswerReceiptRulesV1.IsValid(receipt with { RetainUntilUtc = At.AddDays(91) }));
+            Assert.False(AiAnswerReceiptRulesV1.IsValid(receipt with { AnswerSha256 = new string('A', 64) }));
+            Assert.False(AiAnswerReceiptRulesV1.IsValid(receipt with { CompanyId = Guid.Empty }));
+        }
+    }
+
     private sealed class Clock : TimeProvider { public override DateTimeOffset GetUtcNow() => At; }
     private sealed class Capture : IAiAnswerReceiptPersistenceV1
     {

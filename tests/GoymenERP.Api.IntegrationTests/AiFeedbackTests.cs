@@ -2,6 +2,7 @@ using System.Text.Json;
 using GoymenERP.Api.Ai;
 using GoymenERP.Api.Ai.Feedback;
 using GoymenERP.Api.Shell;
+using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
@@ -150,6 +151,20 @@ public sealed class AiFeedbackTests
         await Assert.ThrowsAsync<AiFeedbackAuthorityLostException>(() => new AiFeedbackAcceptanceCountSourceV1(rig.Store, rig.Company, rig.User,
             rig.Authority, rig.Session, new Clock()).GetMonthAsync(Company, 202611));
     }
+    [Theory]
+    [InlineData(AiFeatureV1.Panel)] [InlineData(AiFeatureV1.Document)]
+    public async Task Actual_native_receipt_feature_names_map_to_distinct_A5_features_without_relabeling_document_as_panel(AiFeatureV1 feature)
+    {
+        var rig = new Rig(); rig.Store.CountFeature = feature.ToString();
+        rig.Authority.Permission = GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsAiGatewayPermissionsV1.Manage;
+        var row = Assert.Single(await new AiFeedbackAcceptanceCountSourceV1(rig.Store, rig.Company, rig.User, rig.Authority,
+            rig.Session, new Clock()).GetMonthAsync(Company, 202611));
+        Assert.Equal(feature, row.Feature);
+        Assert.Equal((1, 0, 0, 0, 2), (row.Accepted, row.Corrected, row.Rejected, row.Reverted, row.Unreviewed));
+        Assert.Equal(At, rig.Store.LastWindow!.AsOfUtc);
+        Assert.True(AiAnswerReceiptRulesV1.SupportsFeature(feature.ToString()));
+    }
+
     private sealed class Clock : TimeProvider { public override DateTimeOffset GetUtcNow() => At; }
     private sealed class Rig
     {
@@ -190,7 +205,8 @@ public sealed class AiFeedbackTests
         public Task<AiFeedbackCurrentV1?> GetOwnCurrentAsync(Guid companyId, Guid answerId, Guid actorId, Func<CancellationToken, Task> fence, CancellationToken token = default) =>
             Task.FromResult<AiFeedbackCurrentV1?>(new(answerId, 0, null, null));
         public AiFeedbackCountWindowV1? LastWindow;
+        public string CountFeature = "Panel";
         public async Task<IReadOnlyList<AiFeedbackMonthCountV1>> GetMonthCountsAsync(Guid companyId, Guid actorId, AiFeedbackCountWindowV1 window, Func<CancellationToken, Task> fence, CancellationToken token = default)
-        { await fence(token); LastWindow = window; return [new("Panel", 1, 0, 0, 0, 2, window.AsOfUtc)]; }
+        { await fence(token); LastWindow = window; return [new(CountFeature, 1, 0, 0, 0, 2, window.AsOfUtc)]; }
     }
 }
