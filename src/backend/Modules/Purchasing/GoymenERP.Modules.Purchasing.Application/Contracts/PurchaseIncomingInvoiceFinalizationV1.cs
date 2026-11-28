@@ -23,13 +23,22 @@ public static class PurchaseIncomingInvoiceFinalizationV1
                 line.Id, line.LineNo, line.ItemType, line.LinePurpose, line.VatPercent, line.Amounts.Net, line.Amounts.Vat,
                 line.Amounts.Withholding, line.FunctionalAmounts?.Net, line.FunctionalAmounts?.Vat, line.FunctionalAmounts?.Withholding,
                 line.ServiceTypeId, line.ExpenseTypeId, TaxSources(invoice, line.Id), GoodsCostSource(invoice, line),
-                FiscalQuantityProof(invoice, line.Id))).ToArray()),
+                FiscalQuantityProof(invoice, line.Id), UnorderedGoodsCostSource(invoice, line.Id))).ToArray()),
             invoice.Source.InvoiceDate, invoice.FinalizedBy, invoice.Installments.Min(item => item.DueOn), invoice.Source.OfficialNumber,
             new(invoice.Source.DocumentId, invoice.Source.DocumentVersion, invoice.Source.Sha256, invoice.Source.Ettn));
     }
 
     public static PurchaseInvoiceFiscalQuantityProofV1? FiscalQuantityProof(PurchaseIncomingInvoice invoice, Guid lineId) =>
         PurchaseInvoiceFiscalQuantityProofReaderV1.Read(invoice, lineId);
+
+    private static PurchaseInvoiceUnorderedGoodsCostSourceV1? UnorderedGoodsCostSource(PurchaseIncomingInvoice invoice, Guid lineId)
+    {
+        var match = invoice.UnorderedMatches.SingleOrDefault(x => x.InvoiceLineId == lineId);
+        return match is null ? null : new(match.ReviewId, match.ReviewSha256, match.SourceInvoiceVersion,
+            match.AcceptanceId, match.AcceptanceLineId, match.AcceptanceVersion, match.ReceiptId, match.MovementId,
+            match.LabelId, match.LabelVersion, match.ProductId, match.ProductVersion, match.UnitId, match.UnitProfileId,
+            match.UnitProfileVersion, match.QuantityScale, match.Quantity);
+    }
 
     private static PurchaseInvoiceGoodsCostSourceV1? GoodsCostSource(PurchaseIncomingInvoice invoice, PurchaseInvoiceLine line)
     {

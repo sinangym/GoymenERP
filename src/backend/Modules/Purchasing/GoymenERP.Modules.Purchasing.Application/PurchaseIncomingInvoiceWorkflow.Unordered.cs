@@ -1,0 +1,39 @@
+using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain;
+using GoymenERP.Modules.Purchasing.Domain.Invoices;
+
+namespace GoymenERP.Modules.Purchasing.Application;
+
+public sealed partial class PurchaseIncomingInvoiceWorkflow
+{
+    public async Task<PurchaseIncomingInvoiceOperationResultV1> MatchUnorderedAsync(Guid invoiceId,
+        PurchaseIncomingInvoiceUnorderedMatchRequestV1 request, PurchasingCommandMetadata metadata,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Match, cancellationToken);
+        var expected = Version(request.ExpectedVersion);
+        if (request.ReviewIds is null || request.ReviewIds.Count == 0 || request.ReviewIds.Any(x => x == Guid.Empty)
+            || request.ReviewIds.Distinct().Count() != request.ReviewIds.Count)
+            throw new PurchasingServiceException(400, "validation_failed");
+        // Same native invoice command receipt, CAS, audit and transaction. No synthetic PO locks or identities.
+        return await MutateAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.Match, request, metadata, [], async (invoice, token) =>
+        {
+            if (invoice.Version != expected) throw new PurchasingVersionConflictException(expected, invoice.Version);
+            if (invoice.Status != PurchaseIncomingInvoiceStatus.Recorded)
+                throw new PurchasingRuleException(PurchaseIncomingInvoice.StateConflict, "Fatura eşleştirme durumunda değil.");
+            if (unorderedMatching is null) throw new PurchasingServiceException(503, "service_unavailable");
+            IReadOnlyList<PurchaseInvoiceAcceptedUnorderedReceiptMatch> sources;
+            try { sources = await unorderedMatching.ReadAsync(invoice, request.ReviewIds, t => FenceAsync(scope, t), token); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception error)
+            {
+                await FenceAsync(scope, token);
+                if (error is PurchasingServiceException or PurchasingRuleException) throw;
+                throw new PurchasingServiceException(503, "service_unavailable");
+            }
+            await FenceAsync(scope, token);
+            invoice.MatchUnordered(expected, sources, scope.Actor);
+        }, cancellationToken);
+    }
+}

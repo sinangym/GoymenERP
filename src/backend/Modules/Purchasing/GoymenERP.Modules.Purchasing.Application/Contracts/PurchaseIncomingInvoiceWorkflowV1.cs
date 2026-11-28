@@ -15,6 +15,9 @@ public interface IPurchaseIncomingInvoiceWorkflowV1
     Task<PurchaseIncomingInvoiceOperationResultV1> MatchAsync(Guid invoiceId,
         PurchaseIncomingInvoiceMatchRequestV1 request, PurchasingCommandMetadata metadata,
         CancellationToken cancellationToken = default);
+    Task<PurchaseIncomingInvoiceOperationResultV1> MatchUnorderedAsync(Guid invoiceId,
+        PurchaseIncomingInvoiceUnorderedMatchRequestV1 request, PurchasingCommandMetadata metadata,
+        CancellationToken cancellationToken = default) => throw new PurchasingServiceException(503, "service_unavailable");
     Task<PurchaseIncomingInvoiceOperationResultV1> ApproveVarianceAsync(Guid invoiceId,
         PurchaseIncomingInvoiceVarianceApprovalRequestV1 request, PurchasingCommandMetadata metadata,
         CancellationToken cancellationToken = default);

@@ -11,11 +11,11 @@ namespace GoymenERP.Modules.Purchasing.Application;
 
 /// <summary>ALS-D8/D59/D64: owner commands commit before offering the immutable invoice to Finance.
 /// Finance is never enlisted in a Purchasing transaction. Failed admission remains explicitly pending.</summary>
-public sealed class PurchaseIncomingInvoiceWorkflow(ICompanyContext company, ICurrentUser user,
+public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext company, ICurrentUser user,
     IErpAuthorityRevalidationService authority, ICorrelationContext correlation,
     IPurchasingIncomingInvoiceStoreV1 store, TimeProvider time,
     IPurchaseInvoiceFinanceAdmissionPortV1? finance = null, IPurchaseIncomingInvoiceDiagnosticsV1? diagnostics = null,
-    IPurchaseIncomingInvoiceMatchSourceV1? matching = null)
+    IPurchaseIncomingInvoiceMatchSourceV1? matching = null, IPurchaseUnorderedInvoiceMatchSourceV1? unorderedMatching = null)
     : IPurchaseIncomingInvoiceWorkflowV1
 {
     public async Task<PurchaseIncomingInvoiceSnapshot> ReadAsync(Guid invoiceId, CancellationToken cancellationToken = default)
