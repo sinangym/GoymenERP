@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Observability;
-using GoymenERP.Modules.Audit.Domain.Events;
+using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Costing;
 using GoymenERP.Modules.Inventory.Domain.Movements;
