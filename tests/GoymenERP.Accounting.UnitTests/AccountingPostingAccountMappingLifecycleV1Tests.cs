@@ -450,7 +450,9 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
             Guid actor,
             string[]? granted = null,
             IErpAuthorityRevalidationService? authority = null,
-            string? correlation = null)
+            string? correlation = null,
+            IAccountingFiscalClassificationSourceReaderV1? classificationSources = null,
+            IAccountingPostingAccountMappingResolverV1? classificationMappings = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(Company);
@@ -464,7 +466,8 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
                 dbContext, catalog, companyContext, new NullAuditCollector(), time);
             var service = new AccountingPostingAccountMappingServiceV1(
                 new SyntheticMappingActivationProtocolStore(store), log, authority ?? new GrantingAuthority(granted ?? All), companyContext,
-                new FixedUser(actor, Company), new FixedCorrelation(correlation ?? Guid.NewGuid().ToString("N")), time);
+                new FixedUser(actor, Company), new FixedCorrelation(correlation ?? Guid.NewGuid().ToString("N")), time,
+                classificationSources, classificationMappings ?? store);
             return new RequestScope(dbContext, service, store);
         }
 

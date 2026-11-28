@@ -28,7 +28,9 @@ public sealed partial class AccountingPostingAccountMappingServiceV1(
     ICompanyContext companyContext,
     ICurrentUser currentUser,
     ICorrelationContext correlation,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    Contracts.IAccountingFiscalClassificationSourceReaderV1? classificationSources = null,
+    Contracts.IAccountingPostingAccountMappingResolverV1? classificationMappings = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
