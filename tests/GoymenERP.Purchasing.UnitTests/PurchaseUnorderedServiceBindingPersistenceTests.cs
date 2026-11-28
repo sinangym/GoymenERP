@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace GoymenERP.Purchasing.UnitTests;
 
-public sealed class PurchaseUnorderedServiceBindingPersistenceTests
+public sealed partial class PurchaseUnorderedServiceBindingPersistenceTests
 {
     [Fact]
     public void Service_quantity_claim_uses_real_occurrence_and_reusable_control_without_fake_order_or_stock_FK()
