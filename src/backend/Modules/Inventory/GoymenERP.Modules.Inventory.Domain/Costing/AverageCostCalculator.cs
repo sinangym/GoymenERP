@@ -179,6 +179,21 @@ public static class AverageCostCalculator
         AverageCostPosition? current, decimal stockOnHandKg, decimal unitCostPerStockKg)
     {
         current?.RequireLegacy();
+        return ApplyOpeningCostCore(current, null, stockOnHandKg, unitCostPerStockKg);
+    }
+
+    /// <summary>URN-D27: seeds the same approved opening cost in an explicit historical base unit.
+    /// The caller still owns current Settings approval, physical stock and transaction checks.</summary>
+    public static AverageCostPosition ApplyOpeningCostInBaseUnit(AverageCostPosition? current,
+        AverageCostBaseUnitBindingV1 binding, decimal stockOnHand, decimal unitCostPerBaseUnit)
+    {
+        RequireBinding(binding, current, stockOnHand);
+        return ApplyOpeningCostCore(current, binding, stockOnHand, unitCostPerBaseUnit);
+    }
+
+    private static AverageCostPosition ApplyOpeningCostCore(AverageCostPosition? current,
+        AverageCostBaseUnitBindingV1? binding, decimal stockOnHandKg, decimal unitCostPerStockKg)
+    {
         if (current is not null)
         {
             throw new InvalidOperationException("An opening cost seeds only a position the ledger never tracked.");
@@ -195,7 +210,7 @@ public static class AverageCostCalculator
                 nameof(unitCostPerStockKg), "An opening cost is positive with at most the internal scale of decimals.");
         }
 
-        return AverageCostPosition.Known(stockOnHandKg, unitCostPerStockKg);
+        return AverageCostPosition.KnownFor(binding, stockOnHandKg, unitCostPerStockKg);
     }
 
     /// <summary>
@@ -211,19 +226,37 @@ public static class AverageCostCalculator
         decimal quantityKg)
     {
         source?.RequireLegacy(); target?.RequireLegacy();
-        var sourceAfter = Apply(source, new AverageCostMovement(
-            AverageCostMovementKind.Issue, quantityKg, sourceStockOnHandBeforeKg));
+        return ApplyTransferCore(source, sourceStockOnHandBeforeKg, target, targetStockOnHandBeforeKg, quantityKg, null);
+    }
+
+    /// <summary>URN-D27: uses the same source-cost transfer and blending, without conversion or history relabelling.</summary>
+    public static AverageCostTransferResult ApplyTransferInBaseUnit(AverageCostBaseUnitBindingV1 binding,
+        AverageCostPosition? source, decimal sourceStockOnHandBefore, AverageCostPosition? target,
+        decimal targetStockOnHandBefore, decimal quantity)
+    {
+        RequireBinding(binding, source, sourceStockOnHandBefore);
+        RequireBinding(binding, target, targetStockOnHandBefore);
+        binding.RequireQuantity(quantity);
+        return ApplyTransferCore(source, sourceStockOnHandBefore, target, targetStockOnHandBefore, quantity, binding);
+    }
+
+    private static AverageCostTransferResult ApplyTransferCore(AverageCostPosition? source,
+        decimal sourceStockOnHandBeforeKg, AverageCostPosition? target, decimal targetStockOnHandBeforeKg,
+        decimal quantityKg, AverageCostBaseUnitBindingV1? binding)
+    {
+        var sourceAfter = ApplyCore(source, new(binding,
+            AverageCostMovementKind.Issue, quantityKg, sourceStockOnHandBeforeKg, null, true, true, null), null);
         if (source is not { Status: AverageCostStatus.Known } || sourceAfter.Status != AverageCostStatus.Known)
         {
             // The target is not touched by a source that has no readable average to hand over.
             var targetUnreadable = target is { Status: AverageCostStatus.Unreadable }
                 ? target
-                : AverageCostPosition.Unreadable(AverageCostUnreadableReason.TransferSourceUnreadable);
+                : AverageCostPosition.UnreadableFor(binding, AverageCostUnreadableReason.TransferSourceUnreadable);
             return new(sourceAfter, targetUnreadable);
         }
 
-        var targetAfter = Apply(target, new AverageCostMovement(
-            AverageCostMovementKind.PurchaseReceipt, quantityKg, targetStockOnHandBeforeKg, source.AverageCostPerKg));
+        var targetAfter = ApplyCore(target, new(binding,
+            AverageCostMovementKind.PurchaseReceipt, quantityKg, targetStockOnHandBeforeKg, source.AverageCostPerBaseUnit, true, true, null), null);
         return new(sourceAfter, targetAfter);
     }
 
@@ -247,25 +280,47 @@ public static class AverageCostCalculator
         decimal? dispatchUnitCostPerKg)
     {
         dispatchedTo?.RequireLegacy(); source?.RequireLegacy();
+        return ApplyTransferDispatchCancelCore(dispatchedTo, dispatchedToStockOnHandBeforeKg, source,
+            sourceStockOnHandBeforeKg, quantityKg, dispatchUnitCostPerKg, null);
+    }
+
+    /// <summary>URN-D27/KLN-D64: cancellation restores the original dispatch cost in the original base unit.
+    /// A current unit/profile change cannot reinterpret the dispatch or either cost pool.</summary>
+    public static AverageCostTransferDispatchCancelResult ApplyTransferDispatchCancelInBaseUnit(
+        AverageCostBaseUnitBindingV1 binding, AverageCostPosition? dispatchedTo, decimal dispatchedToStockOnHandBefore,
+        AverageCostPosition? source, decimal sourceStockOnHandBefore, decimal quantity, decimal? dispatchUnitCostPerBaseUnit)
+    {
+        RequireBinding(binding, dispatchedTo, dispatchedToStockOnHandBefore);
+        RequireBinding(binding, source, sourceStockOnHandBefore);
+        binding.RequireQuantity(quantity);
+        return ApplyTransferDispatchCancelCore(dispatchedTo, dispatchedToStockOnHandBefore, source,
+            sourceStockOnHandBefore, quantity, dispatchUnitCostPerBaseUnit, binding);
+    }
+
+    private static AverageCostTransferDispatchCancelResult ApplyTransferDispatchCancelCore(
+        AverageCostPosition? dispatchedTo, decimal dispatchedToStockOnHandBeforeKg, AverageCostPosition? source,
+        decimal sourceStockOnHandBeforeKg, decimal quantityKg, decimal? dispatchUnitCostPerKg,
+        AverageCostBaseUnitBindingV1? binding)
+    {
         if (dispatchUnitCostPerKg is < 0m)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(dispatchUnitCostPerKg), "A dispatch unit cost, when known, is not negative.");
         }
 
-        var dispatchedToAfter = Apply(dispatchedTo, new AverageCostMovement(
-            AverageCostMovementKind.Issue, quantityKg, dispatchedToStockOnHandBeforeKg));
+        var dispatchedToAfter = ApplyCore(dispatchedTo, new(binding,
+            AverageCostMovementKind.Issue, quantityKg, dispatchedToStockOnHandBeforeKg, null, true, true, null), null);
         if (dispatchUnitCostPerKg is not { } dispatchUnitCost)
         {
             // The source is not re-costed from its own average: without the dispatch cost it has no figure to take back.
             var sourceUnreadable = source is { Status: AverageCostStatus.Unreadable }
                 ? source
-                : AverageCostPosition.Unreadable(AverageCostUnreadableReason.TransferSourceUnreadable);
+                : AverageCostPosition.UnreadableFor(binding, AverageCostUnreadableReason.TransferSourceUnreadable);
             return new(dispatchedToAfter, sourceUnreadable);
         }
 
-        var sourceAfter = Apply(source, new AverageCostMovement(
-            AverageCostMovementKind.PurchaseReceipt, quantityKg, sourceStockOnHandBeforeKg, dispatchUnitCost));
+        var sourceAfter = ApplyCore(source, new(binding,
+            AverageCostMovementKind.PurchaseReceipt, quantityKg, sourceStockOnHandBeforeKg, dispatchUnitCost, true, true, null), null);
         return new(dispatchedToAfter, sourceAfter);
     }
 
@@ -411,6 +466,21 @@ public static class AverageCostCalculator
     {
         ArgumentNullException.ThrowIfNull(current);
         current.RequireLegacy();
+        return PurchaseReturnLeavesCostDifferenceCore(current, quantityKg, unitCostPerStockKg);
+    }
+
+    /// <summary>Same SAT-D371 guard for an explicitly bound base-unit pool; no accounting policy is selected here.</summary>
+    public static bool PurchaseReturnLeavesCostDifferenceInBaseUnit(AverageCostPosition current,
+        AverageCostBaseUnitBindingV1 binding, decimal quantity, decimal unitCostPerBaseUnit)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        RequireBinding(binding, current, quantity);
+        return PurchaseReturnLeavesCostDifferenceCore(current, quantity, unitCostPerBaseUnit);
+    }
+
+    private static bool PurchaseReturnLeavesCostDifferenceCore(AverageCostPosition current,
+        decimal quantityKg, decimal unitCostPerStockKg)
+    {
         if (quantityKg <= 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(quantityKg), "A return moves a positive quantity.");
@@ -423,8 +493,8 @@ public static class AverageCostCalculator
         }
 
         if (current.Status != AverageCostStatus.Known
-            || current.QuantityKg is not { } heldKg
-            || current.AverageCostPerKg is not { } heldCost
+            || current.QuantityInBaseUnit is not { } heldKg
+            || current.AverageCostPerBaseUnit is not { } heldCost
             || quantityKg > heldKg)
         {
             return false;
@@ -439,6 +509,14 @@ public static class AverageCostCalculator
         var remainingKg = heldKg - quantityKg;
         var remainingValue = (heldKg * heldCost) - (quantityKg * returnCost);
         return remainingKg == 0m ? remainingValue != 0m : remainingValue <= 0m;
+    }
+
+    private static void RequireBinding(AverageCostBaseUnitBindingV1 binding, AverageCostPosition? current,
+        decimal quantity)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        if (current is not null) binding.RequireSame(current.BaseUnitBinding);
+        binding.RequireQuantity(quantity);
     }
 
     private static AverageCostPosition ApplyIssue(AverageCostPosition? current, AverageCostStep movement)
