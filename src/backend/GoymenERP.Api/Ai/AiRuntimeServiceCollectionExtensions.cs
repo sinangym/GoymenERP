@@ -93,6 +93,13 @@ public static class AiRuntimeServiceCollectionExtensions
             provider.GetService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>(),
             provider.GetRequiredService<TimeProvider>()));
 
+        // Native OTIF page only; catalog pin, allowlist, knowledge and runtime gates still control admission.
+        services.AddScoped<IAiOwnerToolV1>(provider => new Tools.ReportingOtifAiToolV1(
+            provider.GetService<GoymenERP.Modules.Reporting.Domain.IReportingServiceV1>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Security.ICurrentUser>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>()));
+
         // WP-B3 document drafts: off (Ai:DocumentDrafts:Enabled=false and Ai:Enabled=false). OCR and the local model are
         // closed ports (no engine, OPEN-014); counterparty matching waits for an owner tax-identity port; the product
         // matcher uses the Product owner's candidate ports; the source goes to the object-storage abstraction.
