@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { useShellState } from '../shell/shellContext'
@@ -10,6 +10,7 @@ import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { currencyShown, WithCurrencyCodes } from '../finance/currencyCodes'
 import { useReceiptAdjustmentAttempt } from './useReceiptAdjustmentAttempt'
+import { UnorderedCommercialReviewPanel } from './UnorderedCommercialReviewPanel'
 import { InvoiceDuplicatePanel } from './InvoiceDuplicatePanel'
 import { fetchIncomingInvoice, fetchIncomingInvoices, fetchInvoiceReceipts, fetchInvoiceAdditionalCosts, submitInvoiceCommand } from './incomingInvoiceApi'
 import { invoiceQuantity, type IncomingInvoice, type IncomingInvoiceLine, type InvoiceCommand, type InvoiceCommandResponse,
@@ -107,13 +108,16 @@ function InvoiceDetail({ binding, id }: { readonly binding: Binding; readonly id
 function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; readonly invoice: IncomingInvoice }) {
   const shell = useShellState(), client = useQueryClient()
   const [selected, setSelected] = useState<readonly InvoiceReceiptSelection[]>([]), [reason, setReason] = useState(''), [error, setError] = useState<string | null>(null)
+  const [commercialPending, setCommercialPending] = useState<Record<string, boolean>>({})
+  const pendingReview = useCallback((lineId: string, pending: boolean) => setCommercialPending(current =>
+    current[lineId] === pending ? current : { ...current, [lineId]: pending }), [])
   const [expenseSelected, setExpenseSelected] = useState<readonly InvoiceAdditionalCostSelection[]>([])
   const refresh = () => { void client.invalidateQueries({ queryKey: [binding.namespace, 'incoming-invoices'] }) }
   const attempt = useReceiptAdjustmentAttempt<InvoiceCommand, InvoiceCommandResponse>(JSON.stringify([binding.namespace, 'invoice-command', invoice.id]),
     binding.namespace, (command, key) => submitInvoiceCommand(binding.company, invoice.id, command, key), refresh)
   const canMatch = hasCapability(shell, C.invoiceMatch), canApprove = hasCapability(shell, C.invoiceApproveVariance), canFinalize = hasCapability(shell, C.invoiceFinalize)
   function match() {
-    if (attempt.locked || !canMatch) return
+    if (attempt.locked || Object.values(commercialPending).some(Boolean) || !canMatch) return
     if (invoice.lines.some(line => line.linePurpose === 'expense'
       ? !expenseSelected.some(item => item.invoiceLineId === line.id) : !selected.some(item => item.invoiceLineId === line.id))
       || selected.some(item => !invoiceQuantity(item.quantity)) || expenseSelected.some(item => !invoiceQuantity(item.netAmount))) {
@@ -126,6 +130,7 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
     setError(null); attempt.submit({ action: 'matching', request: { expectedVersion: invoice.version, receipts,
       ...(additionalCosts.length === 0 ? {} : { additionalCosts }) } })
   }
+  const workflowLocked = attempt.locked || Object.values(commercialPending).some(Boolean)
   const answer = attempt.outcome
   return <>
     <h2>{invoice.officialNumber}</h2><p>{T.status}: {STATUS[invoice.status]}</p><p>{T.date}: {invoice.invoiceDate}</p><p>{T.ettn}: {invoice.ettn}</p>
@@ -141,9 +146,12 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
       <h3>{T.line} {line.lineNo}</h3><p>{T.quantity}: {line.quantity}</p>
       {line.kgPrice === undefined ? null : <InvoiceKgPrice kgPrice={line.kgPrice} currencyId={invoice.currencyId}
         heading={T.lineKgPriceHeading} testId={`incoming-invoice-line-${line.lineNo}-kg-price`} />}
+      {invoice.status === 'Recorded' && ['production-input', 'resale'].includes(line.linePurpose) && hasCapability(shell, C.unorderedCommercialReviewDecide)
+        ? <UnorderedCommercialReviewPanel company={binding.company} namespace={binding.namespace} entry={binding.entry} invoice={invoice} line={line}
+          disabled={attempt.locked} onPendingChange={pending => pendingReview(line.id, pending)} /> : null}
       {invoice.status === 'Recorded' && canMatch ? line.linePurpose === 'expense'
-        ? <ExpenseChoices binding={binding} invoice={invoice} line={line} selected={expenseSelected} locked={attempt.locked} onSelected={setExpenseSelected} />
-        : <ReceiptChoices binding={binding} invoice={invoice} line={line} selected={selected} locked={attempt.locked} onSelected={setSelected} /> : null}
+        ? <ExpenseChoices binding={binding} invoice={invoice} line={line} selected={expenseSelected} locked={workflowLocked} onSelected={setExpenseSelected} />
+        : <ReceiptChoices binding={binding} invoice={invoice} line={line} selected={selected} locked={workflowLocked} onSelected={setSelected} /> : null}
     </article>)}
     {invoice.variances.length === 0 ? null : <section aria-label={T.variances}>
       <h3>{T.variances}</h3>{invoice.variances.map((item, index) => <p key={`${item.invoiceLineId}:${index}`}>
@@ -159,7 +167,7 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
     {answer?.type === 'unknown' ? <StateBlock subject={T.detail} state={{ kind: answer.reason === 'malformed' ? 'malformed-response' : answer.reason }} /> : null}
     {attempt.locked ? <div role="status"><p>{attempt.sending ? T.sending : T.unknown}</p>
       <Button type="button" disabled={attempt.sending} onClick={attempt.retry}>{T.retry}</Button></div> : null}
-    <fieldset disabled={attempt.locked} className={styles.actions}>
+    <fieldset disabled={workflowLocked} className={styles.actions}>
       <legend>{T.detail}</legend>
       {invoice.status === 'Recorded' && canMatch ? <><p>{T.matchingHint}</p><Button type="button" onClick={match}>{T.match}</Button></> : null}
       {invoice.status === 'Matched' && invoice.variances.length > 0 && invoice.varianceDecision === null && canApprove ? <>
