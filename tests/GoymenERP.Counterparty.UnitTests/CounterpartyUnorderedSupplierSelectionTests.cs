@@ -20,10 +20,11 @@ public sealed class CounterpartyUnorderedSupplierSelectionTests
         Seed(db, 2, Company, PartyRole.Customer); Seed(db, 3, Guid.NewGuid(), PartyRole.Supplier);
         await db.SaveChangesAsync(); db.ChangeTracker.Clear();
         var owner = new CounterpartyUnorderedSupplierSelectionV1(db, company, user, authority);
-        var page = await owner.SearchAsync("CAR-", 25);
+        var page = await owner.SearchAsync("Synthetic supplier", 25);
         var item = Assert.Single(page.Items); Assert.False(page.SearchWindowFull);
         Assert.Equal((supplier.PartyId, supplier.Id, Company, "1", "1"), (item.PartyId, item.CompanyAccountId, item.CompanyId, item.PartyVersion, item.AccountVersion));
         Assert.Equal(item, await owner.ReadAsync(supplier.PartyId, supplier.Id));
+        Assert.Equal(item, Assert.Single((await owner.SearchAsync("CAR-000001", 25)).Items));
         Assert.All(authority.Permissions, permission => Assert.Equal(ErpPermissions.PurchasingGoodsReceiptsRecord, permission));
         Assert.Empty(db.ChangeTracker.Entries());
         Assert.Equal(7, typeof(CounterpartyUnorderedSupplierV1).GetProperties().Length);
@@ -63,6 +64,18 @@ public sealed class CounterpartyUnorderedSupplierSelectionTests
     {
         var owner=new CounterpartyUnorderedSupplierSelectionV1(null!,new Context(Company),new User(),new Authority());
         await Assert.ThrowsAsync<ArgumentException>(()=>owner.SearchAsync(null,limit));
+    }
+    [Theory]
+    [InlineData(null)] [InlineData("Synthetic supplier")] [InlineData("CAR-000001")]
+    public void Native_SQL_Server_projection_translates_without_database_connection(string? query)
+    {
+        var context=new Context(Company);
+        using var database=new CounterpartyDbContext(new DbContextOptionsBuilder<CounterpartyDbContext>()
+            .UseSqlServer("Server=not-contacted;Database=translation-only;Integrated Security=True;TrustServerCertificate=True").Options,context);
+        var owner=new CounterpartyUnorderedSupplierSelectionV1(database,context,new User(),new Authority());
+        var sql=owner.Rows(Company,query).Take(26).ToQueryString();
+        Assert.Contains("CompanyId",sql,StringComparison.Ordinal);Assert.Contains("ORDER BY",sql,StringComparison.Ordinal);
+        Assert.DoesNotContain("ContactInformationJson",sql,StringComparison.Ordinal);Assert.DoesNotContain("TaxIdentityNumber",sql,StringComparison.Ordinal);
     }
     private static CounterpartyDbContext Database(Context company) => new(new DbContextOptionsBuilder<CounterpartyDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options, company);

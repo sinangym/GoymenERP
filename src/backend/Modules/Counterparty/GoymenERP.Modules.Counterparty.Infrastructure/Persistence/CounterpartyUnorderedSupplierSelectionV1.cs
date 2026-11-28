@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Counterparty.Domain.Accounts;
+using GoymenERP.Modules.Counterparty.Domain.Parties;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
@@ -19,9 +20,7 @@ internal sealed class CounterpartyUnorderedSupplierSelectionV1(CounterpartyDbCon
         query = query?.Trim();
         if (limit is < 1 or > 100 || query is { Length: > 100 } || query?.Any(char.IsControl) == true)
             throw new ArgumentException("Invalid bounded supplier query.");
-        var rows = Rows(scope.CompanyId);
-        if (!string.IsNullOrEmpty(query)) rows = rows.Where(row => row.Code.Contains(query) || row.Name.Contains(query));
-        var result = await rows.OrderBy(row => row.Code).ThenBy(row => row.AccountId).Take(limit + 1).ToListAsync(token);
+        var result = await Rows(scope.CompanyId, query).Take(limit + 1).ToListAsync(token);
         await Fresh(scope, token);
         return new(result.Take(limit).Select(Project).ToArray(), result.Count > limit);
     }
@@ -29,22 +28,31 @@ internal sealed class CounterpartyUnorderedSupplierSelectionV1(CounterpartyDbCon
     {
         var scope = await Fresh(null, token);
         if (partyId == Guid.Empty || accountId == Guid.Empty) return null;
-        var row = await Rows(scope.CompanyId).SingleOrDefaultAsync(row => row.PartyId == partyId && row.AccountId == accountId, token);
+        var row = await Rows(scope.CompanyId, partyId: partyId, accountId: accountId).SingleOrDefaultAsync(token);
         await Fresh(scope, token);
         return row is null ? null : Project(row);
     }
-    private IQueryable<Row> Rows(Guid companyId) =>
-        from account in database.CompanyPartyAccounts.AsNoTracking()
-        join party in database.Parties.AsNoTracking() on account.PartyId equals party.Id
-        where account.CompanyId == companyId && account.IsActive && party.IsActive
-            && (account.Roles & PartyRole.Supplier) == PartyRole.Supplier
-        select new Row(party.Id, account.Id, account.CompanyId, party.Code.Value, party.LegalName, party.Version, account.Version);
+    internal IQueryable<Row> Rows(Guid companyId, string? query = null, Guid? partyId = null, Guid? accountId = null)
+    {
+        // Code is a converted value object. Filter exact canonical codes and sort the mapped property,
+        // never ask SQL to translate Code.Value/string methods on that converted value object.
+        PartyCode? code = null;
+        if (!string.IsNullOrEmpty(query)) { try { code = PartyCode.Parse(query); } catch (ArgumentException) { } }
+        return from account in database.CompanyPartyAccounts.AsNoTracking()
+            join party in database.Parties.AsNoTracking() on account.PartyId equals party.Id
+            where account.CompanyId == companyId && account.IsActive && party.IsActive
+                && (account.Roles & PartyRole.Supplier) == PartyRole.Supplier
+                && (partyId == null || party.Id == partyId) && (accountId == null || account.Id == accountId)
+                && (string.IsNullOrEmpty(query) || party.LegalName.Contains(query) || code != null && party.Code == code)
+            orderby party.Code, account.Id
+            select new Row(party.Id, account.Id, account.CompanyId, party.Code, party.LegalName, party.Version, account.Version);
+    }
     private static CounterpartyUnorderedSupplierV1 Project(Row row)
     {
         if (row.PartyId == Guid.Empty || row.AccountId == Guid.Empty || row.CompanyId == Guid.Empty
-            || string.IsNullOrWhiteSpace(row.Code) || string.IsNullOrWhiteSpace(row.Name) || row.PartyVersion <= 0 || row.AccountVersion <= 0)
+            || string.IsNullOrWhiteSpace(row.Code.Value) || string.IsNullOrWhiteSpace(row.Name) || row.PartyVersion <= 0 || row.AccountVersion <= 0)
             throw new InvalidOperationException("Invalid supplier identity projection.");
-        return new(row.PartyId, row.AccountId, row.CompanyId, row.Code, row.Name,
+        return new(row.PartyId, row.AccountId, row.CompanyId, row.Code.Value, row.Name,
             row.PartyVersion.ToString(CultureInfo.InvariantCulture), row.AccountVersion.ToString(CultureInfo.InvariantCulture));
     }
     private async Task<Scope> Fresh(Scope? expected, CancellationToken token)
@@ -62,5 +70,5 @@ internal sealed class CounterpartyUnorderedSupplierSelectionV1(CounterpartyDbCon
         return scope;
     }
     private sealed record Scope(Guid CompanyId, string ActorId);
-    private sealed record Row(Guid PartyId, Guid AccountId, Guid CompanyId, string Code, string Name, long PartyVersion, long AccountVersion);
+    internal sealed record Row(Guid PartyId, Guid AccountId, Guid CompanyId, PartyCode Code, string Name, long PartyVersion, long AccountVersion);
 }
