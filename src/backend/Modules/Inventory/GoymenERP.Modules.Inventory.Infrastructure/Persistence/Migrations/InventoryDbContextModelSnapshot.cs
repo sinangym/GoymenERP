@@ -3773,7 +3773,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<int>("Block")
                         .HasColumnType("int");
 
-                    b.Property<decimal>("BookKg")
+                    b.Property<decimal?>("BookBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.Property<decimal?>("BookKg")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
@@ -3818,6 +3822,14 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("QuantityKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<int?>("QuantityScale")
+                        .HasColumnType("int");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -3831,7 +3843,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.Property<decimal>("ScrapKg")
+                    b.Property<decimal?>("ScrapBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.Property<decimal?>("ScrapKg")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
@@ -3841,9 +3857,20 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("ScrappedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("UnitProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("UnitProfileVersion")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId", "LocationId");
+
+                    b.HasIndex("CompanyId", "LabelId", "QuantityKind");
 
                     b.HasIndex("CompanyId", "LabelId", "RecordedAtUtc", "Id");
 
@@ -3853,7 +3880,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_StockScraps_PieceCount", "([BookPieceCount] IS NULL AND [ScrapPieceCount] IS NULL) OR ([BookPieceCount] IS NOT NULL AND [ScrapPieceCount] IS NOT NULL AND [BookPieceCount] > 0 AND [ScrapPieceCount] >= 0 AND (([ScrapPieceCount] = [BookPieceCount] AND [ScrapKg] = [BookKg]) OR ([ScrapPieceCount] < [BookPieceCount] AND [ScrapKg] < [BookKg])))");
 
-                            t.HasCheckConstraint("CK_StockScraps_State", "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2) AND [LabelVersion] >= 1 AND [BookKg] > 0 AND [ScrapKg] > 0 AND [ScrapKg] <= [BookKg]");
+                            t.HasCheckConstraint("CK_StockScraps_State", "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2) AND [LabelVersion] >= 1 AND (([QuantityKind] = 1 AND [BookKg] IS NOT NULL AND [ScrapKg] IS NOT NULL AND [BookKg] > 0 AND [ScrapKg] > 0 AND [ScrapKg] <= [BookKg] AND [BookBaseQuantity] IS NULL AND [ScrapBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind] = 2 AND [BookKg] IS NULL AND [ScrapKg] IS NULL AND [BookPieceCount] IS NULL AND [ScrapPieceCount] IS NULL AND [BookBaseQuantity] IS NOT NULL AND [ScrapBaseQuantity] IS NOT NULL AND [BookBaseQuantity] > 0 AND [ScrapBaseQuantity] > 0 AND [ScrapBaseQuantity] <= [BookBaseQuantity] AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([BookBaseQuantity], [QuantityScale]) = [BookBaseQuantity] AND ROUND([ScrapBaseQuantity], [QuantityScale]) = [ScrapBaseQuantity]))");
 
                             t.HasCheckConstraint("CK_StockScraps_Text", "LEN(LTRIM(RTRIM([Reason]))) > 0 AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
                         });
@@ -4875,6 +4902,13 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.OrganizationLocationReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.LabelRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LabelId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "Id", "StockQuantityKind")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

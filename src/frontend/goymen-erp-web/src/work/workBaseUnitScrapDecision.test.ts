@@ -25,7 +25,7 @@ describe('native Work base-unit scrap transport', () => {
     expect(result?.inventoryBaseUnitStockScrap?.scrapQuantity).toBe('0.125')
     expect(result?.inventoryStockScrap).toBeUndefined()
   })
-  it.each([{unitId:id},{unitId:''},{unitProfileVersion:'0'},{quantityScale:2},{quantityScale:19},
+  it.each([{unitId:id},{unitId:''},{unitProfileVersion:'0'},{quantityScale:2},{quantityScale:29},
     {scrapQuantity:'0.1250'},{scrapQuantity:0.125},{scrapQuantity:'1e-3'},{bookQuantity:'0'},{bookKg:'10'},
     {unitCost:'5'},{bookPieceCount:10}])('refuses malformed or price-bearing evidence %j', delta => {
     const candidate = {...preview,inventoryBaseUnitStockScrap:{...proof,...delta}}

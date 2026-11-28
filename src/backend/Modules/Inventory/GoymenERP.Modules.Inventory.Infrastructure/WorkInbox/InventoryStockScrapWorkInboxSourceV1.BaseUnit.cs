@@ -16,7 +16,7 @@ internal sealed partial class InventoryStockScrapWorkInboxSourceV1
             || row.BookKg is not null || row.ScrapKg is not null || row.BookPieceCount is not null || row.ScrapPieceCount is not null
             || row.BookBaseQuantity is not > 0 || row.ScrapBaseQuantity is not > 0 || row.ScrapBaseQuantity > row.BookBaseQuantity
             || row.UnitId is null || row.UnitId == Guid.Empty || row.UnitProfileId is null || row.UnitProfileId == Guid.Empty
-            || row.UnitProfileVersion is not > 0 || row.QuantityScale is null or < 0 or > 18
+            || row.UnitProfileVersion is not > 0 || row.QuantityScale is null or < 0 or > 28
             || string.IsNullOrWhiteSpace(row.RecordedBy) || row.RecordedBy.Length > 128
             || string.IsNullOrWhiteSpace(row.Reason) || row.Reason.Length > 1000
             || row.ScrappedAtUtc == default || row.ScrappedAtUtc.Offset != TimeSpan.Zero

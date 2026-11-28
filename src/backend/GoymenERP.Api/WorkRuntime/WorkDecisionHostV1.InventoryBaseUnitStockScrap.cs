@@ -14,7 +14,7 @@ public sealed partial class WorkDecisionHostV1
             || scrap.LocationId == Guid.Empty || scrap.ProductId == Guid.Empty
             || scrap.UnitId == Guid.Empty || scrap.UnitProfileId == Guid.Empty
             || !StockScrapLabelVersion(scrap.LabelVersion) || !StockScrapLabelVersion(scrap.UnitProfileVersion)
-            || scrap.QuantityScale is < 0 or > 18
+            || scrap.QuantityScale is < 0 or > 28
             || !BaseScrapQuantity(scrap.BookQuantity, scrap.QuantityScale, out var book) || book <= 0
             || !BaseScrapQuantity(scrap.ScrapQuantity, scrap.QuantityScale, out var quantity) || quantity <= 0
             || !BaseScrapQuantity(scrap.RemainingQuantity, scrap.QuantityScale, out var remaining)

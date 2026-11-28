@@ -589,7 +589,7 @@ export function decodeWorkDecisionPreview(value: unknown, company: string, kind:
       || value.inventoryStockScrap !== undefined || value.sourceVersion !== (value.pending ? '1' : '2')
       || !['labelId','ownerId','custodianId','locationId','productId','unitId','unitProfileId'].every(key => isBoundUuid(proof[key]))
       || !isPositiveInt64Text(proof.labelVersion) || !isPositiveInt64Text(proof.unitProfileVersion)
-      || typeof proof.quantityScale !== 'number' || !Number.isInteger(proof.quantityScale) || proof.quantityScale < 0 || proof.quantityScale > 18
+      || typeof proof.quantityScale !== 'number' || !Number.isInteger(proof.quantityScale) || proof.quantityScale < 0 || proof.quantityScale > 28
       || !exactQuantity(proof.bookQuantity, proof.quantityScale) || proof.bookQuantity === '0'
       || !exactQuantity(proof.scrapQuantity, proof.quantityScale) || proof.scrapQuantity === '0'
       || !exactQuantity(proof.remainingQuantity, proof.quantityScale)

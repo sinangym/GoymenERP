@@ -8,7 +8,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task Native_base_scrap_requires_another_approver_and_posts_one_same_ledger_effect_with_replay()
     {
-        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "SCRAP");
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+            new GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations.AddInventoryBaseUnitStockScraps().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var receipt = await NativeBaseReceiptAsync(run, "SCRAP");
         var request = new RecordInventoryStockScrapV2(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion,
             "1", GoodsReceiptTime.AddHours(1), "Hasarlı malzeme");
         var record = Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.StockScrapRecord };
@@ -23,6 +27,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Empty(await scope.Store.ReadStockScrapsAsync(approve.ActorId, null, null, 20, CancellationToken.None));
             Assert.Null(await scope.Store.ReadStockScrapAsync(request.ScrapId, approve.ActorId, CancellationToken.None));
         }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.StockScraps WHERE QuantityKind=2 AND BookKg IS NULL AND ScrapKg IS NULL"));
+        Assert.Equal(52377, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard))).Number);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.StockScraps WHERE QuantityKind=2 AND BookKg IS NULL AND ScrapKg IS NULL"));
         Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
         await using (var scope = run.Store(CompanyA))
