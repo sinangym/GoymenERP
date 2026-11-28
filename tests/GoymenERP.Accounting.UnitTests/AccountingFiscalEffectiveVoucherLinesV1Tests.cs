@@ -29,6 +29,37 @@ public sealed class AccountingFiscalEffectiveVoucherLinesV1Tests
         Assert.Empty(await db.Journals.ToArrayAsync());
     }
 
+    [Fact]
+    public async Task Multiple_source_lines_compose_exact_pointer_versions_and_ignore_a_later_unconsumed_revision()
+    {
+        var f = new Fixture(false); await using var db = f.Db;
+        var secondId = Guid.NewGuid(); var first = f.Record;
+        var secondSource = first.Source with { SourceLineId = secondId, SourceLineNumber = 2,
+            QuantityProof = first.Source.QuantityProof! with { SourceLineId = secondId },
+            PostingState = first.Source.PostingState! with { VoucherVersion = 2 } };
+        var second = first with { Source = secondSource, Shares = [new("production-input", 100m)],
+            EffectiveNet = first.EffectiveNet! with { VoucherVersionBefore = 2, SourceLineNumber = 2, SourceNet = 50m,
+                Lines = [new(f.OtherAccount, 50m)] } };
+        var later = first with { Version = 2, Source = first.Source with
+            { PostingState = first.Source.PostingState! with { VoucherVersion = 2 } }, Shares = [new("production-input", 100m)],
+            EffectiveNet = first.EffectiveNet! with { VoucherVersionBefore = 2, Lines = [new(f.OriginalAccount, 100m)] } };
+        db.FiscalClassificationRevisions.AddRange(f.Stored(first), f.Stored(second), f.Stored(later));
+        await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        f.Voucher.Version = 3;
+        f.Voucher.FiscalClassificationVersionsJson = JsonSerializer.Serialize(new Dictionary<Guid, long>
+            { [first.Source.SourceLineId] = 1, [secondId] = 1 });
+        f.Lines[2].Amount += 50m;
+        var originals = f.Lines.Append(new AccountingSourceDocumentVoucherDraftLineRow
+        { CompanyId = f.Voucher.CompanyId, DraftId = f.Voucher.Id, LineNumber = 4, MappingKey = "inventory", Side = 1,
+            AccountId = f.OriginalAccount, Amount = 50m, SourceLineNumber = 2 }).ToArray();
+        var result = await AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db, f.Voucher, originals, default);
+        Assert.Equal(new[] { 1m, 99m }, result.Lines.Where(x => x.MappingKey == "inventory" && x.SourceLineNumber == 1).Select(x => x.Amount));
+        Assert.Equal(50m, Assert.Single(result.Lines, x => x.MappingKey == "inventory" && x.SourceLineNumber == 2).Amount);
+        Assert.Equal(170m, Assert.Single(result.Lines, x => x.MappingKey == "payable").Amount);
+        Assert.Equal(20m, Assert.Single(result.Lines, x => x.MappingKey == "vat-input").Amount);
+        Assert.Equal(2, result.Snapshots.Count); Assert.Equal(100m, originals[0].Amount);
+    }
+
     [Theory]
     [InlineData("missing-revision")] [InlineData("foreign-company")] [InlineData("wrong-voucher")]
     [InlineData("wrong-mapping")] [InlineData("wrong-line")] [InlineData("net-change")] [InlineData("unadvanced-cas")]
