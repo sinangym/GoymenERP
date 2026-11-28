@@ -58,7 +58,8 @@ public sealed partial class InventoryStore(
     TimeProvider timeProvider,
     IInventorySubstituteProductVerifierV1? substituteVerifier = null,
     IInventoryNegativeStockAttemptRecorderV1? negativeStockAttempts = null,
-    IAuditTransactionWriterV1? lossDecisionAuditWriter = null) : IInventoryLotStore, IInventoryLabelStore, IInventoryMovementStore, IInventoryOpeningStore,
+    IAuditTransactionWriterV1? lossDecisionAuditWriter = null,
+    IInventoryBaseUnitProductSourceV1? baseUnitProducts = null) : IInventoryLotStore, IInventoryLabelStore, IInventoryMovementStore, IInventoryOpeningStore,
     IInventoryPhysicalAllocationWriterV1, IInventoryLabelGenealogyWriterV1, IInventoryLabelGenealogyReaderV1,
     IInventoryLabelClassificationWriterV1
 {
@@ -175,6 +176,8 @@ public sealed partial class InventoryStore(
         if (stored is null)
         {
             RequireNewLabelFits(label);
+            if (label.BaseUnitBinding is { } binding)
+                await RequireBaseUnitProductAsync(label, binding, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken);
             var lotProductId = lotOfThisCall is not null && lotOfThisCall.Id == label.LotId
                 ? lotOfThisCall.ProductId
                 : await dbContext.Lots.AsNoTracking().Where(row => row.Id == label.LotId)
@@ -192,6 +195,11 @@ public sealed partial class InventoryStore(
                 Code = label.Code,
                 ProductId = label.ProductId,
                 ProductVersion = label.ProductVersion,
+                StockQuantityKind = label.BaseUnitBinding is null ? 1 : 2,
+                StockUnitId = label.BaseUnitBinding?.UnitId,
+                StockUnitProfileId = label.BaseUnitBinding?.ProfileId,
+                StockUnitProfileVersion = label.BaseUnitBinding?.ProfileVersion,
+                StockQuantityScale = label.BaseUnitBinding?.Scale,
                 LotId = label.LotId,
                 HeatNumber = label.HeatNumber,
                 CoilNumber = label.CoilNumber,
@@ -302,11 +310,25 @@ public sealed partial class InventoryStore(
                 "Bu kaynak bu türde başka ayrıntı düzeyinde (bütün/satır) karşılandı; aynı miktar iki kez sayılmaz.");
         }
 
-        var scale = await kilogramScale.CheckAsync(movement.CompanyId, DateOnly.FromDateTime(movement.OccurredAtUtc.UtcDateTime),
-            movement.Lines.Select(line => line.Quantity), cancellationToken);
-        if (!scale.IsAccepted)
+        var hasBaseUnits = movement.Lines.Any(line => line.PhysicalQuantity.Binding is not null);
+        if (hasBaseUnits)
         {
-            throw Refused(scale.Code!, "Miktar şirketin onaylı kilogram profiline uymuyor.");
+            if (movement.Lines.Any(line => line.PhysicalQuantity.Binding is null)
+                || movement.Cost.Status != CostStatus.NotCalculated)
+                throw Refused(InventoryStoreCodes.ValueDoesNotFit, "Mixed units or calculated base-unit valuation are unavailable.");
+            foreach (var group in movement.Lines.GroupBy(line => line.PhysicalQuantity.Binding!))
+            {
+                foreach (var line in group) RequireBaseQuantityFits(line.PhysicalQuantity.Value);
+                if (!await kilogramScale.CheckBaseUnitAsync(group.Key, DateOnly.FromDateTime(movement.OccurredAtUtc.UtcDateTime),
+                    group.Select(line => line.PhysicalQuantity.Value), cancellationToken))
+                    throw Refused(InventoryStoreCodes.ValueDoesNotFit, "The approved physical unit profile is unavailable or changed.");
+            }
+        }
+        else
+        {
+            var scale = await kilogramScale.CheckAsync(movement.CompanyId, DateOnly.FromDateTime(movement.OccurredAtUtc.UtcDateTime),
+                movement.Lines.Select(line => line.Quantity), cancellationToken);
+            if (!scale.IsAccepted) throw Refused(scale.Code!, "Miktar şirketin onaylı kilogram profiline uymuyor.");
         }
 
         await LockPhysicalValidationAsync(cancellationToken);
@@ -320,24 +342,21 @@ public sealed partial class InventoryStore(
         {
             var label = labels.SingleOrDefault(row => row.Id == line.Position.LabelId)
                 ?? throw Refused(InventoryStoreCodes.LabelNotRegistered, "Hareket kayıtlı olmayan bir etiketi adlandırıyor.");
-            if (label.ProductId != line.Position.ProductId)
+            if (label.ProductId != line.Position.ProductId || ReadBaseUnitBinding(label) != line.PhysicalQuantity.Binding)
             {
                 throw Refused(InventoryStoreCodes.LabelConflict, "Hareketteki etiket kayıtlı etiketle aynı ürün değil.");
             }
         }
 
-        var balanceRows = await dbContext.Balances.Where(row => labelIds.Contains(row.LabelId)).ToListAsync(cancellationToken);
+        var balanceRows = await dbContext.PhysicalBalances.Where(row => labelIds.Contains(row.LabelId)).ToListAsync(cancellationToken);
         // A second movement staged in the same unit of work (B-22c: acceptance then receipt shortage) must see the
         // balance rows the first one added but has not saved yet; the query above only returns stored rows.
-        balanceRows.AddRange(dbContext.Balances.Local
+        balanceRows.AddRange(dbContext.PhysicalBalances.Local
             .Where(row => labelIds.Contains(row.LabelId) && row.CompanyId == movement.CompanyId
                 && dbContext.Entry(row).State == EntityState.Added && !balanceRows.Contains(row))
             .ToList());
         var labelObjects = labels.ToDictionary(row => row.Id, IdentityOnly);
-        var ledger = StockLedger.FromStoredBalances(balanceRows.Select(row =>
-            new StockBalance(Position(row.CompanyId, row.OwnerKind, row.OwnerId, row.CustodianKind, row.CustodianId,
-                row.LocationId, labelObjects[row.LabelId], row.Block), Kilograms.Of(row.QuantityKg),
-                row.PieceCount is { } pieces ? PieceCount.Of(pieces) : null)));
+        var ledger = StockLedger.FromStoredBalances(balanceRows.Select(row => StoredBalance(row, labelObjects[row.LabelId])));
 
         // The domain decides; nothing below runs for a refused movement.
         try { ledger.Apply(movement); }
@@ -348,36 +367,29 @@ public sealed partial class InventoryStore(
             throw PhysicalStockRefusal(movement, exception.Shortfall, metadata, label.Code, exception);
         }
 
-        await StageMovementCostsAsync(movement, metadata, cancellationToken);
+        if (!hasBaseUnits) await StageMovementCostsAsync(movement, metadata, cancellationToken);
 
         foreach (var position in movement.Lines.Select(line => line.Position).Distinct())
         {
-            var quantity = ledger.QuantityAt(position).Value;
-            var pieceCount = ledger.PiecesAt(position)?.Value;
+            var binding = movement.Lines.First(line => line.Position == position).PhysicalQuantity.Binding;
+            var quantity = binding is null ? ledger.QuantityAt(position).Value : ledger.PhysicalQuantityAt(position, binding).Value;
             var row = balanceRows.SingleOrDefault(candidate => Matches(candidate, position));
             if (row is null)
             {
-                dbContext.Balances.Add(new BalanceRow
-                {
-                    Id = Guid.NewGuid(),
-                    CompanyId = position.CompanyId,
-                    OwnerKind = (int)position.Owner.Kind,
-                    OwnerId = position.Owner.Id,
-                    CustodianKind = (int)position.Custodian.Kind,
-                    CustodianId = position.Custodian.Id,
-                    LocationId = position.LocationId,
-                    LabelId = position.LabelId,
-                    ProductId = position.ProductId,
-                    Block = (int)position.Block,
-                    QuantityKg = quantity,
-                    PieceCount = pieceCount,
-                });
+                row = binding is null ? new BalanceRow { QuantityKg = quantity, PieceCount = ledger.PiecesAt(position)?.Value }
+                    : new BaseUnitBalanceRow { BaseQuantity = quantity, UnitId = binding.UnitId, UnitProfileId = binding.ProfileId,
+                        UnitProfileVersion = binding.ProfileVersion, QuantityScale = binding.Scale };
+                row.Id = Guid.NewGuid(); row.CompanyId = position.CompanyId;
+                row.OwnerKind = (int)position.Owner.Kind; row.OwnerId = position.Owner.Id;
+                row.CustodianKind = (int)position.Custodian.Kind; row.CustodianId = position.Custodian.Id;
+                row.LocationId = position.LocationId; row.LabelId = position.LabelId;
+                row.ProductId = position.ProductId; row.Block = (int)position.Block;
+                dbContext.PhysicalBalances.Add(row);
             }
-            else
-            {
-                row.QuantityKg = quantity;
-                row.PieceCount = pieceCount;
-            }
+            else if (row is BalanceRow kilograms && binding is null)
+            { kilograms.QuantityKg = quantity; kilograms.PieceCount = ledger.PiecesAt(position)?.Value; }
+            else if (row is BaseUnitBalanceRow neutral && binding is not null) neutral.BaseQuantity = quantity;
+            else throw Refused(InventoryStoreCodes.LabelConflict, "Physical quantity identity cannot change.");
         }
 
         var now = timeProvider.GetUtcNow();
@@ -421,23 +433,17 @@ public sealed partial class InventoryStore(
         foreach (var line in movement.Lines)
         {
             var position = line.Position;
-            dbContext.MovementLines.Add(new MovementLineRow
-            {
-                CompanyId = movement.CompanyId,
-                MovementId = movement.Id,
-                LineNumber = ++number,
-                Direction = (int)line.Direction,
-                OwnerKind = (int)position.Owner.Kind,
-                OwnerId = position.Owner.Id,
-                CustodianKind = (int)position.Custodian.Kind,
-                CustodianId = position.Custodian.Id,
-                LocationId = position.LocationId,
-                LabelId = position.LabelId,
-                ProductId = position.ProductId,
-                Block = (int)position.Block,
-                QuantityKg = line.Quantity.Value,
-                PieceCount = line.Pieces?.Value,
-            });
+            var binding = line.PhysicalQuantity.Binding;
+            MovementLineStorageRow storedLine = binding is null
+                ? new MovementLineRow { QuantityKg = line.Quantity.Value, PieceCount = line.Pieces?.Value }
+                : new BaseUnitMovementLineRow { BaseQuantity = line.PhysicalQuantity.Value, UnitId = binding.UnitId,
+                    UnitProfileId = binding.ProfileId, UnitProfileVersion = binding.ProfileVersion, QuantityScale = binding.Scale };
+            storedLine.CompanyId = movement.CompanyId; storedLine.MovementId = movement.Id; storedLine.LineNumber = ++number;
+            storedLine.Direction = (int)line.Direction; storedLine.OwnerKind = (int)position.Owner.Kind; storedLine.OwnerId = position.Owner.Id;
+            storedLine.CustodianKind = (int)position.Custodian.Kind; storedLine.CustodianId = position.Custodian.Id;
+            storedLine.LocationId = position.LocationId; storedLine.LabelId = position.LabelId;
+            storedLine.ProductId = position.ProductId; storedLine.Block = (int)position.Block;
+            dbContext.PhysicalMovementLines.Add(storedLine);
         }
 
         if (recordAudit)
@@ -774,17 +780,16 @@ public sealed partial class InventoryStore(
         }
 
         var identity = IdentityOnly(label);
-        var rows = await dbContext.Balances.AsNoTracking()
-            .Where(row => row.LabelId == labelId && row.QuantityKg != 0m)
+        var rows = await dbContext.PhysicalBalances.AsNoTracking()
+            .Where(row => row.LabelId == labelId)
             .ToListAsync(cancellationToken);
-        return [.. rows.Select(row => new StockBalance(Position(row.CompanyId, row.OwnerKind, row.OwnerId, row.CustodianKind,
-            row.CustodianId, row.LocationId, identity, row.Block), Kilograms.Of(row.QuantityKg)))];
+        return [.. rows.Select(row => StoredBalance(row, identity)).Where(balance => balance.PhysicalQuantity.Value != 0m)];
     }
 
     public async Task<IReadOnlyList<StockMovement>> ReadMovementsAsync(Guid labelId, CancellationToken cancellationToken = default)
     {
         RequireResolvedCompany();
-        var movementIds = await dbContext.MovementLines.AsNoTracking()
+        var movementIds = await dbContext.PhysicalMovementLines.AsNoTracking()
             .Where(line => line.LabelId == labelId)
             .Select(line => line.MovementId)
             .Distinct()
@@ -793,7 +798,7 @@ public sealed partial class InventoryStore(
             .Where(row => movementIds.Contains(row.Id))
             .OrderBy(row => row.RecordedAtUtc).ThenBy(row => row.Id)
             .ToListAsync(cancellationToken);
-        var lines = await dbContext.MovementLines.AsNoTracking()
+        var lines = await dbContext.PhysicalMovementLines.AsNoTracking()
             .Where(line => movementIds.Contains(line.MovementId))
             .ToListAsync(cancellationToken);
         var touchedLabels = lines.Select(line => line.LabelId).Distinct().ToArray();
@@ -802,10 +807,8 @@ public sealed partial class InventoryStore(
 
         return [.. movements.Select(row => new StockMovement(row.Id, row.CompanyId, (StockMovementKind)row.Kind, row.OccurredAtUtc,
             new StockSourceReference(row.SourceKind, row.SourceId, row.SourceLineId),
-            lines.Where(line => line.MovementId == row.Id).OrderBy(line => line.LineNumber).Select(line => new StockMovementLine(
-                Position(line.CompanyId, line.OwnerKind, line.OwnerId, line.CustodianKind, line.CustodianId, line.LocationId,
-                    labels[line.LabelId], line.Block),
-                (StockDirection)line.Direction, Kilograms.Positive(line.QuantityKg))),
+            lines.Where(line => line.MovementId == row.Id).OrderBy(line => line.LineNumber)
+                .Select(line => StoredMovementLine(line, labels[line.LabelId])),
             Cost(row)))];
     }
 
@@ -923,7 +926,7 @@ public sealed partial class InventoryStore(
             prints.Where(print => print.LabelId == row.Id).OrderBy(print => print.Sequence).Select(ToPrint),
             documents.Where(document => document.LabelId == row.Id).OrderBy(document => document.Sequence).Select(ToAttachment),
             row.Classification is null ? null : (LabelClassification)row.Classification.Value,
-            row.ProductionStatus is null ? null : (LabelProductionStatus)row.ProductionStatus.Value));
+            row.ProductionStatus is null ? null : (LabelProductionStatus)row.ProductionStatus.Value, ReadBaseUnitBinding(row)));
     }
 
     private void AddPrints(MaterialLabel label, int fromSequence)
@@ -1093,7 +1096,7 @@ public sealed partial class InventoryStore(
     /// <summary>A replay repeats the stored facts exactly; the code's spelling included.</summary>
     private static bool SameIdentity(LabelRow row, MaterialLabel label) =>
         row.CompanyId == label.CompanyId && string.Equals(row.Code, label.Code, StringComparison.Ordinal)
-        && row.ProductId == label.ProductId
+        && row.ProductId == label.ProductId && ReadBaseUnitBinding(row) == label.BaseUnitBinding
         && string.Equals(row.ProductVersion, label.ProductVersion, StringComparison.Ordinal)
         && row.LotId == label.LotId
         && string.Equals(row.HeatNumber, label.HeatNumber, StringComparison.Ordinal)
@@ -1114,7 +1117,9 @@ public sealed partial class InventoryStore(
     /// <summary>The label facts a position needs (company, product, id); prints and documents do not matter there.</summary>
     private static MaterialLabel IdentityOnly(LabelRow row)
     {
-        var label = new MaterialLabel(row.Id, row.CompanyId, row.Code, row.ProductId, row.LotId, row.ProductVersion);
+        var label = ReadBaseUnitBinding(row) is { } binding
+            ? MaterialLabel.InBaseUnit(row.Id, row.CompanyId, row.Code, row.ProductId, row.LotId, row.ProductVersion ?? throw new InvalidOperationException("Base-unit label Product provenance is required."), binding)
+            : new MaterialLabel(row.Id, row.CompanyId, row.Code, row.ProductId, row.LotId, row.ProductVersion);
         if (row.Classification is { } classification)
         {
             label.Classify((LabelClassification)classification);
@@ -1133,7 +1138,7 @@ public sealed partial class InventoryStore(
         new StockPosition(companyId, new StockOwner((StockPartyKind)ownerKind, ownerId),
             new StockCustodian((StockPartyKind)custodianKind, custodianId), locationId, label, (BlockState)block);
 
-    private static bool Matches(BalanceRow row, StockPosition position) =>
+    private static bool Matches(BalanceStorageRow row, StockPosition position) =>
         row.CompanyId == position.CompanyId && row.OwnerKind == (int)position.Owner.Kind && row.OwnerId == position.Owner.Id
         && row.CustodianKind == (int)position.Custodian.Kind && row.CustodianId == position.Custodian.Id
         && row.LocationId == position.LocationId && row.LabelId == position.LabelId
@@ -1181,6 +1186,11 @@ public sealed partial class InventoryStore(
     /// </summary>
     private static object PayloadLine(StockMovementLine line)
     {
+        if (line.PhysicalQuantity.Binding is { } binding)
+            return new { direction = (int)line.Direction, ownerKind = (int)line.Position.Owner.Kind, ownerId = line.Position.Owner.Id,
+                custodianKind = (int)line.Position.Custodian.Kind, custodianId = line.Position.Custodian.Id,
+                locationId = line.Position.LocationId, labelId = line.Position.LabelId, productId = line.Position.ProductId,
+                block = (int)line.Position.Block, baseQuantity = line.PhysicalQuantity.Value.ToString("G29", CultureInfo.InvariantCulture), binding };
         var kilogramsOnly = new
         {
             direction = (int)line.Direction,

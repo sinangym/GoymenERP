@@ -36,6 +36,11 @@ internal sealed class LabelRow : IInventoryTenantRow
     public string Code { get; set; } = string.Empty;
     public Guid ProductId { get; set; }
     public string? ProductVersion { get; set; }
+    public int StockQuantityKind { get; set; } = 1;
+    public Guid? StockUnitId { get; set; }
+    public Guid? StockUnitProfileId { get; set; }
+    public long? StockUnitProfileVersion { get; set; }
+    public int? StockQuantityScale { get; set; }
     public Guid LotId { get; set; }
     public string? HeatNumber { get; set; }
     public string? CoilNumber { get; set; }
@@ -156,7 +161,7 @@ internal sealed class SourceGrainRow : IInventoryTenantRow
 }
 
 /// <summary>One line of a stored movement: a position and a kilogram amount. Append-only.</summary>
-internal sealed class MovementLineRow : IInventoryTenantRow
+internal abstract class MovementLineStorageRow : IInventoryTenantRow
 {
     public Guid CompanyId { get; set; }
     public Guid MovementId { get; set; }
@@ -170,16 +175,30 @@ internal sealed class MovementLineRow : IInventoryTenantRow
     public Guid LabelId { get; set; }
     public Guid ProductId { get; set; }
     public int Block { get; set; }
+    public int QuantityKind { get; set; } = 1;
+}
+
+internal sealed class MovementLineRow : MovementLineStorageRow
+{
     public decimal QuantityKg { get; set; }
-    /// <summary>KLN-D119 (AK-2): the piece count; null on a label that does not track pieces.</summary>
     public int? PieceCount { get; set; }
+}
+
+internal sealed class BaseUnitMovementLineRow : MovementLineStorageRow
+{
+    public BaseUnitMovementLineRow() { QuantityKind = 2; }
+    public decimal BaseQuantity { get; set; }
+    public Guid UnitId { get; set; }
+    public Guid UnitProfileId { get; set; }
+    public long UnitProfileVersion { get; set; }
+    public int QuantityScale { get; set; }
 }
 
 /// <summary>
 /// The current quantity of one physical position (§5's four facts + label, product and block).
 /// Only its quantity ever changes, and only together with the movement that changes it.
 /// </summary>
-internal sealed class BalanceRow : IInventoryTenantRow
+internal abstract class BalanceStorageRow : IInventoryTenantRow
 {
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
@@ -191,10 +210,24 @@ internal sealed class BalanceRow : IInventoryTenantRow
     public Guid LabelId { get; set; }
     public Guid ProductId { get; set; }
     public int Block { get; set; }
-    public decimal QuantityKg { get; set; }
-    /// <summary>KLN-D119 (AK-2): the piece count; null on a label that does not track pieces.</summary>
-    public int? PieceCount { get; set; }
     public byte[] RowVersion { get; set; } = [];
+    public int QuantityKind { get; set; } = 1;
+}
+
+internal sealed class BalanceRow : BalanceStorageRow
+{
+    public decimal QuantityKg { get; set; }
+    public int? PieceCount { get; set; }
+}
+
+internal sealed class BaseUnitBalanceRow : BalanceStorageRow
+{
+    public BaseUnitBalanceRow() { QuantityKind = 2; }
+    public decimal BaseQuantity { get; set; }
+    public Guid UnitId { get; set; }
+    public Guid UnitProfileId { get; set; }
+    public long UnitProfileVersion { get; set; }
+    public int QuantityScale { get; set; }
 }
 
 /// <summary>

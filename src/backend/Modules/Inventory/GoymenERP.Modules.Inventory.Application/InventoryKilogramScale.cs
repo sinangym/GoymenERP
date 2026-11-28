@@ -42,6 +42,21 @@ public sealed record InventoryKilogramScaleCheck(InventoryKilogramProfile? Profi
 /// </summary>
 public sealed class InventoryKilogramScale(ISettingsPrerequisiteProvider settings)
 {
+    /// <summary>URN-D27: validate the exact existing base profile; never replace a historical binding by today's default.</summary>
+    public async Task<bool> CheckBaseUnitAsync(StockBaseUnitBindingV1 binding, DateOnly effectiveOn,
+        IEnumerable<decimal> quantities, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        var values = quantities.ToArray();
+        var profile = await settings.GetUnitProfileAsync(binding.UnitId, effectiveOn, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return profile is not null && profile.CompanyId == binding.CompanyId && profile.UnitId == binding.UnitId
+            && profile.Profile is not null && profile.Profile.ProfileId == binding.ProfileId && profile.Profile.Version == binding.ProfileVersion
+            && profile.Scale == binding.Scale && profile.IsActive && profile.EffectiveFrom <= effectiveOn
+            && (profile.EffectiveThrough is null || profile.EffectiveThrough >= effectiveOn)
+            && values.All(value => value >= 0m && decimal.Round(value, binding.Scale) == value);
+    }
+
     public async Task<InventoryKilogramScaleCheck> CheckAsync(Guid companyId, DateOnly effectiveOn,
         IEnumerable<Kilograms> quantities, CancellationToken cancellationToken = default)
     {

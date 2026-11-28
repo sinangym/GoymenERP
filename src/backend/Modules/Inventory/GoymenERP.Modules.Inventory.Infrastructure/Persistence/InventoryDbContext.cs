@@ -256,6 +256,8 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     internal DbSet<MovementLineRow> MovementLines => Set<MovementLineRow>();
 
     internal DbSet<BalanceRow> Balances => Set<BalanceRow>();
+    internal DbSet<BalanceStorageRow> PhysicalBalances => Set<BalanceStorageRow>();
+    internal DbSet<MovementLineStorageRow> PhysicalMovementLines => Set<MovementLineStorageRow>();
 
     internal DbSet<AllocationRow> Allocations => Set<AllocationRow>();
 
@@ -422,6 +424,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
             table.HasCheckConstraint("CK_Labels_Identity",
                 "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [LotId] <> '00000000-0000-0000-0000-000000000000'");
+            table.HasCheckConstraint("CK_Labels_StockUnit", LabelStockUnitCheck);
             table.HasCheckConstraint("CK_Labels_ProductVersion",
                 "[ProductVersion] IS NULL OR LEN([ProductVersion]) > 0");
             table.HasCheckConstraint("CK_Labels_Classification",
@@ -433,6 +436,8 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        entity.HasAlternateKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind });
+        entity.Property(x => x.StockQuantityKind).HasDefaultValue(1);
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.Code).HasMaxLength(64).IsRequired();
         entity.Property(x => x.HeatNumber).HasMaxLength(64);
@@ -625,52 +630,63 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
 
     private void ConfigureMovementLines(ModelBuilder modelBuilder)
     {
-        var entity = modelBuilder.Entity<MovementLineRow>();
+        var entity = modelBuilder.Entity<MovementLineStorageRow>();
         entity.ToTable("MovementLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_MovementLines_LineNumber", "[LineNumber] >= 1");
-            table.HasCheckConstraint("CK_MovementLines_Enums",
-                "[Direction] IN (1, 2) AND [OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2)");
-            table.HasCheckConstraint("CK_MovementLines_Quantity", "[QuantityKg] > 0");
+            table.HasCheckConstraint("CK_MovementLines_Enums", "[Direction] IN (1, 2) AND [OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2)");
+            table.HasCheckConstraint("CK_MovementLines_Quantity", PhysicalQuantityCheck(strictlyPositive: true));
             table.HasCheckConstraint("CK_MovementLines_PieceCount", MovementLinePieceCountCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.MovementId, x.LineNumber });
-        entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.HasDiscriminator(x => x.QuantityKind).HasValue<MovementLineRow>(1).HasValue<BaseUnitMovementLineRow>(2);
+        modelBuilder.Entity<MovementLineRow>().Property(x => x.QuantityKg).HasPrecision(18, 3);
+        var baseUnit = modelBuilder.Entity<BaseUnitMovementLineRow>();
+        baseUnit.Property(x => x.BaseQuantity).HasPrecision(38, 18);
         entity.HasIndex(x => new { x.CompanyId, x.LabelId });
-        entity.HasOne<MovementRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.MovementId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
-            .OnDelete(DeleteBehavior.Restrict);
-        LabelOf(entity);
+        entity.HasOne<MovementRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.MovementId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind }).OnDelete(DeleteBehavior.Restrict);
         LocationOf(entity);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
     private void ConfigureBalances(ModelBuilder modelBuilder)
     {
-        var entity = modelBuilder.Entity<BalanceRow>();
+        var entity = modelBuilder.Entity<BalanceStorageRow>();
         entity.ToTable("Balances", Schema, table =>
         {
-            table.HasCheckConstraint("CK_Balances_Enums",
-                "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2)");
-            table.HasCheckConstraint("CK_Balances_Quantity", "[QuantityKg] >= 0");
+            table.HasCheckConstraint("CK_Balances_Enums", "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2)");
+            table.HasCheckConstraint("CK_Balances_Quantity", PhysicalQuantityCheck(strictlyPositive: false));
             table.HasCheckConstraint("CK_Balances_PieceCount", BalancePieceCountCheck);
         });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Id).ValueGeneratedNever();
-        entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.HasDiscriminator(x => x.QuantityKind).HasValue<BalanceRow>(1).HasValue<BaseUnitBalanceRow>(2);
+        modelBuilder.Entity<BalanceRow>().Property(x => x.QuantityKg).HasPrecision(18, 3);
+        modelBuilder.Entity<BaseUnitBalanceRow>().Property(x => x.BaseQuantity).HasPrecision(38, 18);
         entity.Property(x => x.RowVersion).IsRowVersion();
-        entity.HasIndex(x => new
-            {
-                x.CompanyId, x.LabelId, x.OwnerKind, x.OwnerId, x.CustodianKind, x.CustodianId, x.LocationId,
-                x.ProductId, x.Block,
-            })
-            .IsUnique()
-            .HasDatabaseName("UX_Balances_Position");
-        LabelOf(entity);
+        entity.HasIndex(x => new { x.CompanyId, x.LabelId, x.OwnerKind, x.OwnerId, x.CustodianKind, x.CustodianId, x.LocationId, x.ProductId, x.Block })
+            .IsUnique().HasDatabaseName("UX_Balances_Position");
+        entity.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind }).OnDelete(DeleteBehavior.Restrict);
         LocationOf(entity);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
+
+    internal const string LabelStockUnitCheck =
+        "([StockQuantityKind] = 1 AND [StockUnitId] IS NULL AND [StockUnitProfileId] IS NULL AND [StockUnitProfileVersion] IS NULL AND [StockQuantityScale] IS NULL) OR "
+        + "([StockQuantityKind] = 2 AND [ProductVersion] IS NOT NULL AND LEN([ProductVersion]) > 0 AND [StockUnitId] IS NOT NULL AND [StockUnitId] <> '00000000-0000-0000-0000-000000000000' AND [StockUnitProfileId] IS NOT NULL "
+        + "AND [StockUnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [StockUnitProfileVersion] IS NOT NULL AND [StockUnitProfileVersion] > 0 AND [StockQuantityScale] IS NOT NULL AND [StockQuantityScale] BETWEEN 0 AND 28)";
+    internal static string PhysicalQuantityCheck(bool strictlyPositive) =>
+        "([QuantityKind] = 1 AND [QuantityKg] IS NOT NULL AND [QuantityKg] " + (strictlyPositive ? "> 0" : ">= 0")
+        + " AND [BaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR "
+        + "([QuantityKind] = 2 AND [QuantityKg] IS NULL AND [PieceCount] IS NULL AND [BaseQuantity] IS NOT NULL AND [BaseQuantity] " + (strictlyPositive ? "> 0" : ">= 0")
+        + " AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL "
+        + "AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([BaseQuantity], [QuantityScale]) = [BaseQuantity])";
 
     /// <summary>
     /// Physical allocations are separate from stock movements (DEC-STK-003). This table stores the
@@ -1741,6 +1757,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                     ],
                     // AK-2b: a piece-tracking position moves its piece count with its kg (null stays null on a kg-only position).
                     BalanceRow => [nameof(BalanceRow.QuantityKg), nameof(BalanceRow.PieceCount)],
+                    BaseUnitBalanceRow => [nameof(BaseUnitBalanceRow.BaseQuantity)],
                     AverageCostLedgerRow =>
                     [
                         // SAT-D262: the position's state moves; its identity (company, location, product) never does.

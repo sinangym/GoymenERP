@@ -171,14 +171,36 @@ public sealed record StockSourceReference
     }
 }
 
-/// <summary>One line: a positive kilogram amount into or out of one physical position.</summary>
 /// <summary>
-/// One movement line. <paramref name="Pieces"/> (KLN-D119, AK-2) is the piece count that moves with the kilograms on a
+/// One movement line. <see cref="Pieces"/> (KLN-D119, AK-2) is the piece count that moves with the kilograms on a
 /// piece-tracking label; null on a label without a piece count. The ledger refuses a null on a piece-tracking label and a
 /// value on a piece-less label that holds stock.
 /// </summary>
-public sealed record StockMovementLine(StockPosition Position, StockDirection Direction, Kilograms Quantity,
-    PieceCount? Pieces = null);
+public sealed record StockMovementLine
+{
+    private readonly StockPhysicalQuantityV1 physical;
+    public StockMovementLine(StockPosition Position, StockDirection Direction, Kilograms Quantity, PieceCount? Pieces = null)
+    { this.Position = Position; this.Direction = Direction; physical = StockPhysicalQuantityV1.FromKilograms(Quantity); this.Pieces = Pieces; }
+    private StockMovementLine(StockPosition position, StockDirection direction, StockPhysicalQuantityV1 quantity)
+    { Position = position; Direction = direction; physical = quantity; }
+    public StockPosition Position { get; init; }
+    public StockDirection Direction { get; init; }
+    public Kilograms Quantity
+    {
+        get => physical.RequireKilograms();
+        init
+        {
+            if (physical?.Binding is not null) throw new InvalidOperationException("A base-unit movement cannot be relabelled as kilograms.");
+            physical = StockPhysicalQuantityV1.FromKilograms(value);
+        }
+    }
+    public PieceCount? Pieces { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1 PhysicalQuantity => physical;
+    public static StockMovementLine InBaseUnit(StockPosition position, StockDirection direction, StockBaseUnitBindingV1 binding, decimal quantity) =>
+        new(position, direction, StockPhysicalQuantityV1.InBaseUnit(binding, quantity));
+    public void Deconstruct(out StockPosition Position, out StockDirection Direction, out Kilograms Quantity, out PieceCount? Pieces)
+    { Position = this.Position; Direction = this.Direction; Quantity = this.Quantity; Pieces = this.Pieces; }
+}
 
 /// <summary>
 /// An immutable physical trace (§7.1). Once built it cannot change: there are no setters,
@@ -255,7 +277,9 @@ public sealed class StockMovement
                 throw Invalid("Bir hareketin bütün satırları hareketin işlem şirketinde olmalıdır.");
             }
 
-            if (line.Quantity.Value <= 0m)
+            if (line.PhysicalQuantity.Binding is { } binding && (binding.CompanyId != CompanyId || line.Pieces is not null))
+                throw Invalid("Temel birimli hareketin şirketi aynı olmalı; kilogram/adet ikincil miktarı taşımamalıdır.");
+            if (line.PhysicalQuantity.Value <= 0m)
             {
                 throw new InventoryRuleException(
                     InventoryRuleCodes.QuantityNotPositive, "Hareket miktarı sıfırdan büyük olmalıdır.");
@@ -371,7 +395,7 @@ public sealed class StockMovement
             var into = lines[index];
             var outOf = lines[index + 1];
             if (into.Direction != StockDirection.In || outOf.Direction != StockDirection.Out
-                || into.Position != outOf.Position || into.Quantity != outOf.Quantity || into.Pieces != outOf.Pieces)
+                || into.Position != outOf.Position || into.PhysicalQuantity != outOf.PhysicalQuantity || into.Pieces != outOf.Pieces)
             {
                 throw Invalid("Transfer yolda kayıp hareketi aynı pozisyonda giriş-çıkış çiftleridir.");
             }
@@ -396,7 +420,7 @@ public sealed class StockMovement
         var inLine = ins[0];
         if (outLine.Position.Block != from || inLine.Position.Block != to
             || outLine.Position.WithBlock(to) != inLine.Position
-            || outLine.Quantity != inLine.Quantity || outLine.Pieces != inLine.Pieces)
+            || outLine.PhysicalQuantity != inLine.PhysicalQuantity || outLine.Pieces != inLine.Pieces)
         {
             throw Invalid("Blokaj değişikliği aynı fiziksel pozisyonda, aynı miktarla yalnız blokaj durumunu değiştirir.");
         }

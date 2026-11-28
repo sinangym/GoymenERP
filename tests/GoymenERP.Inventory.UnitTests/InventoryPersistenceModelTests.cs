@@ -22,8 +22,8 @@ public sealed class InventoryPersistenceModelTests
         [
             typeof(LotRow), typeof(LabelRow), typeof(LabelPrintRow), typeof(LabelDocumentRow),
             typeof(LabelTransformationRow), typeof(LabelTransformationInputRow), typeof(LabelTransformationOutputRow),
-            typeof(MovementRow), typeof(MovementLineRow),
-            typeof(BalanceRow), typeof(SourceGrainRow), typeof(OpeningCountRow), typeof(OpeningCountLineRow),
+            typeof(MovementRow), typeof(MovementLineStorageRow),
+            typeof(BalanceStorageRow), typeof(SourceGrainRow), typeof(OpeningCountRow), typeof(OpeningCountLineRow),
             typeof(InventoryCommandRow), typeof(AllocationRow), typeof(InventoryOutboxRow),
             typeof(StockCountRow), typeof(StockCountDecisionRow), typeof(AllocationChangeRow),
             typeof(InventoryTransferRow), typeof(InventoryTransferLineRow),
@@ -52,6 +52,27 @@ public sealed class InventoryPersistenceModelTests
         var audit = context.Model.FindEntityType(typeof(AuditEvent))!;
         Assert.Equal(("audit", "AuditEvents"), (audit.GetSchema(), audit.GetTableName()));
         Assert.Single(audit.GetDeclaredQueryFilters());
+    }
+
+    [Fact]
+    public void Both_quantity_kinds_share_the_existing_tables_and_inherit_the_company_filter()
+    {
+        using var context = Context();
+        foreach (var pair in new[] { (typeof(BalanceRow), typeof(BaseUnitBalanceRow), typeof(BalanceStorageRow), "Balances"),
+            (typeof(MovementLineRow), typeof(BaseUnitMovementLineRow), typeof(MovementLineStorageRow), "MovementLines") })
+        {
+            var legacy = context.Model.FindEntityType(pair.Item1)!;
+            var neutral = context.Model.FindEntityType(pair.Item2)!;
+            Assert.Equal(pair.Item3, legacy.BaseType!.ClrType);
+            Assert.Equal(pair.Item3, neutral.BaseType!.ClrType);
+            Assert.Equal(pair.Item4, legacy.GetTableName());
+            Assert.Equal(pair.Item4, neutral.GetTableName());
+            Assert.Single(neutral.BaseType.GetDeclaredQueryFilters());
+            Assert.Equal(1, legacy.GetDiscriminatorValue());
+            Assert.Equal(2, neutral.GetDiscriminatorValue());
+            Assert.Null(neutral.FindProperty("QuantityKg"));
+            Assert.Null(legacy.FindProperty("BaseQuantity"));
+        }
     }
 
     [Fact]
