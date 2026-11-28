@@ -45,6 +45,23 @@ public sealed partial class InventoryTransferTests
         Assert.Equal(InventoryTransferStatus.InTransit, transfer.Status);
     }
     [Fact]
+    public void Partial_base_acceptance_keeps_real_remaining_quantity_in_transit_and_does_not_auto_write_off_a_shortage()
+    {
+        var (plan, buckets, binding) = BaseTransferLine(); var transfer = Transfer(plan);
+        var single = StockBalance.InBaseUnit(buckets[0].Position, binding, 3m); var ledger = StockLedger.FromStoredBalances([single]);
+        ledger.Apply(transfer.Dispatch(1, At.AddHours(1), Document("outgoing"), [new(plan.LineId, 7, [single])]).Movement(Guid.NewGuid(), Company));
+        var first = transfer.AcceptBaseLine(2, plan.LineId, At.AddHours(2), Document("incoming"), StockPhysicalQuantityV1.InBaseUnit(binding, 1m));
+        // Native persistence supplies the genuine receipt-document line as each partial physical effect identity.
+        ledger.Apply(new StockMovement(Guid.NewGuid(), Company, StockMovementKind.TransferAccept, At.AddHours(2),
+            new StockSourceReference(InventoryTransfer.SourceKind, transfer.Id, Guid.NewGuid()), first.Movement(Guid.NewGuid(), Company).Lines));
+        Assert.Equal(InventoryTransferStatus.PartiallyAccepted, transfer.Status);
+        Assert.Equal(InventoryTransferLineStatus.PartiallyAccepted, Assert.Single(transfer.Lines).Status);
+        Assert.Throws<InventoryRuleException>(() => transfer.CancelDispatch(3, At.AddHours(3)));
+        Assert.Throws<InventoryRuleException>(() => transfer.AcceptBaseLine(3, plan.LineId, At.AddHours(3), Document("incoming"), StockPhysicalQuantityV1.InBaseUnit(binding, 3m)));
+        var last = transfer.AcceptBaseLine(3, plan.LineId, At.AddHours(3), Document("incoming"), StockPhysicalQuantityV1.InBaseUnit(binding, 2m));
+        Assert.Equal(2m, last.Line.PhysicalActualQuantity.Value); Assert.Equal(InventoryTransferStatus.Accepted, transfer.Status);
+    }
+    [Fact]
     public void Kilogram_transfer_effect_json_retains_legacy_fields_without_physical_carrier_fields()
     {
         var plan = Planned("70000000-0000-0000-0000-000000000005", "80000000-0000-0000-0000-000000000005", 3m);

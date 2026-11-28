@@ -1,0 +1,97 @@
+using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Domain.Transfers;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+namespace GoymenERP.Api.IntegrationTests;
+public sealed partial class InventorySqlServerRelationalAcceptanceTests
+{
+    [SqlServerFact]
+    public async Task Native_base_transfer_preserves_same_ledger_quantities_partial_transit_document_proof_and_original_replay()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2");
+        var plan = new PlanInventoryTransferV2(Guid.NewGuid(), receipt.Request.LocationId, "Company", CompanyA,
+            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
+            [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]);
+        var planMetadata = Metadata(run); var dispatch = TransferDispatch(); var dispatchMetadata = Metadata(run);
+        await using (var stock = run.Store(CompanyA))
+        {
+            var saved = await stock.Store.PlanBaseAsync(plan, planMetadata, Authorized); Assert.Equal("Planned", saved.Transfer.Status);
+            Assert.True((await stock.Store.PlanBaseAsync(plan, planMetadata, Authorized)).IsReplay);
+            var shipped = await stock.Store.DispatchBaseAsync(plan.TransferId, dispatch,
+                EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, dispatchMetadata, Authorized);
+            Assert.Equal("3", Assert.Single(shipped.Transfer.Lines).RemainingTransitQuantity);
+            Assert.True((await stock.Store.DispatchBaseAsync(plan.TransferId, dispatch,
+                EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, dispatchMetadata, Authorized)).IsReplay);
+            Assert.Equal(503, (await Assert.ThrowsAsync<InventoryTransferException>(() => stock.Transfers.ReadAsync(plan.TransferId))).Status);
+        }
+        Assert.Equal(0m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+        var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2));
+        var firstMetadata = Metadata(run);
+        await using (var stock = run.Store(CompanyA))
+        {
+            var accepted = await stock.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, firstMetadata, Authorized);
+            Assert.Equal("PartiallyAccepted", accepted.Transfer.Status);
+            Assert.Equal(("1", "2"), (accepted.Transfer.Lines[0].AcceptedQuantity, accepted.Transfer.Lines[0].RemainingTransitQuantity));
+        }
+        Assert.Equal(1m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location", ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
+        var last = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "2", At.AddHours(3));
+        await using (var stock = run.Store(CompanyA))
+        {
+            var accepted = await stock.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, Metadata(run), Authorized);
+            Assert.Equal("Accepted", accepted.Transfer.Status); Assert.Equal("0", accepted.Transfer.Lines[0].RemainingTransitQuantity);
+            var replay = await stock.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, firstMetadata, Authorized);
+            Assert.True(replay.IsReplay); Assert.Equal("3", replay.Transfer.Version); Assert.Equal("2", replay.Transfer.Lines[0].RemainingTransitQuantity);
+        }
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferAcceptances WHERE TransferId=@id AND QuantityKind=2 AND AcceptedBaseQuantity IS NOT NULL", ("@id", plan.TransferId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferBuckets WHERE TransferId=@id AND (QuantityKg IS NOT NULL OR PieceCount IS NOT NULL)", ("@id", plan.TransferId)));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(DISTINCT SourceLineId) FROM inventory.Movements WHERE SourceId=@id AND Kind=9", ("@id", plan.TransferId)));
+        Assert.Equal(52380, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(InventoryTransferPhysicalMigrationGuardV2.Sql))).Number);
+        await using var foreign = run.Store(CompanyB); Assert.Null(await foreign.Store.ReadBaseAsync(plan.TransferId));
+    }
+    [SqlServerFact]
+    public async Task Native_base_transfer_acceptance_refuses_draft_or_changed_owner_proof_and_rolls_back_after_physical_staging()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2-ROLLBACK");
+        var plan = new PlanInventoryTransferV2(Guid.NewGuid(), receipt.Request.LocationId, "Company", CompanyA,
+            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
+            [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]);
+        var dispatch = TransferDispatch();
+        await using (var stock = run.Store(CompanyA))
+        {
+            await stock.Store.PlanBaseAsync(plan, Metadata(run), Authorized);
+            await stock.Store.DispatchBaseAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
+        }
+        var accept = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2));
+        await using (var stock = run.Store(CompanyA))
+        {
+            var error = await Assert.ThrowsAsync<InventoryTransferException>(() => stock.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId,
+                accept with { ReceivedQuantity = "2" }, Metadata(run), Authorized));
+            Assert.Equal(InventoryTransferReceiptDocumentV1.BindingConflict, error.Code);
+        }
+        await using (var stock = run.Store(CompanyA, new RejectBaseTransferAcceptanceCommand()))
+            await Assert.ThrowsAsync<IOException>(() => stock.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accept, Metadata(run), Authorized));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferAcceptances WHERE TransferId=@id", ("@id", plan.TransferId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE SourceId=@id AND Kind=9", ("@id", plan.TransferId)));
+        Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM inventory.Transfers WHERE Id=@id", ("@id", plan.TransferId)));
+    }
+    private static async Task<AcceptInventoryTransferLineV2> BaseIncomingDocumentAsync(Run run, Guid id, Guid line, string quantity, DateTimeOffset at)
+    {
+        await using var docs = ReceiptDocumentScope(run);
+        var transfer = await ((IInventoryTransferReaderV2)docs.Transfers).ReadBaseAsync(id) ?? throw new InvalidOperationException("SENTETIK missing base transfer");
+        var input = new CreateInventoryTransferReceiptDocumentV2(Guid.NewGuid(), id, transfer.Version, at, [new(Guid.NewGuid(), line, quantity)]);
+        var draft = await docs.Owner.CreateBaseAsync(input, ReceiptDocumentMetadata(run, Guid.NewGuid().ToString("N")));
+        var effective = await docs.Owner.FinalizeBaseAsync(input.DocumentId, new(draft.Document.Version, transfer.Version, "SENTETIK fiziksel miktar doğrulandı"), ReceiptDocumentMetadata(run, Guid.NewGuid().ToString("N")));
+        return new(transfer.Version, at, new(InventoryTransferReceiptDocumentV1.Kind, input.DocumentId, effective.Document.Lines[0].DocumentLineId), effective.Document.Version, quantity);
+    }
+    private sealed class RejectBaseTransferAcceptanceCommand : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData data, InterceptionResult<int> result, CancellationToken token = default)
+        {
+            if (data.Context!.ChangeTracker.Entries<InventoryCommandRow>().Any(x => x.State == EntityState.Added && x.Entity.CommandName == "inventory.transfer.accept-line.v2"))
+                throw new IOException("SENTETIK audit/command persistence failure after actual partial physical staging");
+            return ValueTask.FromResult(result);
+        }
+    }
+}

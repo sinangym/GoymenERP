@@ -40,7 +40,7 @@ internal sealed partial class InventoryTransferLossWorkInboxSourceV1
                  request.RequestNumber, request.RequestedAtUtc, request.RecordedAtUtc, request.RecordedBy,
                  transfer.Version, transfer.DestinationLocationId, line.LabelId, LabelCode = label.Code,
                  DispatchedKg = rows.TransferDispatchLines.Where(dispatch => dispatch.CompanyId == company
-                     && dispatch.TransferId == transferId && dispatch.LineId == lineId).Select(dispatch => (decimal?)dispatch.ActualKg).FirstOrDefault(),
+                     && dispatch.TransferId == transferId && dispatch.LineId == lineId).Select(dispatch => dispatch.StoredActualKg).FirstOrDefault(),
                  Decision = rows.TransferLossDecisions.Where(decision => decision.CompanyId == company && decision.TransferId == transferId
                      && decision.LineId == lineId && decision.RequestNumber == request.RequestNumber).Select(decision => (int?)decision.Decision).FirstOrDefault(),
                  Withdrawn = rows.TransferLossWithdrawals.Any(withdrawal => withdrawal.CompanyId == company && withdrawal.TransferId == transferId

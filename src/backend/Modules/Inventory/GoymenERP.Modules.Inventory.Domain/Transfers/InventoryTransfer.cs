@@ -31,6 +31,7 @@ public enum InventoryTransferLineStatus
 
     /// <summary>KLN-D23 (c): the pending label was written off as an approved transit loss; terminal.</summary>
     WrittenOff = 5,
+    PartiallyAccepted = 6,
 }
 
 /// <summary>An outgoing or incoming delivery-document identity. Its kind is an owner token, not a closed policy list.</summary>
@@ -81,7 +82,10 @@ public sealed record InventoryTransferDispatchLine(
 public sealed record InventoryTransferAcceptedLineState(
     Guid LineId,
     DateTimeOffset AcceptedAtUtc,
-    InventoryTransferDocumentReference IncomingDocument);
+    InventoryTransferDocumentReference IncomingDocument)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1? PhysicalQuantity { get; init; }
+}
 
 /// <summary>KLN-D23 (c): an approved transit-loss decision of one still pending line.</summary>
 public sealed record InventoryTransferWrittenOffLineState(Guid LineId, DateTimeOffset WrittenOffAtUtc);
@@ -393,8 +397,9 @@ public sealed class InventoryTransfer
         {
             if (item.Acceptance is { } acceptance)
             {
-                transfer.AcceptLine(transfer.Version, acceptance.LineId, acceptance.AcceptedAtUtc,
-                    acceptance.IncomingDocument);
+                if (acceptance.PhysicalQuantity is { } quantity)
+                    transfer.AcceptBaseLine(transfer.Version, acceptance.LineId, acceptance.AcceptedAtUtc, acceptance.IncomingDocument, quantity);
+                else transfer.AcceptLine(transfer.Version, acceptance.LineId, acceptance.AcceptedAtUtc, acceptance.IncomingDocument);
             }
             else if (item.WriteOff is { } writeOff)
             {
@@ -491,6 +496,28 @@ public sealed class InventoryTransfer
         Status = Settle();
         var effect = line.Effect with { Buckets = targetBuckets };
         return new(Id, Version, incomingDocument, acceptedAtUtc, effect);
+    }
+
+    /// <summary>URN-D28: only the declared real base quantity enters the destination. The rest remains in transit.
+    /// No automatic loss, tolerance or proportional distribution across blocks is selected here.</summary>
+    public InventoryTransferAcceptanceEffect AcceptBaseLine(long expectedVersion, Guid lineId, DateTimeOffset acceptedAtUtc,
+        InventoryTransferDocumentReference incomingDocument, StockPhysicalQuantityV1 received)
+    {
+        RequireVersion(expectedVersion); RequireUtc(acceptedAtUtc, "Kabul zamanı"); ArgumentNullException.ThrowIfNull(incomingDocument);
+        var line = lines.SingleOrDefault(item => item.LineId == lineId) ?? throw Invalid("Transfer satırı bulunamadı.");
+        if (Status is not (InventoryTransferStatus.InTransit or InventoryTransferStatus.PartiallyAccepted) || DispatchedAtUtc is null
+            || acceptedAtUtc < DispatchedAtUtc || line.Status is not (InventoryTransferLineStatus.InTransit or InventoryTransferLineStatus.PartiallyAccepted)
+            || line.Effect is not { } original || original.PhysicalActualQuantity.Binding is not { } binding || received.Binding != binding
+            || received.Value <= 0 || received.Value > original.PhysicalActualQuantity.Value - line.AcceptedBaseQuantity)
+            throw Invalid("Kabul gerçek yoldaki temel birim miktarını ve aynı donmuş birim kanıtını ister.");
+        if (original.Buckets.Count != 1 && (line.AcceptedBaseQuantity != 0 || received.Value != original.PhysicalActualQuantity.Value))
+            throw Invalid("Birden çok fiziksel kovada kısmi kabul için gerçek kaynak kova seçimi gereklidir.");
+        var buckets = original.Buckets.Select(bucket => new InventoryTransferBucketEffect(bucket.Position.Relocate(DestinationCustodian, DestinationLocationId),
+            original.Buckets.Count == 1 ? received : bucket.PhysicalQuantity)).ToArray();
+        line.AcceptBase(acceptedAtUtc, incomingDocument, received.Value);
+        Version = checked(Version + 1); Status = Settle();
+        return new(Id, Version, incomingDocument, acceptedAtUtc, new(line.LineId, line.LabelId,
+            original.PhysicalPlannedQuantity, received, received.Value - original.PhysicalPlannedQuantity.Value, buckets));
     }
 
     /// <summary>
@@ -689,7 +716,7 @@ public sealed class InventoryTransfer
                 : InventoryTransferStatus.Accepted;
         }
 
-        return lines.Any(line => line.Status == InventoryTransferLineStatus.Accepted)
+        return lines.Any(line => line.Status is InventoryTransferLineStatus.Accepted or InventoryTransferLineStatus.PartiallyAccepted)
             ? InventoryTransferStatus.PartiallyAccepted
             : InventoryTransferStatus.InTransit;
     }
@@ -829,6 +856,12 @@ public sealed class InventoryTransfer
             Status = InventoryTransferLineStatus.Accepted;
         }
 
+        public decimal AcceptedBaseQuantity { get; private set; }
+        public void AcceptBase(DateTimeOffset at, InventoryTransferDocumentReference document, decimal quantity)
+        {
+            AcceptedBaseQuantity = checked(AcceptedBaseQuantity + quantity); AcceptedAtUtc = at; IncomingDocument = document;
+            Status = AcceptedBaseQuantity == Effect!.PhysicalActualQuantity.Value ? InventoryTransferLineStatus.Accepted : InventoryTransferLineStatus.PartiallyAccepted;
+        }
         public void CancelDispatch() => Status = InventoryTransferLineStatus.DispatchCancelled;
 
         public DateTimeOffset? WrittenOffAtUtc { get; private set; }

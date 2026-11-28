@@ -706,6 +706,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
     {
         var row = await dbContext.Transfers.AsNoTracking().SingleAsync(candidate => candidate.Id == transferId,
             cancellationToken);
+        if (row.QuantityKind != 1) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         var lines = await dbContext.TransferLines.AsNoTracking().Where(line => line.TransferId == transferId)
             .OrderBy(line => line.Sequence).ToListAsync(cancellationToken);
         var dispatch = await dbContext.TransferDispatches.AsNoTracking()

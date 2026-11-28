@@ -707,7 +707,7 @@ public sealed partial class InventoryTransferTests
         var acceptance = model.FindEntityType(typeof(InventoryTransferAcceptanceRow))!;
         Assert.Contains(dispatch.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(MovementRow));
         Assert.Contains(acceptance.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(MovementRow));
-        Assert.Equal(["CompanyId", "TransferId", "LineId"], acceptance.FindPrimaryKey()!.Properties
+        Assert.Equal(["CompanyId", "TransferId", "LineId", "Sequence"], acceptance.FindPrimaryKey()!.Properties
             .Select(property => property.Name));
 
         var movement = model.FindEntityType(typeof(MovementRow))!;

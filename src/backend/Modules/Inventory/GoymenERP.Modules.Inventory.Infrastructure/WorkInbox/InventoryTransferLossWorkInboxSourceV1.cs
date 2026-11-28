@@ -97,7 +97,7 @@ internal sealed partial class InventoryTransferLossWorkInboxSourceV1 : IWorkAppr
                      DispatchedKg = rows.TransferDispatchLines
                          .Where(dispatch => dispatch.CompanyId == companyId && dispatch.TransferId == request.TransferId
                              && dispatch.LineId == request.LineId)
-                         .Select(dispatch => (decimal?)dispatch.ActualKg)
+                         .Select(dispatch => dispatch.StoredActualKg)
                          .FirstOrDefault(),
                      request.RecordedBy,
                      request.RecordedAtUtc,

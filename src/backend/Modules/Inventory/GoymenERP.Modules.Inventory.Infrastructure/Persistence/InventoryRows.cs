@@ -590,6 +590,7 @@ internal sealed class OpeningCostDecisionRow : IInventoryTenantRow
 /// <summary>INV-R20 same-company transfer header. Only lifecycle status/version/update time may advance.</summary>
 internal sealed class InventoryTransferRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public long Version { get; set; }
@@ -612,13 +613,21 @@ internal sealed class InventoryTransferRow : IInventoryTenantRow
 /// <summary>One immutable planned whole-label line.</summary>
 internal sealed class InventoryTransferLineRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
     public int Sequence { get; set; }
     public Guid LabelId { get; set; }
     public long ExpectedLabelVersion { get; set; }
-    public decimal PlannedKg { get; set; }
+    public decimal? StoredPlannedKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal PlannedKg { get => QuantityKind == 1 && StoredPlannedKg is { } value ? value : throw new InvalidOperationException("Base transfer quantity cannot be read as kilograms."); set => StoredPlannedKg = value; }
+    public decimal? PlannedBaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
 }
 
 /// <summary>The one immutable dispatch of all planned lines, linked to its one physical movement.</summary>
@@ -687,17 +696,29 @@ internal sealed class InventoryTransferDispatchCancellationRow : IInventoryTenan
 /// <summary>Actual whole-label kilograms at dispatch and their signed planned difference.</summary>
 internal sealed class InventoryTransferDispatchLineRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
     public long LabelVersionAfterDispatch { get; set; }
-    public decimal ActualKg { get; set; }
-    public decimal DifferenceKg { get; set; }
+    public decimal? StoredActualKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal ActualKg { get => QuantityKind == 1 && StoredActualKg is { } value ? value : throw new InvalidOperationException("Base transfer quantity cannot be read as kilograms."); set => StoredActualKg = value; }
+    public decimal? ActualBaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
+    public decimal? StoredDifferenceKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal DifferenceKg { get => QuantityKind == 1 && StoredDifferenceKg is { } value ? value : throw new InvalidOperationException("Base transfer difference cannot be read as kilograms."); set => StoredDifferenceKg = value; }
+    public decimal? DifferenceBaseQuantity { get; set; }
 }
 
 /// <summary>One lossless Free/Blocked bucket captured by dispatch and reused by acceptance.</summary>
 internal sealed class InventoryTransferBucketRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
@@ -710,7 +731,14 @@ internal sealed class InventoryTransferBucketRow : IInventoryTenantRow
     public Guid LabelId { get; set; }
     public Guid ProductId { get; set; }
     public int Block { get; set; }
-    public decimal QuantityKg { get; set; }
+    public decimal? StoredQuantityKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal QuantityKg { get => QuantityKind == 1 && StoredQuantityKg is { } value ? value : throw new InvalidOperationException("Base transfer quantity cannot be read as kilograms."); set => StoredQuantityKg = value; }
+    public decimal? BaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
     /// <summary>KLN-D119 (AK-2b): the bucket's dispatched pieces; null on a label that does not track pieces.</summary>
     public int? PieceCount { get; set; }
 }
@@ -718,6 +746,16 @@ internal sealed class InventoryTransferBucketRow : IInventoryTenantRow
 /// <summary>One immutable whole-line target acceptance and its physical movement.</summary>
 internal sealed class InventoryTransferAcceptanceRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
+
+    public int Sequence { get; set; } = 1;
+    public decimal? AcceptedBaseQuantity { get; set; }
+    public long? LabelVersionAfterAcceptance { get; set; }
+
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
@@ -739,6 +777,7 @@ internal sealed class InventoryTransferAcceptanceRow : IInventoryTenantRow
 /// </summary>
 internal sealed class InventoryTransferReceiptRow : IInventoryTenantRow
 {
+    public int AcceptanceSequence { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
@@ -879,6 +918,7 @@ internal sealed class InventoryTransferReversalRow : IInventoryTenantRow
 /// <summary>KLN-D22: one reverse transfer line and the accepted original line it brings back. Immutable.</summary>
 internal sealed class InventoryTransferReversalLineRow : IInventoryTenantRow
 {
+    public int AcceptanceSequence { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }

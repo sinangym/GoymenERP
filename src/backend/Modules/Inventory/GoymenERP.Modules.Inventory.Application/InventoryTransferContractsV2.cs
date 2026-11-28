@@ -1,0 +1,45 @@
+using System.Text.Json.Serialization;
+namespace GoymenERP.Modules.Inventory.Application;
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PlanInventoryTransferLineV2([property: JsonRequired] Guid LineId, [property: JsonRequired] Guid LabelId,
+    [property: JsonRequired] string ExpectedLabelVersion, [property: JsonRequired] string PlannedQuantity);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PlanInventoryTransferV2([property: JsonRequired] Guid TransferId, [property: JsonRequired] Guid SourceLocationId,
+    [property: JsonRequired] string SourceCustodianKind, [property: JsonRequired] Guid SourceCustodianId,
+    [property: JsonRequired] Guid DestinationLocationId, [property: JsonRequired] string DestinationCustodianKind,
+    [property: JsonRequired] Guid DestinationCustodianId, [property: JsonRequired] DateTimeOffset PlannedAtUtc,
+    [property: JsonRequired] IReadOnlyList<PlanInventoryTransferLineV2> Lines);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AcceptInventoryTransferLineV2([property: JsonRequired] string ExpectedTransferVersion,
+    [property: JsonRequired] DateTimeOffset AcceptedAtUtc, [property: JsonRequired] InventoryTransferDocumentReferenceV1 IncomingDocument,
+    [property: JsonRequired] string ExpectedIncomingDocumentVersion, [property: JsonRequired] string ReceivedQuantity);
+public sealed record InventoryTransferLineViewV2(Guid LineId, Guid LabelId, string ExpectedLabelVersion, Guid UnitId,
+    Guid UnitProfileId, string UnitProfileVersion, int QuantityScale, string PlannedQuantity, string? DispatchedQuantity,
+    string AcceptedQuantity, string? RemainingTransitQuantity, string Status);
+public sealed record InventoryTransferViewV2(Guid TransferId, Guid CompanyId, string Version, string Status,
+    Guid SourceLocationId, string SourceCustodianKind, Guid SourceCustodianId, Guid DestinationLocationId,
+    string DestinationCustodianKind, Guid DestinationCustodianId, DateTimeOffset PlannedAtUtc, DateTimeOffset? DispatchedAtUtc,
+    IReadOnlyList<InventoryTransferLineViewV2> Lines);
+public sealed record InventoryTransferResultV2(InventoryTransferViewV2 Transfer, bool IsReplay, string OriginalCorrelationId);
+public interface IInventoryTransferReaderV2
+{
+    Task<InventoryTransferViewV2?> ReadBaseAsync(Guid transferId, CancellationToken token = default);
+}
+public interface IInventoryTransferWriterV2 : IInventoryTransferReaderV2
+{
+    Task<InventoryTransferResultV2?> ReplayBasePlanAsync(PlanInventoryTransferV2 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<InventoryTransferResultV2> PlanBaseAsync(PlanInventoryTransferV2 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<InventoryTransferResultV2?> ReplayBaseDispatchAsync(Guid id, DispatchInventoryTransferV1 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<InventoryTransferResultV2> DispatchBaseAsync(Guid id, DispatchInventoryTransferV1 request, InventoryTransferOutgoingDocumentOwnerSnapshotV1 proof,
+        GoymenERP.Modules.Inventory.Domain.Transfers.InventoryTransferSourceScaleSetting setting, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<InventoryTransferResultV2?> ReplayBaseAcceptAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<InventoryTransferResultV2> AcceptBaseAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 request, InventoryCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
+}
+public interface IInventoryTransferCommandV2
+{
+    Task<InventoryTransferViewV2> GetBaseAsync(Guid id, CancellationToken token = default);
+    Task<InventoryTransferResultV2> PlanBaseAsync(PlanInventoryTransferV2 request, InventoryCommandMetadata metadata, CancellationToken token = default);
+    Task<InventoryTransferResultV2> DispatchBaseAsync(Guid id, DispatchInventoryTransferV1 request, InventoryCommandMetadata metadata, CancellationToken token = default);
+    Task<InventoryTransferResultV2> AcceptBaseAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 request, InventoryCommandMetadata metadata, CancellationToken token = default);
+}
