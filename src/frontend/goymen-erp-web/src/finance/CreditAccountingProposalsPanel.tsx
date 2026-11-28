@@ -5,7 +5,7 @@ import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shel
 import { API_BASE, devHeaders } from './http'
 import { isBoundUuid, isInstant } from './contract'
 import { isDateOnly } from './dateOnly'
-import { isNonNegativeDecimalText } from './decimalText'
+import { isNonNegativeDecimalText, isPositiveDecimalText } from './decimalText'
 import { CREDIT_MOVEMENT_TEXT as T, CREDIT_POSTING_TEXT as P } from './creditMovementText'
 import { hasExactKeys } from './wireShape'
 import { validCreditNonCashSource, type CreditNonCashActual } from './creditMovementApi'
@@ -56,6 +56,7 @@ export function decodeCreditPostingProposals(value: unknown, company: string): r
       || !isNonNegativeDecimalText(source.bankEffect.amount) || !/[1-9]/.test(source.bankEffect.amount)
       || !text(source.bankEffect.sourceReference) || !['Drawdown', 'Repayment', 'NonCashCompensation', 'NonCashRepayment'].includes(source.kind))) return null
     if (!validCreditNonCashSource(source.kind, source.nonCashActual, source.bankEffect)
+      || source.kind === 'NonCashCompensation' && !source.components.some(x => x.kind === 'principal' && isPositiveDecimalText(x.amount))
       || source.kind === 'NonCashRepayment' && record(source.nonCashActual) && record(source.nonCashActual.originalDebt)
         && source.nonCashActual.originalDebt.compensationMovementId === source.movementId) return null
     ids.add(row.proposalId)
