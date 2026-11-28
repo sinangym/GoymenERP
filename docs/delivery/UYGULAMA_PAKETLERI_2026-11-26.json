@@ -2911,7 +2911,7 @@
       "backlog_parent": "W1-YETKI",
       "title": "Kutudan karar ve Work yönetimi",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K3",
       "scope": "Owner modülün komutu, expected version ve idempotency; ayrı karar motoru yok; ekransız açılış maliyeti/kasa onayları dahil.",
@@ -2934,7 +2934,7 @@
         "Four YOL-D41 screenless kinds dispatch the existing owner commands; no Work approval store or impersonation.",
         "Work management mounts existing rules and follow-up sections plus WP3 create/revoke UI; separate management permission is not assigned.",
         "Cash owner gained an optional post-flush/pre-commit fence in the existing transaction helper; existing native command receipts remain authoritative.",
-        "64-flow acceptance, remaining owner adapters and rule editing are not complete.",
+        "Current source connection audit at21f3a5241:64 Host kinds exactly match64 frontend kinds and mapped paths exist; Work rules/durations/delegations/follow-up and single-step Cari are connected. Actual64-flow transaction/business acceptance remains NOT_VERIFIED; no new connection gap found in this bounded pass.",
         "Sales invoice/order native commands and terminal decision metadata connected; approve-only purpose read avoids adding DraftsRead. Invoice command also requires existing price-read authority. Optional native reject reasons retained.",
         "At cc379ff28f74d5810ed51ad537ebece821440d72 native and paired frontend Work kind sets both contain29, including IBAN and Product package-standard; exact sets match and staged kinds=0. This is source pairing, not64-flow runtime acceptance.",
         "Product package-standard purpose uses the immutable native table version, human effective date and required native reason; approval/rejection does not increment that version. Exact command/key/actor/company/receipt binds original replay, not a later pending table.",
@@ -3087,6 +3087,21 @@
         "activation": "No grants/flags/provider changes"
       },
       "execution": {
+        "connection_closure_checkpoint": {
+          "head": "21f3a5241dce145aad0fb28a20580a97782075b1",
+          "scope": "Mapped owner/Host/FE/admin source connections only; no reread of all64 native transaction/business internals. No new source gap found; obsolete58/57 current count corrected. Historical checkpoints retained.",
+          "native_kinds": 64,
+          "frontend_kinds": 64,
+          "set_difference": 0,
+          "missing_mapped_paths": 0,
+          "pending_flows": 63,
+          "single_step_flow": 62,
+          "runtime_verified_flows": 0,
+          "sql": "NOT_RUN",
+          "browser": "NOT_RUN",
+          "full_ci": "NOT_RUN",
+          "formal_k3": "NOT_RUN"
+        },
         "source_commit": "af90ecc1991cc07b143bd58b207d110490cff09b",
         "implemented_kinds": [
           "organization.company-tax-id-change.v1",
@@ -4884,7 +4899,7 @@
           "7898cc30397ab51d38464c5ac674de2422890d07",
           "9f9442c4e9382033ea97f54e62d7238ab50e91c4"
         ],
-        "kind_count_scope": "58 backend/57 frontend kinds;57 backend/56 paired distinct mapped flows. Previously delivered Identity kind restored to this list. Source counts, not64 runtime acceptance.",
+        "kind_count_scope": "64 backend/64 frontend kinds, exact sets equal;63 pending mapped flows (flow55 has two kinds), flow62 native single-step. Bounded source connection audit at21f3a5241; runtime verified flows0/all64NOT_VERIFIED.",
         "staged_kinds": [],
         "historical_kind_count_scope": "29 paired source kinds/29 native kinds with exact set equality atcc379ff28f74d5810ed51ad537ebece821440d72, including Product package-standard; staged0. Native price-list publish safety is a prerequisite, not a30th Work purpose. All64 runtime flows remain NOT_VERIFIED/NOT_RUN; source pairing is not acceptance.",
         "historical_kind_count_scopes": [
@@ -6189,6 +6204,25 @@
         "src/frontend/goymen-erp-web/src/ai/aiOpenRecordContext.test.ts"
       ],
       "execution": {
+        "sales_status_evidence_checkpoint": {
+          "source_commits": [
+            "8e7c21583",
+            "a44ce4d2b"
+          ],
+          "scope": "Third exact-record family Sales already connected; enrich existing source with9 native status fields matching actual record version/revision/approval. Derived lifecycle Active may differ from stored Draft. No inferred blocker/waiting person/price/risk/formula. Existing owner/Ask/receipt reused.",
+          "local_cohort": {
+            "head": "eae8a22246ce0d2e83893fd784d8b6306768820b",
+            "artifact": "b1-c5-local-and-host-canary-20261128",
+            "total": 360,
+            "passed": 360,
+            "failed": 0,
+            "skipped": 0,
+            "seconds": 121.9257252,
+            "scope": "61 Sales tool cases,179 shared Ask cases,119 C5/morning-owner cases and1 actual normal-host controlled-owner read canary; separate classes, not business acceptance."
+          },
+          "peer": "Full bounded source delta/native chain, unread0/no openP1P2; not formalK3.",
+          "remaining": "Other record families and actual why/who evidence, SQL/browser/fullCI/K3; remains source partial."
+        },
         "source_commit": "cfd9300b4",
         "source_commits": [
           "421632db6",
@@ -6301,6 +6335,27 @@
         "heavy_checks": "One coordinator lease; source only until granted."
       },
       "execution": {
+        "native_sales_status_ui_checkpoint": {
+          "source_commits": [
+            "4ba10f2c6",
+            "c762e7516"
+          ],
+          "head": "e3f1352205889f8d0ab08da630c364ac6de8a7e1",
+          "scope": "Existing Work Sales summary strict7-field source including9 native status scalars; version/citation/hash/realAnswerId/company/session binding retained. Legacy6 explicitly unavailable, no invented defaults/text/feedback. Existing evidence-before-summary-before-decision order and all recommendations-off unchanged.",
+          "local_frontend": {
+            "artifact": "b2-native-status-ui-20261128",
+            "total": 505,
+            "passed": 505,
+            "failed": 0,
+            "pending": 0,
+            "vitest": 0,
+            "tsc": 0,
+            "lint": 0,
+            "seconds": 151.0046294
+          },
+          "peer": "Full four-file delta and native contract/caller read; unread0/noP1P2, not formalK3.",
+          "remaining": "Other kinds actual owner evidence/grounded producer, SQL/real browser/fullCI/K3; source partial."
+        },
         "source_commit": "fb4cc4d2d095157ec47372a7c8fcc7abccbd66e1",
         "agent_source_commit": "845a8361c020ef84a0e9d58bdfef9f11f06d189a",
         "scope": "Initial deterministic evidence order only: existing owner rules, immutable human facts, actual reference labels and existing decision controls. Count/Scrap rules displayed once. Supplier version selection stays explicit after readonly sources. No unsupported attachment/history/calculation/AI-summary claim.",
@@ -6785,6 +6840,40 @@
         "tests/GoymenERP.Identity.UnitTests/IdentityAccessRequestImpactReadTests.cs"
       ],
       "execution": {
+        "role_impact_ai_read_checkpoint": {
+          "source_commits": [
+            "ebba401fa",
+            "7014147c1",
+            "6f40fa298",
+            "874c9c71a"
+          ],
+          "scope": "Existing native Identity permission-code impact to Confidential/on-premises source tool and actual shared Ask receipt. Explicit real target user/role IDs; nullSoD/scope stays UNASSESSED. No assignment/grant/policy publication.",
+          "local_cohort": {
+            "head": "023d5ccebfd72cf266d81fa15177b72b797799dd",
+            "artifact": "c3-c5-null-zero-fixed-20261128",
+            "total": 269,
+            "passed": 267,
+            "failed": 2,
+            "skipped": 0,
+            "seconds": 309.5283605,
+            "api_errors": 0,
+            "api_warnings": 0,
+            "limits": "Controlled owner/normal HTTP local evidence only; failed cohort remains failed. Not SQL/browser/fullCI/K3."
+          },
+          "fixture_correction": {
+            "head": "e3f1352205889f8d0ab08da630c364ac6de8a7e1",
+            "artifact": "c3-c5-fixture-fixed-20261128",
+            "total": 5,
+            "passed": 5,
+            "failed": 0,
+            "skipped": 0,
+            "seconds": 87.2115959,
+            "scope": "Only corrected platform-authority DI fixture and exact native invalid-route media outcome; all prior privacy/no-owner assertions retained. No summed green full-cohort claim."
+          },
+          "retained_build_failure": "21f3a5241 API4CS8604 before tests; explicit collection null guards corrected production, no null-forgiving or assertion weakening.",
+          "peer": "Three full tool/test files/native owner/root DI read, unread0/noP1P2; not formalK3.",
+          "remaining": "Actual side-effect-free SoD/scope/affected-operation assessment and Settings change preparation, SQL/browser/CI/K3; source partial."
+        },
         "impact_cancellation_checkpoint": {
           "source_commit": "a5ca22b13a75d3a8c7bd58b748ce611e59e8d2cd",
           "agent_commit": "509932ea84f49db2d57a459db1e98e495b4d4089",
@@ -6919,6 +7008,47 @@
         "tests/GoymenERP.Work.UnitTests/WorkCollaborationServiceTests.MorningSummary.cs"
       ],
       "execution": {
+        "self_service_api_checkpoint": {
+          "source_commits": [
+            "d86789474",
+            "35066f4e2",
+            "b02c539d8",
+            "cb94592ca",
+            "eae8a2224",
+            "7a0468dc7",
+            "37ddc24f8",
+            "b0be3c067",
+            "21f3a5241",
+            "d026df89e",
+            "023d5cceb"
+          ],
+          "scope": "Five own-task GET/create/update/pause/close routes call existing native owner. Canonical Int64 text/CAS/idempotent original receipt, strict JSON, server actor/company/correlation, global+independent default-off scheduled-task gates. Header-only native transport privacy handles pre-handler415 including zeroGUID, no auth/route/owner bypass. No worker/manager/send route.",
+          "local_cohort": {
+            "head": "023d5ccebfd72cf266d81fa15177b72b797799dd",
+            "artifact": "c3-c5-null-zero-fixed-20261128",
+            "total": 269,
+            "passed": 267,
+            "failed": 2,
+            "skipped": 0,
+            "seconds": 309.5283605,
+            "api_errors": 0,
+            "api_warnings": 0,
+            "limits": "Controlled owner/normal HTTP local evidence only; failed cohort remains failed. Not SQL/browser/fullCI/K3."
+          },
+          "fixture_correction": {
+            "head": "e3f1352205889f8d0ab08da630c364ac6de8a7e1",
+            "artifact": "c3-c5-fixture-fixed-20261128",
+            "total": 5,
+            "passed": 5,
+            "failed": 0,
+            "skipped": 0,
+            "seconds": 87.2115959,
+            "scope": "Only corrected platform-authority DI fixture and exact native invalid-route media outcome; all prior privacy/no-owner assertions retained. No summed green full-cohort claim."
+          },
+          "retained_initial_http_failure": "eae8 remaining50HTTP:47pass/3fail; two exact MapGroup slash expectations corrected, actual415 privacy fixed via existing NOPO pattern. Later peer zeroGUID P2 corrected with16 new strict regression cases. All original failure artifacts retained.",
+          "peer": "Bounded production/tests/common-seam review; zeroGUID P2 found and corrected, not formalK3.",
+          "remaining": "Q-C5-ACTIVE-LIMIT/Q-C5-BUDGET-SOURCE, actual Settings configuration/manager authority/worker/UI, SQL/browser/fullCI/K3; remains source partial/off."
+        },
         "source_commit": "9ab16b311",
         "agent_source_commit": "44416f1327409e867ddc0137095fbd2e39455831",
         "scope": "First deterministic morning read slice, not the full C5 scheduled-task management. Only existing released recipient digest from first Settings slot, no model call or new job.",
