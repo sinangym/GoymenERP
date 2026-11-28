@@ -22,10 +22,23 @@ const same = (left: string, right: string) => left.toLowerCase() === right.toLow
 const version = (value: string) => value === value.trim() && isPositiveInt64Text(value)
 const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => typeof value === 'object'
   && value !== null && !Array.isArray(value) && hasExactKeys(value as Record<string, unknown>, keys)
+const oneOf = (value: unknown, choices: readonly string[]): value is string => typeof value === 'string' && choices.includes(value)
+const ownerAxisStates = ['NoSource', 'Unreadable', 'Partial', 'Completed'] as const
+function nativeStatusEvidence(value: unknown, approvalState: unknown): boolean {
+  return exact(value, ['lifecycle', 'internalApproval', 'customerAcceptance', 'source', 'realization', 'invoicing', 'invoicingGate', 'financialClosure', 'readyToClose'])
+    && oneOf(value.lifecycle, ['Draft', 'Active', 'Cancelled', 'Closed'])
+    && oneOf(value.internalApproval, ['Preparing', 'PendingApproval', 'Approved', 'Rejected', 'Withdrawn']) && value.internalApproval === approvalState
+    && oneOf(value.customerAcceptance, ['NotRequired', 'Pending', 'Accepted', 'Rejected'])
+    && oneOf(value.source, ownerAxisStates)
+    && oneOf(value.realization, ['NoSource', 'Unreadable', 'PolicyUnavailable', 'NotStarted', 'Partial', 'Completed', 'OutsideTolerance', 'ClosedWithRemainder', 'AwaitingApproval', 'PendingReapproval'])
+    && oneOf(value.invoicing, ownerAxisStates)
+    && oneOf(value.invoicingGate, ['NotApproved', 'Open', 'AwaitingReapproval', 'AwaitingCustomerAcceptance'])
+    && oneOf(value.financialClosure, ownerAxisStates) && typeof value.readyToClose === 'boolean'
+}
 
 // Only the existing owner's closed, no-price/no-people/no-free-text surface is accepted. Native row
 // version and the released source digest are distinct; neither is computed from the other here.
-function boundAnswer(reply: AiAskAnswer, draftId: string, expectedVersion: string): AiComposedAnswer | null {
+function boundAnswer(reply: AiAskAnswer, draftId: string, expectedVersion: string): AiComposedAnswer | 'unavailable' | null {
   if (reply.mode !== undefined || reply.outcome !== 'answered' || reply.answer === null || reply.answer.grounded === false
     || !isAiFeedbackAnswerId(reply.answer.answerId) || reply.toolResults.length !== 1) return null
   const result = reply.toolResults[0]!, source = result.source
@@ -34,11 +47,15 @@ function boundAnswer(reply: AiAskAnswer, draftId: string, expectedVersion: strin
     || source.sourceVersion.length !== 71 || !/^sha256:[0-9a-f]{64}$/.test(source.sourceVersion) || result.contentJson === null) return null
   let content: unknown
   try { content = JSON.parse(result.contentJson) } catch { return null }
-  if (!exact(content, ['draftId', 'version', 'revision', 'state', 'approvalState', 'lines'])
+  // The legitimate legacy six-field summary has no native status evidence. It may not be upgraded
+  // with invented defaults or displayed as the current seven-field source contract.
+  if (exact(content, ['draftId', 'version', 'revision', 'state', 'approvalState', 'lines'])) return 'unavailable'
+  if (!exact(content, ['draftId', 'version', 'revision', 'state', 'approvalState', 'lines', 'statusEvidence'])
     || !uuid(content.draftId) || !same(content.draftId, draftId) || content.version !== expectedVersion
     || typeof content.revision !== 'string' || !content.revision.trim()
     || typeof content.state !== 'string' || !['Draft', 'Cancelled', 'Closed'].includes(content.state)
     || typeof content.approvalState !== 'string' || !['Preparing', 'PendingApproval', 'Approved', 'Rejected', 'Withdrawn'].includes(content.approvalState)
+    || !nativeStatusEvidence(content.statusEvidence, content.approvalState)
     || !Array.isArray(content.lines) || !content.lines.every(line => exact(line, ['lineId', 'lineNo', 'productId', 'orderUnitId', 'quantity'])
       && uuid(line.lineId) && Number.isSafeInteger(line.lineNo) && (line.lineNo as number) > 0
       && uuid(line.productId) && uuid(line.orderUnitId) && typeof line.quantity === 'string' && line.quantity === line.quantity.trim()
@@ -66,7 +83,7 @@ export function WorkSalesSummary(props: Props) {
     {...props} namespace={namespace} generation={shell.routeEntryGeneration} />
 }
 
-type SummaryState = { readonly kind: 'idle' | 'pending' | 'stale' | 'cannot-answer' }
+type SummaryState = { readonly kind: 'idle' | 'pending' | 'stale' | 'cannot-answer' | 'unavailable' }
   | { readonly kind: 'answered'; readonly answer: AiComposedAnswer }
   | { readonly kind: 'failed'; readonly outcome: ViewOutcome<AiAskAnswer> }
 
@@ -95,7 +112,7 @@ function Summary({ companyId, draftId, expectedVersion, namespace, generation }:
     if (answer.type !== 'ok-single') { setView({ kind: 'failed', outcome: answer }); return }
     if (answer.data.outcome === 'cannot_answer') { setView({ kind: 'cannot-answer' }); return }
     const matched = boundAnswer(answer.data, draftId, expectedVersion)
-    setView(matched === null ? { kind: 'stale' } : { kind: 'answered', answer: matched })
+    setView(matched === 'unavailable' ? { kind: 'unavailable' } : matched === null ? { kind: 'stale' } : { kind: 'answered', answer: matched })
   }
   return <section aria-label={T.heading}><h3>{T.heading}</h3><p>{T.scope}</p>
     {result === undefined ? <StateBlock state={{ kind: 'initial-loading' }} subject={T.heading} />
@@ -103,6 +120,7 @@ function Summary({ companyId, draftId, expectedVersion, namespace, generation }:
       : !ready ? <p role="status">{T.unavailable}</p> : <>
         <Button type="button" disabled={view.kind === 'pending'} onClick={() => void request()}>{view.kind === 'pending' ? T.pending : T.request}</Button>
         {view.kind === 'stale' ? <p role="alert">{T.stale}</p> : null}
+        {view.kind === 'unavailable' ? <p role="status">{T.unavailable}</p> : null}
         {view.kind === 'cannot-answer' ? <p role="status">{T.cannotAnswer}</p> : null}
         {view.kind === 'failed' ? <StateBlock state={classifyOutcome(view.outcome)} subject={T.heading} /> : null}
         {view.kind === 'answered' ? <div><p>{view.answer.text}</p><h4>{T.citations}</h4><ul>{view.answer.citations.map((citation, index) =>
