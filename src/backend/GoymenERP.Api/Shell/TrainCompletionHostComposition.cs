@@ -8,6 +8,9 @@ using GoymenERP.Api.ProductRuntime;
 using GoymenERP.Api.ManufacturingRuntime;
 using GoymenERP.Api.PurchasingRuntime;
 using GoymenERP.Api.WorkRuntime;
+using GoymenERP.Api.Ai.ScheduledTasks;
+using GoymenERP.Modules.AiKnowledge.Domain;
+using GoymenERP.Modules.AiKnowledge.Infrastructure.ScheduledTasks;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Inbox;
@@ -100,6 +103,10 @@ public static class TrainCompletionHostComposition
         services.AddWorkOutboxEventSource<AccountingCostProposalStaleOutboxSourceV1>(AccountingCostProposalStaleEventV1.SourceName,
             new WorkOutboxEventTypeV1(AccountingCostProposalStaleEventV1.EventType, 1));
         services.AddAccountingCostProposalStaleNotificationHostV1();
+        services.AddWorkOutboxEventSource<AiScheduledTaskStoppedOutboxSourceV1>(AiScheduledTaskStoppedEventV1.SourceName,
+            new WorkOutboxEventTypeV1(AiScheduledTaskStoppedEventV1.EventType, 1));
+        services.AddWorkInboxConsumer<AiScheduledTaskStoppedNotificationConsumerV1>("work.ai-scheduled-task-stopped",
+            new WorkInboxSubscriptionV1(AiScheduledTaskStoppedEventV1.SourceName, AiScheduledTaskStoppedEventV1.EventType, 1));
         services.AddWorkInboxConsumer<InventoryPurchaseInvoiceCostInboxConsumerV1>(InventoryPurchaseInvoiceCostInboxV1.ConsumerName,
             InventoryPurchaseInvoiceCostInboxV1.Subscriptions.ToArray());
         services.AddWorkInboxConsumer<ManufacturingCostDifferenceInboxConsumerV1>(ManufacturingCostDifferenceInboxV1.ConsumerName,
