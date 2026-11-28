@@ -11,6 +11,8 @@ import { RecordNotesPanel } from './RecordNotesPanel'
 import { COLLABORATION_TEXT as T } from './collaborationText'
 import { WORK_CAPABILITY } from './capabilities'
 import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE } from '../accounting/capabilities'
+import { AI_PANEL_CAPABILITY } from '../ai/aiCapabilities'
+import { WORK_APPROVALS_CAPABILITIES, WORK_ROUTE } from './workText'
 import { NOTIFICATION_TEXT as NT } from './notificationText'
 
 /** SENTETIK data only. */
@@ -184,6 +186,27 @@ describe('W1-C my tasks', () => {
 })
 
 describe('W1-C collaboration inbox', () => {
+  it.each([true, false])('shows the native stopped-task digest without granting lost authority (%s)', async granted => {
+    const event = { sourceEntityId: RECORD, sourceVersion: '2', reasonCode: 'ai_scheduled_task_authority_revoked',
+      reasonText: 'Zamanlı görev, geçerli kullanıcı yetkisi bulunmadığı için durduruldu.', occurredAtUtc: '2026-11-28T09:00:00Z',
+      salesOrderId: null, salesOrderLineId: null, purchaseOrderId: null, purchaseOrderLineId: null }
+    const item = { id: READER, companyId: COMPANY_A, kind: 'ai-scheduled-task-stopped', class: 'digest', sourceId: READER,
+      recordType: null, recordId: null, actorUserId: null, recordedAtUtc: event.occurredAtUtc, visibleAtUtc: event.occurredAtUtc,
+      readAtUtc: null, approval: null, event }
+    const calls = installFetch({ capabilities: granted ? [AI_PANEL_CAPABILITY, WORK_APPROVALS_CAPABILITIES[0]!] : [], respond: url => {
+      if (url.includes('/work/notifications?')) return json({ companyId: COMPANY_A, items: [], hasMore: false, nextCursor: null })
+      if (url.includes('/work/inbox-notifications?')) return json({ companyId: COMPANY_A,
+        items: url.includes('notificationClass=digest') ? [item] : [], hasMore: false, unreadNowCount: 0, unreadDigestCount: 1 })
+      return undefined
+    } })
+    mount('/bildirimlerim')
+    await userEvent.setup().click(await screen.findByRole('button', { name: new RegExp(T.classDigest) }))
+    expect(await screen.findByText(NT.scheduledTaskStopped)).toBeTruthy()
+    expect(screen.getByText(event.reasonText)).toBeTruthy()
+    if (granted) expect(screen.getByRole('link', { name: NT.openScheduledTasks }).getAttribute('href')).toBe(WORK_ROUTE.queue)
+    else expect(screen.queryByRole('link', { name: NT.openScheduledTasks })).toBeNull()
+    expect(calls.some(call => call.url.includes('/ai/'))).toBe(false)
+  })
   it.each([1, 2, null] as const)('shows stale cost digest with an owner link only when cost kind %s is granted', async grantedKind => {
     const costKind = grantedKind ?? 1
     const capability = costKind === 1 ? ACCOUNTING_CAPABILITY.invoicedShipmentPrepare : ACCOUNTING_CAPABILITY.purchaseCostPrepare

@@ -27,6 +27,21 @@ export const inboxItem = (overrides: Record<string, unknown> = {}) => ({
   visibleAtUtc: '2026-11-22T09:00:00+00:00', readAtUtc: null, approval: null, event: null, ...overrides,
 })
 
+describe('scheduled task stopped digest evidence', () => {
+  it('keeps stop evidence in the recipient digest with no owner override or extra target', () => {
+    const event = { sourceEntityId: RECORD, sourceVersion: '2', reasonCode: 'ai_scheduled_task_authority_revoked',
+      reasonText: 'Zamanlı görev, geçerli kullanıcı yetkisi bulunmadığı için durduruldu.', occurredAtUtc: '2026-11-28T09:00:00Z',
+      salesOrderId: null, salesOrderLineId: null, purchaseOrderId: null, purchaseOrderLineId: null }
+    const stopped = inboxItem({ kind: 'ai-scheduled-task-stopped', class: 'digest', actorUserId: null, recordType: null, recordId: null, event })
+    const page = (value: unknown) => ({ companyId: COMPANY, items: [value], hasMore: false, unreadNowCount: 0, unreadDigestCount: 1 })
+    expect(decodeWorkInboxPage(page(stopped), COMPANY)?.items[0]).toEqual(stopped)
+    for (const patch of [{ companyId: OTHER }, { class: 'now' }, { actorUserId: AUTHOR }, { event: null }])
+      expect(decodeWorkInboxPage(page({ ...stopped, ...patch }), COMPANY)).toBeNull()
+    for (const patch of [{ ownerUserId: AUTHOR }, { costKind: 1 }, { salesOrderId: RECORD }, { purchaseOrderId: RECORD },
+      { sourceVersion: '1' }, { sourceVersion: '02' }, { reasonCode: 'other' }, { reasonText: 'other' }])
+      expect(decodeWorkInboxPage(page({ ...stopped, event: { ...event, ...patch } }), COMPANY)).toBeNull()
+  })
+})
 describe('YOL-D40 unified digest evidence', () => {
   const event = { sourceEntityId: RECORD, sourceVersion: '3', reasonCode: 'inventory_cost_preparation_stale', reasonText: 'Bayatladı',
     occurredAtUtc: '2026-11-22T09:00:00Z', salesOrderId: null, salesOrderLineId: null, purchaseOrderId: null, purchaseOrderLineId: null, costKind: 1 }

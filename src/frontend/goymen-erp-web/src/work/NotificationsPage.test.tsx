@@ -9,6 +9,8 @@ import { COMPANY_A, installFetch, json } from '../settings/testHarness'
 import { workRoutes } from './workRoutes'
 import { shellRoutes } from '../shell/router'
 import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE } from '../accounting/capabilities'
+import { AI_PANEL_CAPABILITY } from '../ai/aiCapabilities'
+import { WORK_APPROVALS_CAPABILITIES, WORK_ROUTE } from './workText'
 import { NOTIFICATION_TEXT as T } from './notificationText'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -19,6 +21,22 @@ function mount(path = '/bildirimlerim', realShell = false) {
 }
 const item = { id: 'bbbbbbbb-0000-4000-8000-000000000001', companyId: COMPANY_A, kind: 'allocation-released', salesOrderId: 'cccccccc-0000-4000-8000-000000000001', salesOrderLineId: 'dddddddd-0000-4000-8000-000000000001', sourceEntityId: 'eeeeeeee-0000-4000-8000-000000000001', sourceVersion: '2', reasonCode: 'acceptance-link-failed', reasonText: 'SENTETIK ayrım bırakıldı', occurredAtUtc: '2026-11-17T00:00:00Z', recordedAtUtc: '2026-11-17T00:00:01Z', passivatedAtUtc: null, purchaseOrderId: null, purchaseOrderLineId: null }
 describe('personal notification inbox', () => {
+  it.each([{ capabilities: [] }, { capabilities: [AI_PANEL_CAPABILITY] }, { capabilities: [WORK_APPROVALS_CAPABILITIES[0]!] },
+    { capabilities: [AI_PANEL_CAPABILITY, WORK_APPROVALS_CAPABILITIES[0]!] }])(
+    'shows bounded stopped-task evidence and links only with both existing grants (%j)', async ({ capabilities }) => {
+      const stopped = { ...item, kind: 'ai-scheduled-task-stopped', salesOrderId: null, salesOrderLineId: null,
+        sourceVersion: '2', reasonCode: 'ai_scheduled_task_authority_revoked', reasonText: 'Zamanlı görev, geçerli kullanıcı yetkisi bulunmadığı için durduruldu.' }
+      const calls = installFetch({ capabilities, respond: url => url.includes('/work/notifications?')
+        ? json({ companyId: COMPANY_A, items: [stopped], hasMore: false, nextCursor: null }) : undefined })
+      mount()
+      expect(await screen.findByText(T.scheduledTaskStopped)).toBeTruthy()
+      expect(screen.getByText(stopped.reasonText)).toBeTruthy()
+      expect(screen.getByText(T.scheduledTaskStoppedNextStep)).toBeTruthy()
+      if (capabilities.includes(AI_PANEL_CAPABILITY) && capabilities.includes(WORK_APPROVALS_CAPABILITIES[0]!))
+        expect(screen.getByRole('link', { name: T.openScheduledTasks }).getAttribute('href')).toBe(WORK_ROUTE.queue)
+      else expect(screen.queryByRole('link', { name: T.openScheduledTasks })).toBeNull()
+      expect(calls.some(call => call.url.includes('/ai/') || call.url.includes('/accounting/'))).toBe(false)
+    })
   it.each([1, 2] as const)('links cost kind %s only to its existing authorized prepare route', async costKind => {
     const capability = costKind === 1 ? ACCOUNTING_CAPABILITY.invoicedShipmentPrepare : ACCOUNTING_CAPABILITY.purchaseCostPrepare
     const path = costKind === 1 ? ACCOUNTING_ROUTE.invoicedShipmentPrepare : ACCOUNTING_ROUTE.purchaseCostPrepare

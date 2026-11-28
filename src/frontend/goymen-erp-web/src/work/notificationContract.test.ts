@@ -3,6 +3,16 @@ import { decodeWorkNotifications } from './notificationContract'
 const company = 'aaaaaaaa-0000-4000-8000-000000000001'
 const item = { id: 'bbbbbbbb-0000-4000-8000-000000000001', companyId: company, kind: 'allocation-released', salesOrderId: 'cccccccc-0000-4000-8000-000000000001', salesOrderLineId: 'dddddddd-0000-4000-8000-000000000001', sourceEntityId: 'eeeeeeee-0000-4000-8000-000000000001', sourceVersion: '9223372036854775807', reasonCode: 'acceptance-link-failed', reasonText: 'SENTETIK ayrım bırakıldı', occurredAtUtc: '2026-11-17T00:00:00Z', recordedAtUtc: '2026-11-17T00:00:01Z', passivatedAtUtc: null, purchaseOrderId: null, purchaseOrderLineId: null }
 describe('notification contract', () => {
+  it('accepts exact stopped-task evidence and rejects foreign, commercial or injected owner fields', () => {
+    const stopped = { ...item, kind: 'ai-scheduled-task-stopped', salesOrderId: null, salesOrderLineId: null,
+      sourceVersion: '2', reasonCode: 'ai_scheduled_task_authority_revoked', reasonText: 'Zamanlı görev, geçerli kullanıcı yetkisi bulunmadığı için durduruldu.' }
+    const page = (value: unknown) => ({ companyId: company, items: [value], hasMore: false, nextCursor: null })
+    expect(decodeWorkNotifications(page(stopped), company)?.items[0]).toEqual(stopped)
+    for (const patch of [{ companyId: item.id }, { sourceVersion: '1' }, { reasonCode: 'other' }, { reasonText: 'other' },
+      { salesOrderId: item.salesOrderId }, { purchaseOrderId: item.salesOrderId }, { ownerUserId: item.id }, { costKind: 1 },
+      { sourceEntityId: '00000000-0000-0000-0000-000000000000' }])
+      expect(decodeWorkNotifications(page({ ...stopped, ...patch }), company)).toBeNull()
+  })
   const stale = { ...item, kind: 'accounting-cost-proposal-stale', costKind: 1, salesOrderId: null, salesOrderLineId: null,
     sourceVersion: '3', reasonCode: 'inventory_cost_preparation_stale', reasonText: 'Bayatladı' }
   it('accepts one stale proposal beside 99 existing notifications and preserves the page cursor', () => {

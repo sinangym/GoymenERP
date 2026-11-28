@@ -1,4 +1,4 @@
-import { validAccountingCostStaleEvent } from './notificationContract'
+import { validAccountingCostStaleEvent, validScheduledTaskStoppedEvent } from './notificationContract'
 /**
  * W1-C (AI-D20/AI-D23/AI-D29) — strict decoders for the Work collaboration surface: record notes and mentions, tasks,
  * the personal two-class inbox and the people picker. Every answer is `unknown` until it decodes with EXACTLY the
@@ -52,12 +52,12 @@ export interface WorkTaskPage { readonly companyId: string; readonly items: read
 
 export type WorkInboxKind = 'mention' | 'task-assigned' | 'task-overdue'
   // D9 (WP2): event notifications moved into the single store ("özet").
-  | 'allocation-released' | 'purchase-supply-revived' | 'accounting-cost-proposal-stale'
+  | 'allocation-released' | 'purchase-supply-revived' | 'accounting-cost-proposal-stale' | 'ai-scheduled-task-stopped'
   // WP2 (AI-D29, YOL-D17, YOL-D28): approval follow-up ("şimdi").
   | 'approval-waiting' | 'approval-reminder' | 'approval-escalated' | 'approval-orphaned'
 export const WORK_INBOX_KINDS: readonly WorkInboxKind[] = ['mention', 'task-assigned', 'task-overdue', 'allocation-released',
-  'purchase-supply-revived', 'accounting-cost-proposal-stale', 'approval-waiting', 'approval-reminder', 'approval-escalated', 'approval-orphaned']
-const DIGEST_KINDS: readonly WorkInboxKind[] = ['task-assigned', 'allocation-released', 'purchase-supply-revived', 'accounting-cost-proposal-stale']
+  'purchase-supply-revived', 'accounting-cost-proposal-stale', 'ai-scheduled-task-stopped', 'approval-waiting', 'approval-reminder', 'approval-escalated', 'approval-orphaned']
+const DIGEST_KINDS: readonly WorkInboxKind[] = ['task-assigned', 'allocation-released', 'purchase-supply-revived', 'accounting-cost-proposal-stale', 'ai-scheduled-task-stopped']
 const APPROVAL_KINDS: readonly WorkInboxKind[] = ['approval-waiting', 'approval-reminder', 'approval-escalated', 'approval-orphaned']
 export type WorkApprovalFollowUpStep = 'waiting' | 'reminder' | 'escalated' | 'orphaned'
 /** WP2: the approval cycle an approval notification is about; the decision is given on `link` (the owner's screen). */
@@ -199,6 +199,7 @@ function decodeEventRef(raw: unknown, kind: WorkInboxKind): WorkInboxEventRef | 
     || !text(raw.reasonText, 4000) || !instant(raw.occurredAtUtc) || !nullable(raw.salesOrderId, guid) || !nullable(raw.salesOrderLineId, guid)
     || !nullable(raw.purchaseOrderId, guid) || !nullable(raw.purchaseOrderLineId, guid)) return null
   if (kind === 'accounting-cost-proposal-stale') return validAccountingCostStaleEvent(raw) ? raw as unknown as WorkInboxEventRef : null
+  if (kind === 'ai-scheduled-task-stopped') return validScheduledTaskStoppedEvent(raw) ? raw as unknown as WorkInboxEventRef : null
   const sales = raw.salesOrderId !== null && raw.salesOrderLineId !== null && raw.purchaseOrderId === null && raw.purchaseOrderLineId === null
   const purchase = kind === 'purchase-supply-revived' && raw.purchaseOrderId !== null && raw.purchaseOrderLineId !== null
     && raw.salesOrderId === null && raw.salesOrderLineId === null
@@ -217,7 +218,7 @@ function decodeInboxItem(raw: unknown, companyId: string): WorkInboxItem | null 
   if (raw.class !== expectedClass || (kind === 'mention' && (raw.recordId === null || raw.actorUserId === null))
     || (kind === 'task-overdue' && raw.actorUserId !== null) || (kind === 'task-assigned' && raw.actorUserId === null)) return null
   const isApproval = APPROVAL_KINDS.includes(kind)
-  const isEvent = kind === 'allocation-released' || kind === 'purchase-supply-revived' || kind === 'accounting-cost-proposal-stale'
+  const isEvent = kind === 'allocation-released' || kind === 'purchase-supply-revived' || kind === 'accounting-cost-proposal-stale' || kind === 'ai-scheduled-task-stopped'
   if ((isApproval || isEvent) && (raw.actorUserId !== null || raw.recordType !== null)) return null
   // An approval notification may come without its follow-up row only if the server could not join it; the step must match.
   const approval = raw.approval === null ? null : decodeApprovalRef(raw.approval)
