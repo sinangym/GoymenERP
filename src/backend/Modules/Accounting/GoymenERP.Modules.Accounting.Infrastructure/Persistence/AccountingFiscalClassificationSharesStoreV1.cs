@@ -40,7 +40,7 @@ public sealed class AccountingFiscalClassificationSharesStoreV1(AccountingDbCont
             || string.IsNullOrWhiteSpace(metadata.CorrelationId) || metadata.CorrelationId.Length > 128
             || request.SourceId == Guid.Empty || request.SourceLineId == Guid.Empty || request.ExpectedAdmissionVersion < 1
             || request.ExpectedClassificationVersion < 0 || request.Shares is not { Count: > 0 and <= 2 }) throw Conflict();
-        var frozen = request with { Shares = Array.AsReadOnly(request.Shares.ToArray()) };
+        var frozen = request with { Shares = Array.AsReadOnly(request.Shares.OrderBy(x => x.Purpose, StringComparer.Ordinal).ToArray()) };
         var hash = Hash(JsonSerializer.Serialize(frozen, Json)); var key = Hash(metadata.IdempotencyKey);
         await freshAuthorityFence(token);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
@@ -109,7 +109,8 @@ public sealed class AccountingFiscalClassificationSharesStoreV1(AccountingDbCont
         if (shares.Count is < 1 or > 2 || source.QuantityScale is < 0 or > 6 || shares.Any(x => x is null || x.Quantity <= 0
             || decimal.Round(x.Quantity, source.QuantityScale) != x.Quantity
             || x.Purpose is not (AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale))
-            || shares.Select(x => x.Purpose).Distinct(StringComparer.Ordinal).Count() != shares.Count) return false;
+            || shares.Select(x => x.Purpose).Distinct(StringComparer.Ordinal).Count() != shares.Count
+            || !shares.Select(x => x.Purpose).SequenceEqual(shares.OrderBy(x => x.Purpose, StringComparer.Ordinal).Select(x => x.Purpose))) return false;
         try { return shares.Sum(x => x.Quantity) == source.SourceQuantity; } catch (OverflowException) { return false; }
     }
     internal static AccountingFiscalClassificationRevisionV1 Restore(AccountingFiscalClassificationRevisionRow row)

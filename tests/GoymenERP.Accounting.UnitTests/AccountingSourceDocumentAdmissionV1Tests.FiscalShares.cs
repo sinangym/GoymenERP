@@ -31,14 +31,14 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
             proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale, proof.Quantity, request.DocumentDate,
             request.Lines[0].ItemType!, request.Lines[0].LinePurpose!, request.SourceDocumentId, request.FinalizedVersion, state, proof);
         var revision = new AccountingFiscalClassificationRevisionV1(source, 1,
-            [new("resale", 1m), new("production-input", 3m)], "SENTETIK-classifier", Now, "SENTETIK-classification");
+            [new("production-input", 3m), new("resale", 1m)], "SENTETIK-classifier", Now, "SENTETIK-classification");
         await h.SeedFiscalClassificationAsync(revision);
         var reads = new FiscalSharesReader(revision);
         h.FiscalClassifications = new(reads, new FiscalMoneyCandidates(), new AccountingAmountScaleVerifier(SyntheticSettings.Scale(Company, 2)));
         h.Mappings.Missing = null;
         Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, (await h.AdmitAsync(request)).Outcome);
         var lines = await h.LinesAsync();
-        Assert.Equal(new[] { 250m, 750m }, lines.Where(x => x.MappingKey == "inventory").Select(x => x.Amount));
+        Assert.Equal(new[] { 750m, 250m }, lines.Where(x => x.MappingKey == "inventory").Select(x => x.Amount));
         Assert.Equal(240m, Assert.Single(lines, x => x.MappingKey == "vat-input").Amount);
         Assert.Equal(60m, Assert.Single(lines, x => x.MappingKey == "withholding-payable").Amount);
         Assert.Equal(1380m, Assert.Single(lines, x => x.MappingKey == "payable").Amount);
@@ -60,7 +60,7 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
             proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale, proof.Quantity, request.DocumentDate,
             request.Lines[0].ItemType!, "production-input", request.SourceDocumentId, request.FinalizedVersion, await h.PostingStateAsync(request), proof);
         var revision = new AccountingFiscalClassificationRevisionV1(source, 1,
-            [new("resale", 99m), new("production-input", 1m)], "SENTETIK-classifier", Now, "SENTETIK-tiny");
+            [new("production-input", 1m), new("resale", 99m)], "SENTETIK-classifier", Now, "SENTETIK-tiny");
         await h.SeedFiscalClassificationAsync(revision);
         h.FiscalClassifications = new(new FiscalSharesReader(revision), new FiscalMoneyCandidates(), new AccountingAmountScaleVerifier(SyntheticSettings.Scale(Company, 2)));
         h.Mappings.Missing = null;
