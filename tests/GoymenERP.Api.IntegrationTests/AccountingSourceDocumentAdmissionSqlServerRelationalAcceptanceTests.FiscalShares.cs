@@ -155,17 +155,20 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 request.Lines[1] with { ItemType = "service", LinePurpose = "service" }] };
     }
     private static async Task<AccountingFiscalClassificationWriteV1> RecordFiscalSql(Run run,
-        AccountingSourceDocumentAdmissionRequestV1 request, string key, decimal quantity = 7m, bool failAfterAudit = false)
+        AccountingSourceDocumentAdmissionRequestV1 request, string key, decimal quantity = 7m, bool failAfterAudit = false,
+        long admissionVersion = 1, long classificationVersion = 0, long? voucherVersion = null)
     {
         await using var scope = run.Factory.Services.CreateAsyncScope(); var services = scope.ServiceProvider;
         var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
         var db = services.GetRequiredService<AccountingDbContext>();
         var writer = services.GetRequiredService<IAuditTransactionWriterV1>();
         var owner = new AccountingFiscalClassificationSharesStoreV1(db, company, new FiscalSqlSource(db, company, request),
-            services.GetRequiredService<IAuditEventCollector>(), failAfterAudit ? new FailAfterFiscalAudit(writer) : writer, TimeProvider.System);
+            services.GetRequiredService<IAuditEventCollector>(), failAfterAudit ? new FailAfterFiscalAudit(writer) : writer, TimeProvider.System,
+            services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(), new VoucherCurrencies(),
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)));
         var proof = request.Lines[0].QuantityProof!;
-        var command = new RecordAccountingFiscalClassificationSharesV1(request.InvoiceId, proof.SourceLineId, "5", 1, 0,
-            [new("production-input", quantity), new("resale", 10m - quantity)]);
+        var command = new RecordAccountingFiscalClassificationSharesV1(request.InvoiceId, proof.SourceLineId, "5", admissionVersion, classificationVersion,
+            [new("production-input", quantity), new("resale", 10m - quantity)], voucherVersion);
         var metadata = new AccountingCommandMetadata(VoucherChecker.ToString("D"), AccountingFiscalClassificationPermissionNamesV1.Manage,
             ["SENTETIK-FISCAL"], "SENTETIK-fiscal-correlation-" + key, null, key, "Integration");
         return await owner.RecordAsync(command, metadata, _ => Task.CompletedTask);
@@ -195,7 +198,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 .ReadAsync(companyId, sourceId, request.FinalizedVersion, request.SourceDocumentId, token);
             return state is null ? null : new(companyId, sourceId, sourceLineId, "5", proof.UnitId, proof.UnitProfileId,
                 proof.UnitProfileVersion, proof.QuantityScale, proof.Quantity, request.DocumentDate, "goods", "production-input",
-                request.SourceDocumentId, request.FinalizedVersion, state, proof);
+                request.SourceDocumentId, request.FinalizedVersion, state, proof, request.Lines[0].LineNumber, request.OfficialInvoiceNo);
         }
     }
     private sealed class FailAfterFiscalAudit(IAuditTransactionWriterV1 inner) : IAuditTransactionWriterV1

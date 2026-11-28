@@ -16,7 +16,9 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 /// The admission row is the shared Serializable lock with native voucher creation. No posting or physical effect.</summary>
 public sealed partial class AccountingFiscalClassificationSharesStoreV1(AccountingDbContext db, ICompanyContext company,
     IAccountingFiscalClassificationSourceReaderV1 sources, IAuditEventCollector audit,
-    IAuditTransactionWriterV1 auditWriter, TimeProvider clock) : IAccountingFiscalClassificationSharesStoreV1
+    IAuditTransactionWriterV1 auditWriter, TimeProvider clock,
+    IAccountingPostingAccountMappingResolverV1? fiscalMappings = null, ISettingsMoneyCandidateReader? fiscalCurrencies = null,
+    AccountingAmountScaleVerifier? fiscalMoney = null) : IAccountingFiscalClassificationSharesStoreV1
 {
     public const string Command = "accounting.fiscal-classifications.record.v1";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -65,7 +67,7 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1(Accounti
             await Fence();
             if (source is null || source.CompanyId != captured || source.SourceVersion != frozen.ExpectedSourceVersion
                 || source.SourceDocumentId is not { } documentId || source.FinalizedVersion is not > 0
-                || source.PostingState is not { State: "AdmissionWaiting" } state || state.AdmissionVersion != frozen.ExpectedAdmissionVersion
+                || source.PostingState is not { } state || state.State is not ("AdmissionWaiting" or "AwaitingPosting") || state.AdmissionVersion != frozen.ExpectedAdmissionVersion
                 || source.QuantityProof is not { } proof || !proof.IsValid() || proof.SourceLineId != frozen.SourceLineId
                 || proof.Quantity != source.SourceQuantity || proof.UnitId != source.UnitId || proof.UnitProfileId != source.UnitProfileId
                 || proof.UnitProfileVersion != source.UnitProfileVersion || proof.QuantityScale != source.QuantityScale) throw Conflict();
@@ -73,13 +75,16 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1(Accounti
             var admission = await db.SourceDocumentAdmissions.AsNoTracking().SingleOrDefaultAsync(x => x.SourceDocumentId == documentId, token);
             if (admission is null || admission.CompanyId != captured || admission.InvoiceId != frozen.SourceId
                 || admission.FinalizedVersion != source.FinalizedVersion || admission.DocumentKind != AccountingSourceDocumentKindsV1.PurchaseInvoice
-                || admission.Version != frozen.ExpectedAdmissionVersion || admission.Status != 1 || admission.VoucherDraftId is not null
+                || admission.Version != frozen.ExpectedAdmissionVersion
+                || (state.State == "AdmissionWaiting" ? admission.Status != 1 || admission.VoucherDraftId is not null || frozen.ExpectedVoucherVersion is not null
+                    : admission.Status != 2 || admission.VoucherDraftId != state.VoucherId)
                 || await db.SourceInvoiceCancellations.AnyAsync(x => x.SourceDocumentId == documentId, token)
                 || await db.Journals.AnyAsync(x => x.SourceId == documentId, token)) throw Conflict();
             var prior = await ReadAsync(documentId, frozen.SourceLineId, token);
             if ((prior?.Version ?? 0) != frozen.ExpectedClassificationVersion || !ValidShares(source, frozen.Shares)) throw Conflict();
+            var effective = state.State == "AwaitingPosting" ? await PrepareEffectiveNetAsync(source, frozen, token) : null;
             var record = new AccountingFiscalClassificationRevisionV1(source, checked(frozen.ExpectedClassificationVersion + 1),
-                frozen.Shares, metadata.ActorId, clock.GetUtcNow(), metadata.CorrelationId);
+                frozen.Shares, metadata.ActorId, clock.GetUtcNow(), metadata.CorrelationId, effective);
             var json = JsonSerializer.Serialize(record, Json);
             db.FiscalClassificationRevisions.Add(new() { CompanyId = captured, SourceDocumentId = documentId,
                 SourceLineId = frozen.SourceLineId, Version = record.Version, RecordJson = json, RecordHash = Hash(json) });
@@ -132,10 +137,11 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1(Accounti
             || proof.SourceLineId != record.Source.SourceLineId || proof.UnitId != record.Source.UnitId
             || proof.UnitProfileId != record.Source.UnitProfileId || proof.UnitProfileVersion != record.Source.UnitProfileVersion
             || proof.QuantityScale != record.Source.QuantityScale
-            || record.Source.PostingState is not { State: "AdmissionWaiting" } state || state.CompanyId != row.CompanyId
+            || record.Source.PostingState is not { } state || state.State is not ("AdmissionWaiting" or "AwaitingPosting") || state.CompanyId != row.CompanyId
             || state.SourceDocumentId != row.SourceDocumentId || state.InvoiceId != record.Source.SourceId
-            || state.FinalizedVersion != record.Source.FinalizedVersion
+            || state.FinalizedVersion != record.Source.FinalizedVersion || state.JournalId is not null
             || record.Source.CurrentPurpose is not (AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale)
+            || (state.State == "AwaitingPosting" ? !ValidEffective(record) : record.EffectiveNet is not null)
             || !ValidShares(record.Source, record.Shares) || string.IsNullOrWhiteSpace(record.RecordedBy)
             || record.RecordedAtUtc == default || record.RecordedAtUtc.Offset != TimeSpan.Zero || string.IsNullOrWhiteSpace(record.OriginalCorrelationId)) throw Conflict();
         return record with { Shares = Array.AsReadOnly(record.Shares.ToArray()) };

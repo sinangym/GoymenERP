@@ -13,7 +13,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 
 public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext db, AccountingStore posting,
     ICompanyContext company, IActiveAccountPlanReaderV1 accountPlans, ISettingsMoneyCandidateReader currencies,
-    IAuditEventCollector audit, TimeProvider clock, IAuditTransactionWriterV1? approvalAuditWriter = null) : IAccountingSourceVoucherStoreV1
+    IAuditEventCollector audit, TimeProvider clock, IAuditTransactionWriterV1? approvalAuditWriter = null,
+    AccountingAmountScaleVerifier? fiscalMoney = null) : IAccountingSourceVoucherStoreV1
 {
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
@@ -28,12 +29,16 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
         var plan = await accountPlans.ReadActiveAsync(cancellationToken);
         var periods = await db.Periods.AsNoTracking().Where(x => x.Status == 1).ToListAsync(cancellationToken);
         RequireCompany(companyId);
-        return rows.Select(row =>
+        var result = new List<AccountingSourceVoucherViewV1>();
+        foreach (var row in rows)
         {
+            var effective = await AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db, row,
+                lines.Where(line => line.DraftId == row.Id).ToArray(), cancellationToken);
+            RequireCompany(companyId);
             var cancellation = cancellations.SingleOrDefault(x => x.SourceDocumentId == row.SourceDocumentId);
-            var view = WithCancellation(View(row, lines.Where(line => line.DraftId == row.Id), cancellation?.Reason),
+            var view = WithCancellation(View(row, effective.Lines, cancellation?.Reason),
                 cancellation, reversals.Where(x => x.SourceJournalId == row.JournalId));
-            return view with
+            result.Add(view with
             {
                 Status = row.Status == 1 ? periods.Any(x => x.StartsOn <= row.DocumentDate && x.EndsOn >= row.DocumentDate)
                     ? "AwaitingApproval" : "PeriodWaiting" : view.Status,
@@ -43,8 +48,9 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
                         ? plan.Package.Mirror.Lookup(new AccountRef(companyId, line.AccountId)) : null;
                     return line with { AccountCode = account?.Code, AccountName = account?.Name };
                 }).ToArray(),
-            };
-        }).ToArray();
+            });
+        }
+        return result.AsReadOnly();
     }
 
     public async Task<AccountingSourceVoucherViewV1?> FindAsync(Guid id, CancellationToken cancellationToken = default)
@@ -58,8 +64,9 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
             .SingleOrDefaultAsync(x => x.SourceDocumentId == row.SourceDocumentId, cancellationToken);
         var reversals = await db.JournalReversalProposals.AsNoTracking().Where(x => x.SourceJournalId == row.JournalId)
             .ToListAsync(cancellationToken);
+        var effective = await AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db, row, lines, cancellationToken);
         RequireCompany(companyId);
-        return WithCancellation(View(row, lines, cancellation?.Reason), cancellation, reversals);
+        return WithCancellation(View(row, effective.Lines, cancellation?.Reason), cancellation, reversals);
     }
 
     public async Task<AccountingSourceVoucherViewV1> ApproveAsync(Guid id, long expectedVersion, Guid actorId,
@@ -85,6 +92,8 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
         if (period is null) throw Refuse("source_voucher_period_waiting");
         var lines = await ApprovalRead(() => db.SourceDocumentVoucherDraftLines.AsNoTracking().Where(x => x.DraftId == id)
             .OrderBy(x => x.LineNumber).ToListAsync(cancellationToken), cancellationToken);
+        var effective = await ApprovalRead(() => AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db, row, lines, cancellationToken), cancellationToken);
+        lines = effective.Lines.ToList();
         var plan = await ApprovalRead(() => accountPlans.ReadActiveAsync(cancellationToken), cancellationToken);
         RequireCompany(companyId);
         if (plan is null || plan.CompanyId != companyId || plan.Status != ApprovedAccountingSourceCatalogStatusV1.Active
@@ -94,6 +103,15 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
         var currency = MoneyCurrencyCandidatesV1.EnsureWellFormed(await ApprovalRead(() => currencies.GetMoneyCurrencyCandidatesAsync(cancellationToken), cancellationToken))
             .Where(x => x.Code == "TRY").ToArray();
         if (currency.Length != 1) throw Refuse("source_voucher_tl_currency_unavailable");
+        foreach (var snapshot in effective.Snapshots)
+        {
+            if (fiscalMoney is null || snapshot.CurrencyId != currency[0].CurrencyId)
+                throw Refuse("source_voucher_fiscal_profile_changed");
+            var profile = await ApprovalRead(() => fiscalMoney.ReadProfileAsync(companyId, snapshot.CurrencyId, row.DocumentDate,
+                cancellationToken), cancellationToken);
+            if (profile.Profile.ProfileId != snapshot.MoneyProfileId || profile.Profile.Version != snapshot.MoneyProfileVersion
+                || profile.Scale != snapshot.MoneyScale) throw Refuse("source_voucher_fiscal_profile_changed");
+        }
         await freshAuthorityFence(cancellationToken);
         RequireCompany(companyId);
         var before = JsonSerializer.Serialize(View(row, lines, null), Json);

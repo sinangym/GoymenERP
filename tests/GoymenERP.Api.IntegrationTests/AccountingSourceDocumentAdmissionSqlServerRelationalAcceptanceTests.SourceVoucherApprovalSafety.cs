@@ -196,7 +196,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var core=new AccountingStore(entryFault=="other-db"?other:Db,Company,entryFault=="other-collector"?new AuditEventCollector():Collector,TimeProvider.System,
                 new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),
                 normalApprovalAuditWriter:entryFault=="missing-writer"?null:entryFault=="other-writer"?new VoucherApprovalWriter(Writer):Writer);
-            var store=new AccountingSourceVoucherStoreV1(Db,core,Company,services.GetRequiredService<IActiveAccountPlanReaderV1>(),new VoucherCurrencies(),Collector,TimeProvider.System,Writer);
+            var store=new AccountingSourceVoucherStoreV1(Db,core,Company,services.GetRequiredService<IActiveAccountPlanReaderV1>(),new VoucherCurrencies(),Collector,TimeProvider.System,Writer,
+                new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)));
             var correlation=new CorrelationContext();correlation.Set(CorrelationId,null,SourceChannels.Web,null,null);
             Service=new(store,core,Authority,Company,User,correlation);
         }

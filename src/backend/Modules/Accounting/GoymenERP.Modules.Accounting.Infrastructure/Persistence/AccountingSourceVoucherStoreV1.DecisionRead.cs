@@ -27,6 +27,8 @@ public sealed partial class AccountingSourceVoucherStoreV1 : IAccountingSourceVo
             .Where(x => x.CompanyId == captured && x.SourceJournalId == row.JournalId).ToListAsync(token));
         var periodOpen = await Read(() => db.Periods.AsNoTracking().AnyAsync(x => x.CompanyId == captured
             && x.Status == 1 && x.StartsOn <= row.DocumentDate && x.EndsOn >= row.DocumentDate, token));
+        var effective = await Read(() => AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db, row, lines, token));
+        lines = effective.Lines.ToList();
         var stored = View(row, lines, null);
         var current = WithCancellation(View(row, lines, cancellation?.Reason), cancellation, reversals);
         // Readiness is current presentation, never a reconstructed historical Prepared snapshot.

@@ -315,7 +315,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 "SELECT COUNT(*) FROM audit.AuditEvents WHERE CompanyId = @c AND EntityType = N'Accounting.SourceDocumentAdmission'",
                 ("@c", company)));
 
-        public async Task ConfigureMappingAsync(bool purchase = false)
+        public async Task ConfigureMappingAsync(bool purchase = false, bool fiscalResale = false)
         {
             await GrantAsync(Preparer, AccountingPostingAccountMappingPermissionNamesV1.Prepare);
             await GrantAsync(Checker, AccountingPostingAccountMappingPermissionNamesV1.Activate);
@@ -333,7 +333,10 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                     new { purpose = "purchase-invoice", mappingKey = "expense", accountId = Expense770, linePurpose = "service" },
                     new { purpose = "purchase-invoice", mappingKey = "vat-input", accountId = VatInput191 },
                     new { purpose = "purchase-invoice", mappingKey = "withholding-payable", accountId = Withholding360 },
-                } : new object[]
+                }.Concat(fiscalResale ? new object[]
+                {
+                    new { purpose = "purchase-invoice", mappingKey = "inventory", accountId = Inventory150, linePurpose = "resale" },
+                } : Array.Empty<object>()).ToArray() : new object[]
                 {
                     new { purpose = "sales-invoice", mappingKey = "receivable", accountId = Receivable120 },
                     new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Revenue600 },

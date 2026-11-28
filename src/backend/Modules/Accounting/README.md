@@ -699,3 +699,10 @@ existing exact ratios and `Money` round cumulative boundaries. Zero-money portio
 revision provenance on the native voucher. Down first locks and refuses either history with **52367**; retained history requires a forward fix.
 Already created `AwaitingPosting` vouchers, posted corrections and missing historical/manual source proof remain separate pending work.
 These source and SQL acceptance cases are not a claim of executed SQL, full CI, browser or K3 acceptance.
+
+Unposted `AwaitingPosting` quantity revisions additionally retain the exact functional NET/money-profile/mapped-account snapshot
+inside the same append-only revision JSON. The native voucher header CAS points at that revision; List/Find/decision/approval/reversal
+compose only its source-line inventory debit. Original base rows, tax/payable, source checksum and mapping version stay immutable.
+The normal native voucher approval posts those composed lines and revalidates the dated money-profile identity/version/scale.
+Missing frozen source-line proof, missing mapping or a posted voucher remains closed. Four additional native SQL test sources cover
+consumption/posting, actual-audit rollback, approval race and a tiny positive NET with zero-money quantity portions; not yet executed here.

@@ -9,7 +9,7 @@ public static class AccountingFiscalClassificationContractV1
 {
     public static bool Valid(RecordAccountingFiscalClassificationSharesV1? request) => request is not null
         && request.SourceId != Guid.Empty && request.SourceLineId != Guid.Empty && request.ExpectedAdmissionVersion > 0
-        && request.ExpectedClassificationVersion >= 0 && long.TryParse(request.ExpectedSourceVersion,
+        && request.ExpectedClassificationVersion >= 0 && request.ExpectedVoucherVersion is not <= 0 && long.TryParse(request.ExpectedSourceVersion,
             System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version)
         && version > 0 && request.ExpectedSourceVersion == version.ToString(System.Globalization.CultureInfo.InvariantCulture)
         && request.Shares is { Count: > 0 and <= 2 }
@@ -26,10 +26,17 @@ public sealed record AccountingFiscalPurposeQuantityV1(string Purpose, decimal Q
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RecordAccountingFiscalClassificationSharesV1(Guid SourceId, Guid SourceLineId,
     string ExpectedSourceVersion, long ExpectedAdmissionVersion, long ExpectedClassificationVersion,
-    IReadOnlyList<AccountingFiscalPurposeQuantityV1> Shares);
+    IReadOnlyList<AccountingFiscalPurposeQuantityV1> Shares,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ExpectedVoucherVersion = null);
 public sealed record AccountingFiscalClassificationRevisionV1(AccountingFiscalClassificationSourceV1 Source,
     long Version, IReadOnlyList<AccountingFiscalPurposeQuantityV1> Shares, string RecordedBy,
-    DateTimeOffset RecordedAtUtc, string OriginalCorrelationId);
+    DateTimeOffset RecordedAtUtc, string OriginalCorrelationId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingFiscalEffectiveNetSnapshotV1? EffectiveNet = null);
+public sealed record AccountingFiscalEffectiveNetLineV1(Guid AccountId, decimal Amount);
+/// <summary>Frozen mapped replacement of only this source line's inventory debit. Original tax/payable rows remain native.</summary>
+public sealed record AccountingFiscalEffectiveNetSnapshotV1(Guid VoucherId, long VoucherVersionBefore, long MappingVersion,
+    int SourceLineNumber, decimal SourceNet, Guid CurrencyId, Guid MoneyProfileId, long MoneyProfileVersion, int MoneyScale,
+    IReadOnlyList<AccountingFiscalEffectiveNetLineV1> Lines);
 public sealed record AccountingFiscalClassificationWriteV1(AccountingFiscalClassificationRevisionV1 Revision,
     bool IsReplay, string OriginalCorrelationId);
 public interface IAccountingFiscalClassificationSharesStoreV1
