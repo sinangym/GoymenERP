@@ -41,7 +41,18 @@ public sealed record InventoryPurchaseInvoiceCostApplicationResultV1(Guid Compan
     InventoryExactCostRatioV1 UnabsorbedTlDifference,
     IReadOnlyList<InventoryPurchaseFirstCostRecognitionV1>? InitialRecognitions = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<InventoryUnorderedBaseUnitCostRecognitionV1>? UnorderedBaseUnitRecognitions = null);
+    IReadOnlyList<InventoryUnorderedBaseUnitCostRecognitionV1>? UnorderedBaseUnitRecognitions = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<InventoryUnorderedBaseUnitInvoiceShareV1>? UnorderedBaseUnitInvoiceShares = null);
+
+/// <summary>GOV-D17/URN-D27: only this actual invoiced base-unit share has a proven cost. Uninvoiced quantity
+/// remains pending; the whole physical pool is not a known average until its complete quantity is valued.</summary>
+public sealed record InventoryUnorderedBaseUnitInvoiceShareV1(string ShareVersion, Guid CompanyId, Guid InvoiceId,
+    long InvoiceVersion, Guid SourceEventId, Guid AdmissionId, Guid InvoiceLineId, int InvoiceLineNo,
+    InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1 Source, decimal AcceptedQuantity, decimal MatchedQuantity,
+    InventoryExactCostRatioV1 InvoiceValue, InventoryExactCostRatioV1 CumulativeQuantity,
+    InventoryExactCostRatioV1 CumulativeInvoiceValue, string PhysicalSourceJson, string PhysicalSourceSha256,
+    bool PoolRecognized, InventoryUnorderedBaseUnitCostRecognitionV1? Recognition);
 
 /// <summary>BS-1 first recognition, distinct from a late difference against a known receipt stamp.
 /// Exact physical/profile evidence is retained; uninvoiced material stays pending.</summary>

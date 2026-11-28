@@ -8,7 +8,7 @@ namespace GoymenERP.Modules.Inventory.Application;
 
 /// <summary>Lossless projection of frozen Purchasing amounts. A quantity variance approved for invoice acceptance
 /// does not decide a cost allocation policy. Such a source remains explicitly unreadable here.</summary>
-public static class InventoryPurchaseInvoiceCostSourceReaderV1
+public static partial class InventoryPurchaseInvoiceCostSourceReaderV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -37,9 +37,7 @@ public static class InventoryPurchaseInvoiceCostSourceReaderV1
         if (source.Net is null or < 0m || (isTl ? source.FunctionalNet is not null : source.FunctionalNet is null or < 0m))
             throw Invalid("purchase_invoice_cost_amount_unreadable");
 
-        // Quantity matching does not authorize a new multi-source valuation allocation policy.
-        // Retain the actual event for retry instead of silently reading only a legacy whole source.
-        if (source.Lines.Any(x => x?.UnorderedGoodsCostShares is not null)) throw UnorderedPending();
+        if (source.Lines.Any(x => x?.UnorderedGoodsCostShares is not null)) return ReadUnorderedShares(source, isTl);
         if (source.Lines.Any(x => x?.UnorderedGoodsCostSource is not null))
             return ReadWholeUnordered(source, isTl);
 

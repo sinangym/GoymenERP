@@ -35,7 +35,9 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
         var source = InventoryPurchaseInvoiceCostSourceReaderV1.Read(envelope, company);
         if (source.UnorderedReceipts is { Count: > 0 })
         {
-            await ApplyWholeUnorderedBaseUnitAsync(envelope, source, cancellationToken);
+            if (source.UnorderedReceipts.Any(x => x.Source.AcceptedQuantity is not null))
+                await ApplyUnorderedBaseUnitSharesAsync(envelope, source, cancellationToken);
+            else await ApplyWholeUnorderedBaseUnitAsync(envelope, source, cancellationToken);
             return;
         }
         firstCostFencedLabels.Clear();

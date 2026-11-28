@@ -92,6 +92,13 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
     private async Task<UnorderedBasePlan> PrepareWholeUnorderedBaseUnitAsync(InventoryPurchaseInvoiceCostProjectionV1 invoice,
         InventoryPurchaseInvoiceUnorderedReceiptCostV1 share, Guid sourceEventId, CancellationToken token)
     {
+        var basis = await ReadUnorderedBaseUnitBasisAsync(invoice, share, share.Source.MatchedQuantity, false, token);
+        return new(basis.Label, basis.Pool, RecognizeUnorderedBaseUnit(invoice, share, sourceEventId, basis, share.TlNetValue.Value()));
+    }
+
+    private async Task<UnorderedBaseBasis> ReadUnorderedBaseUnitBasisAsync(InventoryPurchaseInvoiceCostProjectionV1 invoice,
+        InventoryPurchaseInvoiceUnorderedReceiptCostV1 share, decimal acceptedQuantity, bool permitPriorShares, CancellationToken token)
+    {
         var source = share.Source;
         var commands = await db.Commands.AsNoTracking().Where(x => x.CommandName == InventoryUnorderedGoodsReceiptContractV2.CommandName
             && x.TargetId == source.ReceiptId).Take(2).ToArrayAsync(token);
@@ -102,14 +109,14 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
         catch (Exception error) when (error is InventoryGoodsReceiptException or ArgumentException) { throw BasePending(); }
         var request = saved.OriginalRequest; var original = request.Source; var result = saved.OriginalResult;
         if (request.BaseQuantity is not { } quantity || request.QuantityKg is not null || request.PieceCount is not null
-            || quantity != source.MatchedQuantity || original.AcceptanceId != source.AcceptanceId
+            || quantity != acceptedQuantity || original.AcceptanceId != source.AcceptanceId
             || original.AcceptanceLineId != source.AcceptanceLineId || original.ExpectedAcceptanceVersion != Text(source.AcceptanceVersion)
             || original.ProductId != source.ProductId || original.ExpectedProductVersion != source.ProductVersion
             || original.UnitId != source.UnitId || original.UnitProfileId != source.UnitProfileId || original.UnitProfileVersion != source.UnitProfileVersion
             || request.MovementId != source.MovementId || request.LabelId != source.LabelId || result.LabelVersion != source.LabelVersion
             || request.OwnerKind != StockPartyKind.Company || request.OwnerId != invoice.CompanyId
             || request.CustodianKind != StockPartyKind.Company || request.CustodianId != invoice.CompanyId) throw BasePending();
-        if (await db.PurchaseInvoiceReceiptCostEffects.AnyAsync(x => x.AcceptanceId == source.AcceptanceId || x.MovementId == source.MovementId, token)) throw BasePending();
+        if (!permitPriorShares && await db.PurchaseInvoiceReceiptCostEffects.AnyAsync(x => x.AcceptanceId == source.AcceptanceId || x.MovementId == source.MovementId, token)) throw BasePending();
         RequireCompany(invoice.CompanyId);
         var label = await db.Labels.SingleOrDefaultAsync(x => x.Id == source.LabelId, token); RequireCompany(invoice.CompanyId);
         if (label is null || label.CompanyId != invoice.CompanyId || Text(label.Version) != source.LabelVersion
@@ -162,18 +169,27 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
             || prerequisites!.LocationCodes.Count != 1 || !prerequisites.LocationCodes.TryGetValue(request.LocationId, out var locationCode)
             || string.IsNullOrWhiteSpace(locationCode)) throw BasePending();
         var binding = new AverageCostBaseUnitBindingV1(invoice.CompanyId, source.UnitId, source.UnitProfileId, source.UnitProfileVersion, source.QuantityScale, profile.CurrencyId);
-        var after = ExactAverageCostPool.InBaseUnit(binding, ExactCostRatio.Of(0m), 0m)
-            .AddInBaseUnit(binding, ExactCostRatio.Of(quantity), share.TlNetValue.Value());
-        if (after.AverageCostPerBaseUnit <= 0m || after.AverageCostPerBaseUnit >= 100000000000000m) throw BasePending();
         var physicalJson = commands[0].ResultJson;
         var physicalHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(physicalJson)));
-        return new(label, pool, new(UnorderedBaseRecognitionVersion, invoice.CompanyId, invoice.InvoiceId, invoice.InvoiceVersion,
-            sourceEventId, invoice.AdmissionId, share.InvoiceLineId, share.InvoiceLineNo, source.AcceptanceId, source.AcceptanceLineId,
-            source.ReceiptId, source.MovementId, source.LabelId, source.ProductId, request.LocationId, source.UnitId, source.UnitProfileId,
-            source.UnitProfileVersion, source.QuantityScale, quantity, profile.CurrencyId, share.TlNetValue,
-            after.AverageCostPerBaseUnit, Ratio(after.Value), Ratio(share.TlNetValue.Value().Subtract(after.Value)), pool.Version,
-            checked(pool.Version + 1), label.Version, checked(label.Version + 1), physicalJson, physicalHash));
+        return new(label, pool, quantity, binding, physicalJson, physicalHash);
     }
+
+    private static InventoryUnorderedBaseUnitCostRecognitionV1 RecognizeUnorderedBaseUnit(InventoryPurchaseInvoiceCostProjectionV1 invoice,
+        InventoryPurchaseInvoiceUnorderedReceiptCostV1 share, Guid sourceEventId, UnorderedBaseBasis basis, ExactCostRatio totalValue)
+    {
+        var source = share.Source; var binding = basis.Binding; var quantity = basis.Quantity;
+        var after = ExactAverageCostPool.InBaseUnit(binding, ExactCostRatio.Of(0m), 0m)
+            .AddInBaseUnit(binding, ExactCostRatio.Of(quantity), totalValue);
+        if (after.AverageCostPerBaseUnit <= 0m || after.AverageCostPerBaseUnit >= 100000000000000m) throw BasePending();
+        return new(UnorderedBaseRecognitionVersion, invoice.CompanyId, invoice.InvoiceId, invoice.InvoiceVersion,
+            sourceEventId, invoice.AdmissionId, share.InvoiceLineId, share.InvoiceLineNo, source.AcceptanceId, source.AcceptanceLineId,
+            source.ReceiptId, source.MovementId, source.LabelId, source.ProductId, basis.Pool.LocationId, source.UnitId, source.UnitProfileId,
+            source.UnitProfileVersion, source.QuantityScale, quantity, binding.BaseCurrencyId, Ratio(totalValue),
+            after.AverageCostPerBaseUnit, Ratio(after.Value), Ratio(totalValue.Subtract(after.Value)), basis.Pool.Version,
+            checked(basis.Pool.Version + 1), basis.Label.Version, checked(basis.Label.Version + 1), basis.PhysicalJson, basis.PhysicalHash);
+    }
+    private sealed record UnorderedBaseBasis(LabelRow Label, ExactCostPoolRow Pool, decimal Quantity,
+        AverageCostBaseUnitBindingV1 Binding, string PhysicalJson, string PhysicalHash);
     private static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);
     private static InvalidOperationException BasePending() => Unavailable("purchase_invoice_unordered_cost_pending");
     private sealed record UnorderedBasePlan(LabelRow Label, ExactCostPoolRow Pool, InventoryUnorderedBaseUnitCostRecognitionV1 Recognition);

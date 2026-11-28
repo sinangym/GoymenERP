@@ -7,6 +7,39 @@ namespace GoymenERP.Inventory.UnitTests;
 public sealed partial class InventoryPurchaseInvoiceCostSourceTests
 {
     [Fact]
+    public void Partial_base_invoice_cost_keeps_exact_genuine_material_shares_and_excludes_service_net()
+    {
+        var source = UnorderedCostSource(); var line = source.Lines![0]; var receipt = line.UnorderedGoodsCostSource!;
+        var second = receipt with { ReviewId = Guid.NewGuid(), AcceptanceId = Guid.NewGuid(), AcceptanceLineId = Guid.NewGuid(),
+            ReceiptId = Guid.NewGuid(), MovementId = Guid.NewGuid(), LabelId = Guid.NewGuid(), MatchedQuantity = 2m, AcceptedQuantity = 4m };
+        var first = receipt with { MatchedQuantity = 1m, AcceptedQuantity = 3m };
+        var service = new InventoryPurchaseInvoiceCostLineV1(Guid.NewGuid(), 2, "Service", "service", 17m, null);
+        source = source with { Net = source.Net + 17m, Lines = [line with { UnorderedGoodsCostSource = null, UnorderedGoodsCostShares = [first, second] }, service] };
+        var result = Read(source); var retained = result.UnorderedReceipts!; Assert.Empty(result.Receipts); Assert.Equal(2, retained.Count);
+        var exact = retained.Aggregate(ExactCostRatio.Of(0m), (sum, share) => sum.Add(share.TlNetValue.Value()));
+        Assert.Equal(0, exact.CompareTo(ExactCostRatio.Of(line.Net!.Value)));
+        Assert.Equal(0, retained.Single(x => x.Source.AcceptanceId == first.AcceptanceId).TlNetValue.Value()
+            .CompareTo(ExactCostRatio.Of(line.Net!.Value).Divide(3m)));
+        Assert.DoesNotContain(retained, x => x.Source.AcceptanceId == Guid.Empty);
+    }
+
+    [Theory]
+    [InlineData("overclaim")] [InlineData("total")] [InlineData("duplicate")] [InlineData("unit")]
+    public void Base_partial_projection_keeps_inconsistent_frozen_quantity_or_source_pending(string fault)
+    {
+        var source = UnorderedCostSource(); var line = source.Lines![0]; var receipt = line.UnorderedGoodsCostSource! with { AcceptedQuantity = 3m };
+        var shares = fault switch
+        {
+            "overclaim" => new[] { receipt with { AcceptedQuantity = 2m } },
+            "total" => new[] { receipt with { MatchedQuantity = 2m } },
+            "duplicate" => new[] { receipt with { MatchedQuantity = 1m }, receipt with { MatchedQuantity = 2m } },
+            _ => new[] { receipt with { UnitProfileVersion = receipt.UnitProfileVersion + 1 } }
+        };
+        source = source with { Lines = [line with { UnorderedGoodsCostSource = null, UnorderedGoodsCostShares = shares }] };
+        Assert.Equal("purchase_invoice_unordered_cost_pending", Assert.Throws<InvalidOperationException>(() => Read(source)).Message);
+    }
+
+    [Fact]
     public void Genuine_partial_unordered_cost_sources_remain_retryable_without_silent_legacy_projection()
     {
         var source = UnorderedCostSource(); var line = source.Lines![0];
