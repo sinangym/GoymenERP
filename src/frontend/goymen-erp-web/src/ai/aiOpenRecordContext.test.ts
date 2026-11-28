@@ -10,6 +10,7 @@ describe('B1 exact supported record routes', () => {
       [CAPABILITY.cariPartiesDetail, ':partyId'],
       [CAPABILITY.logisticsInstructionsDetail, ':instructionId'],
       [CAPABILITY.salesDraftsDetail, ':draftId'],
+      [CAPABILITY.purchasingOrdersDetail, ':orderId'],
     ] as const) {
       const path = CAPABILITY_ROUTE[capability].replace(parameter, id)
       expect(openRecordScreen(path)?.detailCapability).toBe(capability)
@@ -19,6 +20,7 @@ describe('B1 exact supported record routes', () => {
     [`/cari/${id}`, 'counterparty.party.summary', 'cari.parties.detail', 'counterparty.party-summary.v1'],
     [`/lojistik/yukleme-talimatlari/${id}`, 'logistics.loading-instruction.shipment-status', 'logistics.instructions.detail', 'logistics.instruction-shipment-status.v1'],
     [`/satis/siparisler/${id}`, 'sales.order.draft-summary', 'sales.drafts.detail', 'sales.draft-summary.v1'],
+    [`/satinalma/siparisler/${id}`, 'purchasing.order.summary', 'purchasing.orders.detail', 'purchasing.order-summary.v1'],
   ])('binds only the native record reference for %s', (path, targetKind, detailCapability, toolId) => {
     const screen = openRecordScreen(path)
     expect(screen).toEqual({ context: { targetKind, targetId: id }, detailCapability, toolId, toolVersion: '1' })
@@ -31,6 +33,9 @@ describe('B1 exact supported record routes', () => {
     '/lojistik/yukleme-talimatlari', '/lojistik/yukleme-talimatlari/yeni', `/onaylarim/counterparty.tax-identity-change.v1/${id}`,
     '/satis/siparisler', '/satis/siparisler/yeni', '/satis/siparisler/00000000-0000-0000-0000-000000000000',
     `/satis/siparisler/${id}/kontrol`, `/satis/siparisler/${id}/extra`, `/satis/siparisler/${id}\n`,
+    '/satinalma/siparisler', '/satinalma/siparisler/yeni', '/satinalma/siparisler/not-a-guid',
+    '/satinalma/siparisler/00000000-0000-0000-0000-000000000000',
+    `/satinalma/siparisler/${id}/duzenle`, `/satinalma/siparisler/${id}/extra`, `/satinalma/siparisler/${id}\n`,
     `/cari/${id}\n`, `/lojistik/yukleme-talimatlari/${id}\r`])
   ('preserves legacy mode outside exact supported record paths: %s', path => {
     expect(openRecordScreen(path)).toBeNull()

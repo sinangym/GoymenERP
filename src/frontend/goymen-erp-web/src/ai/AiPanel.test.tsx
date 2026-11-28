@@ -489,10 +489,12 @@ describe('WP-B5 existing panel mode boundary',()=>{
 describe('B1 open-record question binding', () => {
   const partyTool = { toolId: 'counterparty.party-summary.v1', version: '1', ownerModule: 'counterparty', dataClass: 'Internal' }
   const instructionTool = { toolId: 'logistics.instruction-shipment-status.v1', version: '1', ownerModule: 'logistics', dataClass: 'Internal' }
+  const purchaseTool = { toolId: 'purchasing.order-summary.v1', version: '1', ownerModule: 'Purchasing', dataClass: 'Internal' }
   const cannotAnswer = { outcome: 'cannot_answer', toolResults: [], answer: null }
   it.each([
     [`/cari/${TARGET_ID}`, 'cari.parties.detail', partyTool, 'counterparty.party.summary'],
     [`/lojistik/yukleme-talimatlari/${TARGET_ID}`, 'logistics.instructions.detail', instructionTool, 'logistics.loading-instruction.shipment-status'],
+    [`/satinalma/siparisler/${TARGET_ID}`, 'purchasing.orders.detail', purchaseTool, 'purchasing.order.summary'],
   ])('asks from %s without manual tool or JSON and never sends a UI row version', async (path, capability, tool, targetKind) => {
     const fetch = installFetch([capability], { capabilities: () => json({ ...READY, tools: [tool] }), ask: () => json(cannotAnswer) })
     renderShell(path)
@@ -505,6 +507,55 @@ describe('B1 open-record question binding', () => {
     await within(panel).findByText(AI_TEXT.cannotAnswer)
     expect(askCalls(fetch)).toHaveLength(1)
     expect(JSON.parse(String(askCalls(fetch)[0]![1]!.body))).toEqual({ question: 'Bu kaydı açıkla', openRecordContext: { targetKind, targetId: TARGET_ID } })
+  })
+  it.each([
+    { capabilities: [], tools: [purchaseTool] },
+    { capabilities: ['purchasing.orders.detail'], tools: [partyTool] },
+    { capabilities: ['purchasing.orders.detail'], tools: [{ ...purchaseTool, version: '2' }] },
+  ])('keeps purchasing record mode closed without exact detail and tool grants: %j', async ({ capabilities, tools }) => {
+    const fetch = installFetch(capabilities, { capabilities: () => json({ ...READY, tools }) })
+    renderShell(`/satinalma/siparisler/${TARGET_ID}`)
+    const panel = await openPanel()
+    expect(await within(panel).findByText(AI_TEXT.recordContextUnavailable)).toBeTruthy()
+    expect(within(panel).queryByRole('textbox')).toBeNull()
+    expect(askCalls(fetch)).toHaveLength(0)
+  })
+  it('aborts purchasing context on another order route and drops late data', async () => {
+    let release!: (response: Response) => void
+    const fetch = installFetch(['purchasing.orders.detail'], { capabilities: () => json({ ...READY, tools: [purchaseTool] }), ask: () => new Promise(resolve => { release = resolve }) })
+    const { router } = renderShell(`/satinalma/siparisler/${TARGET_ID}`)
+    const panel = await openPanel()
+    await userEvent.type(await within(panel).findByRole('textbox', { name: AI_TEXT.questionLabel }), 'Önceki satın alma kaydı')
+    await userEvent.click(within(panel).getByRole('button', { name: AI_TEXT.submit }))
+    await waitFor(() => expect(askCalls(fetch)).toHaveLength(1))
+    const signal = askCalls(fetch)[0]![1]!.signal!
+    await act(async () => { await router.navigate(`/satinalma/siparisler/${B_ID}`) })
+    expect(signal.aborted).toBe(true)
+    await act(async () => { release(json(ERP_RESPONSE)); await Promise.resolve() })
+    expect(within(panel).queryByText(ERP_RESPONSE.answer.text)).toBeNull()
+    expect((await within(panel).findByRole('textbox', { name: AI_TEXT.questionLabel }) as HTMLTextAreaElement).value).toBe('')
+    expect(askCalls(fetch)).toHaveLength(1)
+  })
+  it.each(['actor', 'session'])('isolates a purchasing late answer from a changed %s', async change => {
+    let release!: (response: Response) => void
+    let identity = { userId: USER_A, authenticationSessionBinding: `v1.${'a1'.repeat(32)}` }
+    const fetch = installFetch(['purchasing.orders.detail'], {
+      identity: () => identity, capabilities: () => json({ ...READY, tools: [purchaseTool] }),
+      ask: () => new Promise(resolve => { release = resolve }),
+    })
+    const { queryClient } = renderShell(`/satinalma/siparisler/${TARGET_ID}`)
+    const panel = await openPanel()
+    await userEvent.type(await within(panel).findByRole('textbox', { name: AI_TEXT.questionLabel }), 'Önceki satın alma oturumu')
+    await userEvent.click(within(panel).getByRole('button', { name: AI_TEXT.submit }))
+    await waitFor(() => expect(askCalls(fetch)).toHaveLength(1))
+    const signal = askCalls(fetch)[0]![1]!.signal!
+    identity = { userId: change === 'actor' ? B_ID : USER_A, authenticationSessionBinding: `v1.${'b2'.repeat(32)}` }
+    await act(async () => { await queryClient.refetchQueries({ queryKey: ['shell', 'identity'] }) })
+    await waitFor(() => expect(signal.aborted).toBe(true))
+    await act(async () => { release(json(ERP_RESPONSE)); await Promise.resolve() })
+    expect(screen.queryByText(ERP_RESPONSE.answer.text)).toBeNull()
+    expect(screen.queryByDisplayValue('Önceki satın alma oturumu')).toBeNull()
+    expect(askCalls(fetch)).toHaveLength(1)
   })
   it.each([
     { capabilities: [], tools: [partyTool] },

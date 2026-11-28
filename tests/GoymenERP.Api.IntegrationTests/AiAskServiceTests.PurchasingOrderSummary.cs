@@ -11,6 +11,50 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class AiAskServiceTests
 {
     [Fact]
+    public async Task B1_unhinted_purchasing_context_uses_native_exact_record_and_receipt()
+    {
+        var f = new PurchaseSummaryRig(); var result = await f.Service().AskAsync(f.ContextRequest());
+        Assert.Equal(AiAskStatusV1.Answered, result.Status);
+        var answer = Assert.IsType<AiAnswerV1>(result.Response!.Answer);
+        var citation = Assert.Single(answer.Citations);
+        Assert.Equal((PurchasingOrderSummaryAiToolV1.TargetKind, Target), (citation.TargetKind, citation.TargetId));
+        Assert.Equal(Target, f.Owner.LastId); Assert.Equal(1, f.Owner.Calls);
+        Assert.Equal(Assert.Single(f.Common.ReceiptStore.Receipts).AnswerId, answer.AnswerId);
+    }
+
+    [Theory]
+    [InlineData("foreign-id")] [InlineData("company-argument")] [InlineData("other-tool")]
+    public async Task B1_purchase_context_plan_drift_refuses_before_native_owner_or_receipt(string fault)
+    {
+        var f = new PurchaseSummaryRig();
+        f.Common.Provider.Plan = request => new([new(fault == "other-tool" ? "purchasing.order-status.v1" : request.Hint!.ToolId,
+            "1", fault == "company-argument" ? JsonSerializer.Serialize(new { orderId = Target, companyId = Company })
+                : JsonSerializer.Serialize(new { orderId = fault == "foreign-id" ? Guid.NewGuid() : Target }))]);
+        var result = await f.Service().AskAsync(f.ContextRequest());
+        Assert.Equal(AiAskStatusV1.Refused, result.Status); Assert.Null(result.Response); Assert.Equal(0, f.Owner.Calls);
+        Assert.Empty(f.Composer.Requests); Assert.Empty(f.Common.ReceiptStore.Receipts); Assert.Empty(f.Common.GatewayStore.Reservations);
+    }
+
+    [Fact]
+    public async Task B1_purchase_context_expected_digest_is_full_owner_source_hash_not_row_version()
+    {
+        var f = new PurchaseSummaryRig(); var request = f.ContextRequest() with
+            { OpenRecordContext = new(PurchasingOrderSummaryAiToolV1.TargetKind, Target, "sha256:" + new string('a', 64)) };
+        var result = await f.Service().AskAsync(request);
+        Assert.Equal(AiAskStatusV1.ToolUnavailable, result.Status); Assert.Null(result.Response); Assert.Equal(1, f.Owner.Calls);
+        Assert.Empty(f.Composer.Requests); Assert.Empty(f.Common.ReceiptStore.Receipts); Assert.Empty(f.Common.GatewayStore.Reservations);
+    }
+
+    [Fact]
+    public async Task B1_purchase_context_cannot_release_another_owner_record()
+    {
+        var f = new PurchaseSummaryRig(); f.Owner.Answer = f.Owner.Answer with { Order = f.Owner.Answer.Order with { Id = Guid.NewGuid() } };
+        var result = await f.Service().AskAsync(f.ContextRequest());
+        Assert.Equal(AiAskStatusV1.ToolUnavailable, result.Status); Assert.Null(result.Response); Assert.Equal(1, f.Owner.Calls);
+        Assert.Empty(f.Composer.Requests); Assert.Empty(f.Common.ReceiptStore.Receipts);
+    }
+
+    [Fact]
     public async Task B1_purchase_order_exact_native_record_grounds_answer_and_real_receipt_without_price_permission()
     {
         var f = new PurchaseSummaryRig(); var result = await f.Service().AskAsync(f.Request());
@@ -98,7 +142,10 @@ public sealed partial class AiAskServiceTests
             // Controlled reviewed pin; no shipped catalog, runtime registration or feature activation.
             options.AllowedTools = [new() { ToolId = PurchasingOrderSummaryAiToolV1.ToolId, Version = "1",
                 DescriptionSha256 = AiToolDescriptionPinV1.Compute(tool.Descriptor) }];
+            Common.Provider.Plan = request => new([new(request.Hint!.ToolId, request.Hint.ToolVersion, request.Hint.ArgumentsJson)]);
         }
+        public AiAskRequestV1 ContextRequest() => new("Bu satın alma kaydını özetle", null, null, null,
+            OpenRecordContext: new(PurchasingOrderSummaryAiToolV1.TargetKind, Target));
         public AiAskRequestV1 Request()
         {
             using var args = JsonDocument.Parse($"{{\"orderId\":\"{Target}\"}}");
