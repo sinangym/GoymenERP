@@ -30,10 +30,11 @@ namespace GoymenERP.Modules.Product.Infrastructure.Persistence;
 /// selection 503, exactly as for sales. No snapshot is ever produced from completeness labels,
 /// examples or defaults. The host does not register this port yet (a central step, with C3).
 /// </summary>
-public sealed class ProductStockEligibilityService(ICompanyContext companyContext, ICurrentUser currentUser,
+public sealed partial class ProductStockEligibilityService(ICompanyContext companyContext, ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority, IProductSalesRecordReader records,
-    IProductFamilyRequirementPolicyV1 familyPolicy, ProductUnitProfileAdapter unitProfiles)
-    : IProductStockEligibilityV1
+    IProductFamilyRequirementPolicyV1 familyPolicy, ProductUnitProfileAdapter unitProfiles,
+    IProductFamilyDefinitionSourceV2? stockBaseUnitDefinitions = null)
+    : IProductStockEligibilityV1, IProductStockEligibilityV2
 {
     public async Task<ProductStockEligibilityV1> EvaluateAsync(ProductStockSelectionV1 selection,
         CancellationToken cancellationToken)

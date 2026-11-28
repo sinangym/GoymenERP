@@ -145,7 +145,9 @@ public sealed class ProductDraftValidator(IProductReferenceCatalog catalog)
             // U-08 minimal (PRD-UNIT-1): stock, purchase and sales roles are open; the others are refused
             // without asking the catalogue until their own decision.
             if (id.HasValue && (!OpenUnitRoles.Contains(field)
-                || !await catalog.IsUnitValidAsync(id.Value, field == "references.units.stock", cancellationToken)))
+                || !(field == "references.units.stock"
+                    ? await catalog.IsStockUnitValidAsync(id.Value, familyId, cancellationToken)
+                    : await catalog.IsUnitValidAsync(id.Value, requiresKilogram: false, cancellationToken))))
             {
                 errors.Add(new(field, "invalid_reference"));
             }

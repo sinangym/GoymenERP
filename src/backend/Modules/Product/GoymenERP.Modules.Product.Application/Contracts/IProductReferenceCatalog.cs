@@ -11,6 +11,9 @@ public interface IProductReferenceCatalog
     Task<bool> IsClassificationValidAsync(Guid groupId, Guid? classId, Guid? familyId,
         CancellationToken cancellationToken);
     Task<bool> IsUnitValidAsync(Guid id, bool requiresKilogram, CancellationToken cancellationToken);
+    /// <summary>Native released family decides whether the stock identity is non-steel. Legacy catalogs stay kg-only.</summary>
+    Task<bool> IsStockUnitValidAsync(Guid id, Guid? familyId, CancellationToken cancellationToken) =>
+        IsUnitValidAsync(id, requiresKilogram: true, cancellationToken);
     Task<bool> IsTrackingPolicyValidAsync(Guid id, CancellationToken cancellationToken);
     Task<IReadOnlyList<ProductFieldError>> ValidateTemplateAsync(Guid? familyId, ProductReferences references,
         CancellationToken cancellationToken);

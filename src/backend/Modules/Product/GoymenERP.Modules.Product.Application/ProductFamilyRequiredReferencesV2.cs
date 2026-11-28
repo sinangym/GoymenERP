@@ -17,7 +17,7 @@ internal static class ProductFamilyRequiredReferencesV2
         var family = card.Product.FamilyId is Guid familyId
             ? definition.Families.SingleOrDefault(candidate => candidate.Id == familyId)
             : null;
-        if (family is null)
+        if (family is null || family.RuleSet == ProductFamilyRuleSetsV2.StockableNonSteel)
         {
             // No accepted rule set covers this card's family.
             throw new ProductOperationException(UnacceptedProductFamilyRequirementPolicyV1.UnavailableCode, 503);

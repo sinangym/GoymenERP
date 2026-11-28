@@ -103,6 +103,8 @@ public static class ProductFamilyRuleSetsV2
 {
     public const string GdcBandCoil = "gdc-band-coil";
     public const string GdcCutSheetPlate = "gdc-cut-sheet-plate";
+    /// <summary>URN-D27 technical stockable-material schema; defines no real family, unit, conversion, service or asset policy.</summary>
+    public const string StockableNonSteel = "stockable-non-steel";
 }
 
 /// <summary>The field roles a released Product rule set may require, each exactly once and required.</summary>

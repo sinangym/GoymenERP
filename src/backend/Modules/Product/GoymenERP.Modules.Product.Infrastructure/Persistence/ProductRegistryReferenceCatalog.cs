@@ -71,6 +71,20 @@ public sealed class ProductRegistryReferenceCatalog : IProductReferenceCatalog
         var identity = await units.ReadAsync(id, cancellationToken);
         return identity is not null && identity.UnitId == id && (!requiresKilogram || identity.IsKilogram);
     }
+    public async Task<bool> IsStockUnitValidAsync(Guid id, Guid? familyId, CancellationToken cancellationToken)
+    {
+        if (familyId is null) return await IsUnitValidAsync(id, requiresKilogram: true, cancellationToken);
+        var definition = await ReleasedAsync(cancellationToken);
+        var family = definition?.Families.SingleOrDefault(candidate => candidate.Id == familyId);
+        if (family is null) return false;
+        if (family.RuleSet != ProductFamilyRuleSetsV2.StockableNonSteel)
+            return await IsUnitValidAsync(id, requiresKilogram: true, cancellationToken);
+        if (units is null) return false;
+        var identity = await units.ReadAsync(id, cancellationToken);
+        return identity is not null && identity.UnitId == id
+            && ProductPhysicalStockUnitV2.IsStockable(identity.UnitId, identity.DimensionCode);
+    }
+
     public Task<bool> IsTrackingPolicyValidAsync(Guid id, CancellationToken cancellationToken) => Unavailable(cancellationToken);
 
     public async Task<IReadOnlyList<ProductFieldError>> ValidateTemplateAsync(Guid? familyId, ProductReferences references,
