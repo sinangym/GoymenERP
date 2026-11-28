@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initialShellState, type ShellState } from '../shell/shellState'
 import type { ViewOutcome } from '../shell/uiState'
+import { fetchUnorderedMatchOptions } from './unorderedInvoiceMatchApi'
+import { UNORDERED_MATCH_TEXT as UM } from './unorderedInvoiceMatchText'
 import { IncomingInvoiceDetailPage, IncomingInvoiceListPage } from './IncomingInvoicePages'
 import { fetchIncomingInvoice, fetchIncomingInvoices, fetchInvoiceReceipts, fetchInvoiceAdditionalCosts, fetchInvoiceDuplicates, submitInvoiceCommand } from './incomingInvoiceApi'
 import { INVOICE_DUPLICATE_REASON, INVOICE_DUPLICATE_TEXT } from './invoiceDuplicateText'
@@ -18,6 +20,7 @@ let currentShell: ShellState
 const auth = vi.hoisted(() => ({ capture: vi.fn(() => ({ synthetic: true })), report: vi.fn() }))
 vi.mock('../shell/shellContext', () => ({ useShellState: () => currentShell }))
 vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => auth }))
+vi.mock('./unorderedInvoiceMatchApi', () => ({ fetchUnorderedMatchOptions: vi.fn() }))
 vi.mock('./incomingInvoiceApi', () => ({ fetchIncomingInvoice: vi.fn(), fetchIncomingInvoices: vi.fn(), fetchInvoiceReceipts: vi.fn(), fetchInvoiceAdditionalCosts: vi.fn(), fetchInvoiceDuplicates: vi.fn(), submitInvoiceCommand: vi.fn() }))
 const clients: QueryClient[] = []
 function mount(detail = false) {
@@ -180,4 +183,32 @@ describe('Incoming invoice workspace (synthetic, NOT_ENV)', () => {
     await act(async () => finish({ type: 'ok-single', data: { pageIndex: 0, hasNext: false, items: [incomingInvoiceFixture()] } }))
     expect(screen.queryByText('SENTETIK-2026-0001')).toBeNull()
   })
+})
+
+it('reloads durable accepted reviews under Match without Decide and retries exact native unordered matching', async () => {
+  const existing = incomingInvoiceFixture(), line = { ...existing.lines[0], linePurpose: 'resale' }, invoice = { ...existing, version: '9007199254740993', lines: [line] }
+  const option = { reviewId: id(91), invoiceLineId: line.id, acceptanceId: id(92), acceptanceLineId: id(93), acceptanceVersion: '9007199254740995',
+    receiptId: id(94), productId: line.productId, unitId: line.unitId, unitProfileId: id(95), unitProfileVersion: '7', quantity: '2',
+    currencyId: invoice.currencyId, amounts: line.amounts, functionalAmounts: line.functionalAmounts }
+  vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: invoice })
+  vi.mocked(fetchUnorderedMatchOptions).mockResolvedValue({ type: 'ok-single', data: { invoiceId: invoice.id, invoiceVersion: invoice.version,
+    pageIndex: 0, hasMore: false, items: [option] } })
+  mount(true); fireEvent.click(await screen.findByRole('button', { name: UM.open }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: UM.select }))
+  fireEvent.click(screen.getByRole('button', { name: UM.submit })); await screen.findByText(T.unknown)
+  const first = vi.mocked(submitInvoiceCommand).mock.calls[0]
+  expect(first[2]).toEqual({ action: 'unordered-matching', request: { expectedVersion: '9007199254740993', reviewIds: [id(91)] } })
+  fireEvent.click(screen.getByRole('button', { name: T.retry })); await waitFor(() => expect(submitInvoiceCommand).toHaveBeenCalledTimes(2))
+  expect(vi.mocked(submitInvoiceCommand).mock.calls[1]).toEqual(first)
+  expect(fetchUnorderedMatchOptions).toHaveBeenCalledTimes(1)
+})
+
+it('keeps an empty durable options page navigable without pretending reviews are missing', async () => {
+  const existing = incomingInvoiceFixture(), invoice = { ...existing, lines: [{ ...existing.lines[0], linePurpose: 'resale' }] }
+  vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: invoice })
+  vi.mocked(fetchUnorderedMatchOptions).mockResolvedValue({ type: 'ok-single', data: { invoiceId: invoice.id, invoiceVersion: invoice.version,
+    pageIndex: 0, hasMore: true, items: [] } })
+  mount(true); fireEvent.click(await screen.findByRole('button', { name: UM.open }))
+  await screen.findByText(UM.empty); expect(screen.getByRole('button', { name: UM.next }).hasAttribute('disabled')).toBe(false)
+  expect(screen.getByText(UM.more)).toBeTruthy(); expect(submitInvoiceCommand).not.toHaveBeenCalled()
 })

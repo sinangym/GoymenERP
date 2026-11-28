@@ -11,6 +11,9 @@ import { Field } from '../ui/Field'
 import { currencyShown, WithCurrencyCodes } from '../finance/currencyCodes'
 import { useReceiptAdjustmentAttempt } from './useReceiptAdjustmentAttempt'
 import { UnorderedCommercialReviewPanel } from './UnorderedCommercialReviewPanel'
+import { UnorderedInvoiceMatchChoices } from './UnorderedInvoiceMatchChoices'
+import type { UnorderedMatchOption } from './unorderedInvoiceMatchApi'
+import { UNORDERED_MATCH_TEXT as UM } from './unorderedInvoiceMatchText'
 import { InvoiceDuplicatePanel } from './InvoiceDuplicatePanel'
 import { fetchIncomingInvoice, fetchIncomingInvoices, fetchInvoiceReceipts, fetchInvoiceAdditionalCosts, submitInvoiceCommand } from './incomingInvoiceApi'
 import { invoiceQuantity, type IncomingInvoice, type IncomingInvoiceLine, type InvoiceCommand, type InvoiceCommandResponse,
@@ -108,6 +111,7 @@ function InvoiceDetail({ binding, id }: { readonly binding: Binding; readonly id
 function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; readonly invoice: IncomingInvoice }) {
   const shell = useShellState(), client = useQueryClient()
   const [selected, setSelected] = useState<readonly InvoiceReceiptSelection[]>([]), [reason, setReason] = useState(''), [error, setError] = useState<string | null>(null)
+  const [unorderedSelected, setUnorderedSelected] = useState<readonly UnorderedMatchOption[]>([])
   const [commercialPending, setCommercialPending] = useState<Record<string, boolean>>({})
   const pendingReview = useCallback((lineId: string, pending: boolean) => setCommercialPending(current =>
     current[lineId] === pending ? current : { ...current, [lineId]: pending }), [])
@@ -129,6 +133,13 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
       netAmount: item.netAmount.includes('.') ? item.netAmount.replace(/0+$/, '').replace(/\.$/, '') : item.netAmount }))
     setError(null); attempt.submit({ action: 'matching', request: { expectedVersion: invoice.version, receipts,
       ...(additionalCosts.length === 0 ? {} : { additionalCosts }) } })
+  }
+  function matchUnordered() {
+    if (attempt.locked || Object.values(commercialPending).some(Boolean) || !canMatch) return
+    if (unorderedSelected.length !== invoice.lines.length || invoice.lines.some(line => !unorderedSelected.some(item => item.invoiceLineId === line.id))
+      || new Set(unorderedSelected.map(item => item.reviewId)).size !== unorderedSelected.length
+      || new Set(unorderedSelected.map(item => `${item.acceptanceId}:${item.acceptanceLineId}`)).size !== unorderedSelected.length) { setError(UM.invalid); return }
+    setError(null); attempt.submit({ action: 'unordered-matching', request: { expectedVersion: invoice.version, reviewIds: unorderedSelected.map(item => item.reviewId) } })
   }
   const workflowLocked = attempt.locked || Object.values(commercialPending).some(Boolean)
   const answer = attempt.outcome
@@ -153,6 +164,9 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
         ? <ExpenseChoices binding={binding} invoice={invoice} line={line} selected={expenseSelected} locked={workflowLocked} onSelected={setExpenseSelected} />
         : <ReceiptChoices binding={binding} invoice={invoice} line={line} selected={selected} locked={workflowLocked} onSelected={setSelected} /> : null}
     </article>)}
+    {invoice.status === 'Recorded' && canMatch && invoice.lines.every(line => ['production-input', 'resale'].includes(line.linePurpose))
+      ? <UnorderedInvoiceMatchChoices company={binding.company} namespace={binding.namespace} entry={binding.entry} invoice={invoice}
+        selected={unorderedSelected} locked={workflowLocked} onSelected={setUnorderedSelected} /> : null}
     {invoice.variances.length === 0 ? null : <section aria-label={T.variances}>
       <h3>{T.variances}</h3>{invoice.variances.map((item, index) => <p key={`${item.invoiceLineId}:${index}`}>
         {T.line} {invoice.lines.find((line) => line.id === item.invoiceLineId)?.lineNo}: {item.kind === 'ExchangeRate' ? T.exchangeRate : item.kind === 'Quantity' ? T.quantity : T.price}
@@ -169,7 +183,9 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
       <Button type="button" disabled={attempt.sending} onClick={attempt.retry}>{T.retry}</Button></div> : null}
     <fieldset disabled={workflowLocked} className={styles.actions}>
       <legend>{T.detail}</legend>
-      {invoice.status === 'Recorded' && canMatch ? <><p>{T.matchingHint}</p><Button type="button" onClick={match}>{T.match}</Button></> : null}
+      {invoice.status === 'Recorded' && canMatch ? <><p>{T.matchingHint}</p><Button type="button" onClick={match}>{T.match}</Button>
+        {invoice.lines.every(line => ['production-input', 'resale'].includes(line.linePurpose))
+          ? <Button type="button" onClick={matchUnordered}>{UM.submit}</Button> : null}</> : null}
       {invoice.status === 'Matched' && invoice.variances.length > 0 && invoice.varianceDecision === null && canApprove ? <>
         <Field label={T.reason}>{(props) => <textarea {...props} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
         <Button type="button" onClick={() => { if (!reason.trim()) { setError(T.invalidReason); return }

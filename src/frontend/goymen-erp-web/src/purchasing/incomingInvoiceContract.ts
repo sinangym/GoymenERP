@@ -47,6 +47,7 @@ export interface InvoiceAdditionalCostPage { readonly invoiceId: string; readonl
   readonly pageIndex: number; readonly hasNext: boolean; readonly items: readonly InvoiceAdditionalCostCandidate[] }
 export type InvoiceCommand = { readonly action: 'matching'; readonly request: { readonly expectedVersion: string; readonly receipts: readonly InvoiceReceiptSelection[];
     readonly additionalCosts?: readonly InvoiceAdditionalCostSelection[] } }
+  | { readonly action: 'unordered-matching'; readonly request: { readonly expectedVersion: string; readonly reviewIds: readonly string[] } }
   | { readonly action: 'variance-approval'; readonly request: { readonly expectedVersion: string; readonly reason: string } }
   | { readonly action: 'finalization' | 'finance-admission'; readonly request: { readonly expectedVersion: string } }
 export interface InvoiceCommandResponse { readonly invoice: IncomingInvoice; readonly isReplay: boolean; readonly originalCorrelationId: string; readonly financeOutcome: string | null }
