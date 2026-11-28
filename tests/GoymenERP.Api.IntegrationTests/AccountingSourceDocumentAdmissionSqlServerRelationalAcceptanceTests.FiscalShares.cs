@@ -4,6 +4,8 @@ using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -82,6 +84,51 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         if (drafts == 1) { Assert.NotNull(await classify); Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, (await admit).Outcome); }
         else { Assert.Null(await classify); Assert.NotEqual(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, (await admit).Outcome); }
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId=@c", ("@c", CompanyA)));
+    }
+
+    [SqlServerFact]
+    public async Task Fiscal_revision_Down_guard_passes_empty_then_refuses_real_retained_quantity_and_replay_history()
+    {
+        await using var run = await Run.StartAsync(false);
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddAccountingFiscalClassificationRevisions();
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var request = FiscalSqlPurchase(); await run.AdmitAsync(CompanyA, request);
+        await RecordFiscalSql(run, request, "SENTETIK-fiscal-down");
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52367, refused.Number);
+        await AssertFiscalSqlCounts(run, revisions: 1, commands: 1, audits: 1, drafts: 0);
+    }
+
+    [SqlServerFact]
+    public async Task Fiscal_revision_Down_guard_preserves_native_consumed_zero_revision_provenance_even_without_quantity_revisions()
+    {
+        await using var run = await Run.StartAsync(false); await run.ConfigureMappingAsync(purchase: true);
+        var request = FiscalSqlPurchase();
+        await using var scope = run.Factory.Services.CreateAsyncScope(); var services = scope.ServiceProvider;
+        var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var helper = new AccountingFiscalClassificationAdmissionV1(new NoFiscalSqlRevisions(), new VoucherCurrencies(),
+            new AccountingAmountScaleVerifier(services.GetRequiredService<ISettingsPrerequisiteProvider>()));
+        var service = new AccountingSourceDocumentAdmissionServiceV1(services.GetRequiredService<IAccountingSourceDocumentAdmissionStoreV1>(),
+            services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(), new HostAuthority(), company,
+            services.GetRequiredService<GoymenERP.BuildingBlocks.Observability.ICorrelationContext>(), helper);
+        var admitted = await service.AdmitAsync(request);
+        Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, admitted.Outcome);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalClassificationRevisions WHERE CompanyId=@c", ("@c", CompanyA)));
+        var provenance = await run.ScalarAsync<string>("SELECT FiscalClassificationVersionsJson FROM accounting.SourceDocumentVoucherDrafts WHERE CompanyId=@c AND Id=@id",
+            ("@c", CompanyA), ("@id", admitted.VoucherDraftId!.Value));
+        Assert.Contains(request.Lines[0].QuantityProof!.SourceLineId.ToString("D"), provenance);
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddAccountingFiscalClassificationRevisions();
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard)); Assert.Equal(52367, refused.Number);
+        Assert.Equal(provenance, await run.ScalarAsync<string>("SELECT FiscalClassificationVersionsJson FROM accounting.SourceDocumentVoucherDrafts WHERE CompanyId=@c AND Id=@id",
+            ("@c", CompanyA), ("@id", admitted.VoucherDraftId.Value)));
+    }
+    private sealed class NoFiscalSqlRevisions : IAccountingFiscalClassificationSharesStoreV1
+    {
+        public Task<AccountingFiscalClassificationRevisionV1?> ReadAsync(Guid source, Guid line, CancellationToken token = default) => Task.FromResult<AccountingFiscalClassificationRevisionV1?>(null);
+        public Task<AccountingFiscalClassificationWriteV1> RecordAsync(RecordAccountingFiscalClassificationSharesV1 request,
+            AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default) => throw new NotSupportedException();
     }
 
     private static AccountingSourceDocumentAdmissionRequestV1 FiscalSqlPurchase()

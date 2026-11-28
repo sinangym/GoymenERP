@@ -14,6 +14,23 @@ namespace GoymenERP.Accounting.UnitTests;
 public sealed class AccountingFiscalClassificationPersistenceTests
 {
     [Fact]
+    public void Fiscal_revision_migration_is_additive_and_protects_quantity_and_consumed_voucher_provenance_first()
+    {
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddAccountingFiscalClassificationRevisions();
+        Assert.Equal("FiscalClassificationRevisions", Assert.Single(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>()).Name);
+        var provenance = Assert.Single(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>());
+        Assert.Equal(("SourceDocumentVoucherDrafts", "FiscalClassificationVersionsJson", true), (provenance.Table, provenance.Name, provenance.IsNullable));
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        var first = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52367", first.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[FiscalClassificationRevisions] WITH (UPDLOCK, HOLDLOCK)", first.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[SourceDocumentVoucherDrafts] WITH (UPDLOCK, HOLDLOCK)", first.Sql, StringComparison.Ordinal);
+        Assert.Contains("[FiscalClassificationVersionsJson] IS NOT NULL", first.Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropTableOperation>());
+        Assert.Single(migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropColumnOperation>());
+    }
+
+    [Fact]
     public void Company_scoped_revisions_are_append_only_and_bound_to_the_native_admission()
     {
         var company = new CompanyContext(); company.Set(Guid.NewGuid());

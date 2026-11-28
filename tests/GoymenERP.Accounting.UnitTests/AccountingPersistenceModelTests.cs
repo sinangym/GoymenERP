@@ -27,7 +27,7 @@ public sealed class AccountingPersistenceModelTests
         typeof(NormalJournalDraftRow), typeof(NormalJournalDraftLineRow),
         typeof(AccountingPostingAccountMappingVersionRow), typeof(AccountingPostingAccountMappingEntryRow),
         typeof(AccountingSourceDocumentAdmissionRow), typeof(AccountingSourceDocumentVoucherDraftRow),
-        typeof(AccountingSourceDocumentVoucherDraftLineRow),
+        typeof(AccountingSourceDocumentVoucherDraftLineRow), typeof(AccountingFiscalClassificationRevisionRow),
         typeof(AccountingSourceInvoiceCancellationRow),
         typeof(ManufacturingCostDifferenceRow), typeof(CreditMovementProposalRow),
         typeof(InvoiceLineCogsProposalRow), typeof(InvoiceLineCogsRevisionRow),
@@ -195,14 +195,14 @@ public sealed class AccountingPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddDeliveryRequestHash", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddPeriodApproval", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddNormalJournalDrafts", StringComparison.Ordinal));
-        Assert.Equal(["20261117000534_AddManufacturingCostDifferenceProposals", "20261117005516_AddCreditMovementProposals",
+        Assert.Equal(["20261117005516_AddCreditMovementProposals",
                 "20261117095844_AddInvoiceLineCogsCorrections", "20261117102540_AddFinanceJournalSources",
                 "20261117123611_AddSourceVoucherLifecycle", "20261117154311_AddPeriodClosureCarryAndReopening",
                 "20261117171929_WidenPostingMappingsToCogs", "20261117175214_AddInventoryCostProposals",
                 "20261117190022_AddPostedManufacturingCostAttribution", "20261117194231_AddInventoryCostComponentRounding",
                 "20261117205436_AddPostedPurchaseCostAttribution", "20261117213704_AllowCashExchangeJournalSources",
                 "20261117223234_AddInventoryCostComponentCancellations", "20261117232712_AddInvoiceCogsClaimSuccessions",
-                "20261126223339_AddStaleCostProposalClosure"],
+                "20261126223339_AddStaleCostProposalClosure", "20261128190952_AddAccountingFiscalClassificationRevisions"],
             context.Database.GetMigrations().TakeLast(15));
         Assert.False(context.Database.HasPendingModelChanges());
     }

@@ -689,3 +689,13 @@ No database migration, backfill, SQL guard allowlist, permission or activation c
 The stale closure owner event also carries mandatory `costKind` (1 or 2) from the immutable Accounting proposal.
 Work records and returns this metadata so the preparer can locate the existing authorized preparation list and proposal.
 The event remains price-free; no journal, formula, source identity or proposal lifecycle changes accompany this metadata.
+
+
+### CLASSIFY-MIN: unposted source quantity revisions
+ALS-D132's first bounded write supports actual `AdmissionWaiting` purchase invoices with a frozen owner quantity/profile.
+The existing invoice admission consumes recorded purpose shares, preserving the original net, tax, payable and source hash;
+existing exact ratios and `Money` round cumulative boundaries. Zero-money portions keep their quantity history without zero journal lines.
+`20261128190952_AddAccountingFiscalClassificationRevisions` adds append-only company/source/line revisions and optional consumed
+revision provenance on the native voucher. Down first locks and refuses either history with **52367**; retained history requires a forward fix.
+Already created `AwaitingPosting` vouchers, posted corrections and missing historical/manual source proof remain separate pending work.
+These source and SQL acceptance cases are not a claim of executed SQL, full CI, browser or K3 acceptance.
