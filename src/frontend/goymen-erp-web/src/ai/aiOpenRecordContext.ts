@@ -13,7 +13,8 @@ export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
   const instruction = /^\/lojistik\/yukleme-talimatlari\/([0-9a-f-]+)$/i.exec(pathname)
   const draft = /^\/satis\/siparisler\/([0-9a-f-]+)$/i.exec(pathname)
   const purchaseOrder = /^\/satinalma\/siparisler\/([0-9a-f-]+)$/i.exec(pathname)
-  const match = party ?? instruction ?? draft ?? purchaseOrder
+  const inventoryLabel = /^\/stok\/etiket\/([0-9a-f-]+)$/i.exec(pathname)
+  const match = party ?? instruction ?? draft ?? purchaseOrder ?? inventoryLabel
   const id = match?.[1]
   if (match?.[0] !== pathname || !id || id.length !== 36 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     || id === '00000000-0000-0000-0000-000000000000') return null
@@ -26,9 +27,12 @@ export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
   } : draft ? {
     context: { targetKind: 'sales.order.draft-summary', targetId: id },
     detailCapability: 'sales.drafts.detail', toolId: 'sales.draft-summary.v1', toolVersion: '1',
-  } : {
+  } : purchaseOrder ? {
     context: { targetKind: 'purchasing.order.summary', targetId: id },
     detailCapability: 'purchasing.orders.detail', toolId: 'purchasing.order-summary.v1', toolVersion: '1',
+  } : {
+    context: { targetKind: 'inventory.label.summary', targetId: id },
+    detailCapability: 'inventory.stock-positions.list', toolId: 'inventory.label-summary.v1', toolVersion: '1',
   }
 }
 
