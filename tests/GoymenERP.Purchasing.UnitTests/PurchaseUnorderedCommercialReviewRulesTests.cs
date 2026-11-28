@@ -6,7 +6,7 @@ using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 
 namespace GoymenERP.Purchasing.UnitTests;
 
-public sealed class PurchaseUnorderedCommercialReviewRulesTests
+public sealed partial class PurchaseUnorderedCommercialReviewRulesTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 28, 18, 0, 0, TimeSpan.Zero);
 
