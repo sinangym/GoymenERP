@@ -38,12 +38,19 @@ public static class FinanceCreditMovementPolicyV1
                 Issue("components", "credit_accrual_cannot_change_principal");
         }
         if (value.BankEffect is { } bank && (bank.BankAccountId == Guid.Empty || !Amount(bank.Amount, false) || !Text(bank.SourceReference, 200)
-            || value.Kind is not (CreditMovementKindV1.Drawdown or CreditMovementKindV1.Repayment)))
+            || value.Kind is not (CreditMovementKindV1.Drawdown or CreditMovementKindV1.Repayment
+                or CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment)))
             Issue("bankEffect", "credit_movement_bank_effect_invalid");
         if (value.ReplacesOpeningMovementId is { } replaces && (replaces == Guid.Empty || value.Kind != CreditMovementKindV1.OpeningBalance
             || !Text(value.ExpectedOpeningMovementVersion, 64))) Issue("replacesOpeningMovementId", "credit_opening_correction_invalid");
         if (value.ReplacesOpeningMovementId is null && value.ExpectedOpeningMovementVersion is not null)
             Issue("expectedOpeningMovementVersion", "credit_opening_correction_invalid");
+        if (value.Kind == CreditMovementKindV1.NonCashCompensation)
+            issues.AddRange(FinanceCreditNonCashActualPolicyV1.ValidateCompensation(value, value.NonCashActual));
+        else if (value.Kind == CreditMovementKindV1.NonCashRepayment)
+            issues.AddRange(FinanceCreditNonCashActualPolicyV1.ValidateRepayment(value, value.NonCashActual));
+        else if (value.NonCashActual is not null)
+            Issue("nonCashActual", FinanceCreditNonCashActualPolicyV1.InvalidActualCode);
         return issues;
     }
     internal static bool Text(string? value, int maximum) => !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim();

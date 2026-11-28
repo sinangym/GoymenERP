@@ -119,18 +119,22 @@ public sealed partial class FinanceCreditLimitServiceV1(FinanceDbContext db, ICo
     internal static CreditLimitAssessmentV1? Assess(IReadOnlyList<FinanceCreditMovementRow> movements, string? limit)
     {
         var net = new FinanceExactDecimalText(0, 0);
-        FinanceExactDecimalText? Principal(FinanceCreditMovementRow row)
+        FinanceExactDecimalText? PrincipalDelta(FinanceCreditMovementRow row)
         {
             var source = JsonSerializer.Deserialize<CreditMovementProposeV1>(row.SourceJson, Json);
             if (source is null || FinanceCreditMovementPolicyV1.Validate(source).Count != 0 || (int)source.Kind != row.Kind || source.CreditAccountId != row.CreditAccountId) return null;
+            if (source.Kind is CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment)
+                return FinanceCreditNonCashActualPolicyV1.TryDebtDelta(source, source.NonCashActual, out var delta) ? delta : null;
             var text = source.Components.SingleOrDefault(x => x.Kind == "principal")?.Amount;
             if (text is null) return new FinanceExactDecimalText(0, 0);
-            return FinanceExactDecimalText.TryParseNonNegative(text, out var amount) ? amount : null;
+            return FinanceExactDecimalText.TryParseNonNegative(text, out var amount)
+                ? row.Kind == (int)CreditMovementKindV1.Repayment ? new FinanceExactDecimalText(-amount.Unscaled, amount.Scale) : amount
+                : null;
         }
         foreach (var row in movements.Where(x => x.Status == 2 && x.ReversedByMovementId is null))
         {
-            if (Principal(row) is not { } amount) return null;
-            net = net.Add(row.Kind == 2 ? new FinanceExactDecimalText(-amount.Unscaled, amount.Scale) : amount);
+            if (PrincipalDelta(row) is not { } amount) return null;
+            net = net.Add(amount);
         }
         FinanceExactDecimalText? ceiling = null;
         if (limit is not null) { if (!FinanceExactDecimalText.TryParseNonNegative(limit, out var value)) return null; ceiling = value; }
@@ -139,12 +143,12 @@ public sealed partial class FinanceCreditLimitServiceV1(FinanceDbContext db, ICo
         var projected = new List<CreditLimitMovementAssessmentV1>();
         foreach (var row in movements.Where(x => x.Status == 1))
         {
-            if (Principal(row) is not { } amount) return null;
-            var candidate = net.Add(row.Kind == 2 ? new FinanceExactDecimalText(-amount.Unscaled, amount.Scale) : amount);
+            if (PrincipalDelta(row) is not { } amount) return null;
+            var candidate = net.Add(amount);
             if (row.ReplacesOpeningMovementId is { } originalId)
             {
                 var original = movements.SingleOrDefault(x => x.Id == originalId && x.Status == 2 && x.ReversedByMovementId is null);
-                if (original is null || Principal(original) is not { } replaced) return null;
+                if (original is null || PrincipalDelta(original) is not { } replaced) return null;
                 candidate = candidate.Add(new FinanceExactDecimalText(-replaced.Unscaled, replaced.Scale));
             }
             projected.Add(new CreditLimitMovementAssessmentV1(row.Id, JsonSerializer.Deserialize<CreditMovementProposeV1>(row.SourceJson, Json)!.SourceDocument.Reference, Signed(candidate), Exceeds(candidate)));

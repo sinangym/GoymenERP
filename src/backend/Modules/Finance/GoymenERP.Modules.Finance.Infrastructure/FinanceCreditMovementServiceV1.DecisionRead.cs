@@ -29,7 +29,17 @@ public sealed partial class FinanceCreditMovementServiceV1 : IFinanceCreditMovem
         CreditMovementViewV1 view;
         try { view = View(row, context.ActorId); }
         catch (Exception error) when (error is JsonException or InvalidOperationException) { return new(ReadOutcome.Unavailable, null); }
-        if (!ValidDecisionMovement(view, row.ProposedBy) || !ValidDecisionSourceRow(row, view)) return new(ReadOutcome.Unavailable, null);
+        Guid? actualLender = null;
+        if (view.Source.Kind is CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment)
+        {
+            actualLender = await db.CreditAccounts.AsNoTracking()
+                .Where(account => account.CompanyId == context.CompanyId && account.Id == row.CreditAccountId
+                    && account.CreditGroup == FinanceCreditAccountService.NonCashGroup && account.Status == FinanceCreditAccountService.Approved)
+                .Select(account => account.LenderCompanyPartyAccountId).SingleOrDefaultAsync(cancellationToken);
+            if (await FreshReadFence() is { } afterParent) return afterParent;
+            if (actualLender is null || actualLender == Guid.Empty) return new(ReadOutcome.Unavailable, null);
+        }
+        if (!ValidDecisionMovement(view, row.ProposedBy) || !ValidDecisionSourceRow(row, view, actualLender)) return new(ReadOutcome.Unavailable, null);
         // Only the existing inbox's bank caption is needed, never the bank card, IBAN, balance or another account's movements.
         string? bankName = null;
         if (row.BankAccountId is { } bankId)
@@ -79,9 +89,11 @@ public sealed partial class FinanceCreditMovementServiceV1 : IFinanceCreditMovem
             _ => false,
         };
     }
-    private static bool ValidDecisionSourceRow(FinanceCreditMovementRow row, CreditMovementViewV1 view) =>
+    private static bool ValidDecisionSourceRow(FinanceCreditMovementRow row, CreditMovementViewV1 view, Guid? actualLender = null) =>
         row.CreditAccountId == view.Source.CreditAccountId && row.Kind == (int)view.Source.Kind
-        && row.SourceIdentityHash == SourceHash(view.Source) && row.BankAccountId == view.Source.BankEffect?.BankAccountId
+        && (view.Source.Kind is not (CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment)
+            || actualLender is { } lender && lender != Guid.Empty)
+        && row.SourceIdentityHash == SourceHash(view.Source, row.CompanyId, actualLender) && row.BankAccountId == view.Source.BankEffect?.BankAccountId
         && row.BankAmountText == view.Source.BankEffect?.Amount && row.ReplacesOpeningMovementId == view.Source.ReplacesOpeningMovementId
         && (view.Status == CreditMovementStatusV1.Proposed ? row.DecidedBy is null : DecisionActor(row.DecidedBy) && row.DecidedBy != row.ProposedBy);
     private static bool DecisionActor(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 128;

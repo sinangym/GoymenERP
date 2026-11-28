@@ -60,7 +60,8 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             foreach (var row in credits)
             {
                 if (row.CurrencyId != currencyId || row.BankAmountText is null) return null;
-                if (throughDate.HasValue)
+                if (throughDate.HasValue || row.Kind == (int)CreditMovementKindV1.NonCashCompensation
+                    || row.Kind == (int)CreditMovementKindV1.NonCashRepayment)
                 {
                     // FIN-S17 / #1189 6957888388 (GOV-D16): the actual bank date belongs to the
                     // immutable approved source, not its separate AccountingDate or approval time.
@@ -69,13 +70,17 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
                     try { source = JsonSerializer.Deserialize<CreditMovementProposeV1>(row.SourceJson, Json); }
                     catch (JsonException) { return null; }
                     if (source is null || source.TransactionDate == default || source.CreditAccountId != row.CreditAccountId
-                        || (int)source.Kind != row.Kind || source.Kind is not (CreditMovementKindV1.Drawdown or CreditMovementKindV1.Repayment)
+                        || (int)source.Kind != row.Kind || source.Kind is not (CreditMovementKindV1.Drawdown or CreditMovementKindV1.Repayment
+                            or CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment)
+                        || FinanceCreditMovementPolicyV1.Validate(source).Count != 0
                         || source.BankEffect is not { } bank || bank.BankAccountId != accountId
                         || bank.Amount != row.BankAmountText) return null;
-                    if (source.TransactionDate > throughDate.Value) continue;
+                    if (throughDate.HasValue && source.TransactionDate > throughDate.Value) continue;
                 }
                 if (row.Kind == (int)CreditMovementKindV1.Drawdown) incoming.Add(row.BankAmountText);
-                else if (row.Kind == (int)CreditMovementKindV1.Repayment) outgoing.Add(row.BankAmountText);
+                else if (row.Kind == (int)CreditMovementKindV1.Repayment
+                    || row.Kind == (int)CreditMovementKindV1.NonCashCompensation || row.Kind == (int)CreditMovementKindV1.NonCashRepayment)
+                    outgoing.Add(row.BankAmountText);
                 else return null;
             }
 

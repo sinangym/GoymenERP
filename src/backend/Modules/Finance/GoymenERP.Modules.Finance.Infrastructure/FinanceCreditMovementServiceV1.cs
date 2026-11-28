@@ -47,7 +47,7 @@ public sealed partial class FinanceCreditMovementServiceV1(FinanceDbContext db, 
                 return await Terminal(context, metadata, action, ProposeCommand, payload, CommandOutcome.ValidationFailed, cancellationToken, new ValidationIssue("creditAccountId", FinanceCreditGroupGateV1.GroupClosedCode));
             var validation = await Sources(context, action, request, account, cancellationToken);
             if (validation.Failure is { } invalid) return invalid;
-            var sourceHash = SourceHash(request);
+            var sourceHash = SourceHash(request, context.CompanyId, account.LenderCompanyPartyAccountId);
             if (await db.CreditMovements.AsNoTracking().AnyAsync(x => x.CreditAccountId == account.Id && x.SourceIdentityHash == sourceHash && (x.Status == 1 || x.Status == 2), cancellationToken))
                 return await Terminal(context, metadata, action, ProposeCommand, payload, CommandOutcome.ValidationFailed, cancellationToken, new ValidationIssue("sourceDocument", "credit_movement_source_already_recorded"));
             if (await Opening(context, action, request, cancellationToken) is { } openingFailure) return openingFailure;
@@ -95,12 +95,13 @@ public sealed partial class FinanceCreditMovementServiceV1(FinanceDbContext db, 
                     return await Terminal(context, metadata, action, DecideCommand, payload, CommandOutcome.VersionConflict, cancellationToken);
                 if (!_groupGate.MovementsOpen(account.CreditGroup))
                     return await Terminal(context, metadata, action, DecideCommand, payload, CommandOutcome.ValidationFailed, cancellationToken, new ValidationIssue("creditAccountId", FinanceCreditGroupGateV1.GroupClosedCode));
-                var validation = await Sources(context, action, source, account, cancellationToken);
+                var validation = await Sources(context, action, source, account, cancellationToken, row.Id);
                 if (validation.Failure is { } invalid) return invalid;
                 if (JsonSerializer.Serialize(validation.Profile, Json) != row.MoneyProfileJson || validation.OpeningVersion != row.OpeningPeriodVersion)
                     return await Terminal(context, metadata, action, DecideCommand, payload, CommandOutcome.VersionConflict, cancellationToken, new ValidationIssue("source", "credit_movement_source_changed"));
                 if (await Opening(context, action, source, cancellationToken, row.Id) is { } openingFailure) return openingFailure;
-                if (source.Kind == CreditMovementKindV1.Repayment && source.BankEffect is { } bank)
+                if ((source.Kind is CreditMovementKindV1.Repayment or CreditMovementKindV1.NonCashCompensation
+                    or CreditMovementKindV1.NonCashRepayment) && source.BankEffect is { } bank)
                 {
                     var balance = await treasury.CheckOutgoingAsync(context, ExpensePaymentSourceKind.Bank, bank.BankAccountId, new MoneyText(bank.Amount, row.CurrencyId), cancellationToken);
                     if (await Fence(context, action, cancellationToken) is { } afterBalance) return afterBalance;
@@ -145,7 +146,8 @@ public sealed partial class FinanceCreditMovementServiceV1(FinanceDbContext db, 
     }
 
     private async Task<(CreditMovementResultV1? Failure, CreditPlanToleranceSnapshotV1? Profile, string? OpeningVersion)> Sources(
-        FinanceContext context, FinanceAction action, CreditMovementProposeV1 source, CreditAccountRow account, CancellationToken ct)
+        FinanceContext context, FinanceAction action, CreditMovementProposeV1 source, CreditAccountRow account, CancellationToken ct,
+        Guid? ownMovementId = null)
     {
         var shape = FinanceCreditMovementPolicyV1.Validate(source);
         if (shape.Count != 0) return (Failure(context, CommandOutcome.ValidationFailed, [.. shape]), null, null);
@@ -158,8 +160,15 @@ public sealed partial class FinanceCreditMovementServiceV1(FinanceDbContext db, 
             return (Failure(context, CommandOutcome.ValidationFailed, new ValidationIssue("components", "credit_leasing_uses_vat")), null, null);
         if (account.SourceProfileJson is null) return (Failure(context, CommandOutcome.Unavailable, new ValidationIssue("creditAccountId", "credit_source_profile_required")), null, null);
         var profile = JsonSerializer.Deserialize<CreditAccountProfileV1>(account.SourceProfileJson, Json);
-        if (profile is null || (account.CreditGroup == FinanceCreditAccountService.NonCashGroup && source.BankEffect is not null))
+        if (profile is null || (account.CreditGroup == FinanceCreditAccountService.NonCashGroup && source.BankEffect is not null
+            && source.Kind is not (CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment)))
             return (Failure(context, CommandOutcome.ValidationFailed, new ValidationIssue("bankEffect", "credit_non_cash_has_no_bank_effect")), null, null);
+        if (account.CreditGroup == FinanceCreditAccountService.NonCashGroup
+            && source.Kind is CreditMovementKindV1.Drawdown or CreditMovementKindV1.Repayment)
+            return (Failure(context, CommandOutcome.ValidationFailed,
+                new ValidationIssue("kind", "credit_non_cash_actual_kind_required")), null, null);
+        if (await NonCashActualRefusalAsync(context, action, source, account, ownMovementId, ct) is { } actualRefusal)
+            return (actualRefusal, null, null);
         MoneyProfileV1? money;
         try { money = await settings.GetMoneyProfileAsync(account.CurrencyId, FinanceCreditAccountService.PlanMoneyOperation, source.TransactionDate, ct); }
         catch (SettingsPrerequisiteException) { money = null; }
@@ -225,7 +234,8 @@ public sealed partial class FinanceCreditMovementServiceV1(FinanceDbContext db, 
     {
         var eventId = Guid.NewGuid();
         var payload = new FinanceCreditMovementRecordedV1(eventId, context.CompanyId, row.Id, row.CreditAccountId, row.CurrencyId,
-            source.Kind, source.SourceDocument, source.TransactionDate, accountingDate, source.Components, source.BankEffect, reverses, context.ActorId, reason);
+            source.Kind, source.SourceDocument, source.TransactionDate, accountingDate, source.Components, source.BankEffect, reverses, context.ActorId, reason)
+            { NonCashActual = source.NonCashActual };
         // Reversal is explicit, not a negative source number. The original immutable fact remains available.
         db.OutboxMessages.Add(new FinanceOutboxRow() { Id = eventId, CompanyId = context.CompanyId, AggregateId = row.Id, AggregateVersion = row.Version,
             EventType = FinanceCreditMovementEventsV1.Recorded, SchemaVersion = 1, PayloadJson = JsonSerializer.Serialize(payload, Json),
@@ -289,6 +299,12 @@ public sealed partial class FinanceCreditMovementServiceV1(FinanceDbContext db, 
             envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent, context.CorrelationId, context.CausationId, metadata.IdempotencyKey));
     private static string SourceHash(CreditMovementProposeV1 source) => FinanceCreditAccountService.PayloadHash("credit-actual-source",
         new { source.Kind, source.SourceDocument.Reference, source.SourceDocument.DocumentDate, source.SourceDocument.Revision });
+    private static string SourceHash(CreditMovementProposeV1 source, Guid companyId, Guid? actualLenderAccountId) =>
+        source.Kind is CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment
+            ? actualLenderAccountId is { } lender && lender != Guid.Empty && source.NonCashActual is { } actual
+                ? FinanceCreditNonCashActualPolicyV1.OccurrenceIdentityHash(companyId, lender, source, actual)
+                : throw new InvalidOperationException("The retained non-cash lender identity is unavailable.")
+            : SourceHash(source);
     private static CreditMovementProposeV1 ReadSource(FinanceCreditMovementRow row) => JsonSerializer.Deserialize<CreditMovementProposeV1>(row.SourceJson, Json)
         ?? throw new InvalidOperationException("Kredi hareket kaynağı okunamadı.");
     private static CreditMovementViewV1 View(FinanceCreditMovementRow row, string actor) => new CreditMovementViewV1(row.Id, row.CompanyId, row.Version.ToString(CultureInfo.InvariantCulture),

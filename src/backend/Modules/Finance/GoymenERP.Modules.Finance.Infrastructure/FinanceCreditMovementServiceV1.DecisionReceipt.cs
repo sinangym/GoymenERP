@@ -21,7 +21,18 @@ public sealed partial class FinanceCreditMovementServiceV1
                 && movement.CompanyId == context.CompanyId && movement.Id == request.MovementId
             select new { Command = command, Movement = movement }).SingleOrDefaultAsync(token);
         await ReceiptFence();
-        var receipt = found is null ? null : RestoreDecisionReceipt(found.Command, found.Movement, context, metadata, request, result);
+        Guid? actualLender = null;
+        if (found is not null && (found.Movement.Kind == (int)CreditMovementKindV1.NonCashCompensation
+            || found.Movement.Kind == (int)CreditMovementKindV1.NonCashRepayment))
+        {
+            actualLender = await db.CreditAccounts.AsNoTracking()
+                .Where(account => account.CompanyId == context.CompanyId && account.Id == found.Movement.CreditAccountId
+                    && account.CreditGroup == FinanceCreditAccountService.NonCashGroup && account.Status == FinanceCreditAccountService.Approved)
+                .Select(account => account.LenderCompanyPartyAccountId).SingleOrDefaultAsync(token);
+            await ReceiptFence();
+            if (actualLender is null || actualLender == Guid.Empty) return null;
+        }
+        var receipt = found is null ? null : RestoreDecisionReceipt(found.Command, found.Movement, context, metadata, request, result, actualLender);
         if (receipt is not null && result.Resource!.Source.BankEffect is { } bank)
         {
             await ReceiptFence();
@@ -41,7 +52,8 @@ public sealed partial class FinanceCreditMovementServiceV1
     }
 
     internal static FinanceCreditMovementDecisionReceiptV1? RestoreDecisionReceipt(FinanceCreditMovementCommandRow command,
-        FinanceCreditMovementRow source, FinanceContext context, CommandMetadata metadata, CreditMovementDecisionV1 request, CreditMovementResultV1 result)
+        FinanceCreditMovementRow source, FinanceContext context, CommandMetadata metadata, CreditMovementDecisionV1 request, CreditMovementResultV1 result,
+        Guid? actualLender = null)
     {
         try
         {
@@ -55,7 +67,7 @@ public sealed partial class FinanceCreditMovementServiceV1
                 || command.Command != DecideCommand || command.KeyHash != FinanceCommandKeys.Hash(metadata.IdempotencyKey)
                 || command.PayloadHash != DecisionPayloadHash(request) || command.ActorId != context.ActorId || !DecisionActor(command.ActorId)
                 || command.ActorId == source.ProposedBy || view.IsOwnProposal || !ValidDecisionMovement(view, source.ProposedBy)
-                || !ValidDecisionMovement(View(source, context.ActorId), source.ProposedBy) || !ValidDecisionSourceRow(source, View(source, context.ActorId))
+                || !ValidDecisionMovement(View(source, context.ActorId), source.ProposedBy) || !ValidDecisionSourceRow(source, View(source, context.ActorId), actualLender)
                 || request.ExpectedVersion != "1" || view.Version != "2" || view.ReversedByMovementId is not null
                 || view.Status != (request.Approve ? CreditMovementStatusV1.Approved : CreditMovementStatusV1.Rejected)
                 || source.Status != (int)view.Status || source.DecidedBy != command.ActorId || source.DecidedAtUtc != view.DecidedAtUtc
