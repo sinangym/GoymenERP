@@ -603,3 +603,5 @@ are present; actual SQL acceptance remains NOT_RUN until the train closure.
 Herhangi bir kabul veya tekrar geçmişi varsa Down, kilitli ilk sorguda `52371` ile durur; geçmiş silinmez.
 Bu durumda eski sürüme destructive rollback yerine gözden geçirilmiş ileri düzeltme uygulanır.
 Fiilî kabul faturadan ve maliyet değerlemesinden ayrıdır; sipariş veya sıfır değerlenmiş maliyet üretilmez.
+
+NOPO commercial review source: immutable actual invoice/physical-receipt facts, one native decision and original command receipt; no fabricated PO price or automatic stock/payable/payment effect. Migration `20261128193148_AddUnorderedCommercialReviewHistory` is EF-generated; its first locked Down guard `52372` retains any review/replay history. Model/source exists; endpoint, effective matching/finalization and final acceptance remain pending. SQL acceptance sources are registered in the existing Inventory cohort; execution NOT_RUN. Permission is defined only, no grant or activation.
