@@ -16,6 +16,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     {
         await using var run = await Run.StartAsync(false);
         var request = FiscalSqlPurchase(); await run.AdmitAsync(CompanyA, request);
+        var originalHash = await run.ScalarAsync<string>("SELECT RequestHash FROM accounting.SourceDocumentAdmissions WHERE CompanyId=@c AND SourceDocumentId=@id", ("@c", CompanyA), ("@id", request.SourceDocumentId));
         var first = await RecordFiscalSql(run, request, "SENTETIK-fiscal-original");
         Assert.False(first.IsReplay); Assert.Equal(1, first.Revision.Version);
         var replay = await RecordFiscalSql(run, request, "SENTETIK-fiscal-original");
@@ -25,6 +26,15 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await Assert.ThrowsAsync<AccountingStoreException>(() => RecordFiscalSql(run, request, "SENTETIK-fiscal-original", quantity: 6m));
         await AssertFiscalSqlCounts(run, revisions: 1, commands: 1, audits: 1, drafts: 0);
         Assert.Equal(10m, first.Revision.Shares.Sum(x => x.Quantity));
+        Assert.Equal(originalHash, await run.ScalarAsync<string>("SELECT RequestHash FROM accounting.SourceDocumentAdmissions WHERE CompanyId=@c AND SourceDocumentId=@id", ("@c", CompanyA), ("@id", request.SourceDocumentId)));
+        await using (var foreign = run.Factory.Services.CreateAsyncScope())
+        {
+            var services = foreign.ServiceProvider; var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyB);
+            var db = services.GetRequiredService<AccountingDbContext>();
+            var owner = new AccountingFiscalClassificationSharesStoreV1(db, company, new FiscalSqlSource(db, company, request),
+                services.GetRequiredService<IAuditEventCollector>(), services.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System);
+            Assert.Null(await owner.ReadAsync(request.SourceDocumentId, request.Lines[0].QuantityProof!.SourceLineId));
+        }
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentAdmissions WHERE CompanyId=@c AND Status=1 AND VoucherDraftId IS NULL", ("@c", CompanyA)));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId=@c", ("@c", CompanyA)));
     }
