@@ -50,7 +50,7 @@ it('uses the actual effective outgoing document and current typed version from t
 it('keeps unknown dispatch frozen and retries the exact original request and key', async () => {
   const originalSend = send; send = async () => { throw new TypeError('SENTETIK unknown') }
   mount(); await dispatch(); await screen.findByText(T.unknown)
-  expect((screen.getByLabelText(D.dispatchedAt) as HTMLInputElement).disabled).toBe(true)
+  expect(screen.getByLabelText(D.dispatchedAt).matches(':disabled')).toBe(true)
   send = originalSend; fireEvent.click(screen.getByRole('button', { name: T.retry })); await screen.findByText(T.actionSaved)
   expect(posts).toHaveLength(2); expect(posts[1]!.body).toBe(posts[0]!.body)
   expect(new Headers(posts[1]!.headers).get('Idempotency-Key')).toBe(new Headers(posts[0]!.headers).get('Idempotency-Key'))
