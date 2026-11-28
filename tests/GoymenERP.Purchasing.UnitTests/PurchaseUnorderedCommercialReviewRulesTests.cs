@@ -21,7 +21,8 @@ public sealed class PurchaseUnorderedCommercialReviewRulesTests
         Assert.Equal(decision, result.Request.Decision);
         Assert.Equal((100m, 20m, 0m), (result.Facts.Amounts.Net, result.Facts.Amounts.Vat, result.Facts.Amounts.Withholding));
         Assert.Equal(world.Invoice.CurrencyId, result.Facts.CurrencyId);
-        Assert.Equal(world.Receipt, result.Facts.PhysicalReceipt);
+        Assert.Equal(JsonSerializer.Serialize(world.Receipt, PurchasingJson.Options),
+            JsonSerializer.Serialize(result.Facts.PhysicalReceipt, PurchasingJson.Options));
         Assert.Equal(PurchaseIncomingInvoiceStatus.Recorded, world.Invoice.Status);
         Assert.Equal(1, world.Invoice.Version);
         Assert.Empty(world.Invoice.Matches);
