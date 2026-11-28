@@ -141,6 +141,19 @@ function fillNativeForm() {
   fireEvent.change(screen.getByLabelText(T.component), { target: { value: 'principal' } })
 }
 describe('FNS-D129 explicit noncash facts', () => {
+  it.each(['NonCash', 'Cash'] as const)('shows only the four native %s movement kinds and keeps the empty explicit choice', async group => {
+    boundary.propose = true
+    vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: Company, items: [] })))
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <CreditMovementsPanel account={{ ...account, group }} namespace={`SENTETIK-kind-options:${crypto.randomUUID()}`} />
+    </QueryClientProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: T.add }))
+    const selector = screen.getByLabelText(T.kind) as HTMLSelectElement
+    expect(Array.from(selector.options).map(option => option.value)).toEqual(group === 'NonCash'
+      ? ['', 'InterestAccrual', 'OpeningBalance', 'NonCashCompensation', 'NonCashRepayment']
+      : ['', 'Drawdown', 'Repayment', 'InterestAccrual', 'OpeningBalance'])
+    expect(selector.value).toBe('')
+  })
   it.each(['own', 'direct', 'repayment'] as const)('decodes exact %s source and accounting proposal without introducing defaults', mode => {
     const source = nonCashInput(mode); const movement = { ...row(), source }
     expect(decodeCreditMovement(movement, Company, Account)).toEqual(movement)

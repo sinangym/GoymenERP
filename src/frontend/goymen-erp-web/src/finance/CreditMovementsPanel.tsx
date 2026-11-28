@@ -101,7 +101,8 @@ function MovementForm({ account, namespace, original, frozen, compensations, sub
         originalDebt: kind === 'NonCashRepayment' && debt ? { compensationMovementId: debt.id, expectedCompensationVersion: debt.version } : null,
         principalSettledAtCompensation: kind === 'NonCashCompensation' && funding === 'CompanyDirectDebit' ? settled : null } } : {}) })
   }}><fieldset disabled={frozen}><label>{T.kind}<select required value={kind} disabled={original !== null} onChange={event => setKind(event.target.value as CreditMovementKind)}><option value="">{T.select}</option>
-    {Object.entries(T.kinds).filter(([value]) => account.group === 'NonCash' || !value.startsWith('NonCash')).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+    {Object.entries(T.kinds).filter(([value]) => account.group === 'NonCash'
+      ? value !== 'Drawdown' && value !== 'Repayment' : !value.startsWith('NonCash')).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     {nonCash ? <><p>{T.nonCashNotice}</p><label>{T.nonCashFields.occurrenceReference}<input required maxLength={200} value={occurrence} onChange={event => setOccurrence(event.target.value)} /></label>
       {kind === 'NonCashCompensation' ? <><label>{T.nonCashFields.funding}<select required value={funding} onChange={event => setFunding(event.target.value as typeof funding)}><option value="">{T.select}</option>
         {Object.entries(T.funding).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
