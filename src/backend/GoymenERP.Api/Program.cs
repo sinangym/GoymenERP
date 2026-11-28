@@ -703,6 +703,7 @@ app.MapInventorySubcontractAllocationReleaseEndpoints();
 app.MapInventoryPhysicalAllocationV2Endpoints();
 app.MapInventoryTransferPlanCandidateEndpoints();
 app.MapInventoryTransferReceiptDocumentEndpoints();
+app.MapInventoryTransferBaseV2Endpoints();
 app.MapManufacturingEndpoints();
 app.MapLogisticsEndpoints();
 app.MapLogisticsSubcontractDeliveryEndpoints();

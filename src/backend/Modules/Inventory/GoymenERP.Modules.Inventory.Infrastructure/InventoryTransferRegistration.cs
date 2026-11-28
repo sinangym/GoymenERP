@@ -22,6 +22,7 @@ public static class InventoryTransferRegistration
         services.AddScoped<IInventoryTransferReaderV1>(provider => provider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryTransferWriterV2>(provider => provider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryTransferReaderV2>(provider => provider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventoryTransferPhysicalReferenceReaderV2>(provider => provider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryTransferCommandV1, InventoryTransferCommandService>();
         services.AddScoped<IInventoryTransferCommandV2>(provider => (InventoryTransferCommandService)provider.GetRequiredService<IInventoryTransferCommandV1>());
         services.AddScoped<IInventoryTransferQueryV1, InventoryTransferQueryService>();
