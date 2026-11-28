@@ -42,7 +42,8 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
         using var host = Host(new Probe()); using var client = Client(host);
         var routes = host.Services.GetServices<EndpointDataSource>().SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
         var route = Assert.Single(routes, value => value.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == name);
-        Assert.Equal("/api/v1/ai/scheduled-tasks/{taskId:guid}" + suffix, route.RoutePattern.RawText);
+        // MapGroup plus the native empty child template retains its trailing slash in endpoint metadata.
+        Assert.Equal("/api/v1/ai/scheduled-tasks/{taskId:guid}" + (suffix.Length == 0 ? "/" : suffix), route.RoutePattern.RawText);
         Assert.Equal([method], route.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
         Assert.NotEmpty(route.Metadata.GetOrderedMetadata<IAuthorizeData>());
         Assert.NotNull(route.Metadata.GetMetadata<RequiresCompanyContextAttribute>());
@@ -50,7 +51,11 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
         Assert.Equal(method == "GET" ? typeof(AiScheduledTaskApiViewV1) : typeof(AiScheduledTaskApiResponseV1),
             Assert.Single(responses, value => value.StatusCode == success).Type);
         foreach (var status in new[] { 400, 401, 403, 404, 503 }) Assert.Contains(responses, value => value.StatusCode == status);
-        if (method == "POST") foreach (var status in new[] { 409, 415 }) Assert.Contains(responses, value => value.StatusCode == status);
+        if (method == "POST")
+        {
+            foreach (var status in new[] { 409, 415 }) Assert.Contains(responses, value => value.StatusCode == status);
+            Assert.Equal(["application/json"], route.Metadata.GetMetadata<IAcceptsMetadata>()!.ContentTypes);
+        }
         Assert.Equal(5, routes.Count(value => value.RoutePattern.RawText?.StartsWith("/api/v1/ai/scheduled-tasks/", StringComparison.Ordinal) == true));
     }
 
@@ -116,6 +121,45 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
         client.DefaultRequestHeaders.Remove("X-Company-Id"); client.DefaultRequestHeaders.Add("X-Company-Id", Guid.NewGuid().ToString("D"));
         using var foreign = await client.GetAsync(Path); Assert.Equal(HttpStatusCode.Forbidden, foreign.StatusCode);
         Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads);
+    }
+
+    [Theory]
+    [InlineData("", "canonical")] [InlineData("", "trailing")] [InlineData("", "case")]
+    [InlineData("/update", "canonical")] [InlineData("/update", "trailing")] [InlineData("/update", "case")]
+    [InlineData("/pause", "canonical")] [InlineData("/pause", "trailing")] [InlineData("/pause", "case")]
+    [InlineData("/close", "canonical")] [InlineData("/close", "trailing")] [InlineData("/close", "case")]
+    public async Task Every_command_media_refusal_remains_private_without_JSON_dispatch_or_owner_IO(string suffix, string variant)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        var path = Path + suffix;
+        if (variant == "trailing") path += "/";
+        if (variant == "case") path = path.ToUpperInvariant();
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        { Content = new StringContent(Create, Encoding.UTF8, "text/plain") };
+        request.Headers.Add("Idempotency-Key", "SENTETIK-media-refusal");
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        NoStore(response);
+        Assert.False(response.Headers.Contains("Idempotency-Replayed"));
+        Assert.False(response.Headers.Contains("Idempotency-Original-Correlation-Id"));
+        Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads); Assert.Equal(0, probe.Effects);
+    }
+
+    [Theory]
+    [InlineData("/api/v1/ai/scheduled-tasks/not-a-guid")]
+    [InlineData("/api/v1/ai/scheduled-tasks/d7900000-0000-4000-8000-000000000002/run-current")]
+    [InlineData("/api/v1/ai/scheduled-tasks/d7900000-0000-4000-8000-000000000002/manager")]
+    [InlineData("/api/v1/ai/scheduled-tasks-unrelated/d7900000-0000-4000-8000-000000000002")]
+    public async Task Privacy_leaf_does_not_claim_unrelated_invalid_or_unpublished_routes(string path)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        { Content = new StringContent(Create, Encoding.UTF8, "text/plain") };
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Null(response.Headers.CacheControl);
+        Assert.Empty(response.Headers.Pragma);
+        Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads); Assert.Equal(0, probe.Effects);
     }
 
     [Theory]
@@ -261,6 +305,9 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
     {
         Assert.True(response.Headers.CacheControl!.Private); Assert.True(response.Headers.CacheControl.NoStore);
         Assert.Contains(response.Headers.Pragma, value => value.Name == "no-cache");
+        Assert.Null(response.Headers.ETag);
+        Assert.Null(response.Content.Headers.LastModified);
+        Assert.Null(response.Content.Headers.Expires);
     }
     private static async Task Problem(HttpResponseMessage response, int status, string code)
     {
