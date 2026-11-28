@@ -47,7 +47,7 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "PURCHASING";
     // WP8 1.19: standalone purpose declarations preserve each native decision permission; invoice variance also requires its existing price read.
-    public const string OwnerContractVersion = "1.23";
+    public const string OwnerContractVersion = "1.24";
     public const string UnorderedAcceptanceRecordCapabilityId = "purchasing.unordered-acceptances.record";
     public const string AdditionalCostReadCapabilityId = "purchasing.additional-costs.read";
     public const string AdditionalCostRecordCapabilityId = "purchasing.additional-costs.record";

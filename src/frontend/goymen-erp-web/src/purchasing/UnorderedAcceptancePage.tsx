@@ -26,6 +26,7 @@ import {
 } from './unorderedAcceptanceApi'
 import { buildUnorderedAcceptance, unorderedSafeVersion } from './unorderedAcceptanceFormContract'
 import { UNORDERED_ACCEPTANCE_TEXT as T } from './unorderedAcceptanceText'
+import { UnorderedPhysicalReceipt } from './UnorderedPhysicalReceipt'
 import styles from './purchasing.module.css'
 export function UnorderedAcceptancePage() {
   const shell = useShellState()
@@ -63,6 +64,7 @@ function UnorderedForm() {
   const [reason, setReason] = useState('')
   const [attempt, setAttempt] = useState<UnorderedAcceptanceAttempt | null>(() => recallUnorderedAcceptanceAttempt(scope))
   const [sending, setSending] = useState(false)
+  const [physicalPending, setPhysicalPending] = useState(false)
   const [outcome, setOutcome] = useState<UnorderedAcceptanceOutcome | null>(() => attempt === null ? null : { type: 'unknown', reason: 'network-error' })
   const [error, setError] = useState<string | null>(null)
   const frozen = sending || attempt !== null && outcome?.type !== 'applied' && outcome?.type !== 'failed'
@@ -275,13 +277,16 @@ function UnorderedForm() {
       ) : null}
       {outcome?.type === 'failed' ? <p role="alert">{T.failed} ({outcome.status})</p> : null}
       {outcome?.type === 'applied' ? (
-        <div role="status">
-          <p>{T.done}</p>
+        <div>
+          <p role="status">{T.done}</p>
+          {outcome.response.record.source.subject.kind === 'Goods' ? (
+            <UnorderedPhysicalReceipt scope={scope} occurrence={outcome.response.record} readScope={getScope} onPendingChange={setPhysicalPending} />
+          ) : null}
           <details>
             <summary>{T.documentHeading}</summary>
             <p>{outcome.response.record.source.acceptanceId} / {outcome.response.record.source.acceptanceLineId}</p>
           </details>
-          <Button type="button" onClick={() => {
+          <Button type="button" disabled={physicalPending} onClick={() => {
             setOutcome(null)
             setAttempt(null)
             setQuantity('')

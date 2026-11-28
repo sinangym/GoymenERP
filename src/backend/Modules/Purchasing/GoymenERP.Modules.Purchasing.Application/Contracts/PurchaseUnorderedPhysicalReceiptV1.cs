@@ -38,8 +38,8 @@ public interface IPurchaseUnorderedPhysicalReceiptServiceV1
 public static class PurchaseUnorderedPhysicalReceiptContractV1
 {
     public const string Command = "purchasing.unordered-physical-receipt.record.v1";
-    public const int DownDataGuard = 52370;
-    public const int ReceiptDataGuard = 52371;
+    public const int DownDataGuard = 52371;
+    public const int ReceiptDataGuard = 52370;
     public static bool Valid(RecordPurchaseUnorderedPhysicalReceiptV1? value) => value is not null
         && value.ReceiptId != Guid.Empty && Version(value.ExpectedAcceptanceVersion)
         && value.LotId != Guid.Empty && value.LabelId != Guid.Empty && value.LocationId != Guid.Empty && value.MovementId != Guid.Empty

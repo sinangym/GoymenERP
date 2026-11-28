@@ -11,6 +11,21 @@ namespace GoymenERP.Purchasing.UnitTests;
 public sealed class PurchaseUnorderedPhysicalReceiptPersistenceTests
 {
     [Fact]
+    public void Migration_creates_only_native_owner_claims_and_guards_both_histories_before_any_down_drop()
+    {
+        var migration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddUnorderedPhysicalReceiptClaims();
+        Assert.Equal(new[] { "UnorderedPhysicalReceipts", "UnorderedPhysicalReceiptAttempts" }.Order(),
+            migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>().Select(x => x.Name).Order());
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52371", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[UnorderedPhysicalReceipts] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[UnorderedPhysicalReceiptAttempts] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal(2, migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropTableOperation>().Count());
+        Assert.Equal(52371, PurchaseUnorderedPhysicalReceiptContractV1.DownDataGuard);
+    }
+
+    [Fact]
     public void Whole_occurrence_line_and_genuine_receipt_are_unique_company_scoped_claims_without_order_fields()
     {
         using var db = Database(); var model = db.GetService<IDesignTimeModel>().Model;

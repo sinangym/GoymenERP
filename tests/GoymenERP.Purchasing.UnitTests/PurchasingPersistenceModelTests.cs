@@ -147,7 +147,7 @@ public sealed class PurchasingPersistenceModelTests
     public void The_request_and_order_screens_and_their_controls_are_published()
     {
         var declarations = new PurchasingShellCapabilityProvider().GetDeclarations();
-        Assert.Equal("1.23", PurchasingShellCapabilityProvider.OwnerContractVersion);
+        Assert.Equal("1.24", PurchasingShellCapabilityProvider.OwnerContractVersion);
         Assert.Equal(36, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal), declaration.ImplementationAvailable));
         var byId = declarations.ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
@@ -342,8 +342,7 @@ public sealed class PurchasingPersistenceModelTests
     public void The_A1_1_A1_1b_A1_2_A1_3_A2a_1_A2a_1c_A2a_2_A2a_5a_A3_API_30_API_11_and_ALC_S16_migrations_are_the_last_ones_and_the_snapshot_matches_the_model()
     {
         using PurchasingDbContext context = Context();
-        Assert.Equal(["20261103053923_AddPurchaseOrderCancellation",
-                "20261107063820_AddPurchaseOrderLinePrice", "20261107131321_AddPurchaseOrderUnitPriceScale",
+        Assert.Equal(["20261107063820_AddPurchaseOrderLinePrice", "20261107131321_AddPurchaseOrderUnitPriceScale",
                 "20261107151838_AddPurchaseOrderLineDeferral", "20261111182351_AddPurchaseOrderApproval",
                 "20261112014446_AddPurchaseOrderLineDeliverySchedule", "20261115132609_AddPurchaseOrderLineClosure",
                 "20261115184944_AddPurchaseGoodsReceiptBatches", "20261116104436_AddPurchaseOrderExchangeRate",
@@ -360,7 +359,8 @@ public sealed class PurchasingPersistenceModelTests
                 "20261122200945_AddPurchaseIncomingInvoiceDuplicateFacts",
                 "20261122205751_AllowPurchaseSupplierReturnReplacement",
                 "20261127183937_AddPurchaseUnorderedAcceptanceFacts",
-                "20261128042229_AddPurchaseOrderServiceMemberships"],
+                "20261128042229_AddPurchaseOrderServiceMemberships",
+                "20261128184113_AddUnorderedPhysicalReceiptClaims"],
             context.Database.GetMigrations().TakeLast(30));
         Assert.False(context.Database.HasPendingModelChanges());
 

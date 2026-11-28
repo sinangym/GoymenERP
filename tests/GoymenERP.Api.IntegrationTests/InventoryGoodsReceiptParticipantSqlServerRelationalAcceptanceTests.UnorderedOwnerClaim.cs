@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Data.SqlClient;
 using GoymenERP.Api.PurchasingRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Application.Contracts;
@@ -58,6 +59,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(occurrenceBefore, await run.ScalarAsync<string>("SELECT RecordJson FROM purchasing.UnorderedAcceptanceFacts WHERE AcceptanceId=@id", ("@id", source.Source.AcceptanceId)));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrders"));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.IncomingInvoices"));
+        var migration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddUnorderedPhysicalReceiptClaims();
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
+        var blocked = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard.Sql));
+        Assert.Equal(52371, blocked.Number);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedPhysicalReceipts WHERE ReceiptId=@id", ("@id", request.ReceiptId)));
+
     }
 
     [SqlServerFact]

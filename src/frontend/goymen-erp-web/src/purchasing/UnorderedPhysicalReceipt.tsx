@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useScopedCommandAttempt } from '../settings/useCommandAttempt'
+import { Field } from '../ui/Field'
+import { Button } from '../ui/Button'
+import { StateBlock } from '../shell/StateBlock'
+import { classifyOutcome } from '../shell/uiState'
+import type { UnorderedAcceptanceRecord } from './unorderedAcceptanceContract'
+import type { UnorderedAcceptanceScope } from './unorderedAcceptanceApi'
+import { fetchUnorderedPhysicalOptions, isUnorderedPhysicalRequest, recordUnorderedPhysicalReceipt,
+  type UnorderedPhysicalReceipt as Receipt, type UnorderedPhysicalRequest } from './unorderedPhysicalReceiptApi'
+import { UNORDERED_PHYSICAL_TEXT as T } from './unorderedPhysicalReceiptText'
+
+/** Consumes the actual newly recorded owner source. No arbitrary occurrence, product or profile identity input. */
+export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendingChange }: {
+  readonly scope: UnorderedAcceptanceScope
+  readonly occurrence: UnorderedAcceptanceRecord
+  readonly readScope: () => UnorderedAcceptanceScope | null
+  readonly onPendingChange: (pending: boolean) => void
+}) {
+  const live = useRef({ scope, occurrence, readScope })
+  live.current = { scope, occurrence, readScope }
+  const source = occurrence.source
+  const [location, setLocation] = useState('')
+  const [label, setLabel] = useState('')
+  const [heat, setHeat] = useState('')
+  const [coil, setCoil] = useState('')
+  const [kg, setKg] = useState('')
+  const [pieces, setPieces] = useState('')
+  const [invalid, setInvalid] = useState(false)
+  const options = useQuery({
+    queryKey: ['nopo-physical-options', scope.sessionBinding, scope.actorId, scope.companyId, scope.contextRevision, source.acceptanceId, source.acceptanceLineId],
+    retry: false, gcTime: 0, staleTime: 0,
+    queryFn: ({ signal }) => fetchUnorderedPhysicalOptions(scope, occurrence, readScope, signal),
+  })
+  const attempt = useScopedCommandAttempt<UnorderedPhysicalRequest, Receipt>(
+    `purchasing.unordered-physical-receipt:${source.acceptanceId}:${source.acceptanceLineId}`,
+    (request, key) => {
+      const current = live.current
+      return recordUnorderedPhysicalReceipt(current.scope, current.occurrence, request, key, current.readScope)
+    }, isUnorderedPhysicalRequest)
+  useEffect(() => { onPendingChange(attempt.hasPendingRetry || attempt.status.kind === 'busy') }, [attempt.hasPendingRetry, attempt.status.kind, onPendingChange])
+  const frozen = attempt.status.kind === 'busy' || attempt.hasPendingRetry || attempt.status.kind === 'applied'
+  const data = options.data?.type === 'ok-single' && !options.isFetching ? options.data.data : null
+  const submit = () => {
+    if (frozen || data === null || !data.locations.some(row => row.locationId === location)) return
+    const request: UnorderedPhysicalRequest = {
+      receiptId: crypto.randomUUID(), expectedAcceptanceVersion: String(data.occurrence.source.version),
+      lotId: crypto.randomUUID(), labelId: crypto.randomUUID(), movementId: crypto.randomUUID(),
+      locationId: location, labelCode: label, heatNumber: heat === '' ? null : heat,
+      coilNumber: coil === '' ? null : coil, measuredQuantityKg: kg,
+      pieceCount: pieces === '' ? null : /^[1-9][0-9]*$/.test(pieces) ? Number(pieces) : 0,
+    }
+    if (!isUnorderedPhysicalRequest(request)) { setInvalid(true); return }
+    setInvalid(false)
+    void attempt.run(request)
+  }
+  return <section aria-label={T.heading}>
+    <h2>{T.heading}</h2>
+    <p>{T.help}</p>
+    <p>{T.accepted}: {source.acceptedQuantity}</p>
+    {options.isFetching ? <p role="status">{T.loading}</p> : options.data !== undefined && options.data.type !== 'ok-single'
+      ? <StateBlock state={classifyOutcome(options.data)} subject={T.heading} /> : null}
+    <fieldset disabled={frozen || data === null}>
+      <Field label={T.location}>{props => <select {...props} value={location} onChange={event => setLocation(event.target.value)}>
+        <option value="">{T.choose}</option>
+        {data?.locations.map(row => <option key={row.locationId} value={row.locationId}>
+          {row.siteName} — {row.locationCode} — {row.locationName}
+        </option>)}
+      </select>}</Field>
+      {data?.searchWindowFull ? <p>{T.locationsFull}</p> : null}
+      <Field label={T.label}>{props => <input {...props} maxLength={64} value={label} onChange={event => setLabel(event.target.value)} />}</Field>
+      <Field label={T.heat}>{props => <input {...props} maxLength={64} value={heat} onChange={event => setHeat(event.target.value)} />}</Field>
+      <Field label={T.coil}>{props => <input {...props} maxLength={64} value={coil} onChange={event => setCoil(event.target.value)} />}</Field>
+      <Field label={T.kg}>{props => <input {...props} inputMode="decimal" value={kg} onChange={event => setKg(event.target.value)} />}</Field>
+      <Field label={T.pieces}>{props => <input {...props} inputMode="numeric" value={pieces} onChange={event => setPieces(event.target.value)} />}</Field>
+      <Button type="button" onClick={submit}>{T.save}</Button>
+    </fieldset>
+    {invalid ? <p role="alert">{T.invalid}</p> : null}
+    {attempt.status.kind === 'busy' ? <p role="status">{T.sending}</p> : null}
+    {attempt.status.kind === 'unknown' ? <p role="alert">{T.unknown}</p> : null}
+    {attempt.status.kind === 'refused' ? <p role="alert">{T.refused} ({attempt.status.status})</p> : null}
+    {attempt.hasPendingRetry ? <Button type="button" disabled={attempt.status.kind === 'busy'} onClick={() => void attempt.retry()}>{T.retry}</Button> : null}
+    {attempt.status.kind === 'applied' ? <p role="status">{T.done}</p> : null}
+  </section>
+}

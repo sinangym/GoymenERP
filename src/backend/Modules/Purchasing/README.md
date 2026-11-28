@@ -596,3 +596,10 @@ are present; actual SQL acceptance remains NOT_RUN until the train closure.
 ## MIXED-MIN — explicit Draft service membership prerequisite
 
 `20261128042229_AddPurchaseOrderServiceMemberships` is additive EF-generated DDL. A company-scoped native service belongs to one parent; the exact prepared revision, complete recorded batch and original parent version slot are retained. Down first refuses with `THROW 52361` while any membership history exists (forward fix); empty history can roll back. No existing rows are rewritten. Restore runs no approval command and does not increment the recorded version. Mixed approval admission remains unavailable until one owner transaction, complete native UI/Work preview and original parent/child receipts are connected. Actual SQL acceptance remains NOT_RUN; pins and full closure checks follow the existing train rules.
+
+
+### Siparişsiz fiziksel kabul geçmişi
+`AddUnorderedPhysicalReceiptClaims` yalnız şirket kapsamındaki fiziksel kabul ve tekrar makbuz tablolarını ekler.
+Herhangi bir kabul veya tekrar geçmişi varsa Down, kilitli ilk sorguda `52371` ile durur; geçmiş silinmez.
+Bu durumda eski sürüme destructive rollback yerine gözden geçirilmiş ileri düzeltme uygulanır.
+Fiilî kabul faturadan ve maliyet değerlemesinden ayrıdır; sipariş veya sıfır değerlenmiş maliyet üretilmez.
