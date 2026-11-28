@@ -100,6 +100,7 @@ public static partial class DocumentsModuleExtensions
 
         services.AddScoped<DocumentService>(CreateService);
         services.AddScoped<IDocumentService>(serviceProvider => serviceProvider.GetRequiredService<DocumentService>());
+        services.AddScoped<IDocumentRecordEmailArchiveV1>(serviceProvider => serviceProvider.GetRequiredService<DocumentService>());
         // F-026 (PLT-S9): producing modules store their generated PDFs through the same scoped service and fences.
         services.AddScoped<IGeneratedDocumentStorePortV1>(serviceProvider => serviceProvider.GetRequiredService<DocumentService>());
         AddDocumentBranding(services, configuration);
@@ -117,7 +118,8 @@ public static partial class DocumentsModuleExtensions
         serviceProvider.GetService<IDocumentObjectStoreV1>(),
         serviceProvider.GetService<IDocumentContentScannerV1>(),
         serviceProvider.GetRequiredService<DocumentsServiceBindings>(),
-        serviceProvider.GetRequiredService<TimeProvider>());
+        serviceProvider.GetRequiredService<TimeProvider>(),
+        emailRetention: serviceProvider.GetService<IDocumentRecordEmailRetentionReadV1>());
 
     // Production: the company's own server directory and Windows Defender, both or neither (fail-closed either way).
     private static void RegisterProductionStorageAndScanner(IServiceCollection services, IConfiguration configuration, string? scannerMode)

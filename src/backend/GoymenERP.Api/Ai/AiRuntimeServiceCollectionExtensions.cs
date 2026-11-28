@@ -1,3 +1,4 @@
+using GoymenERP.Api.Ai.Email;
 using GoymenERP.Api.Ai.DocumentDrafts;
 using GoymenERP.Api.Ai.Commands;
 using GoymenERP.Api.Ai.External;
@@ -153,6 +154,13 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddScoped<IAiStepUpVerifierV1, AiLocalAccountStepUpVerifier>();
         services.AddScoped<AiCommandToolCatalog>();
         services.AddScoped<AiCommandPipeline>();
+        // AI-D55/D56: native human email admission, not an AI command tool or an activated sender.
+        services.TryAddScoped<AiEmailNativeAuthorityV1>();
+        services.TryAddScoped<IAiEmailAuthorityV1>(provider => provider.GetRequiredService<AiEmailNativeAuthorityV1>());
+        services.TryAddScoped<AiEmailRecipientResolverV1>();
+        services.TryAddScoped<AiDurableEmailOwnerV1>();
+        services.TryAddScoped<IAiApprovedEmailOwnerV1>(provider => provider.GetRequiredService<AiDurableEmailOwnerV1>());
+        services.TryAddScoped<AiApprovedEmailServiceV1>();
         return services;
     }
 
