@@ -64,6 +64,42 @@ public sealed class ProductBaseUnitStockEligibilityTests
         Assert.All(world.Authorization.AskedPermissions, p => Assert.Equal(GoymenERP.BuildingBlocks.Security.ErpPermissions.PurchasingGoodsReceiptsRecord, p));
     }
 
+    [Theory]
+    [InlineData("none")] [InlineData("grant")] [InlineData("company")] [InlineData("actor")]
+    [InlineData("profile")] [InlineData("record")]
+    public async Task Native_unordered_owner_reuses_the_real_nonsteel_proof_and_rejects_late_source_changes(string drift)
+    {
+        var world = NonSteel();
+        var unused = new UnusedPurchaseReads();
+        var reads = 0;
+        if (drift == "grant") world.Settings.During = () => world.Authorization.Granted = false;
+        if (drift is "company" or "actor") world.Settings.During = () => world.Change(drift);
+        if (drift == "profile") world.Settings.Shape = (_, p) => p with { Profile = p.Profile with { Version = ++reads } };
+        if (drift == "record") world.Settings.During = () => world.Records.Record = world.Records.Record! with { Version = 55 };
+        IProductUnorderedAcceptanceSelectionV1 owner = new ProductUnorderedAcceptanceSelectionServiceV1(world.Company,
+            world.User, world.Authorization, unused, unused, unused, new ProductUnitProfileAdapter(world.Settings, world.Company),
+            world.Records, world.Family, new DefinitionSource(Definition()));
+        if (drift == "none")
+        {
+            var answer = await owner.EvaluateBaseUnitAsync(Selection, default);
+            Assert.Empty(answer.Errors);
+            var proof = Assert.IsType<ProductStockSnapshotV2>(answer.Snapshot);
+            Assert.Equal(ProductStockCategoryV2.StockableNonSteelMaterial, proof.Category);
+            Assert.Equal((CompanyId, StockUnitId, 9007199254740993L, 0),
+                (proof.CompanyId, proof.UnitId, proof.UnitProfileVersion, proof.QuantityScale));
+        }
+        else Assert.Equal(drift is "grant" or "company" or "actor" ? 403 : 503,
+            (await Assert.ThrowsAsync<ProductOperationException>(() => owner.EvaluateBaseUnitAsync(Selection, default))).StatusCode);
+        Assert.All(world.Authorization.AskedPermissions, p => Assert.Equal(GoymenERP.BuildingBlocks.Security.ErpPermissions.PurchasingGoodsReceiptsRecord, p));
+    }
+
+    private sealed class UnusedPurchaseReads : IProductPurchaseRecordReader, IProductPurchaseCandidateReader, IProductPurchaseFamilyRequirementPolicyV1
+    {
+        public Task<ProductStoredRecord?> ReadAsync(ProductPurchaseReadScope scope, Guid id, CancellationToken token) => throw new InvalidOperationException("Base proof must use the native stock owner reader.");
+        public Task<ProductPurchaseCandidateWindow> ReadAsync(ProductPurchaseReadScope scope, ProductPurchaseCandidateQueryV1 query, CancellationToken token) => throw new InvalidOperationException("No general candidate query during base proof.");
+        public Task<IReadOnlyList<ProductFieldError>> ValidateAsync(ProductCardView card, CancellationToken token) => throw new InvalidOperationException("No purchase-family substitute for the released stock proof.");
+    }
+
     [Fact]
     public async Task Legacy_family_policy_keeps_nonsteel_out_of_steel_V1_paths_even_with_a_kg_binding()
     {

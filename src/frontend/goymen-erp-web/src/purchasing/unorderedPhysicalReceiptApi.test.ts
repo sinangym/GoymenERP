@@ -85,3 +85,15 @@ it('reloads through the narrow authorized owner route and retains an already adm
   expect((await fetchUnorderedPhysicalOptionsById(scope, id(2), id(3), () => scope)).type).toBe('malformed')
   expect((await fetchUnorderedPhysicalOptionsById(scope, id(2), id(3), () => ({ ...scope, contextRevision: 2 }))).type).toBe('fence-stale')
 })
+
+it('never releases a retained receipt after current receipt authority is refused or a company fence changes', async () => {
+  const options = { occurrence: source, locations: [], searchWindowFull: false, existingReceipt: receipt().record }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(options), { status: 403 })))
+  expect(await fetchUnorderedPhysicalOptionsById(scope, id(2), id(3), () => scope)).toMatchObject({ type: 'http', status: 403 })
+  let live = scope
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(() => {
+    live = { ...scope, companyId: id(99) }
+    return Promise.resolve(new Response(JSON.stringify(options), { status: 200 }))
+  }))
+  expect(await fetchUnorderedPhysicalOptionsById(scope, id(2), id(3), () => live)).toEqual({ type: 'fence-stale' })
+})

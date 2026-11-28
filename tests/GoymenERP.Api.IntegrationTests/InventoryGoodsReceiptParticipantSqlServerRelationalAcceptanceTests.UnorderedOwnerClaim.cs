@@ -2,6 +2,8 @@ using System.Data;
 using Microsoft.Data.SqlClient;
 using GoymenERP.Api.PurchasingRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
@@ -66,6 +68,28 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(occurrenceBefore, await run.ScalarAsync<string>("SELECT RecordJson FROM purchasing.UnorderedAcceptanceFacts WHERE AcceptanceId=@id", ("@id", source.Source.AcceptanceId)));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrders"));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.IncomingInvoices"));
+        // A retained success does not depend on today's supplier/product/profile/location eligibility.
+        // These mutable readers are deliberately absent: any accidental re-read makes the host refuse.
+        var authority = new UnorderedReloadAuthority();
+        var host = new PurchaseUnorderedPhysicalReceiptHostV1(db, company, new FixedCurrentUser(run.Actor, CompanyA), authority,
+            new CorrelationContext(), owner, null!, null!, null!, null!, writer, TimeProvider.System);
+        var retainedOptions = await host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId);
+        Assert.NotNull(retainedOptions.ExistingReceipt);
+        Assert.Equal(request.ReceiptId, retainedOptions.ExistingReceipt.Physical.ReceiptId);
+        Assert.Empty(retainedOptions.Locations);
+        Assert.Null(retainedOptions.BaseUnit);
+        authority.Granted = false;
+        Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
+            host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
+        authority.Granted = true; company.Set(CompanyB);
+        Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
+            host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
+        company.Set(CompanyA);
+        authority.RevokeAt = authority.Calls + 2;
+        Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
+            host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id=@id", ("@id", request.MovementId)));
+
         var migration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddUnorderedPhysicalReceiptClaims();
         var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
         var blocked = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard.Sql));
@@ -123,6 +147,19 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 request.OccurredAtUtc, request.Evidence, request.ControlEvidence) { Declaration = new(day, null) }, "1", "1", request.UnitProfile,
                 envelope.ActorId, GoodsReceiptTime)), _ => Task.CompletedTask, default);
         return write.Record;
+    }
+    private sealed class UnorderedReloadAuthority : IErpAuthorityRevalidationService
+    {
+        public bool Granted { get; set; } = true;
+        public int Calls { get; private set; }
+        public int? RevokeAt { get; set; }
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
+        {
+            Calls++;
+            Assert.Equal(PurchasingPermissionManifestV1.GoodsReceiptsRecord, permission);
+            return Task.FromResult(Granted && (RevokeAt is null || Calls < RevokeAt) && companyId == CompanyA
+                ? new PermissionScope(true, true, new HashSet<string> { "SENTETIK-NOPO" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
+        }
     }
     private static PurchasingWriteEnvelope PhysicalEnvelope(Run run, string key, string correlation) => new(run.Actor.ToString("D"),
         PurchasingPermissionManifestV1.GoodsReceiptsRecord, ["SENTETIK-PURCHASING"], correlation, null, key, "Integration", null, null);
