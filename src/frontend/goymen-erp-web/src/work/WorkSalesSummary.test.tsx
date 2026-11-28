@@ -9,8 +9,8 @@ import { ShellProvider } from '../shell/ShellProvider'
 import { COMPANY_A, COMPANY_B, IDENTITY, installFetch, json, problem } from '../settings/testHarness'
 import { AI_PANEL_CAPABILITY } from '../ai/aiCapabilities'
 import { AI_FEEDBACK_TEXT as FEEDBACK } from '../ai/aiFeedbackText'
-import { WorkSalesSummary } from './WorkSalesSummary'
-import { WORK_SALES_SUMMARY_TEXT as T } from './workSalesSummaryText'
+import { WorkSalesSummary, WorkPurchasingSummary } from './WorkSalesSummary'
+import { WORK_SALES_SUMMARY_TEXT as T, WORK_PURCHASING_SUMMARY_TEXT as P } from './workSalesSummaryText'
 
 const draftId = 'cccccccc-0000-4000-8000-000000000001', answerId = 'dddddddd-0000-4000-8000-000000000002'
 const toolId = 'sales.draft-summary.v1', targetKind = 'sales.order.draft-summary', digest = 'sha256:' + 'a'.repeat(64)
@@ -25,9 +25,10 @@ const source = { targetKind, targetId: draftId, title: 'SENTETIK satış taslağ
 function reply() { return { outcome: 'answered', toolResults: [{ toolId, toolVersion: '1', outcome: 'succeeded', contentJson: JSON.stringify(content), source: { ...source } }],
   answer: { text: summary, citations: [{ toolId, toolVersion: '1', targetKind, targetId: draftId, title: source.title, sourceVersion: digest, asOfUtc: source.asOfUtc }],
     modelDeployment: 'SENTETIK-local', policyVersion: 'SENTETIK-policy', answerId } } }
-function mount(companyId = COMPANY_A, version = '7') {
+function mount(companyId = COMPANY_A, version = '7', purchasing = false) {
+  const routeCapabilities = purchasing ? [AI_PANEL_CAPABILITY, 'purchasing.orders.detail'] : capabilities
   const router = createMemoryRouter([{ path: '/', element: <AppShell />, children: [
-    { path: 'summary-test', element: <CapabilityRoute capability={capabilities}><WorkSalesSummary companyId={companyId} draftId={draftId} expectedVersion={version} /></CapabilityRoute> },
+    { path: 'summary-test', element: <CapabilityRoute capability={routeCapabilities}>{purchasing ? <WorkPurchasingSummary companyId={companyId} orderId={draftId} expectedVersion={version} /> : <WorkSalesSummary companyId={companyId} draftId={draftId} expectedVersion={version} />}</CapabilityRoute> },
     { path: 'summary-next', element: <CapabilityRoute capability={capabilities}><WorkSalesSummary companyId={COMPANY_A} draftId={draftId} expectedVersion="8" /></CapabilityRoute> },
     { path: 'summary-away', element: <p>SENTETIK başka kayıt</p> },
   ] }], { initialEntries: ['/summary-test'] })
@@ -194,4 +195,46 @@ it('accepts actual native missing-owner states without changing them into readin
   expect(await screen.findByRole('region', { name: FEEDBACK.heading })).toBeTruthy()
   const ask = calls.filter(call => call.url.endsWith('/ai/ask')); expect(ask).toHaveLength(1)
   expect(ask[0]!.body).toMatchObject({ question: T.question, openRecordContext: { targetKind, targetId: draftId } })
+})
+
+const purchaseTool = 'purchasing.order-summary.v1', purchaseTarget = 'purchasing.order.summary'
+const purchaseReady = { ...ready, tools: [{ toolId: purchaseTool, version: '1', ownerModule: 'Purchasing', dataClass: 'Internal' }] }
+const purchaseContent = { orderId: draftId, version: '7', status: 'Draft', lineCount: 1, lines: [{ lineId: draftId, lineNo: 1, kind: 'General',
+  parentLineId: null, sourceRequestLineId: null, productId: draftId, productVersion: '1', unitId: draftId,
+  ordered: '2.5000', technical: '0', committed: '0', accepted: '0', remaining: '2.5000', cancelled: '0', closed: '0' }] }
+function purchaseReply() {
+  const value = reply()
+  return { ...value, toolResults: [{ ...value.toolResults[0]!, toolId: purchaseTool, contentJson: JSON.stringify(purchaseContent),
+    source: { ...source, targetKind: purchaseTarget } }], answer: { ...value.answer,
+      citations: [{ ...value.answer.citations[0]!, toolId: purchaseTool, targetKind: purchaseTarget }] } }
+}
+it('reuses request/receipt/C9 only after exact purchasing owner proof under independent read authority', async () => {
+  const calls = install({ capabilities: [AI_PANEL_CAPABILITY, 'purchasing.orders.detail'], ai: purchaseReady, answer: () => json(purchaseReply()) })
+  mount(COMPANY_A, '7', true); fireEvent.click(await screen.findByRole('button', { name: P.request }))
+  expect(await screen.findByText(summary)).toBeTruthy(); expect(screen.getByText(P.scope)).toBeTruthy()
+  expect(await screen.findByRole('region', { name: FEEDBACK.heading })).toBeTruthy()
+  const ask = calls.filter(call => call.url.endsWith('/ai/ask')); expect(ask).toHaveLength(1)
+  expect(ask[0]!.body).toEqual({ question: P.question, openRecordContext: { targetKind: purchaseTarget, targetId: draftId } })
+  expect(calls.filter(call => call.method === 'POST')).toHaveLength(1)
+})
+it.each(['version', 'quantity', 'line-count', 'parent', 'extra', 'citation', 'answer-id'])('withholds purchasing text and C9 for invalid native proof: %s', async fault => {
+  const value = purchaseReply()
+  const facts = structuredClone(purchaseContent)
+  if (fault === 'version') facts.version = '8'
+  if (fault === 'quantity') facts.lines[0]!.ordered = '2.5\n'
+  if (fault === 'line-count') facts.lineCount = 2
+  if (fault === 'parent') { facts.lines[0]!.kind = 'Technical' }
+  value.toolResults[0]!.contentJson = JSON.stringify(fault === 'extra' ? { ...facts, risk: 'low' } : facts)
+  if (fault === 'citation') value.answer.citations[0]!.targetKind = targetKind
+  if (fault === 'answer-id') value.answer.answerId = '00000000-0000-0000-0000-000000000000'
+  const calls = install({ capabilities: [AI_PANEL_CAPABILITY, 'purchasing.orders.detail'], ai: purchaseReady, answer: () => json(value) })
+  mount(COMPANY_A, '7', true); fireEvent.click(await screen.findByRole('button', { name: P.request }))
+  expect(await screen.findByText(P.stale)).toBeTruthy(); expect(screen.queryByText(summary)).toBeNull()
+  expect(calls.some(call => call.url.includes('/ai/answers/'))).toBe(false)
+})
+it('does not substitute Purchasing approval or Sales read for Purchasing source read authority', async () => {
+  const calls = install({ capabilities: [AI_PANEL_CAPABILITY, 'purchasing.orders.approve', 'sales.drafts.detail'], ai: purchaseReady })
+  mount(COMPANY_A, '7', true)
+  await waitFor(() => expect(calls.some(call => call.url.endsWith('/shell/capabilities'))).toBe(true))
+  expect(calls.some(call => call.url.endsWith('/ai/capabilities') || call.url.endsWith('/ai/ask'))).toBe(false)
 })

@@ -64,7 +64,7 @@ import { OFFICIAL_SALES_INVOICE_TEXT as OFFICIAL } from '../finance/officialSale
 import { PRICE_LIST_TEXT as PRICE } from '../product/priceLists/priceListText'
 import { CREDIT_LIMIT_TEXT as CREDIT_LIMIT } from '../finance/CreditLimitText'
 import { AI_PANEL_CAPABILITY } from '../ai/aiCapabilities'
-import { WorkSalesSummary } from './WorkSalesSummary'
+import { WorkSalesSummary, WorkPurchasingSummary } from './WorkSalesSummary'
 import { customerReturnText as CUSTOMER_RETURN } from '../logistics/customerReturnText'
 import { DISPATCH_NOTE_TEXT as DISPATCH } from '../logistics/logisticsText'
 import { BANK_COLUMN, BANK_MASTER_NOTICE, IBAN_CHANGE_NEW, IBAN_CHANGE_REASON, currencyFallback } from '../finance/bankAccountText'
@@ -642,6 +642,8 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
       </div> : null}
       {kind === 'sales.order-draft.v1' && hasCapability(shell, AI_PANEL_CAPABILITY) && hasCapability(shell, 'sales.drafts.detail')
         ? <WorkSalesSummary companyId={preview.companyId} draftId={preview.itemId} expectedVersion={preview.sourceVersion} /> : null}
+      {kind === 'purchasing.order.v1' && hasCapability(shell, AI_PANEL_CAPABILITY) && hasCapability(shell, 'purchasing.orders.detail')
+        ? <WorkPurchasingSummary companyId={preview.companyId} orderId={preview.itemId} expectedVersion={preview.sourceVersion} /> : null}
       {(preview.pending || (salesRequest || salesQuoteConversion) && preview.rejectionSupported === true) && !reconciledHistorical ? <fieldset disabled={frozen}>
         {salesDiscount && preview.salesDiscount ? <><p>{DISCOUNT.reasonHelp}</p>{preview.salesDiscount.lines.filter(line=>line.discountCheck?.requiresApproval===true&&line.discountCheck.approvedBy===null).map(line=><label key={line.lineId}>{DISCOUNT.lineReason(line.lineNo)}<textarea value={currentDiscountReasons[line.lineId]??''} onChange={event=>{setDiscountReasons({...currentDiscountReasons,[line.lineId]:event.target.value});setDiscountReasonBinding(currentDiscountBinding)}} /></label>)}</> : null}
         {salesPriceFloor && preview.salesPriceFloor ? <><p>{FLOOR.reasonHelp}</p>{preview.salesPriceFloor.lines.filter(line=>line.floorException!==null&&line.floorException.approvedBy===null).map(line=><label key={line.lineId}>{FLOOR.lineReason(line.lineNo)}<textarea value={currentFloorReasons[line.lineId]??''} onChange={event=>{setFloorReasons({...currentFloorReasons,[line.lineId]:event.target.value});setFloorReasonBinding(currentFloorBinding)}} /></label>)}</> : null}

@@ -10,7 +10,7 @@ import { priceKind, priceCap, priceHuman } from './priceListDecisionFixture'
 import { PRICE_LIST_TEXT as PRICE } from '../product/priceLists/priceListText'
 import { AI_PANEL_CAPABILITY } from '../ai/aiCapabilities'
 import { AI_FEEDBACK_TEXT as FEEDBACK } from '../ai/aiFeedbackText'
-import { WORK_SALES_SUMMARY_TEXT as SUMMARY } from './workSalesSummaryText'
+import { WORK_SALES_SUMMARY_TEXT as SUMMARY, WORK_PURCHASING_SUMMARY_TEXT as PURCHASE_SUMMARY } from './workSalesSummaryText'
 import { customerReturnText as CUSTOMER_RETURN } from '../logistics/customerReturnText'
 import { CUSTOMER_RETURN_WORK_DECISION_CAPABILITY } from './workDecisionApi'
 import { DISPATCH_NOTE_WORK_DECISION_CAPABILITY } from './workDecisionApi'
@@ -2873,4 +2873,20 @@ it('shows full native Int32-max journal revision but cannot send a nonincrementa
  mountJournalReversalCandidate();await screen.findByRole('region',{name:T.journalReversalTitle})
  expect(screen.getByRole('button',{name:T.approve}).matches(':disabled')).toBe(true)
  fireEvent.click(screen.getByRole('button',{name:T.approve}));expect(calls.some(c=>c.method==='POST')).toBe(false)
+})
+
+it('mounts Purchasing source-bound summary after native evidence and before the unchanged native approval', async () => {
+ const calls=installFetch({capabilities:[orderCap,AI_PANEL_CAPABILITY,'purchasing.orders.detail'],respond:url=>{
+  if(url.includes(orderPath))return json(orderPreview)
+  if(url.endsWith('/ai/capabilities'))return json({availability:'ready',panelAvailable:true,tools:[{toolId:'purchasing.order-summary.v1',version:'1',ownerModule:'Purchasing',dataClass:'Internal'}]})
+  return undefined
+ }})
+ mount(orderRoute,true)
+ const summary=await screen.findByRole('region',{name:PURCHASE_SUMMARY.heading})
+ const evidence=screen.getByRole('region',{name:T.reference}),approve=screen.getByRole('button',{name:T.approve})
+ expect(evidence.compareDocumentPosition(summary)&Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+ expect(summary.compareDocumentPosition(approve)&Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+ expect(screen.getByText(PURCHASE_SUMMARY.scope)).toBeTruthy()
+ expect((approve as HTMLButtonElement).disabled).toBe(false)
+ expect(calls.some(call=>call.url.endsWith('/ai/ask')||call.method==='POST')).toBe(false)
 })
