@@ -123,7 +123,7 @@ public sealed partial class PurchasingHttpAcceptanceTests
             CancellationToken cancellationToken = default) => Task.FromResult(new PurchaseInvoiceReceiptCandidatePageV1(invoiceId, invoiceLineId, "1", pageIndex, false, []));
     }
 
-    private sealed class IncomingInvoiceHttpOwner : IPurchaseIncomingInvoiceWorkflowV1
+    private sealed partial class IncomingInvoiceHttpOwner : IPurchaseIncomingInvoiceWorkflowV1
     {
         public Guid Id { get; } = Guid.NewGuid();
         public int? FailureStatus { get; init; }

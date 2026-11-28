@@ -13,3 +13,11 @@ public interface IPurchaseUnorderedInvoiceMatchSourceV1
     Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedReceiptMatch>> ReadAsync(PurchaseIncomingInvoice invoice,
         IReadOnlyList<Guid> reviewIds, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default);
 }
+
+public static class PurchaseUnorderedInvoiceMatchContractV1
+{
+    public static bool Valid(PurchaseIncomingInvoiceUnorderedMatchRequestV1? request) => request is not null
+        && PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(request.ExpectedVersion, out _)
+        && request.ReviewIds is { Count: > 0 } && request.ReviewIds.All(x => x != Guid.Empty)
+        && request.ReviewIds.Distinct().Count() == request.ReviewIds.Count;
+}
