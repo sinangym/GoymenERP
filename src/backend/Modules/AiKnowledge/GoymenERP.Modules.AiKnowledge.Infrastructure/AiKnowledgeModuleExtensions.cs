@@ -1,5 +1,6 @@
 using GoymenERP.Modules.AiKnowledge.Domain;
 using GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence;
+using GoymenERP.Modules.AiKnowledge.Infrastructure.ScheduledTasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,6 +49,9 @@ public static class AiKnowledgeModuleExtensions
         services.AddScoped<IAiCommandPersistenceV1, AiCommandPersistenceV1>();
         services.AddScoped<IAiAnswerReceiptPersistenceV1, AiAnswerReceiptPersistenceV1>();
         services.AddScoped<IAiFeedbackPersistenceV1, AiFeedbackPersistenceV1>();
+        // Owner lifecycle only: absent authority/Settings/Audit remains unavailable. No timer or hosted worker.
+        services.AddScoped<IAiScheduledTaskPersistenceV1, AiScheduledTaskPersistenceV1>();
+        services.AddScoped<IAiScheduledTaskServiceV1, AiScheduledTaskServiceV1>();
         return services;
     }
 
