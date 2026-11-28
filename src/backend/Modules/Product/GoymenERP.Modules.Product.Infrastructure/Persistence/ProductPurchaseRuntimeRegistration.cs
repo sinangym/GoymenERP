@@ -19,10 +19,13 @@ public static class ProductPurchaseRuntimeRegistration
         services.AddScoped<IProductPurchaseCandidateReader>(p => p.GetRequiredService<SqlProductPurchaseReader>());
         services.AddScoped<ProductPurchaseEligibilityService>();
         services.AddScoped<ProductPurchaseCandidateService>();
+        services.AddScoped<ProductUnorderedAcceptanceSelectionServiceV1>();
         services.AddScoped<IProductPurchaseEligibilityV1>(p => Available(p)
             ? p.GetRequiredService<ProductPurchaseEligibilityService>() : new UnavailableProductPurchaseSelection());
         services.AddScoped<IProductPurchaseCandidatesV1>(p => Available(p)
             ? p.GetRequiredService<ProductPurchaseCandidateService>() : new UnavailableProductPurchaseSelection());
+        services.AddScoped<IProductUnorderedAcceptanceSelectionV1>(p => Available(p)
+            ? p.GetRequiredService<ProductUnorderedAcceptanceSelectionServiceV1>() : new UnavailableProductPurchaseSelection());
         return services;
 
         bool Available(IServiceProvider p) => runtimeEnabled(p) && p.GetService<ISettingsPrerequisiteProvider>() is not null
@@ -30,7 +33,7 @@ public static class ProductPurchaseRuntimeRegistration
     }
 }
 
-internal sealed class UnavailableProductPurchaseSelection : IProductPurchaseEligibilityV1, IProductPurchaseCandidatesV1
+internal sealed class UnavailableProductPurchaseSelection : IProductPurchaseEligibilityV1, IProductPurchaseCandidatesV1, IProductUnorderedAcceptanceSelectionV1
 {
     public Task<ProductPurchaseEligibilityV1> EvaluateAsync(ProductPurchaseSelectionV1 selection, CancellationToken cancellationToken)
     {

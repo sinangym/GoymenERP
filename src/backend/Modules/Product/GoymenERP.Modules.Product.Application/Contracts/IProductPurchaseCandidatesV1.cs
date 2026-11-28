@@ -7,6 +7,9 @@ public interface IProductPurchaseCandidatesV1
     Task<ProductPurchaseCandidatesV1> SearchAsync(ProductPurchaseCandidateQueryV1 query,
         CancellationToken cancellationToken);
 }
+/// <summary>ALS-D131: only the unordered acceptance form and its command-time eligibility.
+/// Uses current company-wide purchasing.goods-receipts.record, never a general Product read grant.</summary>
+public interface IProductUnorderedAcceptanceSelectionV1 : IProductPurchaseCandidatesV1, IProductPurchaseEligibilityV1 { }
 /// <summary>Limit (1..100, default 25) bounds examined records, not promised eligible results.</summary>
 public sealed record ProductPurchaseCandidateQueryV1(string? Q, DateOnly EffectiveOn, int Limit = 25);
 /// <summary>Refine the search when SearchWindowFull. Empty is not an exhaustive catalogue claim.
