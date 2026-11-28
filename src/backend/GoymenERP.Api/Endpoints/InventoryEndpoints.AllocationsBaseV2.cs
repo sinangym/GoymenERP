@@ -1,0 +1,72 @@
+using GoymenERP.Api.Multitenancy;
+using GoymenERP.Api.OpenApi;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Inventory.Application;
+
+namespace GoymenERP.Api.Endpoints;
+
+public static partial class InventoryEndpoints
+{
+    public const string PhysicalAllocationsBasePathV2 = "/api/v2/inventory/physical-allocations";
+    public static IEndpointRouteBuilder MapInventoryPhysicalAllocationV2Endpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost(PhysicalAllocationsBasePathV2, (HttpContext http, InventoryPhysicalAllocationHostService owner,
+            ICurrentUser user, ICorrelationContext correlation, CancellationToken token) =>
+            ExecuteBaseAllocationEndpoint<CreateInventoryPhysicalAllocationRequestV2>(http, user, correlation, BaseAllocationOperation.Create,
+                async (request, metadata) => { var result = await owner.CreateBaseAsync(request, metadata, token); return new(result.Allocation, result.IsReplay, result.OriginalCorrelationId); }, token))
+            .RequireCompanyContext().RequireAuthorization(ErpPermissions.InventoryPhysicalAllocationWrite)
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata()).WithName("CreateInventoryPhysicalAllocationV2").WithTags("Inventory").WithIdempotencyContract(200)
+            .Accepts<CreateInventoryPhysicalAllocationRequestV2>("application/json").Produces<InventoryPhysicalAllocationViewV2>(201).Produces<InventoryPhysicalAllocationViewV2>(200)
+            .ProducesErpBadRequest([.. InventoryPhysicalAllocationHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)]).ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
+            .ProducesErpConflict([.. InventoryPhysicalAllocationHttpCodesV1.CreateStatus409Codes.Order(StringComparer.Ordinal)]).ProducesErpUnprocessableEntity([.. InventoryPhysicalAllocationHttpCodesV1.CreateStatus422Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+        endpoints.MapPost(PhysicalAllocationsBasePathV2 + "/{allocationId:guid}/release", (Guid allocationId, HttpContext http, InventoryPhysicalAllocationHostService owner,
+            ICurrentUser user, ICorrelationContext correlation, CancellationToken token) =>
+            ExecuteBaseAllocationEndpoint<ReleasePhysicalAllocationV1>(http, user, correlation, BaseAllocationOperation.Release,
+                async (request, metadata) => { var result = await owner.ReleaseBaseAsync(allocationId, request, metadata, token); return new(result.Allocation, result.IsReplay, result.OriginalCorrelationId); }, token))
+            .RequireCompanyContext().RequireAuthorization(ErpPermissions.InventoryPhysicalAllocationWrite)
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata()).WithName("ReleaseInventoryPhysicalAllocationV2").WithTags("Inventory").WithIdempotencyContract(200)
+            .Accepts<ReleasePhysicalAllocationV1>("application/json").Produces<InventoryPhysicalAllocationViewV2>(200)
+            .ProducesErpBadRequest([.. InventoryPhysicalAllocationHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)]).ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
+            .ProducesErpConflict([.. InventoryPhysicalAllocationHttpCodesV1.ReleaseStatus409Codes.Order(StringComparer.Ordinal)]).ProducesErpUnprocessableEntity([.. InventoryPhysicalAllocationHttpCodesV1.ReleaseStatus422Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+        endpoints.MapPost(PhysicalAllocationsBasePathV2 + "/{allocationId:guid}/change", (Guid allocationId, HttpContext http, InventoryPhysicalAllocationHostService owner,
+            ICurrentUser user, ICorrelationContext correlation, CancellationToken token) =>
+            ExecuteBaseAllocationEndpoint<ChangeInventoryPhysicalAllocationRequestV2>(http, user, correlation, BaseAllocationOperation.Change,
+                async (request, metadata) => { var result = await owner.ChangeBaseAsync(allocationId, request, metadata, token); return new(result.Change, result.IsReplay, result.OriginalCorrelationId); }, token))
+            .RequireCompanyContext().RequireAuthorization(ErpPermissions.InventoryPhysicalAllocationWrite)
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata()).WithName("ChangeInventoryPhysicalAllocationV2").WithTags("Inventory").WithIdempotencyContract(200)
+            .Accepts<ChangeInventoryPhysicalAllocationRequestV2>("application/json").Produces<InventoryPhysicalAllocationChangeViewV2>(200)
+            .ProducesErpBadRequest([.. InventoryPhysicalAllocationHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)]).ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
+            .ProducesErpConflict([.. InventoryPhysicalAllocationHttpCodesV1.ChangeStatus409Codes.Order(StringComparer.Ordinal)]).ProducesErpUnprocessableEntity([.. InventoryPhysicalAllocationHttpCodesV1.ChangeStatus422Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+        return endpoints;
+    }
+    private static async Task<IResult> ExecuteBaseAllocationEndpoint<TRequest>(HttpContext http, ICurrentUser user,
+        ICorrelationContext correlation, BaseAllocationOperation operation, Func<TRequest, InventoryCommandMetadata, Task<BaseAllocationReply>> command,
+        CancellationToken token) where TRequest : class
+    {
+        SetPrivateNoStore(http.Response);
+        if (http.Request.Query.Count != 0) return AllocationProblem(400, InventoryAllocationCodesV1.ValidationFailed, correlation);
+        var body = await ReadStockScrapBodyAsync<TRequest>(http, correlation, token);
+        if (body.Problem is not null) return body.Problem;
+        try
+        {
+            var result = await command(body.Request!, TransportMetadata(user, correlation, body.Key));
+            if (string.IsNullOrWhiteSpace(result.OriginalCorrelationId)) return Results.Problem(statusCode: 503);
+            if (result.IsReplay) ApplyReplayHeaders(http, result.OriginalCorrelationId);
+            return Results.Json(result.Value, AllocationJson, statusCode: operation == BaseAllocationOperation.Create && !result.IsReplay ? 201 : 200);
+        }
+        catch (InventoryPhysicalAllocationHostException error) { return AllocationProblem(error.Status, error.Code, correlation); }
+        catch (InventoryAllocationException error)
+        {
+            if (error.Status is 401 or 403) return Results.Problem(statusCode: error.Status);
+            return operation == BaseAllocationOperation.Change ? ChangeAllocationProblem(error, correlation) : AllocationProblem(error, correlation, operation == BaseAllocationOperation.Create);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception) { return Results.Problem(statusCode: 503); }
+    }
+    private enum BaseAllocationOperation { Create, Release, Change }
+    private sealed record BaseAllocationReply(object Value, bool IsReplay, string OriginalCorrelationId);
+}

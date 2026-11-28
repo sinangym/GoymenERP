@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed class InventoryPhysicalAllocationHostServiceTests
+public sealed partial class InventoryPhysicalAllocationHostServiceTests
 {
     private static readonly Guid CompanyA = Guid.Parse("10000000-0000-0000-0000-000000000001");
     private static readonly Guid CompanyB = Guid.Parse("10000000-0000-0000-0000-000000000002");
@@ -524,7 +524,7 @@ public sealed class InventoryPhysicalAllocationHostServiceTests
         }
     }
 
-    private sealed class FakeWriter : IInventoryPhysicalAllocationWriterV1
+    private sealed partial class FakeWriter : IInventoryPhysicalAllocationWriterV1
     {
         public CreatePhysicalSalesAllocationV1? CreateRequest { get; private set; }
         public Guid? ReleaseId { get; private set; }
