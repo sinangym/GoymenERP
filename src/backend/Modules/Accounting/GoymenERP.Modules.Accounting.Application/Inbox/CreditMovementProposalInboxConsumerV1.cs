@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Globalization;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Multitenancy;
 
@@ -21,7 +22,7 @@ public sealed class CreditMovementProposalInboxConsumerV1(ICreditMovementProposa
         catch (JsonException) { throw Invalid(); }
         if (value is null || value.CompanyId != envelope.CompanyId || value.EventId != envelope.EventId
             || value.MovementId == Guid.Empty || value.CreditAccountId == Guid.Empty || value.CurrencyId == Guid.Empty
-            || value.Kind is not ("Drawdown" or "Repayment" or "InterestAccrual" or "OpeningBalance")
+            || value.Kind is not ("Drawdown" or "Repayment" or "InterestAccrual" or "OpeningBalance" or "NonCashCompensation" or "NonCashRepayment")
             || value.SourceDocument is not { } source || !Text(source.Reference, 200) || !Text(source.Revision, 100) || source.DocumentDate == default
             || value.TransactionDate == default || value.AccountingDate == default || !Text(value.ApprovedBy, 128) || !Text(value.Reason, 1000)
             || value.Components is not { Count: > 0 and <= 7 } || value.Components.Any(x => x is null)) throw Invalid();
@@ -33,9 +34,41 @@ public sealed class CreditMovementProposalInboxConsumerV1(ICreditMovementProposa
             || value.Kind is "Drawdown" or "OpeningBalance" && !value.Components.Any(x => x.Kind == "principal" && x.Amount.Any(c => c is >= '1' and <= '9'))
             || value.Kind == "InterestAccrual" && value.Components.Any(x => x.Kind == "principal")) throw Invalid();
         if (value.ReversesMovementId is { } reverse && (reverse != value.MovementId || value.Kind != "OpeningBalance")) throw Invalid();
-        if (value.BankEffect is { } bank && (value.Kind is not ("Drawdown" or "Repayment") || bank.BankAccountId == Guid.Empty
+        if (value.BankEffect is { } bank && (value.Kind is not ("Drawdown" or "Repayment" or "NonCashCompensation" or "NonCashRepayment") || bank.BankAccountId == Guid.Empty
             || !Amount(bank.Amount) || !bank.Amount.Any(c => c is >= '1' and <= '9') || !Text(bank.SourceReference, 200))) throw Invalid();
+        if (!ValidNonCashShape(value)) throw Invalid();
         return value;
+    }
+    // Funding/debt identity is recorded source evidence, never a drawdown or inferred bank movement.
+    internal static bool ValidNonCashShape(CreditMovementSourceV1 value)
+    {
+        if (value.Kind is not ("NonCashCompensation" or "NonCashRepayment")) return value.NonCashActual is null;
+        if (value.NonCashActual is not { } actual || !Text(actual.OccurrenceReference, 200)
+            || value.ReversesMovementId is not null) return false;
+        if (value.Kind == "NonCashRepayment")
+            return actual.Funding is null && actual.PrincipalSettledAtCompensation is null
+                && actual.OriginalDebt is { } debt && debt.CompensationMovementId != Guid.Empty
+                && debt.CompensationMovementId != value.MovementId && Version(debt.ExpectedCompensationVersion)
+                && ValidBank(value.BankEffect);
+        if (actual.OriginalDebt is not null || value.Components is null) return false;
+        var principals = value.Components.Where(x => x is not null && x.Kind == "principal").ToArray();
+        if (principals.Length != 1 || !NormalJournalDraftSourcePreparationV1.TryExactAmount(principals[0].Amount, out var principal)) return false;
+        return actual.Funding switch
+        {
+            "BankOwnFunds" => value.BankEffect is null && actual.PrincipalSettledAtCompensation is null,
+            "CompanyDirectDebit" => ValidBank(value.BankEffect) && NonNegative(actual.PrincipalSettledAtCompensation, out var settled)
+                && settled <= principal,
+            _ => false,
+        };
+    }
+    private static bool ValidBank(CreditMovementSourceBankV1? bank) => bank is not null && bank.BankAccountId != Guid.Empty
+        && Amount(bank.Amount) && bank.Amount.Any(c => c is >= '1' and <= '9') && Text(bank.SourceReference, 200);
+    private static bool Version(string? value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
+        && version > 0 && version.ToString(CultureInfo.InvariantCulture) == value;
+    private static bool NonNegative(string? text, out decimal value)
+    {
+        value = 0m;
+        return Amount(text) && (text!.All(c => c is '0' or '.') || NormalJournalDraftSourcePreparationV1.TryExactAmount(text, out value));
     }
     private static bool Text(string? value, int maximum) => !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim();
     private static bool Amount(string? value)
