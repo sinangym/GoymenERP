@@ -12,7 +12,9 @@ public static class WorkMorningSummaryModuleExtensions
     public static IServiceCollection AddWorkMorningSummaryV1(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddScoped<IWorkMorningSummaryReadV1, WorkMorningSummaryReadV1>();
+        services.TryAddScoped<WorkMorningSummaryReadV1>();
+        services.TryAddScoped<IWorkMorningSummaryReadV1>(provider => provider.GetRequiredService<WorkMorningSummaryReadV1>());
+        services.TryAddScoped<IWorkScheduledMorningReceiptReadV1>(provider => provider.GetRequiredService<WorkMorningSummaryReadV1>());
         return services;
     }
 }

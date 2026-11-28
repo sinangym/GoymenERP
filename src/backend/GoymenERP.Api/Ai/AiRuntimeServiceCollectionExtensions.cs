@@ -60,10 +60,12 @@ public static class AiRuntimeServiceCollectionExtensions
         services.AddSingleton<IAiAnswerComposerV1>(_ => new FakeAiAnswerComposer(AiModelPlacementV1.OnPremises));
         services.AddScoped<IAiGatewayV1, AiGateway>();
         services.AddScoped<AiAskService>();
-        // AI-D53 current-owner Work schedule/Settings budget; manager admission, worker and activation remain closed.
+        // AI-D53: current-owner controls and optional native Work-cycle execution; activation remains closed.
         services.TryAddScoped<IAiScheduledTaskMorningReadV1, ScheduledTasks.AiScheduledTaskMorningReadAdapterV1>();
         services.TryAddScoped<IAiScheduledTaskAuthorityV1, ScheduledTasks.AiScheduledTaskAuthorityAdapterV1>();
         services.TryAddScoped<IAiScheduledTaskSettingsV1, ScheduledTasks.AiScheduledTaskSettingsAdapterV1>();
+        services.TryAddScoped<GoymenERP.Modules.Work.Domain.IWorkScheduledReadAuthorityV1, ScheduledTasks.AiScheduledTaskSystemAuthorityV1>();
+        services.TryAddScoped<GoymenERP.Modules.Work.Domain.IWorkPostDigestCycleV1, ScheduledTasks.AiScheduledTaskSystemCycleV1>();
         services.AddScoped<Feedback.AiFeedbackServiceV1>(provider => new(
             provider.GetRequiredService<IOptions<AiRuntimeOptions>>(), provider.GetService<IAiFeedbackPersistenceV1>(),
             provider.GetRequiredService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
