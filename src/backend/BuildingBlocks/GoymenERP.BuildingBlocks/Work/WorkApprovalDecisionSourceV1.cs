@@ -79,6 +79,7 @@ public sealed record WorkApprovalDecisionSnapshotV1(Guid CompanyId, WorkInboxIte
     [JsonIgnore] public WorkSalesContractDiscountProofV1? SalesContractDiscountProof { get; init; }
     [JsonIgnore] public WorkSalesCustomerReturnProofV1? SalesCustomerReturnProof { get; init; }
     [JsonIgnore] public WorkIdentityAccessGrantProofV1? IdentityAccessGrantProof { get; init; }
+    [JsonIgnore] public WorkInventoryBaseUnitStockScrapProofV1? InventoryBaseUnitStockScrapProof { get; init; }
 }
 
 /// <summary>Private mapping identity; a genuine original receipt binds complete rows and prepared plan facts.</summary>
@@ -200,6 +201,15 @@ public sealed record WorkInventoryStockScrapPreviewV1(Guid LabelId, string Label
 /// <summary>Owner-only logical-state proof; neither a live label version nor an Inbox/AI payload.</summary>
 public sealed record WorkInventoryStockScrapProofV1(Guid CompanyId, Guid ScrapId,
     WorkInventoryStockScrapPreviewV1 Scrap, string Status);
+
+/// <summary>Immutable price-free base-unit evidence. Never carried in legacy kg fields.</summary>
+public sealed record WorkInventoryBaseUnitStockScrapPreviewV1(Guid LabelId, string LabelVersion,
+    string OwnerKind, Guid OwnerId, string CustodianKind, Guid CustodianId, Guid LocationId, Guid ProductId,
+    string Block, Guid UnitId, Guid UnitProfileId, string UnitProfileVersion, int QuantityScale,
+    string BookQuantity, string ScrapQuantity, string RemainingQuantity, DateTimeOffset ScrappedAtUtc,
+    string Reason, string RecordedBy, DateTimeOffset RecordedAtUtc);
+public sealed record WorkInventoryBaseUnitStockScrapProofV1(Guid CompanyId, Guid ScrapId,
+    WorkInventoryBaseUnitStockScrapPreviewV1 Scrap, string Status);
 
 /// <summary>Approval-purpose identities from the current plan revision, never an implicit user selection.</summary>
 public sealed record WorkManufacturingPlanReapprovalOptionsV1(IReadOnlyList<Guid> ParentRollIds);

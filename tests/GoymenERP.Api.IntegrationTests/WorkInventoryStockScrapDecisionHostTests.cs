@@ -11,7 +11,7 @@ using H = GoymenERP.Api.IntegrationTests.WorkInventoryTransferLossDecisionHostTe
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed class WorkInventoryStockScrapDecisionHostTests
+public sealed partial class WorkInventoryStockScrapDecisionHostTests
 {
     private static readonly Guid Company = Guid.NewGuid(), Id = Guid.NewGuid(), Label = Guid.NewGuid(), Location = Guid.NewGuid(), Product = Guid.NewGuid();
     private static readonly DateTimeOffset At = new(2026, 11, 27, 1, 0, 0, TimeSpan.Zero);
@@ -158,12 +158,28 @@ public sealed class WorkInventoryStockScrapDecisionHostTests
         public Source Source { get; } = new(); public ScrapAuthority Authority { get; } = new();
         public bool Replay; public Guid CapturedId; public DecideInventoryStockScrapV1? Body; public InventoryCommandMetadata? Metadata;
         public InventoryStockScrapResultV1? Answer; public Func<InventoryStockScrapResultV1, InventoryStockScrapResultV1>? Transform;
+        public Func<InventoryStockScrapResultV2, InventoryStockScrapResultV2>? TransformBase;
         public WorkDecisionHostV1 Host { get; }
-        public Rig()
+        public Rig(bool baseUnit = false)
         {
+            if (baseUnit) Source.Snapshot = BaseSnapshot(Source.Snapshot);
             var owner = DispatchProxy.Create<IInventoryStockScrapCommandV1, H.OwnerProxy>();
             ((H.OwnerProxy)(object)owner).Handler = (method, args) =>
             {
+                if (baseUnit)
+                {
+                    Assert.Equal("DecideBaseAsync", method.Name); CapturedId = (Guid)args[0]!; Body = (DecideInventoryStockScrapV1)args[1]!;
+                    Metadata = (InventoryCommandMetadata)args[2]!;
+                    var b = Source.Snapshot.InventoryBaseUnitStockScrapProof!.Scrap;
+                    var state = Body.Decision == InventoryStockScrapDecisionKindV1.Approve ? "Approved" : "Rejected";
+                    var view = new InventoryStockScrapViewV2(Id, Company, b.LabelId, b.LabelVersion, b.OwnerKind, b.OwnerId,
+                        b.CustodianKind, b.CustodianId, b.LocationId, b.ProductId, b.Block, b.UnitId, b.UnitProfileId,
+                        b.UnitProfileVersion, b.QuantityScale, b.BookQuantity, b.ScrapQuantity, b.RemainingQuantity,
+                        b.ScrappedAtUtc, b.Reason, b.RecordedAtUtc, state,
+                        new(state, At.AddHours(2), Body.Reason.Trim(), state == "Approved" ? Guid.NewGuid() : null));
+                    var result = new InventoryStockScrapResultV2(view, Replay, Replay ? "SENTETIK-original" : Metadata.CorrelationId, true);
+                    return Task.FromResult(TransformBase?.Invoke(result) ?? result);
+                }
                 Assert.Equal("DecideAsync", method.Name); CapturedId = (Guid)args[0]!; Body = (DecideInventoryStockScrapV1)args[1]!;
                 Metadata = (InventoryCommandMetadata)args[2]!; var p = Source.Snapshot.InventoryStockScrapProof!.Scrap;
                 var approve = Body.Decision == InventoryStockScrapDecisionKindV1.Approve;

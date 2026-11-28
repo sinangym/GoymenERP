@@ -212,6 +212,8 @@ export const WORK_DECISION_TEXT = {
   bankCurrentVersion: 'Görüntülenen hesap sürümü', bankProposedBy: 'Öneren', bankProposedAt: 'Öneri zamanı (UTC)', bankYes: 'Evet', bankNo: 'Hayır',
   bankApprovalOnly: 'Bu hesap için yalnız onay verilebilir. Hesap kartı ve IBAN değişikliği ayrı işlemlerdir.',
   scrapProposal: 'Karar verilecek hurda çıkışı', scrapQuantity: 'Hurda miktarı (kg)', scrapRemaining: 'Kaydedilen kalan miktar (kg)', scrapAt: 'Hurda zamanı (UTC)', scrapReason: 'Hurda gerekçesi',
+  scrapBaseBook: 'Defter miktarı (temel birim)', scrapBaseQuantity: 'Hurda miktarı (temel birim)', scrapBaseRemaining: 'Kaydedilen kalan miktar (temel birim)',
+  scrapBaseUnit: 'Temel birim kimliği', scrapBaseProfile: 'Kaynak birim profili', scrapBaseProfileVersion: 'Kaynak birim profili sürümü',
   scrapLabelVersion: 'Talepte kaydedilen etiket sürümü', scrapRecordedBy: 'Hurdayı kaydeden', scrapPieces: 'Hurda adedi',
   scrapReadOnly: 'Bu bilgiler kaydedilen hurda talebine aittir. Onaylanan miktar stoktan çıkar; ret stok miktarını değiştirmez.',
   expenseProposal: 'Karar verilecek masraf ödemesi', expensePaymentId: 'Masraf ödeme kaydı', expenseProfile: 'Para profili', expenseProfileVersion: 'Para profili sürümü', expenseRevisers: 'Taslağı düzenleyenler', expenseConfirmed: 'Ödemenin gerçekleştiği kaydedilmiş',

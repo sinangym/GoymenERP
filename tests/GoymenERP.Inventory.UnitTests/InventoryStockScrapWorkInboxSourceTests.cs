@@ -12,7 +12,7 @@ using F = GoymenERP.Inventory.UnitTests.InventoryWorkInboxTestFixture;
 
 namespace GoymenERP.Inventory.UnitTests;
 
-public sealed class InventoryStockScrapWorkInboxSourceTests
+public sealed partial class InventoryStockScrapWorkInboxSourceTests
 {
     [Fact]
     public void Registration_is_single_and_purpose_is_published_without_browse_or_price_grants()

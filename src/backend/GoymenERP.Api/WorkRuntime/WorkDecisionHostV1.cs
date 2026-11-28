@@ -125,6 +125,7 @@ public sealed record WorkDecisionPreviewV1(Guid CompanyId, string Kind, Guid Ite
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkSalesCustomerReturnDecisionPreviewV1? SalesCustomerReturn { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkSalesRemainderChangeDecisionPreviewV1? SalesRemainderChange { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkIdentityAccessGrantPreviewV1? IdentityAccessGrant { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkInventoryBaseUnitStockScrapPreviewV1? InventoryBaseUnitStockScrap { get; init; }
 }
 public sealed record WorkDecisionResultV1(Guid CompanyId, string Kind, Guid ItemId, string State, bool Replayed, string OriginalCorrelationId);
 public sealed class WorkDecisionException(int status, string? code = null, bool replayed = false, string? original = null) : Exception(code)
@@ -513,7 +514,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             kind == SupplierReturnCostException ? SupplierReturnHumanPreview(snapshot) : null,
             kind == InventoryStockCount ? snapshot.InventoryStockCountProof!.Count : null,
             kind == BankAccount ? BankAccountHumanPreview(snapshot) : null,
-            kind == InventoryStockScrap ? snapshot.InventoryStockScrapProof!.Scrap : null,
+            kind == InventoryStockScrap ? snapshot.InventoryStockScrapProof?.Scrap : null,
             kind == LogisticsDispatchNote ? snapshot.LogisticsDispatchNoteProof!.Note : null,
             kind == LogisticsCustomerReturn ? snapshot.LogisticsCustomerReturnProof!.Return : null,
             kind == SalesCustomerReturn ? customerReturnPreview!.ApprovalSupported : kind == SalesContractDiscount ? contractDiscountPreview!.ApprovalSupported : kind == SalesRemainderChange ? remainderPreview!.ApprovalSupported : kind == SalesRiskException ? riskExceptionPreview!.ApprovalSupported
@@ -529,7 +530,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
                 : kind == AccountingPeriodReopening ? !accountingPeriodReopeningPreview!.LaterPeriodClosed
                 : kind == OrganizationCompanyTaxId ? companyTaxIdPreview!.IsCurrent && companyTaxIdPreview.CompanyVersion != long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
             ibanPreview, kind == ProductPackageStandard ? snapshot.ProductPackageStandardProof!.Table : null, priceListPreview,
-            kind == PartyCreditLimit ? snapshot.PartyCreditLimitProof!.Proposal : null, importPreview, officialSalesPreview, paymentReversalPreview, receiptReversalPreview, expensePreview, bankCreditLimitPreview, openingPreview, creditMovementPreview, cashExchangeBookValuePreview, normalJournalDraftPreview, accountingPeriodOpeningPreview, accountingPeriodReopeningPreview, journalReversalPreview, approvedSourceCatalogPreview, postingAccountMappingPreview, manufacturingCostDifferencePreview) { InvoiceLineCogs = invoiceLineCogsPreview, InventoryCost = inventoryCostPreview, InventoryCostCancellation = inventoryCostCancellationPreview, SourceVoucher = sourceVoucherPreview, OrganizationCompanyTaxId = companyTaxIdPreview, SalesRequest = salesRequestPreview, SalesQuoteConversion = salesQuoteConversionPreview, IdentityAccessGrant = identityPreview, SalesPriceFloor = floorPreview, SalesDiscount = discountPreview, SalesOverDeliveryRequest = overDeliveryPreview, SalesRiskException = riskExceptionPreview, SalesRemainderChange = remainderPreview, SalesContractDiscount = contractDiscountPreview, SalesCustomerReturn = customerReturnPreview };
+            kind == PartyCreditLimit ? snapshot.PartyCreditLimitProof!.Proposal : null, importPreview, officialSalesPreview, paymentReversalPreview, receiptReversalPreview, expensePreview, bankCreditLimitPreview, openingPreview, creditMovementPreview, cashExchangeBookValuePreview, normalJournalDraftPreview, accountingPeriodOpeningPreview, accountingPeriodReopeningPreview, journalReversalPreview, approvedSourceCatalogPreview, postingAccountMappingPreview, manufacturingCostDifferencePreview) { InvoiceLineCogs = invoiceLineCogsPreview, InventoryCost = inventoryCostPreview, InventoryCostCancellation = inventoryCostCancellationPreview, SourceVoucher = sourceVoucherPreview, OrganizationCompanyTaxId = companyTaxIdPreview, SalesRequest = salesRequestPreview, SalesQuoteConversion = salesQuoteConversionPreview, IdentityAccessGrant = identityPreview, SalesPriceFloor = floorPreview, SalesDiscount = discountPreview, SalesOverDeliveryRequest = overDeliveryPreview, SalesRiskException = riskExceptionPreview, SalesRemainderChange = remainderPreview, SalesContractDiscount = contractDiscountPreview, SalesCustomerReturn = customerReturnPreview, InventoryBaseUnitStockScrap = kind == InventoryStockScrap ? snapshot.InventoryBaseUnitStockScrapProof?.Scrap : null };
     }
 
     public async Task<WorkDecisionResultV1> DecideAsync(string kind, Guid id, WorkDecisionRequestV1 request, string key, CancellationToken token)

@@ -496,6 +496,27 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
         <dt>{T.bankProposedBy}</dt><dd>{preview.bankAccount.proposedBy}</dd>
         <dt>{T.bankProposedAt}</dt><dd>{preview.bankAccount.proposedAtUtc}</dd>
       </dl><p>{BANK_MASTER_NOTICE}</p></section> : null}
+      {preview?.inventoryBaseUnitStockScrap ? <section aria-label={T.scrapProposal}><h3>{T.scrapProposal}</h3><dl className={styles.facts}>
+        <dt>{T.countLabel}</dt><dd>{preview.inventoryBaseUnitStockScrap.labelId}</dd>
+        <dt>{T.scrapLabelVersion}</dt><dd>{preview.inventoryBaseUnitStockScrap.labelVersion}</dd>
+        <dt>{T.countOwnerKind}</dt><dd>{T.countPartyKinds[preview.inventoryBaseUnitStockScrap.ownerKind]}</dd>
+        <dt>{T.countOwner}</dt><dd>{preview.inventoryBaseUnitStockScrap.ownerId}</dd>
+        <dt>{T.countCustodianKind}</dt><dd>{T.countPartyKinds[preview.inventoryBaseUnitStockScrap.custodianKind]}</dd>
+        <dt>{T.countCustodian}</dt><dd>{preview.inventoryBaseUnitStockScrap.custodianId}</dd>
+        <dt>{T.countLocation}</dt><dd>{preview.inventoryBaseUnitStockScrap.locationId}</dd>
+        <dt>{T.countProduct}</dt><dd>{preview.inventoryBaseUnitStockScrap.productId}</dd>
+        <dt>{T.countBlock}</dt><dd>{T.countBlocks[preview.inventoryBaseUnitStockScrap.block]}</dd>
+        <dt>{T.scrapBaseUnit}</dt><dd>{preview.inventoryBaseUnitStockScrap.unitId}</dd>
+        <dt>{T.scrapBaseProfile}</dt><dd>{preview.inventoryBaseUnitStockScrap.unitProfileId}</dd>
+        <dt>{T.scrapBaseProfileVersion}</dt><dd>{preview.inventoryBaseUnitStockScrap.unitProfileVersion}</dd>
+        <dt>{T.scrapBaseBook}</dt><dd>{preview.inventoryBaseUnitStockScrap.bookQuantity}</dd>
+        <dt>{T.scrapBaseQuantity}</dt><dd>{preview.inventoryBaseUnitStockScrap.scrapQuantity}</dd>
+        <dt>{T.scrapBaseRemaining}</dt><dd>{preview.inventoryBaseUnitStockScrap.remainingQuantity}</dd>
+        <dt>{T.scrapAt}</dt><dd>{preview.inventoryBaseUnitStockScrap.scrappedAtUtc}</dd>
+        <dt>{T.scrapReason}</dt><dd>{preview.inventoryBaseUnitStockScrap.reason}</dd>
+        <dt>{T.scrapRecordedBy}</dt><dd>{preview.inventoryBaseUnitStockScrap.recordedBy}</dd>
+        <dt>{T.countRecordedAt}</dt><dd>{preview.inventoryBaseUnitStockScrap.recordedAtUtc}</dd>
+      </dl><p>{T.scrapReadOnly}</p></section> : null}
       {stockProof ? <section aria-label={stockScrap ? T.scrapProposal : T.countProposal}><h3>{stockScrap ? T.scrapProposal : T.countProposal}</h3><dl className={styles.facts}>
         <dt>{T.countLabel}</dt><dd>{stockProof.labelId}</dd><dt>{stockScrap ? T.scrapLabelVersion : T.countLabelVersion}</dt><dd>{stockProof.labelVersion}</dd>
         <dt>{T.countOwnerKind}</dt><dd>{T.countPartyKinds[stockProof.ownerKind]}</dd><dt>{T.countOwner}</dt><dd>{stockProof.ownerId}</dd>

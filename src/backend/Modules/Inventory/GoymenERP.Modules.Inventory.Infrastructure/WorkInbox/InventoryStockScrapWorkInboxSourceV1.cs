@@ -8,7 +8,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.WorkInbox;
 /// <summary>The native scrap is immutable evidence. Its one append-only decision advances logical state 1 to 2.
 /// Live label state is deliberately not read: the native command owns the first decision's label-version check,
 /// while an old key must still reach its immutable receipt after a later movement/scrap.</summary>
-internal sealed class InventoryStockScrapWorkInboxSourceV1 : IWorkApprovalDecisionSourceV1
+internal sealed partial class InventoryStockScrapWorkInboxSourceV1 : IWorkApprovalDecisionSourceV1
 {
     public const string KindName = "inventory.stock-scrap.v1";
     public const string RequestRule = "inventory.stock-scrap-request";
@@ -82,6 +82,8 @@ internal sealed class InventoryStockScrapWorkInboxSourceV1 : IWorkApprovalDecisi
         out WorkApprovalDecisionSnapshotV1 snapshot)
     {
         snapshot = null!;
+        if (row.QuantityKind == 2) return TryBaseSnapshot(company, row, decision, labelCode, out snapshot);
+        if (row.QuantityKind != 1) return false;
         if (row.CompanyId != company || row.Id == Guid.Empty || row.LabelId == Guid.Empty || row.LabelVersion < 1
             || row.OwnerId == Guid.Empty || row.CustodianId == Guid.Empty || row.LocationId == Guid.Empty || row.ProductId == Guid.Empty
             || row.OwnerKind is not (1 or 2) || row.CustodianKind is not (1 or 2) || row.Block is not (1 or 2)

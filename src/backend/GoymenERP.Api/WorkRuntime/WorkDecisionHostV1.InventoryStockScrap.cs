@@ -8,7 +8,9 @@ public sealed partial class WorkDecisionHostV1
 {
     private static bool ValidInventoryStockScrapProof(string kind, WorkApprovalDecisionSnapshotV1 snapshot)
     {
-        if (kind != InventoryStockScrap) return snapshot.InventoryStockScrapProof is null;
+        if (kind != InventoryStockScrap) return snapshot.InventoryStockScrapProof is null && snapshot.InventoryBaseUnitStockScrapProof is null;
+        if (snapshot.InventoryBaseUnitStockScrapProof is not null)
+            return snapshot.InventoryStockScrapProof is null && ValidBaseStockScrapProof(snapshot);
         if (snapshot.InventoryStockScrapProof is not { Scrap: { } scrap } proof
             || proof.CompanyId != snapshot.CompanyId || proof.ScrapId != snapshot.Item.ItemId
             || scrap.LabelId == Guid.Empty || scrap.OwnerId == Guid.Empty || scrap.CustodianId == Guid.Empty
@@ -46,6 +48,8 @@ public sealed partial class WorkDecisionHostV1
     private async Task<WorkDecisionResultV1> DecideInventoryStockScrapAsync(Guid id, WorkDecisionRequestV1 request,
         string key, WorkApprovalDecisionSnapshotV1 snapshot, string actor, CancellationToken token)
     {
+        if (snapshot.InventoryBaseUnitStockScrapProof is not null)
+            return await DecideBaseStockScrapAsync(id, request, key, snapshot, actor, token);
         if (stockScraps is null || snapshot.InventoryStockScrapProof is not { } proof) throw new WorkDecisionException(503);
         try
         {
