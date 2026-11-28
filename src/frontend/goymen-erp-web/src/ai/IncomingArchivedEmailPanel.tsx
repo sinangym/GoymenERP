@@ -24,7 +24,7 @@ export function IncomingArchivedEmailPanel({ companyId, ownerId, documents }: {
   const [view, setView] = useState<{ readonly stamp: string; readonly pending: boolean;
     readonly result: ArchivedEmailClassification | null; readonly notice: string | null } | null>(null)
   const currentView = view?.stamp === stamp ? view : null
-  const pending = currentView?.pending ?? false
+  const pending = currentView?.pending === true && inFlight.current === stamp
   const result = currentView?.result ?? null
   const notice = currentView?.notice ?? null
   useEffect(() => {

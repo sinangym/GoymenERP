@@ -71,6 +71,9 @@ describe('actual archived email classification control', () => {
     await act(async () => release({ type: 'ok', value: { companyId: company, ownerKind: 'counterparty.party', ownerId: owner,
       source, messageId: owner, contentDigest: 'b'.repeat(64), classification: 3 } }))
     expect(screen.queryByRole('status')).toBeNull()
+    view.rerender(<IncomingArchivedEmailPanel companyId={company} ownerId={owner} documents={[row()]} />)
+    expect(screen.queryByRole('status')).toBeNull()
+    expect((screen.getByRole('button', { name: T.classify }) as HTMLButtonElement).disabled).toBe(false)
   })
 
 })
