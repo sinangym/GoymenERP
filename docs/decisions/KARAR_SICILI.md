@@ -1,5 +1,7 @@
 # Göymen ERP Karar Sicili v1.0
 
+Son bağlantı kararları: [AI-D55/D56 — kayda bağlı e-postada dar gönderim yetkisi ve mevcut Belge Kasası saklaması](SINAN_KARARLARI_2026-11-29_EPOSTA.md). İnsan somut içeriği onaylar; grant, gerçek hesap ve otomatik gönderim açılmaz.
+
 Son tarihli mali sınıflandırma kararı: [ALS-D132 — kesinleşmemiş alış satırında miktar oranlı net tutar dağıtımı](SINAN_KARARLARI_2026-11-28_FORM_BANKA_ZAMANLI_AI.md). Mevcut yuvarlama kullanılır, son pay kaynak tutarı kapatır; miktar, vergi, cari borç ve fiziksel stok değişmez. Kesin fiş ve stok değerleme politikaları korunur.
 
 Son tarihli bağlantı kararları: [ALS-D131 / FNS-D130 / AI-D53 — siparişsiz formda dar seçim, doğrulanmış ortak banka kimliği ve zamanlı AI görev sınırı/bütçesi](SINAN_KARARLARI_2026-11-28_FORM_BANKA_ZAMANLI_AI.md). Mevcut yetkiler ve altyapılar kullanılır; genel veri erişimi, yeni grant veya aktivasyon verilmez.
