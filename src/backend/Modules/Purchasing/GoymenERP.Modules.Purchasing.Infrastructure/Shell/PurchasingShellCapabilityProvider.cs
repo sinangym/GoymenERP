@@ -47,7 +47,8 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "PURCHASING";
     // WP8 1.19: standalone purpose declarations preserve each native decision permission; invoice variance also requires its existing price read.
-    public const string OwnerContractVersion = "1.24";
+    public const string OwnerContractVersion = "1.25";
+    public const string UnorderedCommercialReviewCapabilityId = "purchasing.unordered-commercial-review.decide";
     public const string UnorderedAcceptanceRecordCapabilityId = "purchasing.unordered-acceptances.record";
     public const string AdditionalCostReadCapabilityId = "purchasing.additional-costs.read";
     public const string AdditionalCostRecordCapabilityId = "purchasing.additional-costs.record";
@@ -188,6 +189,9 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
             invoiceList with { CapabilityId = InvoiceImportCapabilityId, ParentCapabilityId = InvoiceListCapabilityId,
                 RequiredPermissions = [PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead, PurchaseIncomingInvoicePermissionNamesV1.Import] },
             invoiceDetail,
+            invoiceDetail with { CapabilityId = UnorderedCommercialReviewCapabilityId, ParentCapabilityId = InvoiceDetailCapabilityId,
+                RequiredPermissions = [PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead,
+                    PurchaseUnorderedCommercialReviewContractV1.Permission] },
             invoiceDetail with { CapabilityId = InvoiceMatchCapabilityId, ParentCapabilityId = InvoiceDetailCapabilityId,
                 RequiredPermissions = [PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead, PurchaseIncomingInvoicePermissionNamesV1.Match] },
             invoiceDetail with { CapabilityId = InvoiceApproveVarianceCapabilityId, ParentCapabilityId = InvoiceDetailCapabilityId,
