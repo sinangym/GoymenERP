@@ -15,6 +15,7 @@ import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome, type ViewOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { createDocumentDraft } from './aiApi'
+import { AiFeedbackPanel } from './AiFeedbackPanel'
 import { problemCode } from './aiContract'
 import {
   AI_DOCUMENT_DRAFT_STATE_KEY,
@@ -192,12 +193,12 @@ export function DocumentDraftPanel({ companyId }: { readonly companyId: string }
           {pending ? DRAFT_TEXT.submitting : DRAFT_TEXT.submit}
         </button>
       </form>
-      <DraftResult view={view} />
+      <DraftResult view={view} companyId={companyId} />
     </div>
   )
 }
 
-function DraftResult({ view }: { readonly view: DraftView }) {
+function DraftResult({ view, companyId }: { readonly view: DraftView; readonly companyId: string }) {
   switch (view.kind) {
     case 'pending':
       return <StateBlock state={{ kind: 'initial-loading' }} subject={DRAFT_TEXT.stateSubject} />
@@ -214,7 +215,8 @@ function DraftResult({ view }: { readonly view: DraftView }) {
         </div>
       )
     case 'drafted':
-      return <DraftView draft={view.draft} />
+      return <><DraftView draft={view.draft} />
+        {view.draft.answerId !== undefined ? <AiFeedbackPanel key={view.draft.answerId} companyId={companyId} answerId={view.draft.answerId} /> : null}</>
     default:
       return null
   }

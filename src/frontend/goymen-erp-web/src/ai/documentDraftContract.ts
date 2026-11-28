@@ -86,6 +86,7 @@ export interface DraftLine {
 }
 
 export interface DocumentDraft {
+  readonly answerId?: string
   readonly draftKind: DraftKind
   readonly readingTier: DraftReadingTier
   readonly source: {
@@ -184,9 +185,12 @@ function decodeLine(value: unknown): DraftLine | null {
 }
 
 export function decodeDocumentDraft(value: unknown): DocumentDraft | null {
-  const body = exact(value, DRAFT_KEYS)
+  const hasAnswerId = typeof value === 'object' && value !== null && Object.hasOwn(value, 'answerId')
+  const body = exact(value, hasAnswerId ? [...DRAFT_KEYS, 'answerId'] : DRAFT_KEYS)
   if (body === null || !oneOf(DRAFT_KINDS, body.draftKind) || !oneOf(DRAFT_READING_TIERS, body.readingTier)) return null
   if (body.createsRecord !== false) return null
+  if (hasAnswerId && (typeof body.answerId !== 'string' || body.answerId.length !== 36 || !UUID.test(body.answerId)
+    || body.answerId === '00000000-0000-0000-0000-000000000000')) return null
   const source = exact(body.source, SOURCE_KEYS)
   if (source === null || typeof source.sha256 !== 'string' || !SHA256.test(source.sha256) || !isText(source.mediaType)) return null
   if (typeof source.byteLength !== 'number' || !Number.isInteger(source.byteLength) || source.byteLength < 1) return null
@@ -237,6 +241,7 @@ export function decodeDocumentDraft(value: unknown): DocumentDraft | null {
     payableAmount,
     openIn: { ownerModule: openIn.ownerModule, screenCode: openIn.screenCode },
     createsRecord: false,
+    ...(typeof body.answerId === 'string' ? { answerId: body.answerId } : {}),
   }
 }
 
