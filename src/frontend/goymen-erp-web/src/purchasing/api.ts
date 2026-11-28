@@ -126,11 +126,24 @@ export async function fetchPurchasingProductCandidates(
   q = '',
   signal?: AbortSignal,
 ): Promise<ViewOutcome<ProductPurchaseCandidates>> {
+  return fetchProductCandidates(PURCHASING_PRODUCT_CANDIDATES_PATH, companyId, effectiveOn, q, signal)
+}
+
+/** ALS-D131: bounded NOPO form selection; no general Product read is implied. */
+export async function fetchUnorderedProductCandidates(
+  companyId: string, effectiveOn: string, q = '', signal?: AbortSignal,
+): Promise<ViewOutcome<ProductPurchaseCandidates>> {
+  return fetchProductCandidates(`${API_BASE}/purchasing/unordered-acceptances/product-candidates`, companyId, effectiveOn, q, signal)
+}
+
+async function fetchProductCandidates(
+  path: string, companyId: string, effectiveOn: string, q: string, signal?: AbortSignal,
+): Promise<ViewOutcome<ProductPurchaseCandidates>> {
   const query = new URLSearchParams({ effectiveOn, limit: String(PRODUCT_CANDIDATE_LIMIT) })
   const search = q.trim()
   if (search !== '') query.set('q', search)
   try {
-    const response = await fetch(`${PURCHASING_PRODUCT_CANDIDATES_PATH}?${query.toString()}`, {
+    const response = await fetch(`${path}?${query.toString()}`, {
       headers: purchasingHeaders(companyId), cache: 'no-store', signal,
     })
     const body = await bodyOf(response)

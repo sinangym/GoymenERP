@@ -1,4 +1,5 @@
-import { API_BASE, purchasingHeaders } from './api'
+import { API_BASE, fetchUnorderedProductCandidates, purchasingHeaders } from './api'
+import type { ProductPurchaseCandidates } from './contract'
 import { decodeRecordUnorderedAcceptance, decodeUnorderedAcceptanceSource, decodeUnorderedAcceptanceWrite, unorderedGuid,
   type RecordUnorderedAcceptance, type UnorderedAcceptanceSource, type UnorderedAcceptanceWrite } from './unorderedAcceptanceContract'
 import type { ViewOutcome } from '../shell/uiState'
@@ -98,4 +99,14 @@ export async function fetchUnorderedAcceptance(scope: UnorderedAcceptanceScope, 
     const data = decodeUnorderedAcceptanceSource(body, captured.companyId, acceptanceId, lineId)
     return data === null ? { type: 'malformed' } : { type: 'ok-single', data }
   } catch { return signal?.aborted || !current(captured, getCurrentScope, signal) ? { type: 'fence-stale' } : { type: 'network-error' } }
+}
+
+/** Uses the NOPO-only owner endpoint and discards results after any shell authority/context change. */
+export async function fetchUnorderedAcceptanceProductCandidates(scope: UnorderedAcceptanceScope, effectiveOn: string, q: string,
+  getCurrentScope: () => UnorderedAcceptanceScope | null, signal?: AbortSignal): Promise<ViewOutcome<ProductPurchaseCandidates>> {
+  if (!validScope(scope)) return { type: 'fence-stale' }
+  const captured = { ...scope }
+  if (!current(captured, getCurrentScope, signal)) return { type: 'fence-stale' }
+  const result = await fetchUnorderedProductCandidates(captured.companyId, effectiveOn, q, signal)
+  return current(captured, getCurrentScope, signal) ? result : { type: 'fence-stale' }
 }
