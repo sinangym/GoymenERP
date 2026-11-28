@@ -690,6 +690,7 @@ app.MapWorkNotificationEndpoints();
 app.MapWorkCollaborationEndpoints();
 app.MapWorkMorningSummaryEndpoints();
 app.MapWorkApprovalFollowUpEndpoints();
+app.MapWorkOwnerFollowUpEndpoints();
 app.MapWorkAssistantMemoryEndpoints();
 app.MapReportingEndpoints();
 app.MapSalesEndpoints();
