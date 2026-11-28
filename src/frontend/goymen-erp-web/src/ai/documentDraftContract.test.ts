@@ -39,3 +39,23 @@ describe('belgeden taslak sözleşmesi', () => {
     expect(mediaTypeOf({ name: 'program.exe', type: 'application/x-msdownload' })).toBeNull()
   })
 })
+
+
+describe('B3 durable answer identity', () => {
+  it.each(['dddddddd-0000-4000-8000-000000000001', 'DDDDDDDD-0000-4000-8000-000000000001'])(
+    'retains only the server-issued answer identity without changing original draft fields: %s', answerId => {
+      const original = draftBody()
+      expect(decodeDocumentDraft({ ...original, answerId })).toEqual({ ...decodeDocumentDraft(original), answerId })
+      expect(decodeDocumentDraft(original)).not.toHaveProperty('answerId')
+    })
+  it.each([null, undefined, '', 'SENTETIK', 1, '00000000-0000-0000-0000-000000000000',
+    'dddddddd-0000-4000-8000-000000000001\n', 'dddddddd-0000-4000-8000-000000000001\r'])(
+    'rejects a present invalid identity instead of falling back to legacy: %s', answerId => {
+      expect(decodeDocumentDraft({ ...draftBody(), answerId })).toBeNull()
+    })
+  it('does not let an identity admit extra fields or a created ERP record', () => {
+    const answerId = 'dddddddd-0000-4000-8000-000000000001'
+    expect(decodeDocumentDraft({ ...draftBody(), answerId, receipt: {} })).toBeNull()
+    expect(decodeDocumentDraft({ ...draftBody(), answerId, createsRecord: true })).toBeNull()
+  })
+})
