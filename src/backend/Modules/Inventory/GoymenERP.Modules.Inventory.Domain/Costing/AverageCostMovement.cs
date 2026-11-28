@@ -55,3 +55,14 @@ public sealed record AverageCostMovement(
     bool UnitCostIsPerStockKg = true,
     bool IsBaseCurrency = true,
     decimal? AdditionalCostPerStockKg = null);
+
+/// <summary>URN-D27 numeric inputs in one explicitly bound base unit. This is not approved owner evidence,
+/// an activation, a conversion or a kilogram carrier. Runtime company/profile/currency validation remains required.</summary>
+public sealed record AverageCostBaseUnitMovementV1(AverageCostBaseUnitBindingV1 Binding,
+    AverageCostMovementKind Kind, decimal Quantity, decimal StockOnHandBefore, decimal? UnitCostPerBaseUnit = null,
+    bool UnitCostIsPerBaseUnit = true, bool IsBaseCurrency = true, decimal? AdditionalCostPerBaseUnit = null);
+
+// Both public input forms reach the same numeric core. Only the legacy entry reads kilogram-named inputs.
+internal sealed record AverageCostStep(AverageCostBaseUnitBindingV1? Binding, AverageCostMovementKind Kind,
+    decimal Quantity, decimal StockOnHandBefore, decimal? UnitCost, bool CostIsPerUnit,
+    bool IsBaseCurrency, decimal? AdditionalCost);

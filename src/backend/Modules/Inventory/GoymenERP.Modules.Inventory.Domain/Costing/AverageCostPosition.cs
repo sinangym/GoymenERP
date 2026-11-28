@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GoymenERP.Modules.Inventory.Domain.Costing;
 
 /// <summary>
@@ -96,20 +98,45 @@ public enum AverageCostUnreadableReason
 public sealed record AverageCostPosition
 {
     private AverageCostPosition(
-        AverageCostStatus status, decimal? quantityKg, decimal? averageCostPerKg, AverageCostUnreadableReason? reason)
+        AverageCostStatus status, decimal? quantityKg, decimal? averageCostPerKg, AverageCostUnreadableReason? reason,
+        AverageCostBaseUnitBindingV1? binding = null)
     {
         Status = status;
-        QuantityKg = quantityKg;
-        AverageCostPerKg = averageCostPerKg;
+        quantity = quantityKg;
+        average = averageCostPerKg;
+        BaseUnitBinding = binding;
         UnreadableReason = reason;
     }
 
     public AverageCostStatus Status { get; }
 
     /// <summary>The kilograms the average is weighted by; only when <see cref="AverageCostStatus.Known"/>.</summary>
-    public decimal? QuantityKg { get; }
+    public decimal? QuantityKg { get { RequireLegacy(); return quantity; } }
 
-    public decimal? AverageCostPerKg { get; }
+    public decimal? AverageCostPerKg { get { RequireLegacy(); return average; } }
+
+    private readonly decimal? quantity;
+    private readonly decimal? average;
+    [JsonIgnore] public AverageCostBaseUnitBindingV1? BaseUnitBinding { get; }
+    [JsonIgnore] public decimal? QuantityInBaseUnit => quantity;
+    [JsonIgnore] public decimal? AverageCostPerBaseUnit => average;
+    internal void RequireLegacy()
+    {
+        if (BaseUnitBinding is not null) throw new InvalidOperationException("A bound base-unit position cannot enter a legacy kilogram path.");
+    }
+    public static AverageCostPosition KnownInBaseUnit(AverageCostBaseUnitBindingV1 binding, decimal quantity, decimal average)
+    {
+        ArgumentNullException.ThrowIfNull(binding); binding.RequireQuantity(quantity);
+        var validated = Known(quantity, average);
+        return new(validated.Status, quantity, average, null, binding);
+    }
+    internal static AverageCostPosition KnownFor(AverageCostBaseUnitBindingV1? binding, decimal quantity, decimal average) =>
+        binding is null ? Known(quantity, average) : KnownInBaseUnit(binding, quantity, average);
+    internal static AverageCostPosition UnreadableFor(AverageCostBaseUnitBindingV1? binding, AverageCostUnreadableReason reason)
+    {
+        var validated = Unreadable(reason);
+        return binding is null ? validated : new(validated.Status, null, null, reason, binding);
+    }
 
     public AverageCostUnreadableReason? UnreadableReason { get; }
 

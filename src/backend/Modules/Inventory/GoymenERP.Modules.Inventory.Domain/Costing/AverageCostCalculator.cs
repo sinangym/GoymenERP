@@ -59,6 +59,7 @@ public static class AverageCostCalculator
     public static AverageCostPosition RestoreKnownMovementValue(AverageCostPosition? current, decimal stockOnHandBeforeKg,
         decimal quantityKg, ExactCostRatio knownValue)
     {
+        current?.RequireLegacy();
         ArgumentNullException.ThrowIfNull(knownValue);
         if (quantityKg <= 0m || stockOnHandBeforeKg < 0m || knownValue.Sign < 0) throw new ArgumentOutOfRangeException(nameof(quantityKg));
         if (current?.Status == AverageCostStatus.Unreadable) return current;
@@ -75,6 +76,7 @@ public static class AverageCostCalculator
         decimal quantityKg, ExactCostRatio recordedValueEffect)
     {
         ArgumentNullException.ThrowIfNull(current);
+        current.RequireLegacy();
         ArgumentNullException.ThrowIfNull(recordedValueEffect);
         if (quantityKg <= 0m || stockOnHandBeforeKg < 0m) throw new ArgumentOutOfRangeException(nameof(quantityKg));
         if (current.Status == AverageCostStatus.Unreadable) return current;
@@ -92,34 +94,52 @@ public static class AverageCostCalculator
     public static AverageCostPosition Apply(AverageCostPosition? current, AverageCostMovement movement, ExactCostRatio? exactUnitCost = null)
     {
         ArgumentNullException.ThrowIfNull(movement);
+        current?.RequireLegacy();
+        return ApplyCore(current, new(null, movement.Kind, movement.QuantityKg, movement.StockOnHandBeforeKg,
+            movement.UnitCostPerStockKg, movement.UnitCostIsPerStockKg, movement.IsBaseCurrency, movement.AdditionalCostPerStockKg), exactUnitCost);
+    }
+
+    /// <summary>URN-D27 same moving-average algorithm, with no unit conversion or owner approval inference.</summary>
+    public static AverageCostPosition ApplyInBaseUnit(AverageCostPosition? current, AverageCostBaseUnitMovementV1 movement,
+        ExactCostRatio? exactUnitCost = null)
+    {
+        ArgumentNullException.ThrowIfNull(movement); ArgumentNullException.ThrowIfNull(movement.Binding);
+        if (current is not null) movement.Binding.RequireSame(current.BaseUnitBinding);
+        movement.Binding.RequireQuantity(movement.Quantity); movement.Binding.RequireQuantity(movement.StockOnHandBefore);
+        return ApplyCore(current, new(movement.Binding, movement.Kind, movement.Quantity, movement.StockOnHandBefore,
+            movement.UnitCostPerBaseUnit, movement.UnitCostIsPerBaseUnit, movement.IsBaseCurrency, movement.AdditionalCostPerBaseUnit), exactUnitCost);
+    }
+
+    private static AverageCostPosition ApplyCore(AverageCostPosition? current, AverageCostStep movement, ExactCostRatio? exactUnitCost)
+    {
         if (!Enum.IsDefined(movement.Kind))
         {
             throw new ArgumentOutOfRangeException(nameof(movement), "Unknown movement kind.");
         }
 
-        if (movement.QuantityKg <= 0m)
+        if (movement.Quantity <= 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(movement), "A movement moves a positive quantity.");
         }
 
-        if (movement.StockOnHandBeforeKg < 0m)
+        if (movement.StockOnHandBefore < 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(movement), "Physical stock before the movement is not negative.");
         }
 
         if (movement.Kind == AverageCostMovementKind.PurchaseReceipt
-            && (exactUnitCost is null ? movement.UnitCostPerStockKg is null or < 0m : exactUnitCost.Sign < 0))
+            && (exactUnitCost is null ? movement.UnitCost is null or < 0m : exactUnitCost.Sign < 0))
         {
             throw new ArgumentOutOfRangeException(nameof(movement), "A purchase receipt carries a non-negative unit cost.");
         }
 
         if (movement.Kind is AverageCostMovementKind.CustomerReturn or AverageCostMovementKind.PurchaseReturn
-            && (movement.UnitCostPerStockKg is < 0m || exactUnitCost?.Sign < 0))
+            && (movement.UnitCost is < 0m || exactUnitCost?.Sign < 0))
         {
             throw new ArgumentOutOfRangeException(nameof(movement), "A return's original unit cost is not negative.");
         }
 
-        if (movement.AdditionalCostPerStockKg is { } additional
+        if (movement.AdditionalCost is { } additional
             && (movement.Kind != AverageCostMovementKind.PurchaseReceipt || additional < 0m))
         {
             throw new ArgumentOutOfRangeException(
@@ -131,10 +151,10 @@ public static class AverageCostCalculator
             return current;
         }
 
-        var trackedKg = current?.QuantityKg ?? 0m;
-        if (movement.StockOnHandBeforeKg != trackedKg)
+        var trackedQuantity = current?.QuantityInBaseUnit ?? 0m;
+        if (movement.StockOnHandBefore != trackedQuantity)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.LedgerStockMismatch);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.LedgerStockMismatch);
         }
 
         return movement.Kind switch
@@ -142,10 +162,10 @@ public static class AverageCostCalculator
             AverageCostMovementKind.PurchaseReceipt => ApplyReceipt(current, movement, exactUnitCost),
             AverageCostMovementKind.Issue => ApplyIssue(current, movement),
             AverageCostMovementKind.ProductionReceipt =>
-                AverageCostPosition.Unreadable(AverageCostUnreadableReason.ProductionSource),
+                AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.ProductionSource),
             AverageCostMovementKind.CustomerReturn => ApplyCustomerReturn(current, movement, exactUnitCost),
             AverageCostMovementKind.PurchaseReturn => ApplyPurchaseReturn(current, movement, exactUnitCost),
-            _ => AverageCostPosition.Unreadable(AverageCostUnreadableReason.Return),
+            _ => AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.Return),
         };
     }
 
@@ -158,6 +178,7 @@ public static class AverageCostCalculator
     public static AverageCostPosition ApplyOpeningCost(
         AverageCostPosition? current, decimal stockOnHandKg, decimal unitCostPerStockKg)
     {
+        current?.RequireLegacy();
         if (current is not null)
         {
             throw new InvalidOperationException("An opening cost seeds only a position the ledger never tracked.");
@@ -189,6 +210,7 @@ public static class AverageCostCalculator
         decimal targetStockOnHandBeforeKg,
         decimal quantityKg)
     {
+        source?.RequireLegacy(); target?.RequireLegacy();
         var sourceAfter = Apply(source, new AverageCostMovement(
             AverageCostMovementKind.Issue, quantityKg, sourceStockOnHandBeforeKg));
         if (source is not { Status: AverageCostStatus.Known } || sourceAfter.Status != AverageCostStatus.Known)
@@ -224,6 +246,7 @@ public static class AverageCostCalculator
         decimal quantityKg,
         decimal? dispatchUnitCostPerKg)
     {
+        dispatchedTo?.RequireLegacy(); source?.RequireLegacy();
         if (dispatchUnitCostPerKg is < 0m)
         {
             throw new ArgumentOutOfRangeException(
@@ -273,49 +296,49 @@ public static class AverageCostCalculator
             : new(shortageKg, null, null);
     }
 
-    private static AverageCostPosition ApplyReceipt(AverageCostPosition? current, AverageCostMovement movement, ExactCostRatio? exactUnitCost = null)
+    private static AverageCostPosition ApplyReceipt(AverageCostPosition? current, AverageCostStep movement, ExactCostRatio? exactUnitCost = null)
     {
-        if (!movement.UnitCostIsPerStockKg)
+        if (!movement.CostIsPerUnit)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.UnitConversion);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.UnitConversion);
         }
 
         if (!movement.IsBaseCurrency)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.ForeignCurrency);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.ForeignCurrency);
         }
 
         // SAT-D302 (1): additional cost (freight, customs) never enters the v1 average. The receipt entering at its own
         // purchase price is the implementation reading of that decision (reversible). Turning it on later is a setting
         // whose key, default and owner come with the expense structure (SAT-D302 (2), ALS-D80).
-        var receiptCost = exactUnitCost ?? ExactCostRatio.Of(movement.UnitCostPerStockKg!.Value);
+        var receiptCost = exactUnitCost ?? ExactCostRatio.Of(movement.UnitCost!.Value);
         if (receiptCost.Sign == 0)
         {
             // Sinan 2026-11-11: a zero unit cost is "cost unknown", it never enters the average.
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.ZeroCostReceipt);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.ZeroCostReceipt);
         }
 
-        var heldKg = current?.QuantityKg ?? 0m;
-        var newKg = heldKg + movement.QuantityKg;
-        if (heldKg == 0m)
+        var heldQuantity = current?.QuantityInBaseUnit ?? 0m;
+        var newQuantity = heldQuantity + movement.Quantity;
+        if (heldQuantity == 0m)
         {
-            return AverageCostPosition.Known(newKg, receiptCost.Round(AverageCostPrecision.InternalScale));
+            return AverageCostPosition.KnownFor(movement.Binding, newQuantity, receiptCost.Round(AverageCostPrecision.InternalScale));
         }
 
-        var heldCost = current!.AverageCostPerKg!.Value;
-        var blended = ExactCostRatio.Of(heldKg).Multiply(heldCost).Add(receiptCost.Multiply(movement.QuantityKg)).Divide(newKg);
-        return AverageCostPosition.Known(newKg, blended.Round(AverageCostPrecision.InternalScale));
+        var heldCost = current!.AverageCostPerBaseUnit!.Value;
+        var blended = ExactCostRatio.Of(heldQuantity).Multiply(heldCost).Add(receiptCost.Multiply(movement.Quantity)).Divide(newQuantity);
+        return AverageCostPosition.KnownFor(movement.Binding, newQuantity, blended.Round(AverageCostPrecision.InternalScale));
     }
 
     /// <summary>
     /// SAT-D303 / KLN-D64: the reversal of the original issue enters at that issue's unit cost and blends like a
     /// receipt. Without the original cost the position is unreadable; nothing is guessed from the current average.
     /// </summary>
-    private static AverageCostPosition ApplyCustomerReturn(AverageCostPosition? current, AverageCostMovement movement, ExactCostRatio? exactUnitCost)
+    private static AverageCostPosition ApplyCustomerReturn(AverageCostPosition? current, AverageCostStep movement, ExactCostRatio? exactUnitCost)
     {
-        if (movement.UnitCostPerStockKg is null && exactUnitCost is null)
+        if (movement.UnitCost is null && exactUnitCost is null)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.Return);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.Return);
         }
 
         return ApplyReceipt(current, movement, exactUnitCost);
@@ -328,50 +351,50 @@ public static class AverageCostCalculator
     /// value that is not positive, needs a cost-difference record whose posting is not specified (SAT-D306 (c)): the
     /// position is unreadable instead, fail-closed.
     /// </summary>
-    private static AverageCostPosition ApplyPurchaseReturn(AverageCostPosition? current, AverageCostMovement movement, ExactCostRatio? exactUnitCost)
+    private static AverageCostPosition ApplyPurchaseReturn(AverageCostPosition? current, AverageCostStep movement, ExactCostRatio? exactUnitCost)
     {
-        var heldKg = current?.QuantityKg ?? 0m;
-        if (current is null || movement.QuantityKg > heldKg)
+        var heldQuantity = current?.QuantityInBaseUnit ?? 0m;
+        if (current is null || movement.Quantity > heldQuantity)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.NegativeStock);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.NegativeStock);
         }
 
-        var returnCost = exactUnitCost ?? (movement.UnitCostPerStockKg is { } scalar ? ExactCostRatio.Of(scalar) : null);
+        var returnCost = exactUnitCost ?? (movement.UnitCost is { } scalar ? ExactCostRatio.Of(scalar) : null);
         if (returnCost is null)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.Return);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.Return);
         }
 
-        if (!movement.UnitCostIsPerStockKg)
+        if (!movement.CostIsPerUnit)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.UnitConversion);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.UnitConversion);
         }
 
         if (!movement.IsBaseCurrency)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.ForeignCurrency);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.ForeignCurrency);
         }
 
         if (returnCost.Sign == 0)
         {
             // A zero cost is "cost unknown" (Sinan 2026-11-11), on the way out as on the way in.
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.ZeroCostReceipt);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.ZeroCostReceipt);
         }
 
-        var heldCost = current.AverageCostPerKg!.Value;
-        var remainingKg = heldKg - movement.QuantityKg;
-        var remainingValue = ExactCostRatio.Of(heldKg).Multiply(heldCost).Subtract(returnCost.Multiply(movement.QuantityKg));
-        if (remainingKg == 0m ? remainingValue.Sign != 0 : remainingValue.Sign <= 0)
+        var heldCost = current.AverageCostPerBaseUnit!.Value;
+        var remainingQuantity = heldQuantity - movement.Quantity;
+        var remainingValue = ExactCostRatio.Of(heldQuantity).Multiply(heldCost).Subtract(returnCost.Multiply(movement.Quantity));
+        if (remainingQuantity == 0m ? remainingValue.Sign != 0 : remainingValue.Sign <= 0)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.Return);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.Return);
         }
 
-        if (remainingKg == 0m)
+        if (remainingQuantity == 0m)
         {
-            return AverageCostPosition.Known(0m, heldCost);
+            return AverageCostPosition.KnownFor(movement.Binding, 0m, heldCost);
         }
 
-        return AverageCostPosition.Known(remainingKg, remainingValue.Divide(remainingKg).Round(AverageCostPrecision.InternalScale));
+        return AverageCostPosition.KnownFor(movement.Binding, remainingQuantity, remainingValue.Divide(remainingQuantity).Round(AverageCostPrecision.InternalScale));
     }
 
     /// <summary>
@@ -387,6 +410,7 @@ public static class AverageCostCalculator
         AverageCostPosition current, decimal quantityKg, decimal unitCostPerStockKg)
     {
         ArgumentNullException.ThrowIfNull(current);
+        current.RequireLegacy();
         if (quantityKg <= 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(quantityKg), "A return moves a positive quantity.");
@@ -417,14 +441,14 @@ public static class AverageCostCalculator
         return remainingKg == 0m ? remainingValue != 0m : remainingValue <= 0m;
     }
 
-    private static AverageCostPosition ApplyIssue(AverageCostPosition? current, AverageCostMovement movement)
+    private static AverageCostPosition ApplyIssue(AverageCostPosition? current, AverageCostStep movement)
     {
-        var heldKg = current?.QuantityKg ?? 0m;
-        if (current is null || movement.QuantityKg > heldKg)
+        var heldQuantity = current?.QuantityInBaseUnit ?? 0m;
+        if (current is null || movement.Quantity > heldQuantity)
         {
-            return AverageCostPosition.Unreadable(AverageCostUnreadableReason.NegativeStock);
+            return AverageCostPosition.UnreadableFor(movement.Binding, AverageCostUnreadableReason.NegativeStock);
         }
 
-        return AverageCostPosition.Known(heldKg - movement.QuantityKg, current.AverageCostPerKg!.Value);
+        return AverageCostPosition.KnownFor(movement.Binding, heldQuantity - movement.Quantity, current.AverageCostPerBaseUnit!.Value);
     }
 }
