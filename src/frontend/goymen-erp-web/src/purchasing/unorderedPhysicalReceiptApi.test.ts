@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { UnorderedAcceptanceRecord } from './unorderedAcceptanceContract'
-import { decodeUnorderedPhysicalOptions, decodeUnorderedPhysicalReceipt, isUnorderedPhysicalRequest,
+import { fetchUnorderedPhysicalOptionsById, decodeUnorderedPhysicalOptions, decodeUnorderedPhysicalReceipt, isUnorderedPhysicalRequest,
   recordUnorderedPhysicalReceipt, fetchUnorderedPhysicalOptions, type UnorderedPhysicalRequest } from './unorderedPhysicalReceiptApi'
 const id = (n: number) => `${n.toString().padStart(8, '0')}-abcd-4abc-8abc-abcdefabcdef`
 const source: UnorderedAcceptanceRecord = {
@@ -56,4 +56,32 @@ it('never confirms an off-contract or response-release-denied command and never 
   expect((await recordUnorderedPhysicalReceipt(scope, source, request, 'SENTETIK', () => scope)).type).toBe('unknown')
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 200 })))
   expect((await fetchUnorderedPhysicalOptions(scope, source, () => scope)).type).toBe('malformed')
+})
+
+it('admits only bound base quantity and frozen profile without fabricated kg or mixed units', () => {
+  const base = { ...request, measuredQuantityKg: null, baseQuantity: '2' }
+  expect(isUnorderedPhysicalRequest(base)).toBe(true)
+  expect(isUnorderedPhysicalRequest({ ...base, measuredQuantityKg: '2' })).toBe(false)
+  expect(isUnorderedPhysicalRequest({ ...base, pieceCount: 2 })).toBe(false)
+  const original = receipt()
+  const answer = { ...original, record: { ...original.record, physical: base,
+    stock: { ...original.record.stock, quantityKg: null, baseQuantity: '2' } } }
+  expect(decodeUnorderedPhysicalReceipt(answer, source, base, scope.actorId)).not.toBeNull()
+  expect(decodeUnorderedPhysicalReceipt({ ...answer, record: { ...answer.record, stock: { ...answer.record.stock, baseQuantity: '1' } } }, source, base, scope.actorId)).toBeNull()
+  const options = { occurrence: source, locations: [], searchWindowFull: false,
+    baseUnit: { unitId: source.source.unitId, unitProfileId: source.unitProfile.profileId, unitProfileVersion: source.unitProfile.version, scale: 0 } }
+  expect(decodeUnorderedPhysicalOptions(options, source)).not.toBeNull()
+  expect(decodeUnorderedPhysicalOptions({ ...options, baseUnit: { ...options.baseUnit, unitProfileVersion: 6 } }, source)).toBeNull()
+})
+it('reloads through the narrow authorized owner route and retains an already admitted receipt without mutable master lookups', async () => {
+  const options = { occurrence: source, locations: [], searchWindowFull: false, existingReceipt: receipt().record }
+  const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(options), { status: 200 }))
+  vi.stubGlobal('fetch', fetcher)
+  expect((await fetchUnorderedPhysicalOptionsById(scope, id(2), id(3), () => scope)).type).toBe('ok-single')
+  expect(fetcher.mock.calls[0][0]).toContain(`/unordered-acceptances/${id(2)}/lines/${id(3)}/physical-options`)
+  expect(fetcher.mock.calls[0][1]).toMatchObject({ cache: 'no-store', headers: { 'X-Company-Id': id(1) } })
+  const bad = { ...options, occurrence: { ...source, source: { ...source.source, companyId: id(99) } } }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(bad), { status: 200 })))
+  expect((await fetchUnorderedPhysicalOptionsById(scope, id(2), id(3), () => scope)).type).toBe('malformed')
+  expect((await fetchUnorderedPhysicalOptionsById(scope, id(2), id(3), () => ({ ...scope, contextRevision: 2 }))).type).toBe('fence-stale')
 })

@@ -2,7 +2,7 @@ import type { CommandOutcome } from '../settings/discountLimitApi'
 import type { ViewOutcome } from '../shell/uiState'
 import { replayHeadersAgree } from '../finance/wireShape'
 import { API_BASE, purchasingHeaders } from './api'
-import { unorderedGuid, type UnorderedAcceptanceRecord } from './unorderedAcceptanceContract'
+import { decodeUnorderedAcceptanceRecord, unorderedGuid, type UnorderedAcceptanceRecord } from './unorderedAcceptanceContract'
 import type { UnorderedAcceptanceScope } from './unorderedAcceptanceApi'
 
 export interface UnorderedPhysicalRequest {
@@ -15,13 +15,16 @@ export interface UnorderedPhysicalRequest {
   readonly coilNumber: string | null
   readonly locationId: string
   readonly movementId: string
-  readonly measuredQuantityKg: string
+  readonly measuredQuantityKg: string | null
+  readonly baseQuantity?: string
   readonly pieceCount: number | null
 }
 export interface UnorderedPhysicalOptions {
   readonly occurrence: UnorderedAcceptanceRecord
   readonly locations: readonly { readonly locationId: string; readonly locationCode: string; readonly locationName: string; readonly siteName: string }[]
   readonly searchWindowFull: boolean
+  readonly baseUnit?: { readonly unitId: string; readonly unitProfileId: string; readonly unitProfileVersion: number; readonly scale: number }
+  readonly existingReceipt?: UnorderedPhysicalReceipt['record']
 }
 export interface UnorderedPhysicalReceipt {
   readonly record: {
@@ -46,11 +49,12 @@ function same(a: unknown, b: unknown): boolean {
 }
 const requestKeys = ['receiptId', 'expectedAcceptanceVersion', 'lotId', 'labelId', 'labelCode', 'heatNumber', 'coilNumber', 'locationId', 'movementId', 'measuredQuantityKg', 'pieceCount']
 export function isUnorderedPhysicalRequest(v: unknown): v is UnorderedPhysicalRequest {
-  return object(v) && exact(v, requestKeys) && ['receiptId', 'lotId', 'labelId', 'locationId', 'movementId'].every(k => unorderedGuid(v[k]))
+  return object(v) && exact(v, v.baseQuantity === undefined ? requestKeys : [...requestKeys, 'baseQuantity']) && ['receiptId', 'lotId', 'labelId', 'locationId', 'movementId'].every(k => unorderedGuid(v[k]))
     && typeof v.expectedAcceptanceVersion === 'string' && /^[1-9][0-9]{0,18}$/.test(v.expectedAcceptanceVersion) && BigInt(v.expectedAcceptanceVersion) <= 9223372036854775807n
     && text(v.labelCode) && v.labelCode.length <= 64
     && ['heatNumber', 'coilNumber'].every(k => v[k] === null || text(v[k]) && (v[k] as string).length <= 64)
-    && quantity(v.measuredQuantityKg) && (v.pieceCount === null || typeof v.pieceCount === 'number' && Number.isInteger(v.pieceCount) && v.pieceCount > 0 && v.pieceCount <= 2147483647)
+    && (v.baseQuantity !== undefined ? quantity(v.baseQuantity) && v.measuredQuantityKg === null && v.pieceCount === null
+      : quantity(v.measuredQuantityKg) && (v.pieceCount === null || typeof v.pieceCount === 'number' && Number.isInteger(v.pieceCount) && v.pieceCount > 0 && v.pieceCount <= 2147483647))
 }
 function path(record: UnorderedAcceptanceRecord) {
   return `${API_BASE}/purchasing/unordered-acceptances/${record.source.acceptanceId}/lines/${record.source.acceptanceLineId}`
@@ -61,11 +65,22 @@ function current(scope: UnorderedAcceptanceScope, read: () => UnorderedAcceptanc
     && live.sessionBinding === scope.sessionBinding && live.contextRevision === scope.contextRevision
 }
 export function decodeUnorderedPhysicalOptions(v: unknown, original: UnorderedAcceptanceRecord): UnorderedPhysicalOptions | null {
-  if (!object(v) || !exact(v, ['occurrence', 'locations', 'searchWindowFull']) || !same(v.occurrence, original)
+  if (!object(v) || !exact(v, ['occurrence', 'locations', 'searchWindowFull', ...(v.baseUnit === undefined ? [] : ['baseUnit']), ...(v.existingReceipt === undefined ? [] : ['existingReceipt'])]) || !same(v.occurrence, original)
     || !Array.isArray(v.locations) || v.locations.length > 100 || typeof v.searchWindowFull !== 'boolean') return null
   if (!v.locations.every(row => object(row) && exact(row, ['locationId', 'locationCode', 'locationName', 'siteName'])
     && unorderedGuid(row.locationId) && text(row.locationCode) && text(row.locationName) && text(row.siteName))
     || new Set(v.locations.map(row => row.locationId.toLowerCase())).size !== v.locations.length) return null
+  if (v.baseUnit !== undefined && (!object(v.baseUnit) || !exact(v.baseUnit, ['unitId', 'unitProfileId', 'unitProfileVersion', 'scale'])
+    || v.baseUnit.unitId !== original.source.unitId || v.baseUnit.unitProfileId !== original.unitProfile.profileId
+    || v.baseUnit.unitProfileVersion !== original.unitProfile.version || typeof v.baseUnit.scale !== 'number'
+    || !Number.isInteger(v.baseUnit.scale) || v.baseUnit.scale < 0 || v.baseUnit.scale > 28)) return null
+  if (v.existingReceipt !== undefined) {
+    if (v.baseUnit !== undefined || v.locations.length !== 0 || v.searchWindowFull || !object(v.existingReceipt)
+      || !isUnorderedPhysicalRequest(v.existingReceipt.physical) || !text(v.existingReceipt.recordedBy) || !object(v.existingReceipt.stock)
+      || !text(v.existingReceipt.stock.originalCorrelationId)
+      || decodeUnorderedPhysicalReceipt({ record: v.existingReceipt, isReplay: false,
+        originalCorrelationId: v.existingReceipt.stock.originalCorrelationId }, original, v.existingReceipt.physical, v.existingReceipt.recordedBy) === null) return null
+  }
   return v as unknown as UnorderedPhysicalOptions
 }
 export function decodeUnorderedPhysicalReceipt(v: unknown, original: UnorderedAcceptanceRecord, request: UnorderedPhysicalRequest,
@@ -77,13 +92,14 @@ export function decodeUnorderedPhysicalReceipt(v: unknown, original: UnorderedAc
     || typeof v.record.recordedAtUtc !== 'string' || !Number.isFinite(Date.parse(v.record.recordedAtUtc))) return null
   const s = original.source, r = v.record.stock
   if (!exact(r, ['companyId', 'receiptId', 'acceptanceId', 'acceptanceLineId', 'acceptanceVersion', 'productId', 'productVersion', 'unitId',
-    'unitProfileId', 'unitProfileVersion', 'acceptedQuantity', 'businessDate', 'occurredAtUtc', 'lotId', 'labelId', 'labelVersion', 'movementId', 'quantityKg', 'pieceCount', 'originalCorrelationId'])
+    'unitProfileId', 'unitProfileVersion', 'acceptedQuantity', 'businessDate', 'occurredAtUtc', 'lotId', 'labelId', 'labelVersion', 'movementId', 'quantityKg', 'pieceCount', 'originalCorrelationId', ...(request.baseQuantity === undefined ? [] : ['baseQuantity'])])
     || s.subject.kind !== 'Goods' || s.declaration === undefined
     || r.companyId !== s.companyId || r.receiptId !== request.receiptId || r.acceptanceId !== s.acceptanceId || r.acceptanceLineId !== s.acceptanceLineId
     || r.acceptanceVersion !== request.expectedAcceptanceVersion || r.productId !== s.subject.productId || r.productVersion !== s.subject.productVersion
     || r.unitId !== s.unitId || r.unitProfileId !== original.unitProfile.profileId || r.unitProfileVersion !== original.unitProfile.version
     || r.acceptedQuantity !== s.acceptedQuantity || r.businessDate !== s.declaration.businessDate || r.occurredAtUtc !== s.occurredAtUtc
     || r.lotId !== request.lotId || r.labelId !== request.labelId || !text(r.labelVersion) || r.movementId !== request.movementId
+    || r.baseQuantity !== request.baseQuantity || request.baseQuantity !== undefined && request.baseQuantity !== s.acceptedQuantity
     || r.quantityKg !== request.measuredQuantityKg || r.pieceCount !== request.pieceCount || r.originalCorrelationId !== v.originalCorrelationId) return null
   return v as unknown as UnorderedPhysicalReceipt
 }
@@ -96,6 +112,22 @@ export async function fetchUnorderedPhysicalOptions(scope: UnorderedAcceptanceSc
     if (!current(scope, readScope, signal)) return { type: 'fence-stale' }
     if (response.status !== 200) return response.ok ? { type: 'malformed' } : { type: 'http', status: response.status, body }
     const data = decodeUnorderedPhysicalOptions(body, original)
+    return data === null ? { type: 'malformed' } : { type: 'ok-single', data }
+  } catch { return current(scope, readScope, signal) ? { type: 'network-error' } : { type: 'fence-stale' } }
+}
+export async function fetchUnorderedPhysicalOptionsById(scope: UnorderedAcceptanceScope, acceptanceId: string, lineId: string,
+  readScope: () => UnorderedAcceptanceScope | null, signal?: AbortSignal): Promise<ViewOutcome<UnorderedPhysicalOptions>> {
+  if (!current(scope, readScope, signal)) return { type: 'fence-stale' }
+  if (!unorderedGuid(acceptanceId) || !unorderedGuid(lineId)) return { type: 'malformed' }
+  try {
+    const response = await fetch(`${API_BASE}/purchasing/unordered-acceptances/${acceptanceId}/lines/${lineId}/physical-options`,
+      { headers: purchasingHeaders(scope.companyId), cache: 'no-store', signal })
+    const body: unknown = await response.json().catch(() => null)
+    if (!current(scope, readScope, signal)) return { type: 'fence-stale' }
+    if (response.status !== 200) return response.ok ? { type: 'malformed' } : { type: 'http', status: response.status, body }
+    const original = object(body) ? decodeUnorderedAcceptanceRecord(body.occurrence, scope.companyId, acceptanceId, lineId) : null
+    const data = original?.source.subject.kind === 'Goods' && original.source.declaration !== undefined
+      ? decodeUnorderedPhysicalOptions(body, original) : null
     return data === null ? { type: 'malformed' } : { type: 'ok-single', data }
   } catch { return current(scope, readScope, signal) ? { type: 'network-error' } : { type: 'fence-stale' } }
 }

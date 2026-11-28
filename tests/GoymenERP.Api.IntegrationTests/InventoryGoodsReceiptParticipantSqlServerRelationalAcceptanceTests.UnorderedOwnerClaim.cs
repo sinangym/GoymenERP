@@ -47,6 +47,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var replay = await owner.ReadReplayAsync(CompanyA, source.Source.AcceptanceId, source.Source.AcceptanceLineId,
                 request, envelope with { CorrelationId = "nopo-retry" }, default);
             Assert.NotNull(replay); Assert.True(replay.IsReplay); Assert.Equal("nopo-original", replay.OriginalCorrelationId);
+            var retained = await owner.ReadExistingAsync(CompanyA, source.Source.AcceptanceId, source.Source.AcceptanceLineId, default);
+            Assert.NotNull(retained);
+            Assert.Equal(request.ReceiptId, retained.Physical.ReceiptId);
+            Assert.Equal("nopo-original", retained.Stock.OriginalCorrelationId);
+            Assert.Null(await owner.ReadExistingAsync(CompanyA, source.Source.AcceptanceId, Guid.NewGuid(), default));
+            Assert.Equal(503, (await Assert.ThrowsAsync<PurchasingServiceException>(() => owner.ReadExistingAsync(Guid.NewGuid(),
+                source.Source.AcceptanceId, source.Source.AcceptanceLineId, default))).Status);
             var stock = await inventory.ReadUnorderedReplayAsync(request.ReceiptId, ReceiptMetadata(run, envelope.IdempotencyKey, "nopo-retry"));
             Assert.NotNull(stock); Assert.Equal(replay.Record.Stock, PurchaseUnorderedPhysicalReceiptHostV1.StockResult(stock.OriginalResult));
             var conflict = await Assert.ThrowsAsync<PurchasingServiceException>(() => owner.ReadReplayAsync(CompanyA,

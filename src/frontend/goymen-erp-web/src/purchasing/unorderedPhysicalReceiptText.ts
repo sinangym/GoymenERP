@@ -1,4 +1,7 @@
 export const UNORDERED_PHYSICAL_TEXT = {
+  baseQuantity: 'Onaylı temel birimde kabul edilen miktar',
+  reopen: 'Kaydedilen fiziksel kabulü aç',
+  invalidLink: 'Kabul bağlantısındaki kayıt kimlikleri geçersiz.',
   heading: 'Kaydedilen malın fiziksel stok kabulü',
   help: 'Bu adım kayıtlı satırın tamamını gerçek ölçümle stokta teslim alır. Kg ve adet birbirinden hesaplanmaz. Maliyet bekler; fatura, borç, ödeme veya ticari onay oluşmaz. Yalnız bu kabul yolu için uygun miktar ve birim kanıtı doğrulanırsa uygulanır.',
   accepted: 'Kaynakta kabul edilen miktar',

@@ -9,7 +9,12 @@ public interface IProductPurchaseCandidatesV1
 }
 /// <summary>ALS-D131: only the unordered acceptance form and its command-time eligibility.
 /// Uses current company-wide purchasing.goods-receipts.record, never a general Product read grant.</summary>
-public interface IProductUnorderedAcceptanceSelectionV1 : IProductPurchaseCandidatesV1, IProductPurchaseEligibilityV1 { }
+public interface IProductUnorderedAcceptanceSelectionV1 : IProductPurchaseCandidatesV1, IProductPurchaseEligibilityV1
+{
+    /// <summary>Same approved NOPO consumer authority, but the existing Product V2 stock-owner proof. No general Product access.</summary>
+    Task<ProductStockEligibilityV2> EvaluateBaseUnitAsync(ProductStockSelectionV1 selection, CancellationToken token) =>
+        throw new ProductOperationException("product_family_policy_unavailable", 503);
+}
 /// <summary>Limit (1..100, default 25) bounds examined records, not promised eligible results.</summary>
 public sealed record ProductPurchaseCandidateQueryV1(string? Q, DateOnly EffectiveOn, int Limit = 25);
 /// <summary>Refine the search when SearchWindowFull. Empty is not an exhaustive catalogue claim.

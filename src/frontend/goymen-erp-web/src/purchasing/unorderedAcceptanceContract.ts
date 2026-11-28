@@ -88,6 +88,15 @@ export function decodeUnorderedAcceptanceSource(v: unknown, companyId: string, a
   return v as unknown as UnorderedAcceptanceSource
 }
 
+/** Narrow authorized record reload; the caller binds all three owner identities. */
+export function decodeUnorderedAcceptanceRecord(v: unknown, companyId: string, acceptanceId: string, lineId: string): UnorderedAcceptanceRecord | null {
+  if (!object(v) || !exact(v, ['source', 'partyVersion', 'accountVersion', 'unitProfile', 'recordedBy', 'recordedAtUtc'])
+    || decodeUnorderedAcceptanceSource(v.source, companyId, acceptanceId, lineId) === null
+    || !text(v.partyVersion, 64) || !text(v.accountVersion, 64) || !profile(v.unitProfile)
+    || !text(v.recordedBy, 128) || !utc(v.recordedAtUtc)) return null
+  return v as unknown as UnorderedAcceptanceRecord
+}
+
 const sameSubject = (a: UnorderedSubject, b: UnorderedSubject) => a.kind === 'Goods' && b.kind === 'Goods'
   ? sameGuid(a.productId, b.productId) && a.productVersion === b.productVersion : a.kind === 'Service' && b.kind === 'Service'
     && sameGuid(a.serviceTypeId, b.serviceTypeId) && a.serviceTypeVersion === b.serviceTypeVersion

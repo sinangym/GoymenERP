@@ -1,3 +1,4 @@
+import { Link, useLocation } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useShellState } from '../shell/shellContext'
@@ -26,12 +27,47 @@ import {
 } from './unorderedAcceptanceApi'
 import { buildUnorderedAcceptance, unorderedSafeVersion } from './unorderedAcceptanceFormContract'
 import { UNORDERED_ACCEPTANCE_TEXT as T } from './unorderedAcceptanceText'
+import { unorderedGuid } from './unorderedAcceptanceContract'
+import { fetchUnorderedPhysicalOptionsById } from './unorderedPhysicalReceiptApi'
+import { UNORDERED_PHYSICAL_TEXT as P } from './unorderedPhysicalReceiptText'
 import { UnorderedPhysicalReceipt } from './UnorderedPhysicalReceipt'
 import styles from './purchasing.module.css'
 export function UnorderedAcceptancePage() {
   const shell = useShellState()
   const context = contextKey(shell)
+  const location = useLocation()
+  const params = new URLSearchParams(location.search)
+  if (params.has('acceptanceId') || params.has('lineId')) return <ReloadPhysical key={`${context === null ? 'closed' : contextKeyString(context)}:${shell.routeEntryGeneration}:${location.search}`}
+    acceptanceId={params.get('acceptanceId') ?? ''} lineId={params.get('lineId') ?? ''} />
   return <UnorderedForm key={`${context === null ? 'closed' : contextKeyString(context)}:${shell.routeEntryGeneration}`} />
+}
+function ReloadPhysical({ acceptanceId, lineId }: { readonly acceptanceId: string; readonly lineId: string }) {
+  const shell = useShellState()
+  const boundary = useAuthBoundary()
+  const company = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
+  const actor = shell.activeContext?.userId
+  const scope: UnorderedAcceptanceScope | null = company && actor && shell.sessionBinding && !capabilityFailClosed(shell) && hasCapability(shell, C.unorderedAcceptanceRecord)
+    ? { companyId: company, actorId: actor, sessionBinding: shell.sessionBinding, contextRevision: shell.committedContextRevision } : null
+  const live = useRef(scope); live.current = scope
+  useEffect(() => () => { live.current = null }, [])
+  const valid = unorderedGuid(acceptanceId) && unorderedGuid(lineId)
+  const options = useQuery({ queryKey: ['nopo-reload', scope?.sessionBinding, scope?.actorId, company, scope?.contextRevision, acceptanceId, lineId],
+    enabled: scope !== null && valid, retry: false, gcTime: 0, staleTime: 0, queryFn: async ({ signal }) => {
+      if (scope === null) return { type: 'fence-stale' } as const
+      const fence = boundary.capture()
+      const result = await fetchUnorderedPhysicalOptionsById(scope, acceptanceId, lineId, () => live.current, signal)
+      if (result.type === 'http' && (result.status === 401 || result.status === 403)) boundary.report(result.status, fence)
+      return result
+    } })
+  if (scope === null) return <p role="status">{T.unavailable}</p>
+  if (!valid) return <p role="alert">{P.invalidLink}</p>
+  const data = !options.isFetching && options.data?.type === 'ok-single' ? options.data.data : null
+  return <section aria-label={T.heading}><h1>{T.heading}</h1>
+    {options.isFetching ? <p role="status">{P.loading}</p> : data === null && options.data !== undefined
+      ? <StateBlock state={classifyOutcome(options.data)} subject={P.heading} /> : null}
+    {data !== null ? <UnorderedPhysicalReceipt scope={scope} occurrence={data.occurrence} initialOptions={data}
+      readScope={() => live.current} onPendingChange={() => {}} /> : null}
+  </section>
 }
 function UnorderedForm() {
   const shell = useShellState()
@@ -280,7 +316,10 @@ function UnorderedForm() {
         <div>
           <p role="status">{T.done}</p>
           {outcome.response.record.source.subject.kind === 'Goods' ? (
-            <UnorderedPhysicalReceipt scope={scope} occurrence={outcome.response.record} readScope={getScope} onPendingChange={setPhysicalPending} />
+            <>
+              <Link to={`?acceptanceId=${outcome.response.record.source.acceptanceId}&lineId=${outcome.response.record.source.acceptanceLineId}`}>{P.reopen}</Link>
+              <UnorderedPhysicalReceipt scope={scope} occurrence={outcome.response.record} readScope={getScope} onPendingChange={setPhysicalPending} />
+            </>
           ) : null}
           <details>
             <summary>{T.documentHeading}</summary>

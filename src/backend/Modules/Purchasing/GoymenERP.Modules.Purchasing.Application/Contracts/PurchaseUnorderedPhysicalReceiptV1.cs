@@ -10,13 +10,14 @@ namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RecordPurchaseUnorderedPhysicalReceiptV1(Guid ReceiptId, string ExpectedAcceptanceVersion,
     Guid LotId, Guid LabelId, string LabelCode, string? HeatNumber, string? CoilNumber, Guid LocationId,
-    Guid MovementId, string MeasuredQuantityKg, int? PieceCount = null);
+    Guid MovementId, string? MeasuredQuantityKg, int? PieceCount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BaseQuantity = null);
 
 public sealed record PurchaseUnorderedPhysicalStockResultV1(Guid CompanyId, Guid ReceiptId, Guid AcceptanceId,
     Guid AcceptanceLineId, string AcceptanceVersion, Guid ProductId, string ProductVersion, Guid UnitId,
     Guid UnitProfileId, long UnitProfileVersion, string AcceptedQuantity, DateOnly BusinessDate, DateTimeOffset OccurredAtUtc,
-    Guid LotId, Guid LabelId, string LabelVersion, Guid MovementId, string QuantityKg, int? PieceCount,
-    string OriginalCorrelationId);
+    Guid LotId, Guid LabelId, string LabelVersion, Guid MovementId, string? QuantityKg, int? PieceCount,
+    string OriginalCorrelationId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BaseQuantity = null);
 
 /// <summary>Physical receipt only. Cost remains unvalued/pending; this is no invoice, approval, payable or payment.</summary>
 public sealed record PurchaseUnorderedPhysicalReceiptRecordV1(PurchaseUnorderedAcceptanceRecordV1 Occurrence,
@@ -25,8 +26,11 @@ public sealed record PurchaseUnorderedPhysicalReceiptRecordV1(PurchaseUnorderedA
 public sealed record PurchaseUnorderedPhysicalReceiptWriteV1(PurchaseUnorderedPhysicalReceiptRecordV1 Record,
     bool IsReplay, string OriginalCorrelationId);
 
+public sealed record PurchaseUnorderedPhysicalBaseUnitV1(Guid UnitId, Guid UnitProfileId, long UnitProfileVersion, int Scale);
 public sealed record PurchaseUnorderedPhysicalReceiptOptionsV1(PurchaseUnorderedAcceptanceRecordV1 Occurrence,
-    IReadOnlyList<PurchaseReceiptLocationV1> Locations, bool SearchWindowFull);
+    IReadOnlyList<PurchaseReceiptLocationV1> Locations, bool SearchWindowFull,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseUnorderedPhysicalBaseUnitV1? BaseUnit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseUnorderedPhysicalReceiptRecordV1? ExistingReceipt = null);
 
 public interface IPurchaseUnorderedPhysicalReceiptServiceV1
 {
@@ -44,8 +48,11 @@ public static class PurchaseUnorderedPhysicalReceiptContractV1
         && value.ReceiptId != Guid.Empty && Version(value.ExpectedAcceptanceVersion)
         && value.LotId != Guid.Empty && value.LabelId != Guid.Empty && value.LocationId != Guid.Empty && value.MovementId != Guid.Empty
         && Text(value.LabelCode, 64) && Optional(value.HeatNumber) && Optional(value.CoilNumber)
-        && PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(value.MeasuredQuantityKg, false, out _)
-        && (value.PieceCount is null or > 0);
+        && (value.BaseQuantity is not null
+            ? value.MeasuredQuantityKg is null && value.PieceCount is null
+                && PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(value.BaseQuantity, false, out _)
+            : PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(value.MeasuredQuantityKg, false, out _)
+                && (value.PieceCount is null or > 0));
     public static string Hash(Guid acceptanceId, Guid acceptanceLineId, RecordPurchaseUnorderedPhysicalReceiptV1 request) =>
         Sha(JsonSerializer.Serialize(new { acceptanceId, acceptanceLineId, request }, PurchasingJson.Options));
     public static string Sha(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();

@@ -8,11 +8,12 @@ import { classifyOutcome } from '../shell/uiState'
 import type { UnorderedAcceptanceRecord } from './unorderedAcceptanceContract'
 import type { UnorderedAcceptanceScope } from './unorderedAcceptanceApi'
 import { fetchUnorderedPhysicalOptions, isUnorderedPhysicalRequest, recordUnorderedPhysicalReceipt,
-  type UnorderedPhysicalReceipt as Receipt, type UnorderedPhysicalRequest } from './unorderedPhysicalReceiptApi'
+  type UnorderedPhysicalReceipt as Receipt, type UnorderedPhysicalRequest, type UnorderedPhysicalOptions } from './unorderedPhysicalReceiptApi'
 import { UNORDERED_PHYSICAL_TEXT as T } from './unorderedPhysicalReceiptText'
 
 /** Consumes the actual newly recorded owner source. No arbitrary occurrence, product or profile identity input. */
-export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendingChange }: {
+export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendingChange, initialOptions }: {
+  readonly initialOptions?: UnorderedPhysicalOptions
   readonly scope: UnorderedAcceptanceScope
   readonly occurrence: UnorderedAcceptanceRecord
   readonly readScope: () => UnorderedAcceptanceScope | null
@@ -30,7 +31,7 @@ export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendi
   const [invalid, setInvalid] = useState(false)
   const options = useQuery({
     queryKey: ['nopo-physical-options', scope.sessionBinding, scope.actorId, scope.companyId, scope.contextRevision, source.acceptanceId, source.acceptanceLineId],
-    retry: false, gcTime: 0, staleTime: 0,
+    enabled: initialOptions === undefined, retry: false, gcTime: 0, staleTime: 0,
     queryFn: ({ signal }) => fetchUnorderedPhysicalOptions(scope, occurrence, readScope, signal),
   })
   const attempt = useScopedCommandAttempt<UnorderedPhysicalRequest, Receipt>(
@@ -40,16 +41,17 @@ export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendi
       return recordUnorderedPhysicalReceipt(current.scope, current.occurrence, request, key, current.readScope)
     }, isUnorderedPhysicalRequest)
   useEffect(() => { onPendingChange(attempt.hasPendingRetry || attempt.status.kind === 'busy') }, [attempt.hasPendingRetry, attempt.status.kind, onPendingChange])
-  const frozen = attempt.status.kind === 'busy' || attempt.hasPendingRetry || attempt.status.kind === 'applied'
-  const data = options.data?.type === 'ok-single' && !options.isFetching ? options.data.data : null
+  const data = initialOptions ?? (options.data?.type === 'ok-single' && !options.isFetching ? options.data.data : null)
+  const frozen = attempt.status.kind === 'busy' || attempt.hasPendingRetry || attempt.status.kind === 'applied' || data?.existingReceipt !== undefined
   const submit = () => {
     if (frozen || data === null || !data.locations.some(row => row.locationId === location)) return
     const request: UnorderedPhysicalRequest = {
       receiptId: crypto.randomUUID(), expectedAcceptanceVersion: String(data.occurrence.source.version),
       lotId: crypto.randomUUID(), labelId: crypto.randomUUID(), movementId: crypto.randomUUID(),
       locationId: location, labelCode: label, heatNumber: heat === '' ? null : heat,
-      coilNumber: coil === '' ? null : coil, measuredQuantityKg: kg,
-      pieceCount: pieces === '' ? null : /^[1-9][0-9]*$/.test(pieces) ? Number(pieces) : 0,
+      coilNumber: coil === '' ? null : coil, measuredQuantityKg: data.baseUnit === undefined ? kg : null,
+      pieceCount: data.baseUnit !== undefined || pieces === '' ? null : /^[1-9][0-9]*$/.test(pieces) ? Number(pieces) : 0,
+      ...(data.baseUnit === undefined ? {} : { baseQuantity: data.occurrence.source.acceptedQuantity }),
     }
     if (!isUnorderedPhysicalRequest(request)) { setInvalid(true); return }
     setInvalid(false)
@@ -61,6 +63,7 @@ export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendi
     <p>{T.accepted}: {source.acceptedQuantity}</p>
     {options.isFetching ? <p role="status">{T.loading}</p> : options.data !== undefined && options.data.type !== 'ok-single'
       ? <StateBlock state={classifyOutcome(options.data)} subject={T.heading} /> : null}
+    {data?.existingReceipt !== undefined ? <p role="status">{T.done}</p> : null}
     <fieldset disabled={frozen || data === null}>
       <Field label={T.location}>{props => <select {...props} value={location} onChange={event => setLocation(event.target.value)}>
         <option value="">{T.choose}</option>
@@ -72,8 +75,10 @@ export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendi
       <Field label={T.label}>{props => <input {...props} maxLength={64} value={label} onChange={event => setLabel(event.target.value)} />}</Field>
       <Field label={T.heat}>{props => <input {...props} maxLength={64} value={heat} onChange={event => setHeat(event.target.value)} />}</Field>
       <Field label={T.coil}>{props => <input {...props} maxLength={64} value={coil} onChange={event => setCoil(event.target.value)} />}</Field>
-      <Field label={T.kg}>{props => <input {...props} inputMode="decimal" value={kg} onChange={event => setKg(event.target.value)} />}</Field>
-      <Field label={T.pieces}>{props => <input {...props} inputMode="numeric" value={pieces} onChange={event => setPieces(event.target.value)} />}</Field>
+      {data?.baseUnit !== undefined ? <p>{T.baseQuantity}: {source.acceptedQuantity}</p> : <>
+        <Field label={T.kg}>{props => <input {...props} inputMode="decimal" value={kg} onChange={event => setKg(event.target.value)} />}</Field>
+        <Field label={T.pieces}>{props => <input {...props} inputMode="numeric" value={pieces} onChange={event => setPieces(event.target.value)} />}</Field>
+      </>}
       <Button type="button" onClick={submit}>{T.save}</Button>
     </fieldset>
     {invalid ? <p role="alert">{T.invalid}</p> : null}

@@ -9,6 +9,8 @@ using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Organization.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Product.Application;
+using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
@@ -23,7 +25,8 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
     ICurrentUser user, IErpAuthorityRevalidationService authority, ICorrelationContext correlation,
     PurchaseUnorderedPhysicalReceiptStoreV1 owner, IPurchaseUnorderedAcceptancePrerequisitesV1 prerequisites,
     ISettingsPrerequisiteProvider settings, IOrganizationLocationStatusReaderV1 locations,
-    IOrganizationLocationCandidatesV1 locationCandidates, IAuditTransactionWriterV1 auditWriter, TimeProvider clock)
+    IOrganizationLocationCandidatesV1 locationCandidates, IAuditTransactionWriterV1 auditWriter, TimeProvider clock,
+    IProductUnorderedAcceptanceSelectionV1? productOwner = null)
     : IPurchaseUnorderedPhysicalReceiptServiceV1
 {
     public async Task<PurchaseUnorderedPhysicalReceiptOptionsV1> GetOptionsAsync(Guid acceptanceId, Guid acceptanceLineId,
@@ -37,10 +40,21 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
             var record = await owner.ReadOccurrenceAsync(scope.Company, acceptanceId, acceptanceLineId, cancellationToken);
             await Fence(scope, cancellationToken);
             EnsureSource(record);
+            var existing = await owner.ReadExistingAsync(scope.Company, acceptanceId, acceptanceLineId, cancellationToken);
+            await Fence(scope, cancellationToken);
+            if (existing is not null)
+            {
+                if (System.Text.Json.JsonSerializer.Serialize(existing.Occurrence, PurchasingJson.Options)
+                    != System.Text.Json.JsonSerializer.Serialize(record, PurchasingJson.Options)) throw Failure(503);
+                await transaction.CommitAsync(cancellationToken);
+                return new(record!, [], false, ExistingReceipt: existing);
+            }
+            var proof = await ReadBaseProof(record!, scope, cancellationToken);
             var candidates = await locationCandidates.SearchAsync(scope.Company, new(null, 100), cancellationToken);
             await Fence(scope, cancellationToken);
             var options = new PurchaseUnorderedPhysicalReceiptOptionsV1(record!, candidates.Items.Select(x =>
-                new PurchaseReceiptLocationV1(x.LocationId, x.LocationCode, x.LocationName, x.SiteName)).ToArray(), candidates.SearchWindowFull);
+                new PurchaseReceiptLocationV1(x.LocationId, x.LocationCode, x.LocationName, x.SiteName)).ToArray(), candidates.SearchWindowFull, proof is null ? null
+                : new(proof.UnitId, proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale));
             await transaction.CommitAsync(cancellationToken);
             return options;
         }
@@ -87,6 +101,8 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
                 new(PurchaseUnorderedAcceptanceOwnerContractV1.Request(occurrence), occurrence.Declaration!.BusinessDate, occurrence.Declaration.Reason),
                 token => Fence(scope, token), cancellationToken);
             await Fence(scope, cancellationToken);
+            var baseProof = request.BaseQuantity is null ? null : await ReadBaseProof(occurrence, scope, cancellationToken);
+            if (request.BaseQuantity is not null && (baseProof is null || request.BaseQuantity != source.AcceptedQuantity)) throw Failure(422);
             var location = await locations.ReadAsync(scope.Company, request.LocationId, cancellationToken);
             await Fence(scope, cancellationToken);
             if (location is not { IsActive: true, IsExternal: false } || location.LocationId != request.LocationId) throw Failure(404);
@@ -94,6 +110,7 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
             var result = await inventory.StageAsync(physical, InventoryMetadata(envelope), cancellationToken);
             await Fence(scope, cancellationToken);
             if (result.IsReplay || !SamePhysical(request, physical)) throw Failure(409);
+            if (baseProof is not null && await ReadBaseProof(occurrence, scope, cancellationToken) != baseProof) throw Failure(409);
             var answer = await owner.StageAsync(occurrence, request, StockResult(result), envelope,
                 token => Fence(scope, token), cancellationToken);
             await Fence(scope, cancellationToken);
@@ -131,16 +148,18 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
         // Same accepted new-receipt policy as the native PO path. These are server facts, never caller-selectable bypasses.
         return new(request.ReceiptId, frozen, request.LotId, request.LabelId, request.LabelCode, request.HeatNumber, request.CoilNumber,
             [], StockPartyKind.Company, source.CompanyId, StockPartyKind.Company, source.CompanyId, request.LocationId,
-            Enum.Parse<BlockState>(PurchaseGoodsReceiptApiV1.InitialBlock), request.MovementId, request.MeasuredQuantityKg, request.PieceCount);
+            Enum.Parse<BlockState>(PurchaseGoodsReceiptApiV1.InitialBlock), request.MovementId, request.MeasuredQuantityKg, request.PieceCount,
+            request.BaseQuantity is null ? null : decimal.Parse(request.BaseQuantity, CultureInfo.InvariantCulture));
     }
     internal static PurchaseUnorderedPhysicalStockResultV1 StockResult(InventoryUnorderedGoodsReceiptResultV2 result)
     {
         var source = result.Source;
-        if (result.QuantityKg is null || result.BaseQuantity is not null) throw Failure(503);
+        if ((result.QuantityKg is null) == (result.BaseQuantity is null)) throw Failure(503);
         return new(source.CompanyId, result.ReceiptId, source.AcceptanceId, source.AcceptanceLineId, source.ExpectedAcceptanceVersion,
             source.ProductId, source.ExpectedProductVersion, source.UnitId, source.UnitProfileId, source.UnitProfileVersion,
             source.AcceptedQuantity, source.BusinessDate, source.OccurredAtUtc, result.LotId, result.LabelId, result.LabelVersion,
-            result.MovementId, result.QuantityKg, result.PieceCount, result.OriginalCorrelationId);
+            result.MovementId, result.QuantityKg, result.PieceCount, result.OriginalCorrelationId,
+            result.BaseQuantity?.ToString("0.############################", CultureInfo.InvariantCulture));
     }
     private static bool SameStock(PurchaseUnorderedPhysicalStockResultV1 stored, InventoryUnorderedGoodsReceiptResultV2 current) =>
         stored == StockResult(current);
@@ -149,8 +168,33 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
         && request.LotId == original.LotId && request.LabelId == original.LabelId && request.LabelCode == original.LabelCode
         && request.HeatNumber == original.HeatNumber && request.CoilNumber == original.CoilNumber && request.LocationId == original.LocationId
         && request.MovementId == original.MovementId && request.MeasuredQuantityKg == original.QuantityKg && request.PieceCount == original.PieceCount
-        && original.BaseQuantity is null && original.OwnerKind == StockPartyKind.Company && original.OwnerId == original.Source.CompanyId
+        && (request.BaseQuantity is null ? original.BaseQuantity is null
+            : original.BaseQuantity == decimal.Parse(request.BaseQuantity, CultureInfo.InvariantCulture)) && original.OwnerKind == StockPartyKind.Company && original.OwnerId == original.Source.CompanyId
         && original.CustodianKind == StockPartyKind.Company && original.CustodianId == original.Source.CompanyId;
+
+    private async Task<ProductStockSnapshotV2?> ReadBaseProof(PurchaseUnorderedAcceptanceRecordV1 occurrence, Scope scope, CancellationToken token)
+    {
+        if (productOwner is null) return null;
+        var goods = (PurchaseUnorderedGoodsSubjectV1)occurrence.Source.Subject;
+        ProductStockEligibilityV2 answer;
+        try { answer = await productOwner.EvaluateBaseUnitAsync(new(goods.ProductId, goods.ProductVersion, occurrence.Declaration!.BusinessDate), token); }
+        catch (ProductOperationException error) { await Fence(scope, token); throw Failure(error.StatusCode); }
+        await Fence(scope, token);
+        if (answer is null || answer.Errors is null) throw Failure(503);
+        if (answer.Snapshot is null)
+        {
+            if (answer.Errors.Count == 1 && answer.Errors[0].Field == "productId" && answer.Errors[0].Code == "base_unit_family_unsupported") return null;
+            throw Failure(503);
+        }
+        var proof = answer.Snapshot;
+        if (answer.Errors.Count != 0 || proof.CompanyId != scope.Company || proof.ProductId != goods.ProductId || proof.ProductVersion != goods.ProductVersion
+            || proof.Category != ProductStockCategoryV2.StockableNonSteelMaterial || proof.FamilyRuleSet != ProductFamilyRuleSetsV2.StockableNonSteel
+            || proof.FamilyId == Guid.Empty || string.IsNullOrWhiteSpace(proof.FamilySourceRef) || proof.TemplateId == Guid.Empty || string.IsNullOrWhiteSpace(proof.TemplateVersion)
+            || proof.UnitId != occurrence.Source.UnitId || proof.UnitProfileId != occurrence.UnitProfile.ProfileId
+            || proof.UnitProfileVersion != occurrence.UnitProfile.Version || proof.QuantityScale is < 0 or > 28
+            || proof.EffectiveOn != occurrence.Declaration!.BusinessDate) throw Failure(503);
+        return proof;
+    }
 
     private void CheckEntry()
     {

@@ -8,6 +8,7 @@ import { AppShell } from '../shell/AppShell'
 import { COMPANY_A, IDENTITY, installFetch, json, problem } from '../settings/testHarness'
 import { UnorderedAcceptancePage } from './UnorderedAcceptancePage'
 import { PURCHASING_CAPABILITY as C } from './capabilities'
+import { UNORDERED_PHYSICAL_TEXT as P } from './unorderedPhysicalReceiptText'
 import { UNORDERED_ACCEPTANCE_TEXT as T } from './unorderedAcceptanceText'
 import type { RecordUnorderedAcceptance } from './unorderedAcceptanceContract'
 const id = (n:number) => `${n.toString().padStart(8, '0')}-abcd-4abc-8abc-abcdefabcdef`
@@ -16,10 +17,10 @@ const product = { productId:id(3),productVersion:'7',code:'P-1',name:'SENTETIK Ã
 const unit = { unitId:id(4),code:'kg',dimensionCode:'Mass',isKilogram:true,profileId:id(5),profileVersion:'8',scale:3 }
 const document = { id:id(6),companyId:COMPANY_A,ownerKind:'counterparty.party',ownerId:id(1),versionNo:2,fileName:'SENTETIK.pdf',contentType:'application/pdf',sizeBytes:10,sha256:'a'.repeat(64),scanState:'Clean',downloadable:true,uploadedBy:IDENTITY.userId,uploadedAtUtc:'2026-11-28T06:00:00Z' }
 let sequence = 0
-function mount() {
+function mount(path = '/nopo-test') {
   Object.assign(IDENTITY, { authenticationSessionBinding:`SENTETIK-nopo-form-${++sequence}` })
   const client = new QueryClient({ defaultOptions:{ queries:{ retry:false,gcTime:0,staleTime:0 } } })
-  const router = createMemoryRouter([{path:'/',element:<AppShell/>,children:[{path:'nopo-test',element:<UnorderedAcceptancePage/>}]}],{initialEntries:['/nopo-test']})
+  const router = createMemoryRouter([{path:'/',element:<AppShell/>,children:[{path:'nopo-test',element:<UnorderedAcceptancePage/>}]}],{initialEntries:[path]})
   render(<ShellProvider queryClient={client}><RouterProvider router={router}/></ShellProvider>)
 }
 function nativeResponse(request:RecordUnorderedAcceptance,replay=false) {
@@ -90,4 +91,21 @@ it('does not read or write under a missing NOPO route capability',async()=>{
   const calls=installFetch({capabilities:[]});mount()
   await waitFor(()=>expect(calls.some(call=>call.url.endsWith('/shell/capabilities'))).toBe(true))
   expect(calls.some(call=>call.url.includes('/unordered-acceptances'))).toBe(false)
+})
+
+it('reloads a known occurrence using only receipt authority without opening broad master pickers', async () => {
+  const occurrence = { source: { companyId: COMPANY_A, acceptanceId: id(20), acceptanceLineId: id(21), version: 1,
+    supplierPartyId: supplier.partyId, companyAccountId: supplier.companyAccountId,
+    subject: { kind: 'Goods', productId: product.productId, productVersion: product.productVersion }, unitId: unit.unitId,
+    acceptedQuantity: '2', uninvoicedQuantity: '2', occurredAtUtc: '2026-11-28T06:00:00Z',
+    evidence: { documentId: document.id, documentVersion: 2, sha256: document.sha256, sourceLineId: 'SENTETIK-line' }, controlEvidence: [],
+    declaration: { businessDate: '2026-11-27', reason: null } }, partyVersion: supplier.partyVersion, accountVersion: supplier.accountVersion,
+    unitProfile: { profileId: unit.profileId, version: 8 }, recordedBy: IDENTITY.userId, recordedAtUtc: '2026-11-28T06:01:00Z' }
+  const calls = installFetch({ capabilities: [C.unorderedAcceptanceRecord], respond: url => url.endsWith('/physical-options')
+    ? json({ occurrence, locations: [], searchWindowFull: false, baseUnit: { unitId: unit.unitId, unitProfileId: unit.profileId, unitProfileVersion: 8, scale: 0 } }) : undefined })
+  mount(`/nopo-test?acceptanceId=${id(20)}&lineId=${id(21)}`)
+  await screen.findByText(`${P.baseQuantity}: 2`)
+  expect(screen.queryByLabelText(P.kg)).toBeNull()
+  expect(calls.filter(c => c.url.includes('/physical-options'))).toHaveLength(1)
+  expect(calls.some(c => /form-suppliers|product-candidates|form-units/.test(c.url))).toBe(false)
 })

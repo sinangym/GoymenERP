@@ -36,6 +36,16 @@ public sealed partial class ProductStockEligibilityService(ICompanyContext compa
     IProductFamilyDefinitionSourceV2? stockBaseUnitDefinitions = null)
     : IProductStockEligibilityV1, IProductStockEligibilityV2
 {
+    private readonly ProductPurchaseReadFence? unorderedFence;
+    internal ProductStockEligibilityService(ICompanyContext company, ICurrentUser user, IErpAuthorityRevalidationService revalidation,
+        IProductSalesRecordReader source, IProductFamilyRequirementPolicyV1 policy, ProductUnitProfileAdapter units,
+        IProductFamilyDefinitionSourceV2 definitions, ProductPurchaseReadPurpose purpose)
+        : this(company, user, revalidation, source, policy, units, definitions)
+    {
+        if (purpose != ProductPurchaseReadPurpose.UnorderedAcceptance) throw new ArgumentOutOfRangeException(nameof(purpose));
+        unorderedFence = new(company, user, revalidation, ProductPurchaseReadPurpose.UnorderedAcceptance);
+    }
+
     public async Task<ProductStockEligibilityV1> EvaluateAsync(ProductStockSelectionV1 selection,
         CancellationToken cancellationToken)
     {
@@ -116,6 +126,11 @@ public sealed partial class ProductStockEligibilityService(ICompanyContext compa
 
     private async Task<ProductSalesReadScope> RequireScopeAsync(CancellationToken cancellationToken)
     {
+        if (unorderedFence is not null)
+        {
+            var owner = await unorderedFence.RequireScopeAsync(null, cancellationToken);
+            return new(owner.CompanyId, owner.ActorId);
+        }
         if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.UserId)
             || !companyContext.IsResolved || companyContext.CompanyId == Guid.Empty
             || !currentUser.CanAccessCompany(companyContext.CompanyId))

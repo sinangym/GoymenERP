@@ -14,8 +14,9 @@ public sealed partial class PurchasingHttpAcceptanceTests
     private static RecordPurchaseUnorderedPhysicalReceiptV1 PhysicalHttpRequest() => new(Guid.NewGuid(), "1", Guid.NewGuid(),
         Guid.NewGuid(), "SENTETIK-physical-label", null, null, Guid.NewGuid(), Guid.NewGuid(), "2");
 
-    [Fact]
-    public async Task Unordered_physical_command_uses_native_receipt_and_original_key_without_creating_an_order()
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Unordered_physical_command_uses_native_receipt_and_original_key_without_creating_an_order(bool baseUnit)
     {
         var owner = new UnorderedPhysicalHttpOwner();
         using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -25,6 +26,7 @@ public sealed partial class PurchasingHttpAcceptanceTests
         }));
         using var client = CreateClient(host);
         var request = PhysicalHttpRequest();
+        if (baseUnit) request = request with { MeasuredQuantityKg = null, BaseQuantity = "2" };
         using var response = await client.SendAsync(Post(UnorderedPhysicalPath + "/physical-receipt", "SENTETIK-physical-key",
             JsonSerializer.Serialize(request, PurchasingJson.Options)));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode); AssertPrivateNoStore(response);
@@ -78,7 +80,7 @@ public sealed partial class PurchasingHttpAcceptanceTests
             var stock = new PurchaseUnorderedPhysicalStockResultV1(CompanyA, request.ReceiptId, acceptanceId, acceptanceLineId, "1",
                 product.ProductId, product.ProductVersion, source.UnitId, occurrence.UnitProfile.ProfileId, occurrence.UnitProfile.Version,
                 source.AcceptedQuantity, original.BusinessDate, source.OccurredAtUtc, request.LotId, request.LabelId, "1", request.MovementId,
-                request.MeasuredQuantityKg, request.PieceCount, "SENTETIK-physical-original");
+                request.MeasuredQuantityKg, request.PieceCount, "SENTETIK-physical-original", request.BaseQuantity);
             return new(new(occurrence, request, stock, "SENTETIK-physical-recorder", source.OccurredAtUtc), true, "SENTETIK-physical-original");
         }
     }

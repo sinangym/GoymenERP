@@ -90,6 +90,23 @@ public sealed class PurchaseUnorderedPhysicalReceiptPersistenceTests
         Assert.False(PurchaseUnorderedPhysicalReceiptContractV1.Valid(request with { MeasuredQuantityKg = "0" }));
     }
 
+    [Fact]
+    public void Base_receipt_binds_the_entire_frozen_quantity_without_kg_and_preserves_legacy_json_hash_shape()
+    {
+        var legacy = Record();
+        var legacyJson = JsonSerializer.Serialize(legacy, PurchasingJson.Options);
+        Assert.DoesNotContain("baseQuantity", legacyJson, StringComparison.OrdinalIgnoreCase);
+        var record = legacy with { Physical = legacy.Physical with { MeasuredQuantityKg = null, BaseQuantity = "10" },
+            Stock = legacy.Stock with { QuantityKg = null, BaseQuantity = "10" } };
+        Assert.Equal(JsonSerializer.Serialize(record, PurchasingJson.Options),
+            JsonSerializer.Serialize(PurchaseUnorderedPhysicalReceiptStoreV1.Restore(Row(record)), PurchasingJson.Options));
+        Assert.False(PurchaseUnorderedPhysicalReceiptContractV1.Valid(record.Physical with { MeasuredQuantityKg = "10" }));
+        Assert.False(PurchaseUnorderedPhysicalReceiptContractV1.Valid(record.Physical with { PieceCount = 10 }));
+        Assert.False(PurchaseUnorderedPhysicalReceiptContractV1.Valid(record.Physical with { BaseQuantity = "0" }));
+        Assert.Throws<PurchasingServiceException>(() => PurchaseUnorderedPhysicalReceiptStoreV1.Restore(Row(record with
+            { Physical = record.Physical with { BaseQuantity = "9" }, Stock = record.Stock with { BaseQuantity = "9" } })));
+    }
+
     private static readonly Guid Company = Guid.Parse("ad50b302-0000-4000-8000-000000000001");
     private static PurchaseUnorderedPhysicalReceiptRecordV1 Record()
     {

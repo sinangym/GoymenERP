@@ -33,6 +33,24 @@ public sealed class PurchaseUnorderedPhysicalReceiptStoreV1(PurchasingDbContext 
         return record;
     }
 
+    public async Task<PurchaseUnorderedPhysicalReceiptRecordV1?> ReadExistingAsync(Guid companyId, Guid acceptanceId,
+        Guid acceptanceLineId, CancellationToken token)
+    {
+        RequireTransaction(companyId);
+        var row = await (from fact in db.UnorderedPhysicalReceipts.AsNoTracking()
+            join attempt in db.UnorderedPhysicalReceiptAttempts.AsNoTracking()
+                on new { fact.CompanyId, fact.AcceptanceId, fact.AcceptanceLineId }
+                equals new { attempt.CompanyId, attempt.AcceptanceId, attempt.AcceptanceLineId }
+            where fact.CompanyId == companyId && fact.AcceptanceId == acceptanceId && fact.AcceptanceLineId == acceptanceLineId
+            select new { Fact = fact, Attempt = attempt }).SingleOrDefaultAsync(token);
+        RequireTransaction(companyId);
+        if (row is null) return null;
+        var record = Restore(row.Fact);
+        if (record.RecordedBy != row.Attempt.ActorId || record.Stock.OriginalCorrelationId != row.Attempt.CorrelationId
+            || row.Attempt.RequestHash != PurchaseUnorderedPhysicalReceiptContractV1.Hash(acceptanceId, acceptanceLineId, record.Physical)) throw Failure(503);
+        return record;
+    }
+
     public async Task<PurchaseUnorderedPhysicalReceiptWriteV1?> ReadReplayAsync(Guid companyId, Guid acceptanceId,
         Guid acceptanceLineId, RecordPurchaseUnorderedPhysicalReceiptV1 request, PurchasingWriteEnvelope envelope, CancellationToken token)
     {
@@ -119,6 +137,7 @@ public sealed class PurchaseUnorderedPhysicalReceiptStoreV1(PurchasingDbContext 
             || stock.BusinessDate != declaration.BusinessDate || stock.OccurredAtUtc != source.OccurredAtUtc
             || stock.LotId != physical.LotId || stock.LabelId != physical.LabelId || stock.MovementId != physical.MovementId
             || stock.QuantityKg != physical.MeasuredQuantityKg || stock.PieceCount != physical.PieceCount
+            || stock.BaseQuantity != physical.BaseQuantity || physical.BaseQuantity is not null && physical.BaseQuantity != source.AcceptedQuantity
             || !Text(stock.LabelVersion) || !Text(stock.OriginalCorrelationId)) throw Failure(503);
     }
 

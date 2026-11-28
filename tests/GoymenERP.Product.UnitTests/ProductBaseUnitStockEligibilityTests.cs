@@ -49,6 +49,21 @@ public sealed class ProductBaseUnitStockEligibilityTests
         Assert.DoesNotContain("quantityKg", JsonSerializer.Serialize(proof), StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Unordered_base_selection_uses_only_the_fixed_company_receipt_permission_and_rechecks_revocation(bool revoke)
+    {
+        var world = NonSteel();
+        if (revoke) world.Settings.During = () => world.Authorization.Granted = false;
+        var service = new ProductStockEligibilityService(world.Company, world.User, world.Authorization, world.Records,
+            world.Family, new ProductUnitProfileAdapter(world.Settings, world.Company), new DefinitionSource(Definition()),
+            ProductPurchaseReadPurpose.UnorderedAcceptance);
+        if (revoke) Assert.Equal(403, (await Assert.ThrowsAsync<ProductOperationException>(() => service.EvaluateBaseUnitAsync(Selection, default))).StatusCode);
+        else Assert.NotNull((await service.EvaluateBaseUnitAsync(Selection, default)).Snapshot);
+        Assert.NotEmpty(world.Authorization.AskedPermissions);
+        Assert.All(world.Authorization.AskedPermissions, p => Assert.Equal(GoymenERP.BuildingBlocks.Security.ErpPermissions.PurchasingGoodsReceiptsRecord, p));
+    }
+
     [Fact]
     public async Task Legacy_family_policy_keeps_nonsteel_out_of_steel_V1_paths_even_with_a_kg_binding()
     {
