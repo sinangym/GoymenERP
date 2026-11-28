@@ -20,8 +20,10 @@ public sealed partial class AiAskServiceTests
         Assert.Equal(AiAskStatusV1.Answered, result.Status);
         Assert.Equal(Assert.Single(rig.Common.ReceiptStore.Receipts).AnswerId, result.Response!.Answer!.AnswerId);
         var grounding = Assert.Single(Assert.Single(rig.Composer.Requests).Sources);
-        Assert.Equal(AiDataClassV1.Confidential, grounding.Source.DataClass);
-        Assert.Equal(WorkApprovalEvidenceAiToolV1.TargetKind, grounding.Source.TargetKind);
+        var source = Assert.Single(result.Response.ToolResults).Source;
+        Assert.NotNull(source);
+        Assert.Equal(AiDataClassV1.Confidential.ToString(), source.DataClass);
+        Assert.Equal(WorkApprovalEvidenceAiToolV1.TargetKind, source.TargetKind);
         Assert.DoesNotContain("SENTETIK private label", grounding.ContentJson);
         Assert.DoesNotContain("123456789", grounding.ContentJson);
         Assert.DoesNotContain("999.99", grounding.ContentJson);

@@ -9,6 +9,17 @@ public sealed class InventoryTransferBaseUnitContractTestsV2
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     [Fact]
+    public void Existing_KG_list_wire_stays_unchanged_and_only_real_base_headers_advertise_the_typed_workspace()
+    {
+        var id = Guid.NewGuid();
+        var legacy = new InventoryTransferListItemV1(id, id, "9007199254740993", "Planned", id, id, DateTimeOffset.UnixEpoch, null);
+        Assert.DoesNotContain("quantityKind", JsonSerializer.Serialize(legacy, Json));
+        var encoded = JsonSerializer.Serialize(legacy with { QuantityKind = "BaseUnit" }, Json);
+        Assert.Equal("BaseUnit", JsonSerializer.Deserialize<InventoryTransferListItemV1>(encoded, Json)!.QuantityKind);
+        Assert.Contains("9007199254740993", encoded, StringComparison.Ordinal);
+        Assert.DoesNotContain("quantityKg", encoded);
+    }
+    [Fact]
     public void Typed_plan_acceptance_and_receipt_document_quantities_are_text_and_cannot_take_a_kilogram_field()
     {
         var id = Guid.NewGuid(); var request = new PlanInventoryTransferV2(id, id, "Company", id, Guid.NewGuid(), "Company", id,

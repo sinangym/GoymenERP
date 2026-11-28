@@ -605,13 +605,15 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
         if (limit is < 1 or > 50) throw TransferError(400, InventoryTransferCodesV1.ValidationFailed);
         var rows = await dbContext.Transfers.AsNoTracking().OrderByDescending(row => row.PlannedAtUtc)
             .ThenBy(row => row.Id).Take(limit + 1).ToListAsync(cancellationToken);
+        if (rows.Any(row => row.QuantityKind is not (1 or 2))) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         var ids = rows.Take(limit).Select(row => row.Id).ToArray();
         var dispatches = await dbContext.TransferDispatches.AsNoTracking().Where(row => ids.Contains(row.TransferId))
             .ToDictionaryAsync(row => row.TransferId, row => row.DispatchedAtUtc, cancellationToken);
         return new(companyContext.CompanyId, [.. rows.Take(limit).Select(row => new InventoryTransferListItemV1(
             row.Id, row.CompanyId, row.Version.ToString(CultureInfo.InvariantCulture),
             ((InventoryTransferStatus)row.Status).ToString(), row.SourceLocationId, row.DestinationLocationId,
-            row.PlannedAtUtc, dispatches.TryGetValue(row.Id, out var dispatched) ? dispatched : null))], rows.Count > limit);
+            row.PlannedAtUtc, dispatches.TryGetValue(row.Id, out var dispatched) ? dispatched : null,
+            row.QuantityKind == 2 ? "BaseUnit" : null))], rows.Count > limit);
     }
 
     private async Task StageTransferMovementAsync(

@@ -1017,3 +1017,5 @@ Down first locks and refuses with **THROW 52377** while a base quantity or froze
 contain model/guard/native-command sources; real SQL, full CI and independent K3 remain pending.
 
 - `20261128215859_AddInventoryBaseUnitAllocations`: same-table base-unit allocations and changes; legacy kind remains 1. Generated from the combined model; no data rewrite. Down first refuses protected history with locked THROW 52378 (forward fix). SQL execution and train pins/CI/K3 remain pending.
+
+- `20261128234223_InventoryBaseUnitTransfersV2`: native transfer tables retain nullable original kg columns and add explicit frozen base-unit quantities and acceptance occurrence/bucket evidence. Existing kg rows default to kind 1 and acceptance sequence 1; no second stock ledger or physical backfill. Down first refuses with **THROW 52380** while base quantities, multiple acceptance occurrences or typed document evidence would be lost (forward fix). Generated source only, not applied; real SQL, train pins/full CI/browser and two independent K3 remain pending.

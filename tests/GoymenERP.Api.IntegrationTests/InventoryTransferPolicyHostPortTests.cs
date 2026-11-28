@@ -24,7 +24,7 @@ public sealed class InventoryTransferPolicyHostPortTests
         var result = await owner.ReadAsync(Company, Transfer);
         Assert.NotNull(result);
         Assert.Equal(Transfer, result.TransferId); Assert.Equal(Company, result.CompanyId);
-        Assert.Equal(native.Value.OrderedLineIds, result.LineIds);
+        Assert.Equal(native.Value.OrderedLineIds, result.OrderedLineIds);
         Assert.Equal(9007199254740993L, result.Version);
         Assert.Equal(0, legacy.Calls);
     }
@@ -58,7 +58,7 @@ public sealed class InventoryTransferPolicyHostPortTests
         { After?.Invoke(); return Task.FromResult<InventoryTransferPhysicalReferenceV2?>(Value); }
     }
     private sealed class PhysicalCompany : ICompanyContext
-    { public bool IsResolved => true; public Guid CompanyId { get; set; } = Company; }
+    { public bool IsResolved => true; public Guid CompanyId { get; set; } = Company; public void Set(Guid companyId) => CompanyId = companyId; }
     private sealed class PhysicalUser : ICurrentUser
     {
         public bool IsAuthenticated => true; public string UserId => "synthetic-physical-user";

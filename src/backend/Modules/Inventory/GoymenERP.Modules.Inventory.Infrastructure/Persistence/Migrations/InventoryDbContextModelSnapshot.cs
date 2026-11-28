@@ -1200,8 +1200,20 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTimeOffset>("AcceptedAtUtc")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("AcceptedBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.Property<string>("AcceptedBucketsJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
 
                     b.Property<string>("CorrelationId")
                         .IsRequired()
@@ -1219,6 +1231,9 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("DocumentLineId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<long?>("LabelVersionAfterAcceptance")
+                        .HasColumnType("bigint");
+
                     b.Property<Guid>("MovementId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1228,6 +1243,14 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<int>("QuantityKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<int?>("QuantityScale")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset>("RecordedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -1236,13 +1259,32 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.HasKey("CompanyId", "TransferId", "LineId");
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("UnitProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("UnitProfileVersion")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "TransferId", "LineId", "Sequence");
 
                     b.HasIndex("CompanyId", "MovementId")
                         .IsUnique();
 
+                    b.HasIndex("CompanyId", "DocumentId", "DocumentLineId")
+                        .IsUnique()
+                        .HasFilter("[AcceptedBaseQuantity] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "TransferId", "LineId", "QuantityKind");
+
                     b.ToTable("TransferAcceptances", "inventory", t =>
                         {
+                            t.HasCheckConstraint("CK_TransferAcceptances_BaseQuantity", "[Sequence]>=1 AND (([QuantityKind]=1 AND [Sequence]=1 AND [AcceptedBaseQuantity] IS NULL AND [LabelVersionAfterAcceptance] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind]=2 AND [AcceptedBaseQuantity] IS NOT NULL AND [AcceptedBaseQuantity]>0 AND [AcceptedBaseQuantity]<100000000000000000000 AND [LabelVersionAfterAcceptance] IS NOT NULL AND [LabelVersionAfterAcceptance]>=2 AND [UnitId] IS NOT NULL AND [UnitId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion]>0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([AcceptedBaseQuantity],[QuantityScale])=[AcceptedBaseQuantity]))");
+
+                            t.HasCheckConstraint("CK_TransferAcceptances_Buckets", "([QuantityKind]=1 AND [AcceptedBucketsJson] IS NULL) OR ([QuantityKind]=2 AND ([AcceptedBucketsJson] IS NULL OR (ISJSON([AcceptedBucketsJson])=1 AND LEFT([AcceptedBucketsJson],1)='[')))");
+
                             t.HasCheckConstraint("CK_TransferAcceptances_Identity", "[MovementId] <> '00000000-0000-0000-0000-000000000000' AND [DocumentId] <> '00000000-0000-0000-0000-000000000000' AND ([DocumentLineId] IS NULL OR [DocumentLineId] <> '00000000-0000-0000-0000-000000000000')");
 
                             t.HasCheckConstraint("CK_TransferAcceptances_Text", "LEN([DocumentKind]) > 0 AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
@@ -1262,6 +1304,10 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Sequence")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("BaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
 
                     b.Property<int>("Block")
                         .HasColumnType("int");
@@ -1290,9 +1336,27 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("QuantityKg")
+                    b.Property<int>("QuantityKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<int?>("QuantityScale")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("StoredQuantityKg")
                         .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
+                        .HasColumnType("decimal(18,3)")
+                        .HasColumnName("QuantityKg");
+
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("UnitProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("UnitProfileVersion")
+                        .HasColumnType("bigint");
 
                     b.HasKey("CompanyId", "TransferId", "LineId", "Sequence");
 
@@ -1303,13 +1367,15 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompanyId", "TransferId", "LineId", "Block")
                         .IsUnique();
 
+                    b.HasIndex("CompanyId", "TransferId", "LineId", "QuantityKind");
+
                     b.ToTable("TransferBuckets", "inventory", t =>
                         {
                             t.HasCheckConstraint("CK_TransferBuckets_Identity", "[OwnerId] <> '00000000-0000-0000-0000-000000000000' AND [CustodianId] <> '00000000-0000-0000-0000-000000000000' AND [LabelId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_TransferBuckets_PieceCount", "[PieceCount] IS NULL OR [PieceCount] > 0");
+                            t.HasCheckConstraint("CK_TransferBuckets_PieceCount", "([QuantityKind]=1 AND ([PieceCount] IS NULL OR [PieceCount] > 0)) OR ([QuantityKind]=2 AND [PieceCount] IS NULL)");
 
-                            t.HasCheckConstraint("CK_TransferBuckets_State", "[Sequence] >= 1 AND [OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2) AND [QuantityKg] > 0");
+                            t.HasCheckConstraint("CK_TransferBuckets_State", "[Sequence] >= 1 AND [OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2) AND (([QuantityKind]=1 AND [QuantityKg] IS NOT NULL AND [QuantityKg]>0 AND [BaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind]=2 AND [QuantityKg] IS NULL AND [BaseQuantity] IS NOT NULL AND [BaseQuantity]>0 AND [BaseQuantity]<100000000000000000000 AND [UnitId] IS NOT NULL AND [UnitId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion]>0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([BaseQuantity],[QuantityScale])=[BaseQuantity]))");
                         });
                 });
 
@@ -1420,22 +1486,51 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("ActualKg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
+                    b.Property<decimal?>("ActualBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
 
-                    b.Property<decimal>("DifferenceKg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
+                    b.Property<decimal?>("DifferenceBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
 
                     b.Property<long>("LabelVersionAfterDispatch")
                         .HasColumnType("bigint");
 
+                    b.Property<int>("QuantityKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<int?>("QuantityScale")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("StoredActualKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasColumnName("ActualKg");
+
+                    b.Property<decimal?>("StoredDifferenceKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasColumnName("DifferenceKg");
+
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("UnitProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("UnitProfileVersion")
+                        .HasColumnType("bigint");
+
                     b.HasKey("CompanyId", "TransferId", "LineId");
+
+                    b.HasIndex("CompanyId", "TransferId", "LineId", "QuantityKind");
 
                     b.ToTable("TransferDispatchLines", "inventory", t =>
                         {
-                            t.HasCheckConstraint("CK_TransferDispatchLines_State", "[LabelVersionAfterDispatch] >= 2 AND [ActualKg] > 0");
+                            t.HasCheckConstraint("CK_TransferDispatchLines_State", "[LabelVersionAfterDispatch] >= 2 AND (([QuantityKind]=1 AND [ActualKg] IS NOT NULL AND [ActualKg]>0 AND [ActualBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind]=2 AND [ActualKg] IS NULL AND [ActualBaseQuantity] IS NOT NULL AND [ActualBaseQuantity]>0 AND [ActualBaseQuantity]<100000000000000000000 AND [UnitId] IS NOT NULL AND [UnitId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion]>0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([ActualBaseQuantity],[QuantityScale])=[ActualBaseQuantity])) AND (([QuantityKind]=1 AND [DifferenceKg] IS NOT NULL AND [DifferenceBaseQuantity] IS NULL) OR ([QuantityKind]=2 AND [DifferenceKg] IS NULL AND [DifferenceBaseQuantity] IS NOT NULL AND ROUND([DifferenceBaseQuantity],[QuantityScale])=[DifferenceBaseQuantity]))");
                         });
                 });
 
@@ -1525,19 +1620,43 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("LabelId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("PlannedKg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
+                    b.Property<decimal?>("PlannedBaseQuantity")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.Property<int>("QuantityKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<int?>("QuantityScale")
+                        .HasColumnType("int");
 
                     b.Property<int>("Sequence")
                         .HasColumnType("int");
 
+                    b.Property<decimal?>("StoredPlannedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasColumnName("PlannedKg");
+
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("UnitProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("UnitProfileVersion")
+                        .HasColumnType("bigint");
+
                     b.HasKey("CompanyId", "TransferId", "LineId");
 
-                    b.HasIndex("CompanyId", "LabelId");
+                    b.HasIndex("CompanyId", "LabelId", "QuantityKind");
 
                     b.HasIndex("CompanyId", "TransferId", "LabelId")
                         .IsUnique();
+
+                    b.HasIndex("CompanyId", "TransferId", "QuantityKind");
 
                     b.HasIndex("CompanyId", "TransferId", "Sequence")
                         .IsUnique();
@@ -1546,7 +1665,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_TransferLines_Identity", "[LineId] <> '00000000-0000-0000-0000-000000000000' AND [LabelId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_TransferLines_State", "[Sequence] >= 1 AND [ExpectedLabelVersion] >= 1 AND [PlannedKg] > 0");
+                            t.HasCheckConstraint("CK_TransferLines_State", "[Sequence] >= 1 AND [ExpectedLabelVersion] >= 1 AND (([QuantityKind]=1 AND [PlannedKg] IS NOT NULL AND [PlannedKg]>0 AND [PlannedBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR ([QuantityKind]=2 AND [PlannedKg] IS NULL AND [PlannedBaseQuantity] IS NOT NULL AND [PlannedBaseQuantity]>0 AND [PlannedBaseQuantity]<100000000000000000000 AND [UnitId] IS NOT NULL AND [UnitId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion]>0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([PlannedBaseQuantity],[QuantityScale])=[PlannedBaseQuantity]))");
                         });
                 });
 
@@ -1910,6 +2029,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("AcceptanceSequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("CorrelationId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -1976,6 +2100,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[ShortageMovementId] IS NOT NULL");
 
+                    b.HasIndex("CompanyId", "TransferId", "LineId", "AcceptanceSequence");
+
                     b.ToTable("TransferReceipts", "inventory", t =>
                         {
                             t.HasCheckConstraint("CK_TransferReceipts_Overage", "([OverageKg] = 0 AND [OverageReason] IS NULL) OR ([OverageKg] > 0 AND [OverageReason] IS NOT NULL AND LEN(LTRIM(RTRIM([OverageReason]))) > 0)");
@@ -2003,6 +2129,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("AcceptanceSequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<Guid>("OriginalLineId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2017,6 +2148,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("CompanyId", "TransferId", "OriginalTransferId");
+
+                    b.HasIndex("CompanyId", "OriginalTransferId", "OriginalLineId", "AcceptanceSequence");
 
                     b.ToTable("TransferReversalLines", "inventory", t =>
                         {
@@ -2102,6 +2235,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("PlannedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int>("QuantityKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTimeOffset>("RecordedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -2143,6 +2281,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("Transfers", "inventory", t =>
                         {
                             t.HasCheckConstraint("CK_Transfers_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceLocationId] <> '00000000-0000-0000-0000-000000000000' AND [DestinationLocationId] <> '00000000-0000-0000-0000-000000000000' AND [SourceCustodianId] <> '00000000-0000-0000-0000-000000000000' AND [DestinationCustodianId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_Transfers_QuantityKind", "[QuantityKind] IN (1,2)");
 
                             t.HasCheckConstraint("CK_Transfers_State", "[Version] >= 1 AND [Status] BETWEEN 1 AND 6 AND [SourceCustodianKind] IN (1, 2) AND [DestinationCustodianKind] IN (1, 2) AND NOT ([SourceLocationId] = [DestinationLocationId] AND [SourceCustodianKind] = [DestinationCustodianKind] AND [SourceCustodianId] = [DestinationCustodianId])");
 
@@ -4412,6 +4552,13 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "TransferId", "LineId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferLineRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "TransferId", "LineId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "TransferId", "LineId", "QuantityKind")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferBucketRow", b =>
@@ -4432,6 +4579,13 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferLineRow", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "TransferId", "LineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferLineRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "TransferId", "LineId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "TransferId", "LineId", "QuantityKind")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -4468,6 +4622,13 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "TransferId", "LineId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferLineRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "TransferId", "LineId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "TransferId", "LineId", "QuantityKind")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferDispatchRow", b =>
@@ -4500,6 +4661,20 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId", "TransferId")
                         .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.LabelRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LabelId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "Id", "StockQuantityKind")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "TransferId", "QuantityKind")
+                        .HasPrincipalKey("CompanyId", "Id", "QuantityKind")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -4586,19 +4761,13 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferAcceptanceRow", null)
                         .WithMany()
-                        .HasForeignKey("CompanyId", "TransferId", "LineId")
+                        .HasForeignKey("CompanyId", "TransferId", "LineId", "AcceptanceSequence")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferReversalLineRow", b =>
                 {
-                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferAcceptanceRow", null)
-                        .WithMany()
-                        .HasForeignKey("CompanyId", "OriginalTransferId", "OriginalLineId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferLineRow", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "TransferId", "LineId")
@@ -4609,6 +4778,12 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId", "TransferId", "OriginalTransferId")
                         .HasPrincipalKey("CompanyId", "TransferId", "OriginalTransferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Inventory.Infrastructure.Persistence.InventoryTransferAcceptanceRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OriginalTransferId", "OriginalLineId", "AcceptanceSequence")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

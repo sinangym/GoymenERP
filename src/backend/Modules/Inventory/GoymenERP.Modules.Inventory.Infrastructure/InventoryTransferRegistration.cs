@@ -27,6 +27,8 @@ public static class InventoryTransferRegistration
         services.AddScoped<IInventoryTransferCommandV2>(provider => (InventoryTransferCommandService)provider.GetRequiredService<IInventoryTransferCommandV1>());
         services.AddScoped<IInventoryTransferQueryV1, InventoryTransferQueryService>();
         services.AddScoped<IInventoryTransferPlanCandidatesV1>(CreateTransferPlanCandidates);
+        services.AddScoped<IInventoryTransferPlanCandidatesV2>(provider =>
+            (InventoryTransferPlanCandidates)provider.GetRequiredService<IInventoryTransferPlanCandidatesV1>());
         // LOJ-D20: the read-only list of dispatches whose source scale setting could not be read ("kontrol edilemedi").
         services.AddScoped<IInventoryTransferScaleCheckReviewReaderV1, InventoryTransferScaleCheckReviewReader>();
         services.AddScoped<IInventoryTransferScaleCheckReviewQueryV1, InventoryTransferScaleCheckReviewQueryService>();
@@ -53,5 +55,6 @@ public static class InventoryTransferRegistration
     private static IInventoryTransferPlanCandidatesV1 CreateTransferPlanCandidates(IServiceProvider provider) =>
         new InventoryTransferPlanCandidates(provider.GetRequiredService<ICompanyContext>(),
             provider.GetRequiredService<ICurrentUser>(), provider.GetRequiredService<IErpAuthorityRevalidationService>(),
-            provider.GetService<InventoryDbContext>() is { } database ? new SqlInventoryStockPositionReader(database) : null);
+            provider.GetService<InventoryDbContext>() is { } database ? new SqlInventoryStockPositionReader(database) : null,
+            provider.GetService<InventoryDbContext>() is { } physicalDatabase ? new SqlInventoryLabelDetailReader(physicalDatabase) : null);
 }

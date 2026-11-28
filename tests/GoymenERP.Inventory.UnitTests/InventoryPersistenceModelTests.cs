@@ -986,9 +986,9 @@ public sealed partial class InventoryPersistenceModelTests
                 .SequenceEqual(["CompanyId", "TransferId", "OriginalTransferId"]));
         Assert.Contains(lines.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(InventoryTransferAcceptanceRow)
             && key.Properties.Select(property => property.Name)
-                .SequenceEqual(["CompanyId", "OriginalTransferId", "OriginalLineId"])
+                .SequenceEqual(["CompanyId", "OriginalTransferId", "OriginalLineId", "AcceptanceSequence"])
             && key.PrincipalKey.Properties.Select(property => property.Name)
-                .SequenceEqual(["CompanyId", "TransferId", "LineId"])
+                .SequenceEqual(["CompanyId", "TransferId", "LineId", "Sequence"])
             && key.DeleteBehavior == DeleteBehavior.Restrict);
 
         var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
