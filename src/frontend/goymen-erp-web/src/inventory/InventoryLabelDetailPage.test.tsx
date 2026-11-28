@@ -152,13 +152,15 @@ describe('InventoryLabelDetailPage', () => {
   it('does not replace a legacy V1 problem with an unproven kilogram fallback', async () => {
     api.detail.mockResolvedValue({ type: 'http', status: 503, body: { code: 'inventory_label_detail_unavailable' } })
     api.physical.mockResolvedValue({ type: 'ok-single', data: { quantityKind: 'Kilogram' } })
-    mount(); expect(await screen.findByText('Beklenmeyen yanıt')).not.toBeNull()
+    mount(); expect(await screen.findByText('Beklenmeyen yanıt — etiket')).not.toBeNull()
+    expect(screen.getByRole('alert').getAttribute('data-state')).toBe('malformed-response')
     expect(screen.queryByText('Onaylı temel birim miktarı')).toBeNull()
   })
   it('reports revoked authorization on the V2 fallback without displaying stock', async () => {
     api.detail.mockResolvedValue({ type: 'http', status: 503, body: { code: 'inventory_label_detail_unavailable' } })
     api.physical.mockResolvedValue({ type: 'http', status: 403, body: {} })
-    mount(); expect(await screen.findByText('Yetkiniz yok')).not.toBeNull()
+    mount(); expect(await screen.findByText('Yetkiniz yok — etiket')).not.toBeNull()
+    expect(screen.getByRole('alert').getAttribute('data-state')).toBe('forbidden')
     expect(scenario.report).toHaveBeenCalledWith(403, { generation: 1 })
     expect(screen.queryByText('Onaylı temel birim miktarı')).toBeNull()
   })
