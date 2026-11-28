@@ -98,3 +98,5 @@ e-imza doğrulaması iddiası yoktur. Down, XML kaynak baytı varken önce `THRO
 ile durur; veri silmez. Kalıcılık modeli ve gerçek SQL guard test kaynakları yazıldı.
 
 STK-S29 source checkpoint: EF-generated `20261117140908_AddDocumentBrandingPublications` adds company branding, module drafts/publications, actor-bound attempts and immutable publication references on generated document versions. Down first refuses with THROW 51936 while any source or attempt evidence exists. Company/filter, maker-checker and rollback fact sources are included. Renderer, producer bindings, permission registration and actual UI remain unfinished; this is PARTIAL, runtime/SQL NOT_RUN.
+
+- `20261128222302_AddRecordEmailContentKind`: same vault passive record-bound email kind (8); generic email/JSON uploads are not enabled. Up only widens the content-kind check. First locked Down guard THROW52379 preserves any email blob before restoring kinds1–7. No migration applied; actual SQL and final train pins/CI/K3 pending.

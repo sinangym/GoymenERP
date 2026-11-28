@@ -92,9 +92,23 @@ public sealed class DocumentsInfrastructureTests : IDisposable
         Assert.Equal("[ContentKind] IN (1, 2, 3, 4, 5, 6, 7, 8)", DocumentsDbContext.ContentKindCheck);
         Assert.Equal(["20260930120000_InitialDocuments", "20261115132357_AddDocumentLinkPrimaryMarker", "20261115134058_WidenDocumentContentKinds",
                 "20261115165534_AddSystemGeneratedDocumentScanState", "20261117112418_AddPurchaseInvoiceXmlContentKind",
-                "20261117140908_AddDocumentBrandingPublications"],
+                "20261117140908_AddDocumentBrandingPublications", "20261128222302_AddRecordEmailContentKind"],
             context.Database.GetMigrations());
         Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void Record_email_kind_migration_guards_passive_vault_content_before_narrowing_the_check()
+    {
+        var migration = new AddRecordEmailContentKind();
+        Assert.Equal(2, migration.UpOperations.Count);
+        Assert.IsType<DropCheckConstraintOperation>(migration.UpOperations[0]);
+        Assert.Equal(DocumentsDbContext.ContentKindCheck, Assert.IsType<AddCheckConstraintOperation>(migration.UpOperations[1]).Sql);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("[documents].[ContentBlobs] WITH (UPDLOCK, HOLDLOCK)", guard, StringComparison.Ordinal);
+        Assert.Contains("[ContentKind] = 8", guard, StringComparison.Ordinal);
+        Assert.Contains("THROW 52379", guard, StringComparison.Ordinal);
+        Assert.Equal("[ContentKind] IN (1, 2, 3, 4, 5, 6, 7)", Assert.IsType<AddCheckConstraintOperation>(migration.DownOperations[2]).Sql);
     }
 
     [Fact]
