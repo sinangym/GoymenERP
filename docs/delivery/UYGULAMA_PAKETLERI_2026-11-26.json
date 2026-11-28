@@ -6396,7 +6396,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Validate first sales-line-margin owner bridge and Fake numeric-grounding tests, then integrate real grounded receipt writer. Add only approved remaining measures through existing owner tools; no second report/query calculator.",
+      "next_action": "Native margin and OTIF tools now share the actual Ask/receipt pipeline; do not rewrite them. Complete only approved remaining B4 scope, shipped tool-card/catalog pins at train closure, and actual owner/SQL/browser/full CI/K3 acceptance. No second calculator or activation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -6412,6 +6412,30 @@
         "tests/GoymenERP.Api.IntegrationTests/AiSalesLineMarginExplanationToolTests.cs"
       ],
       "execution": {
+        "native_otif_checkpoint": {
+          "source_commits": [
+            "57f94d4b7",
+            "298bff8b1",
+            "80c859615",
+            "444a4d8cc",
+            "e68047ce9"
+          ],
+          "head": "e68047ce911702649e4a792804d0ba2d4459f537",
+          "scope": "Single explicit native OTIF page through IReportingServiceV1.RunAsync; existing permission, Confidential on-premises ceiling, owner numbers and exact canonical source hash. No cross-page arithmetic/export/saved-view command. Per-field scopes: measured summary selected-page; unmeasuredLines native-owner-scan-window, never whole period. Actual Ask grounding and receipt writer reused.",
+          "local_checks": {
+            "total": 227,
+            "passed": 227,
+            "failed": 0,
+            "skipped": 0,
+            "exit": 0,
+            "seconds": 103.306572,
+            "artifact": "b4-native-otif-scope-fixed-20261128",
+            "api_build": "0 errors/0 warnings"
+          },
+          "retained_failure": "First exact80c859615 cohort225 total224 passed1 failed0 skipped: strict content/source-hash mismatch. Production now canonicalizes JSON before hashing; strict assertion retained. Separate peer P2 inaccurate all-summary page label corrected with per-summary native scope metadata and two regressions.",
+          "peer": "Full non-author three-file source/test and native Reporting owner review plus root DI and both corrective leaves, unread0; no open P1/P2 in reviewed leaf. Not formal K3.",
+          "remaining": "Shipped tool-card entry/description pins deferred to train closure; no AllowedTools/AI/provider activation. Controlled public owner proxy/local model doubles are not real Reporting SQL/browser/provider/full CI/K3 acceptance. Package stays partial."
+        },
         "source_commit": "d880932f31dfe1e7a65f1e63e56b121bd66c1d2e",
         "agent_source_commit": "2ae54875c76b5410ea19d546d32df89a7b63009f",
         "scope": "One Confidential sales.line-margin-explanation.v1 read tool takes draftId/lineId only and reuses native ExplainDraftLineMarginAsync, exact owner values and calculator steps. Drops free-text source detail; requires existing read/price/margin and local gateway.",
