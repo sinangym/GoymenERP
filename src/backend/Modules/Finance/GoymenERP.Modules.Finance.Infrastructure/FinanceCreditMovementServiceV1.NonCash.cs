@@ -14,7 +14,11 @@ public sealed partial class FinanceCreditMovementServiceV1
     {
         var compensation = source.Kind == CreditMovementKindV1.NonCashCompensation;
         if (!compensation && source.Kind != CreditMovementKindV1.NonCashRepayment)
-            return source.NonCashActual is null ? null : NonCashFailure("nonCashActual", FinanceCreditNonCashActualPolicyV1.InvalidActualCode);
+        {
+            if (source.NonCashActual is not null) return NonCashFailure("nonCashActual", FinanceCreditNonCashActualPolicyV1.InvalidActualCode);
+            return source.Kind is CreditMovementKindV1.Drawdown or CreditMovementKindV1.Repayment
+                ? await CrossKindBankRefusal() : null;
+        }
         var actual = source.NonCashActual;
         var issues = compensation ? FinanceCreditNonCashActualPolicyV1.ValidateCompensation(source, actual)
             : FinanceCreditNonCashActualPolicyV1.ValidateRepayment(source, actual);
@@ -24,8 +28,11 @@ public sealed partial class FinanceCreditMovementServiceV1
             || account.LenderCompanyPartyAccountId is not { } lender || lender == Guid.Empty)
             return NonCashFailure("creditAccountId", "credit_non_cash_account_required");
 
+        if (await CrossKindBankRefusal() is { } crossKind) return crossKind;
+
         if (await Fresh() is { } before) return before;
-        // One company-wide range read under the native SERIALIZABLE transaction. The source/payment keys deliberately
+        // One company-wide NonCash debt/occurrence range read under the native SERIALIZABLE transaction; cross-kind
+        // bank legs were checked separately above. The source/payment keys deliberately
         // exclude credit-account and kind, so two credits cannot accept the same actual payment concurrently.
         // Join only the existing owner parent; no other module's table or an N+1 profile/read loop is involved.
         var retained = await (from movement in db.CreditMovements.AsNoTracking()
@@ -106,6 +113,44 @@ public sealed partial class FinanceCreditMovementServiceV1
             Failure(context, CommandOutcome.ValidationFailed, new ValidationIssue(field, code));
         CreditMovementResultV1 Unreadable() => Failure(context, CommandOutcome.Unavailable,
             new ValidationIssue("nonCashActual", "credit_non_cash_retained_source_unavailable"));
+        async Task<CreditMovementResultV1?> CrossKindBankRefusal()
+        {
+            // BankOwnFunds has no company payment and must not inspect unrelated legacy bank history.
+            if (source.BankEffect is not { } candidate) return null;
+            var newKind = source.Kind is CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment;
+            if (await Fresh() is { } beforeBankRead) return beforeBankRead;
+            // Reciprocal admission only: legacy-versus-legacy behavior and all legacy payload/source hashes stay unchanged.
+            // Both directions hold this retained range in the existing SERIALIZABLE owner transaction.
+            var bankSources = await (from movement in db.CreditMovements.AsNoTracking()
+                join parent in db.CreditAccounts.AsNoTracking()
+                    on new { movement.CompanyId, Id = movement.CreditAccountId } equals new { parent.CompanyId, parent.Id }
+                where movement.CompanyId == context.CompanyId && parent.CompanyId == context.CompanyId
+                    && movement.BankAccountId == candidate.BankAccountId && (movement.Status == 1 || movement.Status == 2)
+                    && movement.Id != ownMovementId
+                    && (newKind
+                        ? movement.Kind == (int)CreditMovementKindV1.Drawdown || movement.Kind == (int)CreditMovementKindV1.Repayment
+                        : movement.Kind == (int)CreditMovementKindV1.NonCashCompensation || movement.Kind == (int)CreditMovementKindV1.NonCashRepayment)
+                select new { Movement = movement, Parent = parent })
+                .TagWith("finance.credit.cross-kind-bank-source.v1").ToArrayAsync(token);
+            if (await Fresh() is { } afterBankRead) return afterBankRead;
+            var identity = FinanceCreditNonCashActualPolicyV1.BankPaymentIdentityHash(context.CompanyId, candidate);
+            foreach (var entry in bankSources)
+            {
+                token.ThrowIfCancellationRequested();
+                CreditMovementViewV1 view;
+                try { view = View(entry.Movement, context.ActorId); }
+                catch (Exception error) when (error is JsonException or InvalidOperationException) { return Unreadable(); }
+                if (entry.Parent.Status != FinanceCreditAccountService.Approved || entry.Movement.CurrencyId != entry.Parent.CurrencyId
+                    || !ValidDecisionMovement(view, entry.Movement.ProposedBy)
+                    || !ValidDecisionSourceRow(entry.Movement, view, entry.Parent.LenderCompanyPartyAccountId)
+                    || view.Source.BankEffect is not { } retainedBank || retainedBank.BankAccountId != candidate.BankAccountId
+                    || !newKind && entry.Parent.CreditGroup != FinanceCreditAccountService.NonCashGroup)
+                    return Unreadable();
+                if (FinanceCreditNonCashActualPolicyV1.BankPaymentIdentityHash(context.CompanyId, retainedBank) == identity)
+                    return NonCashFailure("bankEffect.sourceReference", "credit_non_cash_bank_payment_already_recorded");
+            }
+            return await Fresh();
+        }
         async Task<CreditMovementResultV1?> Fresh()
         {
             token.ThrowIfCancellationRequested();
