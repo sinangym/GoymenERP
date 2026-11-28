@@ -64,6 +64,7 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddScoped<IAiScheduledTaskMorningReadV1, ScheduledTasks.AiScheduledTaskMorningReadAdapterV1>();
         services.TryAddScoped<IAiScheduledTaskAuthorityV1, ScheduledTasks.AiScheduledTaskAuthorityAdapterV1>();
         services.TryAddScoped<IAiScheduledTaskSettingsV1, ScheduledTasks.AiScheduledTaskSettingsAdapterV1>();
+        services.TryAddScoped<IAiScheduledTaskSummaryComposerV1, ScheduledTasks.AiScheduledTaskSummaryComposerV1>();
         services.TryAddScoped<GoymenERP.Modules.Work.Domain.IWorkScheduledReadAuthorityV1, ScheduledTasks.AiScheduledTaskSystemAuthorityV1>();
         services.TryAddScoped<GoymenERP.Modules.Work.Domain.IWorkPostDigestCycleV1, ScheduledTasks.AiScheduledTaskSystemCycleV1>();
         services.AddScoped<Feedback.AiFeedbackServiceV1>(provider => new(

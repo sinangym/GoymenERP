@@ -15,6 +15,7 @@ public static class WorkMorningSummaryModuleExtensions
         services.TryAddScoped<WorkMorningSummaryReadV1>();
         services.TryAddScoped<IWorkMorningSummaryReadV1>(provider => provider.GetRequiredService<WorkMorningSummaryReadV1>());
         services.TryAddScoped<IWorkScheduledMorningReceiptReadV1>(provider => provider.GetRequiredService<WorkMorningSummaryReadV1>());
+        services.TryAddScoped<IWorkScheduledMorningGroundingReadV1>(provider => provider.GetRequiredService<WorkMorningSummaryReadV1>());
         return services;
     }
 }
