@@ -1,5 +1,11 @@
 # Work
 
+`20261128183446_AddWorkScheduledTaskStoppedNotification`, mevcut bildirim kontrollerine
+AI zamanlı görevinin yetki kaybıyla durdurulması için kind 11 ekler. Aynı olay/alıcı yeniden
+teslimde mevcut inbox tekilleştirmesini kullanır; varsayılan sınıf özet bildirimidir.
+Down ilk kilitli adımda kind 11 kaydı varken **THROW 52368** ile reddeder (forward fix).
+Migration uygulanmadı; gerçek SQL/CI/K3 kabulü ve gerçek aktivasyon ayrı kapılardır.
+
 Bildirim deposu `KLN-D114/D115` kapsamında kişisel uygulama içi bildirimleri,
 olay tekilleştirme kaydını ve pasifleştirme geçmişini ayrı saklar. Varsayılan 90
 gün Ayarlar owner'ından okunur; kullanıcı bu süreyi değiştirebilir. Kalıcı silme

@@ -1,5 +1,11 @@
 # AiKnowledge modülü (WP-A4)
 
+`20261128183443_AddAiScheduledTaskStopOutboxPosition` mevcut `ai.ScheduledTaskEvents` tablosuna
+tek rowversion ve şirket/konum indeksi ekler. Yetki kaybı olayı mevcut Work outbox/inbox üzerinden
+sahibine gider; ikinci kuyruk veya zamanlayıcı yoktur. Down ilk kilitli adımda saklanan
+`stopped-authority` olayı varken **THROW 52369** ile reddeder (forward fix).
+Migration yalnız üretildi; gerçek SQL/CI/K3 kabulü bekler, dispatcher veya AI etkinleştirilmez.
+
 Yapay zekâ bilgi paketlerinin (karar dizini, yayındaki sürümün davranış bilgisi) **grup genelinde tek insan onayı**
 (AI-D32 "onaylı karar dizini", AI-D46, DALGA_PLANI_v2 A.4). Paketlerin kendisi API içeriğidir (`contracts/ai/*.json`); bu modül
 yalnız "bu paket sürümü bu şirkette onaylı mı" kaydını tutar.
