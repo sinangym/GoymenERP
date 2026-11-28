@@ -29,6 +29,19 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await AssertFiscalSqlCounts(run, revisions: 1, commands: 1, audits: 1, drafts: 0);
         Assert.Equal(10m, first.Revision.Shares.Sum(x => x.Quantity));
         Assert.Equal(originalHash, await run.ScalarAsync<string>("SELECT RequestHash FROM accounting.SourceDocumentAdmissions WHERE CompanyId=@c AND SourceDocumentId=@id", ("@c", CompanyA), ("@id", request.SourceDocumentId)));
+        await using (var current = run.Factory.Services.CreateAsyncScope())
+        {
+            var services = current.ServiceProvider; var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+            var db = services.GetRequiredService<AccountingDbContext>();
+            var owner = new AccountingFiscalClassificationSharesStoreV1(db, company, new FiscalSqlSource(db, company, request),
+                services.GetRequiredService<IAuditEventCollector>(), services.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System);
+            var workspace = await owner.WorkspaceAsync(0, _ => Task.CompletedTask);
+            Assert.Equal(CompanyA, workspace.CompanyId); Assert.Null(workspace.NextOffset);
+            var line = Assert.Single(workspace.Lines);
+            Assert.Equal((request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, "5", "1", "1", "10", "AdmissionWaiting"),
+                (line.SourceId, line.SourceLineId, line.SourceVersion, line.AdmissionVersion, line.ClassificationVersion, line.SourceQuantity, line.State));
+            Assert.Equal(new[] { new AccountingFiscalClassificationWorkspaceShareV1("production-input", "7"), new("resale", "3") }, line.Shares);
+        }
         await using (var foreign = run.Factory.Services.CreateAsyncScope())
         {
             var services = foreign.ServiceProvider; var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyB);
@@ -169,6 +182,11 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     private sealed class FiscalSqlSource(AccountingDbContext db, ICompanyContext company,
         AccountingSourceDocumentAdmissionRequestV1 request) : IAccountingFiscalClassificationSourceReaderV1
     {
+        public async Task<IReadOnlyList<AccountingFiscalClassificationSourceV1>?> ReadLinesAsync(Guid companyId, Guid sourceId, CancellationToken token = default)
+        {
+            var line = await ReadAsync(companyId, sourceId, request.Lines[0].QuantityProof!.SourceLineId, token);
+            return line is null ? null : Array.AsReadOnly(new[] { line });
+        }
         public async Task<AccountingFiscalClassificationSourceV1?> ReadAsync(Guid companyId, Guid sourceId, Guid sourceLineId, CancellationToken token = default)
         {
             var proof = request.Lines[0].QuantityProof!;
