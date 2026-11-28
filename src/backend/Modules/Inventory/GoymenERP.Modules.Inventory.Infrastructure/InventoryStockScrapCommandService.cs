@@ -20,7 +20,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure;
 /// </list>
 /// This service holds no database handle and performs no read of its own.
 /// </summary>
-public sealed class InventoryStockScrapCommandService : IInventoryStockScrapCommandV1
+public sealed partial class InventoryStockScrapCommandService : IInventoryStockScrapCommandV1
 {
     private readonly ICompanyContext companyContext;
     private readonly ICurrentUser currentUser;

@@ -21,8 +21,8 @@ public sealed partial class InventoryStore
         await fence(token);
     }
 
-    private async Task<InventoryStockScrapResultV1> RunStockScrapCommandAsync(
-        Func<Func<CancellationToken, Task>, bool, Task<InventoryStockScrapResultV1>> command,
+    private async Task<T> RunStockScrapCommandAsync<T>(
+        Func<Func<CancellationToken, Task>, bool, Task<T>> command,
         Func<CancellationToken, Task> freshAuthorityFence, bool decision, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(freshAuthorityFence);
@@ -38,8 +38,8 @@ public sealed partial class InventoryStore
         }
     }
 
-    private async Task<InventoryStockScrapResultV1> RunOwnedStockScrapAsync(
-        Func<Func<CancellationToken, Task>, bool, Task<InventoryStockScrapResultV1>> command,
+    private async Task<T> RunOwnedStockScrapAsync<T>(
+        Func<Func<CancellationToken, Task>, bool, Task<T>> command,
         Func<CancellationToken, Task> freshAuthorityFence, bool decision, bool replayOnly, CancellationToken token)
     {
         // Refuse entry outside cleanup: another caller's transaction, tracker and audit drafts belong to that caller.
