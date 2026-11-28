@@ -1645,7 +1645,7 @@
       "backlog_parent": "W4-MUHASEBE",
       "title": "Asgari mali sınıflandırma ve miktar payı",
       "group": "FIRST_USE",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P0",
       "risk": "K3",
       "scope": "Onaylı varsayılanı muhasebe görür/değiştirir; satınalmacıya her işlemde purpose seçtirme. Kısmi lot/satır miktarına sınıf ve kaynak sürümünü bağla; fiziksel hareket yok.",
@@ -1697,7 +1697,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "AdmissionWaiting and AwaitingPosting source/UI connected, with source/voucher CAS and native effective NET reads. Complete actual SQL/browser/final CI/K3 at stable merged head; posted correction remains existing CORRECTION-MIN dependency. No role grant/activation.",
+      "next_action": "Source closure confirmed against actual owner/API/UI/tests at 1af165834: AdmissionWaiting and AwaitingPosting are implemented; posted corrections remain CORRECTION-MIN. Obtain approved actual Mikro account-plan/mappings as setup input, then real SQL/browser/full CI/two exact-head K3 on the stable integrated candidate; no grant or activation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -1708,7 +1708,27 @@
         "tests/GoymenERP.Inventory.UnitTests/StockLedgerTests.PieceCounts.cs",
         "tests/GoymenERP.Purchasing.UnitTests/PurchaseIncomingInvoiceWorkflowTests.cs"
       ],
-      "change_files": []
+      "change_files": [],
+      "source_closure_2026_11_29": {
+        "source_commit": "1af1658340618ff761aba04eb6a637be6bdcae46",
+        "status": "SOURCE_COMPLETE_ACCEPTANCE_PENDING",
+        "criteria": [
+          "Frozen invoice/product/unit/profile and quantity proof; no physical movement or second debt.",
+          "Narrow company-scoped Manage workspace/action; no general queue grant.",
+          "Append-only quantity shares, source/admission/classification CAS and native idempotency/audit.",
+          "AdmissionWaiting and AwaitingPosting effective NET allocation through native Money and actual voucher CAS; tax/payable unchanged.",
+          "Finance acknowledgement version advance retains finalized source; cancelled/posted writes excluded.",
+          "Native UI exact integer/decimal and unknown-outcome same-key replay; current company/actor/source checks."
+        ],
+        "reuse": "Existing Purchasing finalization, Accounting admission/normal-draft revision, native Money allocator and React request-attempt helpers. No duplicate calculator or ledger.",
+        "proof": "Existing scoped source results are retained separately in closure_source_checkpoint_2026_11_28; no unnecessary repeat tests. New source audit made no code changes.",
+        "not_in_scope": "Posted correction/virman belongs to existing CORRECTION-MIN, not a missing CLASSIFY-MIN implementation.",
+        "human_input": "Q-MAPPING actual approved company Mikro account plan and mappings are setup/activation input; no account numbers inferred.",
+        "sql": "NOT_RUN",
+        "browser": "NOT_RUN",
+        "full_ci": "NOT_RUN",
+        "independent_K3": "NOT_RUN"
+      }
     },
     {
       "id": "W4-MUHASEBE/CORRECTION-MIN",
