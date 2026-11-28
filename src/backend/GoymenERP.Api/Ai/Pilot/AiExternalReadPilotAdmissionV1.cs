@@ -31,7 +31,10 @@ public sealed class AiExternalReadPilotAdmissionV1(AiToolCatalog catalog, IAiExt
             cancellationToken.ThrowIfCancellationRequested();
             // No fabricated AiToolCalled: this adapter has no implementation until a real admission audit owner exists.
             var recorded = await audit.RecordAdmissionAsync(new(context.CompanyId, context.ActorId, context.SessionId,
-                context.CorrelationId, policy!.PolicyId, policy.Version, digest, descriptor.ToolId, descriptor.Version, release), cancellationToken);
+                context.CorrelationId, policy!.PolicyId, policy.Version, digest, descriptor.ToolId, descriptor.Version, release), async _ =>
+                {
+                    if (!await Fresh()) throw new UnauthorizedAccessException("Pilot admission authority changed.");
+                }, cancellationToken);
             if (!recorded || !await Fresh()) return false;
             var current = Snapshot(await policies.ReadApprovedAsync(context.CompanyId, context.ActorId, cancellationToken));
             if (!Eligible(current, descriptor, context) || Digest(current!) != digest || !await Fresh()) return false;

@@ -29,4 +29,7 @@ public interface IAiExternalReadPilotAdmissionAuditV1
 {
     bool IsAvailable { get; }
     Task<bool> RecordAdmissionAsync(AiExternalReadPilotAuditV1 metadata, CancellationToken cancellationToken);
+    // An old adapter without in-transaction consumer fences cannot establish durable admission.
+    Task<bool> RecordAdmissionAsync(AiExternalReadPilotAuditV1 metadata,
+        Func<CancellationToken, Task> freshConsumerFence, CancellationToken cancellationToken) => Task.FromResult(false);
 }
