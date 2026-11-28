@@ -147,10 +147,16 @@ public sealed class PurchasingPersistenceModelTests
     public void The_request_and_order_screens_and_their_controls_are_published()
     {
         var declarations = new PurchasingShellCapabilityProvider().GetDeclarations();
-        Assert.Equal("1.22", PurchasingShellCapabilityProvider.OwnerContractVersion);
-        Assert.Equal(35, declarations.Count);
+        Assert.Equal("1.23", PurchasingShellCapabilityProvider.OwnerContractVersion);
+        Assert.Equal(36, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal), declaration.ImplementationAvailable));
         var byId = declarations.ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
+        var unordered = byId[PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId];
+        Assert.Null(unordered.ParentCapabilityId);
+        Assert.Equal("/satinalma/siparissiz-kabul", unordered.RoutePath);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, unordered.ScopeRequirement);
+        Assert.Equal([PurchasingPermissionManifestV1.GoodsReceiptsRecord], unordered.RequiredPermissions);
+        Assert.True(unordered.ImplementationAvailable);
         var variancePurpose = byId[PurchasingShellCapabilityProvider.InvoiceVarianceWorkDecisionCapabilityId];
         Assert.Null(variancePurpose.ParentCapabilityId);
         Assert.Equal("/onaylarim/purchasing.incoming-invoice-variance.v1/:approvalId", variancePurpose.RoutePath);

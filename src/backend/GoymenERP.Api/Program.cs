@@ -321,6 +321,8 @@ builder.Services.AddProductPriceListHost(
     (services, options) => options.AddInterceptors(
         services.GetRequiredService<AuditSaveChangesInterceptor>()));
 builder.Services.AddProductPurchaseSelection(p => p.GetRequiredService<ProductRuntimeOptions>().IsEnabled);
+builder.Services.AddProductBaseUnitStockSelection(p => p.GetRequiredService<ProductRuntimeOptions>().IsEnabled);
+builder.Services.AddScoped<GoymenERP.Modules.Inventory.Application.IInventoryBaseUnitProductSourceV1, GoymenERP.Api.InventoryRuntime.ProductOwnerInventoryBaseUnitSourceV1>();
 builder.Services.AddProductLogisticsDocumentDisplay(p => p.GetRequiredService<ProductRuntimeOptions>().IsEnabled);
 // WP13: the purchase order PDF names its products through the Product owner under the Purchasing order read.
 builder.Services.AddProductPurchasingDocumentDisplay(p => p.GetRequiredService<ProductRuntimeOptions>().IsEnabled);
