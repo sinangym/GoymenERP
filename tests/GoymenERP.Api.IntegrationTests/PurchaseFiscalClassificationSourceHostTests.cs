@@ -1,3 +1,5 @@
+using System.Text.Json;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using System.Reflection;
 using GoymenERP.Api.AccountingRuntime;
 using GoymenERP.BuildingBlocks.Security;
@@ -10,6 +12,8 @@ namespace GoymenERP.Api.IntegrationTests;
 
 public sealed class PurchaseFiscalClassificationSourceHostTests
 {
+    private static readonly Guid ImportProfile = Guid.Parse("b0500000-0000-4000-8000-000000000001");
+
     [Fact]
     public async Task Actual_restored_finalized_invoice_line_and_native_profile_are_the_only_preview_source()
     {
@@ -27,9 +31,24 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
         Assert.Equal(PurchaseIncomingInvoiceStatus.FinancePending, f.Owner.Snapshot!.Restore().Status);
     }
 
+    [Fact]
+    public void Finalization_event_freezes_the_actual_import_profile_and_omits_the_bridge_on_legacy_sources()
+    {
+        var invoice = Invoice();
+        var payload = PurchaseIncomingInvoiceFinalizationV1.Event(invoice);
+        var proof = Assert.Single(payload.Lines!).QuantityProof;
+        Assert.NotNull(proof);
+        Assert.Equal((invoice.Lines[0].Id, invoice.Lines[0].ProductId, invoice.Lines[0].UnitId, 10m, ImportProfile, 7L, 3),
+            (proof.SourceLineId, proof.ProductId, proof.UnitId, proof.Quantity, proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale));
+        var snapshot = PurchaseIncomingInvoiceSnapshot.Capture(invoice);
+        var legacy = (snapshot with { Source = snapshot.Source with { ImportProof = snapshot.Source.ImportProof! with { FiscalQuantityProofVersion = null } } }).Restore();
+        var json = JsonSerializer.Serialize(PurchaseIncomingInvoiceFinalizationV1.Event(legacy), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("quantityProof", json, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("inactive")] [InlineData("company")] [InlineData("unit")] [InlineData("profile")]
-    [InlineData("version")] [InlineData("scale")] [InlineData("future")] [InlineData("expired")]
+    [InlineData("version")] [InlineData("changed-version")] [InlineData("scale")] [InlineData("future")] [InlineData("expired")]
     public async Task Missing_or_inapplicable_unit_evidence_is_not_replaced_by_a_default(string fault)
     {
         var f = new Fixture();
@@ -41,6 +60,7 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
             "unit" => p with { UnitId = Guid.NewGuid() },
             "profile" => p with { Profile = p.Profile with { ProfileId = Guid.Empty } },
             "version" => p with { Profile = p.Profile with { Version = 0 } },
+            "changed-version" => p with { Profile = p.Profile with { Version = p.Profile.Version + 1 } },
             "scale" => p with { Scale = 29 },
             "future" => p with { EffectiveFrom = f.Invoice.Source.InvoiceDate.AddDays(1) },
             _ => p with { EffectiveThrough = f.Invoice.Source.InvoiceDate.AddDays(-1) },
@@ -96,11 +116,17 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
     private static PurchaseIncomingInvoice Invoice(bool finalize = true)
     {
         var currency = Guid.NewGuid();
+        var lineId = Guid.NewGuid(); var product = Guid.NewGuid(); var unit = Guid.NewGuid();
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var proof = new PurchaseInvoiceImportProof(Guid.NewGuid(), "purchase-invoice-file-reader.v1", "{}",
+            JsonSerializer.Serialize(new[] { new { sourceLineId = "source-1", lineId, productId = product, unitId = unit } }, json),
+            Guid.NewGuid(), 1, Guid.NewGuid(), 1,
+            JsonSerializer.Serialize(new[] { new { id = "source-1", unitId = unit, profile = new { profileId = ImportProfile, version = 7L }, scale = 3 } }, json), null, FiscalQuantityProofVersion: PurchaseInvoiceFiscalQuantityProofReaderV1.Version);
         var invoice = PurchaseIncomingInvoice.Record(Guid.NewGuid(), TestCompanyIds.CompanyA, Guid.NewGuid(), Guid.NewGuid(),
             currency, currency, 2, 2, null,
-            new(Guid.NewGuid(), 1, new string('a', 64), "SENTETIK-FISCAL", Guid.NewGuid(), new(2026, 11, 17)),
+            new(Guid.NewGuid(), 1, new string('a', 64), "SENTETIK-FISCAL", Guid.NewGuid(), new(2026, 11, 17), proof),
             new(100m, 20m, 0m), null,
-            [new(Guid.NewGuid(), 1, Guid.NewGuid(), Guid.NewGuid(), 10m, "material", "resale", 20m, new(100m, 20m, 0m), null)],
+            [new(lineId, 1, product, unit, 10m, "material", "resale", 20m, new(100m, 20m, 0m), null)],
             [new(Guid.NewGuid(), Guid.NewGuid(), 1, new(2026, 12, 17), 120m, null)], "recorder", DateTimeOffset.UtcNow);
         if (finalize)
         {
@@ -120,13 +146,15 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
         public IPurchasingIncomingInvoiceStoreV1 Store { get; } = DispatchProxy.Create<IPurchasingIncomingInvoiceStoreV1, InvoiceReaderProxy>();
         public InvoiceReaderProxy Owner => (InvoiceReaderProxy)Store;
         public UnitReader Settings { get; }
+        public PostingReader Posting { get; } = new();
         public PurchaseFiscalClassificationSourceV1 Host { get; }
         public Fixture()
         {
             Owner.Snapshot = PurchaseIncomingInvoiceSnapshot.Capture(Invoice);
-            Settings = new(new(Invoice.CompanyId, Invoice.Lines[0].UnitId, "kg", "mass", true, new(Guid.NewGuid(), 7),
+            Settings = new(new(Invoice.CompanyId, Invoice.Lines[0].UnitId, "kg", "mass", true, new(ImportProfile, 7),
                 3, true, Invoice.Source.InvoiceDate.AddDays(-1), null));
-            Host = new(Store, Settings, Company, User, Authority);
+            Posting.Source = new(Invoice.CompanyId, Invoice.Id, Invoice.FinalizedVersion!.Value, Invoice.AdmissionId!.Value, 1, "AwaitingPosting", Guid.NewGuid(), 1, null);
+            Host = new(Store, Settings, Company, User, Authority, Posting);
         }
         public Task<GoymenERP.Modules.Accounting.Application.Contracts.AccountingFiscalClassificationSourceV1?> Read() =>
             Host.ReadAsync(TestCompanyIds.CompanyA, Invoice.Id, Invoice.Lines[0].Id);
@@ -145,6 +173,42 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
             return Task.FromResult(Snapshot);
         }
     }
+    private sealed class PostingReader : IAccountingFiscalClassificationPostingStateReaderV1
+    {
+        public AccountingFiscalClassificationPostingStateV1? Source { get; set; }
+        public Task<AccountingFiscalClassificationPostingStateV1?> ReadAsync(Guid companyId, Guid invoiceId, long finalizedVersion,
+            Guid sourceDocumentId, CancellationToken token = default) => Task.FromResult(Source);
+    }
+
+    [Theory]
+    [InlineData("missing")] [InlineData("foreign")] [InlineData("version")] [InlineData("admission")] [InlineData("cancelled")] [InlineData("unknown")]
+    public async Task Actual_admission_and_posting_owner_identity_must_match_the_finalized_invoice(string fault)
+    {
+        var f = new Fixture(); var state = f.Posting.Source!;
+        f.Posting.Source = fault switch
+        {
+            "missing" => null, "foreign" => state with { CompanyId = TestCompanyIds.CompanyB },
+            "version" => state with { FinalizedVersion = state.FinalizedVersion + 1 },
+            "admission" => state with { SourceDocumentId = Guid.NewGuid() }, "unknown" => state with { State = "Unrecognized" },
+            _ => state with { State = "Cancelled" },
+        };
+        Assert.Null(await f.Read()); Assert.Equal(0, f.Settings.Calls);
+    }
+
+    [Theory]
+    [InlineData("legacy")] [InlineData("old-import")] [InlineData("malformed")] [InlineData("unit")] [InlineData("duplicate")]
+    public async Task Historical_missing_or_invalid_frozen_profile_is_never_replaced_by_current_Settings(string fault)
+    {
+        var f = new Fixture(); var snapshot = f.Owner.Snapshot!; var proof = snapshot.Source.ImportProof!;
+        f.Owner.Snapshot = snapshot with { Source = snapshot.Source with { ImportProof = fault switch
+        {
+            "legacy" => null, "old-import" => proof with { FiscalQuantityProofVersion = null }, "malformed" => proof with { UnitProfilesJson = "{" },
+            "unit" => proof with { UnitProfilesJson = proof.UnitProfilesJson.Replace(snapshot.Lines[0].UnitId.ToString(), Guid.NewGuid().ToString(), StringComparison.Ordinal) },
+            _ => proof with { UnitProfilesJson = "[" + proof.UnitProfilesJson[1..^1] + "," + proof.UnitProfilesJson[1..^1] + "]" },
+        } } };
+        Assert.Null(await f.Read()); Assert.Equal(0, f.Settings.Calls);
+    }
+
     private sealed class UnitReader(UnitProfileV1 profile) : ISettingsPrerequisiteProvider
     {
         public UnitProfileV1 Profile { get; set; } = profile;

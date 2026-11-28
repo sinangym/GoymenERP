@@ -4,7 +4,8 @@ namespace GoymenERP.Modules.Accounting.Application.Contracts;
 /// never echo a public request into this result. This does not prove a posted journal or an unallocated stock balance.</summary>
 public sealed record AccountingFiscalClassificationSourceV1(Guid CompanyId, Guid SourceId, Guid SourceLineId,
     string SourceVersion, Guid UnitId, Guid UnitProfileId, long UnitProfileVersion, int QuantityScale,
-    decimal SourceQuantity, DateOnly BusinessDate, string ItemType, string CurrentPurpose);
+    decimal SourceQuantity, DateOnly BusinessDate, string ItemType, string CurrentPurpose,
+    Guid? SourceDocumentId = null, long? FinalizedVersion = null, AccountingFiscalClassificationPostingStateV1? PostingState = null);
 
 /// <summary>No authority of its own. Caller must fence Accounting read authority before and after this owner read.
 /// Null means absent/unreadable. No synthetic product, unit, scale, quantity or source version is allowed.</summary>

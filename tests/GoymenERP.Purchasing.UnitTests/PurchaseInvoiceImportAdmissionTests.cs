@@ -105,6 +105,7 @@ public sealed class PurchaseInvoiceImportAdmissionTests
         Assert.Equal(20.01m, Assert.Single(result.Invoice.Lines).FunctionalAmounts!.Net);
         Assert.Equal(new PurchaseInvoiceAmounts(20.01m, 4m, 0m), result.Invoice.FunctionalAmounts);
         Assert.Equal(world.Id, result.Invoice.Source.ImportProof!.ImportId);
+        Assert.Equal(PurchaseInvoiceFiscalQuantityProofReaderV1.Version, result.Invoice.Source.ImportProof.FiscalQuantityProofVersion);
         Assert.Contains("source-01", result.Invoice.Source.ImportProof.MappingJson, StringComparison.Ordinal);
         Assert.Equal("OfficialInvoiceRate", result.Invoice.Source.ImportProof.OfficialRatePurpose);
         Assert.Contains("Steel", result.Invoice.Source.ImportProof.ProductItemTypesJson!, StringComparison.Ordinal);
@@ -299,6 +300,8 @@ public sealed class PurchaseInvoiceImportAdmissionTests
         var json = System.Text.Json.JsonSerializer.Serialize(proof, PurchasingJson.Options);
         Assert.DoesNotContain("productItemTypesJson", json, StringComparison.Ordinal);
         Assert.Null(System.Text.Json.JsonSerializer.Deserialize<PurchaseInvoiceImportProof>(json, PurchasingJson.Options)!.ProductItemTypesJson);
+        Assert.DoesNotContain("fiscalQuantityProofVersion", json, StringComparison.Ordinal);
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<PurchaseInvoiceImportProof>(json, PurchasingJson.Options)!.FiscalQuantityProofVersion);
     }
 
     [Fact]

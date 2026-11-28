@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using System.Globalization;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
@@ -97,7 +98,7 @@ public sealed partial class AccountingSourceVoucherStoreV1(AccountingDbContext d
         RequireCompany(companyId);
         var before = JsonSerializer.Serialize(View(row, lines, null), Json);
         var request = new PostingRequest("accounting.invoice-journal", row.Id.ToString("D"), row.Id,
-            new SourceReference(companyId, row.SourceDocumentId, "invoice-source"),
+            new SourceReference(companyId, row.SourceDocumentId, AccountingSourceDocumentPostingPurposesV1.InvoiceSource),
             "invoice-mapping/" + row.MappingVersion.ToString(CultureInfo.InvariantCulture), currency[0].CurrencyId,
             new PostingDates(row.DocumentDate, row.DocumentDate, null, clock.GetUtcNow()),
             lines.Select(line => new ProposedLine(line.MappingKey, new AccountRef(companyId, line.AccountId),

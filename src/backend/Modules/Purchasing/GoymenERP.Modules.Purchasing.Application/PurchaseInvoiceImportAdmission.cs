@@ -166,7 +166,8 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
                 JsonSerializer.Serialize(request.Source.Options, Json), JsonSerializer.Serialize(request.Lines, Json),
                 money.Profile.ProfileId, money.Profile.Version, functional.Profile.ProfileId, functional.Profile.Version,
                 JsonSerializer.Serialize(unitProofs, Json), ratePurpose,
-                typeProofs.Count == 0 ? null : JsonSerializer.Serialize(typeProofs, Json));
+                typeProofs.Count == 0 ? null : JsonSerializer.Serialize(typeProofs, Json),
+                FiscalQuantityProofVersion: PurchaseInvoiceFiscalQuantityProofReaderV1.Version);
             var auditNote = await DuplicateNoteAsync(scope, new(request.SupplierPartyId, file.Number, Guid.Empty, file.InvoiceDate,
                 money.CurrencyId, amountsTotal.Payable), request.DuplicateReason, token);
             var invoice = PurchaseIncomingInvoice.Record(importId, scope.Company, request.SupplierPartyId, request.CompanyAccountId,

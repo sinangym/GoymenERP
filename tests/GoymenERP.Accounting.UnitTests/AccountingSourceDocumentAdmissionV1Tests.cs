@@ -471,6 +471,14 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
             return await service.AdmitAsync(request);
         }
 
+        public async Task<AccountingFiscalClassificationPostingStateV1?> PostingStateAsync(AccountingSourceDocumentAdmissionRequestV1 request)
+        {
+            var context = new CompanyContext(); context.Set(company);
+            await using var db = NewContext(context);
+            return await new AccountingFiscalClassificationPostingStateReaderV1(db, context).ReadAsync(company,
+                request.InvoiceId, request.FinalizedVersion, request.SourceDocumentId);
+        }
+
         public Task<List<AccountingSourceDocumentAdmissionRow>> AdmissionsAsync() =>
             ReadAsync(db => db.SourceDocumentAdmissions.AsNoTracking().ToListAsync());
 

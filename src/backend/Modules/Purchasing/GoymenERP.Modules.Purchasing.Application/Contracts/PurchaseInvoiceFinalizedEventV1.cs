@@ -16,7 +16,13 @@ public sealed record PurchaseInvoiceFinalizedLineV1(Guid LineId, int LineNo, str
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? ServiceTypeId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? ExpenseTypeId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PurchaseInvoiceSubcontractTaxSourceV1>? SubcontractTaxSources = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PurchaseInvoiceGoodsCostSourceV1? GoodsCostSource = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PurchaseInvoiceGoodsCostSourceV1? GoodsCostSource = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PurchaseInvoiceFiscalQuantityProofV1? QuantityProof = null);
+
+/// <summary>Actual frozen import profile and invoice line quantity; absent on historical sources, never reconstructed from current Settings.</summary>
+public sealed record PurchaseInvoiceFiscalQuantityProofV1(Guid SourceLineId, Guid ProductId, Guid UnitId,
+    decimal Quantity, Guid UnitProfileId, long UnitProfileVersion, int QuantityScale);
 
 /// <summary>Immutable goods source identities and quantities, never a price distribution or current-stock estimate.</summary>
 public sealed record PurchaseInvoiceGoodsCostSourceV1(Guid ProductId, Guid UnitId, decimal InvoiceQuantity,

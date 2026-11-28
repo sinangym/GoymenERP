@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.BuildingBlocks.Messaging;
 using System.Text.Json.Serialization;
 
@@ -33,7 +34,9 @@ public sealed record AccountingPurchaseInvoiceFinalizedLineV1(
     decimal? FunctionalVat,
     decimal? FunctionalWithholding,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ServiceTypeId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ExpenseTypeId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ExpenseTypeId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    AccountingSourceDocumentQuantityProofV1? QuantityProof = null);
 
 /// <summary>AdmissionId is generated once at finalisation; InvoiceDate and FinalizedBy are official source facts.</summary>
 public sealed record AccountingPurchaseInvoiceFinalizedEventV1(

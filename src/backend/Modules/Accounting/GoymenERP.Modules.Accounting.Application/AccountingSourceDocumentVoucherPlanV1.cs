@@ -90,6 +90,12 @@ internal static class AccountingSourceDocumentVoucherPlanV1
             return AccountingSourceDocumentPlanV1.Refuse(AccountingSourceDocumentAdmissionReasonsV1.LineInvalid);
         }
 
+        var proofs = lines.Where(line => line.QuantityProof is not null).Select(line => line.QuantityProof!).ToArray();
+        if (proofs.Any(proof => !proof.IsValid()) || proofs.Select(proof => proof.SourceLineId).Distinct().Count() != proofs.Length
+            || lines.Any(line => line.QuantityProof is not null && (request.DocumentKind != AccountingSourceDocumentKindsV1.PurchaseInvoice
+                || line.LinePurpose is not (AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale))))
+            return AccountingSourceDocumentPlanV1.Refuse(AccountingSourceDocumentAdmissionReasonsV1.LineInvalid);
+
         if (request.DocumentTotals is null || request.FunctionalTotals is null
             || !TryTotals(request.DocumentTotals, out var document)
             || !TryTotals(request.FunctionalTotals, out var functional))

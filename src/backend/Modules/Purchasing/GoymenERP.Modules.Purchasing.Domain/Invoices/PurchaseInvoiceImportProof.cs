@@ -4,4 +4,7 @@ namespace GoymenERP.Modules.Purchasing.Domain.Invoices;
 public sealed record PurchaseInvoiceImportProof(Guid ImportId, string ParserVersion, string OptionsJson, string MappingJson,
     Guid MoneyProfileId, long MoneyProfileVersion, Guid FunctionalMoneyProfileId, long FunctionalMoneyProfileVersion,
     string UnitProfilesJson, string? OfficialRatePurpose,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ProductItemTypesJson = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ProductItemTypesJson = null,
+    // Explicitly stamped only by new import admissions; absence preserves historical finalization event bytes.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? FiscalQuantityProofVersion = null);

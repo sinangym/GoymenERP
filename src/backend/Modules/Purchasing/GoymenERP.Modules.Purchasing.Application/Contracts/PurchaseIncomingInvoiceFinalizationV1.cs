@@ -22,10 +22,14 @@ public static class PurchaseIncomingInvoiceFinalizationV1
             invoice.FunctionalAmounts?.Withholding, Array.AsReadOnly(invoice.Lines.Select(line => new PurchaseInvoiceFinalizedLineV1(
                 line.Id, line.LineNo, line.ItemType, line.LinePurpose, line.VatPercent, line.Amounts.Net, line.Amounts.Vat,
                 line.Amounts.Withholding, line.FunctionalAmounts?.Net, line.FunctionalAmounts?.Vat, line.FunctionalAmounts?.Withholding,
-                line.ServiceTypeId, line.ExpenseTypeId, TaxSources(invoice, line.Id), GoodsCostSource(invoice, line))).ToArray()),
+                line.ServiceTypeId, line.ExpenseTypeId, TaxSources(invoice, line.Id), GoodsCostSource(invoice, line),
+                FiscalQuantityProof(invoice, line.Id))).ToArray()),
             invoice.Source.InvoiceDate, invoice.FinalizedBy, invoice.Installments.Min(item => item.DueOn), invoice.Source.OfficialNumber,
             new(invoice.Source.DocumentId, invoice.Source.DocumentVersion, invoice.Source.Sha256, invoice.Source.Ettn));
     }
+
+    public static PurchaseInvoiceFiscalQuantityProofV1? FiscalQuantityProof(PurchaseIncomingInvoice invoice, Guid lineId) =>
+        PurchaseInvoiceFiscalQuantityProofReaderV1.Read(invoice, lineId);
 
     private static PurchaseInvoiceGoodsCostSourceV1? GoodsCostSource(PurchaseIncomingInvoice invoice, PurchaseInvoiceLine line)
     {

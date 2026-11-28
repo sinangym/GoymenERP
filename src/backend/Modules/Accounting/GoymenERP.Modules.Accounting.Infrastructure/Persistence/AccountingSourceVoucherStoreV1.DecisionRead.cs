@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Application;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,7 +38,7 @@ public sealed partial class AccountingSourceVoucherStoreV1 : IAccountingSourceVo
                 .Select(x => new { x.SourceId, x.PostingPurpose, x.PeriodId, x.TransactionDate, x.AccountingDate, x.StoredBy, x.CorrelationId }).SingleOrDefaultAsync(token));
             // Immutable header identity only. Genuine Commands plus the atomic owner commit establish the original result.
             journalBound = journal is not null && journalId == row.Id && journal.SourceId == row.SourceDocumentId
-                && journal.PostingPurpose == "invoice-source" && journal.PeriodId == row.PeriodId
+                && journal.PostingPurpose == AccountingSourceDocumentPostingPurposesV1.InvoiceSource && journal.PeriodId == row.PeriodId
                 && journal.TransactionDate == row.DocumentDate && journal.AccountingDate == row.DocumentDate
                 && Guid.TryParse(journal.StoredBy, out var actor) && actor == row.ApprovedBy;
             journalCorrelation = journalBound ? journal!.CorrelationId : null;

@@ -13,7 +13,7 @@ namespace GoymenERP.Api.AccountingRuntime;
 /// choice, new permission or grant. This is whole invoice-line quantity, not a live unallocated stock-share assertion.</summary>
 public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvoiceStoreV1 invoices,
     ISettingsPrerequisiteProvider settings, ICompanyContext company, ICurrentUser user,
-    IErpAuthorityRevalidationService authority) : IAccountingFiscalClassificationSourceReaderV1
+    IErpAuthorityRevalidationService authority, IAccountingFiscalClassificationPostingStateReaderV1? postings = null) : IAccountingFiscalClassificationSourceReaderV1
 {
     public async Task<AccountingFiscalClassificationSourceV1?> ReadAsync(Guid companyId, Guid sourceId, Guid sourceLineId,
         CancellationToken cancellationToken = default)
@@ -35,18 +35,30 @@ public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvo
             var line = candidates[0];
             if (line.ProductId == Guid.Empty || line.UnitId == Guid.Empty || line.Quantity <= 0m
                 || line.LinePurpose is not (AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale)) return null;
+            var proof = PurchaseIncomingInvoiceFinalizationV1.FiscalQuantityProof(invoice, line.Id);
+            if (proof is null || proof.SourceLineId != line.Id || proof.ProductId != line.ProductId || proof.UnitId != line.UnitId
+                || proof.Quantity != line.Quantity || invoice.AdmissionId is not { } admissionId || postings is null) return null;
+            var posting = await postings.ReadAsync(companyId, invoice.Id, invoice.FinalizedVersion.Value, admissionId, cancellationToken);
+            if (!await Allowed(companyId, actor, cancellationToken)) return null;
+            if (posting is null || posting.CompanyId != companyId || posting.InvoiceId != invoice.Id
+                || posting.FinalizedVersion != invoice.FinalizedVersion || posting.SourceDocumentId != admissionId
+                || posting.AdmissionVersion < 1 || posting.State is not ("AdmissionWaiting" or "AwaitingPosting" or "Posted")
+                || posting.State == "Posted" && (posting.JournalId is null || posting.JournalId != posting.VoucherId)
+                || posting.State == "AwaitingPosting" && (posting.VoucherId is null || posting.VoucherVersion is not > 0)) return null;
             var date = invoice.Source.InvoiceDate;
             var profile = await settings.GetUnitProfileAsync(line.UnitId, date, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (!await Allowed(companyId, actor, cancellationToken)) return null;
             if (profile is null || profile.CompanyId != companyId || profile.UnitId != line.UnitId || !profile.IsActive
                 || profile.Profile is not { Version: > 0 } version || version.ProfileId == Guid.Empty
+                || version.ProfileId != proof.UnitProfileId || version.Version != proof.UnitProfileVersion || profile.Scale != proof.QuantityScale
                 || profile.Scale is < 0 or > 28 || profile.IsKilogram && profile.Scale > UnitProfileInputLimitsV1.KilogramMaximumScale
                 || profile.EffectiveFrom > date
                 || profile.EffectiveThrough is { } through && through < date
                 || decimal.Round(line.Quantity, profile.Scale) != line.Quantity) return null;
             return new(companyId, sourceId, sourceLineId, invoice.Version.ToString(CultureInfo.InvariantCulture), line.UnitId,
-                version.ProfileId, version.Version, profile.Scale, line.Quantity, date, line.ItemType, line.LinePurpose);
+                proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale, line.Quantity, date, line.ItemType, line.LinePurpose,
+                admissionId, invoice.FinalizedVersion, posting);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         { return null; }
