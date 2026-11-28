@@ -2126,6 +2126,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[ReplacesOpeningMovementId] IS NOT NULL AND [Status] IN (1,2)");
 
+                    b.HasIndex("CompanyId", "SourceIdentityHash")
+                        .IsUnique()
+                        .HasFilter("[Kind] IN (5,6) AND [Status] IN (1,2)");
+
                     b.HasIndex("CompanyId", "BankAccountId", "Status");
 
                     b.HasIndex("CompanyId", "CreditAccountId", "SourceIdentityHash")
@@ -2134,11 +2138,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("CreditMovements", "finance", t =>
                         {
-                            t.HasCheckConstraint("CK_CreditMovements_Bank", "([BankAccountId] IS NULL AND [BankAmountText] IS NULL) OR ([BankAccountId] IS NOT NULL AND [BankAmountText] IS NOT NULL AND [Kind] IN (1,2))");
+                            t.HasCheckConstraint("CK_CreditMovements_Bank", "([BankAccountId] IS NULL AND [BankAmountText] IS NULL AND [Kind] <> 6) OR ([BankAccountId] IS NOT NULL AND [BankAmountText] IS NOT NULL AND [Kind] IN (1,2,5,6))");
 
                             t.HasCheckConstraint("CK_CreditMovements_Decision", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [RejectionReason] IS NULL AND [Version] = 1) OR ([Status] IN (2,3) AND [DecidedBy] IS NOT NULL AND [DecidedBy] <> [ProposedBy] AND [DecidedAtUtc] IS NOT NULL AND [Version] >= 2 AND (([Status] = 2 AND [RejectionReason] IS NULL) OR ([Status] = 3 AND LEN([RejectionReason]) > 0)))");
 
-                            t.HasCheckConstraint("CK_CreditMovements_Kind", "[Kind] IN (1,2,3,4)");
+                            t.HasCheckConstraint("CK_CreditMovements_Kind", "[Kind] IN (1,2,3,4,5,6)");
 
                             t.HasCheckConstraint("CK_CreditMovements_Opening", "([Kind] = 4 AND [BankAccountId] IS NULL) OR ([Kind] <> 4 AND [ReplacesOpeningMovementId] IS NULL AND [OpeningPeriodVersion] IS NULL AND [ReversedByMovementId] IS NULL)");
 

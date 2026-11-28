@@ -43,6 +43,7 @@ internal sealed partial class FinanceCreditMovementWorkInboxSourceV1 : IWorkAppr
         return Item(new FinanceCreditMovementRow { Id = p.Id, CompanyId = p.CompanyId, CreditAccountId = p.Source.CreditAccountId,
             CurrencyId = p.CurrencyId, Kind = (int)p.Source.Kind, BankAccountId = p.Source.BankEffect?.BankAccountId,
             BankAmountText = p.Source.BankEffect?.Amount, ReplacesOpeningMovementId = p.Source.ReplacesOpeningMovementId,
-            SourceJson = "{}", SourceIdentityHash = "", MoneyProfileJson = "{}", ProposedBy = detail.ProposedBy, ProposedAtUtc = p.ProposedAtUtc }, banks);
+            SourceJson = System.Text.Json.JsonSerializer.Serialize(p.Source, FinanceJson.CreateOptions()), SourceIdentityHash = "",
+            MoneyProfileJson = "{}", ProposedBy = detail.ProposedBy, ProposedAtUtc = p.ProposedAtUtc }, banks);
     }
 }

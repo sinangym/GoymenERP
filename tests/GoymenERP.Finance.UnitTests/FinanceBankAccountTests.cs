@@ -140,7 +140,8 @@ public sealed class FinanceBankAccountTests
         Assert.True(Array.IndexOf(migrations, bankStatementImports) < Array.IndexOf(migrations, bankStatementMatches));
         const string leasingVat = "20261126181654_AddLeasingInstallmentVat";
         const string legalIdentity = "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts";
-        Assert.Equal(new[] { bankStatementMatches, leasingVat, legalIdentity }, migrations.TakeLast(3));
+        const string nonCashActuals = "20261128150123_AddNonCashCreditActuals";
+        Assert.Equal(new[] { bankStatementMatches, leasingVat, legalIdentity, nonCashActuals }, migrations.TakeLast(4));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

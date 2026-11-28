@@ -935,3 +935,5 @@ vergi yerine belgede verilen KDV girilir; hesaplayıcı yalnız tam tutarları t
 kaynağına geçer; `credit.component.vat` için onaylı eşleme yoksa mevcut fiş kaynağı hazır olmaz. Hesap/oran seçilmez.
 `20261126181654_AddLeasingInstallmentVat` EF üretimidir; Down KDV kaynağı varken `THROW 52360` ile durur (forward fix).
 SQL/pin/tam CI/K3 ve grup alanlarının bütünleşik işletme kabulü tren kapanışında bekler.
+
+FNS-D129: gayrinakdi tazmin/bağlı gerçek geri ödeme mevcut CreditMovements sahibi ve exact tutar çekirdeğini kullanır; facility onayı para hareketi oluşturmaz. EF migration 20261128150123_AddNonCashCreditActuals yalnız tür/banka check'lerini ve şirket genelindeki yeni kaynak tekilliğini genişletir. Down, herhangi bir yeni tazmin/geri ödeme kaynağı varken ilk işlemde THROW 52362 ile durur (forward fix); geçmiş kaydı dönüştürmez. GerçekSQL/Work-tarayıcı/CI/ikiK3 kabulü ayrıca zorunludur.

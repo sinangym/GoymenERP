@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Finance.Contracts;
@@ -39,6 +40,8 @@ internal sealed partial class FinanceCreditMovementWorkInboxSourceV1(
 
     /// <summary>A proposed opening balance of the credit.</summary>
     public const string OpeningBalanceRule = "finance.credit-movement-opening-balance";
+    public const string NonCashCompensationRule = "finance.credit-movement-non-cash-compensation";
+    public const string NonCashRepaymentRule = "finance.credit-movement-non-cash-repayment";
 
     private const int Proposed = (int)CreditMovementStatusV1.Proposed;
 
@@ -93,6 +96,17 @@ internal sealed partial class FinanceCreditMovementWorkInboxSourceV1(
             return null;
         }
 
+        CreditMovementProposeV1? nonCashSource = null;
+        if (row.Kind == (int)CreditMovementKindV1.NonCashCompensation || row.Kind == (int)CreditMovementKindV1.NonCashRepayment)
+        {
+            try { nonCashSource = JsonSerializer.Deserialize<CreditMovementProposeV1>(row.SourceJson, FinanceJson.CreateOptions()); }
+            catch (JsonException) { return null; }
+            if (nonCashSource is null || (int)nonCashSource.Kind != row.Kind || nonCashSource.CreditAccountId != row.CreditAccountId
+                || FinanceCreditMovementPolicyV1.Validate(nonCashSource).Count != 0
+                || nonCashSource.BankEffect?.BankAccountId != row.BankAccountId || nonCashSource.BankEffect?.Amount != row.BankAmountText)
+                return null;
+        }
+
         WorkApprovalRuleResultV1 rule;
         switch (row.Kind)
         {
@@ -107,6 +121,12 @@ internal sealed partial class FinanceCreditMovementWorkInboxSourceV1(
                 break;
             case (int)CreditMovementKindV1.OpeningBalance:
                 rule = new(OpeningBalanceRule, null, bankAmount, null, null);
+                break;
+            case (int)CreditMovementKindV1.NonCashCompensation:
+                rule = new(NonCashCompensationRule, null, bankAmount, null, null);
+                break;
+            case (int)CreditMovementKindV1.NonCashRepayment:
+                rule = new(NonCashRepaymentRule, null, bankAmount, null, null);
                 break;
             default:
                 return null;
@@ -127,6 +147,8 @@ internal sealed partial class FinanceCreditMovementWorkInboxSourceV1(
         {
             references.Add(FinanceWorkInboxRead.Reference("replaced-opening-movement", replaced));
         }
+        if (nonCashSource?.NonCashActual?.OriginalDebt is { } debt)
+            references.Add(FinanceWorkInboxRead.Reference("compensation-movement", debt.CompensationMovementId));
 
         return new WorkInboxItemV1(ModuleName, KindName, row.Id, FinanceWorkInboxFence.ShortReference(row.Id),
             row.ProposedAtUtc.ToUniversalTime(), $"/onaylarim/finance.credit-movement.v1/{row.Id:D}", row.ProposedBy, [rule], references);
