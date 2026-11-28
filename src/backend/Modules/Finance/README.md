@@ -937,3 +937,20 @@ kaynağına geçer; `credit.component.vat` için onaylı eşleme yoksa mevcut fi
 SQL/pin/tam CI/K3 ve grup alanlarının bütünleşik işletme kabulü tren kapanışında bekler.
 
 FNS-D129: gayrinakdi tazmin/bağlı gerçek geri ödeme mevcut CreditMovements sahibi ve exact tutar çekirdeğini kullanır; facility onayı para hareketi oluşturmaz. EF migration 20261128150123_AddNonCashCreditActuals yalnız tür/banka check'lerini ve şirket genelindeki yeni kaynak tekilliğini genişletir. Down, herhangi bir yeni tazmin/geri ödeme kaynağı varken ilk işlemde THROW 52362 ile durur (forward fix); geçmiş kaydı dönüştürmez. GerçekSQL/Work-tarayıcı/CI/ikiK3 kabulü ayrıca zorunludur.
+
+
+## FNS-D130 doğrulanmış ortak banka hareketi kimliği
+
+Altı mevcut sahip yol (tahsilat, manuel ödeme, banka masrafı, çek/senet tahsilatı, virmanın banka bacakları ve kredi)
+aynı `IFinanceBankTransactionEvidenceV1` sözleşmesini kullanır. Serbest referans, ekstre fingerprint'i veya tarih/tutar
+eşleşmesi doğrulanmış banka kimliği değildir. Üretimde kanıt sağlayıcı adapter'ı henüz yapılandırılmamıştır; bilinmeyen
+kanıt yeni banka etkisini kesinleştirmez. Taslak/hazırlık ve özgün komut replay'i korunur. Kasa işlemleri bağımsızdır;
+POS'ta mevcut net banka tutarı ile müşterinin brüt alacağı ayrı kalır.
+
+`BankTransactionClaims`, yeni mali defter veya ikinci para hareketi değildir: şirket + gerçek banka hesabı + doğrulanmış
+kimlik hash'i kalıcı olarak tekildir. Claim native etki, komut ve audit/outbox ile aynı SERIALIZABLE işlemde yazılır.
+İptal/ters kayıt claim'i serbest bırakmaz; tarihî kayıtlar dönüştürülmez.
+`20261128175517_AddVerifiedBankTransactionClaims` EF üretimidir; Down, herhangi bir claim varken ilk adımda
+`THROW 52363` ile durur (forward fix). Sentetik sağlayıcı yalnız test fixture'larında kullanılır.
+Kaynak/model/rollback/HTTP bilinmeyen kanıt ve eşzamanlılık testleri vardır; gerçek SQL, tarayıcı, tam CI ve iki bağımsız
+exact-head K3 kabulü ayrıca gereklidir.

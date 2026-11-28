@@ -2,13 +2,34 @@ using System.Data;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTests
 {
+    [SqlServerFact]
+    public async Task Claim_migration_down_first_guard_refuses_retained_identity_without_changing_schema_or_records()
+    {
+        await using var run = await Run.StartAsync(); await NonCashActualSetup(run);
+        await using var scope = run.OpenMovement(Checker);
+        var before = await scope.Database.BankTransactionClaims.AsNoTracking().ToArrayAsync();
+        Assert.NotEmpty(before);
+        var down = new AddVerifiedBankTransactionClaims().DownOperations;
+        var guard = Assert.IsType<SqlOperation>(down[0]).Sql;
+        Assert.Contains("UPDLOCK, HOLDLOCK", guard);
+        var failure = await Assert.ThrowsAsync<SqlException>(() => scope.Database.Database.ExecuteSqlRawAsync(guard));
+        Assert.Equal(52363, failure.Number);
+        var after = await scope.Database.BankTransactionClaims.AsNoTracking().ToArrayAsync();
+        Assert.Equal(before.Select(x => (x.CompanyId, x.BankAccountId, x.IdentityHash, x.SourceId, x.EvidenceId, x.EvidenceVersion))
+            .OrderBy(x => x.SourceId), after.Select(x => (x.CompanyId, x.BankAccountId, x.IdentityHash, x.SourceId, x.EvidenceId, x.EvidenceVersion))
+            .OrderBy(x => x.SourceId));
+        Assert.True(await scope.Database.CreditMovements.AnyAsync(x => x.Status == 2));
+    }
+
     [SqlServerFact]
     public async Task Different_channels_cannot_commit_the_same_verified_bank_identity_concurrently()
     {
