@@ -249,7 +249,7 @@ public sealed class AiScheduledTaskAuthorityAdapterV1Tests
             Assert.Equal(TestCompanyIds.CompanyA, companyId);
             ScopeCalls++;
             var answer = new PermissionScope(Granted, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
-            After?.Invoke(++Calls);
+            Calls++; After?.Invoke(Calls);
             return Task.FromResult(answer); // Intentionally ignores cancellation, as an owner may do.
         }
         public Task<UserCompanyMembershipAnswerV1> GetActiveCompaniesAsync(UserCompanyMembershipRequestV1 request, CancellationToken cancellationToken = default)
@@ -265,7 +265,7 @@ public sealed class AiScheduledTaskAuthorityAdapterV1Tests
                 "null" => null!,
                 _ => new UserCompanyMembershipAnswerV1(UserDirectoryOutcomeV1.Found, [request.ContextCompanyId])
             };
-            After?.Invoke(++Calls);
+            Calls++; After?.Invoke(Calls);
             return Task.FromResult(answer);
         }
     }
