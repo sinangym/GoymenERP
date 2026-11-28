@@ -254,7 +254,8 @@ public sealed class WorkCreditMovementDecisionHostTests
         Assert.Equal(run.Owner.Header.Movement.Source.NonCashActual, preview.CreditMovement!.Movement.Source.NonCashActual);
         var rule = Assert.Single(preview.Rules);
         Assert.Equal(mode == "Repayment" ? "finance.credit-movement-non-cash-repayment" : "finance.credit-movement-non-cash-compensation", rule.RuleCode);
-        Assert.Equal(mode == "BankOwnFunds" ? null : "00095.00", rule.Actual);
+        Assert.Equal(mode == "BankOwnFunds" ? null : "95", rule.Actual);
+        Assert.Equal(mode == "BankOwnFunds" ? null : "00095.00", preview.CreditMovement.Movement.Source.BankEffect?.Amount);
         Assert.Equal(mode == "Repayment", preview.References.Any(x => x.Role == "compensation-movement"));
         var result = await run.Decide();
         Assert.Equal(approve ? "Approved" : "Rejected", result.State);
