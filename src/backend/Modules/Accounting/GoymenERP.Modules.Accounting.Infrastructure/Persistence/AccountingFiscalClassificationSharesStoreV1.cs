@@ -6,6 +6,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -106,7 +107,7 @@ public sealed class AccountingFiscalClassificationSharesStoreV1(AccountingDbCont
     }
     internal static bool ValidShares(AccountingFiscalClassificationSourceV1 source, IReadOnlyList<AccountingFiscalPurposeQuantityV1> shares)
     {
-        if (shares.Count is < 1 or > 2 || source.QuantityScale is < 0 or > 6 || shares.Any(x => x is null || x.Quantity <= 0
+        if (shares.Count is < 1 or > 2 || source.QuantityScale is < 0 or > UnitProfileInputLimitsV1.MaximumScale || shares.Any(x => x is null || x.Quantity <= 0
             || decimal.Round(x.Quantity, source.QuantityScale) != x.Quantity
             || x.Purpose is not (AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale))
             || shares.Select(x => x.Purpose).Distinct(StringComparer.Ordinal).Count() != shares.Count

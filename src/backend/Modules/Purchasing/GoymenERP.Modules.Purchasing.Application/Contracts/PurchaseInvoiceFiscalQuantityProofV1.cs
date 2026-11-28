@@ -1,5 +1,6 @@
 using System.Text.Json;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
@@ -31,7 +32,7 @@ public static class PurchaseInvoiceFiscalQuantityProofReaderV1
             if (units.Length != 1 || Id(units[0], "unitId") != line.UnitId
                 || !units[0].TryGetProperty("profile", out var profile) || Id(profile, "profileId") == Guid.Empty
                 || !profile.TryGetProperty("version", out var version) || !version.TryGetInt64(out var number) || number < 1
-                || !units[0].TryGetProperty("scale", out var scale) || !scale.TryGetInt32(out var digits) || digits is < 0 or > 6
+                || !units[0].TryGetProperty("scale", out var scale) || !scale.TryGetInt32(out var digits) || digits is < 0 or > UnitProfileInputLimitsV1.MaximumScale
                 || decimal.Round(line.Quantity, digits) != line.Quantity) return null;
             return new(line.Id, line.ProductId, line.UnitId, line.Quantity, Id(profile, "profileId"), number, digits);
         }
