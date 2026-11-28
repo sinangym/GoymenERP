@@ -19,6 +19,8 @@ export function FiscalClassificationPanel({ namespace }: { readonly namespace: s
   const [attempt, setAttempt] = useState<FiscalAttempt | null>(null); const [outcome, setOutcome] = useState<FiscalOutcome | null>(null)
   const [invalid, setInvalid] = useState(false); const [sending, setSending] = useState(false)
   const mounted = useRef(true); const inFlight = useRef(false)
+  const binding = JSON.stringify([namespace, shell.routeEntryGeneration, company, shell.activeContext?.userId ?? '', allowed])
+  const currentBinding = useRef(binding); currentBinding.current = binding
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const query = useQuery({ queryKey: [namespace, shell.routeEntryGeneration, 'accounting-fiscal-workspace', offset], enabled: allowed,
     queryFn: async ({ signal }) => { const captured = boundary.capture(); const result = await fetchFiscalWorkspace(company, offset, signal)
@@ -30,8 +32,10 @@ export function FiscalClassificationPanel({ namespace }: { readonly namespace: s
   const send = async (next: FiscalAttempt) => {
     if (!allowed || inFlight.current) return
     inFlight.current = true; setSending(true); setAttempt(next); setOutcome(null)
+    const submittedBinding = binding
     try {
       const captured = boundary.capture(); const answer = await recordFiscalShares(company, next)
+      if (!mounted.current || currentBinding.current !== submittedBinding) return
       if (answer.type === 'unknown' && answer.status !== undefined) boundary.report(answer.status, captured)
       if (mounted.current) {
         setOutcome(answer)

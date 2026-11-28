@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FiscalClassificationPanel } from './FiscalClassificationPanel'
-const f = vi.hoisted(() => ({ allowed: true, company: 'aaaaaaaa-0000-0000-0000-000000000001', read: vi.fn(), write: vi.fn(), report: vi.fn() }))
-vi.mock('../shell/shellContext', () => ({ useShellState: () => ({ activeContext: { companyId: f.company, scopeMode: 'single' }, routeEntryGeneration: 1 }) }))
+const f = vi.hoisted(() => ({ allowed: true, company: 'aaaaaaaa-0000-0000-0000-000000000001', actor: 'SENTETIK-actor-a', generation: 1, read: vi.fn(), write: vi.fn(), report: vi.fn() }))
+vi.mock('../shell/shellContext', () => ({ useShellState: () => ({ activeContext: { companyId: f.company, userId: f.actor, scopeMode: 'single' }, routeEntryGeneration: f.generation }) }))
 vi.mock('../shell/shellState', () => ({ hasCapability: () => f.allowed }))
 vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => ({ capture: () => ({ generation: 1 }), report: f.report }) }))
 vi.mock('./fiscalClassificationApi', async importOriginal => ({ ...await importOriginal<typeof import('./fiscalClassificationApi')>(), fetchFiscalWorkspace: f.read, recordFiscalShares: f.write }))
@@ -14,7 +14,7 @@ const workspace = () => ({ type: 'ok-single', data: { companyId: f.company, next
 const clients: QueryClient[] = []
 function mount() { const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client)
   return render(<QueryClientProvider client={client}><FiscalClassificationPanel namespace="SENTETIK" /></QueryClientProvider>) }
-beforeEach(() => { vi.clearAllMocks(); f.allowed = true; f.read.mockResolvedValue(workspace()); f.write.mockResolvedValue({ type: 'acknowledged' }) })
+beforeEach(() => { vi.clearAllMocks(); f.allowed = true; f.actor = 'SENTETIK-actor-a'; f.generation = 1; f.read.mockResolvedValue(workspace()); f.write.mockResolvedValue({ type: 'acknowledged' }) })
 afterEach(() => { cleanup(); clients.splice(0).forEach(c => c.clear()) })
 describe('owned waiting invoice classification action', () => {
   it('uses actual source selection, exact quantity text and current versions without editable GUIDs', async () => {
@@ -42,6 +42,23 @@ describe('owned waiting invoice classification action', () => {
   it('does not read or mutate without the explicit control capability', () => {
     f.allowed = false; mount(); expect(f.read).not.toHaveBeenCalled(); expect(f.write).not.toHaveBeenCalled()
     expect(screen.queryByRole('heading')).toBeNull()
+  })
+  it.each(['actor', 'route', 'revocation'])('does not project or refresh an old command result after retained-component %s drift', async fault => {
+    let complete!: (value: { type: 'acknowledged' }) => void
+    f.write.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
+    const view = mount(); fireEvent.click(await screen.findByRole('button', { name: 'Miktar paylarını düzenle' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Payları kaydet' }))
+    await waitFor(() => expect(f.write).toHaveBeenCalledTimes(1))
+    if (fault === 'actor') f.actor = 'SENTETIK-actor-b'
+    if (fault === 'route') f.generation = 2
+    if (fault === 'revocation') f.allowed = false
+    // Retain the component on purpose: production also keys it by context and route generation.
+    view.rerender(<QueryClientProvider client={clients[clients.length - 1]}><FiscalClassificationPanel namespace="SENTETIK" /></QueryClientProvider>)
+    const readsBeforeRelease = f.read.mock.calls.length
+    await act(async () => { complete({ type: 'acknowledged' }) })
+    expect(screen.queryByText('İstek alındı; güncel sınıflandırma yeniden okunuyor.')).toBeNull()
+    expect(f.read.mock.calls.length).toBe(readsBeforeRelease)
+    expect(f.report).not.toHaveBeenCalled()
   })
   it('reports a fresh owner-read denial and exposes no source editor', async () => {
     f.read.mockResolvedValue({ type: 'http', status: 403, body: {} }); mount()

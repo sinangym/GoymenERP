@@ -120,6 +120,34 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
     }
 
     [Fact]
+    public async Task Narrow_manage_authority_can_read_the_native_classification_source_without_mapping_read()
+    {
+        var f = new Fixture(); f.Authority.OnlyPermission = AccountingFiscalClassificationPermissionNamesV1.Manage;
+        Assert.NotNull(await f.Host.ReadLinesAsync(TestCompanyIds.CompanyA, f.Invoice.Id));
+        Assert.Contains(AccountingFiscalClassificationPermissionNamesV1.Manage, f.Authority.Permissions);
+    }
+    [Fact]
+    public async Task Workspace_final_owner_release_does_not_accept_a_changed_native_invoice_or_late_permission_loss()
+    {
+        var f = new Fixture();
+        f.Owner.After = () => { if (f.Owner.Calls == 3) f.Authority.Granted = false; };
+        Assert.Null(await f.Host.ReadLinesAsync(TestCompanyIds.CompanyA, f.Invoice.Id));
+        Assert.Equal(3, f.Owner.Calls);
+    }
+    [Fact]
+    public async Task Workspace_rejects_a_native_invoice_version_change_between_enumeration_and_release()
+    {
+        var f = new Fixture();
+        f.Owner.After = () =>
+        {
+            if (f.Owner.Calls != 3) return;
+            f.Invoice.AcknowledgeFinance(f.Invoice.Version, f.Invoice.AdmissionId!.Value, DateTimeOffset.UtcNow);
+            f.Owner.Snapshot = PurchaseIncomingInvoiceSnapshot.Capture(f.Invoice);
+        };
+        Assert.Null(await f.Host.ReadLinesAsync(TestCompanyIds.CompanyA, f.Invoice.Id));
+    }
+
+    [Fact]
     public async Task Source_or_profile_failures_stay_closed_and_cancellation_is_preserved()
     {
         var f = new Fixture();
@@ -245,11 +273,12 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
     private sealed class ReadAuthority : IErpAuthorityRevalidationService
     {
         public bool Granted = true, CompanyWide = true;
+        public string? OnlyPermission { get; set; }
         public List<string> Permissions { get; } = [];
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken token = default)
         {
             Permissions.Add(permission);
-            return Task.FromResult(new PermissionScope(Granted, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            return Task.FromResult(new PermissionScope(Granted && (OnlyPermission is null || permission == OnlyPermission), CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
         }
     }
 }

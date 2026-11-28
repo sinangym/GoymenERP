@@ -17,7 +17,7 @@ public sealed class AccountingShellCapabilityProviderTests
     {
         var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(42, declarations.Count);
+        Assert.Equal(43, declarations.Count);
         // ACC-V0c published what acc01 walked; the ACC-V1 reversal slice adds the journal DETAIL and M-06, whose real
         // read routes exist and which acc01 ACC01-09 walks over the synthetic posted-journal fixture.
         Assert.Equal(
@@ -167,6 +167,8 @@ public sealed class AccountingShellCapabilityProviderTests
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [AccountingJournalReversalPermissionNamesV1.Approve]),
             ("accounting.posting-queues", "accounting.posting-queues", "/muhasebe/kontrol", "M-01",
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.PostingQueuesRead]),
+            ("accounting.fiscal-classifications.manage", "accounting.posting-queues", "/muhasebe/kontrol", "M-01",
+                ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.PostingQueuesRead, AccountingFiscalClassificationPermissionNamesV1.Manage]),
             ("accounting.trial-balance", "accounting.trial-balance", "/muhasebe/mizan", "M-06",
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead]),
             ("accounting.account-plan", "accounting.account-plan", "/muhasebe/hesap-plani", "M-05",
@@ -185,7 +187,7 @@ public sealed class AccountingShellCapabilityProviderTests
             .Concat([AccountingJournalReversalPermissionNamesV1.Propose, AccountingJournalReversalPermissionNamesV1.Approve])
             .Concat(AccountPlanPermissionNamesV1.All)
             .Concat(AccountingPostingAccountMappingPermissionNamesV1.All)
-            .Concat([ApprovedAccountingSourceCatalogPermissionNamesV1.Activate])
+            .Concat([ApprovedAccountingSourceCatalogPermissionNamesV1.Activate, AccountingFiscalClassificationPermissionNamesV1.Manage])
             .ToHashSet(StringComparer.Ordinal);
 
         foreach (var item in expected)
@@ -222,7 +224,22 @@ public sealed class AccountingShellCapabilityProviderTests
                 control.RequiredPermissions.ToHashSet(StringComparer.Ordinal));
         }
 
-        Assert.Equal(7, declarations.Count(item => item.ParentCapabilityId is not null));
+        Assert.Equal(8, declarations.Count(item => item.ParentCapabilityId is not null));
+    }
+
+    [Fact]
+    public void Fiscal_classification_is_a_staged_control_of_the_existing_queue_without_mapping_or_journal_authority()
+    {
+        var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
+        var parent = Assert.Single(declarations, x => x.CapabilityId == AccountingShellCapabilityProvider.PostingQueuesCapabilityId);
+        var control = Assert.Single(declarations, x => x.CapabilityId == AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId);
+        Assert.Equal(parent.CapabilityId, control.ParentCapabilityId);
+        Assert.Equal((parent.RouteId, parent.RoutePath, parent.ScreenId, parent.ContextRequirement, parent.ScopeRequirement),
+            (control.RouteId, control.RoutePath, control.ScreenId, control.ContextRequirement, control.ScopeRequirement));
+        Assert.False(control.ImplementationAvailable);
+        Assert.Equal([AccountingPermissionManifestV1.PostingQueuesRead, AccountingFiscalClassificationPermissionNamesV1.Manage], control.RequiredPermissions);
+        Assert.DoesNotContain(AccountingPostingAccountMappingPermissionNamesV1.Prepare, control.RequiredPermissions);
+        Assert.DoesNotContain(NormalJournalPermissionNamesV1.DraftApprove, control.RequiredPermissions);
     }
 
     [Fact]

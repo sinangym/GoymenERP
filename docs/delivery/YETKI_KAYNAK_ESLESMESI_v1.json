@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "4d39b92873d2c61384358a7847ba12f491a7557d",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 312,
+  "count": 313,
   "critical_count": 17,
-  "company_wide_count": 297,
-  "role_matrix_rows": 312,
+  "company_wide_count": 298,
+  "role_matrix_rows": 313,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -13,7 +13,8 @@
     "counterparty.party-ibans.read",
     "finance.treasury-balance.read",
     "work.approvals.escalate",
-    "work.delegations.manage"
+    "work.delegations.manage",
+    "accounting.fiscal-classifications.manage"
   ],
   "runtime_acceptance": "NOT_RUN",
   "method": "All/Critical/CompanyWideOnly lexical extraction; source occurrences, not control-flow proof.",
@@ -15605,7 +15606,66 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "ROL-D27 WP3 source extension; lexical navigation is not a grant or runtime acceptance."
+    },
+    {
+      "permission": "accounting.fiscal-classifications.manage",
+      "constant": "AccountingFiscalClassificationsManage",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {
+        "MUH": "+",
+        "MUHM": "+"
+      },
+      "proposal_status": "ÖNERİ",
+      "evidence": {
+        "backend": {
+          "occurrences": 10,
+          "locations": [
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:1473",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2033",
+            "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs:2362",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingFiscalClassificationSharesV1.cs:22",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingFiscalClassificationServiceV1.cs:24",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingFiscalClassificationServiceV1.cs:32",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingFiscalClassificationServiceV1.cs:35",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Application/AccountingFiscalClassificationWorkspaceV1.cs:21",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.PostingMappingWorkspace.cs:42",
+            "src/backend/GoymenERP.Api/Endpoints/AccountingEndpoints.PostingMappingWorkspace.cs:69"
+          ]
+        },
+        "frontend": {
+          "occurrences": 3,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/accounting/capabilities.ts:17",
+            "src/frontend/goymen-erp-web/src/accounting/PostingQueuesPage.tsx:79",
+            "src/frontend/goymen-erp-web/src/accounting/FiscalClassificationPanel.tsx:16"
+          ]
+        },
+        "test": {
+          "occurrences": 7,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/AccountingPermissionRegistrationTests.cs:29",
+            "tests/GoymenERP.Api.IntegrationTests/AccountingPermissionRegistrationTests.cs:46",
+            "tests/GoymenERP.Api.IntegrationTests/AccountingFiscalClassificationPermissionParityTests.cs:17",
+            "tests/GoymenERP.Api.IntegrationTests/AccountingFiscalClassificationPermissionParityTests.cs:18",
+            "tests/GoymenERP.Api.IntegrationTests/AccountingFiscalClassificationPermissionParityTests.cs:45",
+            "tests/GoymenERP.Accounting.UnitTests/AccountingPostingAccountMappingLifecycleV1Tests.ClassificationWorkspace.cs:15",
+            "tests/GoymenERP.Accounting.UnitTests/AccountingPostingAccountMappingLifecycleV1Tests.ClassificationWorkspace.cs:47"
+          ]
+        },
+        "capability": {
+          "occurrences": 3,
+          "locations": [
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Shell/AccountingShellCapabilityProvider.cs:119",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Shell/AccountingShellCapabilityProvider.cs:334",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Shell/AccountingShellCapabilityProvider.cs:336"
+          ]
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "ROL-D26 / ALS-D132 source extension at f8ada0725; proposal and lexical source references only, no effective grant or runtime acceptance."
     }
   ],
-  "working_source_extension": "ROL-D27/WP3 adds one registered permission, proposal only; no grant or runtime acceptance."
+  "working_source_extension": "ROL-D27/WP3 and ROL-D26/ALS-D132 CLASSIFY-MIN extend the historical lexical map to 313 permissions; proposal only, no grants or runtime acceptance."
 }
