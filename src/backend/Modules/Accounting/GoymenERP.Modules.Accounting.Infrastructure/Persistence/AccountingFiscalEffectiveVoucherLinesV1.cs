@@ -48,18 +48,24 @@ internal static class AccountingFiscalEffectiveVoucherLinesV1
                 || snapshot.MappingVersion != voucher.MappingVersion || snapshot.VoucherVersionBefore >= voucher.Version
                 || !replacements.TryAdd(snapshot.SourceLineNumber, snapshot)) throw Refuse();
         }
+        if (replacements.Count == 0) return new(originals, []); // Preserve legacy/native views without an effective revision.
         var composed = originals.OrderBy(x => x.LineNumber).ToList();
         foreach (var replacement in replacements.Values.OrderBy(x => x.SourceLineNumber))
             composed = Replace(composed, replacement);
-        if (composed.Count == 0 || composed.Any(x => x.Amount <= 0)
-            || composed.Sum(x => x.Side == AccountingSourceDocumentSidesV1.Debit ? x.Amount : -x.Amount) != 0) throw Refuse();
+        RequireBalanced(composed);
         // Presentation and native posting use one deterministic order; originals retain their stored numbers.
         var numbered = composed.Select((line, index) => Copy(line, index + 1)).ToArray();
         return new(Array.AsReadOnly(numbered), Array.AsReadOnly(replacements.Values.ToArray()));
     }
 
     internal static void ValidateReplacement(IReadOnlyList<AccountingSourceDocumentVoucherDraftLineRow> originals,
-        AccountingFiscalEffectiveNetSnapshotV1 snapshot) => _ = Replace(originals, snapshot);
+        AccountingFiscalEffectiveNetSnapshotV1 snapshot) => RequireBalanced(Replace(originals, snapshot));
+
+    private static void RequireBalanced(IReadOnlyList<AccountingSourceDocumentVoucherDraftLineRow> lines)
+    {
+        if (lines.Count == 0 || lines.Any(x => x.Amount <= 0 || x.Side is not (AccountingSourceDocumentSidesV1.Debit or AccountingSourceDocumentSidesV1.Credit))
+            || lines.Sum(x => x.Side == AccountingSourceDocumentSidesV1.Debit ? x.Amount : -x.Amount) != 0) throw Refuse();
+    }
 
     private static List<AccountingSourceDocumentVoucherDraftLineRow> Replace(
         IReadOnlyList<AccountingSourceDocumentVoucherDraftLineRow> originals, AccountingFiscalEffectiveNetSnapshotV1 snapshot)
