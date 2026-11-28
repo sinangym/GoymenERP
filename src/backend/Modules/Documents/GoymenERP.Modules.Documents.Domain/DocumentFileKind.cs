@@ -30,6 +30,9 @@ public enum DocumentFileKind
 
     /// <summary>A passive UBL invoice XML source. Only the incoming purchase invoice owner opts in (ALS-D7).</summary>
     UblInvoiceXml = 7,
+
+    /// <summary>AI-D56: fixed passive record-email archive. Only the native archive command admits it.</summary>
+    RecordEmail = 8,
 }
 
 /// <summary>One allowlisted kind: its canonical media type (the only one the server ever serves) and its extensions.</summary>

@@ -43,6 +43,7 @@ public static class DocumentContentPolicy
         new DocumentFileKindInfo(DocumentFileKind.Mt940, PlainTextContentType, [".sta", ".mt940", ".940", ".txt"]),
         new DocumentFileKindInfo(DocumentFileKind.Csv, CsvContentType, [".csv"]),
         new DocumentFileKindInfo(DocumentFileKind.UblInvoiceXml, "application/xml", [".xml"]),
+        new DocumentFileKindInfo(DocumentFileKind.RecordEmail, DocumentRecordEmailContentV1.ContentType, [".goymen-email"]),
     ];
 
     /// <summary>The kinds every owner record accepts (DEC-DOC-009 as it stood before FNS-D52); the default of an owner port.</summary>
@@ -126,6 +127,7 @@ public static class DocumentContentPolicy
         DocumentFileKind.Csv => CsvDeclaredTypes.Contains(declared),
         DocumentFileKind.UblInvoiceXml => string.Equals(declared, "application/xml", StringComparison.OrdinalIgnoreCase)
             || string.Equals(declared, "text/xml", StringComparison.OrdinalIgnoreCase),
+        DocumentFileKind.RecordEmail => string.Equals(declared, DocumentRecordEmailContentV1.ContentType, StringComparison.OrdinalIgnoreCase),
         _ => false,
     };
 
@@ -139,6 +141,7 @@ public static class DocumentContentPolicy
         DocumentFileKind.Mt940 => DocumentContentInspection.IsMt940Statement(content),
         DocumentFileKind.Csv => DocumentContentInspection.IsDelimitedTable(content),
         DocumentFileKind.UblInvoiceXml => DocumentUblInvoiceInspection.IsPassiveInvoice(content),
+        DocumentFileKind.RecordEmail => DocumentRecordEmailContentV1.IsValidBytes(content),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

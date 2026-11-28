@@ -54,7 +54,8 @@ public sealed partial class DocumentService(
     IDocumentObjectStoreV1? objects,
     IDocumentContentScannerV1? scanner,
     DocumentsServiceBindings bindings,
-    TimeProvider timeProvider) : IDocumentService
+    TimeProvider timeProvider,
+    IDocumentRecordEmailRetentionReadV1? emailRetention = null) : IDocumentService, IDocumentRecordEmailArchiveV1
 {
     private const int ListLimit = 200;
     private const int DefaultVersionPageSize = 50;
@@ -63,8 +64,11 @@ public sealed partial class DocumentService(
     private static readonly IReadOnlyList<DocumentFileKind> AnyKnownKind = [.. DocumentContentPolicy.KnownKinds.Select(info => info.Kind)];
     private readonly IReadOnlyDictionary<string, IDocumentOwnerLinkPortV1> owners = IndexOwners(ownerPorts);
 
-    public async Task<DocumentUploadResponse> UploadAsync(UploadDocumentRequest request, DocumentCommandMetadata metadata,
-        CancellationToken cancellationToken = default)
+    public Task<DocumentUploadResponse> UploadAsync(UploadDocumentRequest request, DocumentCommandMetadata metadata,
+        CancellationToken cancellationToken = default) => UploadCoreAsync(request, metadata, null, cancellationToken);
+
+    private async Task<DocumentUploadResponse> UploadCoreAsync(UploadDocumentRequest request, DocumentCommandMetadata metadata,
+        Func<CancellationToken, Task>? recordEmailFence, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(metadata);
@@ -80,8 +84,9 @@ public sealed partial class DocumentService(
         // Classify its closed original standard set first, then enforce CURRENT admission only on a new upload.
         // Other owners retain their existing FNS-D52 admission and replay semantics.
         var decision = DocumentContentPolicy.Classify(fileName, request.DeclaredContentType, content, bindings.MaximumUploadBytes,
-            owner.Kind == DocumentBrandingContractV1.CompanyOwnerKind ? DocumentContentPolicy.StandardKinds
-                : owners[owner.Kind].AcceptedFileKinds);
+            recordEmailFence is not null ? [DocumentFileKind.RecordEmail]
+                : owner.Kind == DocumentBrandingContractV1.CompanyOwnerKind ? DocumentContentPolicy.StandardKinds
+                    : owners[owner.Kind].AcceptedFileKinds);
         if (!decision.IsAccepted)
         {
             throw new DocumentServiceException(422, decision.RefusalCode!, [new("file", decision.RefusalCode!)]);
@@ -146,7 +151,11 @@ public sealed partial class DocumentService(
             var upload = new NewDocumentUpload(Guid.NewGuid(), owner, fileName, kind,
                 content.LongLength, sha256, objectKey, scanState, scanState == DocumentScanState.Clean ? scanner!.ScannerId : null,
                 timeProvider.GetUtcNow());
-            Task Fence(CancellationToken token) => RequireWritableOwnerStillAsync(scope, Permission, owner, token);
+            async Task Fence(CancellationToken token)
+            {
+                await RequireWritableOwnerStillAsync(scope, Permission, owner, token);
+                if (recordEmailFence is not null) await recordEmailFence(token);
+            }
             Task Admission(CancellationToken token)
             { token.ThrowIfCancellationRequested(); RequireKindAccepted(owner.Kind, kind.Kind); return Task.CompletedTask; }
             // The store checks its original/race winner BEFORE new admission. Only a genuinely new append is refused
