@@ -13,6 +13,7 @@ public sealed partial class SettingsDbContext
         "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Version] > 0 "
         + "AND ([MonthlyUsageCeiling] IS NULL OR [MonthlyUsageCeiling] BETWEEN 0 AND 1000000000000) "
         + "AND ([MaxUnitsPerRequest] IS NULL OR [MaxUnitsPerRequest] BETWEEN 1 AND 10000000) "
+        + "AND ([MaximumActiveMorningTasks] IS NULL OR [MaximumActiveMorningTasks] > 0) "
         + "AND [FeatureCount] BETWEEN 0 AND 9 AND [RouteCount] BETWEEN 0 AND 24 "
         + "AND LEN(LTRIM(RTRIM([RecordedBy]))) > 0 AND LEN(LTRIM(RTRIM([Reason]))) > 0";
     internal const string AiGatewayFeatureCheck = "[Feature] BETWEEN 1 AND 9";

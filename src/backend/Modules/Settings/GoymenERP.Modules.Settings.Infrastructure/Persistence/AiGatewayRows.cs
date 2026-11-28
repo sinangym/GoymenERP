@@ -10,6 +10,7 @@ internal sealed class AiGatewayPolicyVersionRow
     public long Version { get; set; }
     public long? MonthlyUsageCeiling { get; set; }
     public int? MaxUnitsPerRequest { get; set; }
+    public int? MaximumActiveMorningTasks { get; set; }
     public int FeatureCount { get; set; }
     public int RouteCount { get; set; }
     public DateTimeOffset RecordedAtUtc { get; set; }
