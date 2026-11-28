@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.Modules.Documents.Application.Contracts;
+using GoymenERP.Modules.Documents.Domain;
 
 namespace GoymenERP.Api.Ai.Email;
 
@@ -26,3 +27,11 @@ public sealed class AiEmailNativeException(int statusCode, string code) : Except
     public int StatusCode { get; } = statusCode;
     public string Code { get; } = code;
 }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AiEmailRecipientSelectionV1(Guid PartyId, Guid AccountId, string AccountVersion);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AiEmailNativePrepareV1(Guid OperationId, string OwnerKind, Guid OwnerId,
+    string Subject, string Body, IReadOnlyList<AiEmailRecipientSelectionV1> Recipients,
+    IReadOnlyList<DocumentRecordEmailAttachmentV1> Attachments);

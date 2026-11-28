@@ -31,6 +31,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { RecordEmailPanel } from '../ai/RecordEmailPanel'
 import {
   appendDocumentVersion,
   documentsQueryKey,
@@ -191,6 +192,9 @@ function DocumentsBody({
   return (
     <div className={styles.body}>
       <p className={styles.note}>{TEXT.note}</p>
+      {ownerKind === 'counterparty.party' ? (
+        <RecordEmailPanel key={scope} companyId={companyId} ownerId={ownerId} documents={list.items} />
+      ) : null}
       {list.canUpload ? (
         <UploadForm list={list} ownerKind={ownerKind} ownerId={ownerId} companyId={companyId} onStored={onStored} />
       ) : null}

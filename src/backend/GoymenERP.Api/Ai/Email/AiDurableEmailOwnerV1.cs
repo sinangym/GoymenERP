@@ -27,6 +27,37 @@ public sealed class AiDurableEmailOwnerV1(IAiCommandLedgerV1 ledger, IDocumentRe
 
     public bool IsAvailable => ledger.IsAvailable && account is not null;
 
+    public async Task<AiEmailNativePreviewV1> PrepareAsync(AiServerContextV1 context, AiEmailNativePrepareV1 request,
+        DocumentCommandMetadata metadata, CancellationToken token = default)
+    {
+        var scope = Scope(context);
+        await Fence(scope, token);
+        if (request.OperationId == Guid.Empty || request.OwnerId == Guid.Empty || request.Recipients is null
+            || request.Attachments is null) throw Failure(400, "email_invalid");
+        var selected = request.Recipients.ToArray();
+        var attachments = request.Attachments.ToArray();
+        var targets = await recipients.ResolveAsync(scope, selected, token) ?? throw Failure(409, "email_recipient_changed");
+        await Fence(scope, token);
+        var saved = await archive.StoreAsync(new(scope.CompanyId, request.OwnerKind, request.OwnerId, request.OperationId,
+            "outgoing", request.Subject, request.Body, targets.Select(x => x.Address).ToArray(), attachments), metadata, token);
+        await Fence(scope, token);
+        return await PreviewAsync(context, request.OperationId,
+            new(scope.CompanyId, request.OwnerKind, request.OwnerId, saved.DocumentId, saved.VersionNo, saved.Sha256),
+            selected.Select((x, index) => new AiEmailRecipientReferenceV1(x.PartyId, x.AccountId, x.AccountVersion, index)).ToArray(), token);
+    }
+
+    public async Task<AiEmailApprovalV1> ReadApprovedAsync(AiEmailScopeV1 scope, Guid operationId, CancellationToken token = default)
+    {
+        await Fence(scope, token);
+        var record = await ledger.GetAsync(scope.CompanyId, operationId, token) ?? throw Failure(404, "not_found");
+        RequireOwn(record, scope);
+        if (!Queued(record)) throw Failure(409, "email_approval_required");
+        var view = await ViewAsync(record, scope, token);
+        var content = view.Document.Content;
+        return new(operationId, scope, view.Recipients, new(content.Subject, content.Body), Binding(record).ContentDigest,
+            new(view.Document.DocumentId, view.Document.VersionNo, view.Document.Sha256));
+    }
+
     public async Task<AiEmailNativePreviewV1> PreviewAsync(AiServerContextV1 context, Guid operationId,
         DocumentRecordEmailArchiveReadV1 document, IReadOnlyList<AiEmailRecipientReferenceV1> recipientReferences,
         CancellationToken token = default)
