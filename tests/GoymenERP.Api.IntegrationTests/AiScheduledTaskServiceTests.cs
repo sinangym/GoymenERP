@@ -228,6 +228,35 @@ public sealed class AiScheduledTaskServiceTests
         Assert.Empty(await db.CommandRecords.ToArrayAsync()); Assert.Empty(await db.CommandEvents.ToArrayAsync());
         db.ScheduledTaskWriteOwner = null;
     }
+    [Fact]
+    public async Task Own_discovery_uses_current_actor_company_and_read_authority_without_a_command_or_work_read()
+    {
+        var f = new Fixture(); var id = Guid.NewGuid(); await f.Service.CreateAsync(id, Definition, Meta("create"));
+        f.Ports.Actions.Clear(); var writes = f.Store.Writes;
+        var page = await f.Service.ReadOwnPageAsync(0, 20);
+        Assert.Equal(id, Assert.Single(page.Items).TaskId); Assert.False(page.HasMore);
+        Assert.Equal(Company, f.Store.PageCompany); Assert.Equal("SENTETIK-owner", f.Store.PageOwner);
+        Assert.All(f.Ports.Actions, action => Assert.Equal(AiScheduledTaskActionV1.ReadOwn, action));
+        Assert.Equal(writes, f.Store.Writes); Assert.Equal(0, f.Ports.Reads);
+    }
+    [Theory]
+    [InlineData("actor")] [InlineData("company")] [InlineData("permission")]
+    public async Task Own_discovery_does_not_release_a_page_after_current_scope_or_authority_drift(string fault)
+    {
+        var f = new Fixture();
+        f.Store.AfterPage = () => { if (fault == "actor") f.User.Actor = "SENTETIK-other";
+            if (fault == "company") f.Company.Set(TestCompanyIds.CompanyB); if (fault == "permission") f.Ports.Allowed = false; };
+        Assert.Equal(403, (await Assert.ThrowsAsync<AiScheduledTaskException>(() => f.Service.ReadOwnPageAsync(0, 20))).Status);
+        Assert.Equal(0, f.Store.Writes); Assert.Equal(0, f.Ports.Reads);
+    }
+    [Theory]
+    [InlineData(-1,20)] [InlineData(0,0)] [InlineData(0,101)] [InlineData(int.MaxValue,20)]
+    public async Task Own_discovery_rejects_invalid_bounds_before_store_reads(int offset, int take)
+    {
+        var f = new Fixture();
+        Assert.Equal(400, (await Assert.ThrowsAsync<AiScheduledTaskException>(() => f.Service.ReadOwnPageAsync(offset, take))).Status);
+        Assert.Equal(0, f.Store.PageReads); Assert.Equal(0, f.Store.Writes);
+    }
     private static AiScheduledTaskMetadataV1 Meta(string key) => new(key, "corr-" + key);
     private sealed class Fixture
     {
@@ -260,6 +289,15 @@ public sealed class AiScheduledTaskServiceTests
         internal AiScheduledTaskViewV1? StoredTask; internal readonly List<string> Events = []; internal int Writes; internal bool Clean = true;
         private readonly Dictionary<string, (string Payload, AiScheduledTaskResponseV1 Response)> receipts = [];
         private readonly HashSet<DateTimeOffset> slots = [];
+        internal int PageReads; internal Guid PageCompany; internal string? PageOwner; internal Action? AfterPage;
+        public async Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid company, string owner, int offset, int take,
+            Func<CancellationToken, Task> fence, CancellationToken token = default)
+        {
+            await fence(token); PageReads++; PageCompany = company; PageOwner = owner;
+            var rows = StoredTask is { } row && row.CompanyId == company && row.OwnerActorId == owner && offset == 0
+                ? new[] { row } : [];
+            AfterPage?.Invoke(); return new(rows, false);
+        }
         public bool IsAvailable => true; public bool IsCleanEntry => Clean;
         public async Task<AiScheduledTaskViewV1?> ReadAsync(Guid company, Guid id, Func<CancellationToken, System.Threading.Tasks.Task> fence, CancellationToken token = default)
         { await fence(token); return StoredTask?.CompanyId == company && StoredTask.TaskId == id ? StoredTask : null; }

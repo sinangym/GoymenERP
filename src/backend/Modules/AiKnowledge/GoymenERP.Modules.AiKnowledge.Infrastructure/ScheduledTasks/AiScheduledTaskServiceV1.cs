@@ -51,6 +51,20 @@ public sealed class AiScheduledTaskServiceV1(ICompanyContext company, ICurrentUs
                 Current(source, scope, version) with { Version = version + 1, State = state, UpdatedAtUtc = time.GetUtcNow() }, null,
                 state == AiScheduledTaskStateV1.Closed ? "closed" : "paused", scope.Permission)), token);
 
+    public async Task<AiScheduledTaskPageV1> ReadOwnPageAsync(int offset, int take, CancellationToken token = default)
+    {
+        if (offset < 0 || take is < 1 or > 100 || offset > int.MaxValue - take)
+            throw new AiScheduledTaskException(400, "invalid_page");
+        var scope = Capture(null, AiScheduledTaskActionV1.ReadOwn, token);
+        await Check(scope, token);
+        var page = await Store().ReadOwnPageAsync(scope.Company, scope.Actor, offset, take, ct => Check(scope, ct), token);
+        var items = page?.Items?.ToArray();
+        await Check(scope, token); Same(scope, token);
+        if (page is null || items is null || items.Length > take || items.Any(row => row is null
+            || row.CompanyId != scope.Company || row.OwnerActorId != scope.Actor)) throw Unavailable();
+        return new(items, page.HasMore);
+    }
+
     public async Task<AiScheduledTaskViewV1?> ReadOwnAsync(Guid id, CancellationToken token = default)
     {
         var scope = Capture(null, AiScheduledTaskActionV1.ReadOwn, token);

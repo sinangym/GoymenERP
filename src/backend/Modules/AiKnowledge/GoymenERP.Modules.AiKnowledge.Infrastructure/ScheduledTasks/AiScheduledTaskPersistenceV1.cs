@@ -24,6 +24,18 @@ public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, 
     public bool IsCleanEntry => IsAvailable && !owned && database.ScheduledTaskWriteOwner is null && Transaction.Current is null
         && database.Database.CurrentTransaction is null && !database.ChangeTracker.Entries().Any() && !writer!.HasPendingDrafts;
 
+    public async Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid companyId, string ownerActorId, int offset, int take,
+        Func<CancellationToken, Task> fence, CancellationToken token = default)
+    {
+        if (!IsAvailable || database.ScheduledTaskWriteOwner is not null || offset < 0 || take is < 1 or > 100
+            || offset > int.MaxValue - take || string.IsNullOrWhiteSpace(ownerActorId)) throw Unavailable();
+        await Fence(companyId, fence, token);
+        var rows = await database.ScheduledTasks.AsNoTracking().Where(x => x.CompanyId == companyId && x.OwnerActorId == ownerActorId)
+            .OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.TaskId).Skip(offset).Take(take + 1).ToArrayAsync(token);
+        await Fence(companyId, fence, token);
+        return new(rows.Take(take).Select(View).ToArray(), rows.Length > take);
+    }
+
     public async Task<AiScheduledTaskViewV1?> ReadAsync(Guid companyId, Guid taskId, Func<CancellationToken, Task> fence, CancellationToken token = default)
     {
         if (!IsAvailable || database.ScheduledTaskWriteOwner is not null) throw Unavailable();

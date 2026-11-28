@@ -324,6 +324,30 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
         Assert.Equal(2, probe.Calls); Assert.Equal(1, probe.Effects); Assert.Equal(0, probe.Reads);
     }
 
+    [Fact]
+    public async Task Own_task_discovery_returns_actual_native_identity_without_owner_selector_or_writes()
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        using var response = await client.GetAsync("/api/v1/ai/scheduled-tasks?offset=0&take=20");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); NoStore(response);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var item = Assert.Single(json.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(Id, item.GetProperty("taskId").GetGuid());
+        Assert.Equal("1", item.GetProperty("version").GetString());
+        Assert.Equal(1, probe.Reads); Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Effects);
+    }
+
+    [Theory]
+    [InlineData("ownerActorId=SENTETIK-other")] [InlineData("companyId=other")]
+    [InlineData("offset=-1")] [InlineData("offset=01")] [InlineData("take=101")] [InlineData("take=0")]
+    [InlineData("take=20&take=20")]
+    public async Task Own_task_discovery_rejects_scope_selectors_and_noncanonical_or_unbounded_pages(string query)
+    {
+        var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
+        using var response = await client.GetAsync("/api/v1/ai/scheduled-tasks?" + query);
+        await Problem(response, 400, "ai_scheduled_task_invalid"); Assert.Equal(0, probe.Reads);
+    }
+
     private static string RunBody(string version = "9007199254740993", string? slot = null) => JsonSerializer.Serialize(new
     { expectedVersion = version, slotUtc = slot ?? At.ToString("O", CultureInfo.InvariantCulture), scheduleVersion = "settings-v1" });
 
@@ -467,6 +491,11 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
     {
         private AiScheduledTaskViewV1 View(Guid id, long version, AiScheduledTaskStateV1 state) => new(company.CompanyId, id, user.UserId!,
             AiScheduledTaskPurposesV1.MorningSummary, AiScheduledTaskEffectV1.Read, state, version, "settings-v1", At, At);
+        public async Task<AiScheduledTaskPageV1> ReadOwnPageAsync(int offset, int take, CancellationToken token = default)
+        {
+            var value = await ReadOwnAsync(Id, token);
+            return new(offset == 0 && value is not null ? [value] : [], false);
+        }
         public Task<AiScheduledTaskViewV1?> ReadOwnAsync(Guid taskId, CancellationToken token = default)
         {
             probe.Reads++; probe.Actor = user.UserId; probe.ReadView = View(taskId, probe.ReadVersion, AiScheduledTaskStateV1.Active);
