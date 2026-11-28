@@ -1468,6 +1468,10 @@ public static class ErpPermissions
     /// <inheritdoc cref="AccountingPostingMappingsRead"/>
     public const string AccountingPostingMappingsActivate = "accounting.posting-mappings.activate";
 
+    /// <summary>ROL-D26 / ALS-D132: narrow unposted fiscal-purpose quantity classification. Registered, not granted;
+    /// company-wide only, not Critical. Does not grant posting, mapping publication or stock valuation.</summary>
+    public const string AccountingFiscalClassificationsManage = "accounting.fiscal-classifications.manage";
+
     /// <summary>
     /// FIN-S16 (M-05 Hesap Planı, KALAN_MODULLER_HAZIRLIK_PLANI_v1 M-05): the Accounting owner's narrow read of the
     /// active approved account plan (code and name of each account). Its own name per #66 5738113623 §4 ("each read
@@ -2026,6 +2030,7 @@ public static class ErpPermissions
             AccountingPostingMappingsRead,
             AccountingPostingMappingsPrepare,
             AccountingPostingMappingsActivate,
+            AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
@@ -2354,6 +2359,7 @@ public static class ErpPermissions
             AccountingPostingMappingsRead,
             AccountingPostingMappingsPrepare,
             AccountingPostingMappingsActivate,
+            AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,

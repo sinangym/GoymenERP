@@ -13,7 +13,7 @@
 
 ## v1.4.3 WP3 eki — 26 Kasım 2026
 
-Kayıtlı izin sayısı 312 oldu: önceki 311 adına `work.delegations.manage` eklendi. Critical sayısı 17 kalır. Bu izin GM ve Sistem Yöneticisi için yalnız öneridir; ticari onay, yeni grant veya canlı aktivasyon değildir.
+Kayıtlı izin sayısı 313 oldu: önceki 311 adına `work.delegations.manage` ve ROL-D26/ALS-D132 kapsamında `accounting.fiscal-classifications.manage` eklendi. Critical sayısı 17 kalır. Vekâlet yönetimi GM ve Sistem Yöneticisi, dar mali sınıflandırma MUH/MUHM için yalnız öneridir; ticari onay, yeni grant veya canlı aktivasyon değildir.
 
 ## v1.4.2 başlangıç kaynak eşliği — 26 Kasım 2026
 
@@ -490,6 +490,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `accounting.approved-source-catalog.activate` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | ÖNERİ | Hazırlayan ≠ etkinleştiren. |
 | `accounting.posting-mappings.read` | + | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Hesap eşleme okuması. |
 | `accounting.posting-mappings.prepare` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Eşleme hazırlığı. |
+| `accounting.fiscal-classifications.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | ROL-D26/ALS-D132: kesinleşmemiş mali kullanım miktar payları; fiş onayı, eşleme yayımı veya stok değerleme vermez. |
 | `accounting.posting-mappings.activate` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | ÖNERİ | Hazırlayan ≠ etkinleştiren. |
 | `accounting.account-plan.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | + | + | · | ÖNERİ | Hesap planı okuması. |
 | `accounting.periods.reopen` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D12: dönem yeniden açma ayrı izin, yalnız GM (§3.1 akış 48'in kayıtlı adı). ROL-D24 kapsamında değil; tren-2'de kayıtlı bulunduğu için v1.4'te eklendi. |
