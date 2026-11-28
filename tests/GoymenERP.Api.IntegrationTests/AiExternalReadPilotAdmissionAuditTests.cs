@@ -1,6 +1,8 @@
 using System.Transactions;
 using System.Data.Common;
+using GoymenERP.Api.Ai;
 using GoymenERP.Api.Ai.Pilot;
+using Microsoft.Extensions.Options;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
@@ -96,7 +98,29 @@ public sealed class AiExternalReadPilotAdmissionAuditTests
         Assert.Equal(0, provider.GetRequiredService<NoSqlProbe>().Calls);
     }
 
-    internal static ServiceProvider Services(string connection = "Server=unused.invalid;Database=unused;Connect Timeout=1;", params IInterceptor[] interceptors)
+    [Fact]
+    public void Runtime_registers_only_the_scoped_native_admission_audit_with_activation_still_closed()
+    {
+        var services = Registrations("Server=unused.invalid;Database=unused;Connect Timeout=1;");
+        services.AddAiRuntime(new ConfigurationBuilder().Build());
+        var registration = Assert.Single(services, x => x.ServiceType == typeof(IAiExternalReadPilotAdmissionAuditV1));
+        Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var first = provider.CreateScope(); using var second = provider.CreateScope();
+        var audit = Assert.IsType<AiExternalReadPilotAdmissionAuditV1>(first.ServiceProvider.GetRequiredService<IAiExternalReadPilotAdmissionAuditV1>());
+        Assert.Same(audit, first.ServiceProvider.GetRequiredService<IAiExternalReadPilotAdmissionAuditV1>());
+        Assert.NotSame(audit, second.ServiceProvider.GetRequiredService<IAiExternalReadPilotAdmissionAuditV1>());
+        Assert.Null(first.ServiceProvider.GetService<IAiExternalReadPilotPolicyV1>());
+        Assert.Null(first.ServiceProvider.GetService<AiExternalReadPilotAdmissionV1>());
+        var options = first.ServiceProvider.GetRequiredService<IOptions<AiRuntimeOptions>>().Value;
+        Assert.False(options.Enabled); Assert.Empty(options.AllowedTools);
+        Assert.Equal(0, provider.GetRequiredService<NoSqlProbe>().Calls);
+    }
+
+    internal static ServiceProvider Services(string connection = "Server=unused.invalid;Database=unused;Connect Timeout=1;", params IInterceptor[] interceptors) =>
+        Registrations(connection, interceptors).BuildServiceProvider(validateScopes: true);
+
+    private static ServiceCollection Registrations(string connection, params IInterceptor[] interceptors)
     {
         // Same local placeholders as the existing actual Audit composition fixture; no production retention/default changes.
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
@@ -111,7 +135,7 @@ public sealed class AiExternalReadPilotAdmissionAuditTests
         var noSql = new NoSqlProbe(); services.AddSingleton(noSql);
         if (connection.Contains("unused.invalid", StringComparison.Ordinal)) services.AddDbContext<AuditDbContext>(options => options.AddInterceptors(noSql));
         if (interceptors.Length != 0) services.AddDbContext<AuditDbContext>(options => options.AddInterceptors(interceptors));
-        return services.BuildServiceProvider(validateScopes: true);
+        return services;
     }
     internal static AiExternalReadPilotAdmissionAuditV1 Request(IServiceProvider sp)
     {
