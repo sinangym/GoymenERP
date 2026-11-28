@@ -185,6 +185,22 @@ public sealed class AiAnswerReceiptTests
         }
     }
 
+    [Theory]
+    [InlineData("Panel", null, false)] [InlineData("Document", null, true)]
+    [InlineData("Panel", "SENTETIK-actual-model", true)] [InlineData("Document", "SENTETIK-actual-model", true)]
+    [InlineData("Panel", "", false)] [InlineData("Document", "", false)]
+    [InlineData("Document", " ", false)] [InlineData("Document", "model\n", false)]
+    [InlineData("Summary", null, false)]
+    public void Only_Document_receipts_allow_absent_actual_model_metadata_and_policy_is_still_required(
+        string feature, string? modelDeployment, bool valid)
+    {
+        var receipt = new AiAnswerReceiptV1(Company, Guid.NewGuid(), new string('a', 64), new string('b', 64),
+            feature, modelDeployment, "7", At, At.AddDays(90));
+        Assert.Equal(valid, AiAnswerReceiptRulesV1.IsValid(receipt));
+        Assert.False(AiAnswerReceiptRulesV1.IsValid(receipt with { PolicyVersion = "" }));
+        Assert.False(AiAnswerReceiptRulesV1.IsValid(receipt with { PolicyVersion = " " }));
+    }
+
     private sealed class Clock : TimeProvider { public override DateTimeOffset GetUtcNow() => At; }
     private sealed class Capture : IAiAnswerReceiptPersistenceV1
     {
