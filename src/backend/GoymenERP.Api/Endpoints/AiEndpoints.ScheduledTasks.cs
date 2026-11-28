@@ -187,11 +187,13 @@ public sealed class AiScheduledTaskTransportMiddleware(RequestDelegate next)
         if (HttpMethods.IsPost(context.Request.Method)
             && context.Request.Path.StartsWithSegments("/api/v1/ai/scheduled-tasks", StringComparison.OrdinalIgnoreCase, out var remaining))
         {
-            var segments = (remaining.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (segments.Length is 1 or 2 && Guid.TryParse(segments[0], out var id) && id != Guid.Empty
-                && (segments.Length == 1 || segments[1].Equals("update", StringComparison.OrdinalIgnoreCase)
-                    || segments[1].Equals("pause", StringComparison.OrdinalIgnoreCase)
-                    || segments[1].Equals("close", StringComparison.OrdinalIgnoreCase)))
+            var tail = remaining.Value ?? "";
+            if (tail.EndsWith('/')) tail = tail[..^1]; // Native route accepts one optional trailing slash.
+            var segments = tail.Split('/');
+            if (segments.Length is 2 or 3 && segments[0].Length == 0 && Guid.TryParse(segments[1], out var id) && id != Guid.Empty
+                && (segments.Length == 2 || segments[2].Equals("update", StringComparison.OrdinalIgnoreCase)
+                    || segments[2].Equals("pause", StringComparison.OrdinalIgnoreCase)
+                    || segments[2].Equals("close", StringComparison.OrdinalIgnoreCase)))
             {
                 context.Response.OnStarting(static state =>
                 {
