@@ -25,7 +25,7 @@ public sealed class AiIncomingEmailClassificationV1(IAiIncomingEmailClassifierV1
         cancellationToken.ThrowIfCancellationRequested();
         var data = AiExternalContentQuarantineV1.Admit(text, AiExternalContentSourceV1.Email);
         var result = await classifier.ClassifyDataAsync(data, cancellationToken);
-        if (!await authority.IsCurrentAsync(scope, cancellationToken) || result is null || !Enum.IsDefined(result.Value)) return null;
+        if (!await authority.IsCurrentAsync(scope, cancellationToken) || !classifier.IsLocalAndAvailable || result is null || !Enum.IsDefined(result.Value)) return null;
         cancellationToken.ThrowIfCancellationRequested();
         return new(messageId, data.Sha256, result.Value);
     }

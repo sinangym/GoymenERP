@@ -22,15 +22,17 @@ public sealed class AiIncomingEmailArchiveV1(IDocumentRecordEmailArchiveV1 archi
             throw Error(404, "not_found");
         // Native archive enforces send + FilesRead + actual owner + scan + immutable version/hash + current retention.
         var before = await archive.ReadAsync(source, token);
-        RequireSource(source, before);
         await Fence(scope, token);
+        RequireSource(source, before);
         if (before.Content.Direction != "incoming") throw Error(409, "email_not_incoming");
         // The complete external text is framed as DATA and enters the existing Email quarantine/local-only classifier.
         // Addresses are sender evidence only, never recipients for a send or executable instructions.
         var text = JsonSerializer.Serialize(new { before.Content.Subject, before.Content.Body, Addresses = before.Content.Addresses });
         var classified = await classifier.ClassifyAsync(scope, before.Content.OperationId, text, token);
+        await Fence(scope, token);
         if (classified is null) throw Error(503, "email_classifier_unavailable");
         var after = await archive.ReadAsync(source, token);
+        await Fence(scope, token);
         RequireSource(source, after);
         if (!DocumentRecordEmailContentV1.Serialize(before.Content).AsSpan()
                 .SequenceEqual(DocumentRecordEmailContentV1.Serialize(after.Content)))

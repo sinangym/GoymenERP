@@ -53,6 +53,16 @@ public sealed partial class AiIncomingEmailClassificationTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ClassifyAsync(Scope(), Guid.NewGuid(), "SENTETIK", cancelled.Token));
     }
 
+    [Fact]
+    public async Task Direct_classifier_rechecks_local_route_after_model_response()
+    {
+        var classifier = new Classifier();
+        classifier.AfterRead = () => classifier.IsLocalAndAvailable = false;
+        var service = new AiIncomingEmailClassificationV1(classifier, new Authority());
+        Assert.Null(await service.ClassifyAsync(Scope(), Guid.NewGuid(), "SENTETIK"));
+        Assert.NotNull(classifier.Data);
+    }
+
     private static AiEmailScopeV1 Scope() => new(Guid.NewGuid(), Guid.NewGuid(), "synthetic-session");
     private sealed class Authority : IAiEmailAuthorityV1
     {

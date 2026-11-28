@@ -11,33 +11,41 @@ export function IncomingArchivedEmailPanel({ companyId, ownerId, documents }: {
   readonly documents: readonly DocumentRow[]
 }) {
   const boundary = useAuthBoundary()
-  const stamp = JSON.stringify(boundary.capture())
-  const live = useRef(stamp)
-  live.current = stamp
-  const [pending, setPending] = useState(false)
-  const [result, setResult] = useState<ArchivedEmailClassification | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  useEffect(() => {
-    live.current = stamp
-    return () => { live.current = '' }
-  }, [stamp])
   const eligible = documents.filter(row => row.companyId.toLowerCase() === companyId.toLowerCase()
     && row.ownerKind === 'counterparty.party' && row.ownerId.toLowerCase() === ownerId.toLowerCase()
     && row.contentType === 'application/vnd.goymenerp.record-email+json' && row.downloadable
     && (row.scanState === 'Clean' || row.scanState === 'SystemGenerated'))
+  const stamp = JSON.stringify({ auth: boundary.capture(), companyId: companyId.toLowerCase(), ownerId: ownerId.toLowerCase(),
+    sources: eligible.map(row => ({ documentId: row.id.toLowerCase(), versionNo: row.versionNo, sha256: row.sha256 }))
+      .sort((a, b) => a.documentId.localeCompare(b.documentId) || a.versionNo - b.versionNo || a.sha256.localeCompare(b.sha256)) })
+  const live = useRef(stamp)
+  live.current = stamp
+  const inFlight = useRef<string | null>(null)
+  const [view, setView] = useState<{ readonly stamp: string; readonly pending: boolean;
+    readonly result: ArchivedEmailClassification | null; readonly notice: string | null } | null>(null)
+  const currentView = view?.stamp === stamp ? view : null
+  const pending = currentView?.pending ?? false
+  const result = currentView?.result ?? null
+  const notice = currentView?.notice ?? null
+  useEffect(() => {
+    live.current = stamp
+    return () => { live.current = '' }
+  }, [stamp])
   async function classify(row: DocumentRow) {
-    if (pending || !eligible.includes(row)) return
+    if (pending || inFlight.current === stamp || !eligible.includes(row)) return
     const ticket = live.current
     const snapshot = boundary.capture()
-    setPending(true); setResult(null); setNotice(null)
+    inFlight.current = ticket
+    setView({ stamp: ticket, pending: true, result: null, notice: null })
     const outcome = await classifyArchivedEmail(companyId, ownerId,
       { documentId: row.id, versionNo: row.versionNo, sha256: row.sha256 })
+    if (inFlight.current === ticket) inFlight.current = null
     if (live.current !== ticket || ticket === '') return
-    setPending(false)
-    if (outcome.type === 'ok') setResult(outcome.value)
+    if (outcome.type === 'ok') setView({ stamp: ticket, pending: false, result: outcome.value, notice: null })
     else {
       if (outcome.type === 'http') boundary.report(outcome.status, snapshot)
-      setNotice(outcome.type === 'http' && outcome.status === 409 ? T.notIncoming : T.unavailable)
+      setView({ stamp: ticket, pending: false, result: null,
+        notice: outcome.type === 'http' && outcome.status === 409 ? T.notIncoming : T.unavailable })
     }
   }
   if (eligible.length === 0) return null

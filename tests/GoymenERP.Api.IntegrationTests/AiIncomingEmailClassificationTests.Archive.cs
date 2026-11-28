@@ -87,6 +87,22 @@ public sealed partial class AiIncomingEmailClassificationTests
         Assert.Null(f.Classifier.Data);
     }
 
+    [Fact]
+    public async Task Late_authority_is_checked_before_archive_or_classifier_result_interpretation()
+    {
+        var f = new ArchivedFixture();
+        f.Archive.AfterRead = _ =>
+        {
+            f.Authority.Current = false;
+            f.Archive.Result = f.Stored with { DocumentId = Guid.NewGuid() };
+        };
+        Assert.Equal(403, (await Assert.ThrowsAsync<AiEmailNativeException>(() => f.Service.ClassifyAsync(f.Scope, f.Source))).StatusCode);
+        Assert.Null(f.Classifier.Data);
+        var g = new ArchivedFixture();
+        g.Classifier.AfterRead = () => g.Authority.Current = false;
+        Assert.Equal(403, (await Assert.ThrowsAsync<AiEmailNativeException>(() => g.Service.ClassifyAsync(g.Scope, g.Source))).StatusCode);
+    }
+
     private sealed class ArchivedFixture
     {
         public AiEmailScopeV1 Scope { get; } = new(Guid.NewGuid(), Guid.NewGuid(), "SENTETIK-session");

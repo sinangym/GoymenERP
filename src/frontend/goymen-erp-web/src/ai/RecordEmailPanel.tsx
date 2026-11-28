@@ -97,12 +97,14 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
     setApprovalAttempted(false)
     setSubject(''); setBody(''); setSelected([]); setPreview(null); setAttempt(null); setQueued(false); setNotice(null)
   }
-  if (!current || recipient === null) return null
-  if (!open) return <button type="button" onClick={() => setOpen(true)}>{T.open}</button>
+  if (!current) return null
+  const incoming = <IncomingArchivedEmailPanel companyId={companyId} ownerId={ownerId} documents={documents} />
+  if (recipient === null) return incoming
+  if (!open) return <>{incoming}<button type="button" onClick={() => setOpen(true)}>{T.open}</button></>
   return (
     <section aria-labelledby={`${id}-heading`} className={styles.form}>
       <h3 id={`${id}-heading`}>{T.heading}</h3>
-      <IncomingArchivedEmailPanel companyId={companyId} ownerId={ownerId} documents={documents} />
+      {incoming}
       <p>{T.recipient}: {recipient.address}</p>
       {preview === null ? (
         <form onSubmit={prepare}>
