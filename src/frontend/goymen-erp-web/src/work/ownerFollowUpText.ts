@@ -1,0 +1,16 @@
+export const OWNER_FOLLOW_UP_TEXT = {
+  heading: 'Ticari kontrol bekleyen işler',
+  scope: 'Geçerli ticari kontrol yetkinize göre gösterilir. Kontrolü tamamlanan kayıtlar listeden çıkar.',
+  pending: 'Siparişsiz alışın ticari kontrolü bekliyor.',
+  empty: 'Bekleyen ticari kontrol bulunmuyor.',
+  emptyPage: 'Bu kaynak sayfasında görüntülenecek iş yok. Diğer kayıtlara geçebilirsiniz.',
+  open: 'Alış faturasını aç',
+  noInvoiceAccess: 'Fatura ekranına erişiminiz bulunmuyor. Mevcut ekran yetkiniz için yetkiliyle görüşün.',
+  line: 'Fatura satırı',
+  recorded: 'Kaydedildi',
+  source: 'Kaynak bilgileri',
+  invoiceVersion: 'Fatura sürümü',
+  acceptanceVersion: 'Kabul sürümü',
+  next: 'Sonraki kaynak sayfası',
+  refresh: 'Güncel işleri yenile',
+} as const

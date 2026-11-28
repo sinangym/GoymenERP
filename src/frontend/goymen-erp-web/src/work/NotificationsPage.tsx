@@ -14,6 +14,7 @@ import { NOTIFICATIONS_ROUTE } from './notificationContract'
 import { NOTIFICATION_TEXT as T } from './notificationText'
 import { ScheduledTaskNotificationLink } from './ScheduledTaskNotificationLink'
 import { CollaborationInbox } from './CollaborationInbox'
+import { OwnerFollowUpsSection } from './OwnerFollowUpsSection'
 import styles from './Work.module.css'
 
 export function NotificationsHomeEntry() {
@@ -58,5 +59,6 @@ function NotificationsBody() {
             <td>{item.reasonText}</td><td><time dateTime={item.recordedAtUtc}>{new Date(item.recordedAtUtc).toLocaleString('tr-TR')}</time></td><td>{item.passivatedAtUtc === null ? T.active : T.passive}</td></tr>)}</tbody>
         </table></div>{page.hasMore ? <button type="button" onClick={() => setCursor(page.nextCursor)}>{T.more}</button> : null}</>}
     <CollaborationInbox />
+    <OwnerFollowUpsSection />
   </section>
 }
