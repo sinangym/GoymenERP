@@ -16,6 +16,7 @@ public sealed partial class PurchasingDbContext
     private void ConfigureUnorderedAcceptances(ModelBuilder builder)
     {
         ConfigureUnorderedPhysicalReceipts(builder);
+        ConfigureUnorderedCommercialReviews(builder);
         var fact = builder.Entity<PurchaseUnorderedAcceptanceRow>();
         fact.ToTable("UnorderedAcceptanceFacts", Schema, table =>
         {
@@ -50,6 +51,7 @@ public sealed partial class PurchasingDbContext
     private void GuardUnorderedAcceptances()
     {
         GuardUnorderedPhysicalReceipts();
+        GuardUnorderedCommercialReviews();
         foreach (var entry in ChangeTracker.Entries<PurchaseUnorderedAcceptanceRow>())
         {
             if (entry.State is EntityState.Modified or EntityState.Deleted) throw new InvalidOperationException("Siparişsiz kabul olgusu değiştirilemez.");
