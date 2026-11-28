@@ -27,7 +27,6 @@ public sealed partial class PurchaseIncomingInvoiceTests
     [InlineData("unit")]
     [InlineData("hash")]
     [InlineData("control")]
-    [InlineData("invoice-maker")]
     [InlineData("acceptance-maker")]
     [InlineData("quantity")]
     public void Unordered_service_rejects_missing_control_or_changed_native_source(string changed)
@@ -41,7 +40,6 @@ public sealed partial class PurchaseIncomingInvoiceTests
             "unit" => source with { UnitId = Guid.NewGuid() },
             "hash" => source with { AcceptanceSha256 = "" },
             "control" => source with { ControlId = Guid.Empty },
-            "invoice-maker" => source with { ControlledBy = invoice.RecordedBy },
             "acceptance-maker" => source with { ControlledBy = source.AcceptanceRecordedBy },
             _ => source with { Quantity = 11m }
         };
@@ -57,6 +55,14 @@ public sealed partial class PurchaseIncomingInvoiceTests
         Assert.Equal(1, invoice.Version);
         Assert.Throws<PurchasingRuleException>(() => invoice.MatchUnorderedServices(1, [first], "matcher"));
         Assert.Equal(1, invoice.Version);
+    }
+
+    [Fact]
+    public void Acceptance_control_is_not_a_second_invoice_approval()
+    {
+        var invoice = ServiceInvoice(); var source = ServiceSource(invoice, 10m, 10m) with { ControlledBy = invoice.RecordedBy };
+        invoice.MatchUnorderedServices(1, [source], "matcher");
+        Assert.Equal(2, invoice.Version);
     }
 
     [Fact]

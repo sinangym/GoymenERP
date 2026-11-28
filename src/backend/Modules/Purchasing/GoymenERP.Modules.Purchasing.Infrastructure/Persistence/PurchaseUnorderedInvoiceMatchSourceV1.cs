@@ -5,6 +5,7 @@ using GoymenERP.Modules.Purchasing.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -13,7 +14,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 /// <summary>Trusted accepted review owner. Reads genuine immutable records inside the invoice owner's transaction.
 /// This reader does not reserve a receipt; the native typed binding performs the single whole-receipt claim.</summary>
 public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbContext db, ICompanyContext company,
-    PurchaseUnorderedPhysicalReceiptStoreV1 physical) : IPurchaseUnorderedInvoiceMatchSourceV1
+    PurchaseUnorderedPhysicalReceiptStoreV1 physical, ISettingsPrerequisiteProvider? profiles = null) : IPurchaseUnorderedInvoiceMatchSourceV1
 {
     public async Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedReceiptMatch>> ReadAsync(PurchaseIncomingInvoice invoice,
         IReadOnlyList<Guid> reviewIds, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default)
@@ -62,5 +63,5 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbCo
             throw new PurchasingServiceException(503, "service_unavailable");
     }
     private static PurchasingRuleException Failure() => new(PurchaseIncomingInvoice.SourceMismatch,
-        "Kabul edilmiş ticari kontrol ve güncel gerçek kabul kanıtı uyuşmuyor.");
+        "Kabul edilmiÅŸ ticari kontrol ve gÃ¼ncel gerÃ§ek kabul kanÄ±tÄ± uyuÅŸmuyor.");
 }

@@ -10,6 +10,9 @@ public sealed record PurchaseIncomingInvoiceUnorderedMatchRequestV1(string Expec
 /// A review is not a quantity reservation; the native store must claim the whole genuine receipt separately.</summary>
 public interface IPurchaseUnorderedInvoiceMatchSourceV1
 {
+    Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedServiceMatch>> ReadServicesAsync(PurchaseIncomingInvoice invoice,
+        IReadOnlyList<PurchaseUnorderedServiceInvoiceSelectionV1> selections, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default) =>
+        throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
     Task<PurchaseUnorderedInvoiceMatchOptionsV1> ReadOptionsAsync(Guid invoiceId, long expectedVersion, int pageIndex,
         Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default) =>
         throw new PurchasingServiceException(503, "service_unavailable");
@@ -36,3 +39,9 @@ public sealed record PurchaseUnorderedInvoiceMatchOptionV1(Guid ReviewId, Guid I
     Guid AcceptanceLineId, string AcceptanceVersion, Guid ReceiptId, Guid ProductId, Guid UnitId,
     Guid UnitProfileId, string UnitProfileVersion, string Quantity, Guid CurrencyId,
     PurchaseInvoiceAmountsViewV1 Amounts, PurchaseInvoiceAmountsViewV1? FunctionalAmounts);
+
+/// <summary>Native accepted service-control identities only. No caller price, PO or fabricated stock receipt.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PurchaseIncomingInvoiceUnorderedServiceMatchRequestV1(string ExpectedVersion, IReadOnlyList<PurchaseUnorderedServiceInvoiceSelectionV1> Selections);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PurchaseUnorderedServiceInvoiceSelectionV1(Guid InvoiceLineId, Guid ControlId, string Quantity);

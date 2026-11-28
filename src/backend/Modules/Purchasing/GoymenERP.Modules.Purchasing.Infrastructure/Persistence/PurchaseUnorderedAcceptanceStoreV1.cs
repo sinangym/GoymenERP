@@ -157,7 +157,19 @@ public sealed class PurchaseUnorderedAcceptanceStoreV1(PurchasingDbContext db, I
             if (row.Attempt is null || row.Attempt.RecordJson != row.Fact.RecordJson || row.Attempt.ActorId != record.RecordedBy
                 || !Text(row.Attempt.CorrelationId) || row.Attempt.RequestHash != PurchaseUnorderedAcceptanceOwnerContractV1.RequestHash(record))
                 return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Unavailable, null);
-            return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Found, record.Source);
+            // Projection only: the original occurrence JSON/hash/version remains unchanged and replay returns that exact receipt.
+            // A read is not a reservation; native invoice SERIALIZABLE claims remain the write authority.
+            var material = await db.Set<PurchaseInvoiceUnorderedReceiptBindingRow>().AsNoTracking()
+                .Where(x => x.CompanyId == companyId && x.AcceptanceId == acceptanceId && x.AcceptanceLineId == acceptanceLineId)
+                .SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0m;
+            var service = await db.Set<PurchaseInvoiceUnorderedServiceBindingRow>().AsNoTracking()
+                .Where(x => x.CompanyId == companyId && x.AcceptanceId == acceptanceId && x.AcceptanceLineId == acceptanceLineId)
+                .SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0m;
+            if (!Scope(companyId) || !PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(record.Source.AcceptedQuantity, false, out var accepted)
+                || material < 0 || service < 0 || checked(material + service) > accepted)
+                return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Unavailable, null);
+            return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Found, record.Source with
+            { UninvoicedQuantity = (accepted - material - service).ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture) });
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or System.Data.Common.DbException or PurchasingServiceException)
         { return new(PurchaseUnorderedAcceptanceSourceOutcomeV1.Unavailable, null); }
