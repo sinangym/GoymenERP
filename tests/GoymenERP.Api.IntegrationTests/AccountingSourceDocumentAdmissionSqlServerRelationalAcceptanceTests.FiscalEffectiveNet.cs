@@ -2,6 +2,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
+using GoymenERP.Modules.Audit.Application.Contracts;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,14 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var replay = await RecordFiscalSql(run, request, "SENTETIK-fiscal-existing-draft", voucherVersion: 1);
         Assert.True(replay.IsReplay); Assert.Equal(written.OriginalCorrelationId, replay.OriginalCorrelationId);
         await Assert.ThrowsAsync<AccountingStoreException>(() => RecordFiscalSql(run, request, "SENTETIK-fiscal-existing-draft", quantity: 6m, voucherVersion: 1));
+        var workspace = await ReadFiscalEffectiveWorkspace(run, request);
+        var currentLine = Assert.Single(workspace.Lines);
+        Assert.Equal(("AwaitingPosting", id, "2", "1", "1"),
+            (currentLine.State, currentLine.VoucherId!.Value, currentLine.VoucherVersion, currentLine.AdmissionVersion, currentLine.ClassificationVersion));
+        Assert.Equal(1, written.Revision.Source.PostingState!.VoucherVersion);
+        Assert.Equal(1, written.Revision.EffectiveNet.VoucherVersionBefore);
+        Assert.Equal(request.Lines[0].LineNumber, currentLine.SourceLineNumber);
+        Assert.Equal(new[] { new AccountingFiscalClassificationWorkspaceShareV1("production-input", "7"), new("resale", "3") }, currentLine.Shares);
         var view = await ReadFiscalVoucher(run, id);
         Assert.Equal(2, view.Version);
         Assert.Equal(new[] { "700", "300" }, view.Lines.Where(x => x.MappingKey == "inventory").Select(x => x.FunctionalAmount));
@@ -41,6 +50,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId=@c AND Id=@id", ("@c", CompanyA), ("@id", id)));
         Assert.Equal(1200m, await run.ScalarAsync<decimal>("SELECT FunctionalNet FROM accounting.SourceDocumentVoucherDrafts WHERE CompanyId=@c AND Id=@id", ("@c", CompanyA), ("@id", id)));
         await Assert.ThrowsAsync<AccountingStoreException>(() => RecordFiscalSql(run, request, "SENTETIK-fiscal-posted-refused", classificationVersion: 1, voucherVersion: 3));
+        Assert.Empty((await ReadFiscalEffectiveWorkspace(run, request)).Lines);
         await AssertFiscalSqlCounts(run, revisions: 1, commands: 1, audits: 1, drafts: 1);
     }
 
@@ -93,6 +103,17 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.All(posted.Resource!.Lines, line => Assert.Equal("0.01", line.FunctionalAmount));
         Assert.Equal(2, posted.Resource.Lines.Count);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.JournalLines WHERE CompanyId=@c AND Amount<=0", ("@c", CompanyA)));
+    }
+
+    private static async Task<AccountingFiscalClassificationWorkspaceV1> ReadFiscalEffectiveWorkspace(Run run,
+        AccountingSourceDocumentAdmissionRequestV1 request)
+    {
+        await using var scope = run.Factory.Services.CreateAsyncScope(); var services = scope.ServiceProvider;
+        var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var db = services.GetRequiredService<AccountingDbContext>();
+        var owner = new AccountingFiscalClassificationSharesStoreV1(db, company, new FiscalSqlSource(db, company, request),
+            services.GetRequiredService<IAuditEventCollector>(), services.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System);
+        return await owner.WorkspaceAsync(0, _ => Task.CompletedTask);
     }
 
     private static async Task<AccountingSourceVoucherViewV1> ReadFiscalVoucher(Run run, Guid id)
