@@ -40,8 +40,8 @@ public sealed class C01E2eCariStagedProfileTests
     public void The_profile_authority_is_the_registry_revision_of_its_provider()
     {
         // On failure xUnit prints the actual revision: the constant is never guessed.
-        Assert.Equal(ShellCapabilityRegistryAuthorities.C01DisposableCariListDetailV1,
-            ShellCapabilityRegistry.ComputeCandidateRevision([new C01E2eCariListDetailShellCapabilityProvider()]));
+        var actual = ShellCapabilityRegistry.ComputeCandidateRevision([new C01E2eCariListDetailShellCapabilityProvider()]);
+        Assert.True(ShellCapabilityRegistryAuthorities.C01DisposableCariListDetailV1 == actual, $"Actual: {actual}");
     }
 
     [Fact]
