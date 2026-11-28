@@ -307,7 +307,7 @@ public sealed partial class PurchaseIncomingInvoice
     public void Finalize(long expectedVersion, Guid admissionId, string finalizedBy, DateTimeOffset now)
     {
         RequireVersion(expectedVersion); RequireStatus(PurchaseIncomingInvoiceStatus.Matched);
-        if (UnorderedMatches.Count == 0 && (Policy is null || Matches.Count + AdditionalCosts.Count == 0)) throw new PurchasingRuleException(MatchRequired, "Üçlü kontrol eksik.");
+        if (UnorderedMatches.Count == 0 && UnorderedServiceMatches.Count == 0 && (Policy is null || Matches.Count + AdditionalCosts.Count == 0)) throw new PurchasingRuleException(MatchRequired, "Üçlü kontrol eksik.");
         if (Variances.Count != 0 && VarianceDecision is null)
             throw new PurchasingRuleException(VarianceApprovalRequired, "Fiyat, miktar veya kur farkı onaylanmalıdır.");
         Identity.Require(admissionId, nameof(admissionId)); var actor = Actor(finalizedBy);
