@@ -88,21 +88,33 @@ public sealed record ExpensePaymentCommandResult(
 }
 
 /// <summary>
-/// One expense item. <paramref name="Code"/> is a stable technical key the client turns into its localized label;
-/// the record keeps only <paramref name="Id"/>.
+/// One expense item. The owner code and optional display name are retained exactly; a legacy item has only its
+/// translation code. A payment keeps only <paramref name="Id"/>.
 /// </summary>
-public sealed record ExpenseItemView(Guid Id, string Code);
+public sealed record ExpenseItemView(Guid Id, string Code)
+{
+    // Settings names are owner data, not translation keys. Keep the legacy two-argument constructor/deconstruction/wire.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? DisplayName { get; init; }
+}
 
-/// <summary>The expense items the company's payments may name today (FNS-D25: one item).</summary>
+/// <summary>The active expense types the company's payments may choose today (FNS-D51/KIM-D49; no seed).</summary>
 public sealed record ExpenseItemCatalogView(Guid CompanyId, IReadOnlyList<ExpenseItemView> Items);
 
 /// <summary>
-/// The expense items a payment may name. FNS-D25: one item today. The future expense structure (NEEDS-SPEC)
-/// replaces this registration; the stored identities stay valid because the new structure starts from them.
+/// The company's expense types. The runtime asynchronous owner port consumes Settings; the synchronous property
+/// remains for explicit legacy/synthetic catalogs. Existing payment identities and historical results are not rewritten.
 /// </summary>
 public interface IFinanceExpenseItemCatalog
 {
     IReadOnlyList<ExpenseItemView> Items { get; }
+
+    /// <summary>Current active owner entries. The default preserves existing explicit synthetic/legacy catalogs.</summary>
+    Task<ReadResult<ExpenseItemCatalogView>> ReadAsync(FinanceContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context); cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(new ReadResult<ExpenseItemCatalogView>(ReadOutcome.Found,
+            new(context.CompanyId, Array.AsReadOnly(Items.ToArray()))));
+    }
 }
 
 /// <summary>

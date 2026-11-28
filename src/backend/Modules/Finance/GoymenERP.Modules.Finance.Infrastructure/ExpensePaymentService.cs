@@ -26,7 +26,8 @@ public sealed record ExpensePaymentAuditEnvelopes(
 
 /// <summary>
 /// FNS-D25 (API-25): the payment not tied to a party, paid from an approved bank account or an approved cash
-/// account, naming the single expense item by identity and carrying a mandatory description. Draft and approval
+/// account, naming an expense item by identity and carrying a mandatory description. FNS-D51/KIM-D49 selects it from
+/// the current active Settings expense types without seeding a default. Draft and approval
 /// move no money. The approver differs from the preparer. Only a successful, explicitly confirmed final Record is
 /// the money fact: the recorded row itself (no second movement row is written for it). Before the record the
 /// treasury balance guard must answer Sufficient (FNS-D11 / FNS-D22: refused, never clipped); an unavailable
@@ -89,8 +90,8 @@ public sealed partial class ExpensePaymentService(
         var preparation = request.Preparation;
         var shape = ExpensePaymentValidator.ValidateShape(preparation);
         if (shape.Count > 0) return Refused(context, CommandOutcome.ValidationFailed, [.. shape]);
-        if (!KnownExpenseItem(preparation.ExpenseItemId))
-            return Refused(context, CommandOutcome.ValidationFailed, Issue("expenseItemId", "expense_item_unknown"));
+        if (await RequireExpenseItemAsync(context, action, request.PaymentId, preparation.ExpenseItemId, cancellationToken) is { } unknown)
+            return unknown;
 
         ExpensePaymentRow? row = null;
         if (request.PaymentId is { } paymentId)
@@ -114,6 +115,10 @@ public sealed partial class ExpensePaymentService(
             is { } treasuryFailure) return treasuryFailure;
         if (await ValidateMoneyProfileAsync(context, preparation, request.PaymentId, action, cancellationToken)
             is { } invalid) return invalid;
+
+        // Last current-catalog read BEFORE touching a draft, command or Audit draft. A provider refusal owns no cleanup.
+        if (await RequireExpenseItemAsync(context, action, request.PaymentId, preparation.ExpenseItemId, cancellationToken) is { } changedItem)
+            return changedItem;
 
         var now = timeProvider.GetUtcNow();
         var before = row is null ? "{}" : AuditJson(row);
@@ -274,8 +279,8 @@ public sealed partial class ExpensePaymentService(
         if (recordIssues.Count > 0) return Refused(context, CommandOutcome.ValidationFailed, [.. recordIssues]);
 
         var preparation = Preparation(row);
-        if (!KnownExpenseItem(preparation.ExpenseItemId))
-            return Refused(context, CommandOutcome.ValidationFailed, Issue("expenseItemId", "expense_item_unknown"));
+        if (await RequireExpenseItemAsync(context, action, row.Id, preparation.ExpenseItemId, cancellationToken) is { } unknown)
+            return unknown;
         if (await RequireEligibleTreasuryAsync(context, preparation, action, row.Id, cancellationToken)
             is { } treasuryFailure) return treasuryFailure;
         if (await ValidateMoneyProfileAsync(context, preparation, row.Id, action, cancellationToken)
@@ -317,6 +322,9 @@ public sealed partial class ExpensePaymentService(
         if (numbering.Number is not { } number) return Refused(context,
             numbering.Denied ? CommandOutcome.Denied : CommandOutcome.Unavailable,
             Issue("documentNumber", numbering.Code ?? SettingsDocumentNumberSeriesProblemCodesV1.Unavailable));
+        // The existing Record transaction rolls back any number reservation on a later refusal; no expense state is staged yet.
+        if (await RequireExpenseItemAsync(context, action, row.Id, preparation.ExpenseItemId, cancellationToken) is { } changedItem)
+            return changedItem;
         row.DocumentNumber = number.Number;
         row.DocumentNumberFormatVersion = number.FormatVersion;
 
@@ -390,16 +398,7 @@ public sealed partial class ExpensePaymentService(
         FinanceContext context,
         CancellationToken cancellationToken)
     {
-        if (!SameContext(context)) return new ReadResult<ExpenseItemCatalogView>(ReadOutcome.Denied, null);
-        var decision = await permissions.CheckAsync(context, FinanceAction.ReadExpensePayments, null, cancellationToken);
-        if (decision != PermissionDecision.Allowed || !SameContext(context))
-            return ReadFailure<ExpenseItemCatalogView>(decision);
-        var items = expenseItems.Items.ToArray();
-        var again = await permissions.CheckAsync(context, FinanceAction.ReadExpensePayments, null, cancellationToken);
-        if (again != PermissionDecision.Allowed || !SameContext(context))
-            return ReadFailure<ExpenseItemCatalogView>(again);
-        return new ReadResult<ExpenseItemCatalogView>(
-            ReadOutcome.Found, new ExpenseItemCatalogView(context.CompanyId, items));
+        return await ReadExpenseCatalogAsync(context, FinanceAction.ReadExpensePayments, null, cancellationToken);
     }
 
     public async Task<ReadResult<ExpensePaymentDraftContextView>> DraftContextAuthorizedAsync(
@@ -489,8 +488,44 @@ public sealed partial class ExpensePaymentService(
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, Json))))
             .ToLowerInvariant();
 
-    private bool KnownExpenseItem(Guid expenseItemId) =>
-        expenseItemId != Guid.Empty && expenseItems.Items.Any(item => item.Id == expenseItemId);
+    private async Task<ExpensePaymentCommandResult?> RequireExpenseItemAsync(FinanceContext context, FinanceAction action,
+        Guid? paymentId, Guid expenseItemId, CancellationToken token)
+    {
+        var catalog = await ReadExpenseCatalogAsync(context, action, paymentId, token);
+        if (catalog.Outcome != ReadOutcome.Found)
+            return Refused(context, catalog.Outcome == ReadOutcome.Denied ? CommandOutcome.Denied : CommandOutcome.Unavailable);
+        return expenseItemId != Guid.Empty && catalog.Resource!.Items.Any(x => x.Id == expenseItemId)
+            ? null : Refused(context, CommandOutcome.ValidationFailed, Issue("expenseItemId", "expense_item_unknown"));
+    }
+
+    private async Task<ReadResult<ExpenseItemCatalogView>> ReadExpenseCatalogAsync(FinanceContext context, FinanceAction action,
+        Guid? paymentId, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (await FenceAsync(context, action, paymentId, token) is { } before) return Refusal(before);
+        ReadResult<ExpenseItemCatalogView>? answer = null; ExpenseItemView[]? items = null;
+        try
+        {
+            answer = await expenseItems.ReadAsync(context, token);
+            token.ThrowIfCancellationRequested();
+            items = answer?.Resource?.Items?.ToArray(); // Freeze before the next asynchronous Finance authority check.
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch { /* The fresh native authority below retains Denied precedence over unavailable owner data. */ }
+        if (await FenceAsync(context, action, paymentId, token) is { } after) return Refusal(after);
+        token.ThrowIfCancellationRequested();
+        if (answer is { Outcome: ReadOutcome.Denied, Resource: null }) return new(ReadOutcome.Denied, null);
+        if (answer is not { Outcome: ReadOutcome.Found, Resource: { } view } || view.CompanyId != context.CompanyId
+            || items is null || items.Any(x => x is null || x.Id == Guid.Empty || string.IsNullOrWhiteSpace(x.Code)
+                || x.Code.Length > 64 || x.Code != x.Code.Trim() || x.Code.Any(char.IsControl)
+                || x.DisplayName is { } name && (name.Length is < 1 or > 200 || name != name.Trim() || name.Any(char.IsControl)))
+            || items.Select(x => x.Id).Distinct().Count() != items.Length)
+            return new(ReadOutcome.Unavailable, null);
+        return new(ReadOutcome.Found, new(context.CompanyId, Array.AsReadOnly(items)));
+
+        static ReadResult<ExpenseItemCatalogView> Refusal(ExpensePaymentCommandResult result) =>
+            new(result.Outcome == CommandOutcome.Denied ? ReadOutcome.Denied : ReadOutcome.Unavailable, null);
+    }
 
     /// <summary>
     /// A bank source must be an approved, money-movement-eligible account with an IBAN; a cash source an approved
@@ -652,8 +687,10 @@ public sealed partial class ExpensePaymentService(
         Guid? paymentId,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!SameContext(context)) return Refused(context, CommandOutcome.Denied);
         var decision = await permissions.CheckAsync(context, action, paymentId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         if (decision != PermissionDecision.Allowed)
             return decision == PermissionDecision.Denied
                 ? Refused(context, CommandOutcome.Denied)

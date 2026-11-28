@@ -131,9 +131,9 @@ public static class FinanceModuleExtensions
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashAccountWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashAccountPassivationWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashAccountReactivationWorkInboxSourceV1>();
-        // FNS-D25 (API-25): one expense item. FNS-D102 uses the internal ledger, protected together with
+        // FNS-D51/KIM-D49: the existing Settings expense-type owner, without a seeded fallback. FNS-D102 uses the internal ledger, protected together with
         // each outgoing record in a serializable Finance transaction; unavailable never means sufficient.
-        services.TryAddScoped<IFinanceExpenseItemCatalog, SingleExpenseItemCatalog>();
+        services.TryAddScoped<IFinanceExpenseItemCatalog, SettingsFinanceExpenseItemCatalog>();
         services.TryAddScoped<IFinanceTreasuryBalanceGuard, InternalLedgerTreasuryBalanceGuard>();
         services.AddScoped<IExpensePaymentService>(provider => CreateExpensePaymentService(provider).WithApprovalSafety());
         // FNS-D24 (API-32/34): the transfer between two treasury accounts, one record for both legs. The currency
