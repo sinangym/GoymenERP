@@ -87,6 +87,16 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var workflow = new PurchaseIncomingInvoiceWorkflow(company, actor, authority, correlation, store, TimeProvider.System, unorderedMatching: reader);
         PurchaseIncomingInvoiceUnorderedServiceMatchRequestV1 Select(PurchaseIncomingInvoice invoice, string quantity) => new("1", [new(invoice.Lines[0].Id, controlRequest.ControlId, quantity)]);
         var metadata = new PurchasingCommandMetadata("service-claim-first", "service-claim-original", null, GoodsReceiptTime);
+        if (!lateRevoke)
+        {
+            var options = await workflow.ReadUnorderedServiceMatchOptionsAsync(first.Id, "1");
+            Assert.Equal("10", Assert.Single(options.Items).AvailableQuantity);
+            Assert.Equal(controlRequest.ControlId, options.Items[0].ControlId);
+            Assert.Equal([first.Lines[0].Id], options.Items[0].InvoiceLineIds);
+            profiles.Current = profile with { Profile = new(profile.Profile.ProfileId, 2) };
+            Assert.Equal(503, (await Assert.ThrowsAsync<PurchasingServiceException>(() => workflow.ReadUnorderedServiceMatchOptionsAsync(first.Id, "1"))).Status);
+            profiles.Current = profile;
+        }
         if (concurrent)
         {
             var barrier = new ServiceClaimReadBarrier();
@@ -150,8 +160,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
     private sealed class ServiceClaimProfiles(UnitProfileV1 profile) : ISettingsPrerequisiteProvider
     {
+        public UnitProfileV1 Current { get; set; } = profile;
         public Task<UnitProfileV1> GetUnitProfileAsync(Guid id, DateOnly day, CancellationToken token = default) =>
-            Task.FromResult(profile.UnitId == id ? profile : throw new SettingsPrerequisiteException("settings_profile_invalid"));
+            Task.FromResult(Current.UnitId == id ? Current : throw new SettingsPrerequisiteException("settings_profile_invalid"));
         public Task<MoneyProfileV1> GetMoneyProfileAsync(Guid id, string operation, DateOnly day, CancellationToken token = default) => throw new NotSupportedException();
         public Task<PeriodEligibilityV1> GetPeriodEligibilityAsync(string operation, DateOnly day, DateOnly? value, CancellationToken token = default) => throw new NotSupportedException();
     }

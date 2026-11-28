@@ -10,6 +10,9 @@ public sealed record PurchaseIncomingInvoiceUnorderedMatchRequestV1(string Expec
 /// A review is not a quantity reservation; the native store must claim the whole genuine receipt separately.</summary>
 public interface IPurchaseUnorderedInvoiceMatchSourceV1
 {
+    Task<PurchaseUnorderedServiceInvoiceMatchOptionsV1> ReadServiceOptionsAsync(Guid invoiceId, long expectedVersion, int pageIndex,
+        Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default) =>
+        throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
     Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedServiceMatch>> ReadServicesAsync(PurchaseIncomingInvoice invoice,
         IReadOnlyList<PurchaseUnorderedServiceInvoiceSelectionV1> selections, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default) =>
         throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
@@ -26,6 +29,11 @@ public static class PurchaseUnorderedInvoiceMatchContractV1
     public static bool ValidOptions(string? expectedVersion, int pageIndex) =>
         PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(expectedVersion, out _)
         && pageIndex >= 0 && pageIndex <= int.MaxValue / OptionsPageSize;
+    public static bool ValidService(PurchaseIncomingInvoiceUnorderedServiceMatchRequestV1? request) => request is not null
+        && PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(request.ExpectedVersion, out _)
+        && request.Selections is { Count: > 0 } && request.Selections.All(x => x is not null && x.InvoiceLineId != Guid.Empty && x.ControlId != Guid.Empty
+            && PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(x.Quantity, false, out _))
+        && request.Selections.Select(x => (x.InvoiceLineId, x.ControlId)).Distinct().Count() == request.Selections.Count;
     public static bool Valid(PurchaseIncomingInvoiceUnorderedMatchRequestV1? request) => request is not null
         && PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(request.ExpectedVersion, out _)
         && request.ReviewIds is { Count: > 0 } && request.ReviewIds.All(x => x != Guid.Empty)
@@ -46,3 +54,9 @@ public sealed record PurchaseUnorderedInvoiceMatchOptionV1(Guid ReviewId, Guid I
 public sealed record PurchaseIncomingInvoiceUnorderedServiceMatchRequestV1(string ExpectedVersion, IReadOnlyList<PurchaseUnorderedServiceInvoiceSelectionV1> Selections);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PurchaseUnorderedServiceInvoiceSelectionV1(Guid InvoiceLineId, Guid ControlId, string Quantity);
+
+public sealed record PurchaseUnorderedServiceInvoiceMatchOptionsV1(Guid InvoiceId, string InvoiceVersion, int PageIndex,
+    bool HasMore, IReadOnlyList<PurchaseUnorderedServiceInvoiceMatchOptionV1> Items);
+public sealed record PurchaseUnorderedServiceInvoiceMatchOptionV1(Guid ControlId, Guid AcceptanceId, Guid AcceptanceLineId,
+    string AcceptanceVersion, Guid ServiceTypeId, string ServiceTypeVersion, Guid UnitId, Guid UnitProfileId,
+    string UnitProfileVersion, int QuantityScale, string AcceptedQuantity, string AvailableQuantity, IReadOnlyList<Guid> InvoiceLineIds);

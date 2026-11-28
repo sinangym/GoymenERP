@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initialShellState, type ShellState } from '../shell/shellState'
 import type { ViewOutcome } from '../shell/uiState'
+import { fetchUnorderedServiceMatchOptions } from './unorderedServiceInvoiceMatchApi'
 import { fetchUnorderedMatchOptions } from './unorderedInvoiceMatchApi'
 import { UNORDERED_MATCH_TEXT as UM } from './unorderedInvoiceMatchText'
 import { IncomingInvoiceDetailPage, IncomingInvoiceListPage } from './IncomingInvoicePages'
@@ -20,6 +21,7 @@ let currentShell: ShellState
 const auth = vi.hoisted(() => ({ capture: vi.fn(() => ({ synthetic: true })), report: vi.fn() }))
 vi.mock('../shell/shellContext', () => ({ useShellState: () => currentShell }))
 vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => auth }))
+vi.mock('./unorderedServiceInvoiceMatchApi', () => ({ fetchUnorderedServiceMatchOptions: vi.fn() }))
 vi.mock('./unorderedInvoiceMatchApi', () => ({ fetchUnorderedMatchOptions: vi.fn() }))
 vi.mock('./incomingInvoiceApi', () => ({ fetchIncomingInvoice: vi.fn(), fetchIncomingInvoices: vi.fn(), fetchInvoiceReceipts: vi.fn(), fetchInvoiceAdditionalCosts: vi.fn(), fetchInvoiceDuplicates: vi.fn(), submitInvoiceCommand: vi.fn() }))
 const clients: QueryClient[] = []
@@ -229,4 +231,24 @@ it('selects multiple durable reviewed receipt shares for one invoice line withou
   fireEvent.click(screen.getByRole('button', { name: UM.submit }))
   await waitFor(() => expect(submitInvoiceCommand).toHaveBeenCalledTimes(1))
   expect(vi.mocked(submitInvoiceCommand).mock.calls[0][2]).toEqual({ action: 'unordered-matching', request: { expectedVersion: invoice.version, reviewIds: [id(91), id(96)] } })
+})
+
+it('reloads service controls and submits only chosen real control identities and exact quantity shares', async () => {
+  const existing = incomingInvoiceFixture(), line = { ...existing.lines[0], linePurpose: 'service', itemType: 'Service', serviceTypeId: id(70) }, invoice = { ...existing, lines: [line] }
+  vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: invoice })
+  vi.mocked(fetchUnorderedServiceMatchOptions).mockResolvedValue({ type: 'ok-single', data: { invoiceId: invoice.id, invoiceVersion: invoice.version,
+    pageIndex: 0, hasMore: false, items: [{ controlId: id(71), acceptanceId: id(72), acceptanceLineId: id(73), acceptanceVersion: '1',
+      serviceTypeId: id(70), serviceTypeVersion: '1', unitId: line.unitId, unitProfileId: id(74), unitProfileVersion: '7', quantityScale: 2,
+      acceptedQuantity: '10', availableQuantity: '6', invoiceLineIds: [line.id] }] } })
+  mount(true); fireEvent.click(await screen.findByRole('button', { name: UM.serviceOpen }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: UM.serviceSelect }))
+  fireEvent.change(screen.getByLabelText(UM.serviceQuantity), { target: { value: '2,00' } })
+  fireEvent.click(screen.getByRole('button', { name: UM.serviceSubmit }))
+  await waitFor(() => expect(submitInvoiceCommand).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(submitInvoiceCommand).mock.calls[0][2]).toEqual({ action: 'unordered-service-matching', request: { expectedVersion: invoice.version,
+    selections: [{ invoiceLineId: line.id, controlId: id(71), quantity: '2' }] } })
+  const original = vi.mocked(submitInvoiceCommand).mock.calls[0]
+  await screen.findByText(T.unknown); fireEvent.click(screen.getByRole('button', { name: T.retry }))
+  await waitFor(() => expect(submitInvoiceCommand).toHaveBeenCalledTimes(2))
+  expect(vi.mocked(submitInvoiceCommand).mock.calls[1]).toEqual(original)
 })

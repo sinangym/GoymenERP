@@ -6,6 +6,27 @@ namespace GoymenERP.Modules.Purchasing.Application;
 
 public sealed partial class PurchaseIncomingInvoiceWorkflow
 {
+    public async Task<PurchaseUnorderedServiceInvoiceMatchOptionsV1> ReadUnorderedServiceMatchOptionsAsync(Guid invoiceId, string expectedVersion,
+        int pageIndex = 0, CancellationToken cancellationToken = default)
+    {
+        var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Match, cancellationToken);
+        if (!PurchaseUnorderedInvoiceMatchContractV1.ValidOptions(expectedVersion, pageIndex)) throw new PurchasingServiceException(400, "validation_failed");
+        if (unorderedMatching is null) throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
+        try
+        {
+            var result = await unorderedMatching.ReadServiceOptionsAsync(invoiceId, Version(expectedVersion), pageIndex,
+                token => FenceAsync(scope, token), cancellationToken);
+            await FenceAsync(scope, cancellationToken); return result;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception error)
+        {
+            await FenceAsync(scope, cancellationToken);
+            if (error is PurchasingServiceException) throw;
+            throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
+        }
+    }
+
     public async Task<PurchaseIncomingInvoiceOperationResultV1> MatchUnorderedServicesAsync(Guid invoiceId,
         PurchaseIncomingInvoiceUnorderedServiceMatchRequestV1 request, PurchasingCommandMetadata metadata,
         CancellationToken cancellationToken = default)

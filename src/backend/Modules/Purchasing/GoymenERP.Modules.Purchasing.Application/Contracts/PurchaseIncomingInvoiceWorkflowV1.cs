@@ -20,6 +20,8 @@ public interface IPurchaseIncomingInvoiceWorkflowV1
     Task<PurchaseIncomingInvoiceOperationResultV1> MatchUnorderedAsync(Guid invoiceId,
         PurchaseIncomingInvoiceUnorderedMatchRequestV1 request, PurchasingCommandMetadata metadata,
         CancellationToken cancellationToken = default) => throw new PurchasingServiceException(503, "service_unavailable");
+    Task<PurchaseUnorderedServiceInvoiceMatchOptionsV1> ReadUnorderedServiceMatchOptionsAsync(Guid invoiceId, string expectedVersion,
+        int pageIndex = 0, CancellationToken cancellationToken = default) => throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
     Task<PurchaseIncomingInvoiceOperationResultV1> MatchUnorderedServicesAsync(Guid invoiceId,
         PurchaseIncomingInvoiceUnorderedServiceMatchRequestV1 request, PurchasingCommandMetadata metadata,
         CancellationToken cancellationToken = default) => throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
