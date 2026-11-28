@@ -7810,7 +7810,8 @@
       ],
       "depends_on": [],
       "open_decisions": [
-        "Q-LEASING"
+        "Q-LEASING",
+        "Q-NONCASH-TAZMIN"
       ],
       "existing_tests": [
         "tests/GoymenERP.Api.IntegrationTests/FinanceCreditMovementHttpAcceptanceTests.cs",
@@ -7826,7 +7827,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Approved four profile field lists and leasing VAT component exist. Two new four-group native movement/replay/outbox SQL source cases are compiled, NOT_RUN. Instrument reuse awaits explicit release-policy answer; do not infer NonCash compensation direction or actual ledger mappings. Actual SQL/browser/CI/K3 remain.",
+      "next_action": "Retained instrument uniqueness now uses the existing native Serializable decision transaction; 298/298 CreditAccount local tests passed at22c7c8577, skip0. Three new actual SQL source facts are inventoried, execution NOT_RUN. Approved credit lifecycle has no release/reuse command; do not invent one or block this guard on a new release policy. NonCash actual tazmin/payment is approved scope; its bank/debt direction alone awaits Q-NONCASH-TAZMIN. Actual SQL/browser/CI/K3 remain.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7925,6 +7926,14 @@
             ]
           }
         ],
+        "instrument_binding_increment_20261128": {
+          "source_commits": ["e33a6a4f7", "50c015c94", "22c7c8577"],
+          "scope": "FNS-D126 actual retained company instrument identity cannot back two approved credits; existing native Serializable decision, permission/cancellation fences, original immutable replay and audit are reused. No release, tazmin, bank or accounting event is invented.",
+          "local_checks": "22c7c8577f047c952ccd7285af56c50ff59c9695: CreditAccount298/298 passed,0 skipped;58.818579seconds including build. Twelve new source cases; existing assertions retained.",
+          "source_review": "Full four-file delta and native transaction/replay/EF lifecycle read by a non-author peer; unread0,no P1/P2. Bounded source review, not formal K3.",
+          "sql": "Three real SQL sources registered in finance inventory: retained binding/replay, two-session race/loser retry and late authority/cancellation rollback. Execution NOT_RUN.",
+          "remaining": "NonCash actual bank/debt direction, real SQL/browser/full CI and two fresh exact-head K3. Package remains source partial."
+        },
         "noncash_tazmin_gate": {
           "status": "USER_DECISION_PENDING",
           "sources": [
@@ -7934,7 +7943,7 @@
             "FINANCE_CREDIT_GROUP_FIELDS_DRAFT_v1.md v1.2"
           ],
           "gap": "Actual bank reimbursement to a beneficiary must not be treated as native Drawdown bank inflow. Separate bank debt/tazmin and company repayment event direction is not settled by approved field list.",
-          "recommendation_not_policy": "Separate linked actual-source events; company bank balance only changes with documented real cash movement. Question asked; no implementation/activation until answered."
+          "recommendation_not_policy": "Separate linked actual-source events; company bank balance only changes with documented real cash movement. Q-NONCASH-TAZMIN was explicitly asked in this session on28November; earlier execution text saying asked was not itself evidence of a question. No implementation/activation until answered."
         }
       }
     },
@@ -8359,6 +8368,13 @@
       "question": "Açılış veri tarihi/kaynağı, RPO/RTO, geçiş ve destek sorumluları",
       "recommendation": "İki tam prova ve toplu geçiş korunur; gerçek fark toleransını Sinan/mali müşavir belirlesin.",
       "blocks": "Canlı geçiş",
+      "kind": "WHEN_PACKAGE_REACHES_GATE"
+    },
+    {
+      "id": "Q-NONCASH-TAZMIN",
+      "question": "Bankanın lehtara kendi kaynaklarıyla tazmini şirket banka hesabını değiştirmeden kredi borcu doğursun; şirketin sonraki gerçek banka ödemesi aynı onaylı tazmine bağlı tek çıkış olsun mu?",
+      "recommendation": "Separate linked actual-source compensation debt and company repayment events, native owner/transaction/audit/outbox/replay reused; no duplicate debt or bank movement. Asked28November, answer pending; approved FNS-D124–127 fields are not reopened.",
+      "blocks": "Only NonCash actual tazmin/payment owner direction; independent packages and instrument uniqueness continue.",
       "kind": "WHEN_PACKAGE_REACHES_GATE"
     },
     {
