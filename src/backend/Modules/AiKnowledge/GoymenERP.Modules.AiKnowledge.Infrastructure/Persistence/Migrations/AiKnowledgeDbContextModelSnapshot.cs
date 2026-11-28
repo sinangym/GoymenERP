@@ -77,7 +77,6 @@ namespace GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(128)");
 
                     b.Property<string>("ModelDeployment")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
@@ -95,7 +94,7 @@ namespace GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations
 
                     b.ToTable("AnswerReceipts", "ai", t =>
                         {
-                            t.HasCheckConstraint("CK_AiAnswerReceipts_Evidence", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [AnswerId] <> '00000000-0000-0000-0000-000000000000' AND (DATALENGTH([AnswerSha256]) = 64 AND [AnswerSha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%') AND (DATALENGTH([CitationsSha256]) = 64 AND [CitationsSha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%') AND [Feature] = 'Panel' AND LEN(LTRIM(RTRIM([ModelDeployment]))) > 0 AND LEN(LTRIM(RTRIM([PolicyVersion]))) > 0 AND DATEPART(TZOFFSET,[CreatedAtUtc]) = 0 AND DATEPART(TZOFFSET,[RetainUntilUtc]) = 0 AND [RetainUntilUtc] = DATEADD(day,90,[CreatedAtUtc])");
+                            t.HasCheckConstraint("CK_AiAnswerReceipts_Evidence", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [AnswerId] <> '00000000-0000-0000-0000-000000000000' AND (DATALENGTH([AnswerSha256]) = 64 AND [AnswerSha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%') AND (DATALENGTH([CitationsSha256]) = 64 AND [CitationsSha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%') AND [Feature] IN ('Panel','Document') AND ([ModelDeployment] IS NOT NULL OR [Feature] = 'Document') AND ([ModelDeployment] IS NULL OR LEN(LTRIM(RTRIM([ModelDeployment]))) > 0) AND LEN(LTRIM(RTRIM([PolicyVersion]))) > 0 AND DATEPART(TZOFFSET,[CreatedAtUtc]) = 0 AND DATEPART(TZOFFSET,[RetainUntilUtc]) = 0 AND [RetainUntilUtc] = DATEADD(day,90,[CreatedAtUtc])");
                         });
                 });
 

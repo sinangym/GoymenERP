@@ -39,3 +39,12 @@ Down, dört tablodan herhangi birinde kayıt varken ilk işlemde **THROW 52354**
 52354 mevcut kaynakta ve 28 Kasım kontrolündeki 11 açık PR farkında kullanılmıyordu.
 Görev servisi gerçek yetki, Ayarlar ve Work portları yapılandırılmadan kullanılamaz; DI/API/zamanlayıcı veya AI aktivasyonu yapılmaz.
 Gerçek SQL, pinler, CI ve bağımsız K3 kabulü kapanışta ayrıca gerekir.
+
+## C9 / B3 belge taslağı yanıt kanıtı
+
+`20261128124443_AddDocumentAnswerReceiptEvidence` mevcut `ai.AnswerReceipts` tablosunu `Document`
+özelliği için genişletir. B3 portu doğrulanmış model deployment bilgisi sağlamadığında bu alan boş bırakılır;
+model adı uydurulmaz. `Panel` için model bilgisi, her iki özellik için politika sürümü zorunlu kalır.
+İçerik kopyalanmaz; mevcut 90 günlük hash/ayrı kimlik düzeni korunur. Down ilk işlemde **THROW 52314**
+ile Document veya eski şemaya sığmayan kanıtı korur; yalnız eski Panel kanıtları geri almaya engel değildir.
+52314 kaynakta ve 28 Kasım kontrolündeki 11 açık PR farkında kullanılmıyordu. Gerçek SQL ve K3 kabulü bekler.

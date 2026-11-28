@@ -7,7 +7,7 @@ internal sealed class AiAnswerReceiptRow
     public string AnswerSha256 { get; set; } = "";
     public string CitationsSha256 { get; set; } = "";
     public string Feature { get; set; } = "";
-    public string ModelDeployment { get; set; } = "";
+    public string? ModelDeployment { get; set; }
     public string PolicyVersion { get; set; } = "";
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset RetainUntilUtc { get; set; }
