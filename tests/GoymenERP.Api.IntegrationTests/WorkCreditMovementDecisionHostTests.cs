@@ -242,12 +242,31 @@ public sealed class WorkCreditMovementDecisionHostTests
         Assert.Equal(0, run.Owner.Decisions);
     }
 
+    [Theory]
+    [InlineData("BankOwnFunds", true)] [InlineData("BankOwnFunds", false)]
+    [InlineData("CompanyDirectDebit", true)] [InlineData("CompanyDirectDebit", false)]
+    [InlineData("Repayment", true)] [InlineData("Repayment", false)]
+    public async Task Noncash_full_native_preview_and_decision_keep_actual_bank_and_original_debt_separate(string mode, bool approve)
+    {
+        using var run = new Rig(approve, nonCash: mode);
+        var preview = await run.Host.PreviewAsync(WorkDecisionHostV1.CreditMovement, Id, default);
+        Assert.Equal(run.Owner.Header, preview.CreditMovement);
+        Assert.Equal(run.Owner.Header.Movement.Source.NonCashActual, preview.CreditMovement!.Movement.Source.NonCashActual);
+        var rule = Assert.Single(preview.Rules);
+        Assert.Equal(mode == "Repayment" ? "finance.credit-movement-non-cash-repayment" : "finance.credit-movement-non-cash-compensation", rule.RuleCode);
+        Assert.Equal(mode == "BankOwnFunds" ? null : "00095.00", rule.Actual);
+        Assert.Equal(mode == "Repayment", preview.References.Any(x => x.Role == "compensation-movement"));
+        var result = await run.Decide();
+        Assert.Equal(approve ? "Approved" : "Rejected", result.State);
+        Assert.Equal(1, run.Owner.Decisions); Assert.Equal(0, run.Owner.WorkspaceReads); Assert.Equal(0, run.Owner.Proposals);
+    }
+
     private sealed class Rig : IDisposable
     {
         public Owner Owner { get; } public SourceProxy Source { get; } public Authority Authority { get; } = new(); public Delegations Delegations { get; } = new();
         public WorkDecisionHostV1 Host { get; } public MutableCompany Company { get; } = new(); public MutableUser User { get; } = new();
         public string? Reason { get; } private readonly FinanceDbContext db; private readonly bool approve;
-        public Rig(bool approve = true, bool replay = false, bool superseded = false, string actor = Actor, string? reason = null, bool bank = false)
+        public Rig(bool approve = true, bool replay = false, bool superseded = false, string actor = Actor, string? reason = null, bool bank = false, string? nonCash = null)
         {
             this.approve = approve; Reason = approve ? null : reason ?? "SENTETIK literal reject";
             Owner = new() { Header = Human() };
@@ -256,6 +275,18 @@ public sealed class WorkCreditMovementDecisionHostTests
                 var movement = Owner.Header.Movement with { Source = Owner.Header.Movement.Source with { Kind = CreditMovementKindV1.Drawdown,
                     BankEffect = new(Guid.NewGuid(), "00095.00", "SENTETIK bank source") }, OpeningPeriodVersion = null };
                 Owner.Header = new(movement, Maker, "SENTETIK bank caption", FinanceCreditMovementServiceV1.SourceFactsDigest(movement, Maker));
+            }
+            if (nonCash is not null)
+            {
+                var repayment = nonCash == "Repayment";
+                var movement = Owner.Header.Movement with { OpeningPeriodVersion = null, Source = Owner.Header.Movement.Source with
+                {
+                    Kind = repayment ? CreditMovementKindV1.NonCashRepayment : CreditMovementKindV1.NonCashCompensation,
+                    BankEffect = nonCash == "BankOwnFunds" ? null : new(Guid.NewGuid(), "00095.00", "SENTETIK actual bank debit"),
+                    NonCashActual = new("SENTETIK actual occurrence", repayment ? null : Enum.Parse<CreditNonCashFundingV1>(nonCash),
+                        repayment ? new(Guid.NewGuid(), "2") : null, nonCash == "CompanyDirectDebit" ? "40.00" : null),
+                } };
+                Owner.Header = new(movement, Maker, nonCash == "BankOwnFunds" ? null : "SENTETIK actual bank", FinanceCreditMovementServiceV1.SourceFactsDigest(movement, Maker));
             }
             Owner.Result = Answer(Owner.Header, approve, Reason, replay);
             if (replay) Owner.Header = Owner.Header with { Movement = Owner.Result.Resource! with { Version = superseded && approve ? "3" : "2", ReversedByMovementId = superseded && approve ? Guid.NewGuid() : null } };

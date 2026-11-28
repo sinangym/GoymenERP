@@ -27,13 +27,14 @@ public sealed partial class WorkDecisionHostV1
             && snapshot.Item.Scope is null && snapshot.Item.ExcludedDeciders is not { Count: > 0 }
             && snapshot.Item.Rules.Count == 1
             && (snapshot.Item.Rules[0].RuleCode is "finance.credit-movement-drawdown" or "finance.credit-movement-repayment"
-                or "finance.credit-movement-interest-accrual" or "finance.credit-movement-opening-balance")
+                or "finance.credit-movement-interest-accrual" or "finance.credit-movement-opening-balance"
+                or "finance.credit-movement-non-cash-compensation" or "finance.credit-movement-non-cash-repayment")
             && snapshot.Item.Rules[0].Threshold is null && snapshot.Item.Rules[0].Deviation is null && snapshot.Item.Rules[0].Unit is null
             && snapshot.Item.References.Count is >= 2 and <= 4
             && new[] { "credit-account", "currency" }.All(role =>
                 snapshot.Item.References.Count(x => x.Role == role && x.RecordId is { } id && id != Guid.Empty) == 1)
             && snapshot.Item.References.All(x => x.RecordId is { } id && id != Guid.Empty
-                && x.Role is "credit-account" or "currency" or "bank-account" or "replaced-opening-movement")
+                && x.Role is "credit-account" or "currency" or "bank-account" or "replaced-opening-movement" or "compensation-movement")
             && snapshot.Item.References.Select(x => x.Role).Distinct(StringComparer.Ordinal).Count() == snapshot.Item.References.Count;
     }
 
