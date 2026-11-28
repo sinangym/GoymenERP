@@ -6224,6 +6224,14 @@
         "src/frontend/goymen-erp-web/src/ai/aiOpenRecordContext.test.ts"
       ],
       "execution": {
+        "inventory_record_context_checkpoint": {
+          "source_commits": ["07674caee", "b4c75ec37", "230692c44", "d4b702403", "9fc08a398", "1df78d6a2"],
+          "scope": "Fifth genuine exact-record family: existing version-fenced Inventory label owner and existing two companywide permissions; native kg/piece/owner/custodian facts only, exact label/company/source digest. No cost, recalculation, fake kg, history claim or aggregate relabel. Existing panel/context/Ask/receipt reused; no allowlist/flag activation.",
+          "backend_initial": {"head": "a9b25d0dacfed5e07faa71225f2e02200fa928dc", "artifact": "b1-inventory-native-context-20261128", "total": 282, "passed": 281, "failed": 1, "skipped": 0, "seconds": 284.108951, "failure": "Descriptor natively sorts both permission codes; test expected opposite order. All production checks retained."},
+          "affected_fixture_recheck": {"head": "1df78d6a2946c8182e803835b01e8d6fea8bba0c", "artifact": "b1-inventory-descriptor-fixture-fixed-20261128", "total": 1, "passed": 1, "failed": 0, "skipped": 0, "seconds": 62.9264234, "scope": "Only exact two-code canonical expected order changed. Do not report different cohorts as one282/282 run."},
+          "frontend": {"head": "1df78d6a2946c8182e803835b01e8d6fea8bba0c", "artifact": "b1-inventory-context-ui-20261128", "total": 115, "passed": 115, "failed": 0, "pending": 0, "tsc": 0, "lint": 0, "seconds": 121.0692953, "lint_note": "One pre-existing unsafe-optional-chaining test warning, exact line unchanged from3c00fdecd."},
+          "remaining": "Other record families and native why/who evidence; actual SQL/browser/fullCI/two exact-head K3. Package remains source partial; catalog/pins deferred."
+        },
         "purchasing_record_context_checkpoint": {
           "source_commits": [
             "8d1afece2",
@@ -7932,7 +7940,7 @@
           "scope": "FNS-D126 actual retained company instrument identity cannot back two approved credits; existing native Serializable decision, permission/cancellation fences, original immutable replay and audit are reused. No release, tazmin, bank or accounting event is invented.",
           "local_checks": "22c7c8577f047c952ccd7285af56c50ff59c9695: CreditAccount298/298 passed,0 skipped;58.818579seconds including build. Twelve new source cases; existing assertions retained.",
           "source_review": "Full four-file delta and native transaction/replay/EF lifecycle read by a non-author peer; unread0,no P1/P2. Bounded source review, not formal K3.",
-          "sql": "Three real SQL sources registered in finance inventory: retained binding/replay, two-session race/loser retry and late authority/cancellation rollback. Execution NOT_RUN.",
+          "sql": "Three real SQL sources registered in finance inventory: retained binding/replay, two-session race/loser retry and late authority/cancellation rollback. Initial SQL source compilation at22c7c8577 failed2missing ErpPermissions using errors; preserved. Test-only f8b771ab6 import fix compiled with all API test sources at a9b25d0da. Actual SQL execution NOT_RUN.",
           "remaining": "NonCash actual bank/debt direction, real SQL/browser/full CI and two fresh exact-head K3. Package remains source partial."
         },
         "noncash_tazmin_gate": {
