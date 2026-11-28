@@ -111,6 +111,8 @@ function Summary(props: Props & { readonly namespace: string; readonly generatio
     if (controller.signal.aborted || inFlight.current !== controller) return
     inFlight.current = null
     if (answer.type === 'http') boundary.report(answer.status, snapshot)
+    // A malformed 200 cannot establish the receipt/citation binding either. Never display its text or feedback.
+    if (answer.type === 'malformed') { setState({ kind: 'stale' }); return }
     if (answer.type !== 'ok-single') { setState({ kind: 'failed', outcome: answer }); return }
     if (answer.data.outcome === 'cannot_answer') { setState({ kind: 'cannot-answer' }); return }
     const bound = boundWorkApprovalAnswer(answer.data, props)
