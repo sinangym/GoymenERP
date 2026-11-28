@@ -212,3 +212,21 @@ it('keeps an empty durable options page navigable without pretending reviews are
   await screen.findByText(UM.empty); expect(screen.getByRole('button', { name: UM.next }).hasAttribute('disabled')).toBe(false)
   expect(screen.getByText(UM.more)).toBeTruthy(); expect(submitInvoiceCommand).not.toHaveBeenCalled()
 })
+
+
+it('selects multiple durable reviewed receipt shares for one invoice line without local allocation arithmetic', async () => {
+  const existing = incomingInvoiceFixture(), line = { ...existing.lines[0], linePurpose: 'resale' }, invoice = { ...existing, lines: [line] }
+  const first = { reviewId: id(91), invoiceLineId: line.id, acceptanceId: id(92), acceptanceLineId: id(93), acceptanceVersion: '1',
+    receiptId: id(94), productId: line.productId, unitId: line.unitId, unitProfileId: id(95), unitProfileVersion: '7', quantity: '1', acceptedQuantity: '2',
+    currencyId: invoice.currencyId, amounts: line.amounts, functionalAmounts: line.functionalAmounts }
+  const second = { ...first, reviewId: id(96), acceptanceId: id(97), acceptanceLineId: id(98), receiptId: id(99) }
+  vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: invoice })
+  vi.mocked(fetchUnorderedMatchOptions).mockResolvedValue({ type: 'ok-single', data: { invoiceId: invoice.id, invoiceVersion: invoice.version,
+    pageIndex: 0, hasMore: false, items: [first, second] } })
+  mount(true); fireEvent.click(await screen.findByRole('button', { name: UM.open }))
+  const choices = await screen.findAllByRole('checkbox', { name: UM.select })
+  fireEvent.click(choices[0]); fireEvent.click(choices[1]); expect((choices[0] as HTMLInputElement).checked).toBe(true); expect((choices[1] as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: UM.submit }))
+  await waitFor(() => expect(submitInvoiceCommand).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(submitInvoiceCommand).mock.calls[0][2]).toEqual({ action: 'unordered-matching', request: { expectedVersion: invoice.version, reviewIds: [id(91), id(96)] } })
+})

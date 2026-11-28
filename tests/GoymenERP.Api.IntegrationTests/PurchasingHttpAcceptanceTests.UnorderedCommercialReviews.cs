@@ -120,13 +120,34 @@ public sealed partial class PurchasingHttpAcceptanceTests
     private static RecordPurchaseUnorderedCommercialReviewV1 CommercialRequest() => new(Guid.NewGuid(), "0", Guid.NewGuid(), "9007199254740993",
         Guid.NewGuid(), AcceptanceId, PurchaseOrderLineId, "1", PurchaseUnorderedCommercialDecisionV1.Accepted, "SYN actual invoice reviewed");
     // Explicit synthetic transport owner; native source/transaction/maker tests remain separate.
+    [Fact]
+    public async Task Commercial_partial_preview_and_record_forward_exact_share_without_altering_invoice_or_receipt_quantity()
+    {
+        var owner = new CommercialHttpOwner(); using var host = CommercialHost(owner); using var client = CreateClient(host);
+        var request = CommercialRequest() with { MatchedQuantity = "1" };
+        using var preview = await client.SendAsync(Post(PurchasingEndpoints.UnorderedCommercialReviewsPath + "/preview", "unused",
+            JsonSerializer.Serialize(PurchaseUnorderedCommercialReviewContractV1.Subject(request), PurchasingJson.Options)));
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var facts = JsonDocument.Parse(await preview.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("1", facts.GetProperty("share").GetProperty("matchedQuantity").GetString());
+        Assert.Equal("2", facts.GetProperty("share").GetProperty("acceptedQuantity").GetString());
+        Assert.Equal("2", facts.GetProperty("invoice").GetProperty("quantity").GetString());
+        Assert.Equal("2", facts.GetProperty("receipt").GetProperty("acceptedQuantity").GetString());
+        using var written = await client.SendAsync(Post(PurchasingEndpoints.UnorderedCommercialReviewsPath, "partial-record",
+            JsonSerializer.Serialize(request, PurchasingJson.Options)));
+        Assert.Equal(HttpStatusCode.OK, written.StatusCode);
+        var record = JsonDocument.Parse(await written.Content.ReadAsStringAsync()).RootElement.GetProperty("record");
+        Assert.Equal("1", record.GetProperty("request").GetProperty("matchedQuantity").GetString());
+        Assert.Equal("1", record.GetProperty("facts").GetProperty("share").GetProperty("matchedQuantity").GetString());
+    }
+
     private sealed class CommercialHttpOwner : IPurchaseUnorderedCommercialReviewServiceV1
     {
         public int PreviewCalls { get; private set; } public int RecordCalls { get; private set; }
         public PurchasingCommandMetadata? Metadata { get; private set; }
         public Task<PurchaseUnorderedCommercialCandidatesV1> ReadCandidatesAsync(PurchaseUnorderedCommercialCandidateRequestV1 request, CancellationToken token = default)
         {
-            var facts = Facts(new(request.InvoiceId, request.ExpectedInvoiceVersion, request.InvoiceLineId, AcceptanceId, PurchaseOrderLineId, "1"));
+            var facts = Facts(new(request.InvoiceId, request.ExpectedInvoiceVersion, request.InvoiceLineId, AcceptanceId, PurchaseOrderLineId, "1", request.MatchedQuantity));
             return Task.FromResult(new PurchaseUnorderedCommercialCandidatesV1(CompanyA, request.InvoiceId, request.InvoiceLineId,
                 request.ExpectedInvoiceVersion, request.PageIndex, false, [facts]));
         }
@@ -146,7 +167,7 @@ public sealed partial class PurchasingHttpAcceptanceTests
                 profile, 9007199254740993L, "2", source.Declaration.BusinessDate, at, physical.LotId, physical.LabelId, "1", physical.MovementId, null, null, "SYN-original", "2");
             return new(CompanyA, subject.InvoiceId, long.Parse(subject.ExpectedInvoiceVersion, CultureInfo.InvariantCulture), subject.InvoiceLineId, ProductId, UnitId, "resale", supplier, account,
                 currency, currency, 2, 2, null, new(Guid.NewGuid(), 9007199254740993L, new string('b', 64), "SYN-invoice", Guid.NewGuid(), new(2026, 11, 28)),
-                new(100m, 20m, 0m), null, 2m, new(subject.InvoiceLineId, ProductId, UnitId, 2m, profile, 9007199254740993L, 0), "SYN-invoice-preparer", new(occurrence, physical, stock, "SYN-physical", at));
+                new(100m, 20m, 0m), null, 2m, new(subject.InvoiceLineId, ProductId, UnitId, 2m, profile, 9007199254740993L, 0), "SYN-invoice-preparer", new(occurrence, physical, stock, "SYN-physical", at), subject.MatchedQuantity is { } selected ? new(2m, decimal.Parse(selected, CultureInfo.InvariantCulture)) : null);
         }
     }
     private sealed class CommercialHttpAuthority(bool granted) : IErpAuthorizationService

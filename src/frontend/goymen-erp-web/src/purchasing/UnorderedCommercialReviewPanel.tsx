@@ -10,7 +10,7 @@ import { Field } from '../ui/Field'
 import { receiptIdentity } from './goodsReceiptAttempt'
 import { useReceiptAdjustmentAttempt } from './useReceiptAdjustmentAttempt'
 import { PURCHASING_CAPABILITY as C } from './capabilities'
-import type { IncomingInvoice, IncomingInvoiceLine } from './incomingInvoiceContract'
+import { invoiceQuantity, type IncomingInvoice, type IncomingInvoiceLine } from './incomingInvoiceContract'
 import { commercialSubject, fetchCommercialCandidates, fetchCommercialPreview, recordCommercialReview, type CommercialPreview, type CommercialRequest } from './unorderedCommercialApi'
 import { UNORDERED_COMMERCIAL_TEXT as T } from './unorderedCommercialText'
 
@@ -22,14 +22,16 @@ export function UnorderedCommercialReviewPanel({ company, namespace, entry, invo
   const allowed = hasCapability(shell, C.unorderedCommercialReviewDecide) && shell.activeContext?.companyId === company
     && shell.activeContext.scopeMode === 'single' && invoice.status === 'Recorded'
   const [open, setOpen] = useState(false); const [page, setPage] = useState(0); const [selected, setSelected] = useState<CommercialPreview | null>(null)
-  const [reason, setReason] = useState(''); const [invalid, setInvalid] = useState(false)
-  const binding = { company, actor, invoice, line }
+  const [share, setShare] = useState(''); const [reason, setReason] = useState(''); const [invalid, setInvalid] = useState(false)
+  const canonicalShare = share.includes('.') ? share.replace(/0+$/, '').replace(/\.$/, '') : share
+  const validShare = share === '' || invoiceQuantity(canonicalShare)
+  const binding = { company, actor, invoice, line, ...(share === '' ? {} : { matchedQuantity: canonicalShare }) }
   const fenceKey = JSON.stringify([namespace, entry, actor, company, allowed, invoice.version])
-  const candidates = useQuery({ queryKey: [fenceKey, 'unordered-commercial-candidates', invoice.id, line.id, page], enabled: allowed && open,
+  const candidates = useQuery({ queryKey: [fenceKey, 'unordered-commercial-candidates', invoice.id, line.id, page, canonicalShare], enabled: allowed && open && validShare,
     retry: false, queryFn: async ({ signal }) => { const captured = boundary.capture(); const result = await fetchCommercialCandidates(binding, page, signal)
       if (result.type === 'http' && (result.status === 401 || result.status === 403)) boundary.report(result.status, captured)
       return result } })
-  const preview = useQuery({ queryKey: [fenceKey, 'unordered-commercial-preview', invoice.id, line.id, selected?.receipt.acceptanceId, selected?.receipt.acceptanceLineId],
+  const preview = useQuery({ queryKey: [fenceKey, 'unordered-commercial-preview', invoice.id, line.id, selected?.receipt.acceptanceId, selected?.receipt.acceptanceLineId, canonicalShare],
     enabled: allowed && selected !== null, retry: false, queryFn: async ({ signal }) => {
       if (selected === null) return { type: 'malformed' } as const
       const captured = boundary.capture(); const result = await fetchCommercialPreview(binding, selected, signal)
@@ -55,6 +57,9 @@ export function UnorderedCommercialReviewPanel({ company, namespace, entry, invo
   return <section aria-label={T.open}>
     <Button type="button" disabled={disabled || attempt.locked} onClick={() => setOpen(!open)}>{T.open}</Button>
     {!open ? null : <><h4>{T.title}</h4><p>{T.note}</p>
+      <Field label={T.share}>{props => <input {...props} inputMode="decimal" value={share} disabled={disabled || attempt.locked}
+        onChange={event => { setShare(event.target.value.replace(',', '.')); setSelected(null); setPage(0); setReason('') }} />}</Field>
+      {!validShare ? <p role="alert">{T.invalidShare}</p> : null}
       {candidates.isFetching ? <StateBlock state={{ kind: 'initial-loading' }} subject={T.subject} /> : data === null
         ? <StateBlock state={classifyOutcome(candidates.data ?? { type: 'malformed' })} subject={T.subject} onRetry={() => void candidates.refetch()} />
         : <>{data.items.length === 0 ? <p>{T.empty}</p> : data.items.map(item => <p key={`${item.receipt.acceptanceId}:${item.receipt.acceptanceLineId}`}>
@@ -65,7 +70,7 @@ export function UnorderedCommercialReviewPanel({ company, namespace, entry, invo
         </>}
       {selected === null ? null : preview.isFetching ? <StateBlock state={{ kind: 'initial-loading' }} subject={T.subject} /> : facts === null
         ? <StateBlock state={classifyOutcome(preview.data ?? { type: 'malformed' })} subject={T.subject} onRetry={() => void preview.refetch()} />
-        : <><p>{facts.invoice.officialNumber}</p><dl><dt>{T.quantity}</dt><dd>{facts.receipt.acceptedQuantity}</dd>
+        : <><p>{facts.invoice.officialNumber}</p><dl><dt>{T.quantity}</dt><dd>{facts.receipt.acceptedQuantity}</dd>{facts.share === undefined ? null : <><dt>{T.selectedShare}</dt><dd>{facts.share.matchedQuantity}</dd></>}
           <dt>{T.net}</dt><dd>{facts.invoice.amounts.net}</dd><dt>{T.vat}</dt><dd>{facts.invoice.amounts.vat}</dd>
           <dt>{T.withholding}</dt><dd>{facts.invoice.amounts.withholding}</dd><dt>{T.payable}</dt><dd>{facts.invoice.amounts.payable}</dd></dl>
           <details><summary>{T.evidence}</summary><p>{facts.receipt.receiptId} / {facts.receipt.labelId}</p><p>{T.currency}: {facts.invoice.currencyId}</p></details>

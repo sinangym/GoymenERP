@@ -26,4 +26,12 @@ describe('durable native unordered matching discovery', () => {
     expect(fetcher.mock.calls[0][0]).toContain('/unordered-match-options?expectedVersion=9007199254740993&pageIndex=0')
     expect(fetcher.mock.calls[0][1].cache).toBe('no-store')
   })
+  it('accepts genuine partial review options only with their explicit native accepted quantity proof', () => {
+    const { invoice, page } = fixture()
+    const partial = { ...page, items: [{ ...page.items[0], quantity: '1', acceptedQuantity: '2' }] }
+    expect(decodeUnorderedMatchOptions(partial, invoice, 0)).toEqual(partial)
+    expect(decodeUnorderedMatchOptions({ ...partial, items: [{ ...partial.items[0], acceptedQuantity: '0' }] }, invoice, 0)).toBeNull()
+    expect(decodeUnorderedMatchOptions({ ...partial, items: [{ ...partial.items[0], quantity: '3' }] }, invoice, 0)).toBeNull()
+  })
+
 })

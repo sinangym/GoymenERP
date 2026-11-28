@@ -6,5 +6,6 @@ export const UNORDERED_COMMERCIAL_TEXT = {
   note: 'Bu karar fatura eşleştirmesi, stok hareketi, ödeme serbest bırakma veya muhasebe onayı oluşturmaz. Gerçek belge ve kabul ayrı izlenir.',
   maker: 'Faturayı, siparişsiz kabulü veya fiziksel kabulü hazırlayan kişi bu ticari kararı veremez.', invalid: 'En çok 900 karakterlik bir kontrol gerekçesi girin.',
   unknown: 'Sonuç doğrulanamadı. İçeriği değiştirmeden aynı istekle yeniden deneyin.', retry: 'Aynı kararı yeniden gönder', done: 'Ticari kontrol kaydedildi.',
+  share: 'Bu faturada kullanılacak kabul payı (boşsa tam kabul)', selectedShare: 'Kontrol edilen fatura payı', invalidShare: 'Geçerli bir pozitif miktar girin.',
   failed: 'Ticari kontrol uygulanamadı', subject: 'siparişsiz ticari kontrol',
 } as const

@@ -32,7 +32,10 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbCo
             result.Add(await ReadAcceptedAsync(invoice, row, requireStillAuthorized, token));
         }
         await requireStillAuthorized(token); RequireTransaction(invoice.CompanyId);
-        return result;
+        // A legacy whole review already proves accepted == matched. When another line uses the new share
+        // family, carry that genuine whole quantity into the same typed share transaction, without rewriting its review.
+        return result.Any(x => x.AcceptedQuantity is not null)
+            ? result.Select(x => x.AcceptedQuantity is null ? x with { AcceptedQuantity = x.Quantity } : x).ToArray() : result;
     }
 
     private async Task<PurchaseInvoiceAcceptedUnorderedReceiptMatch> ReadAcceptedAsync(PurchaseIncomingInvoice invoice,

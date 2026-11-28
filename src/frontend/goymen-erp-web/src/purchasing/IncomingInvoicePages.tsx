@@ -136,9 +136,9 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
   }
   function matchUnordered() {
     if (attempt.locked || Object.values(commercialPending).some(Boolean) || !canMatch) return
-    if (unorderedSelected.length !== invoice.lines.length || invoice.lines.some(line => !unorderedSelected.some(item => item.invoiceLineId === line.id))
+    if (unorderedSelected.length === 0 || invoice.lines.some(line => !unorderedSelected.some(item => item.invoiceLineId === line.id))
       || new Set(unorderedSelected.map(item => item.reviewId)).size !== unorderedSelected.length
-      || new Set(unorderedSelected.map(item => `${item.acceptanceId}:${item.acceptanceLineId}`)).size !== unorderedSelected.length) { setError(UM.invalid); return }
+      || new Set(unorderedSelected.map(item => `${item.invoiceLineId}:${item.acceptanceId}:${item.acceptanceLineId}`)).size !== unorderedSelected.length) { setError(UM.invalid); return }
     setError(null); attempt.submit({ action: 'unordered-matching', request: { expectedVersion: invoice.version, reviewIds: unorderedSelected.map(item => item.reviewId) } })
   }
   const workflowLocked = attempt.locked || Object.values(commercialPending).some(Boolean)

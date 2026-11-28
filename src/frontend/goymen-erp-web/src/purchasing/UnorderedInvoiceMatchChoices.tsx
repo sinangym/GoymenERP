@@ -31,7 +31,8 @@ export function UnorderedInvoiceMatchChoices({ company, namespace, entry, invoic
         {data.items.map(item => <div key={item.reviewId}><p>{invoice.officialNumber} · {invoice.lines.find(line => line.id === item.invoiceLineId)?.lineNo}</p>
           <p>{T.quantity}: {item.quantity}</p><details><summary>{T.evidence}</summary><p>{item.receiptId}</p></details>
           <label><input type="checkbox" checked={selected.some(value => value.reviewId === item.reviewId)} onChange={event => onSelected(event.target.checked
-            ? [...selected.filter(value => value.invoiceLineId !== item.invoiceLineId), item] : selected.filter(value => value.reviewId !== item.reviewId))} />{T.select}</label></div>)}
+            ? [...selected.filter(value => value.invoiceLineId !== item.invoiceLineId
+                || item.acceptedQuantity !== undefined && value.acceptedQuantity !== undefined), item] : selected.filter(value => value.reviewId !== item.reviewId))} />{T.select}</label></div>)}
         </fieldset>{data.hasMore ? <p>{T.more}</p> : null}
         <Button type="button" disabled={locked || page === 0} onClick={() => setPage(page - 1)}>{T.previous}</Button>
         <Button type="button" disabled={locked || !data.hasMore} onClick={() => setPage(page + 1)}>{T.next}</Button></>}

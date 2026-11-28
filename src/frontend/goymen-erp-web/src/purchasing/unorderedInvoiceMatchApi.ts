@@ -1,10 +1,11 @@
 import { API_BASE, purchasingHeaders } from './api'
+import { sameDecimal, positiveDifference } from '../finance/decimalText'
 import { isPurchasingGuid as guid, isPurchasingVersion as version } from './contract'
 import type { IncomingInvoice, InvoiceAmounts } from './incomingInvoiceContract'
 import type { ViewOutcome } from '../shell/uiState'
 export interface UnorderedMatchOption { readonly reviewId: string; readonly invoiceLineId: string; readonly acceptanceId: string; readonly acceptanceLineId: string;
   readonly acceptanceVersion: string; readonly receiptId: string; readonly productId: string; readonly unitId: string; readonly unitProfileId: string;
-  readonly unitProfileVersion: string; readonly quantity: string; readonly currencyId: string; readonly amounts: InvoiceAmounts; readonly functionalAmounts: InvoiceAmounts | null }
+  readonly unitProfileVersion: string; readonly quantity: string; readonly currencyId: string; readonly amounts: InvoiceAmounts; readonly functionalAmounts: InvoiceAmounts | null; readonly acceptedQuantity?: string }
 export interface UnorderedMatchPage { readonly invoiceId: string; readonly invoiceVersion: string; readonly pageIndex: number; readonly hasMore: boolean; readonly items: readonly UnorderedMatchOption[] }
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const exact = (v: Record<string, unknown>, keys: readonly string[]) => Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k))
@@ -18,11 +19,14 @@ export function decodeUnorderedMatchOptions(v: unknown, invoice: IncomingInvoice
     || v.invoiceId !== invoice.id || v.invoiceVersion !== invoice.version || !version(v.invoiceVersion) || v.pageIndex !== page
     || typeof v.hasMore !== 'boolean' || !Array.isArray(v.items) || v.items.length > 25) return null
   for (const item of v.items) {
-    if (!record(item) || !exact(item, keys) || !['reviewId','invoiceLineId','acceptanceId','acceptanceLineId','receiptId','productId','unitId','unitProfileId'].every(k => guid(item[k]))
+    if (!record(item) || !exact(item, Object.hasOwn(item, 'acceptedQuantity') ? [...keys, 'acceptedQuantity'] : keys) || !['reviewId','invoiceLineId','acceptanceId','acceptanceLineId','receiptId','productId','unitId','unitProfileId'].every(k => guid(item[k]))
       || !version(item.acceptanceVersion) || !version(item.unitProfileVersion)) return null
     const line = invoice.lines.find(x => x.id === item.invoiceLineId)
     if (line === undefined || !['production-input','resale'].includes(line.linePurpose) || item.productId !== line.productId || item.unitId !== line.unitId
-      || item.currencyId !== invoice.currencyId || quantity(item.quantity) === null || quantity(item.quantity) !== quantity(line.quantity)
+      || item.currencyId !== invoice.currencyId || quantity(item.quantity) === null || (item.acceptedQuantity === undefined ? quantity(item.quantity) !== quantity(line.quantity)
+        : quantity(item.acceptedQuantity) === null || !(sameDecimal(item.quantity, item.acceptedQuantity as string)
+          || positiveDifference(item.acceptedQuantity as string, item.quantity) !== null)
+          || !(sameDecimal(item.quantity, line.quantity) || positiveDifference(line.quantity, item.quantity) !== null))
       || !amounts(item.amounts, line.amounts) || !amounts(item.functionalAmounts, line.functionalAmounts)) return null
   }
   if (new Set(v.items.map(item => item.reviewId)).size !== v.items.length) return null

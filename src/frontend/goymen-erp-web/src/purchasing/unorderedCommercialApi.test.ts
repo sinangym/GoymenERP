@@ -45,4 +45,19 @@ describe('native unordered commercial wire', () => {
     expect(fetcher.mock.calls[1]).toEqual(fetcher.mock.calls[0])
     expect(fetcher.mock.calls[0][1].headers['Idempotency-Key']).toBe('same-key')
   })
+  it('forwards an explicit exact partial share while preserving actual whole receipt and invoice facts', async () => {
+    const { binding, preview } = commercialFixture()
+    const partial = { ...preview, share: { acceptedQuantity: '2', matchedQuantity: '1' } }
+    const selected = { ...binding, matchedQuantity: '1' }
+    expect(decodeCommercialPreview(partial, selected)).toEqual(partial)
+    expect(decodeCommercialPreview(partial, binding)).toBeNull()
+    expect(decodeCommercialPreview({ ...partial, share: { acceptedQuantity: '2', matchedQuantity: '3' } }, { ...binding, matchedQuantity: '3' })).toBeNull()
+    expect(commercialSubject(partial).matchedQuantity).toBe('1')
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ companyId: binding.company, invoiceId: binding.invoice.id,
+      invoiceLineId: binding.line.id, invoiceVersion: binding.invoice.version, pageIndex: 0, hasNext: false, items: [partial] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetcher)
+    expect(await fetchCommercialCandidates(selected, 0, new AbortController().signal)).toMatchObject({ type: 'ok-single' })
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).matchedQuantity).toBe('1')
+  })
+
 })

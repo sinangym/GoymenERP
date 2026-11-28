@@ -2,9 +2,10 @@ import { API_BASE, purchasingHeaders } from './api'
 import { post, type AdjustmentOutcome } from './receiptAdjustmentApi'
 import { isPurchasingGuid as guid, isPurchasingVersion as version } from './contract'
 import { isDateOnly } from '../finance/dateOnly'
+import { sameDecimal, positiveDifference } from '../finance/decimalText'
 import type { ViewOutcome } from '../shell/uiState'
 import type { IncomingInvoice, IncomingInvoiceLine, InvoiceAmounts } from './incomingInvoiceContract'
-export interface CommercialBinding { readonly company: string; readonly actor: string; readonly invoice: IncomingInvoice; readonly line: IncomingInvoiceLine }
+export interface CommercialBinding { readonly company: string; readonly actor: string; readonly invoice: IncomingInvoice; readonly line: IncomingInvoiceLine; readonly matchedQuantity?: string }
 export interface CommercialInvoice {
   readonly id: string; readonly version: string; readonly lineId: string; readonly productId: string; readonly productVersion: string
   readonly supplierPartyId: string; readonly companyAccountId: string; readonly unitId: string; readonly linePurpose: string; readonly quantity: string
@@ -19,11 +20,11 @@ export interface CommercialReceipt {
   readonly unitProfileId: string; readonly unitProfileVersion: string; readonly acceptedQuantity: string; readonly measuredQuantityKg: string | null
   readonly baseQuantity: string | null; readonly pieceCount: number | null; readonly occurrencePreparedBy: string; readonly physicalPreparedBy: string
 }
-export interface CommercialPreview { readonly companyId: string; readonly invoice: CommercialInvoice; readonly receipt: CommercialReceipt }
+export interface CommercialPreview { readonly companyId: string; readonly invoice: CommercialInvoice; readonly receipt: CommercialReceipt; readonly share?: { readonly acceptedQuantity: string; readonly matchedQuantity: string } }
 export interface CommercialPage { readonly companyId: string; readonly invoiceId: string; readonly invoiceLineId: string; readonly invoiceVersion: string; readonly pageIndex: number; readonly hasNext: boolean; readonly items: readonly CommercialPreview[] }
 export interface CommercialRequest { readonly reviewId: string; readonly expectedVersion: '0'; readonly invoiceId: string; readonly expectedInvoiceVersion: string
   readonly invoiceLineId: string; readonly acceptanceId: string; readonly acceptanceLineId: string; readonly expectedAcceptanceVersion: string
-  readonly decision: 1 | 2; readonly reason: string }
+  readonly decision: 1 | 2; readonly reason: string; readonly matchedQuantity?: string }
 const base = `${API_BASE}/purchasing/unordered-commercial-reviews`
 const rec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 function same(a: unknown, b: unknown): boolean {
@@ -42,7 +43,7 @@ const sameAmounts = (a: unknown, expected: InvoiceAmounts | null): boolean => ex
 const invoiceKeys = ['id','version','lineId','productId','productVersion','supplierPartyId','companyAccountId','unitId','linePurpose','quantity','currencyId','functionalCurrencyId','moneyScale','functionalScale','officialRate','amounts','functionalAmounts','documentId','documentVersion','documentSha256','ettn','officialNumber','invoiceDate','unitProfileId','unitProfileVersion','quantityScale','preparedBy']
 const receiptKeys = ['acceptanceId','acceptanceLineId','acceptanceVersion','receiptId','lotId','labelId','labelVersion','movementId','locationId','unitId','unitProfileId','unitProfileVersion','acceptedQuantity','measuredQuantityKg','baseQuantity','pieceCount','occurrencePreparedBy','physicalPreparedBy']
 export function decodeCommercialPreview(v: unknown, b: CommercialBinding): CommercialPreview | null {
-  if (!rec(v) || !exact(v, ['companyId','invoice','receipt']) || v.companyId !== b.company || !rec(v.invoice) || !rec(v.receipt)) return null
+  if (!rec(v) || !exact(v, Object.hasOwn(v, 'share') ? ['companyId','invoice','receipt','share'] : ['companyId','invoice','receipt']) || v.companyId !== b.company || !rec(v.invoice) || !rec(v.receipt)) return null
   const i = v.invoice, r = v.receipt, source = b.invoice, line = b.line
   if (!exact(i, invoiceKeys) || !exact(r, receiptKeys) || source.status !== 'Recorded'
     || i.id !== source.id || i.version !== source.version || i.lineId !== line.id || i.productId !== line.productId || i.unitId !== line.unitId
@@ -56,16 +57,26 @@ export function decodeCommercialPreview(v: unknown, b: CommercialBinding): Comme
     || !guid(i.unitProfileId) || !positive(i.quantity)
     || !['acceptanceId','acceptanceLineId','receiptId','lotId','labelId','movementId','locationId'].every(k => guid(r[k]))
     || !['acceptanceVersion','labelVersion','unitProfileVersion'].every(k => version(r[k])) || r.unitId !== i.unitId || r.unitProfileId !== i.unitProfileId
-    || r.unitProfileVersion !== i.unitProfileVersion || quantityText(r.acceptedQuantity) !== quantityText(i.quantity)
+    || r.unitProfileVersion !== i.unitProfileVersion || !positive(r.acceptedQuantity)
+    || !Object.hasOwn(v, 'share') && quantityText(r.acceptedQuantity) !== quantityText(i.quantity)
     || r.measuredQuantityKg !== null && !positive(r.measuredQuantityKg) || r.baseQuantity !== null && !positive(r.baseQuantity)
     || r.baseQuantity !== null && (quantityText(r.baseQuantity) !== quantityText(r.acceptedQuantity) || r.measuredQuantityKg !== null || r.pieceCount !== null)
     || r.baseQuantity === null && r.measuredQuantityKg === null
     || r.pieceCount !== null && (!Number.isSafeInteger(r.pieceCount) || (r.pieceCount as number) < 1)
     || !text(r.occurrencePreparedBy) || !text(r.physicalPreparedBy)) return null
+  if (Object.hasOwn(v, 'share')) {
+    const share = v.share
+    if (!rec(share) || !exact(share, ['acceptedQuantity','matchedQuantity']) || !positive(share.acceptedQuantity) || !positive(share.matchedQuantity)
+      || !sameDecimal(share.acceptedQuantity, r.acceptedQuantity as string) || b.matchedQuantity === undefined
+      || !sameDecimal(share.matchedQuantity, b.matchedQuantity)
+      || !(sameDecimal(share.matchedQuantity, share.acceptedQuantity) || positiveDifference(share.acceptedQuantity, share.matchedQuantity) !== null)
+      || !(sameDecimal(share.matchedQuantity, line.quantity) || positiveDifference(line.quantity, share.matchedQuantity) !== null)) return null
+  } else if (b.matchedQuantity !== undefined) return null
   return v as unknown as CommercialPreview
 }
 export const commercialSubject = (p: CommercialPreview) => ({ invoiceId: p.invoice.id, expectedInvoiceVersion: p.invoice.version,
-  invoiceLineId: p.invoice.lineId, acceptanceId: p.receipt.acceptanceId, acceptanceLineId: p.receipt.acceptanceLineId, expectedAcceptanceVersion: p.receipt.acceptanceVersion })
+  invoiceLineId: p.invoice.lineId, acceptanceId: p.receipt.acceptanceId, acceptanceLineId: p.receipt.acceptanceLineId, expectedAcceptanceVersion: p.receipt.acceptanceVersion,
+  ...(p.share === undefined ? {} : { matchedQuantity: p.share.matchedQuantity }) })
 async function read<T>(b: CommercialBinding, suffix: string, body: unknown, signal: AbortSignal, decode: (v: unknown) => T | null): Promise<ViewOutcome<T>> {
   try {
     const response = await fetch(`${base}/${suffix}`, { method: 'POST', signal, headers: { ...purchasingHeaders(b.company), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -75,7 +86,7 @@ async function read<T>(b: CommercialBinding, suffix: string, body: unknown, sign
   } catch { return signal.aborted ? { type: 'fence-stale' } : { type: navigator.onLine ? 'network-error' : 'offline' } }
 }
 export function fetchCommercialCandidates(b: CommercialBinding, page: number, signal: AbortSignal): Promise<ViewOutcome<CommercialPage>> {
-  return read(b, 'candidates', { invoiceId: b.invoice.id, invoiceLineId: b.line.id, expectedInvoiceVersion: b.invoice.version, pageIndex: page }, signal, v => {
+  return read(b, 'candidates', { invoiceId: b.invoice.id, invoiceLineId: b.line.id, expectedInvoiceVersion: b.invoice.version, pageIndex: page, ...(b.matchedQuantity === undefined ? {} : { matchedQuantity: b.matchedQuantity }) }, signal, v => {
     if (!rec(v) || !exact(v, ['companyId','invoiceId','invoiceLineId','invoiceVersion','pageIndex','hasNext','items']) || v.companyId !== b.company
       || v.invoiceId !== b.invoice.id || v.invoiceLineId !== b.line.id || v.invoiceVersion !== b.invoice.version || v.pageIndex !== page || typeof v.hasNext !== 'boolean'
       || !Array.isArray(v.items) || v.items.length > 20) return null

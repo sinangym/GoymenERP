@@ -26,8 +26,10 @@ public sealed partial class PurchasingStore
                 || facts.InvoiceVersion != match.SourceInvoiceVersion || match.SourceInvoiceVersion != invoice.Version - 1
                 || review.ReviewedBy != match.ReviewedBy || stock.ReceiptId != match.ReceiptId || stock.MovementId != match.MovementId
                 || reviewRow.AcceptanceId != match.AcceptanceId || reviewRow.AcceptanceLineId != match.AcceptanceLineId
-                || reviewRow.AcceptanceVersion != match.AcceptanceVersion || facts.Share is not { } share
-                || share.AcceptedQuantity != match.AcceptedQuantity || share.MatchedQuantity != match.Quantity)
+                || reviewRow.AcceptanceVersion != match.AcceptanceVersion
+                || (facts.Share is { } share
+                    ? share.AcceptedQuantity != match.AcceptedQuantity || share.MatchedQuantity != match.Quantity
+                    : facts.Quantity != match.Quantity || facts.Quantity != match.AcceptedQuantity))
                 throw InvalidUnorderedBinding();
             bindings.Add(new() { CompanyId = invoice.CompanyId, InvoiceId = invoice.Id, InvoiceLineId = match.InvoiceLineId,
                 SourceInvoiceVersion = match.SourceInvoiceVersion, ReviewId = match.ReviewId, ReviewSha256 = match.ReviewSha256,

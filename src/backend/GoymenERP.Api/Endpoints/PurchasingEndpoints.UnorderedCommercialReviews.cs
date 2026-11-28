@@ -77,7 +77,10 @@ public static partial class PurchasingEndpoints
 public sealed record PurchaseUnorderedCommercialCandidatePageViewV1(Guid CompanyId, Guid InvoiceId, Guid InvoiceLineId,
     string InvoiceVersion, int PageIndex, bool HasNext, IReadOnlyList<PurchaseUnorderedCommercialPreviewV1> Items);
 public sealed record PurchaseUnorderedCommercialPreviewV1(Guid CompanyId, PurchaseUnorderedCommercialInvoiceViewV1 Invoice,
-    PurchaseUnorderedCommercialReceiptViewV1 Receipt);
+    PurchaseUnorderedCommercialReceiptViewV1 Receipt,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PurchaseUnorderedCommercialShareViewV1? Share = null);
+public sealed record PurchaseUnorderedCommercialShareViewV1(string AcceptedQuantity, string MatchedQuantity);
 public sealed record PurchaseUnorderedCommercialInvoiceViewV1(Guid Id, string Version, Guid LineId, Guid ProductId, string ProductVersion,
     Guid SupplierPartyId, Guid CompanyAccountId, Guid UnitId, string LinePurpose, string Quantity,
     Guid CurrencyId, Guid FunctionalCurrencyId, int MoneyScale, int FunctionalScale, string? OfficialRate,
@@ -108,7 +111,8 @@ internal static class PurchaseUnorderedCommercialWireV1
             new(source.AcceptanceId, source.AcceptanceLineId, Text(source.Version), physical.ReceiptId, physical.LotId, physical.LabelId,
                 stock.LabelVersion, physical.MovementId, physical.LocationId, source.UnitId, stock.UnitProfileId, Text(stock.UnitProfileVersion),
                 source.AcceptedQuantity, physical.MeasuredQuantityKg, physical.BaseQuantity, physical.PieceCount,
-                f.PhysicalReceipt.Occurrence.RecordedBy, f.PhysicalReceipt.RecordedBy));
+                f.PhysicalReceipt.Occurrence.RecordedBy, f.PhysicalReceipt.RecordedBy),
+            f.Share is { } share ? new(Text(share.AcceptedQuantity), Text(share.MatchedQuantity)) : null);
     }
     public static PurchaseUnorderedCommercialWriteViewV1 Response(PurchaseUnorderedCommercialReviewWriteV1 value) =>
         new(new(Text(value.Record.Version), value.Record.Request, Preview(value.Record.Facts), value.Record.ReviewedBy,
