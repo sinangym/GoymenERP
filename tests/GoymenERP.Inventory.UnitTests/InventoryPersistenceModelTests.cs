@@ -16,7 +16,7 @@ namespace GoymenERP.Inventory.UnitTests;
 /// which refuses before any connection is opened. What SQL Server itself enforces is proven by
 /// the relational acceptance tests, not here.
 /// </summary>
-public sealed class InventoryPersistenceModelTests
+public sealed partial class InventoryPersistenceModelTests
 {
     private static readonly Type[] TenantRows =
         [
@@ -240,8 +240,8 @@ public sealed class InventoryPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(),
             migration => migration.EndsWith("_AddInventoryTransferOverageRenewalsAndLossWithdrawals", StringComparison.Ordinal));
         Assert.Equal(["AddInventoryTransferReceiptDocuments", "AddInventorySubcontractDeliverySources", "AddPurchaseInvoiceCostApplications",
-                "AddInventoryLabelPieceCounts", "AddInventoryMovementPieceCounts", "AddInventoryAllocationPieces", "AddInventoryBaseUnitPhysicalQuantities", "AddInventoryBaseUnitStockScraps", "AddInventoryBaseUnitAllocations"],
-            context.Database.GetMigrations().TakeLast(9).Select(migration => migration[15..]));
+                "AddInventoryLabelPieceCounts", "AddInventoryMovementPieceCounts", "AddInventoryAllocationPieces", "AddInventoryBaseUnitPhysicalQuantities", "AddInventoryBaseUnitStockScraps", "AddInventoryBaseUnitAllocations", "InventoryBaseUnitTransfersV2"],
+            context.Database.GetMigrations().TakeLast(10).Select(migration => migration[15..]));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
