@@ -1,24 +1,29 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useShellState } from '../shell/shellContext'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { CAPABILITY } from '../shell/capabilities'
+import { hasCapability } from '../shell/shellState'
 import type { DocumentRow } from '../documents/contract'
 import { approveEmail, fetchEmailRecipient, prepareEmail, readEmail,
-  type EmailPrepare, type EmailPreview, type EmailRecipient, type EmailOutcome } from './recordEmailApi'
+  type EmailPrepare, type EmailPreview, type EmailRecipient, type EmailOutcome, type EmailOwnerKind } from './recordEmailApi'
 import { RECORD_EMAIL_TEXT as T } from './recordEmailText'
 import { IncomingArchivedEmailPanel } from './IncomingArchivedEmailPanel'
+import { RegisteredEmailRecipients } from './RegisteredEmailRecipients'
 import styles from './AiPanel.module.css'
 
 interface Attempt { readonly body: EmailPrepare; readonly key: string }
 
-/** First consumed C7 owner family. Recipient and immutable attachments come from the actual mounted Cari record. */
-export function RecordEmailPanel({ companyId, ownerId, documents }: {
+/** Reuses actual record documents and owner-provided party identity; sending grants no general list read. */
+export function RecordEmailPanel({ companyId, ownerId, documents, ownerKind = 'counterparty.party', recipientPartyId = ownerId }: {
   readonly companyId: string
   readonly ownerId: string
   readonly documents: readonly DocumentRow[]
+  readonly ownerKind?: EmailOwnerKind
+  readonly recipientPartyId?: string
 }) {
   const shell = useShellState()
   const boundary = useAuthBoundary()
-  const snapshotKey = JSON.stringify(boundary.capture())
+  const snapshotKey = JSON.stringify({ auth: boundary.capture(), ownerKind, ownerId, recipientPartyId })
   const current = (shell.phase === 'idle' || shell.phase === 'confirming-switch') && shell.activeContext?.scopeMode === 'single'
     && shell.activeContext.companyId?.toLowerCase() === companyId.toLowerCase()
     && shell.activeContext.capabilityGeneration !== null
@@ -27,6 +32,8 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
   const id = useId()
   const [registered, setRegistered] = useState<{ readonly stamp: string; readonly value: EmailRecipient } | null>(null)
   const recipient = registered?.stamp === snapshotKey ? registered.value : null
+  const [additional, setAdditional] = useState<{ stamp: string; rows: readonly EmailRecipient[] } | null>(null)
+  const extraRecipients = additional?.stamp === snapshotKey ? additional.rows : []
   const [open, setOpen] = useState(false)
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
@@ -44,14 +51,14 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
     const control = new AbortController()
     const bound = snapshotKey
     live.current = bound
-    void fetchEmailRecipient(companyId, ownerId, control.signal).then(result => {
+    void fetchEmailRecipient(companyId, recipientPartyId, control.signal).then(result => {
       if (!control.signal.aborted && live.current === bound && result.type === 'ok') setRegistered({ stamp: bound, value: result.value })
     })
     return () => { control.abort(); live.current = '' }
-  }, [companyId, ownerId, current, snapshotKey])
+  }, [companyId, recipientPartyId, current, snapshotKey])
 
   const eligible = documents.filter(doc => doc.companyId.toLowerCase() === companyId.toLowerCase()
-    && doc.ownerKind === 'counterparty.party' && doc.ownerId.toLowerCase() === ownerId.toLowerCase()
+    && doc.ownerKind === ownerKind && doc.ownerId.toLowerCase() === ownerId.toLowerCase()
     && doc.downloadable && (doc.scanState === 'Clean' || doc.scanState === 'SystemGenerated')
     && doc.contentType !== 'application/vnd.goymenerp.record-email+json')
 
@@ -75,8 +82,9 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
     if (recipient === null || busy || preview !== null) return
     const frozen = attempt ?? {
       key: crypto.randomUUID(),
-      body: { operationId: crypto.randomUUID(), ownerKind: 'counterparty.party' as const, ownerId,
-        subject, body, recipients: [{ partyId: recipient.partyId, accountId: recipient.accountId, accountVersion: recipient.accountVersion }],
+      body: { operationId: crypto.randomUUID(), ownerKind, ownerId,
+        subject, body, recipients: [recipient, ...extraRecipients].map(row =>
+          ({ partyId: row.partyId, accountId: row.accountId, accountVersion: row.accountVersion })),
         attachments: eligible.filter(doc => selected.includes(doc.id)).map(doc =>
           ({ documentId: doc.id, versionNo: doc.versionNo, sha256: doc.sha256 })) },
     }
@@ -95,10 +103,11 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
   function reset() {
     if (busy || unknown || approvalAttempted && !queued) return
     setApprovalAttempted(false)
+    setAdditional(null)
     setSubject(''); setBody(''); setSelected([]); setPreview(null); setAttempt(null); setQueued(false); setNotice(null)
   }
   if (!current) return null
-  const incoming = <IncomingArchivedEmailPanel companyId={companyId} ownerId={ownerId} documents={documents} />
+  const incoming = <IncomingArchivedEmailPanel companyId={companyId} ownerKind={ownerKind} ownerId={ownerId} documents={documents} />
   if (recipient === null) return incoming
   if (!open) return <>{incoming}<button type="button" onClick={() => setOpen(true)}>{T.open}</button></>
   return (
@@ -112,6 +121,9 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
           <input id={`${id}-subject`} required value={subject} disabled={busy || attempt !== null} onChange={e => setSubject(e.target.value)} />
           <label htmlFor={`${id}-body`}>{T.body}</label>
           <textarea id={`${id}-body`} required value={body} disabled={busy || attempt !== null} onChange={e => setBody(e.target.value)} />
+          {hasCapability(shell, CAPABILITY.cariPartiesList) ? <RegisteredEmailRecipients
+            companyId={companyId} stamp={snapshotKey} primary={recipient} selected={extraRecipients}
+            onChange={rows => setAdditional({ stamp: snapshotKey, rows })} disabled={busy || attempt !== null} /> : null}
           <fieldset disabled={busy || attempt !== null}>
             <legend>{T.attachments}</legend>
             {eligible.map(doc => (

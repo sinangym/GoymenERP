@@ -9,7 +9,7 @@ const party = '11111111-1111-4111-8111-111111111111'
 const account = '22222222-2222-4222-8222-222222222222'
 const recipient = { partyId: party, accountId: account, accountVersion: '9007199254740993', address: 'synthetic@example.invalid' }
 vi.mock('../shell/shellContext', () => ({ useShellState: () => ({ phase: 'idle', activeContext: {
-  userId: 'synthetic', scopeMode: 'single', companyId: 'aaaaaaaa-0000-4000-8000-000000000001', capabilityGeneration: 'SENTETIK-1' } }) }))
+  userId: 'synthetic', scopeMode: 'single', companyId: 'aaaaaaaa-0000-4000-8000-000000000001', capabilityGeneration: 'SENTETIK-1', capabilities: [] } }) }))
 vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => ({ capture: () => ({ actorId: 'synthetic', companyId: 'aaaaaaaa-0000-4000-8000-000000000001' }), report: vi.fn() }) }))
 vi.mock('./recordEmailApi', () => ({ fetchEmailRecipient: vi.fn(), prepareEmail: vi.fn(), readEmail: vi.fn(), approveEmail: vi.fn() }))
 afterEach(() => { cleanup(); vi.resetAllMocks() })
@@ -19,6 +19,23 @@ function preview(body: EmailPrepare) {
     recipients: [recipient], queued: false }
 }
 describe('actual record email control', () => {
+  it.each(['sales.order', 'purchasing.purchase-order'] as const)('binds %s to the actual record and its owner-provided party without granting list read', async ownerKind => {
+    const user = userEvent.setup()
+    vi.mocked(fetchEmailRecipient).mockResolvedValue({ type: 'ok', value: recipient })
+    vi.mocked(prepareEmail).mockImplementation(async (_company, body) => ({ type: 'ok', value: preview(body) }))
+    const recordId = '33333333-3333-4333-8333-333333333333'
+    render(<RecordEmailPanel companyId={company} ownerKind={ownerKind} ownerId={recordId} recipientPartyId={party} documents={[]} />)
+    await user.click(await screen.findByRole('button', { name: T.open }))
+    expect(vi.mocked(fetchEmailRecipient).mock.calls[0].slice(0, 2)).toEqual([company, party])
+    expect(screen.queryByRole('button', { name: T.searchRecipients })).toBeNull()
+    await user.type(screen.getByRole('textbox', { name: T.subject }), 'SENTETIK')
+    await user.type(screen.getByRole('textbox', { name: T.body }), 'SENTETIK')
+    await user.click(screen.getByRole('button', { name: T.preview }))
+    await screen.findByRole('button', { name: T.approve })
+    expect(vi.mocked(prepareEmail).mock.calls[0][1]).toMatchObject({ ownerKind, ownerId: recordId,
+      recipients: [{ partyId: party, accountId: account, accountVersion: recipient.accountVersion }] })
+    expect(approveEmail).not.toHaveBeenCalled()
+  })
   it('offers no send control without actual authorized recipient proof', async () => {
     vi.mocked(fetchEmailRecipient).mockResolvedValue({ type: 'http', status: 403 })
     render(<RecordEmailPanel companyId={company} ownerId={party} documents={[]} />)

@@ -1,21 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DocumentRow } from '../documents/contract'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
-import { classifyArchivedEmail, type ArchivedEmailClassification } from './recordEmailApi'
+import { classifyArchivedEmail, type ArchivedEmailClassification, type EmailOwnerKind } from './recordEmailApi'
 import { INCOMING_EMAIL_TEXT as T } from './incomingEmailText'
 
 /** Uses only actual immutable versions returned by the mounted owner's native document list. */
-export function IncomingArchivedEmailPanel({ companyId, ownerId, documents }: {
+export function IncomingArchivedEmailPanel({ companyId, ownerId, documents, ownerKind = 'counterparty.party' }: {
   readonly companyId: string
   readonly ownerId: string
   readonly documents: readonly DocumentRow[]
+  readonly ownerKind?: EmailOwnerKind
 }) {
   const boundary = useAuthBoundary()
   const eligible = documents.filter(row => row.companyId.toLowerCase() === companyId.toLowerCase()
-    && row.ownerKind === 'counterparty.party' && row.ownerId.toLowerCase() === ownerId.toLowerCase()
+    && row.ownerKind === ownerKind && row.ownerId.toLowerCase() === ownerId.toLowerCase()
     && row.contentType === 'application/vnd.goymenerp.record-email+json' && row.downloadable
     && (row.scanState === 'Clean' || row.scanState === 'SystemGenerated'))
-  const stamp = JSON.stringify({ auth: boundary.capture(), companyId: companyId.toLowerCase(), ownerId: ownerId.toLowerCase(),
+  const stamp = JSON.stringify({ auth: boundary.capture(), companyId: companyId.toLowerCase(), ownerKind, ownerId: ownerId.toLowerCase(),
     sources: eligible.map(row => ({ documentId: row.id.toLowerCase(), versionNo: row.versionNo, sha256: row.sha256 }))
       .sort((a, b) => a.documentId.localeCompare(b.documentId) || a.versionNo - b.versionNo || a.sha256.localeCompare(b.sha256)) })
   const live = useRef(stamp)
@@ -37,8 +38,10 @@ export function IncomingArchivedEmailPanel({ companyId, ownerId, documents }: {
     const snapshot = boundary.capture()
     inFlight.current = ticket
     setView({ stamp: ticket, pending: true, result: null, notice: null })
-    const outcome = await classifyArchivedEmail(companyId, ownerId,
-      { documentId: row.id, versionNo: row.versionNo, sha256: row.sha256 })
+    const source = { documentId: row.id, versionNo: row.versionNo, sha256: row.sha256 }
+    const outcome = await (ownerKind === 'counterparty.party'
+      ? classifyArchivedEmail(companyId, ownerId, source)
+      : classifyArchivedEmail(companyId, ownerId, source, ownerKind))
     if (inFlight.current === ticket) inFlight.current = null
     if (live.current !== ticket || ticket === '') return
     if (outcome.type === 'ok') setView({ stamp: ticket, pending: false, result: outcome.value, notice: null })

@@ -3,6 +3,7 @@ import { isBoundUuid } from '../finance/contract'
 import { hasExactKeys } from '../finance/wireShape'
 
 export const RECORD_EMAIL_CAPABILITY = 'ai.email.send'
+export type EmailOwnerKind = 'counterparty.party' | 'sales.order' | 'purchasing.purchase-order'
 const PATH = '/ai/record-emails'
 export interface EmailRecipient {
   readonly partyId: string
@@ -17,7 +18,7 @@ export interface EmailAttachment {
 }
 export interface EmailPrepare {
   readonly operationId: string
-  readonly ownerKind: 'counterparty.party'
+  readonly ownerKind: EmailOwnerKind
   readonly ownerId: string
   readonly subject: string
   readonly body: string
@@ -113,7 +114,7 @@ export function approveEmail(company: string, preview: EmailPreview) {
 
 export interface ArchivedEmailClassification {
   readonly companyId: string
-  readonly ownerKind: 'counterparty.party'
+  readonly ownerKind: EmailOwnerKind
   readonly ownerId: string
   readonly source: EmailAttachment
   readonly messageId: string
@@ -121,16 +122,17 @@ export interface ArchivedEmailClassification {
   readonly classification: 1 | 2 | 3 | 4
 }
 export function decodeArchivedEmailClassification(raw: unknown, company: string, ownerId: string,
-  source: EmailAttachment): ArchivedEmailClassification | null {
+  source: EmailAttachment, ownerKind: EmailOwnerKind = 'counterparty.party'): ArchivedEmailClassification | null {
   if (!object(raw) || !hasExactKeys(raw, ['companyId', 'ownerKind', 'ownerId', 'source', 'messageId', 'contentDigest', 'classification'])
-    || !uuid(raw.companyId) || !same(raw.companyId, company) || raw.ownerKind !== 'counterparty.party'
+    || !uuid(raw.companyId) || !same(raw.companyId, company) || raw.ownerKind !== ownerKind
     || !uuid(raw.ownerId) || !same(raw.ownerId, ownerId) || !attachment(raw.source)
     || !same(raw.source.documentId, source.documentId) || raw.source.versionNo !== source.versionNo || raw.source.sha256 !== source.sha256
     || !uuid(raw.messageId) || !hash(raw.contentDigest) || ![1, 2, 3, 4].includes(raw.classification as number)) return null
-  return { companyId: raw.companyId, ownerKind: raw.ownerKind, ownerId: raw.ownerId, source: raw.source,
+  return { companyId: raw.companyId, ownerKind, ownerId: raw.ownerId, source: raw.source,
     messageId: raw.messageId, contentDigest: raw.contentDigest, classification: raw.classification as 1 | 2 | 3 | 4 }
 }
-export function classifyArchivedEmail(company: string, ownerId: string, source: EmailAttachment) {
-  return call(company, '/classify-reply', raw => decodeArchivedEmailClassification(raw, company, ownerId, source),
-    { body: { ownerKind: 'counterparty.party', ownerId, ...source } })
+export function classifyArchivedEmail(company: string, ownerId: string, source: EmailAttachment,
+  ownerKind: EmailOwnerKind = 'counterparty.party') {
+  return call(company, '/classify-reply', raw => decodeArchivedEmailClassification(raw, company, ownerId, source, ownerKind),
+    { body: { ownerKind, ownerId, ...source } })
 }

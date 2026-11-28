@@ -13,6 +13,15 @@ const response = () => ({ ...body, companyId: company, version: '900719925474099
   expiresAtUtc: '2026-11-29T09:15:00+00:00', vault: { documentId: document, versionNo: 1, sha256: hash }, recipients: [recipient], queued: false })
 afterEach(() => vi.unstubAllGlobals())
 describe('native record email wire', () => {
+  it.each(['sales.order', 'purchasing.purchase-order'] as const)('preserves %s ownership and the exact bulk recipient set', ownerKind => {
+    const extra = { ...recipient, partyId: document, accountId: operation, address: 'second@example.invalid' }
+    const original = { ...body, ownerKind, ownerId: operation, recipients: [body.recipients[0],
+      { partyId: extra.partyId, accountId: extra.accountId, accountVersion: extra.accountVersion }] }
+    const answer = { ...response(), ownerKind, ownerId: operation, recipients: [recipient, extra] }
+    expect(decodeEmailPreview(answer, company, original)?.recipients).toEqual([recipient, extra])
+    expect(decodeEmailPreview({ ...answer, recipients: [extra, recipient] }, company, original)).toBeNull()
+    expect(decodeEmailPreview({ ...answer, ownerKind: 'counterparty.party' }, company, original)).toBeNull()
+  })
   it('preserves exact versions and refuses changed or foreign concrete effects', () => {
     expect(decodeEmailRecipient(recipient, party)?.accountVersion).toBe('9007199254740993')
     expect(decodeEmailPreview(response(), company, body)?.version).toBe('9007199254740993')

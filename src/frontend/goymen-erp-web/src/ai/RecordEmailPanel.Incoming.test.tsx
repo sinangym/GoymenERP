@@ -8,7 +8,7 @@ const company = 'aaaaaaaa-0000-4000-8000-000000000001'
 const owner = '11111111-1111-4111-8111-111111111111'
 const document = '22222222-2222-4222-8222-222222222222'
 vi.mock('../shell/shellContext', () => ({ useShellState: () => ({ phase: 'idle', activeContext: {
-  userId: 'SENTETIK', scopeMode: 'single', companyId: 'aaaaaaaa-0000-4000-8000-000000000001', capabilityGeneration: 'SENTETIK-1' } }) }))
+  userId: 'SENTETIK', scopeMode: 'single', companyId: 'aaaaaaaa-0000-4000-8000-000000000001', capabilityGeneration: 'SENTETIK-1', capabilities: [] } }) }))
 vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => ({ capture: () => ({ actorId: 'SENTETIK' }), report: vi.fn() }) }))
 vi.mock('./recordEmailApi', () => ({ fetchEmailRecipient: vi.fn(), classifyArchivedEmail: vi.fn(), prepareEmail: vi.fn(), readEmail: vi.fn(), approveEmail: vi.fn() }))
 afterEach(() => { cleanup(); vi.resetAllMocks() })

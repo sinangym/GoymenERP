@@ -420,6 +420,7 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
     </section> : null}
     {isCurrentDetail && namespace !== null ? <DocumentsPanel
       ownerKind={OWNER_KIND.purchasingPurchaseOrder}
+      emailRecipientPartyId={order.supplierPartyId}
       ownerId={order.id}
       companyId={companyId}
       namespace={namespace}

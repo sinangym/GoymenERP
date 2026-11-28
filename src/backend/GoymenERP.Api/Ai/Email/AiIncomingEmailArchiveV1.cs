@@ -17,7 +17,8 @@ public sealed class AiIncomingEmailArchiveV1(IDocumentRecordEmailArchiveV1 archi
     {
         await Fence(scope, token);
         if (classifier is not { IsAvailable: true }) throw Error(503, "email_classifier_unavailable");
-        if (source.CompanyId != scope.CompanyId || source.OwnerKind != "counterparty.party" || source.OwnerId == Guid.Empty
+        if (source.CompanyId != scope.CompanyId
+            || source.OwnerKind is not ("counterparty.party" or "sales.order" or "purchasing.purchase-order") || source.OwnerId == Guid.Empty
             || source.DocumentId == Guid.Empty || source.VersionNo <= 0 || !DocumentContentHash.IsWellFormed(source.Sha256))
             throw Error(404, "not_found");
         // Native archive enforces send + FilesRead + actual owner + scan + immutable version/hash + current retention.
