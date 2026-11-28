@@ -41,7 +41,43 @@ public static partial class InventoryEndpoints
             .ProducesErpBadRequest([.. InventoryPhysicalAllocationHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)]).ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
             .ProducesErpConflict([.. InventoryPhysicalAllocationHttpCodesV1.ChangeStatus409Codes.Order(StringComparer.Ordinal)]).ProducesErpUnprocessableEntity([.. InventoryPhysicalAllocationHttpCodesV1.ChangeStatus422Codes.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+        endpoints.MapGet(PhysicalAllocationsBasePathV2, (HttpContext http, IInventoryPhysicalAllocationReadsV1 reads, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http.Response);
+            return !TryReadPhysicalAllocationQuery(http.Request.Query, out var query)
+                ? Task.FromResult(PhysicalAllocationReadProblem(400, InventoryPhysicalAllocationReadCodesV1.InvalidQuery))
+                : ExecuteBaseAllocationRead(() => reads.SearchBaseAsync(query, token), token);
+        }).RequireCompanyContext().RequireAuthorization(ErpPermissions.InventoryPhysicalAllocationWrite)
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata()).WithName("GetInventoryPhysicalAllocationsV2").WithTags("Inventory")
+            .Produces<InventoryPhysicalAllocationReadsV2>().ProducesErpBadRequest(InventoryPhysicalAllocationReadCodesV1.InvalidQuery)
+            .ProducesErpConflict(InventoryPhysicalAllocationReadCodesV1.ReadConflict).ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+        endpoints.MapGet("/api/v2/inventory/labels/{labelId:guid}/physical-allocations", (Guid labelId, HttpContext http, IInventoryPhysicalAllocationReadsV1 reads, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http.Response);
+            return http.Request.Query.Count != 0
+                ? Task.FromResult(PhysicalAllocationReadProblem(400, InventoryPhysicalAllocationReadCodesV1.InvalidQuery))
+                : ExecuteBaseAllocationRead(() => reads.ReadBaseLabelAsync(labelId, token), token);
+        }).RequireCompanyContext().RequireAuthorization(ErpPermissions.InventoryPhysicalAllocationWrite)
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata()).WithName("GetInventoryLabelPhysicalAllocationsV2").WithTags("Inventory")
+            .Produces<InventoryLabelPhysicalAllocationsV2>().ProducesErpBadRequest(InventoryPhysicalAllocationReadCodesV1.InvalidQuery).ProducesErpCodeLessNotFound()
+            .ProducesErpConflict(InventoryPhysicalAllocationReadCodesV1.ReadConflict).ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
         return endpoints;
+    }
+    private static async Task<IResult> ExecuteBaseAllocationRead<T>(Func<Task<T>> read, CancellationToken token)
+    {
+        try { return Results.Ok(await read()); }
+        catch (InventoryPhysicalAllocationReadException error)
+        {
+            return error.StatusCode switch
+            {
+                401 or 403 or 404 => PhysicalAllocationReadProblem(error.StatusCode),
+                400 when error.Code == InventoryPhysicalAllocationReadCodesV1.InvalidQuery => PhysicalAllocationReadProblem(400, error.Code),
+                409 when error.Code == InventoryPhysicalAllocationReadCodesV1.ReadConflict => PhysicalAllocationReadProblem(409, error.Code),
+                _ => PhysicalAllocationReadProblem(503),
+            };
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception) { return PhysicalAllocationReadProblem(503); }
     }
     private static async Task<IResult> ExecuteBaseAllocationEndpoint<TRequest>(HttpContext http, ICurrentUser user,
         ICorrelationContext correlation, BaseAllocationOperation operation, Func<TRequest, InventoryCommandMetadata, Task<BaseAllocationReply>> command,

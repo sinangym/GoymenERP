@@ -22,6 +22,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal(receipt.Request.Source.UnitId, saved.Allocation.UnitId);
             Assert.True((await writer.CreateBaseAsync(request, metadata, _ => Task.CompletedTask)).IsReplay);
             var legacy = new SqlInventoryPhysicalAllocationReader(scope.DbContext);
+            var native = await legacy.ReadBaseLabelAsync(CompanyA, request.LabelId, 50, CancellationToken.None);
+            Assert.Equal("2", Assert.Single(native!.Items).Allocation.RemainingQuantity);
+            Assert.Equal(receipt.Request.Source.UnitId, native.Items[0].Allocation.UnitId);
+            var nativeLine = await legacy.SearchBaseAsync(CompanyA, order, line, 100, CancellationToken.None);
+            Assert.Equal(request.AllocationId, Assert.Single(nativeLine.Items).Allocation.AllocationId);
             Assert.Equal(503, (await Assert.ThrowsAsync<InventoryPhysicalAllocationReadException>(() => legacy.ReadLabelAsync(CompanyA, request.LabelId, 50, CancellationToken.None))).StatusCode);
             await Assert.ThrowsAsync<InvalidOperationException>(() => new InventorySalesOrderAllocationReadPort(scope.DbContext, Company(CompanyA)).ReadOrderAllocationsAsync(order));
             await Assert.ThrowsAsync<InvalidOperationException>(() => new InventorySalesOrderAllocationReadPortV2(scope.DbContext, Company(CompanyA)).ReadOrderAllocationsAsync(order));
@@ -39,6 +44,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var released = await writer.ReleaseBaseAsync(request.AllocationId, new("2", "SENTETIK açık serbest bırakma"), release, _ => Task.CompletedTask);
             Assert.Equal("Released", released.Allocation.Status); Assert.Equal("0", released.Allocation.RemainingQuantity);
             Assert.True((await writer.ReleaseBaseAsync(request.AllocationId, new("2", "SENTETIK açık serbest bırakma"), release, _ => Task.CompletedTask)).IsReplay);
+            var native = await new SqlInventoryPhysicalAllocationReader(scope.DbContext).ReadBaseLabelAsync(CompanyA, request.LabelId, 50, CancellationToken.None);
+            var history = Assert.Single(Assert.Single(native!.Items).Changes);
+            Assert.Equal(("2", "3", "1"), (history.SourceRemainingQuantity, history.TargetRemainingQuantity, history.SourceVersion));
+            Assert.Equal("Released", native.Items[0].Allocation.Status);
         }
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.AllocationChanges WHERE SourceAllocationId=@id AND QuantityKind=2 AND SourceRemainingKg IS NULL AND TargetRemainingKg IS NULL", ("@id", request.AllocationId)));
         Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));

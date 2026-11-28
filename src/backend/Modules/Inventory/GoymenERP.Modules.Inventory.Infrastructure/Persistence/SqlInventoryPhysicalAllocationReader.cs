@@ -10,7 +10,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// Captures one deterministic company/order/line allocation window. Allocation and label versions
 /// are re-read before the result is released so a mixed-time response fails closed.
 /// </summary>
-internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db)
+internal sealed partial class SqlInventoryPhysicalAllocationReader(InventoryDbContext db)
     : IInventoryPhysicalAllocationReader
 {
     public async Task<InventoryPhysicalAllocationReadWindow> SearchAsync(
