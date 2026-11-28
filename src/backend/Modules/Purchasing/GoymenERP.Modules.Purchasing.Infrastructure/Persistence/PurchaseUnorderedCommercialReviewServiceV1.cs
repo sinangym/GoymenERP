@@ -90,9 +90,8 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
-        if (request is null || request.InvoiceId == Guid.Empty || request.InvoiceLineId == Guid.Empty
-            || !PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(request.ExpectedInvoiceVersion, out _)
-            || request.PageIndex is < 0 or > 10000) throw Failure(400);
+        if (request is null) throw Failure(400);
+        if (!PurchaseUnorderedCommercialReviewContractV1.Valid(request)) throw Failure(400);
         if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
             || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Failure(503);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -114,7 +113,7 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
                 var source = receipt.Occurrence.Source;
                 if (source.Subject is not PurchaseUnorderedGoodsSubjectV1 product || product.ProductId != line.ProductId
                     || source.SupplierPartyId != invoice.SupplierPartyId || source.CompanyAccountId != invoice.CompanyAccountId || source.UnitId != line.UnitId) continue;
-                if (!PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(source.AcceptedQuantity, false, out var quantity)) throw Failure(503);
+                if (!PurchaseUnorderedCommercialReviewContractV1.TryCandidateQuantity(source.AcceptedQuantity, out var quantity)) throw Failure(503);
                 if (quantity != line.Quantity) continue;
                 if (await db.Set<PurchaseUnorderedCommercialReviewRow>().AsNoTracking().AnyAsync(x => x.CompanyId == scope.Company
                     && x.InvoiceId == invoice.Id && x.InvoiceLineId == line.Id && x.InvoiceVersion == invoice.Version
