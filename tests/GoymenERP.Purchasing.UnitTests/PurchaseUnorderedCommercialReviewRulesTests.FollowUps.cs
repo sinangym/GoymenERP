@@ -94,6 +94,11 @@ public sealed partial class PurchaseUnorderedCommercialReviewRulesTests
         f.Candidates.HasNext = false;
         var next = await f.Reader.ListMineAsync(page.NextCursor);
         Assert.Empty(next.Items); Assert.Null(next.NextCursor); Assert.Equal(1, f.Candidates.LastPage);
+        var currentCursorJson = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(page.NextCursor!));
+        Assert.Contains("\"invoiceVersion\":\"1\"", currentCursorJson, StringComparison.Ordinal);
+        var staleCursor = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(currentCursorJson.Replace(
+            "\"invoiceVersion\":\"1\"", "\"invoiceVersion\":\"2\"", StringComparison.Ordinal)));
+        Assert.Equal(409, (await Assert.ThrowsAsync<PurchasingServiceException>(() => f.Reader.ListMineAsync(staleCursor))).Status);
         Assert.Equal(400, (await Assert.ThrowsAsync<PurchasingServiceException>(() => f.Reader.ListMineAsync("not-a-native-cursor"))).Status);
         var foreign = new CompanyContext(); foreign.Set(Guid.NewGuid());
         await using var db = new PurchasingDbContext(new DbContextOptionsBuilder<PurchasingDbContext>()
