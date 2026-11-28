@@ -88,6 +88,25 @@ public sealed class WorkNotificationPersistenceTests
     }
 
     [Fact]
+    public void Scheduled_stop_notification_migration_only_widens_existing_checks_and_first_locks_its_retained_notices()
+    {
+        var migration = new AddWorkScheduledTaskStoppedNotification();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        Assert.Equal(2, migration.UpOperations.OfType<DropCheckConstraintOperation>().Count());
+        Assert.Equal(2, migration.UpOperations.OfType<AddCheckConstraintOperation>().Count());
+        Assert.Equal(4, migration.UpOperations.Count);
+        var identity = Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>(), x => x.Name == "CK_WorkInboxNotifications_Identity");
+        var evidence = Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>(), x => x.Name == "CK_WorkInboxNotifications_Event");
+        Assert.Equal(WorkDbContext.InboxNotificationCheck, identity.Sql); Assert.Equal(WorkDbContext.InboxNotificationEventCheck, evidence.Sql);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("[work].[InboxNotifications]", guard, StringComparison.Ordinal);
+        Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", guard, StringComparison.Ordinal);
+        Assert.Contains("[Kind] = 11", guard, StringComparison.Ordinal); Assert.Contains("THROW 52368", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is AddColumnOperation or CreateTableOperation or DropTableOperation);
+    }
+
+    [Fact]
     public void Scheduled_stop_uses_its_own_digest_kind_and_owner_event_evidence_without_a_new_notification_store()
     {
         using var database = Database();

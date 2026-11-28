@@ -5,6 +5,8 @@ using GoymenERP.Modules.AiKnowledge.Infrastructure.ScheduledTasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -21,6 +23,27 @@ public sealed class AiScheduledTaskStoppedOutboxSourceTests
         Assert.True(position.IsConcurrencyToken); Assert.Equal(ValueGenerated.OnAddOrUpdate, position.ValueGenerated);
         Assert.Equal(typeof(ulong), position.ClrType); Assert.Equal("rowversion", position.GetColumnType());
         Assert.Contains(row.GetIndexes(), index => index.Properties.Select(x => x.Name).SequenceEqual(new[] { "CompanyId", "OutboxPosition" }));
+    }
+
+    [Fact]
+    public void Stop_outbox_migration_adds_only_native_cursor_metadata_and_first_locks_retained_stop_history()
+    {
+        var migration = new AddAiScheduledTaskStopOutboxPosition();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var column = Assert.Single(migration.UpOperations.OfType<AddColumnOperation>());
+        Assert.Equal(("ai", "ScheduledTaskEvents", "OutboxPosition", "rowversion"), (column.Schema, column.Table, column.Name, column.ColumnType));
+        Assert.True(column.IsRowVersion); Assert.False(column.IsNullable);
+        Assert.Single(migration.UpOperations.OfType<CreateIndexOperation>());
+        Assert.Empty(migration.UpOperations.OfType<DropColumnOperation>());
+        Assert.Empty(migration.UpOperations.OfType<DropTableOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("[ai].[ScheduledTaskEvents]", guard, StringComparison.Ordinal);
+        Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", guard, StringComparison.Ordinal);
+        Assert.Contains("stopped-authority", guard, StringComparison.Ordinal);
+        Assert.Contains("THROW 52369", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Equal("OutboxPosition", Assert.Single(migration.DownOperations.OfType<DropColumnOperation>()).Name);
+        Assert.Single(migration.DownOperations.OfType<DropIndexOperation>());
     }
 
     [Theory]

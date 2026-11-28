@@ -9,6 +9,7 @@ using GoymenERP.Modules.Work.Domain;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -22,8 +23,14 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
         {
             await using var workProvider = WorkOutboxDispatchSqlServerRelationalAcceptanceTests.NotificationServices(connection);
             await using var scope = workProvider.CreateAsyncScope(); scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(TestCompanyIds.CompanyA);
+            var work = scope.ServiceProvider.GetRequiredService<WorkDbContext>(); await work.Database.MigrateAsync();
+            var aiDown = Assert.IsType<SqlOperation>(new GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations.AddAiScheduledTaskStopOutboxPosition().DownOperations[0]).Sql;
+            var workDown = Assert.IsType<SqlOperation>(new GoymenERP.Modules.Work.Infrastructure.Persistence.Migrations.AddWorkScheduledTaskStoppedNotification().DownOperations[0]).Sql;
+            await ExecAsync(connection, aiDown); await ExecAsync(connection, workDown); // Empty stores allow either rollback guard.
             var ownerId = Guid.Parse(scope.ServiceProvider.GetRequiredService<ICurrentUser>().UserId!);
             var taskId = await CreateNativeStop(connection, ownerId);
+            Assert.Equal(52369, (await Assert.ThrowsAsync<SqlException>(() => ExecAsync(connection, aiDown))).Number);
+            await ExecAsync(connection, workDown); // A retained AI event is not itself a Work delivery.
             var company = new CompanyContext(); company.Set(TestCompanyIds.CompanyA);
             WorkOutboxEventV1 stopped;
             await using (var first = Db(connection, TestCompanyIds.CompanyA))
@@ -33,11 +40,11 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
                 Assert.NotEqual(0UL, metadata.OutboxPosition);
                 Assert.Equal(metadata.OutboxPosition.ToString("D20"), stopped.Position); Assert.Equal(metadata.EventId, stopped.EventId);
             }
-            var work = scope.ServiceProvider.GetRequiredService<WorkDbContext>(); await work.Database.MigrateAsync();
             var consumer = new AiScheduledTaskStoppedNotificationConsumerV1(scope.ServiceProvider.GetRequiredService<IWorkNotificationDeliveryV1>());
             static WorkInboxEventV1 Envelope(WorkOutboxEventV1 e) => new(AiScheduledTaskStoppedEventV1.SourceName,
                 e.EventId, e.CompanyId, e.EventType, e.Version, e.PayloadJson, e.OccurredAtUtc, e.CorrelationId, e.CausationId);
             await consumer.HandleAsync(Envelope(stopped), default); await consumer.HandleAsync(Envelope(stopped), default);
+            Assert.Equal(52368, (await Assert.ThrowsAsync<SqlException>(() => ExecAsync(connection, workDown))).Number);
             await using (var restarted = Db(connection, TestCompanyIds.CompanyA))
             {
                 var source = new AiScheduledTaskStoppedOutboxSourceV1(restarted, company);
