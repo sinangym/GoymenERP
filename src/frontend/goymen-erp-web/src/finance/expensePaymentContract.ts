@@ -156,6 +156,13 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
   return actual.length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 }
 
+function hasControlCharacter(value: string): boolean {
+  return Array.from(value).some(character => {
+    const code = character.charCodeAt(0)
+    return code <= 31 || code >= 127 && code <= 159
+  })
+}
+
 function isActor(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.trim() === value
 }
@@ -350,7 +357,7 @@ export function decodeExpenseItemCatalog(value: unknown, companyId: string): Exp
     // Settings-owned entries carry their stored name; the two-field legacy contract remains unchanged.
     if (named) {
       if (typeof raw.displayName !== 'string' || raw.displayName.length === 0 || raw.displayName.length > 200
-        || raw.displayName.trim() !== raw.displayName || /[\u0000-\u001f\u007f-\u009f]/.test(raw.displayName)
+        || raw.displayName.trim() !== raw.displayName || hasControlCharacter(raw.displayName)
         || raw.code.length > 32 || !/^[A-Z0-9][A-Z0-9._-]*$/.test(raw.code) || raw.code.trim() !== raw.code) return null
     } else if (!CODE_PATTERN.test(raw.code)) return null
     if (seen.has(raw.id)) return null

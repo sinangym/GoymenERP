@@ -469,7 +469,9 @@ describe('ExpensePaymentPage draft', () => {
       await user.click(save)
       await waitFor(() => expect(posts).toBe(1))
       const sent = calls.find(call => call.method === 'POST')
-      expect((sent?.body as { preparation: { expenseItemId: string } }).preparation.expenseItemId).toBe(ITEM)
+      expect(sent).toBeDefined()
+      if (sent === undefined) throw new Error('Expected the native draft POST')
+      expect((sent.body as { preparation: { expenseItemId: string } }).preparation.expenseItemId).toBe(ITEM)
     }
   })
 

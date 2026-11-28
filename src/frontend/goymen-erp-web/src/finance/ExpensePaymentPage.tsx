@@ -631,9 +631,7 @@ function DraftForm(props: DraftProps) {
   const items = useExpenseItems(companyId, binding)
   const catalog = items.data?.type === 'ok-single' ? items.data.data.items : null
   // Preserve the initial single-item convenience, but never replace a previously selected/passivated identity.
-  useEffect(() => {
-    if (itemId === '' && catalog?.length === 1) setItemId(catalog[0].id)
-  }, [catalog, itemId])
+  if (itemId === '' && catalog?.length === 1) setItemId(catalog[0].id)
   const chosenItemId = itemId
   const itemAvailable = catalog !== null && catalog.some((item) => item.id === chosenItemId)
 
