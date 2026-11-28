@@ -1,4 +1,7 @@
 using System.Security.Cryptography;
+using System.Globalization;
+using GoymenERP.Api.Ai.Answers;
+using GoymenERP.Modules.AiKnowledge.Domain;
 using System.Text;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Multitenancy;
@@ -38,7 +41,8 @@ public sealed class AiDocumentDraftService(
     IAiDocumentCounterpartyMatcherV1 counterpartyMatcher,
     IAiDocumentProductMatcherV1 productMatcher,
     TimeProvider timeProvider,
-    ILogger<AiDocumentDraftService> logger)
+    ILogger<AiDocumentDraftService> logger,
+    IAiAnswerReceiptWriterV1? answerReceipts = null)
 {
     public const string ModelToolCallRefusedFinding = "model_tool_call_refused";
 
@@ -72,6 +76,8 @@ public sealed class AiDocumentDraftService(
         if (!runtimeEnabled || !draftsEnabled) return AiDocumentDraftResultV1.Of(AiDocumentDraftStatusV1.Disabled);
         if (limits is null) return AiDocumentDraftResultV1.Of(AiDocumentDraftStatusV1.Unavailable);
 
+        var receiptPolicyVersion = AiPolicyReferenceV1.Resolve(runtime).PolicyVersion.ToString(CultureInfo.InvariantCulture);
+        var receiptCorrelationId = correlationContext.CorrelationId;
         var actorId = ResolveActorId();
         if (actorId is null)
         {
@@ -207,8 +213,28 @@ public sealed class AiDocumentDraftService(
             + "source {SourceSha256} retention {RetentionDecision} passivate after {PassivateAfterUtc:O}.",
             kind, draft.ReadingTier, draft.Lines.Count, draft.QuarantineFindings.Count, sha256, draft.Source.RetentionDecision,
             draft.Source.PassivateAfterUtc);
+        draft = AiAnswerReceiptWriterV1.FreezeDocumentDraft(draft);
+        if (answerReceipts is null) return AiDocumentDraftResultV1.Of(AiDocumentDraftStatusV1.Unavailable);
+        Guid? answerId;
+        try
+        {
+            answerId = await GuardedAsync(() => answerReceipts.RecordDocumentDraftAsync(companyId, actorId,
+                receiptCorrelationId, draft, receiptPolicyVersion,
+                _ => Fence(), cancellationToken), Fence);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (CapturedAuthorityRefused) { throw; }
+        catch (CapturedAuthorityUnavailable) { throw; }
+        catch (AiAnswerReceiptAuthorityLostException) { return AiDocumentDraftResultV1.Of(AiDocumentDraftStatusV1.Refused); }
+        catch
+        {
+            await Fence();
+            return AiDocumentDraftResultV1.Of(AiDocumentDraftStatusV1.Unavailable);
+        }
         RequireCaptured(companyId, actorId, cancellationToken);
-        return AiDocumentDraftResultV1.Drafted(draft);
+        return answerId is { } recorded && recorded != Guid.Empty
+            ? AiDocumentDraftResultV1.Drafted(draft with { AnswerId = recorded })
+            : AiDocumentDraftResultV1.Of(AiDocumentDraftStatusV1.Unavailable);
     }
 
     /// <summary>Panel + draft capability + the owner's own permission for the kind (the draft never exceeds it).</summary>

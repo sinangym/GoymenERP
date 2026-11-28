@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GoymenERP.Api.Ai.DocumentDrafts;
 
 /// <summary>
@@ -177,7 +179,11 @@ public sealed record AiDocumentDraftResponseV1(
     IReadOnlyList<AiDraftLineV1> Lines,
     AiDraftFieldV1 PayableAmount,
     AiDraftOpenInV1 OpenIn,
-    bool CreatesRecord);
+    bool CreatesRecord)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? AnswerId { get; init; }
+}
 
 public enum AiDocumentDraftStatusV1
 {

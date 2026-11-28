@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Ai.Gateway;
+using GoymenERP.Api.Ai.DocumentDrafts;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.Modules.AiKnowledge.Domain;
 
@@ -13,6 +14,9 @@ public interface IAiAnswerReceiptWriterV1
         Func<CancellationToken, Task> freshConsumerFence, CancellationToken cancellationToken = default);
     Task<Guid?> RecordGeneralChatAsync(Guid companyId, string actorId, string correlationId, AiGatewayAnswerV1 answer,
         Func<CancellationToken, Task> freshConsumerFence, CancellationToken cancellationToken = default) => Task.FromResult<Guid?>(null);
+    Task<Guid?> RecordDocumentDraftAsync(Guid companyId, string actorId, string correlationId, AiDocumentDraftResponseV1 draft,
+        string policyVersion, Func<CancellationToken, Task> freshConsumerFence, CancellationToken cancellationToken = default) => Task.FromResult<Guid?>(null);
+
 }
 
 /// <summary>Final visible Panel answers only; explicit ERP and general-chat profiles share the same content-free owner.</summary>
@@ -25,6 +29,62 @@ public sealed class AiAnswerReceiptWriterV1(IAiAnswerReceiptPersistenceV1? persi
     public Task<Guid?> RecordGeneralChatAsync(Guid companyId, string actorId, string correlationId, AiGatewayAnswerV1 answer,
         Func<CancellationToken, Task> freshConsumerFence, CancellationToken cancellationToken = default) =>
         RecordCoreAsync(companyId, actorId, correlationId, answer, true, freshConsumerFence, cancellationToken);
+
+    public async Task<Guid?> RecordDocumentDraftAsync(Guid companyId, string actorId, string correlationId,
+        AiDocumentDraftResponseV1 draft, string policyVersion, Func<CancellationToken, Task> freshConsumerFence,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (persistence is null || freshConsumerFence is null || companyId == Guid.Empty || !AiAnswerReceiptRulesV1.Token(actorId)
+            || !AiAnswerReceiptRulesV1.Token(correlationId) || !AiAnswerReceiptRulesV1.Token(policyVersion)
+            || draft is null || draft.AnswerId is not null || !ValidDocumentDraft(draft)) return null;
+        var visible = FreezeDocumentDraft(draft);
+        var now = clock.GetUtcNow();
+        if (now == default || now.Offset != TimeSpan.Zero || now > DateTimeOffset.MaxValue.AddDays(-AiAnswerReceiptRulesV1.RetentionDays)) return null;
+        var citationsHash = Hash("[]"); // B3 has typed source provenance, not fabricated ERP citations.
+        var answerHash = Hash(JsonSerializer.Serialize(new { producer = "document-draft.v1", companyId, policyVersion, draft = visible }, Json));
+        var receipt = new AiAnswerReceiptV1(companyId, Guid.NewGuid(), answerHash, citationsHash, AiFeatureV1.Document.ToString(), null,
+            policyVersion, now, now.AddDays(AiAnswerReceiptRulesV1.RetentionDays));
+        var identity = new AiAnswerReceiptIdentityV1(companyId, receipt.AnswerId, actorId, correlationId);
+        await freshConsumerFence(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var stored = await persistence.TryAddAsync(receipt, identity, freshConsumerFence, cancellationToken);
+        await freshConsumerFence(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return stored ? receipt.AnswerId : null;
+    }
+
+    // One detached final visible snapshot is shared by the service and receipt fingerprint. No raw document is persisted here.
+    internal static AiDocumentDraftResponseV1 FreezeDocumentDraft(AiDocumentDraftResponseV1 draft) => draft with
+    {
+        AnswerId = null,
+        Lines = Array.AsReadOnly(draft.Lines.ToArray()),
+        QuarantineFindings = Array.AsReadOnly(draft.QuarantineFindings.ToArray()),
+    };
+
+    private static bool ValidDocumentDraft(AiDocumentDraftResponseV1 draft) => !draft.CreatesRecord
+        && AiDocumentDraftKindsV1.All.Contains(draft.DraftKind, StringComparer.Ordinal) && Tier(draft.ReadingTier)
+        && draft.Source is { ByteLength: > 0 } source && AiAnswerReceiptRulesV1.Hash(source.Sha256)
+        && !string.IsNullOrWhiteSpace(source.MediaType) && source.StoredAtUtc != default && source.StoredAtUtc.Offset == TimeSpan.Zero
+        && source.PassivateAfterUtc.Offset == TimeSpan.Zero && source.PassivateAfterUtc > source.StoredAtUtc
+        && source.RetentionDecision == AiDraftRetentionV1.Decision
+        && draft.QuarantineFindings is not null && draft.QuarantineFindings.All(x => !string.IsNullOrWhiteSpace(x))
+        && Field(draft.DocumentNumber, AiDraftFieldCodesV1.DocumentNumber) && Field(draft.DocumentDate, AiDraftFieldCodesV1.DocumentDate)
+        && Field(draft.Currency, AiDraftFieldCodesV1.Currency) && Field(draft.PayableAmount, AiDraftFieldCodesV1.PayableAmount)
+        && draft.Counterparty is { } party && party.MatchedPartyId != Guid.Empty
+        && Field(party.TaxId, AiDraftFieldCodesV1.CounterpartyTaxId) && Field(party.Name, AiDraftFieldCodesV1.CounterpartyName)
+        && draft.OpenIn == AiDocumentDraftService.OpenIn(draft.DraftKind)
+        && draft.Lines is not null && draft.Lines.Select((line, index) => line is not null && line.LineNumber == index + 1
+            && line.MatchedProductId != Guid.Empty && Field(line.ProductCode, AiDraftFieldCodesV1.ProductCode)
+            && Field(line.Description, AiDraftFieldCodesV1.Description) && Field(line.Quantity, AiDraftFieldCodesV1.Quantity)
+            && Field(line.Unit, AiDraftFieldCodesV1.Unit) && Field(line.UnitPrice, AiDraftFieldCodesV1.UnitPrice)
+            && Field(line.LineAmount, AiDraftFieldCodesV1.LineAmount) && Field(line.Section, AiDraftFieldCodesV1.Section)
+            && Field(line.WallThickness, AiDraftFieldCodesV1.WallThickness) && Field(line.Length, AiDraftFieldCodesV1.Length)).All(x => x);
+    private static bool Field(AiDraftFieldV1? field, string code) => field is not null && field.Code == code
+        && field.Status is AiDraftFieldStatusesV1.Verified or AiDraftFieldStatusesV1.Unverified or AiDraftFieldStatusesV1.Invalid
+        && Tier(field.Source);
+    private static bool Tier(string? tier) => tier is AiDocumentReadingTiersV1.StructuredFile or AiDocumentReadingTiersV1.PdfText
+        or AiDocumentReadingTiersV1.Ocr or AiDocumentReadingTiersV1.PastedText or AiDocumentReadingTiersV1.LocalModel;
 
     private async Task<Guid?> RecordCoreAsync(Guid companyId, string actorId, string correlationId, AiGatewayAnswerV1 answer,
         bool generalChat, Func<CancellationToken, Task> freshConsumerFence, CancellationToken cancellationToken)
