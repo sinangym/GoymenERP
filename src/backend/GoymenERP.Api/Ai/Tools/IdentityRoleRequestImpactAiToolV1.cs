@@ -56,6 +56,8 @@ public sealed class IdentityRoleRequestImpactAiToolV1(IIdentityAccessRequestImpa
             return new(answer?.Outcome switch { IdentityAccessRequestImpactOutcomeV1.Denied => AiToolOutcomeV1.Denied,
                 IdentityAccessRequestImpactOutcomeV1.NotFound => AiToolOutcomeV1.NotFound, _ => AiToolOutcomeV1.Unavailable });
         if (impact is null || impact.CompanyId != context.CompanyId || impact.UserId != target || impact.RoleId != role
+            || impact.CurrentPermissionCodes is null || impact.RequestedRolePermissionCodes is null
+            || impact.AddedPermissionCodes is null || impact.AlreadyHeldCodes is null
             || !ValidPermissions(impact.CurrentPermissionCodes) || !ValidPermissions(impact.RequestedRolePermissionCodes)
             || !ValidCodes(impact.AddedPermissionCodes) || !ValidCodes(impact.AlreadyHeldCodes)) return new(AiToolOutcomeV1.Unavailable);
         // Integrity check of the native code-difference fields only, not a scope/SoD/assignment policy evaluation.
