@@ -6,6 +6,7 @@ import { decodeCreditMovement } from '../finance/creditMovementApi'
 import { decodeCashTransferView } from '../finance/cashTransferContract'
 import { decodeBookValue } from '../finance/cashExchangeBookValue'
 import { BOOK_VALUE_TEXT } from '../finance/cashExchangeBookValueText'
+import { CREDIT_MOVEMENT_TEXT as C } from '../finance/creditMovementText'
 import { WorkDecisionPage } from './WorkDecisionPage'
 import { decodeWorkDecisionPreview,isWorkDecisionRequest,isWorkPackageEffectiveDate,sendWorkDecision } from './workDecisionApi'
 import { NATIVE_FINANCE_WORK_CAPABILITY } from './workNativeFinanceDecision'
@@ -15,6 +16,17 @@ const kinds=['finance.credit-movement.v1','finance.cash-exchange-book-value.v1']
 const preview=(kind:typeof kinds[number])=>kind===kinds[0]?movementPreview():bookPreview()
 const request={expectedVersion:'1',approve:true,reason:null,delegationId:null}
 const title=(kind:typeof kinds[number])=>kind===kinds[0]?T.creditMovementProposal:T.cashBookProposal
+const compensationId='bc430000-0000-4000-8000-000000000007'
+function nonCashPreview(mode:'own'|'direct'|'repayment'){
+  const value=movementPreview(),m=value.creditMovement.movement,s=m.source
+  const actual={occurrenceReference:'SENTETIK exact partial occurrence',funding:mode==='own'?'BankOwnFunds':mode==='direct'?'CompanyDirectDebit':null,
+    originalDebt:mode==='repayment'?{compensationMovementId:compensationId,expectedCompensationVersion:'9007199254740993'}:null,
+    principalSettledAtCompensation:mode==='direct'?'00030.00':null}
+  return {...value,rules:[{...value.rules[0],ruleCode:mode==='repayment'?'finance.credit-movement-non-cash-repayment':'finance.credit-movement-non-cash-compensation',actual:mode==='own'?null:value.rules[0].actual}],
+    references:[...value.references.filter(r=>mode!=='own'||r.role!=='bank-account'),...(mode==='repayment'?[{role:'compensation-movement',recordId:compensationId,label:'SENTETIK original compensation',link:null}]:[])],
+    creditMovement:{...value.creditMovement,bankDisplayName:mode==='own'?null:value.creditMovement.bankDisplayName,
+      movement:{...m,source:{...s,kind:mode==='repayment'?'NonCashRepayment':'NonCashCompensation',bankEffect:mode==='own'?null:s.bankEffect,nonCashActual:actual}}}}
+}
 const response=(value:unknown,status=200,headers:Record<string,string>={})=>new Response(JSON.stringify(value),{status,headers})
 function mount(kind:typeof kinds[number],caps:readonly string[]=[NATIVE_FINANCE_WORK_CAPABILITY[kind]]){
   return renderFinance(<MemoryRouter initialEntries={['/candidate/'+ID]}><Routes><Route path="candidate/:approvalId" element={<WorkDecisionPage kind={kind}/>}/></Routes></MemoryRouter>,
@@ -141,5 +153,57 @@ describe('movement and book human decision states',()=>{
     mount(kind);await screen.findByRole('region',{name:title(kind)});fireEvent.click(screen.getByRole('button',{name:T.approve}));await screen.findByText(T.unknown)
     await commitContext({...shellFor(transition==='company'?COMPANY_B:COMPANY_A,2,[NATIVE_FINANCE_WORK_CAPABILITY[kind]]),sessionBinding:transition==='session'?'SENTETIK another session':'SENTETIK movement book session'})
     await waitFor(()=>expect(screen.queryByRole('button',{name:T.retry})).toBeNull());expect(posts).toBe(1)
+  })
+})
+
+describe('FNS-D129 native noncash decision evidence',()=>{
+  it.each(['own','direct','repayment'] as const)('strictly decodes complete %s native facts and exact original-debt reference',mode=>{
+    const value=nonCashPreview(mode)
+    expect(decodeWorkDecisionPreview(value,COMPANY_A,kinds[0],ID)).toEqual(value)
+    expect(value.rules[0].actual).toBe(mode==='own'?null:'95')
+    expect(value.references.filter(r=>r.role==='compensation-movement')).toHaveLength(mode==='repayment'?1:0)
+    expect(decodeWorkDecisionPreview({...value,sourceVersion:'2'},COMPANY_A,kinds[0],ID)).toBeNull()
+  })
+  it.each(['missing','foreign-debt','debt-version','numeric-version','extra-carrier','missing-ref','foreign-ref','wrong-rule','foreign-company'] as const)('refuses altered carrier or source pairing: %s',fault=>{
+    const value=nonCashPreview('repayment'),m=value.creditMovement.movement,s=m.source,a=s.nonCashActual
+    const {nonCashActual:removed,...without}=s;expect(removed.originalDebt?.compensationMovementId).toBe(compensationId)
+    const changed=fault==='missing'?{...value,creditMovement:{...value.creditMovement,movement:{...m,source:without}}}
+      :fault==='foreign-debt'?{...value,creditMovement:{...value.creditMovement,movement:{...m,source:{...s,nonCashActual:{...a,originalDebt:{...a.originalDebt!,compensationMovementId:ACCOUNT_ID}}}}}}
+      :fault==='debt-version'?{...value,creditMovement:{...value.creditMovement,movement:{...m,source:{...s,nonCashActual:{...a,originalDebt:{...a.originalDebt!,expectedCompensationVersion:'01'}}}}}}
+      :fault==='numeric-version'?{...value,creditMovement:{...value.creditMovement,movement:{...m,source:{...s,nonCashActual:{...a,originalDebt:{...a.originalDebt!,expectedCompensationVersion:2}}}}}}
+      :fault==='extra-carrier'?{...value,creditMovement:{...value.creditMovement,movement:{...m,source:{...s,nonCashActual:{...a,remainingDebt:'70'}}}}}
+      :fault==='missing-ref'?{...value,references:value.references.filter(r=>r.role!=='compensation-movement')}
+      :fault==='foreign-ref'?{...value,references:value.references.map(r=>r.role==='compensation-movement'?{...r,recordId:OTHER_ID}:r)}
+      :fault==='wrong-rule'?{...value,rules:[{...value.rules[0],ruleCode:'finance.credit-movement-repayment'}]}
+      :{...value,companyId:COMPANY_B}
+    expect(decodeWorkDecisionPreview(changed,COMPANY_A,kinds[0],ID)).toBeNull()
+  })
+  it.each(['own','direct','repayment'] as const)('shows every actual %s carrier field before accepting the unchanged four-field decision',async mode=>{
+    const value=nonCashPreview(mode),posts:RequestInit[]=[]
+    vi.stubGlobal('fetch',vi.fn(async(_url:RequestInfo|URL,init?:RequestInit)=>{
+      if(init?.method==='POST'){posts.push(init);return response({companyId:COMPANY_A,kind:kinds[0],itemId:ID,state:'Approved',replayed:false,originalCorrelationId:'SENTETIK'})}return response(value)}))
+    mount(kinds[0]);const region=await screen.findByRole('region',{name:T.creditMovementProposal})
+    for(const label of [C.nonCashFields.nonCashActual,C.nonCashFields.occurrenceReference,C.nonCashFields.funding,C.nonCashFields.originalDebt,C.nonCashFields.principalSettledAtCompensation])expect(within(region).getByText(label)).toBeTruthy()
+    expect(within(region).getByText('SENTETIK exact partial occurrence')).toBeTruthy()
+    if(mode==='repayment'){
+      expect(within(region).getByText('9007199254740993')).toBeTruthy();expect(within(region).getByText(compensationId)).toBeTruthy()
+    }else expect(within(region).getByText(C.funding[mode==='own'?'BankOwnFunds':'CompanyDirectDebit'])).toBeTruthy()
+    if(mode==='direct')expect(within(region).getByText('00030.00')).toBeTruthy()
+    expect(screen.queryByText('a'.repeat(64))).toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:T.approve}));await screen.findByText(T.done)
+    expect(posts).toHaveLength(1);expect(JSON.parse(String(posts[0].body))).toEqual(request)
+  })
+  it('keeps unknown noncash body/key frozen across remount without GET or commercial facts in retry storage',async()=>{
+    const value=nonCashPreview('repayment');let gets=0;const posts:RequestInit[]=[]
+    vi.stubGlobal('fetch',vi.fn(async(_url:RequestInfo|URL,init?:RequestInit)=>{
+      if(init?.method!=='POST'){gets++;return response(value)}posts.push(init)
+      return posts.length===1?new Response(null,{status:503}):response({companyId:COMPANY_A,kind:kinds[0],itemId:ID,state:'Approved',replayed:true,originalCorrelationId:'SENTETIK original'},200,{'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK original'})}))
+    mount(kinds[0]);await screen.findByRole('region',{name:T.creditMovementProposal});fireEvent.click(screen.getByRole('button',{name:T.approve}));await screen.findByText(T.unknown)
+    for(const secret of ['nonCashActual','SENTETIK exact partial occurrence','9007199254740993','principalSettledAtCompensation','sourceFactsDigest'])expect(JSON.stringify(sessionStorage)).not.toContain(secret)
+    cleanup();mount(kinds[0]);await screen.findByText(T.nativeFinanceRetained);expect(gets).toBe(1)
+    expect(screen.queryByRole('region',{name:T.creditMovementProposal})).toBeNull()
+    fireEvent.click(screen.getByRole('button',{name:T.retry}));await screen.findByText(T.done)
+    expect(posts).toHaveLength(2);expect(posts[1].body).toBe(posts[0].body)
+    expect(new Headers(posts[1].headers).get('Idempotency-Key')).toBe(new Headers(posts[0].headers).get('Idempotency-Key'))
   })
 })
