@@ -592,6 +592,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `reporting.export` | + | · | + | · | + | + | · | · | · | · | · | · | + | · | + | · | ÖNERİ | ROL-D24 ("bütün müdür rolleri + GM"); raporun kendi okuma izni ayrıca gerekir; her dışa aktarma kayıt ve denetim üretir. |
 | `reporting.auditor-package.export` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24; YOL-D13/ROL-D13: denetçiye sistem erişimi yok, paket dışa aktarılır. |
 | `reporting.intercompany.read` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | KARARLI | ROL-D15, ROL-D24: grup içi döküm GM + SYS + MUHM. |
+| `purchasing.unordered-commercial-review.decide` | · | · | · | · | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | ALS-D130: gerçek siparişsiz hammadde/ticari mal faturası ticari kontrolü; fiziksel kabul ödeme veya muhasebe onayı değildir. |
 
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 

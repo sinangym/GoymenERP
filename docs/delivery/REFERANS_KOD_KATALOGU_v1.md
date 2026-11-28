@@ -2,7 +2,7 @@
 
 Bu katalog çalışan yeni fonksiyonların kabul listesi değildir. 50 kaynak/test giriş noktasıdır. Her kayıtta gerçek yol, sembol/satır, SHA-256, Git blob, karar ilişkisi, uyarlama sınırı ve yeni kullanım testi bulunur.
 
-**Başlangıç kaynağı:** `claude/tren-2` `c24706af4de4300d4a171eca11459098d87cd14f`; değişen referansların ayrı commit'leri JSON'dadır. 23 kaydın kaynak ve test blobları geçmiş başarılı CI ağacıyla aynıdır; 27 kayıt kaynak/test kanıtına sahiptir. Yerel fark testleri aşağıda belirtilir. Yeni kullanım için SQL, tarayıcı ve işletme kabulü yapılmadı.
+**Başlangıç kaynağı:** `claude/tren-2` `c24706af4de4300d4a171eca11459098d87cd14f`; değişen referansların ayrı commit'leri JSON'dadır. 22 kaydın kaynak ve test blobları geçmiş başarılı CI ağacıyla aynıdır; 28 kayıt kaynak/test kanıtına sahiptir. Yerel fark testleri aşağıda belirtilir. Yeni kullanım için SQL, tarayıcı ve işletme kabulü yapılmadı.
 
 Makine kaynağı: [REFERANS_KOD_KATALOGU_v1.json](REFERANS_KOD_KATALOGU_v1.json). Doğrulayıcı: `python3 -I -S -B tools/verify_delivery_reference_catalog.py`. Windows’ta kurulu Python yürütücüsü kullanılabilir.
 
@@ -17,7 +17,7 @@ Makine kaynağı: [REFERANS_KOD_KATALOGU_v1.json](REFERANS_KOD_KATALOGU_v1.json)
 | REF-INVOICE-01 | Alış faturası kaynağı ve kabul eşleştirme testleri | REFERENCE_PATTERN | Güncel kaynak/test; yerel Purchasing1280 geçti, SQL/CI bekler |
 | REF-CLOSE-01 | Satış normal kapanış eksenleri | SMALL_EXTENSION | Güncel kaynak/test; yeni owner kompozisyonu hedefli doğrulandı, SQL/CI bekler |
 | REF-RISK-01 | Sevkte deterministik risk kapısı | DIRECT_REUSE | Eski CI ağacı eşleşiyor |
-| REF-STOCK-01 | Tek stok defteri ve adet/kg tutarlılığı | DIRECT_REUSE | Eski CI ağacı eşleşiyor |
+| REF-STOCK-01 | Tek stok defteri ve adet/kg tutarlılığı | DIRECT_REUSE | Güncel kaynak/test; eski CI kanıtı yeni sürüme taşınmaz |
 | REF-COST-01 | Şirket ortalama maliyet hesabı | DIRECT_REUSE | Eski CI ağacı eşleşiyor |
 | REF-MFG-01 | Üretim ve stok atomik sarfı | SMALL_EXTENSION | Kaynak/test ve yeni hedefli yerel kontrol |
 | REF-MFG-02 | Üretim iadesi ve çıktı portu | SMALL_EXTENSION | Kaynak/test ve yeni hedefli yerel kontrol |
@@ -25,14 +25,14 @@ Makine kaynağı: [REFERANS_KOD_KATALOGU_v1.json](REFERANS_KOD_KATALOGU_v1.json)
 | REF-LOGISTICS-01 | Yükleme/sevk owner servisi | SMALL_EXTENSION | Kaynak/test var |
 | REF-OPENITEM-01 | Faturadan tek açık kalem | SMALL_EXTENSION | Kaynak/test; güncel SQL kabulü bekliyor |
 | REF-ALLOCATE-01 | Ödeme dağıtımı ve tek para hareketi | DIRECT_REUSE | Eski CI ağacı eşleşiyor |
-| REF-EXPENSE-01 | Masraf ödemesi ve audit/idempotency | SMALL_EXTENSION | Güncel kaynak/test ve yerel fark testi; SQL/CI kabulü bekliyor |
-| REF-CREDIT-01 | Kredi hareketi öneri ve karar | SMALL_EXTENSION | Güncel native kaynak/test ve hedefli yerel doğrulama; SQL/CI kabulü bekliyor |
+| REF-EXPENSE-01 | Masraf ödemesi ve audit/idempotency | SMALL_EXTENSION | Güncel kaynak/test; eski CI kanıtı yeni sürüme taşınmaz |
+| REF-CREDIT-01 | Kredi hareketi öneri ve karar | SMALL_EXTENSION | Güncel kaynak/test; eski CI kanıtı yeni sürüme taşınmaz |
 | REF-CARRY-01 | Cari bakiye virman kaynağı | REFERENCE_PATTERN | Güncel kaynak/test; replay için 5 hedefli test geçti, SQL/CI bekler |
 | REF-BANK-01 | Ekstre import ve tekilleştirme | DIRECT_REUSE | Kaynak/test var |
 | REF-JOURNAL-01 | Kaynaklı fiş taslağı ve farklı kişi onayı | REFERENCE_PATTERN | Kaynak/test var |
 | REF-JOURNAL-02 | Kesin fişe bağlı ters kayıt | REFERENCE_PATTERN | Güncel kaynak/yerel kanıt; eski CI ayrı |
 | REF-WORK-01 | Onay kuralı sürümü ve owner izni | DIRECT_REUSE | Kaynak/test var |
-| REF-WORK-02 | Tek bildirim deposu | DIRECT_REUSE | Kaynak/test var |
+| REF-WORK-02 | Tek bildirim deposu | DIRECT_REUSE | Güncel kaynak/test; eski CI kanıtı yeni sürüme taşınmaz |
 | REF-WORK-03 | Kayda bağlı not ve görev | DIRECT_REUSE | Kaynak/test var |
 | REF-EVENT-01 | Outbox kiralama, tekrar ve teslim | REFERENCE_PATTERN | Eski CI ağacı eşleşiyor |
 | REF-AI-01 | Veri sınıfı ve bütçe kapılı gateway | DIRECT_REUSE | Kaynak/test var |
@@ -56,10 +56,10 @@ Makine kaynağı: [REFERANS_KOD_KATALOGU_v1.json](REFERANS_KOD_KATALOGU_v1.json)
 | REF-LINEAGE-01 | Üretim soy ağacı maliyet payı | DIRECT_REUSE | Eski CI ağacı eşleşiyor |
 | REF-IDEMPOTENCY-01 | Komut tekrar kimliği | REFERENCE_PATTERN | Eski CI ağacı eşleşiyor |
 | REF-AUTHORITY-01 | Güncel yetki yeniden kontrol sözleşmesi | DIRECT_REUSE | Eski CI ağacı eşleşiyor |
-| REF-FIXTURE-01 | API kabul fabrikası | REFERENCE_PATTERN | Kaynak/test var |
+| REF-FIXTURE-01 | API kabul fabrikası | REFERENCE_PATTERN | Güncel kaynak/test; eski CI kanıtı yeni sürüme taşınmaz |
 | REF-RESTORE-01 | Yedek/restore kanıtı doğrulayıcı | REFERENCE_PATTERN | Eski CI ağacı eşleşiyor |
 | REF-EDOC-01 | Satış resmi iptal kanıtı sözleşmesi | REFERENCE_PATTERN | Eski CI ağacı eşleşiyor |
-| REF-IMPORT-01 | Yapılı alış faturası içe aktarımı | REFERENCE_PATTERN | Kaynak/test var |
+| REF-IMPORT-01 | Yapılı alış faturası içe aktarımı | REFERENCE_PATTERN | Güncel kaynak/test; eski CI kanıtı yeni sürüme taşınmaz |
 
 Yeni oturum bütün kataloğu bağlama almaz: paketin `references` kimliklerinden ilgili kayıtları seçer, yalnız bunların kaynak ve testlerini açar. `adaptations` ve `limitations` işletme kuralı yerine geçmez. Kaynak değişince doğrulayıcı katalog güncellenene kadar drift verir.
 

@@ -419,10 +419,10 @@
       "sources": [
         {
           "path": "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Domain/Balances/StockLedger.cs",
-          "line": 137,
+          "line": 183,
           "anchor": "public void Apply(StockMovement movement)",
-          "sha256": "fb6c21e33e1eed6f209e77f20af162670ef9106554d030b38ddbcab374def1c8",
-          "git_blob": "d3810fafb17e90f7678c8575ed8bc5406280ac91"
+          "sha256": "4ba2f4d7bacc23aaebf84b32f1e9551bd66741c40049a9261234f3b94cbc0404",
+          "git_blob": "1520c503880fd8a28d85357878dc026d861ab43b"
         }
       ],
       "tests": [
@@ -434,10 +434,9 @@
           "git_blob": "b630bd7c705eea6dd658c05c08638ef41b01ee97"
         }
       ],
-      "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
-      "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+      "source_commit": "a7d4da709270c63d85cbf1e302a882539bd3e1f5",
+      "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -455,7 +454,12 @@
         "KLN-D119",
         "SAT-D318"
       ],
-      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı."
+      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
+      "prior_source_evidence": {
+        "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+        "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+        "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956"
+      }
     },
     {
       "id": "REF-COST-01",
@@ -842,10 +846,10 @@
       "sources": [
         {
           "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs",
-          "line": 225,
+          "line": 226,
           "anchor": "public async Task<ExpensePaymentCommandResult> RecordAsync(",
-          "sha256": "67b7a82406e69cece3ecdbc289a84411c717833377f2b106e1d46ca91a8d67e9",
-          "git_blob": "912d285f1a6a41889e47a7d7ed81e79fab8e5186"
+          "sha256": "241069ec558beddd8a3af4735fdbdf05af814fa0508ef21b11ae5b090b065d68",
+          "git_blob": "2cbdff31fa6ef57d84f462913fcaabfd1aa0041a"
         },
         {
           "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/SettingsFinanceExpenseItemCatalog.cs",
@@ -860,28 +864,27 @@
           "path": "tests/GoymenERP.Api.IntegrationTests/FinanceExpensePaymentSqlServerRelationalAcceptanceTests.cs",
           "line": 45,
           "anchor": "public async Task Draft_approval_and_record_each_save_once_with_their_attempt_and_audit_and_write_no_movement_row()",
-          "sha256": "f5d6e8ee84883d544a6e22af599041c56e6eeefb8a281dbfca36c4a14afecf2c",
-          "git_blob": "1ec8e63fd005e1a6494fa6569192e1ee7d6772da"
+          "sha256": "9868ec493470e066f7775ee2a4628a2057b85198aab723943183e15c18fea4b4",
+          "git_blob": "32ac1d44a506657e35446393230019cde5c6ce2c"
         },
         {
           "path": "tests/GoymenERP.Finance.UnitTests/FinanceExpenseItemCatalogTests.cs",
           "line": 18,
           "anchor": "public async Task Finance_module_resolves_the_actual_settings_catalog_without_a_synchronous_or_seeded_fallback()",
-          "sha256": "ae0a9ae475d06d0a641145107136cd77de61ac177a053c872e6757924d7bbe5f",
-          "git_blob": "65b4d5a757d15ef1f07e4d1371dadd0c3ca5a32a"
+          "sha256": "4d83a97e0238b05835fd783967447898353ebbdf83e3af8f19ebb33ed3474b00",
+          "git_blob": "23a53c5ae7ae97fbc50720b19ea064c334a2cdd6"
         },
         {
           "path": "tests/GoymenERP.Api.IntegrationTests/FinanceExpensePaymentSqlServerRelationalAcceptanceTests.SettingsCatalog.cs",
           "line": 23,
           "anchor": "public async Task Settings_expense_catalog_drives_native_expense_selection_latest_activation_and_historical_replay_without_seeding()",
-          "sha256": "2a4f76096a28ff24f5a9a90a06e7ec26a32a20b1abb0d4c9922adc95173cb516",
-          "git_blob": "d53c1b602d31d9f9fd65a6bcab98690d1651e51d"
+          "sha256": "c4f06004dd1be7c90653d32a63055c75d4c4bf06bb1c7012e50f15937d1d618c",
+          "git_blob": "656427a74afb5824e6ea297bbbebd0ddc862c3f3"
         }
       ],
-      "source_commit": "66b3c4415d38b7a8c645b466c830532383ca40ea",
+      "source_commit": "a7d4da709270c63d85cbf1e302a882539bd3e1f5",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": null,
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -932,6 +935,11 @@
         "browser": "NOT_RUN",
         "full_ci": "NOT_RUN",
         "k3": "NOT_RUN"
+      },
+      "prior_source_evidence": {
+        "source_commit": "66b3c4415d38b7a8c645b466c830532383ca40ea",
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "historical_ci_url": null
       }
     },
     {
@@ -943,10 +951,10 @@
       "sources": [
         {
           "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.cs",
-          "line": 29,
+          "line": 30,
           "anchor": "public async Task<CreditMovementResultV1> ProposeAsync(FinanceContext context, CommandMetadata metadata,",
-          "sha256": "c8d573fdcf74fa142b5c85f6ccfe47d6d19b15973e25dfc13bf1d56105b7813b",
-          "git_blob": "0919777bacc3cd3364e6643f855590675c916138"
+          "sha256": "9cf1c1d146cf191cac33ac90796d17acd0d6d23ceaef634b7af90886cdceac7b",
+          "git_blob": "50468c38bf64cea81166662a38aafde3d7c44d05"
         }
       ],
       "tests": [
@@ -958,10 +966,9 @@
           "git_blob": "db61f67f5655e3f1908e9d2e65e22f8e6bd56b44"
         }
       ],
-      "source_commit": "1a60099df858aefdbb850b3bfbcedfb69ee95860",
+      "source_commit": "a7d4da709270c63d85cbf1e302a882539bd3e1f5",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": null,
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -1025,6 +1032,11 @@
         "plan_package": "T2/CREDIT-GROUPS",
         "evidence_pointer": "execution.noncash_actual_increment_20261128.local_proof_phases",
         "scope": "Separate exact-head source/local phases; original failures retained. No SQL/browser/CI/K3 acceptance; cross-owner bank proof remains open."
+      },
+      "prior_source_evidence": {
+        "source_commit": "1a60099df858aefdbb850b3bfbcedfb69ee95860",
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "historical_ci_url": null
       }
     },
     {
@@ -1480,8 +1492,8 @@
           "path": "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs",
           "line": 21,
           "anchor": "public async Task DeliverAsync(DeliverWorkNotificationV1 command, CancellationToken cancellationToken = default)",
-          "sha256": "d53bc55bcba49d007794ad2cb4e4dfc35f9f9923ac92fc929270bd4b28acba60",
-          "git_blob": "780a741430963abb2c606a78e45ff11d584eb247"
+          "sha256": "9430b2874213e89c2db57b4a1c982350e438dac8226a677156513476a1241025",
+          "git_blob": "44188b8703e92dcafa8ff7dc563fea31cf3355a8"
         }
       ],
       "tests": [
@@ -1489,14 +1501,13 @@
           "path": "tests/GoymenERP.Api.IntegrationTests/WorkNotificationSqlServerRelationalAcceptanceTests.cs",
           "line": 20,
           "anchor": "public async Task Notification_Down_allows_an_empty_store_and_preserves_delivery_dedup_and_passivation_history()",
-          "sha256": "32325bb4b092818c22f0eb47d4720c96d60a51685efb4520460f8a3fd47d4a96",
-          "git_blob": "29688a6e218e9d4c4699333c7012cb661d58a855"
+          "sha256": "a1f101afcfe136c2fbe26cd07dc34ef1be6da9bdd00124ad07b56f69f4bc5e29",
+          "git_blob": "6360ae7c95c89faa12ed461d1587c9b3dd0dcc79"
         }
       ],
-      "source_commit": "f4ccda30fa7ba8b5e30fd730fd9d377a67e94b2d",
+      "source_commit": "a7d4da709270c63d85cbf1e302a882539bd3e1f5",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": null,
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -1515,7 +1526,12 @@
       ],
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
-      "previous_historical_evidence": "SOURCE_AND_TEST_ONLY"
+      "previous_historical_evidence": "SOURCE_AND_TEST_ONLY",
+      "prior_source_evidence": {
+        "source_commit": "f4ccda30fa7ba8b5e30fd730fd9d377a67e94b2d",
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "historical_ci_url": null
+      }
     },
     {
       "id": "REF-WORK-03",
@@ -2657,10 +2673,10 @@
       "sources": [
         {
           "path": "tests/GoymenERP.Api.IntegrationTests/GoymenErpApiFactory.cs",
-          "line": 32,
+          "line": 33,
           "anchor": "public sealed class GoymenErpApiFactory : WebApplicationFactory<Program>",
-          "sha256": "23c30129788e641f493e16396016692fcff97fcd5af8ae3019821c579c763694",
-          "git_blob": "f1e7b17e2cbe3fb96bc15905eec0e115d014db78"
+          "sha256": "470c1d444cf04033c60a738c8716404ea85569e0013cf0b50318b134fe917cb1",
+          "git_blob": "a35218c3bdc8252e08c23ece82a599d3b883d7a4"
         }
       ],
       "tests": [
@@ -2672,7 +2688,7 @@
           "git_blob": "50bfb433809873f65ac08ef6c85c35b4368146d4"
         }
       ],
-      "source_commit": "b3742be0864282878ab017c3489a4257b1773ba9",
+      "source_commit": "a7d4da709270c63d85cbf1e302a882539bd3e1f5",
       "runtime_acceptance": "NOT_RUN",
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
@@ -2687,7 +2703,6 @@
         "Test dosyasının ilk metodu navigasyon çapasıdır; tek tek test sonucu bu çalışmada okunmadı."
       ],
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
-      "historical_ci_url": null,
       "decision_refs": [
         "AGENTS.md: Mimari değişmezler; owner iş kararını ayrıca seç"
       ],
@@ -2703,6 +2718,11 @@
         "targeted_tests_passed": 94,
         "skipped": 0,
         "sql_acceptance": "NOT_RUN"
+      },
+      "prior_source_evidence": {
+        "source_commit": "b3742be0864282878ab017c3489a4257b1773ba9",
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "historical_ci_url": null
       }
     },
     {
@@ -2806,8 +2826,8 @@
           "path": "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/PurchaseInvoiceImportAdmission.cs",
           "line": 14,
           "anchor": "public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext company, ICurrentUser user,",
-          "sha256": "e0bea5e646c2a7cb815b170b126b587255411a1ffcd027e7c7e95a81ba153445",
-          "git_blob": "025f1322763af6d4e254c1e066be5071c8d847b5"
+          "sha256": "37bd620d78ab13ad67d846a9e373ae1cbb6b11d3f0d2951855ce66eac6b75016",
+          "git_blob": "812f6bb0a4e6205bc18454b6b2f1019b20d0d457"
         }
       ],
       "tests": [
@@ -2815,11 +2835,11 @@
           "path": "tests/GoymenERP.Purchasing.UnitTests/PurchaseInvoiceImportAdmissionTests.cs",
           "line": 18,
           "anchor": "public async Task ALS_D125_without_a_duplicate_match_the_record_needs_no_reason_and_writes_no_note()",
-          "sha256": "47a4ed128d2482d2f746d420ae452ed8c8df5c2ea025c30b7c84e04487aa9988",
-          "git_blob": "b00b2cf88e931a9742b5fd080ec22b8c1b6e894e"
+          "sha256": "879972ca64756738e6131d70420087e89287de2641f0fa7e41df7fbd76531b1e",
+          "git_blob": "b4e0bf8eeb1eefeba4720b0d292fac0c150a74df"
         }
       ],
-      "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+      "source_commit": "a7d4da709270c63d85cbf1e302a882539bd3e1f5",
       "runtime_acceptance": "NOT_RUN",
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
@@ -2834,12 +2854,16 @@
         "Test dosyasının ilk metodu navigasyon çapasıdır; tek tek test sonucu bu çalışmada okunmadı."
       ],
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
-      "historical_ci_url": null,
       "decision_refs": [
         "ALS-D125",
         "ALS-D7"
       ],
-      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı."
+      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
+      "prior_source_evidence": {
+        "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "historical_ci_url": null
+      }
     }
   ],
   "catalog_activation_native_checkpoint": {
