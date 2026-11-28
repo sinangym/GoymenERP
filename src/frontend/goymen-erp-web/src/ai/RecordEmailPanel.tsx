@@ -36,6 +36,7 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
   const [unknown, setUnknown] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [queued, setQueued] = useState(false)
+  const [approvalAttempted, setApprovalAttempted] = useState(false)
 
   useEffect(() => {
     if (!current) return
@@ -53,7 +54,7 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
     && doc.downloadable && (doc.scanState === 'Clean' || doc.scanState === 'SystemGenerated')
     && doc.contentType !== 'application/vnd.goymenerp.record-email+json')
 
-  async function run<TValue>(action: () => Promise<EmailOutcome<TValue>>, success: (value: TValue) => void) {
+  async function run<TValue>(action: () => Promise<EmailOutcome<TValue>>, success: (value: TValue) => void, mayHaveQueued = false) {
     const ticket = live.current
     const captured = boundary.capture()
     if (!current || ticket === '') return
@@ -64,8 +65,8 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
     if (result.type === 'ok') { setUnknown(false); setNotice(null); success(result.value); return }
     if (result.type === 'http') {
       boundary.report(result.status, captured)
-      setUnknown(false)
-      setNotice(result.status === 409 ? T.changed : T.unavailable)
+      setUnknown(mayHaveQueued || unknown)
+      setNotice(mayHaveQueued || unknown ? T.unknown : result.status === 409 ? T.changed : T.unavailable)
     } else { setUnknown(true); setNotice(T.unknown) }
   }
   function prepare(event?: FormEvent) {
@@ -83,14 +84,16 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
   }
   function approve() {
     if (preview === null || busy || unknown || queued) return
-    void run(() => approveEmail(companyId, preview), () => setQueued(true))
+    setApprovalAttempted(true)
+    void run(() => approveEmail(companyId, preview), () => setQueued(true), true)
   }
   function reconcile() {
     if (attempt === null || busy) return
-    void run(() => readEmail(companyId, attempt.body), result => { setPreview(result); setQueued(result.queued) })
+    void run(() => readEmail(companyId, attempt.body), result => { setPreview(result); setQueued(result.queued) }, approvalAttempted)
   }
   function reset() {
-    if (busy || unknown) return
+    if (busy || unknown || approvalAttempted && !queued) return
+    setApprovalAttempted(false)
     setSubject(''); setBody(''); setSelected([]); setPreview(null); setAttempt(null); setQueued(false); setNotice(null)
   }
   if (!current || recipient === null) return null
@@ -134,7 +137,7 @@ export function RecordEmailPanel({ companyId, ownerId, documents }: {
       {notice !== null ? <p role="alert">{notice}</p> : null}
       {queued ? <p role="status">{T.queued}</p> : null}
       {unknown ? <button type="button" disabled={busy} onClick={reconcile}>{T.retry}</button> : null}
-      {!unknown ? <button type="button" disabled={busy} onClick={reset}>{T.reset}</button> : null}
+      {!unknown && (!approvalAttempted || queued) ? <button type="button" disabled={busy} onClick={reset}>{T.reset}</button> : null}
     </section>
   )
 }
