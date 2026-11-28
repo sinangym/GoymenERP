@@ -29,7 +29,7 @@ namespace GoymenERP.Api.Ai;
 /// Answer), which composes a natural language answer whose every number comes from a cited source, or says it cannot answer.
 /// A gateway refusal (feature switch, budget, data class route) is recorded as an <c>ai.request.refused</c> event.
 /// </summary>
-public sealed class AiAskService(
+public sealed partial class AiAskService(
     IOptions<AiRuntimeOptions> options,
     IHostEnvironment environment,
     IAiModelProviderV1 provider,
@@ -334,7 +334,8 @@ public sealed class AiAskService(
         AiRuntimeLimits limits,
         SortedSet<string> grantedRoleCodes,
         CancellationToken cancellationToken,
-        AiOpenRecordContextBindingV1? recordContext = null)
+        AiOpenRecordContextBindingV1? recordContext = null,
+        Func<CancellationToken, Task<bool>>? freshExternalAdmission = null)
     {
         var tool = catalog.Find(call.ToolId, call.ToolVersion);
         if (tool is null)
@@ -409,6 +410,10 @@ public sealed class AiAskService(
                 companyId, actorId, ErpPermissions.AiPanelUse, descriptor, cancellationToken);
             return ToolRun.Failed(AiAskResultV1.Of(AiAskStatusV1.Refused));
         }
+
+        if (freshExternalAdmission is not null && !await freshExternalAdmission(cancellationToken))
+            return ToolRun.Failed(AiAskResultV1.Of(AiAskStatusV1.Refused));
+        cancellationToken.ThrowIfCancellationRequested();
 
         AiReadResultV1? read;
         try

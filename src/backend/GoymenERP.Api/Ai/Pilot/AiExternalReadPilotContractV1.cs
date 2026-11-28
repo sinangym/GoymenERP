@@ -33,3 +33,15 @@ public interface IAiExternalReadPilotAdmissionAuditV1
     Task<bool> RecordAdmissionAsync(AiExternalReadPilotAuditV1 metadata,
         Func<CancellationToken, Task> freshConsumerFence, CancellationToken cancellationToken) => Task.FromResult(false);
 }
+
+/// <summary>Detached exact approved metadata, never a grant or an egress activation.</summary>
+public sealed record AiExternalReadPilotApprovalV1(string PolicyId, int PolicyVersion, string PolicyDigest,
+    AiExternalReadPilotToolV1 Tool);
+
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed record AiExternalReadPilotRequestV1(string ToolId, string ToolVersion, System.Text.Json.JsonElement Arguments);
+public enum AiExternalReadPilotStatusV1 { Read = 1, Disabled = 2, Unavailable = 3, Refused = 4, Invalid = 5, NotFound = 6 }
+/// <summary>Only reviewed scalar fields from the deterministic owner. No model answer, titles, names or record links.</summary>
+public sealed record AiExternalReadPilotResponseV1(Guid CompanyId, string ToolId, string ToolVersion,
+    string PolicyId, int PolicyVersion, string PolicyDigest, string ContentJson, string SourceVersion, DateTimeOffset AsOfUtc);
+public sealed record AiExternalReadPilotResultV1(AiExternalReadPilotStatusV1 Status, AiExternalReadPilotResponseV1? Response = null);

@@ -14,8 +14,39 @@ public sealed class AiExternalReadPilotAdmissionV1(AiToolCatalog catalog, IAiExt
     ICompanyContext company, ICurrentUser user, IActorSessionBindingResolver sessions,
     IErpAuthorityRevalidationService authority, IAiExternalReadPilotAdmissionAuditV1? audit = null)
 {
-    public async Task<bool> CheckAsync(AiServerContextV1 context, string toolId, string version, bool release,
-        CancellationToken cancellationToken = default)
+    public Task<bool> CheckAsync(AiServerContextV1 context, string toolId, string version, bool release,
+        CancellationToken cancellationToken = default) => CheckCoreAsync(context, toolId, version, release, null, true, cancellationToken);
+
+    public Task<bool> CheckBoundAsync(AiServerContextV1 context, string toolId, string version, bool release,
+        string expectedPolicyDigest, CancellationToken token = default) =>
+        string.IsNullOrWhiteSpace(expectedPolicyDigest) ? Task.FromResult(false)
+            : CheckCoreAsync(context, toolId, version, release, expectedPolicyDigest, true, token);
+
+    public Task<bool> RevalidateBoundAsync(AiServerContextV1 context, string toolId, string version,
+        string expectedPolicyDigest, CancellationToken token = default) =>
+        string.IsNullOrWhiteSpace(expectedPolicyDigest) ? Task.FromResult(false)
+            : CheckCoreAsync(context, toolId, version, false, expectedPolicyDigest, false, token);
+
+    public async Task<AiExternalReadPilotApprovalV1?> ReadApprovalAsync(AiServerContextV1 context,
+        string toolId, string version, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!SameContext(context)) return null;
+        try
+        {
+            var policy = Snapshot(await policies.ReadApprovedAsync(context.CompanyId, context.ActorId, token));
+            var descriptor = catalog.Find(toolId, version)?.Descriptor;
+            if (descriptor is null || !Eligible(policy, descriptor, context)) return null;
+            var digest = Digest(policy!);
+            if (!await CheckBoundAsync(context, toolId, version, false, digest, token)) return null;
+            return new(policy!.PolicyId, policy.Version, digest,
+                policy.Tools.Single(x => x.ToolId == toolId && x.Version == version));
+        }
+        catch (Exception error) when (error is not OperationCanceledException) { return null; }
+    }
+
+    private async Task<bool> CheckCoreAsync(AiServerContextV1 context, string toolId, string version, bool release,
+        string? expectedPolicyDigest, bool recordAudit, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!SameContext(context) || audit is not { IsAvailable: true }) return false;
@@ -27,10 +58,11 @@ public sealed class AiExternalReadPilotAdmissionV1(AiToolCatalog catalog, IAiExt
             if (descriptor is null || !Eligible(policy, descriptor, context)) return false;
             // Snapshot the exact approved metadata before subsequent awaits (not a second persistent ledger).
             var digest = Digest(policy!);
+            if (expectedPolicyDigest is not null && digest != expectedPolicyDigest) return false;
             if (!await Fresh()) return false;
             cancellationToken.ThrowIfCancellationRequested();
             // An injected durable admission audit is required; its record proves no tool call, dispatch or activation.
-            var recorded = await audit.RecordAdmissionAsync(new(context.CompanyId, context.ActorId, context.SessionId,
+            var recorded = !recordAudit || await audit.RecordAdmissionAsync(new(context.CompanyId, context.ActorId, context.SessionId,
                 context.CorrelationId, policy!.PolicyId, policy.Version, digest, descriptor.ToolId, descriptor.Version, release), async _ =>
                 {
                     if (!await Fresh()) throw new UnauthorizedAccessException("Pilot admission authority changed.");
