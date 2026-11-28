@@ -70,8 +70,8 @@ Bu bölüm başlangıç anıdır; güncel teslim ve kalan kabul kanıtları aşa
 | T2/WP-C2 | P1 / K3 | DECISION_REQUIRED | T2/WP-C1-LEDGER |
 | T2/WP-C3 | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | T2/WP-C1-LEDGER |
 | T2/WP-C5 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
-| T2/WP-C7 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
-| T2/WP-C8 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| T2/WP-C7 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
+| T2/WP-C8 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP-C9 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | T2/WP-B2 |
 | T2/YOL-D40 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | T2/WP8 |
 | T2/CREDIT-GROUPS | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
@@ -483,3 +483,5 @@ Aynı dar kaynak kapanışında ROLE-UX ilk rol/canlı rol/native komut bağlant
 29 Kasım birleşik kaynak farkı (`e20856eed`): NOPO hizmet/malzeme/karma kısmi eşleme, dokunulmamış temel-birim kabulünün kesin fatura maliyet payları, gerçek Sales tahsis adayları/ekranı ve C7 mevcut Belge Kasası+C1 insan onayı+kuyruk bağlantısı entegre edildi. Üç migration üretildi, uygulanmadı; ilk kilitli Down52376/52378/52379 geçmişi korur. Dar modül kontrolleri145/37/32/25, seçili arayüz89 test geçti; atlanan0. İlk başarısız kontroller ve düzeltmeleri saklandı. C7 kuyruk teslimat değildir; policy/account/provider yoksa kapalıdır. NOPO/UNIT/C7 kısmi; 21 kaynak/yerel,7 kısmi,13 diğer durumu değişmedi. SQL/tarayıcı/tamCI/ikiK3 NOT_RUN.
 
 29 Kasım C7 doğrulama farkı (`3b29346a7`): Gerçek kayıtlı arşiv sürümünden gelen yanıt sınıflandırması, karantina/yerel-sınıflandırıcı portu ve değişen şirket/kayıt/belge/yetkide eski UI sonucunun kesilmesi bağlandı. Gönderim önizlemesi ve gelen yanıt okuması ayrıdır; kuyruk teslimat sayılmaz. API/native owner/mahremiyet38/38 ve seçili arayüz100/100 PASS, atlanan0; TSC0, API/test kaynak derlemesi0hata/0uyarı. İlk descriptor/authority/fixture hataları saklandı ve gerçek nedenleri düzeltildi. UNIT sahte-kg transfer koruması11/11PASS0skip; gerçek temel-birim transferi hâlâ açık. C7 kaynak kısmi; SQL/tarayıcı/tamCI/ikiK3 NOT_RUN.
+
+29 Kasım kaynak kapanış farkı: C7 kayda bağlı toplu insan onayı/kuyruk ve arşiv yanıt iskeleti (`32b8be883`), C8 AI-D57 üç araçlık salt sayı/tamlık/iş tarihi köprüsü (`ca1be24a7`, `d8c39da86`) kaynak seviyesinde kapandı. 41 pakette23 kaynak/yerel,5 kısmi,13 diğer kapı durumu; bu işletme kabul oranı değildir. API/test kaynağı derlemesi0/0, seçili24 native ve ayrı3 delta testi PASS0skip, seçili14 arayüz PASS0skip, TSC0; ilk TypeScript tel tipi hatası düzeltilip kaydı korundu. Gerçek hesap/OAuth/sağlayıcı/hukuk/retention aktivasyonu açılmadı; kuyruk teslim değildir. NOPO hizmet kontrolü ve B1/B2 ortak Work kanıt kaynakları entegre, yeni birleşik doğrulama bekler. UNIT gerçek temel-birim transferinin kalan API/UI/çok-bucket/iptal bağlantıları sürüyor. SQL/tarayıcı/tam CI/iki K3 NOT_RUN.

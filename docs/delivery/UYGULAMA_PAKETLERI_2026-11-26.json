@@ -720,7 +720,8 @@
       "decisions": [
         "DEC-PRD-007",
         "ALS-D129",
-        "URN-D27"
+        "URN-D27",
+        "URN-D28"
       ],
       "depends_on": [],
       "open_decisions": [
@@ -742,7 +743,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Define actual nonsteel family/unit-role and quantity-stock contract against current owner paths, then implement required differences. Current generic service support is reused; new IDs are not physical conversion or live company setup. No empty compatibility layer or guessed scale/density/profile activation.",
+      "next_action": "Complete the same native transfer base-unit plan/dispatch/receipt-document/partial accept/cancel adapters, actual bucket quantity proof, V2 API/UI, generated migration/snapshot and Logistics source compatibility. Remaining real quantity stays in transit; no fake kg/tolerance/loss. Real unit profiles and final SQL/browser/full CI/two K3 are separate.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -1518,7 +1519,8 @@
       "decisions": [
         "ALS-D130",
         "DEC-PUR-001",
-        "ALS-D7"
+        "ALS-D7",
+        "ALS-D133"
       ],
       "depends_on": [],
       "open_decisions": [
@@ -1540,7 +1542,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Whole genuine material-line commercial review, durable match-options/UI, native match/finalize/admission/outbox and derived Work info connected. Complete partial/many receipt and service matching, real department-needs routing and late/base valuation; then mandatory SQL/browser/full CI/twoK3. No fake PO/price/stock/debt.",
+      "next_action": "Integrate and verify the approved independent one-time native service control, purpose UI and derived Work follow-ups; current partial/multiple invoice links and base-unit cost shares reuse existing owners. Company service-control grant is an actual human assignment; no invented department relation. Final SQL/browser/full CI/two K3 remain pending.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7584,7 +7586,7 @@
       "backlog_parent": "W5-AIGATEWAY",
       "title": "Onaylı e-posta ve yanıt hattı",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K2",
       "scope": "Kayıtlı cari alıcıları; somut alıcı/içerik onayı; gelen metin karantinası; otomatik gönderim yok.",
@@ -7645,7 +7647,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Complete record-bound durable human preview/approval using C1 and existing Documents vault; narrow ai.email.send is defined without grants. No model tool access to send. Absent source-record approved retention or real account keeps execution closed; native send/outbox and UI source are in progress.",
+      "next_action": "Source scope closed: registered bulk recipients, exact record/vault human preview/queue and archived incoming classification scaffold. Real mailbox intake/transport/account, approved source-record retention and local provider are human activation/setup gates; final SQL/browser/full CI/two independent K3 remain mandatory. Queue is not delivery.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7702,6 +7704,19 @@
           "permission": "315 total/17Critical; ai.email.send ungranted nonCritical. Recipient purpose read grants no generic account/list access.",
           "remaining": "Other source-record family/bulk UI and real mailbox intake/account/retention/local provider setup; SQL/browser/full CI/two K3 NOT_RUN. Incoming archive classification is not transport authenticity or ERP action.",
           "artifacts": "closure-20261129/email-native-closure-verified.trx;email-incoming-coherent-final-ui.json;email-incoming-coherent-final-types.log"
+        },
+        "source_closure_20261129": {
+          "source_commits": [
+            "32b8be883"
+          ],
+          "scope": "Native C1/record archive reused for party, sales order and purchase order; actual owner party distinct from record; additional registered recipients require existing Cari list capability. All recipient/account versions and attachments freeze into one operation. Incoming archive classifier reads actual bound owner; no general mailbox or automatic send.",
+          "local_checks": {
+            "api_test_source_build": "0 errors / 0 warnings",
+            "native_delta": "2 owner-family archive cases PASS, skip0; included in separate 3-case delta cohort",
+            "ui": "14 selected cases PASS, skip0",
+            "typescript": "exit0 after correcting unknown wire ownerKind narrowing; initial failure retained"
+          },
+          "acceptance": "Actual SQL/browser/full CI/two exact-head K3 NOT_RUN. Real queue delivery/provider/account/retention not activated."
         }
       }
     },
@@ -7710,7 +7725,7 @@
       "backlog_parent": "W5-AIGATEWAY",
       "title": "Dış asistana salt okunur pilot",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K2",
       "scope": "3–5 hassas olmayan araç; kullanıcı bazlı kimlik; ortak secret veya yazma aracı yok.",
@@ -7734,7 +7749,8 @@
         "Tam davranış ve runtime kabulü: NOT_RUN."
       ],
       "decisions": [
-        "AI-D28"
+        "AI-D28",
+        "AI-D57"
       ],
       "depends_on": [],
       "open_decisions": [],
@@ -7752,7 +7768,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Complete approved tool/data/identity/legal activation gates and configure the durable admission-audit owner before any external pilot. No endpoint or dispatch is active.",
+      "next_action": "Source scope closed for the three AI-D57 aggregate-only native read bridges. Default-disabled explicit per-user/company policy has no approvals; native runtime, owner authority, audit and same-policy release fences remain mandatory. Actual OAuth/external identity/provider/legal/activation and final SQL/browser/full CI/two K3 remain separate gates.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7796,7 +7812,19 @@
         ],
         "scope": "Metadata-only external read admission partial; policy/audit adapters unconfigured and fail-closed. No actual dispatch, endpoint, provider/account/secret/flag activation or approved candidate tool list. Existing data-class/local-only/knowledge permission rules cannot be overridden.",
         "checks": "20 controlled fake-port tests PASS included in4f570741-case batch, not additional; runtime/external pilot NOT_RUN.",
-        "remaining": "Actual tool/version/description-pin/data-field approval, user identity, account/KVKK/security/subscription/budget and audit owner activation gates remain incomplete."
+        "remaining": "Actual tool/version/description-pin/data-field approval, user identity, account/KVKK/security/subscription/budget and audit owner activation gates remain incomplete.",
+        "source_closure_20261129": {
+          "source_commits": [
+            "ca1be24a7",
+            "d8c39da86"
+          ],
+          "scope": "Exactly approved role counts, my-task counts and awaiting-me counts/completeness/businessDate. Native deterministic owner runner, no model or duplicate tool runtime. Nonnegative Int64 count tokens, boolean completeness, real ISO date only; names/record lists/links/amounts rejected. No configured users/company approvals or activation.",
+          "local_checks": {
+            "source_build": "0 errors / 0 warnings",
+            "native_cohort": "24 selected C8/archive cases PASS skip0; separate 3-case changed-audit/archive delta PASS skip0; no summed full suite claim"
+          },
+          "acceptance": "SQL/browser/full CI/two exact-head K3 NOT_RUN; no live external protocol/account/provider/OAuth activated."
+        }
       }
     },
     {
@@ -8862,7 +8890,7 @@
       "id": "Q-C7-SEND-AUTHORITY",
       "question": "C7 preparation and batch human-send approval need explicit company-scoped authority mapping.",
       "recommendation": "Apply approved AI-D55/D56 through existing native owners, not a second mail store.",
-      "blocks": "No unresolved send-authority policy; actual native durable approval/outbox, vault binding and source-record retention proof still require implementation. Missing real account or retention proof closes execution.",
+      "blocks": "Authority/source scope answered and source implemented; actual mailbox/account/approved record retention/provider activation and mandatory integrated acceptance remain.",
       "kind": "ANSWERED_BY_USER",
       "issue": "https://github.com/sinangym/GoymenERP/issues/1189#issuecomment-7240537218",
       "answer": "AI-D55/D56, user approved 29 November: ai.email.send nonCritical and never auto-granted; one authorized human including initiator approves exact recipients/subject/content/attachments. Record-bound emails only, existing Documents source-record approved retention; automatic send/account activation/general email/destruction remain closed."
@@ -8901,14 +8929,14 @@
       "id": "Q-UNITS",
       "question": "Gerçek ürün ailesi–birim matrisi ve onaylı dönüşüm parametreleri (uygun birim desteği yönü cevaplı)",
       "recommendation": "Çelik kg/adet korunur; sarf/ekipman kendi onaylı birimi, hizmet fiziksel stok dışı.",
-      "blocks": "Domain kontratı",
+      "blocks": "Actual company product-family profiles/conversion values and activation; generic source support proceeds without invented profile values.",
       "kind": "WHEN_PACKAGE_REACHES_GATE"
     },
     {
       "id": "Q-NOPO-APPROVER",
       "question": "Tür/departman bazlı gerçek ihtiyaç sorumlusu ve rutin gider politika değerleri; destek ve sorumluluk ayrımı yönü cevaplı",
-      "recommendation": "Mal/hizmet teslim sahibi ayrı; hammadde ticari kontrol ALMM, fatura fark MUHM; gider/yatırım tür eşlemesi Sinan belirlesin.",
-      "blocks": "İlk kullanım kaynak türleri; geçmiş sipariş uydurma yok",
+      "recommendation": "ALS-D133 answered the independent once-per-source service-control authority; current narrow permission is nonCritical and ungranted. Real department/person/company assignments and any routine-expense policy remain human setup; no exemption without approved policy.",
+      "blocks": "Actual people/company assignment and routine-policy activation only; source integration does not wait for actual assignments.",
       "kind": "WHEN_PACKAGE_REACHES_GATE"
     },
     {

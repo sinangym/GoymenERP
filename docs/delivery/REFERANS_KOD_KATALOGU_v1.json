@@ -1685,20 +1685,20 @@
           "path": "src/backend/GoymenERP.Api/Ai/Commands/AiCommandPipeline.cs",
           "line": 67,
           "anchor": "public Task<AiCommandPipelineResultV1> ExecuteAsync(Guid previewId, string? previewHash, Guid approvalId, CancellationToken cancellationToken = default) =>",
-          "sha256": "ce8b3020b40188f149956e55433fa1c9da7f687c20c8b3a5f6abdfdf9281c5bb",
-          "git_blob": "dc4669f93a546fbfe3312fda7155436272ca9775"
+          "sha256": "d64b45b8d451791959129090346d37d9ec151330d31785038ef25284a203851b",
+          "git_blob": "bb49ebfa4575497b2084c82aa100eb3449358dc8"
         }
       ],
       "tests": [
         {
           "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
-          "line": 60,
+          "line": 87,
           "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
-          "sha256": "cf4a231a8d04c541170bf7f37b1e079a4dc4f17e86fb2981167ab71f58e71898",
-          "git_blob": "50bfb433809873f65ac08ef6c85c35b4368146d4"
+          "sha256": "dcca65e01778a9dced34901c6f4d6e3f714616caf63721c9d3d2a75abfa3f734",
+          "git_blob": "e902dc274dc02f2ea978e520b462ac10ff133b7f"
         }
       ],
-      "source_commit": "b3742be0864282878ab017c3489a4257b1773ba9",
+      "source_commit": "dadd1cb5b192c0afa155ca6754b0ff320785e49e",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -1733,6 +1733,11 @@
         "targeted_tests_passed": 94,
         "skipped": 0,
         "sql_acceptance": "NOT_RUN"
+      },
+      "previous_reference_checkpoint": {
+        "source_commit": "b3742be0864282878ab017c3489a4257b1773ba9",
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "historical_ci_url": null
       }
     },
     {
@@ -1851,10 +1856,10 @@
       "sources": [
         {
           "path": "src/backend/Modules/Documents/GoymenERP.Modules.Documents.Application/DocumentService.cs",
-          "line": 66,
-          "anchor": "public async Task<DocumentUploadResponse> UploadAsync(UploadDocumentRequest request, DocumentCommandMetadata metadata,",
-          "sha256": "eedbe8a2d87c3deae1e208b63bd67d3356e8e013fb477919dab6e49ea2f2c67b",
-          "git_blob": "e8a0c603bba3e4a0c5c39e608e43cf19c9203501"
+          "line": 47,
+          "anchor": "public sealed partial class DocumentService(",
+          "sha256": "6eb4a1c193888bee8b756677dd579c2b97c40db3524f671adf409f287dac0da3",
+          "git_blob": "9b84468b7599c996f75cbaca760f4d180a65bce3"
         }
       ],
       "tests": [
@@ -1866,10 +1871,10 @@
           "git_blob": "fac8e83a4626bca93682138ce8b7c5d780e3a612"
         }
       ],
-      "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
-      "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+      "source_commit": "dadd1cb5b192c0afa155ca6754b0ff320785e49e",
+      "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+      "historical_ci_url": null,
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -1893,7 +1898,12 @@
         "KLN-D50",
         "KLN-D60"
       ],
-      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı."
+      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
+      "previous_reference_checkpoint": {
+        "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+        "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+        "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956"
+      }
     },
     {
       "id": "REF-PDF-01",
@@ -2124,8 +2134,8 @@
           "path": "src/frontend/goymen-erp-web/src/identity/AccessGrantPanel.test.tsx",
           "line": 21,
           "anchor": "it('uses the server critical flag to open a request instead of directly assigning a role', async () => {",
-          "sha256": "26fff7f77e4b9b48826d862902a7bc19fe915052d8357ca6b3c9f4f944b360c9",
-          "git_blob": "db053fa369cf660fb996469a0329309be0ab7bb7"
+          "sha256": "0b9ba0a5e253442b3d918ab304aaa6516bf1e088baed3f0e4019835e0f9f9627",
+          "git_blob": "b2cd82af4dbd4785cc719a8e9b0a1f5177887ea8"
         },
         {
           "path": "src/frontend/goymen-erp-web/src/identity/IdentityUserManagementRoleSelection.test.tsx",
@@ -2135,10 +2145,10 @@
           "git_blob": "cfad89d7d36dd94649cf92648bcfba2202583dc3"
         }
       ],
-      "source_commit": "f7aafd03c10c14d11b7c0c866f4df1d174337009",
+      "source_commit": "dadd1cb5b192c0afa155ca6754b0ff320785e49e",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+      "historical_ci_url": null,
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -2158,7 +2168,12 @@
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_source_commit": "6a8480eff9f1fb6240cba422de0120e4cb00d6ce",
       "previous_historical_evidence": "HISTORICAL_CI_TREE_MATCH",
-      "local_verification": "C3 agent9357:5 complete files80/80 passed,skip0; tsc failed unused test parameter. Agent377 test-only callback fix:full panel22/22 passed,skip0; fulltsc/lint exit0. Other4 unchanged files58pass are separate-head proof. Integrated frontend blobs match377. Not native HTTP/SQL/browser/CI/K3 or effective grant acceptance."
+      "local_verification": "C3 agent9357:5 complete files80/80 passed,skip0; tsc failed unused test parameter. Agent377 test-only callback fix:full panel22/22 passed,skip0; fulltsc/lint exit0. Other4 unchanged files58pass are separate-head proof. Integrated frontend blobs match377. Not native HTTP/SQL/browser/CI/K3 or effective grant acceptance.",
+      "previous_reference_checkpoint": {
+        "source_commit": "f7aafd03c10c14d11b7c0c866f4df1d174337009",
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956"
+      }
     },
     {
       "id": "REF-MIGRATION-01",
@@ -2682,13 +2697,13 @@
       "tests": [
         {
           "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
-          "line": 60,
+          "line": 87,
           "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
-          "sha256": "cf4a231a8d04c541170bf7f37b1e079a4dc4f17e86fb2981167ab71f58e71898",
-          "git_blob": "50bfb433809873f65ac08ef6c85c35b4368146d4"
+          "sha256": "dcca65e01778a9dced34901c6f4d6e3f714616caf63721c9d3d2a75abfa3f734",
+          "git_blob": "e902dc274dc02f2ea978e520b462ac10ff133b7f"
         }
       ],
-      "source_commit": "a7d4da709270c63d85cbf1e302a882539bd3e1f5",
+      "source_commit": "dadd1cb5b192c0afa155ca6754b0ff320785e49e",
       "runtime_acceptance": "NOT_RUN",
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
@@ -2723,7 +2738,13 @@
         "source_commit": "b3742be0864282878ab017c3489a4257b1773ba9",
         "historical_evidence": "SOURCE_AND_TEST_ONLY",
         "historical_ci_url": null
-      }
+      },
+      "previous_reference_checkpoint": {
+        "source_commit": "a7d4da709270c63d85cbf1e302a882539bd3e1f5",
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "historical_ci_url": null
+      },
+      "historical_ci_url": null
     },
     {
       "id": "REF-RESTORE-01",

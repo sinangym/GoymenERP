@@ -480,6 +480,8 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `purchasing.invoices.approve-variance` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | KARARLI | ROL-D10: Muhasebe Müdürü onaylar; siparişi onaylayan Satınalma Müdürü onaylamaz. |
 | `purchasing.invoices.finalize` | + | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Kesinleştirme (SAT-D230 emsali). |
 | `purchasing.unordered-commercial-review.decide` | · | · | · | · | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | ALS-D130: gerçek siparişsiz hammadde/ticari mal faturası ticari kontrolü; fiziksel kabul ödeme veya muhasebe onayı değildir. |
+| `purchasing.unordered-service-control.decide` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | ALS-D133: ilgili bölümün bağımsız hizmet kabul kontrolü; gerçek kişi/şirket ataması insan kapısıdır. Otomatik rol önerisi veya grant yok. |
+| `ai.email.send` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | AI-D55: yalnız kayda bağlı somut e-posta gönderiminin insan onayı; alıcı/konu/içerik/ekler bağlıdır. Critical değil; hiçbir role atanmaz. Gerçek hesap ve otomatik gönderim kapalı. |
 
 ### Muhasebe (17 izin)
 

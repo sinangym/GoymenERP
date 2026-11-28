@@ -20,7 +20,10 @@ public static class InventoryTransferRegistration
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IInventoryTransferWriterV1>(provider => provider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryTransferReaderV1>(provider => provider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventoryTransferWriterV2>(provider => provider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventoryTransferReaderV2>(provider => provider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryTransferCommandV1, InventoryTransferCommandService>();
+        services.AddScoped<IInventoryTransferCommandV2>(provider => (InventoryTransferCommandService)provider.GetRequiredService<IInventoryTransferCommandV1>());
         services.AddScoped<IInventoryTransferQueryV1, InventoryTransferQueryService>();
         services.AddScoped<IInventoryTransferPlanCandidatesV1>(CreateTransferPlanCandidates);
         // LOJ-D20: the read-only list of dispatches whose source scale setting could not be read ("kontrol edilemedi").
@@ -31,6 +34,7 @@ public static class InventoryTransferRegistration
         services.AddScoped<IInventoryTransferReceiptCommandV1, InventoryTransferReceiptCommandService>();
         services.AddScoped<IInventoryTransferReceiptQueryV1, InventoryTransferReceiptQueryService>();
         services.AddScoped<IInventoryTransferReceiptDocumentsV1, InventoryTransferReceiptDocuments>();
+        services.AddScoped<IInventoryTransferReceiptDocumentsV2>(provider => (InventoryTransferReceiptDocuments)provider.GetRequiredService<IInventoryTransferReceiptDocumentsV1>());
         services.AddScoped<IInventoryTransferReceiptWorkV1, InventoryTransferReceiptWork>();
         services.AddScoped<IInventoryTransferReverseWriterV1>(provider => provider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryTransferReverseReaderV1>(provider => provider.GetRequiredService<InventoryStore>());
