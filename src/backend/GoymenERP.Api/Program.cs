@@ -467,6 +467,7 @@ builder.Services.AddLogisticsModule(
 builder.Services.AddScoped<IPurchasingPartyAccountPortV1, CounterpartyPurchasingPartyAccountPortV1>();
 builder.Services.AddScoped<IPurchaseUnorderedSupplierPortV1, PurchaseUnorderedSupplierPortV1>();
 builder.Services.AddScoped<PurchaseUnorderedFormReadV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.Contracts.IAccountingFiscalClassificationSourceReaderV1, GoymenERP.Api.AccountingRuntime.PurchaseFiscalClassificationSourceV1>();
 builder.Services.AddScoped<IProductPurchaseEligibilityPortV1, ProductPurchaseEligibilityPort>();
 builder.Services.AddScoped<IPurchaseUnorderedProductEligibilityPortV1, ProductUnorderedAcceptanceEligibilityPort>();
 // AK-3 (SAT-D437): a piece line's theoretical kg/piece is read from the Product owner at order approval and recorded on the line.
