@@ -62,7 +62,7 @@ Bu bölüm başlangıç anıdır; güncel teslim ve kalan kabul kanıtları aşa
 | T2/WP3 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP8 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | T2/WP3 |
 | T2/WP10 | P1 / K2 | DECISION_REQUIRED | — |
-| T2/WP-B1 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| T2/WP-B1 | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | T2/WP-B2 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | T2/WP-B4 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
 | T2/WP-B5 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
@@ -455,3 +455,5 @@ Aynı dar kaynak kapanışında ROLE-UX ilk rol/canlı rol/native komut bağlant
 28 Kasım EXPENSE-CATALOG: mevcut Settings ExpenseType okuma portu Finance ödeme sahibine ve mevcut ekrana bağlandı; ikinci katalog/seed yok. Finance 2602 test, HTTP/Work 126 test ve UI61/TSC0/lint0 ayrı kaynak sürümlerinde geçti; exact-head zaman damgaları paket JSON içindedir. İlk UI koşusundaki üç uyarı saklandı ve kural susturulmadan düzeltildi. Üç gerçekSQL test kaynağı derlendi/envantere alındı, SQL yürütülmedi. Yalnız SOURCE_IMPLEMENTED_LOCAL; tarayıcı/CI/ikiK3/işletme kabulü ve final pinler bekler. 41 paket ve50 referans korunur.
 
 28 Kasım çalışma devri: 41 pakette17 kaynak/yerel uygulama,10 kısmi kaynak ve14 inceleme/sözleşme/karar/bağımlılık/kabul kapısı vardır; bu dağılım canlıya hazır paket sayısı değildir. EXPENSE-CATALOG kaynak/yerel kapanışı kaydedildi. Sıradaki B1 üretim kaydı bağlamı için kısa ön inceleme, alt oturum kullanım sınırı nedeniyle teslim edilmedi; uygulama GO'su verilmedi ve yeni kaynak geliştirmesi tamamlanmış sayılmadı. Ücretli alternatif veya hesap/sağlayıcı değişikliği açılmadı. Mevcut açık kararlar, gerçek SQL/tarayıcı, final pin/tam CI/iki bağımsız K3 ve insan aktivasyon kapıları korunur.
+
+28 Kasım B1 üretim bağlantısı: `3285ff8ef`/`4404ab7df`/`cc79df45b` ile native üretim planı ve emri altıncı/yedinci exact-record aileleri olarak mevcut panele bağlandı. Tek ortak okuma/projeksiyon kodu kullanılır; kimlik, sürüm, proses ve durum dışında veri verilmez. Değişen modüller arası okuma sözleşmesi nedeniyle K3 olarak izlenir. Dar frontend135/135 geçti; eksik tür listesi kaynaklı ilk TSC2, type-only düzeltmeyle TSC0 oldu; aynı135 test tekrar koşulmadı. Backend ilk42/44, değiştirilemez bağlamı değiştirmeye çalışan yarış fixture’ı yüzünden kırmızıydı; mevcut mutable fixture ile44/44 skip0 oldu, güvenlik beklentileri korunur. Son kaynakta üretim unit projesi derleme0/0, TypeScript0, lint0 (önceden bulunan tek uyarı). İlk hata kanıtları korundu. B1 kısmi ve17/10/14 dağılımı değişmedi; gerçekSQL/tarayıcı, katalog pinleri, tamCI/ikiK3 ve aktivasyon kabulü yok. CUTOVER’ın mevcut18 zorunlu bağımlılığı korunur; genel AI sohbeti ilk kullanım ön koşulu yapılmadı.

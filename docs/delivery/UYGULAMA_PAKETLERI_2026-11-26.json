@@ -6237,7 +6237,7 @@
       "group": "TREN2",
       "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
       "priority": "P1",
-      "risk": "K2",
+      "risk": "K3",
       "scope": "Mevcut AiAsk/gateway ile kayıt bağlamı ve kaynaklı neden takıldı cevabı.",
       "exclusions": [
         "Rol/grant/Critical/production/provider/secret aktivasyonu",
@@ -6277,7 +6277,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Verify integrated panel/evidence composition, then extend remaining record families and why-chain through existing owner tools. Two-family backend and panel are locally verified only; no provider activation.",
+      "next_action": "Seven exact-record families now include native Manufacturing plan/order reads through one shared projection and the existing panel. Do not rewrite them. Complete remaining approved record families and the source-grounded why-chain; catalog pins, actual owner SQL/browser, full CI and two exact-head K3 remain train gates. No activation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -6299,7 +6299,12 @@
         "src/frontend/goymen-erp-web/src/shell/AppShell.tsx",
         "src/frontend/goymen-erp-web/src/ai/AiPanel.test.tsx",
         "src/frontend/goymen-erp-web/src/ai/aiContract.test.ts",
-        "src/frontend/goymen-erp-web/src/ai/aiOpenRecordContext.test.ts"
+        "src/frontend/goymen-erp-web/src/ai/aiOpenRecordContext.test.ts",
+        "src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Application/Ai/ManufacturingAiReadSourceV1.cs",
+        "src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Application/Ai/ManufacturingRecordSummaryAiToolV1.cs",
+        "src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/ManufacturingModuleExtensions.cs",
+        "tests/GoymenERP.Api.IntegrationTests/AiAskServiceTests.ManufacturingRecordSummary.cs",
+        "tests/GoymenERP.Manufacturing.UnitTests/ManufacturingAiReadToolsTests.cs"
       ],
       "execution": {
         "inventory_record_context_checkpoint": {
@@ -6445,6 +6450,64 @@
           "scope": "Third exact family sales.order.draft-summary on actual Sales detail route/capability. Existing GetDraftDetailAsync reused with only IDs/statuses/unit/recorded quantity, no prices/people/notes. Native companywide read permission; no price co-grant. Company-list status tool was not misbound to a draft.",
           "local_checks": "41 new source cases, root full4file/backend chain and peer root4file UI/DI+label resource source review; no concrete remaining finding. Build/test for third family NOT_RUN, old two-family166/144/combined334 proof not transferred.",
           "activation": "No shipped catalog entry/hash/AllowedTools activation. New tools require final reviewed pin and human flags before runtime."
+        },
+        "manufacturing_record_context_checkpoint": {
+          "source_commit": "cc79df45b371c661996c959047c26ff41badb843",
+          "source_commits": [
+            "3285ff8ef6e0e1c74d70e7e14096a92059341888",
+            "4404ab7dfffad3d2eb8caf6135f1e1d12ba0322b",
+            "cc79df45b371c661996c959047c26ff41badb843"
+          ],
+          "scope": "B1 sixth/seventh record families: existing native GetPlanAsync/GetOrderAsync via the existing owner read seam. One shared tool implementation registers two exact descriptors. Only identity GUIDs, exact version text, native process/status are released. No cost/person/quantity/free-text, company list fallback, calculation, migration, new permission or activation.",
+          "reuse": [
+            "REF-AI-01",
+            "REF-AI-03",
+            "ManufacturingCommandService.GetPlanAsync/GetOrderAsync",
+            "AiOwnerReadFenceV1",
+            "existing Ask/gateway/receipt and mutable-context race fixtures",
+            "existing React panel and parametrized route/capability tests"
+          ],
+          "local_checks": {
+            "host": {
+              "exit": 0,
+              "started": "2026-11-28T16:44:57.7096325+00:00",
+              "head": "cc79df45b371c661996c959047c26ff41badb843",
+              "ended": "2026-11-28T16:46:02.5403965+00:00",
+              "passed": 44,
+              "failed": 0,
+              "skipped": 0
+            },
+            "minimum_compile": {
+              "ended": "2026-11-28T16:47:39.0286713+00:00",
+              "head": "cc79df45b371c661996c959047c26ff41badb843",
+              "started": "2026-11-28T16:46:27.3154344+00:00",
+              "tsc": 0,
+              "lint": 0,
+              "build": 0
+            },
+            "frontend": {
+              "head": "3285ff8ef6e0e1c74d70e7e14096a92059341888",
+              "passed": 135,
+              "failed": 0,
+              "pending": 0,
+              "scope": "Two affected test files. Initial TypeScript failed2 because the context type union lacked the two new cases; corrected by type-only4404ab7df. Tests were not needlessly rerun. Final TypeScript/lint0 atcc79df45b; one pre-existing AiPanel.test.tsx:126 warning retained, verified in base32af6fb6d."
+            },
+            "initial_host": {
+              "head": "4404ab7dfffad3d2eb8caf6135f1e1d12ba0322b",
+              "passed": 42,
+              "failed": 2,
+              "skipped": 0,
+              "correction": "Company-drift fixtures attempted to mutate the immutable production CompanyContext. Reused the existing ContextMutableCompanyScope race fixture; no production guard or assertion was weakened. Original TRX/log retained."
+            },
+            "dependency_reuse": "Full API/test dependency graph compiled at4404ab7df. Subsequentcc79 changes only the test fixture; corrected narrow host and Manufacturing unit-project compilation reuse those current production outputs with BuildProjectReferences=false. Manufacturing unit tests were compiled, not executed."
+          },
+          "review": "Author source check only; no new independent peer or formal K3 claimed.",
+          "remaining": "Other approved record families and full source-grounded why-chain; shipped catalog pins at train closure, actual SQL/browser/full CI and two independent exact-head K3. AI/default allowlists remain closed.",
+          "measurements": {
+            "token_consumption": "UNKNOWN; no reliable per-package counter",
+            "active_development_seconds": "NOT_SEPARATELY_MEASURED",
+            "phase_timestamps": "Preserved in the host/compile metadata; initial failures and different-head evidence are not overwritten or summed into current-head acceptance."
+          }
         }
       }
     },
