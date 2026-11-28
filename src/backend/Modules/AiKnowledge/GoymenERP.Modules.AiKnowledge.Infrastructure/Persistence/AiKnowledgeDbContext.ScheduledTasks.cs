@@ -24,7 +24,7 @@ public sealed partial class AiKnowledgeDbContext
         var task = model.Entity<AiScheduledTaskRow>();
         task.ToTable("ScheduledTasks", CommandSchema, table => table.HasCheckConstraint("CK_AiScheduledTasks_Identity",
             "[CompanyId] <> " + EmptyGuid + " AND [TaskId] <> " + EmptyGuid
-            + " AND LEN([OwnerActorId]) > 0 AND [Purpose] = 'work.morning-summary.v1' AND [Effect] = 1"
+            + " AND LEN([OwnerActorId]) > 0 AND [Purpose] = 'work.morning-summary.v1' AND [Effect] IN (1, 2)"
             + " AND [State] BETWEEN 1 AND 4 AND [Version] > 0 AND LEN([ScheduleVersion]) > 0 AND [UpdatedAtUtc] >= [CreatedAtUtc]"));
         task.HasKey(row => new { row.CompanyId, row.TaskId });
         task.Property(row => row.OwnerActorId).HasMaxLength(128).IsRequired();
