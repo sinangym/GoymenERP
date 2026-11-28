@@ -1,5 +1,7 @@
 # Göymen ERP Karar Sicili v1.0
 
+Son zamanlı görev yönetimi kararı: [AI-D54 — mevcut şirket AI yönetim izniyle yalnız görev meta verisi ve kapatma](SINAN_KARARLARI_2026-11-29_ZAMANLI_AI_YONETIMI.md). Özet ve kişisel hafıza açılmaz; başka kullanıcı adına oluşturma, değiştirme veya yeniden etkinleştirme verilmez.
+
 Son bağlantı kararları: [AI-D55/D56 — kayda bağlı e-postada dar gönderim yetkisi ve mevcut Belge Kasası saklaması](SINAN_KARARLARI_2026-11-29_EPOSTA.md). İnsan somut içeriği onaylar; grant, gerçek hesap ve otomatik gönderim açılmaz.
 
 Son tarihli mali sınıflandırma kararı: [ALS-D132 — kesinleşmemiş alış satırında miktar oranlı net tutar dağıtımı](SINAN_KARARLARI_2026-11-28_FORM_BANKA_ZAMANLI_AI.md). Mevcut yuvarlama kullanılır, son pay kaynak tutarı kapatır; miktar, vergi, cari borç ve fiziksel stok değişmez. Kesin fiş ve stok değerleme politikaları korunur.
