@@ -9,7 +9,8 @@ export interface FiscalLine {
   readonly sourceInvoiceNumber?: string | null; readonly sourceLineNumber?: number | null
   readonly admissionVersion: string; readonly classificationVersion: string; readonly unitId: string
   readonly unitProfileId: string; readonly unitProfileVersion: string; readonly quantityScale: number
-  readonly sourceQuantity: string; readonly state: 'AdmissionWaiting'; readonly shares: readonly FiscalShare[]
+  readonly sourceQuantity: string; readonly state: 'AdmissionWaiting' | 'AwaitingPosting'; readonly shares: readonly FiscalShare[]
+  readonly voucherId?: string | null; readonly voucherVersion?: string | null
 }
 export interface FiscalWorkspace { readonly companyId: string; readonly lines: readonly FiscalLine[]; readonly nextOffset: number | null }
 export interface FiscalAttempt { readonly key: string; readonly body: string }
@@ -28,13 +29,16 @@ export function decodeFiscalWorkspace(v: unknown, company: string): FiscalWorksp
     || !Array.isArray(v.lines) || v.nextOffset !== null && (!Number.isSafeInteger(v.nextOffset) || (v.nextOffset as number) < 20 || (v.nextOffset as number) > 10000)) return null
   const seen = new Set<string>()
   for (const line of v.lines) {
-    if (!rec(line) || !exactKeys(line, keys, ['sourceInvoiceNumber', 'sourceLineNumber']) || !['sourceId', 'sourceLineId', 'unitId', 'unitProfileId'].every(k => guid(line[k]))
+    if (!rec(line) || !exactKeys(line, keys, ['sourceInvoiceNumber', 'sourceLineNumber', 'voucherId', 'voucherVersion']) || !['sourceId', 'sourceLineId', 'unitId', 'unitProfileId'].every(k => guid(line[k]))
       || line.sourceInvoiceNumber !== undefined && line.sourceInvoiceNumber !== null && (typeof line.sourceInvoiceNumber !== 'string' || line.sourceInvoiceNumber.trim() === '' || /[\u0000-\u001f]/.test(line.sourceInvoiceNumber))
       || line.sourceLineNumber !== undefined && line.sourceLineNumber !== null && (!Number.isSafeInteger(line.sourceLineNumber) || (line.sourceLineNumber as number) < 1)
       || !version(line.sourceVersion) || !version(line.admissionVersion) || !version(line.classificationVersion, true)
       || !version(line.unitProfileVersion) || !Number.isSafeInteger(line.quantityScale) || (line.quantityScale as number) < 0 || (line.quantityScale as number) > 28
       || !quantity(line.sourceQuantity) || (line.sourceQuantity.split('.')[1]?.length ?? 0) > (line.quantityScale as number)
-      || line.state !== 'AdmissionWaiting' || !Array.isArray(line.shares) || line.shares.length < 1 || line.shares.length > 2) return null
+      || (line.state !== 'AdmissionWaiting' && line.state !== 'AwaitingPosting')
+      || (line.state === 'AdmissionWaiting' ? line.voucherId != null || line.voucherVersion != null
+        : !guid(line.voucherId) || !version(line.voucherVersion) || !Number.isSafeInteger(line.sourceLineNumber) || (line.sourceLineNumber as number) < 1)
+      || !Array.isArray(line.shares) || line.shares.length < 1 || line.shares.length > 2) return null
     const identity = `${line.sourceId}:${line.sourceLineId}`.toLowerCase()
     if (seen.has(identity)) return null
     seen.add(identity)
@@ -56,9 +60,12 @@ export function fiscalAttempt(line: FiscalLine, production: string, resale: stri
     shares.push({ purpose, quantity: parsed.wire })
   }
   if (!shares.length || !guid(line.sourceId) || !guid(line.sourceLineId) || !version(line.sourceVersion)
-    || !version(line.admissionVersion) || !version(line.classificationVersion, true) || line.state !== 'AdmissionWaiting') return null
+    || !version(line.admissionVersion) || !version(line.classificationVersion, true)
+    || (line.state === 'AdmissionWaiting' ? line.voucherId != null || line.voucherVersion != null
+      : line.state !== 'AwaitingPosting' || !guid(line.voucherId) || !version(line.voucherVersion) || !Number.isSafeInteger(line.sourceLineNumber) || (line.sourceLineNumber as number) < 1)) return null
   // Only validated numeric lexemes are inserted. Never convert quantities or I64 versions through JS Number.
-  return { key, body: `{"sourceId":${JSON.stringify(line.sourceId)},"sourceLineId":${JSON.stringify(line.sourceLineId)},"expectedSourceVersion":${JSON.stringify(line.sourceVersion)},"expectedAdmissionVersion":${line.admissionVersion},"expectedClassificationVersion":${line.classificationVersion},"shares":[${shares.map(s => `{"purpose":${JSON.stringify(s.purpose)},"quantity":${s.quantity}}`).join(',')}]}` }
+  const voucher = line.state === 'AwaitingPosting' ? `,"expectedVoucherVersion":${line.voucherVersion}` : ''
+  return { key, body: `{"sourceId":${JSON.stringify(line.sourceId)},"sourceLineId":${JSON.stringify(line.sourceLineId)},"expectedSourceVersion":${JSON.stringify(line.sourceVersion)},"expectedAdmissionVersion":${line.admissionVersion},"expectedClassificationVersion":${line.classificationVersion}${voucher},"shares":[${shares.map(s => `{"purpose":${JSON.stringify(s.purpose)},"quantity":${s.quantity}}`).join(',')}]}` }
 }
 export async function fetchFiscalWorkspace(company: string, offset: number, signal?: AbortSignal): Promise<ViewOutcome<FiscalWorkspace>> {
   try {

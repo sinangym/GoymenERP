@@ -59,6 +59,10 @@ public static partial class AccountingEndpoints
                     || quantities.EnumerateArray().Any(share => share.ValueKind != JsonValueKind.Object
                         || !share.TryGetProperty("quantity", out var quantity) || quantity.ValueKind != JsonValueKind.Number
                         || !AccountingFiscalQuantityTextV1.TryRead(quantity.GetRawText(), out _))) throw new JsonException();
+                // Optional I64 is a raw canonical JSON integer, never a rounded decimal or string coercion.
+                if (document.RootElement.TryGetProperty("expectedVoucherVersion", out var voucherVersion)
+                    && (voucherVersion.ValueKind != JsonValueKind.Number || !voucherVersion.TryGetInt64(out var version) || version <= 0
+                        || voucherVersion.GetRawText() != version.ToString(System.Globalization.CultureInfo.InvariantCulture))) throw new JsonException();
                 request = document.RootElement.Deserialize<RecordAccountingFiscalClassificationSharesV1>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
                     { PropertyNameCaseInsensitive = false });
             }

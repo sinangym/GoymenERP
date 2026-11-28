@@ -4,7 +4,9 @@ public sealed record AccountingFiscalClassificationWorkspaceShareV1(string Purpo
 public sealed record AccountingFiscalClassificationWorkspaceLineV1(Guid SourceId, Guid SourceLineId, string SourceVersion,
     string AdmissionVersion, string ClassificationVersion, Guid UnitId, Guid UnitProfileId, string UnitProfileVersion,
     int QuantityScale, string SourceQuantity, string State, IReadOnlyList<AccountingFiscalClassificationWorkspaceShareV1> Shares,
-    string? SourceInvoiceNumber = null, int? SourceLineNumber = null);
+    string? SourceInvoiceNumber = null, int? SourceLineNumber = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? VoucherId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? VoucherVersion = null);
 public sealed record AccountingFiscalClassificationWorkspaceV1(Guid CompanyId,
     IReadOnlyList<AccountingFiscalClassificationWorkspaceLineV1> Lines, int? NextOffset);
 

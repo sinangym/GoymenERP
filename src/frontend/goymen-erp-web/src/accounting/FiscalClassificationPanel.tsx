@@ -39,7 +39,7 @@ export function FiscalClassificationPanel({ namespace }: { readonly namespace: s
       if (answer.type === 'unknown' && answer.status !== undefined) boundary.report(answer.status, captured)
       if (mounted.current) {
         setOutcome(answer)
-        if (answer.type === 'acknowledged' || answer.type === 'refused' && answer.status === 409) { setSelected(null); void query.refetch() }
+        if (answer.type === 'acknowledged' || answer.type === 'refused' && answer.status === 409) { setSelected(null); await query.refetch() }
       }
     } finally { inFlight.current = false; if (mounted.current) setSending(false) }
   }
@@ -48,11 +48,11 @@ export function FiscalClassificationPanel({ namespace }: { readonly namespace: s
     {state.kind !== 'ready' ? <StateBlock state={state} subject={T.subject} onRetry={frozen ? undefined : () => void query.refetch()} /> : <>
       <button type="button" disabled={frozen} onClick={() => { setSelected(null); void query.refetch() }}>{T.refresh}</button>
       {state.data.lines.length === 0 ? <p>{T.empty}</p> : <div className={styles.tableWrap}><table className={styles.table} aria-label={T.title}>
-        <thead><tr><th scope="col">{T.invoice}</th><th scope="col">{T.line}</th><th scope="col">{T.quantity}</th><th scope="col">{T.action}</th></tr></thead><tbody>
+        <thead><tr><th scope="col">{T.invoice}</th><th scope="col">{T.line}</th><th scope="col">{T.quantity}</th><th scope="col">{T.state}</th><th scope="col">{T.action}</th></tr></thead><tbody>
           {state.data.lines.map(line => <tr key={`${line.sourceId}:${line.sourceLineId}`}><td>{line.sourceInvoiceNumber ?? T.missingInvoice}<details><summary>{T.evidence}</summary>
               <p className={styles.mono}>{line.sourceId} / {line.sourceLineId}</p><p>{T.approvedUnit}: {line.unitId}</p></details></td>
             <td>{line.sourceLineNumber ?? T.missingLine}</td>
-            <td>{line.sourceQuantity}</td><td><button type="button" disabled={frozen} onClick={() => {
+            <td>{line.sourceQuantity}</td><td>{T.states[line.state]}</td><td><button type="button" disabled={frozen} onClick={() => {
               setSelected(`${line.sourceId}:${line.sourceLineId}`); setProduction(line.shares.find(x => x.purpose === 'production-input')?.quantity.replace('.', ',') ?? '')
               setResale(line.shares.find(x => x.purpose === 'resale')?.quantity.replace('.', ',') ?? ''); setOutcome(null); setAttempt(null); setInvalid(false)
             }}>{T.select}</button></td></tr>)}

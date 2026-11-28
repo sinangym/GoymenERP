@@ -14,7 +14,11 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1
         var captured = Company();
         await freshAuthorityFence(token);
         var admissions = await db.SourceDocumentAdmissions.AsNoTracking().Where(x => x.CompanyId == captured
-            && x.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice && x.Status == 1 && x.VoucherDraftId == null)
+            && x.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice
+            && !db.Journals.Any(j => j.CompanyId == captured && j.SourceId == x.SourceDocumentId)
+            && ((x.Status == 1 && x.VoucherDraftId == null)
+                || (x.Status == 2 && x.VoucherDraftId != null && db.SourceDocumentVoucherDrafts.Any(v => v.CompanyId == captured
+                    && v.Id == x.VoucherDraftId && v.SourceDocumentId == x.SourceDocumentId && v.Status == 1 && v.JournalId == null))))
             .OrderBy(x => x.SourceDocumentId).Skip(offset).Take(21).ToArrayAsync(token);
         await freshAuthorityFence(token);
         var result = new List<AccountingFiscalClassificationWorkspaceLineV1>();
@@ -23,13 +27,19 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1
             var lines = await sources.ReadLinesAsync(captured, admission.InvoiceId, token);
             await freshAuthorityFence(token);
             if (lines is null || lines.Select(x => x.SourceLineId).Distinct().Count() != lines.Count) throw Conflict();
+            var posting = lines.FirstOrDefault()?.PostingState;
             foreach (var source in lines)
             {
                 if (source.CompanyId != captured || source.SourceId != admission.InvoiceId || source.SourceDocumentId != admission.SourceDocumentId
                     || source.FinalizedVersion != admission.FinalizedVersion || source.QuantityProof is not { } proof || !proof.IsValid()
                     || proof.SourceLineId != source.SourceLineId || proof.Quantity != source.SourceQuantity || proof.UnitId != source.UnitId
                     || proof.UnitProfileId != source.UnitProfileId || proof.UnitProfileVersion != source.UnitProfileVersion || proof.QuantityScale != source.QuantityScale
-                    || source.PostingState is not { State: "AdmissionWaiting" } state || state.AdmissionVersion != admission.Version
+                    || source.PostingState is not { } state || state != posting || state.AdmissionVersion != admission.Version
+                    || (state.State == "AdmissionWaiting" ? admission.Status != 1 || admission.VoucherDraftId is not null
+                            || state.VoucherId is not null || state.VoucherVersion is not null
+                        : state.State != "AwaitingPosting" || admission.Status != 2 || source.SourceLineNumber is not > 0
+                            || state.VoucherId is not { } voucher || voucher == Guid.Empty || admission.VoucherDraftId != voucher
+                            || state.VoucherVersion is not > 0 || state.JournalId is not null)
                     || source.SourceQuantity <= 0 || source.QuantityScale is < 0 or > 28) throw Conflict();
                 var revision = await ReadAsync(admission.SourceDocumentId, source.SourceLineId, token);
                 if (revision is not null && (revision.Source.SourceVersion != source.SourceVersion
@@ -40,12 +50,20 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1
                 var shares = revision?.Shares ?? [new(source.CurrentPurpose, source.SourceQuantity)];
                 result.Add(new(source.SourceId, source.SourceLineId, source.SourceVersion, Text(admission.Version), Text(revision?.Version ?? 0),
                     source.UnitId, source.UnitProfileId, Text(source.UnitProfileVersion), source.QuantityScale, Quantity(source.SourceQuantity),
-                    "AdmissionWaiting", shares.Select(x => new AccountingFiscalClassificationWorkspaceShareV1(x.Purpose, Quantity(x.Quantity))).ToArray(),
-                    source.SourceInvoiceNumber, source.SourceLineNumber));
+                    state.State, shares.Select(x => new AccountingFiscalClassificationWorkspaceShareV1(x.Purpose, Quantity(x.Quantity))).ToArray(),
+                    source.SourceInvoiceNumber, source.SourceLineNumber, state.VoucherId, state.VoucherVersion is { } version ? Text(version) : null));
             }
             var current = await db.SourceDocumentAdmissions.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == captured
                 && x.SourceDocumentId == admission.SourceDocumentId, token);
-            if (current is null || current.Version != admission.Version || current.Status != 1 || current.VoucherDraftId is not null) throw Conflict();
+            if (current is null || current.Version != admission.Version || current.Status != admission.Status
+                || current.VoucherDraftId != admission.VoucherDraftId) throw Conflict();
+            if (posting is { State: "AwaitingPosting", VoucherId: { } voucherId, VoucherVersion: { } voucherVersion })
+            {
+                var currentVoucher = await db.SourceDocumentVoucherDrafts.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == captured
+                    && x.Id == voucherId, token);
+                if (currentVoucher is null || currentVoucher.SourceDocumentId != admission.SourceDocumentId || currentVoucher.Status != 1
+                    || currentVoucher.JournalId is not null || currentVoucher.Version != voucherVersion) throw Conflict();
+            }
         }
         await freshAuthorityFence(token);
         if (Company() != captured) throw Conflict();

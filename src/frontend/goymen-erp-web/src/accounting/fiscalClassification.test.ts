@@ -31,8 +31,21 @@ describe('native fiscal classification workspace', () => {
     expect(decodeFiscalWorkspace({ ...workspace(), lines: [precise] }, company)).not.toBeNull()
     expect(fiscalAttempt({ ...precise, shares: [] } as FiscalLine, '', '0,0000000000000000000000000001', 'key')?.body).toContain('"quantity":0.0000000000000000000000000001')
   })
-  it.each(['AwaitingPosting', 'Posted', 'Cancelled'])('refuses unsupported %s source', state => {
+  it.each(['Posted', 'Cancelled'])('refuses unsupported %s source', state => {
     expect(decodeFiscalWorkspace({ ...workspace(), lines: [{ ...line, state }] }, company)).toBeNull()
+  })
+  it('binds an unposted native voucher version exactly and omits the field for waiting admission', () => {
+    const draft: FiscalLine = { ...line, state: 'AwaitingPosting', sourceLineNumber: 4, voucherId: line.unitId, voucherVersion: '9007199254740995' }
+    expect(decodeFiscalWorkspace({ ...workspace(), lines: [draft] }, company)).not.toBeNull()
+    expect(fiscalAttempt(draft, '', '10', 'draft-key')?.body).toContain('"expectedVoucherVersion":9007199254740995')
+    expect(fiscalAttempt(line, '', '10', 'waiting-key')?.body).not.toContain('expectedVoucherVersion')
+  })
+  it.each([{ voucherId: null }, { voucherVersion: null }, { voucherVersion: '0' }, { voucherVersion: 2 }, { sourceLineNumber: null }])('refuses incomplete current voucher proof %j', fault => {
+    const draft = { ...line, state: 'AwaitingPosting', sourceLineNumber: 4, voucherId: line.unitId, voucherVersion: '2', ...fault }
+    expect(decodeFiscalWorkspace({ ...workspace(), lines: [draft] }, company)).toBeNull()
+  })
+  it('does not attach a voucher to an AdmissionWaiting source', () => {
+    expect(decodeFiscalWorkspace({ ...workspace(), lines: [{ ...line, voucherId: line.unitId, voucherVersion: '2' }] }, company)).toBeNull()
   })
   it.each(['company', 'unknown-member', 'duplicate-line', 'numeric-version', 'precision', 'unknown-purpose'])('refuses %s source drift', fault => {
     const body = workspace() as unknown as Record<string, unknown>

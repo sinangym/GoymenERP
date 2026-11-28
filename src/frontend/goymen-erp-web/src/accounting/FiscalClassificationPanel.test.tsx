@@ -41,6 +41,19 @@ describe('owned waiting invoice classification action', () => {
     fireEvent.click(retry); await waitFor(() => expect(f.write).toHaveBeenCalledTimes(2))
     expect(f.write.mock.calls[1]).toEqual(f.write.mock.calls[0])
   })
+  it('uses the current unposted voucher proof and blocks another edit until the owner refresh completes', async () => {
+    const original = workspace()
+    original.data.lines[0] = { ...original.data.lines[0], state: 'AwaitingPosting', voucherId: source, voucherVersion: '9007199254740995' } as typeof original.data.lines[0]
+    let refresh!: (value: ReturnType<typeof workspace>) => void
+    f.read.mockResolvedValueOnce(original).mockImplementationOnce(() => new Promise(resolve => { refresh = resolve }))
+    mount(); fireEvent.click(await screen.findByRole('button', { name: 'Miktar paylarını düzenle' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Payları kaydet' }))
+    await waitFor(() => expect(f.read).toHaveBeenCalledTimes(2))
+    expect(f.write.mock.calls[0][1].body).toContain('"expectedVoucherVersion":9007199254740995')
+    expect(screen.getByRole('button', { name: 'Miktar paylarını düzenle' }).hasAttribute('disabled')).toBe(true)
+    await act(async () => { refresh(workspace()) })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Miktar paylarını düzenle' }).hasAttribute('disabled')).toBe(false))
+  })
   it('does not read or mutate without the explicit control capability', () => {
     f.allowed = false; mount(); expect(f.read).not.toHaveBeenCalled(); expect(f.write).not.toHaveBeenCalled()
     expect(screen.queryByRole('heading')).toBeNull()
