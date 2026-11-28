@@ -2,7 +2,7 @@ namespace GoymenERP.Modules.AiKnowledge.Domain;
 
 /// <summary>K10/No159: content-free immutable answer evidence; identity is held separately. A digest is not anonymization.</summary>
 public sealed record AiAnswerReceiptV1(Guid CompanyId, Guid AnswerId, string AnswerSha256, string CitationsSha256,
-    string Feature, string ModelDeployment, string PolicyVersion, DateTimeOffset CreatedAtUtc, DateTimeOffset RetainUntilUtc);
+    string Feature, string? ModelDeployment, string PolicyVersion, DateTimeOffset CreatedAtUtc, DateTimeOffset RetainUntilUtc);
 public sealed record AiAnswerReceiptIdentityV1(Guid CompanyId, Guid AnswerId, string ActorId, string CorrelationId);
 
 public static class AiAnswerReceiptRulesV1
@@ -11,7 +11,7 @@ public static class AiAnswerReceiptRulesV1
     public const int MetadataMaximumLength = 128;
     public static bool IsValid(AiAnswerReceiptV1 value) => value.CompanyId != Guid.Empty && value.AnswerId != Guid.Empty
         && Hash(value.AnswerSha256) && Hash(value.CitationsSha256) && SupportsFeature(value.Feature)
-        && Token(value.ModelDeployment) && Token(value.PolicyVersion) && value.CreatedAtUtc != default
+        && (value.Feature == "Document" && value.ModelDeployment is null || Token(value.ModelDeployment)) && Token(value.PolicyVersion) && value.CreatedAtUtc != default
         && value.CreatedAtUtc.Offset == TimeSpan.Zero && value.CreatedAtUtc <= DateTimeOffset.MaxValue.AddDays(-RetentionDays)
         && value.RetainUntilUtc.Offset == TimeSpan.Zero && value.RetainUntilUtc == value.CreatedAtUtc.AddDays(RetentionDays);
     // Persisted feature names match the native gateway vocabulary; other producers need an explicit receipt profile.
