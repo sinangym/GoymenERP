@@ -4,8 +4,11 @@ namespace GoymenERP.Api.Ai.Email;
 public sealed record AiEmailScopeV1(Guid CompanyId, Guid ActorId, string SessionId);
 public sealed record AiEmailRecipientV1(Guid PartyId, Guid AccountId, string AccountVersion, string Address);
 public sealed record AiEmailContentV1(string Subject, string Body);
+public sealed record AiEmailVaultReferenceV1(Guid DocumentId, int VersionNo, string Sha256);
 public sealed record AiEmailApprovalV1(Guid OperationId, AiEmailScopeV1 Scope,
-    IReadOnlyList<AiEmailRecipientV1> Recipients, AiEmailContentV1 Content, string Digest);
+    IReadOnlyList<AiEmailRecipientV1> Recipients, AiEmailContentV1 Content, string Digest,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AiEmailVaultReferenceV1? Vault = null);
 public enum AiEmailStateV1 { Unavailable = 1, Refused = 2, Unknown = 3, Queued = 4, Delivered = 5 }
 // Content-free receipt. Queued is not a delivery claim.
 public sealed record AiEmailReceiptV1(Guid OperationId, Guid CompanyId, string Digest, AiEmailStateV1 State);

@@ -754,6 +754,12 @@ public sealed class AiCommandPipeline(
             return (null, await RefuseAsync(caller, null, null, AiCommandStatusV1.NotFound, AiCommandReasonCodesV1.NotActor, null, cancellationToken));
         }
 
+        if (record.ToolId == Email.AiDurableEmailOwnerV1.ToolId)
+        {
+            // Native human email admission is not a model command, including reject/review/second approval.
+            return (null, await RefuseAsync(caller, null, null, AiCommandStatusV1.NotFound,
+                AiCommandReasonCodesV1.ToolNotAllowed, null, cancellationToken));
+        }
         return (record, null);
     }
 
@@ -762,7 +768,7 @@ public sealed class AiCommandPipeline(
         Caller caller, Guid previewId, CancellationToken cancellationToken)
     {
         var record = previewId == Guid.Empty ? null : await ledger.GetAsync(caller.CompanyId, previewId, cancellationToken);
-        return record is null || record.CompanyId != caller.CompanyId
+        return record is null || record.CompanyId != caller.CompanyId || record.ToolId == Email.AiDurableEmailOwnerV1.ToolId
             ? (null, await RefuseAsync(caller, null, null, AiCommandStatusV1.NotFound, AiCommandReasonCodesV1.CompanyContextMismatch, null, cancellationToken))
             : (record, null);
     }

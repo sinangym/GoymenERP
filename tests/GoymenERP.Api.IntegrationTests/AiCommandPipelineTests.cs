@@ -36,6 +36,33 @@ public sealed class AiCommandPipelineTests
         Assert.Empty(harness.Tool.Executions);
     }
 
+    [Fact]
+    public async Task Native_email_record_is_never_relabelled_by_generic_command_actions()
+    {
+        var h = new Harness();
+        var preview = (await h.Service().ProposeAsync(Proposal())).Preview!;
+        var original = (await h.Ledger.GetAsync(Company, preview.PreviewId))!;
+        var native = original with { ToolId = GoymenERP.Api.Ai.Email.AiDurableEmailOwnerV1.ToolId,
+            State = AiCommandStateV1.Approved, Version = original.Version + 1,
+            ApprovalId = Guid.NewGuid(), ApprovedBy = Actor.ToString("D"), ApprovedAtUtc = Start,
+            ResultVersion = GoymenERP.Api.Ai.Email.AiDurableEmailOwnerV1.QueuedVersion };
+        Assert.True(await h.Ledger.TryReplaceAsync(native, original.Version,
+            new(Guid.NewGuid(), Company, Actor.ToString("D"), AiCommandEventKindV1.Approved,
+                native.PreviewId, native.ToolId, native.ToolVersion, native.PreviewHash, native.ApprovalId,
+                null, native.ResultVersion, "SENTETIK", null, Start)));
+        var actions = new[]
+        {
+            await h.Service().ReviewAsync(native.PreviewId),
+            await h.Service().RejectAsync(native.PreviewId, native.PreviewHash),
+            await h.Service().ApproveAsync(native.PreviewId, native.PreviewHash),
+            await h.Service().ExecuteAsync(native.PreviewId, native.PreviewHash, native.ApprovalId!.Value),
+            await h.SecondApproveAsync(preview, native.ApprovalId.Value)
+        };
+        Assert.All(actions, action => Assert.Equal(AiCommandStatusV1.NotFound, action.Status));
+        Assert.Equal(native, await h.Ledger.GetAsync(Company, native.PreviewId));
+        Assert.Empty(h.Tool.Executions);
+    }
+
     private sealed class BrokenLedger : IAiCommandLedgerV1
     {
         public bool IsAvailable => true;

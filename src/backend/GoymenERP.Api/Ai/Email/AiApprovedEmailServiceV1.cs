@@ -8,8 +8,13 @@ public sealed class AiApprovedEmailServiceV1(IAiApprovedEmailOwnerV1 owner, IAiE
     AiEmailRecipientResolverV1 recipients)
 {
     // Reuses the command pipeline's concrete-effect identity principle, without admitting email as RecordChange.
-    public static string Digest(AiEmailScopeV1 scope, IReadOnlyList<AiEmailRecipientV1> targets, AiEmailContentV1 content) =>
-        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+    public static string Digest(AiEmailScopeV1 scope, IReadOnlyList<AiEmailRecipientV1> targets, AiEmailContentV1 content, AiEmailVaultReferenceV1? vault = null) =>
+        vault is not null ? Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            format = "goymenerp.approved-record-email.v1", scope.CompanyId, scope.ActorId, scope.SessionId,
+            Recipients = targets.OrderBy(x => x.PartyId).ThenBy(x => x.AccountId)
+                .ThenBy(x => x.Address, StringComparer.Ordinal).ToArray(), Content = content, Vault = vault
+        }))) : Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             scope.CompanyId, scope.ActorId, scope.SessionId,
             Recipients = targets.OrderBy(x => x.PartyId).ThenBy(x => x.AccountId)
@@ -73,8 +78,10 @@ public sealed class AiApprovedEmailServiceV1(IAiApprovedEmailOwnerV1 owner, IAiE
         && !string.IsNullOrWhiteSpace(value.Scope.SessionId) && value.Recipients.Count > 0
         && value.Recipients.All(x => x.PartyId != Guid.Empty && x.AccountId != Guid.Empty
             && !string.IsNullOrWhiteSpace(x.AccountVersion) && !string.IsNullOrWhiteSpace(x.Address))
+        && (value.Vault is null || value.Vault.DocumentId != Guid.Empty && value.Vault.VersionNo > 0
+            && value.Vault.Sha256.Length == 64 && value.Vault.Sha256.All(Uri.IsHexDigit))
         && !string.IsNullOrWhiteSpace(value.Content.Subject) && !string.IsNullOrWhiteSpace(value.Content.Body)
-        && string.Equals(value.Digest, Digest(value.Scope, value.Recipients, value.Content), StringComparison.Ordinal);
+        && string.Equals(value.Digest, Digest(value.Scope, value.Recipients, value.Content, value.Vault), StringComparison.Ordinal);
     private static bool Bound(AiEmailApprovalV1 approval, AiEmailReceiptV1 receipt) =>
         receipt.OperationId == approval.OperationId && receipt.CompanyId == approval.Scope.CompanyId
         && receipt.Digest == approval.Digest && Enum.IsDefined(receipt.State);
