@@ -195,6 +195,26 @@ public sealed class InventoryTransferBaseV2HttpAcceptanceTests(GoymenErpApiFacto
         else Assert.False(body.RootElement.TryGetProperty("code", out var value) && value.GetString() == code);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Reverse_plans_a_new_native_transfer_bound_to_the_exact_acceptance_occurrence(bool replay)
+    {
+        var owner = new Owner { Replay = replay }; using var host = Host(owner); using var client = Client(host);
+        var request = new ReverseInventoryTransferV2(LabelId, Version, At, "SENTETIK reverse reason",
+            [new(LineId, LineId, 3, Version, Quantity)]);
+        using var response = await client.SendAsync(Post($"{Transfers}/{TransferId:D}/reverse", JsonSerializer.Serialize(request, Json), "SENTETIK-reverse"));
+        Assert.Equal(replay ? HttpStatusCode.OK : HttpStatusCode.Created, response.StatusCode);
+        var call = Assert.Single(owner.Calls);
+        Assert.Equal("reverse", call.Operation);
+        Assert.Equal(JsonSerializer.Serialize(request, Json), JsonSerializer.Serialize(call.Request, call.Request.GetType(), Json));
+        Assert.Equal(InventoryPermissionManifestV1.StockTransferWrite, call.Metadata.PermissionCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(3, body.RootElement.GetProperty("reversal").GetProperty("lines")[0].GetProperty("originalAcceptanceSequence").GetInt32());
+        Assert.Equal(TransferId, body.RootElement.GetProperty("reversal").GetProperty("originalTransferId").GetGuid());
+        Assert.Equal(replay, response.Headers.Contains("Idempotency-Replayed"));
+    }
+
     [Fact]
     public async Task Recorded_cancel_window_refusal_retains_native_replay_headers()
     {
@@ -258,6 +278,14 @@ public sealed class InventoryTransferBaseV2HttpAcceptanceTests(GoymenErpApiFacto
         public Task<InventoryTransferResultV2> DispatchBaseAsync(Guid id, DispatchInventoryTransferV1 r, InventoryCommandMetadata m, CancellationToken t = default) => Transfer("dispatch", r, m);
         public Task<InventoryTransferResultV2> CancelBaseDispatchAsync(Guid id, CancelInventoryTransferDispatchV1 r, InventoryCommandMetadata m, CancellationToken t = default) => Transfer("cancel", r, m);
         public Task<InventoryTransferResultV2> AcceptBaseAsync(Guid id, Guid lineId, AcceptInventoryTransferLineV2 r, InventoryCommandMetadata m, CancellationToken t = default) => Transfer("accept", r, m);
+        public Task<InventoryTransferReverseResultV2> ReverseBaseAsync(Guid originalId, ReverseInventoryTransferV2 request, InventoryCommandMetadata metadata, CancellationToken token = default)
+        {
+            Calls.Add(new("reverse", request, metadata));
+            return Task.FromResult(new InventoryTransferReverseResultV2(View() with { TransferId = request.ReverseTransferId },
+                new(request.ReverseTransferId, originalId, request.Reason, request.Lines.Select(line => new InventoryTransferReversalLineViewV2(
+                    line.LineId, line.OriginalLineId, line.OriginalAcceptanceSequence, Quantity, line.PlannedQuantity, DocumentId, LineId)).ToArray()),
+                Replay, "SENTETIK-original-correlation"));
+        }
         private Task<InventoryTransferReceiptDocumentResultV2> Document(string operation, object request, InventoryCommandMetadata metadata)
         {
             Calls.Add(new(operation, request, metadata));

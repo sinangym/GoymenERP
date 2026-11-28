@@ -93,6 +93,30 @@ public static partial class InventoryEndpoints
         }).RequireAuthorization(InventoryPermissionManifestV1.StockTransferWrite).WithName("AcceptInventoryTransferLineV2")
             .Accepts<AcceptInventoryTransferLineV2>("application/json"), InventoryTransferHttpCodes.ReceiveLine);
 
+        var reverseCodes = InventoryTransferReverseHttpCodes.Reverse;
+        transfers.MapPost("/{transferId:guid}/reverse", async (Guid transferId, HttpContext context,
+            IInventoryTransferCommandV2 owner, ICurrentUser user, ICorrelationContext correlation, CancellationToken token) =>
+        {
+            SetPrivateNoStore(context.Response);
+            var read = await ReadTransferBodyAsync<ReverseInventoryTransferV2>(context, correlation, token);
+            if (read.Problem is not null) return read.Problem;
+            try
+            {
+                var result = await owner.ReverseBaseAsync(transferId, read.Request!, StockCountTransport(user, correlation, read.Key,
+                    InventoryPermissionManifestV1.StockTransferWrite), token);
+                if (result.IsReplay) ApplyReplayHeaders(context, result.OriginalCorrelationId);
+                return Results.Json(new InventoryTransferReverseResponseV2(result.Transfer, result.Reversal), TransferJson,
+                    statusCode: result.IsReplay ? 200 : 201);
+            }
+            catch (InventoryTransferException error) { return TransferProblem(context, error, correlation, reverseCodes); }
+        }).RequireAuthorization(InventoryPermissionManifestV1.StockTransferWrite).WithName("ReverseInventoryTransferV2")
+            .WithIdempotencyContract(200).Accepts<ReverseInventoryTransferV2>("application/json")
+            .Produces<InventoryTransferReverseResponseV2>(201).Produces<InventoryTransferReverseResponseV2>()
+            .ProducesErpBadRequest([.. reverseCodes.Status400.Order(StringComparer.Ordinal)]).ProducesErpUnsupportedMediaType()
+            .ProducesErpCodeLessNotFound().ProducesErpConflict([.. reverseCodes.Status409.Order(StringComparer.Ordinal)])
+            .ProducesErpUnprocessableEntity([.. reverseCodes.Status422.Order(StringComparer.Ordinal)])
+            .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+
         var documents = endpoints.MapGroup(BaseReceiptDocumentPathV2).WithTags("Inventory")
             .RequireCompanyContext().RequireAuthorization(InventoryPermissionManifestV1.StockTransferWrite)
             .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata());
@@ -164,3 +188,6 @@ public static partial class InventoryEndpoints
             .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
     }
 }
+
+/// <summary>New reverse plan and its exact original acceptance linkage; replay metadata remains in HTTP headers.</summary>
+public sealed record InventoryTransferReverseResponseV2(InventoryTransferViewV2 Transfer, InventoryTransferReversalLinkViewV2 Reversal);

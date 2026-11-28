@@ -17,6 +17,7 @@ public sealed class InventoryTransferBaseV2EndpointContractTests
     [InlineData("DispatchInventoryTransferV2", "/api/v2/inventory/transfers/{transferId:guid}/dispatch", InventoryPermissionManifestV1.StockTransferWrite, true)]
     [InlineData("CancelInventoryTransferDispatchV2", "/api/v2/inventory/transfers/{transferId:guid}/cancel-dispatch", InventoryPermissionManifestV1.StockTransferCancel, true)]
     [InlineData("AcceptInventoryTransferLineV2", "/api/v2/inventory/transfers/{transferId:guid}/receive-lines/{lineId:guid}", InventoryPermissionManifestV1.StockTransferWrite, true)]
+    [InlineData("ReverseInventoryTransferV2", "/api/v2/inventory/transfers/{transferId:guid}/reverse", InventoryPermissionManifestV1.StockTransferWrite, true)]
     [InlineData("CreateInventoryTransferReceiptDocumentV2", "/api/v2/inventory/transfer-receipt-documents/", InventoryPermissionManifestV1.StockTransferWrite, true)]
     [InlineData("FinalizeInventoryTransferReceiptDocumentV2", "/api/v2/inventory/transfer-receipt-documents/{documentId:guid}/finalize", InventoryPermissionManifestV1.StockTransferWrite, true)]
     public async Task Typed_V2_route_has_exact_native_authority_company_privacy_and_idempotency(string name, string path, string permission, bool command)
