@@ -217,7 +217,7 @@ it('reuses request/receipt/C9 only after exact purchasing owner proof under inde
   expect(ask[0]!.body).toEqual({ question: P.question, openRecordContext: { targetKind: purchaseTarget, targetId: draftId } })
   expect(calls.filter(call => call.method === 'POST')).toHaveLength(1)
 })
-it.each(['version', 'quantity', 'line-count', 'parent', 'extra', 'citation', 'answer-id'])('withholds purchasing text and C9 for invalid native proof: %s', async fault => {
+it.each(['version', 'quantity', 'line-count', 'parent', 'extra', 'bound-target', 'citation', 'answer-id'])('withholds purchasing text and C9 for invalid native proof: %s', async fault => {
   const value = purchaseReply()
   const facts = structuredClone(purchaseContent)
   if (fault === 'version') facts.version = '8'
@@ -225,11 +225,17 @@ it.each(['version', 'quantity', 'line-count', 'parent', 'extra', 'citation', 'an
   if (fault === 'line-count') facts.lineCount = 2
   if (fault === 'parent') { facts.lines[0]!.kind = 'Technical' }
   value.toolResults[0]!.contentJson = JSON.stringify(fault === 'extra' ? { ...facts, risk: 'low' } : facts)
+  if (fault === 'bound-target') { value.toolResults[0]!.source.targetId = COMPANY_B; value.answer.citations[0]!.targetId = COMPANY_B }
   if (fault === 'citation') value.answer.citations[0]!.targetKind = targetKind
   if (fault === 'answer-id') value.answer.answerId = '00000000-0000-0000-0000-000000000000'
   const calls = install({ capabilities: [AI_PANEL_CAPABILITY, 'purchasing.orders.detail'], ai: purchaseReady, answer: () => json(value) })
   mount(COMPANY_A, '7', true); fireEvent.click(await screen.findByRole('button', { name: P.request }))
-  expect(await screen.findByText(P.stale)).toBeTruthy(); expect(screen.queryByText(summary)).toBeNull()
+  // Invalid citations/receipt IDs are rejected by the shared transport decoder before the record-binding fence.
+  if (fault === 'citation' || fault === 'answer-id') {
+    await waitFor(() => expect(document.querySelector('[data-state="malformed-response"]')).not.toBeNull())
+    expect(screen.queryByText(P.stale)).toBeNull()
+  } else expect(await screen.findByText(P.stale)).toBeTruthy()
+  expect(screen.queryByText(summary)).toBeNull()
   expect(calls.some(call => call.url.includes('/ai/answers/'))).toBe(false)
 })
 it('does not substitute Purchasing approval or Sales read for Purchasing source read authority', async () => {
