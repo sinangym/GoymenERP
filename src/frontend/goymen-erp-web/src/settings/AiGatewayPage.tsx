@@ -1,3 +1,4 @@
+import { ScheduledTaskManagement } from '../ai/ScheduledTaskManagement'
 /**
  * AY-YZG-01 `/ayarlar/yapay-zeka-ag-gecidi` (WP-A5, AI-20, DALGA_PLANI_v2 A.5): the single AI management screen on
  * `settings.ai-gateway.manage` (Settings provider 1.21).
@@ -86,6 +87,7 @@ function Screen({ namespace }: { readonly namespace: string | null }) {
   const changed = () => { void policyQuery.refetch(); void usageQuery.refetch() }
   return <Frame title={T.title} intro={T.intro}>
     <FixedRules />
+    <ScheduledTaskManagement key={`${namespace}:${shell.routeEntryGeneration}`} company={company!} namespace={namespace!} />
     {policy.kind === 'ready'
       ? <PolicySection policy={policy.data} changed={changed} />
       : <StateBlock state={policy} subject={T.subject} onRetry={() => void policyQuery.refetch()} />}

@@ -8,7 +8,7 @@ using GoymenERP.Modules.AiKnowledge.Domain;
 namespace GoymenERP.Modules.AiKnowledge.Infrastructure.ScheduledTasks;
 
 /// <summary>No timer, worker, impersonation, model call, outbound send or business write is introduced.</summary>
-public sealed class AiScheduledTaskServiceV1(ICompanyContext company, ICurrentUser user, TimeProvider time,
+public sealed partial class AiScheduledTaskServiceV1(ICompanyContext company, ICurrentUser user, TimeProvider time,
     IAiScheduledTaskPersistenceV1? persistence = null, IAiScheduledTaskAuthorityV1? authority = null,
     IAiScheduledTaskSettingsV1? settings = null, IAiScheduledTaskMorningReadV1? morning = null,
     IAiScheduledTaskSummaryComposerV1? summaries = null) : IAiScheduledTaskServiceV1
@@ -96,7 +96,7 @@ public sealed class AiScheduledTaskServiceV1(ICompanyContext company, ICurrentUs
 
     public Task<AiScheduledTaskResponseV1> ViewForManagerAsync(Guid id, string owner, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default)
     {
-        // Every served oversight view is audited, including repeated views. No owner notification is produced (AI-D39).
+        // AI-D54: every served metadata-only oversight view is audited, including repeated views.
         ArgumentNullException.ThrowIfNull(metadata);
         return Command(id, owner, "view", new { owner }, metadata with { IdempotencyKey = "manager-view:" + Guid.NewGuid().ToString("N") },
             AiScheduledTaskActionV1.Oversee, (scope, source, _) => Task.FromResult(new AiScheduledTaskMutationV1(200, null,

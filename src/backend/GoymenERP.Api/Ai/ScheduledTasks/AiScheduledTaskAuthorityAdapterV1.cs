@@ -2,11 +2,12 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.AiKnowledge.Domain;
 using GoymenERP.Modules.Identity.Application.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Api.Ai.ScheduledTasks;
 
-/// <summary>Current-owner admission only. Does not impersonate a task owner, admit a manager,
+/// <summary>Current-owner admission and AI-D54 metadata-only oversight. Does not impersonate a task owner,
 /// select a model, or supply task limits/budgets. Settings and the native read owner still gate execution.</summary>
 public sealed class AiScheduledTaskAuthorityAdapterV1(ICompanyContext company, ICurrentUser user,
     IOptions<AiRuntimeOptions> options, IErpAuthorityRevalidationService authority,
@@ -15,13 +16,15 @@ public sealed class AiScheduledTaskAuthorityAdapterV1(ICompanyContext company, I
     public async Task<AiScheduledTaskAuthorityV1> CheckAsync(Guid companyId, string actualActorId,
         string ownerActorId, AiScheduledTaskActionV1 action, CancellationToken cancellationToken = default)
     {
+        var management = action == AiScheduledTaskActionV1.Oversee;
+        var permission = management ? SettingsAiGatewayPermissionsV1.Manage : ErpPermissions.AiPanelUse;
         AiScheduledTaskAuthorityV1 Answer(AiScheduledTaskAuthorityOutcomeV1 outcome) =>
-            new(outcome, outcome == AiScheduledTaskAuthorityOutcomeV1.Unavailable ? null : ErpPermissions.AiPanelUse);
+            new(outcome, outcome == AiScheduledTaskAuthorityOutcomeV1.Unavailable ? null : permission);
         AiScheduledTaskAuthorityOutcomeV1 Fresh()
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (companyId == Guid.Empty || !user.IsAuthenticated || string.IsNullOrWhiteSpace(actualActorId)
-                || user.UserId != actualActorId || actualActorId != ownerActorId
+                || user.UserId != actualActorId || !management && actualActorId != ownerActorId
                 || !company.IsResolved || company.CompanyId != companyId || !user.CanAccessCompany(companyId))
                 return AiScheduledTaskAuthorityOutcomeV1.Denied;
             return AiRuntimeOptionsReader.TryRead(options, out var runtime) && runtime!.Enabled
@@ -33,7 +36,7 @@ public sealed class AiScheduledTaskAuthorityAdapterV1(ICompanyContext company, I
         if (fresh != AiScheduledTaskAuthorityOutcomeV1.Allowed) return Answer(fresh);
         // No manager permission is inferred from the self-service AI permission.
         if (action is not (AiScheduledTaskActionV1.ManageOwn or AiScheduledTaskActionV1.ReadOwn
-            or AiScheduledTaskActionV1.ExecuteCurrent)) return Answer(AiScheduledTaskAuthorityOutcomeV1.Unavailable);
+            or AiScheduledTaskActionV1.ExecuteCurrent or AiScheduledTaskActionV1.Oversee)) return Answer(AiScheduledTaskAuthorityOutcomeV1.Unavailable);
         if (!Guid.TryParse(actualActorId, out var actorId) || actorId == Guid.Empty)
             return Answer(AiScheduledTaskAuthorityOutcomeV1.Denied);
 
@@ -41,7 +44,7 @@ public sealed class AiScheduledTaskAuthorityAdapterV1(ICompanyContext company, I
         {
             var before = Fresh();
             if (before != AiScheduledTaskAuthorityOutcomeV1.Allowed) return before;
-            var scope = await authority.RevalidatePermissionScopeAsync(ErpPermissions.AiPanelUse, companyId, cancellationToken);
+            var scope = await authority.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken);
             var after = Fresh();
             if (after != AiScheduledTaskAuthorityOutcomeV1.Allowed) return after;
             return scope is null ? AiScheduledTaskAuthorityOutcomeV1.Unavailable

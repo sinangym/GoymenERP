@@ -5,6 +5,7 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.AiKnowledge.Domain;
 using GoymenERP.Modules.Identity.Application.Contracts;
 using Microsoft.Extensions.Options;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -33,13 +34,44 @@ public sealed class AiScheduledTaskAuthorityAdapterV1Tests
     }
 
     [Theory]
-    [InlineData(AiScheduledTaskActionV1.Oversee)]
     [InlineData((AiScheduledTaskActionV1)99)]
-    public async Task Manager_and_unknown_actions_are_unconfigured_without_owner_IO(AiScheduledTaskActionV1 action)
+    public async Task Unknown_actions_are_unconfigured_without_owner_IO(AiScheduledTaskActionV1 action)
     {
         var f = new Fixture();
         Assert.Equal(AiScheduledTaskAuthorityOutcomeV1.Unavailable, (await f.Check(action)).Outcome);
         Assert.Equal(0, f.Ports.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Oversight_uses_current_manager_permission_not_target_owner_or_panel_permission(bool allowed)
+    {
+        var f = new Fixture();
+        f.Ports.Granted = false;
+        f.Ports.ManagerGranted = allowed;
+        var targetOwner = Guid.NewGuid().ToString();
+        var result = await f.Adapter.CheckAsync(TestCompanyIds.CompanyA, f.Actor, targetOwner, AiScheduledTaskActionV1.Oversee);
+        Assert.Equal(allowed ? AiScheduledTaskAuthorityOutcomeV1.Allowed : AiScheduledTaskAuthorityOutcomeV1.Denied, result.Outcome);
+        if (allowed)
+        {
+            Assert.Equal(SettingsAiGatewayPermissionsV1.Manage, result.PermissionCode);
+            Assert.Equal(3, f.Ports.ScopeCalls);
+            Assert.Equal(2, f.Ports.MemberCalls);
+            Assert.All(f.Ports.Requests, request => Assert.Equal(f.Actor, request.ActorId));
+        }
+        else Assert.Equal(0, f.Ports.MemberCalls);
+    }
+
+    [Fact]
+    public async Task Oversight_late_manager_grant_loss_denies_metadata_release()
+    {
+        var f = new Fixture();
+        f.Ports.ManagerGranted = true;
+        f.Ports.After = step => { if (step == 4) f.Ports.ManagerGranted = false; };
+        var result = await f.Adapter.CheckAsync(TestCompanyIds.CompanyA, f.Actor, Guid.NewGuid().ToString(), AiScheduledTaskActionV1.Oversee);
+        Assert.Equal(AiScheduledTaskAuthorityOutcomeV1.Denied, result.Outcome);
+        Assert.Equal(5, f.Ports.Calls);
     }
 
     [Theory]
@@ -277,16 +309,16 @@ public sealed class AiScheduledTaskAuthorityAdapterV1Tests
     private sealed class Ports : IErpAuthorityRevalidationService, IUserCompanyMembershipReadPortV1
     {
         public int Calls, ScopeCalls, MemberCalls;
-        public bool Granted = true, CompanyWide = true;
+        public bool Granted = true, CompanyWide = true, ManagerGranted;
         public string? MemberFault;
         public Action<int>? After;
         public List<UserCompanyMembershipRequestV1> Requests { get; } = [];
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         {
-            Assert.Equal(ErpPermissions.AiPanelUse, permission);
+            Assert.Contains(permission, new[] { ErpPermissions.AiPanelUse, SettingsAiGatewayPermissionsV1.Manage });
             Assert.Equal(TestCompanyIds.CompanyA, companyId);
             ScopeCalls++;
-            var answer = new PermissionScope(Granted, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
+            var answer = new PermissionScope(permission == SettingsAiGatewayPermissionsV1.Manage ? ManagerGranted : Granted, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
             Calls++; After?.Invoke(Calls);
             return Task.FromResult(answer); // Intentionally ignores cancellation, as an owner may do.
         }

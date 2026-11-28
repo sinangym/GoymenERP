@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GoymenERP.Modules.AiKnowledge.Infrastructure.ScheduledTasks;
 
-public sealed class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, ICompanyContext company,
+public sealed partial class AiScheduledTaskPersistenceV1(AiKnowledgeDbContext database, ICompanyContext company,
     IAuditEventCollector? audit = null, IAuditTransactionWriterV1? writer = null) : IAiScheduledTaskPersistenceV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

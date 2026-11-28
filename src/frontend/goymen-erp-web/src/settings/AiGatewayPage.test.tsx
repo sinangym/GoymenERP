@@ -7,6 +7,7 @@ import { COMPANY_A, commands, installFetch, json, noContent, problem, renderAt }
 import { SETTINGS_AI_GATEWAY_CONTROL, SETTINGS_CAPABILITY } from './capabilities'
 import { decodeAiGatewayPolicy, decodeAiGatewayUsage, decodeAiSecurityEventPage, placementAllows } from './aiGatewayContract'
 import { AI_FEATURE_LABEL, AI_GATEWAY_TEXT as T } from './aiGatewayText'
+import { MANAGED_SCHEDULED_TASK_TEXT as M } from '../ai/scheduledTaskManagementText'
 
 const READ = '/settings/company-policies/ai-gateway'
 const USAGE = `${READ}/usage`
@@ -345,4 +346,43 @@ describe('/ayarlar/yapay-zeka-ag-gecidi', () => {
     await waitFor(() => expect(document.querySelector('[data-state="not-found"]')).not.toBeNull())
     expect(calls.filter((call) => call.url.includes('ai-gateway') || call.url.includes(EVENTS))).toEqual([])
   })
+})
+
+
+it('uses existing Settings management scope for metadata-only native task close and freezes unknown retries', async () => {
+  const id = 'cccccccc-0000-4000-8000-000000000003'
+  const owner = '99999999-9999-4999-8999-999999999999'
+  const slot = '2026-11-28T06:00:00.1234567+00:00'
+  let state = 1
+  let version = '9007199254740993'
+  let posts = 0
+  const task = () => ({ companyId: COMPANY_A, taskId: id, ownerActorId: owner, purpose: 'work.morning-summary.v1',
+    effect: 2, state, version, scheduleVersion: 'settings-1', createdAtUtc: slot, updatedAtUtc: slot })
+  const calls = installFetch({ capabilities: MANAGE, respond: respond(recorded, (url, init) => {
+    if (url.endsWith('/ai/scheduled-task-management?offset=0&take=20'))
+      return json({ items: [{ task: task(), lastRunSlotUtc: slot, stopReason: null }], hasMore: false })
+    if (url.endsWith(`/ai/scheduled-task-management/${id}/close`) && init?.method === 'POST') {
+      posts++
+      if (posts === 1) return problem(503)
+      state = 3; version = '9007199254740994'
+      return json({ task: task(), isReplay: true, originalCorrelationId: 'SENTETIK-original' }, 200, {
+        'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'SENTETIK-original',
+      })
+    }
+    return undefined
+  }) })
+  renderAt(PATH)
+  const section = await screen.findByRole('region', { name: M.heading })
+  expect(await within(section).findByText(owner)).toBeTruthy()
+  expect(within(section).queryByRole('button', { name: /özet.*oku/i })).toBeNull()
+  const user = userEvent.setup()
+  await user.click(within(section).getByRole('button', { name: M.close }))
+  await user.click(await within(section).findByRole('button', { name: M.retry }))
+  expect(await within(section).findByText(M.closed)).toBeTruthy()
+  const sent = commands(calls).filter(call => call.url.includes('scheduled-task-management'))
+  expect(sent).toHaveLength(2)
+  expect(sent[0].headers['Idempotency-Key']).toBe(sent[1].headers['Idempotency-Key'])
+  expect(sent[0].body).toEqual({ ownerActorId: owner, expectedVersion: '9007199254740993' })
+  expect(sent[1].body).toEqual(sent[0].body)
+  expect(calls.filter(call => call.url.includes('/scheduled-tasks/'))).toHaveLength(0)
 })

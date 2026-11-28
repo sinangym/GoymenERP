@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Data.SqlTypes;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
@@ -114,7 +115,13 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             await owner.Service.CreateAsync(id, ScheduledDefinition, ScheduledMeta("create"));
             var notificationsBefore = await ScalarAsync(connection, "SELECT COUNT(*) FROM work.InboxNotifications");
             owner.User.Actor = "SENTETIK-manager";
-            await owner.Service.ViewForManagerAsync(id, "SENTETIK-owner", ScheduledMeta("view"));
+            var metadata = await owner.Service.ReadManagementPageAsync(0, 20, ScheduledMeta("metadata"));
+            var item = Assert.Single(metadata.Items);
+            Assert.Equal(id, item.Task.TaskId);
+            Assert.Equal("SENTETIK-owner", item.Task.OwnerActorId);
+            Assert.Null(item.LastRunSlotUtc); Assert.Null(item.StopReason);
+            Assert.False(metadata.HasMore);
+            Assert.DoesNotContain("Summary", JsonSerializer.Serialize(metadata), StringComparison.Ordinal);
             await owner.Service.ViewForManagerAsync(id, "SENTETIK-owner", ScheduledMeta("view"));
             var closed = await owner.Service.CloseForManagerAsync(id, "SENTETIK-owner", 1, ScheduledMeta("close"));
             Assert.Equal(AiScheduledTaskStateV1.Closed, closed.Task!.State);

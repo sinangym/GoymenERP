@@ -26,6 +26,7 @@ public static partial class AiEndpoints
     // Root composes this once. Execution is explicit/current-owner and read-only; no manager, timer or model dispatch.
     private static void MapScheduledTaskEndpoints(IEndpointRouteBuilder endpoints)
     {
+        MapScheduledTaskManagementEndpoints(endpoints);
         endpoints.MapGet("/api/v1/ai/scheduled-tasks", async (HttpContext http, [FromServices] IAiScheduledTaskServiceV1 service,
             ICompanyContext company, ICurrentUser user, ICorrelationContext correlation,
             IOptions<AiRuntimeOptions> runtime, IOptions<AiScheduledTaskApiOptions> feature, CancellationToken token) =>
@@ -279,13 +280,15 @@ public sealed class AiScheduledTaskTransportMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context)
     {
+        var management = context.Request.Path.StartsWithSegments("/api/v1/ai/scheduled-task-management", StringComparison.OrdinalIgnoreCase, out var managedRemaining);
         if (HttpMethods.IsPost(context.Request.Method)
-            && context.Request.Path.StartsWithSegments("/api/v1/ai/scheduled-tasks", StringComparison.OrdinalIgnoreCase, out var remaining))
+            && (context.Request.Path.StartsWithSegments("/api/v1/ai/scheduled-tasks", StringComparison.OrdinalIgnoreCase, out var remaining) || management))
         {
-            var tail = remaining.Value ?? "";
+            var tail = (management ? managedRemaining : remaining).Value ?? "";
             if (tail.EndsWith('/')) tail = tail[..^1]; // Native route accepts one optional trailing slash.
             var segments = tail.Split('/');
             if (segments.Length is 2 or 3 && segments[0].Length == 0 && Guid.TryParse(segments[1], out _)
+                && (!management || segments.Length == 3 && segments[2].Equals("close", StringComparison.OrdinalIgnoreCase))
                 && (segments.Length == 2 || segments[2].Equals("update", StringComparison.OrdinalIgnoreCase)
                     || segments[2].Equals("pause", StringComparison.OrdinalIgnoreCase)
                     || segments[2].Equals("close", StringComparison.OrdinalIgnoreCase)

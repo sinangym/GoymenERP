@@ -313,6 +313,23 @@ public sealed partial class AiScheduledTaskServiceTests
                 ? new[] { row } : [];
             AfterPage?.Invoke(); return new(rows, false);
         }
+        public async Task<AiScheduledTaskPageV1> ReadCompanyManagementPageAsync(Guid company, int offset, int take,
+            Func<CancellationToken, Task> fence, CancellationToken token = default)
+        {
+            await fence(token); PageReads++; PageCompany = company;
+            var rows = StoredTask is { } row && row.CompanyId == company && offset == 0 ? new[] { row } : [];
+            AfterPage?.Invoke(); return new(rows, false);
+        }
+        public async Task<AiScheduledTaskManagementFactsV1> ReadManagementFactsAsync(Guid company, Guid taskId, string owner,
+            Func<CancellationToken, Task> fence, CancellationToken token = default)
+        {
+            await fence(token);
+            var task = StoredTask;
+            if (task is null || task.CompanyId != company || task.TaskId != taskId || task.OwnerActorId != owner)
+                throw new AiScheduledTaskException(503, "unavailable");
+            return new(task.Version, StoredRun?.SlotUtc,
+                task.State == AiScheduledTaskStateV1.StoppedForAuthority && Events.Contains("stopped-authority") ? "stopped-authority" : null);
+        }
         public async Task<AiScheduledTaskRunReceiptV1?> ReadLatestOwnRunAsync(Guid company, Guid taskId, string owner,
             Func<CancellationToken, Task> fence, CancellationToken token = default)
         {

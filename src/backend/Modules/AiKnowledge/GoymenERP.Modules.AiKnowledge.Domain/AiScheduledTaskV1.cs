@@ -70,6 +70,12 @@ public interface IAiScheduledTaskPersistenceV1
     Task<AiScheduledTaskPageV1> ReadOwnPageAsync(Guid companyId, string ownerActorId, int offset, int take,
         Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
         throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
+    Task<AiScheduledTaskPageV1> ReadCompanyManagementPageAsync(Guid companyId, int offset, int take,
+        Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
+        throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
+    Task<AiScheduledTaskManagementFactsV1> ReadManagementFactsAsync(Guid companyId, Guid taskId, string ownerActorId,
+        Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
+        throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
     Task<AiScheduledTaskRunReceiptV1?> ReadLatestOwnRunAsync(Guid companyId, Guid taskId, string ownerActorId,
         Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
         throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
@@ -81,6 +87,8 @@ public interface IAiScheduledTaskPersistenceV1
 }
 public interface IAiScheduledTaskServiceV1
 {
+    Task<AiScheduledTaskManagementPageV1> ReadManagementPageAsync(int offset, int take, AiScheduledTaskMetadataV1 metadata,
+        CancellationToken token = default) => throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
     Task<AiScheduledTaskRunReceiptV1?> ReadOwnLatestSummaryAsync(Guid taskId, CancellationToken token = default) =>
         throw new AiScheduledTaskException(503, "ai_scheduled_task_unavailable");
     Task<AiScheduledTaskResponseV1> CreateAsync(Guid taskId, AiScheduledTaskDefinitionV1 definition, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default);
@@ -118,3 +126,8 @@ public interface IAiScheduledTaskSummaryComposerV1
     Task<bool> ValidateAsync(AiScheduledTaskSummaryRequestV1 request, AiScheduledTaskSummaryV1 summary,
         Func<CancellationToken, Task> freshOwnerFence, CancellationToken token = default);
 }
+
+// Deliberately contains no generated text, source content, counts, recipients or personal memory.
+public sealed record AiScheduledTaskManagementItemV1(AiScheduledTaskViewV1 Task, DateTimeOffset? LastRunSlotUtc, string? StopReason);
+public sealed record AiScheduledTaskManagementPageV1(IReadOnlyList<AiScheduledTaskManagementItemV1> Items, bool HasMore);
+public sealed record AiScheduledTaskManagementFactsV1(long TaskVersion, DateTimeOffset? LastRunSlotUtc, string? StopReason);

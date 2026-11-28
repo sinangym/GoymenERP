@@ -23,7 +23,7 @@ namespace GoymenERP.Api.IntegrationTests;
 
 // Actual Program/auth/company/error pipeline with an explicitly synthetic owner port.
 // No route remapping or shell bypass; no native transaction, SQL, Settings policy or scheduler acceptance claim.
-public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : IClassFixture<GoymenErpApiFactory>
+public sealed partial class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : IClassFixture<GoymenErpApiFactory>
 {
     private static readonly Guid Id = Guid.Parse("d7900000-0000-4000-8000-000000000002");
     private static readonly DateTimeOffset At = DateTimeOffset.Parse("2026-11-28T06:00:00.1234567Z", CultureInfo.InvariantCulture);
@@ -593,7 +593,21 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
         public Task<AiScheduledTaskResponseV1> PauseAsync(Guid id, long expected, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => Command("pause", id, expected, AiScheduledTaskStateV1.Paused, null, metadata);
         public Task<AiScheduledTaskResponseV1> CloseAsync(Guid id, long expected, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => Command("close", id, expected, AiScheduledTaskStateV1.Closed, null, metadata);
         public Task<AiScheduledTaskResponseV1> ViewForManagerAsync(Guid taskId, string ownerActorId, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => throw new NotSupportedException();
-        public Task<AiScheduledTaskResponseV1> CloseForManagerAsync(Guid taskId, string ownerActorId, long expectedVersion, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default) => throw new NotSupportedException();
+        public async Task<AiScheduledTaskResponseV1> CloseForManagerAsync(Guid taskId, string ownerActorId, long expectedVersion, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default)
+        {
+            var result = await Command("manager-close", taskId, expectedVersion, AiScheduledTaskStateV1.Closed, null, metadata);
+            return result with { Task = result.Task is { } task ? task with { OwnerActorId = ownerActorId } : null };
+        }
+        public Task<AiScheduledTaskManagementPageV1> ReadManagementPageAsync(int offset, int take,
+            AiScheduledTaskMetadataV1 metadata, CancellationToken token = default)
+        {
+            probe.Reads++;
+            if (probe.Status is { } status) throw new AiScheduledTaskException(status, "SENTETIK-private-code");
+            var task = View(Id, 9007199254740993, AiScheduledTaskStateV1.Active) with { OwnerActorId = "SENTETIK-other-owner" };
+            if (probe.Fault == "company") task = task with { CompanyId = TestCompanyIds.CompanyB };
+            probe.After?.Invoke();
+            return Task.FromResult(new AiScheduledTaskManagementPageV1(offset == 0 ? [new(task, At, null)] : [], false));
+        }
         public Task<AiScheduledTaskResponseV1> RunCurrentAsync(Guid taskId, AiScheduledTaskRunRequestV1 request, AiScheduledTaskMetadataV1 metadata, CancellationToken token = default)
         { probe.Run = request; return Command("run-current", taskId, request.ExpectedVersion, AiScheduledTaskStateV1.Active, null, metadata, request); }
     }
