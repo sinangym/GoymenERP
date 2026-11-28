@@ -40,7 +40,8 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1
                 var shares = revision?.Shares ?? [new(source.CurrentPurpose, source.SourceQuantity)];
                 result.Add(new(source.SourceId, source.SourceLineId, source.SourceVersion, Text(admission.Version), Text(revision?.Version ?? 0),
                     source.UnitId, source.UnitProfileId, Text(source.UnitProfileVersion), source.QuantityScale, Quantity(source.SourceQuantity),
-                    "AdmissionWaiting", shares.Select(x => new AccountingFiscalClassificationWorkspaceShareV1(x.Purpose, Quantity(x.Quantity))).ToArray()));
+                    "AdmissionWaiting", shares.Select(x => new AccountingFiscalClassificationWorkspaceShareV1(x.Purpose, Quantity(x.Quantity))).ToArray(),
+                    source.SourceInvoiceNumber, source.SourceLineNumber));
             }
             var current = await db.SourceDocumentAdmissions.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == captured
                 && x.SourceDocumentId == admission.SourceDocumentId, token);

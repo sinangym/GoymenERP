@@ -9,16 +9,18 @@ vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => ({ capture: 
 vi.mock('./fiscalClassificationApi', async importOriginal => ({ ...await importOriginal<typeof import('./fiscalClassificationApi')>(), fetchFiscalWorkspace: f.read, recordFiscalShares: f.write }))
 const source = 'aaaaaaaa-0000-0000-0000-000000000002'; const sourceLine = 'aaaaaaaa-0000-0000-0000-000000000003'
 const workspace = () => ({ type: 'ok-single', data: { companyId: f.company, nextOffset: null, lines: [{ sourceId: source, sourceLineId: sourceLine,
-  sourceVersion: '3', admissionVersion: '2', classificationVersion: '0', unitId: source, unitProfileId: sourceLine,
+  sourceInvoiceNumber: 'SENTETIK-ALIS-2026', sourceLineNumber: 4, sourceVersion: '3', admissionVersion: '2', classificationVersion: '0', unitId: source, unitProfileId: sourceLine,
   unitProfileVersion: '7', quantityScale: 3, sourceQuantity: '10', state: 'AdmissionWaiting', shares: [{ purpose: 'resale', quantity: '10' }] }] } })
 const clients: QueryClient[] = []
 function mount() { const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client)
   return render(<QueryClientProvider client={client}><FiscalClassificationPanel namespace="SENTETIK" /></QueryClientProvider>) }
-beforeEach(() => { vi.clearAllMocks(); f.allowed = true; f.actor = 'SENTETIK-actor-a'; f.generation = 1; f.read.mockResolvedValue(workspace()); f.write.mockResolvedValue({ type: 'acknowledged' }) })
+beforeEach(() => { vi.clearAllMocks(); f.allowed = true; f.company = 'aaaaaaaa-0000-0000-0000-000000000001'; f.actor = 'SENTETIK-actor-a'; f.generation = 1; f.read.mockResolvedValue(workspace()); f.write.mockResolvedValue({ type: 'acknowledged' }) })
 afterEach(() => { cleanup(); clients.splice(0).forEach(c => c.clear()) })
 describe('owned waiting invoice classification action', () => {
   it('uses actual source selection, exact quantity text and current versions without editable GUIDs', async () => {
     mount(); fireEvent.click(await screen.findByRole('button', { name: 'Miktar paylarını düzenle' }))
+    expect(screen.getByText('SENTETIK-ALIS-2026')).not.toBeNull()
+    expect(screen.getByText('4', { selector: 'td' })).not.toBeNull()
     expect(screen.getAllByRole('textbox')).toHaveLength(2)
     fireEvent.change(screen.getByLabelText('Üretim girdisi miktarı'), { target: { value: '6' } })
     fireEvent.change(screen.getByLabelText('Ticari satış miktarı'), { target: { value: '4' } })
@@ -43,7 +45,7 @@ describe('owned waiting invoice classification action', () => {
     f.allowed = false; mount(); expect(f.read).not.toHaveBeenCalled(); expect(f.write).not.toHaveBeenCalled()
     expect(screen.queryByRole('heading')).toBeNull()
   })
-  it.each(['actor', 'route', 'revocation'])('does not project or refresh an old command result after retained-component %s drift', async fault => {
+  it.each(['actor', 'route', 'company', 'revocation'])('does not project or refresh an old command result after retained-component %s drift', async fault => {
     let complete!: (value: { type: 'acknowledged' }) => void
     f.write.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
     const view = mount(); fireEvent.click(await screen.findByRole('button', { name: 'Miktar paylarını düzenle' }))
@@ -51,6 +53,7 @@ describe('owned waiting invoice classification action', () => {
     await waitFor(() => expect(f.write).toHaveBeenCalledTimes(1))
     if (fault === 'actor') f.actor = 'SENTETIK-actor-b'
     if (fault === 'route') f.generation = 2
+    if (fault === 'company') f.company = 'bbbbbbbb-0000-0000-0000-000000000001'
     if (fault === 'revocation') f.allowed = false
     // Retain the component on purpose: production also keys it by context and route generation.
     view.rerender(<QueryClientProvider client={clients[clients.length - 1]}><FiscalClassificationPanel namespace="SENTETIK" /></QueryClientProvider>)

@@ -3,7 +3,8 @@ namespace GoymenERP.Modules.Accounting.Application;
 public sealed record AccountingFiscalClassificationWorkspaceShareV1(string Purpose, string Quantity);
 public sealed record AccountingFiscalClassificationWorkspaceLineV1(Guid SourceId, Guid SourceLineId, string SourceVersion,
     string AdmissionVersion, string ClassificationVersion, Guid UnitId, Guid UnitProfileId, string UnitProfileVersion,
-    int QuantityScale, string SourceQuantity, string State, IReadOnlyList<AccountingFiscalClassificationWorkspaceShareV1> Shares);
+    int QuantityScale, string SourceQuantity, string State, IReadOnlyList<AccountingFiscalClassificationWorkspaceShareV1> Shares,
+    string? SourceInvoiceNumber = null, int? SourceLineNumber = null);
 public sealed record AccountingFiscalClassificationWorkspaceV1(Guid CompanyId,
     IReadOnlyList<AccountingFiscalClassificationWorkspaceLineV1> Lines, int? NextOffset);
 

@@ -6,6 +6,7 @@ import { parseAmountInput } from '../finance/decimalText'
 export interface FiscalShare { readonly purpose: 'production-input' | 'resale'; readonly quantity: string }
 export interface FiscalLine {
   readonly sourceId: string; readonly sourceLineId: string; readonly sourceVersion: string
+  readonly sourceInvoiceNumber?: string | null; readonly sourceLineNumber?: number | null
   readonly admissionVersion: string; readonly classificationVersion: string; readonly unitId: string
   readonly unitProfileId: string; readonly unitProfileVersion: string; readonly quantityScale: number
   readonly sourceQuantity: string; readonly state: 'AdmissionWaiting'; readonly shares: readonly FiscalShare[]
@@ -27,7 +28,9 @@ export function decodeFiscalWorkspace(v: unknown, company: string): FiscalWorksp
     || !Array.isArray(v.lines) || v.nextOffset !== null && (!Number.isSafeInteger(v.nextOffset) || (v.nextOffset as number) < 20 || (v.nextOffset as number) > 10000)) return null
   const seen = new Set<string>()
   for (const line of v.lines) {
-    if (!rec(line) || !exactKeys(line, keys) || !['sourceId', 'sourceLineId', 'unitId', 'unitProfileId'].every(k => guid(line[k]))
+    if (!rec(line) || !exactKeys(line, keys, ['sourceInvoiceNumber', 'sourceLineNumber']) || !['sourceId', 'sourceLineId', 'unitId', 'unitProfileId'].every(k => guid(line[k]))
+      || line.sourceInvoiceNumber !== undefined && line.sourceInvoiceNumber !== null && (typeof line.sourceInvoiceNumber !== 'string' || line.sourceInvoiceNumber.trim() === '' || /[\u0000-\u001f]/.test(line.sourceInvoiceNumber))
+      || line.sourceLineNumber !== undefined && line.sourceLineNumber !== null && (!Number.isSafeInteger(line.sourceLineNumber) || (line.sourceLineNumber as number) < 1)
       || !version(line.sourceVersion) || !version(line.admissionVersion) || !version(line.classificationVersion, true)
       || !version(line.unitProfileVersion) || !Number.isSafeInteger(line.quantityScale) || (line.quantityScale as number) < 0 || (line.quantityScale as number) > 28
       || !quantity(line.sourceQuantity) || (line.sourceQuantity.split('.')[1]?.length ?? 0) > (line.quantityScale as number)

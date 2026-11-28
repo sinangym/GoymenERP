@@ -48,8 +48,10 @@ export function FiscalClassificationPanel({ namespace }: { readonly namespace: s
     {state.kind !== 'ready' ? <StateBlock state={state} subject={T.subject} onRetry={frozen ? undefined : () => void query.refetch()} /> : <>
       <button type="button" disabled={frozen} onClick={() => { setSelected(null); void query.refetch() }}>{T.refresh}</button>
       {state.data.lines.length === 0 ? <p>{T.empty}</p> : <div className={styles.tableWrap}><table className={styles.table} aria-label={T.title}>
-        <thead><tr><th scope="col">{T.source}</th><th scope="col">{T.quantity}</th><th scope="col">{T.action}</th></tr></thead><tbody>
-          {state.data.lines.map(line => <tr key={`${line.sourceId}:${line.sourceLineId}`}><td className={styles.mono}>{line.sourceId} / {line.sourceLineId}</td>
+        <thead><tr><th scope="col">{T.invoice}</th><th scope="col">{T.line}</th><th scope="col">{T.quantity}</th><th scope="col">{T.action}</th></tr></thead><tbody>
+          {state.data.lines.map(line => <tr key={`${line.sourceId}:${line.sourceLineId}`}><td>{line.sourceInvoiceNumber ?? T.missingInvoice}<details><summary>{T.evidence}</summary>
+              <p className={styles.mono}>{line.sourceId} / {line.sourceLineId}</p><p>{T.approvedUnit}: {line.unitId}</p></details></td>
+            <td>{line.sourceLineNumber ?? T.missingLine}</td>
             <td>{line.sourceQuantity}</td><td><button type="button" disabled={frozen} onClick={() => {
               setSelected(`${line.sourceId}:${line.sourceLineId}`); setProduction(line.shares.find(x => x.purpose === 'production-input')?.quantity.replace('.', ',') ?? '')
               setResale(line.shares.find(x => x.purpose === 'resale')?.quantity.replace('.', ',') ?? ''); setOutcome(null); setAttempt(null); setInvalid(false)

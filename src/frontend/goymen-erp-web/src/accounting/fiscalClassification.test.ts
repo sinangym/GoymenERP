@@ -16,6 +16,16 @@ describe('native fiscal classification workspace', () => {
     expect(attempt?.body).toContain('"quantity":12345678901234567890.11')
     expect(attempt?.body).toContain('"quantity":0.01')
   })
+  it('keeps owner-supplied invoice and line labels without deriving a unit name', () => {
+    const label = { ...line, sourceInvoiceNumber: 'SENTETIK-ALIS-2026', sourceLineNumber: 4 }
+    const answer = decodeFiscalWorkspace({ ...workspace(), lines: [label] }, company)
+    expect(answer?.lines[0].sourceInvoiceNumber).toBe('SENTETIK-ALIS-2026')
+    expect(answer?.lines[0].sourceLineNumber).toBe(4)
+    expect(answer?.lines[0]).not.toHaveProperty('unitName')
+  })
+  it.each([{ sourceInvoiceNumber: 123 }, { sourceInvoiceNumber: '' }, { sourceLineNumber: '4' }, { sourceLineNumber: 0 }])('rejects malformed owner labels %j', extra => {
+    expect(decodeFiscalWorkspace({ ...workspace(), lines: [{ ...line, ...extra }] }, company)).toBeNull()
+  })
   it('supports approved 28-scale quantity without inventing kilograms', () => {
     const precise = { ...line, quantityScale: 28, sourceQuantity: '0.0000000000000000000000000001', shares: [{ purpose: 'resale', quantity: '0.0000000000000000000000000001' }] }
     expect(decodeFiscalWorkspace({ ...workspace(), lines: [precise] }, company)).not.toBeNull()
