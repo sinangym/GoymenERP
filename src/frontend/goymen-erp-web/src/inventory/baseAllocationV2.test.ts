@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { decodeBaseAllocation, decodeBaseLabelAllocations, releaseBaseAllocation, resizeBaseAllocation, type BaseAllocation } from './baseAllocationV2'
+import { decodeBaseAllocation, decodeBaseLabelAllocations, releaseBaseAllocation, resizeBaseAllocation, type BaseAllocation, decodeBaseCandidates, createBaseAllocation } from './baseAllocationV2'
 import type { InventoryLabelPhysicalV2 } from './labelPhysicalContractV2'
 const id = (n: number) => `82400000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const label: InventoryLabelPhysicalV2 = { companyId: id(1), labelId: id(2), labelVersion: '9007199254740993', labelCode: 'SENTETIK', productId: id(3), productVersion: '1', lotId: id(4), quantityKind: 'BaseUnit', unitId: id(5), unitProfileId: id(6), unitProfileVersion: 1, quantityScale: 0, physicalQuantity: '3', freePhysicalQuantity: '3', blockedPhysicalQuantity: '0', quantityKg: null, costStatus: 'Unavailable', balances: [] }
@@ -38,4 +38,28 @@ describe('Base allocation actual-owner wire, synthetic NOT_ENV', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ kind: 'Resize', allocation: { ...changed, demandId: id(10) }, replaced: null })))
     expect((await resizeBaseAllocation(label, original, request, 'key')).type).toBe('unknown')
   })
+})
+
+const source = { companyId: label.companyId, salesOrderId: original.demandId, salesOrderLineId: original.demandLineId, productId: label.productId, productVersion: '1', orderUnitId: label.unitId! }
+const candidate = { labelId: label.labelId, labelVersion: label.labelVersion, labelCode: label.labelCode, unitId: label.unitId!, unitProfileId: label.unitProfileId!, unitProfileVersion: '1', quantityScale: 0, unreservedQuantity: '3' }
+it('binds native candidates to the actual Sales line and frozen unit proof without losing Int64 versions', () => {
+  const candidates = { ...source, items: [candidate], truncated: false }
+  expect(decodeBaseCandidates(candidates, source)).toEqual(candidates)
+  for (const delta of [{ companyId: id(11) }, { productVersion: '2' }, { salesOrderLineId: id(11) }]) expect(decodeBaseCandidates({ ...candidates, ...delta }, source)).toBeNull()
+  for (const delta of [{ unitId: id(11) }, { labelVersion: 9007199254740992 }, { quantityScale: 29 }, { unreservedQuantity: '1.1' }, { quantityKg: '3' }])
+    expect(decodeBaseCandidates({ ...candidates, items: [{ ...candidate, ...delta }] }, source)).toBeNull()
+  expect(decodeBaseCandidates({ ...candidates, items: [candidate, candidate] }, source)).toBeNull()
+})
+it('creates only from the genuine selected source and retains same-key retry with no kilogram body', async () => {
+  const request = { allocationId: original.allocationId, salesOrderId: source.salesOrderId, salesOrderLineId: source.salesOrderLineId,
+    labelId: candidate.labelId, expectedLabelVersion: candidate.labelVersion, quantity: '2', reason: original.reason, reservedUntilUtc: null }
+  const created = { ...original, version: '1' }
+  const fetcher = vi.fn().mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce(response(created, { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'native-original' }))
+  vi.stubGlobal('fetch', fetcher)
+  expect((await createBaseAllocation(source, candidate, request, 'native-key')).type).toBe('unknown')
+  expect((await createBaseAllocation(source, candidate, request, 'native-key')).type).toBe('applied')
+  expect(fetcher.mock.calls[0]).toEqual(fetcher.mock.calls[1])
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(request)
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...created, demandLineId: id(11) }), { status: 201 })))
+  expect((await createBaseAllocation(source, candidate, request, 'another-key')).type).toBe('unknown')
 })

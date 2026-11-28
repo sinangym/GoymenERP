@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { BaseUnitSalesAllocationPanel } from './BaseUnitSalesAllocationPanel'
 import { useQuery } from '@tanstack/react-query'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { classifyOutcome } from '../shell/uiState'
@@ -34,6 +35,7 @@ import styles from './SalesPages.module.css'
 import { Button } from '../ui/Button'
 
 export interface SalesDraftAllocationPanelProps {
+  readonly actorId?: string | null
   readonly enabled: boolean
   /** SAT-D20 (2): the viewer may open Inventory's label detail; the picker links each row to it only then. */
   readonly canOpenLabelHistory: boolean
@@ -89,7 +91,7 @@ function httpRefusalText(status: number, code: string | null): string {
   return T.failed
 }
 
-function AllocationLine({ companyId, namespace, routeEntryGeneration, salesOrderId, line, canOpenLabelHistory, initialLabelQuery }: SalesDraftAllocationPanelProps & {
+function AllocationLine({ companyId, namespace, routeEntryGeneration, salesOrderId, line, canOpenLabelHistory, initialLabelQuery, actorId = null, enabled }: SalesDraftAllocationPanelProps & {
   readonly line: DraftLine
 }) {
   const boundary = useAuthBoundary()
@@ -265,6 +267,8 @@ function AllocationLine({ companyId, namespace, routeEntryGeneration, salesOrder
   return (
     <article className={styles.line} data-testid={`sales-allocation-line-${line.lineId}`} data-attempt-revision={attemptRevision}>
       <h3 className={styles.lineTitle}>{T.lineTitle(line.lineNo, line.productName)}</h3>
+      <BaseUnitSalesAllocationPanel source={{ companyId, salesOrderId, salesOrderLineId: line.lineId, productId: line.productId, productVersion: line.productVersion, orderUnitId: line.orderUnitId }}
+        namespace={namespace} entry={routeEntryGeneration} actor={actorId} enabled={enabled} />
       {state.kind === 'initial-loading' ? <p>{T.loading}</p> : null}
       {state.kind !== 'initial-loading' && state.kind !== 'ready' ? (
         <div className={styles.notice} data-tone="error">

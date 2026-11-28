@@ -464,6 +464,7 @@ export function SalesDraftDetailPage() {
       allocations={
         namespace !== null && companyId !== null ? (
           <SalesDraftAllocationPanel
+            actorId={shell.activeContext?.userId ?? null}
             enabled={outcome.data.draft.approvalState === APPROVAL_STATE.approved
               && !isTerminalState(outcome.data.draft.state)
               && hasCapability(shell, INVENTORY_PHYSICAL_ALLOCATION_WRITE_CAPABILITY)}
