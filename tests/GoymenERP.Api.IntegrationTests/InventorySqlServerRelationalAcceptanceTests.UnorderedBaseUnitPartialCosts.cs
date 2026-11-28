@@ -75,7 +75,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             catch (OutboxPermanentFailureException error) when (error.Code == "purchase_invoice_cost_receipt_share_conflict") { return false; }
         }
         var results = await Task.WhenAll(Deliver(first), Deliver(second));
-        Assert.Single(results.Where(x => x));
+        Assert.Single(results, x => x);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceCostApplications"));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
         Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM inventory.ExactCostPools WHERE CurrencyId=@currency", ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
