@@ -245,6 +245,9 @@ public sealed record InventoryAllocationSuggestionsV1(
 /// </summary>
 public interface IInventoryAllocationSuggestionReaderV1
 {
+    Task<InventoryBaseAllocationSuggestionsV2> ReadBaseAsync(InventoryBaseAllocationSuggestionQueryV2 query, CancellationToken cancellationToken = default) =>
+        Task.FromException<InventoryBaseAllocationSuggestionsV2>(new InventoryAllocationException(503, InventoryAllocationCodesV1.InvalidReference));
+
     Task<InventoryAllocationSuggestionsV1> ReadAsync(
         InventoryAllocationSuggestionQueryV1 query,
         CancellationToken cancellationToken = default);

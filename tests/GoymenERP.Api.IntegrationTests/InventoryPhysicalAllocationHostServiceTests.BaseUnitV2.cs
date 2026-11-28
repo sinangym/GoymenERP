@@ -28,6 +28,26 @@ public sealed partial class InventoryPhysicalAllocationHostServiceTests
         Assert.Equal(403, error.Status); Assert.False(fixture.Writer.BaseApplied);
     }
 
+    [Fact]
+    public async Task Base_candidates_are_derived_from_the_actual_approved_sales_line_and_current_unit()
+    {
+        var fixture = Fixture(Granted(), Granted(), Granted());
+        var answer = await fixture.Service.SuggestBaseAsync(OrderId, LineId, CancellationToken.None);
+        Assert.Equal((ProductId, "7", fixture.OrderLines.Answer.Line!.OrderUnitId),
+            (fixture.Suggestions.BaseQuery!.ProductId, fixture.Suggestions.BaseQuery.ProductVersion, fixture.Suggestions.BaseQuery.OrderUnitId));
+        Assert.Equal(CompanyA, answer.CompanyId); Assert.Equal(3, fixture.Authority.Calls.Count);
+    }
+
+    private sealed partial class FakeSuggestions
+    {
+        public InventoryBaseAllocationSuggestionQueryV2? BaseQuery { get; private set; }
+        public Task<InventoryBaseAllocationSuggestionsV2> ReadBaseAsync(InventoryBaseAllocationSuggestionQueryV2 query, CancellationToken cancellationToken = default)
+        {
+            BaseQuery = query;
+            return Task.FromResult(new InventoryBaseAllocationSuggestionsV2(CompanyA, query.SalesOrderId, query.SalesOrderLineId, query.ProductId, query.ProductVersion, query.OrderUnitId, [], false));
+        }
+    }
+
     private sealed partial class FakeWriter
     {
         public CreatePhysicalSalesAllocationV2? BaseCreate { get; private set; }

@@ -19,6 +19,20 @@ public sealed record ChangeInventoryPhysicalAllocationRequestV2(
 
 public sealed partial class InventoryPhysicalAllocationHostService
 {
+    public async Task<InventoryBaseAllocationSuggestionsV2> SuggestBaseAsync(Guid orderId, Guid lineId, CancellationToken token)
+    {
+        var scope = await RequireAsync(token);
+        if (orderId == Guid.Empty || lineId == Guid.Empty) throw new InventoryPhysicalAllocationHostException(400, InventoryAllocationCodesV1.ValidationFailed);
+        var (line, final) = await ApprovedLineAsync(scope, orderId, lineId, token);
+        if (line.OrderUnitId == Guid.Empty) throw new InventoryPhysicalAllocationHostException(503);
+        var answer = await suggestions.ReadBaseAsync(new(orderId, lineId, line.ProductId, line.ProductVersion, line.OrderUnitId), token);
+        await RequireStillAsync(final, token);
+        if (answer.CompanyId != final.CompanyId || answer.SalesOrderId != orderId || answer.SalesOrderLineId != lineId
+            || answer.ProductId != line.ProductId || answer.ProductVersion != line.ProductVersion || answer.OrderUnitId != line.OrderUnitId
+            || answer.Items.Any(item => item.UnitId != line.OrderUnitId)) throw new InventoryPhysicalAllocationHostException(503);
+        return answer;
+    }
+
     public async Task<InventoryPhysicalAllocationResultV2> CreateBaseAsync(CreateInventoryPhysicalAllocationRequestV2 request,
         InventoryCommandMetadata transport, CancellationToken token)
     {

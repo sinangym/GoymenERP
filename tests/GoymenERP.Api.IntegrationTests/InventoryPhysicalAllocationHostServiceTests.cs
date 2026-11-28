@@ -507,7 +507,7 @@ public sealed partial class InventoryPhysicalAllocationHostServiceTests
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class FakeSuggestions : IInventoryAllocationSuggestionReaderV1
+    private sealed partial class FakeSuggestions : IInventoryAllocationSuggestionReaderV1
     {
         public InventoryAllocationSuggestionQueryV1? Query { get; private set; }
 

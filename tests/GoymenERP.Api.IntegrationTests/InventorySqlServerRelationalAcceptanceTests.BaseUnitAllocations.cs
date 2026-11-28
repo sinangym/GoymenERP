@@ -21,7 +21,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using (var scope = run.Store(CompanyA))
         {
             var writer = BaseAllocationWriter(scope.Store, scope.DbContext, request, receipt.Request.Source.UnitId, "3");
+            // No similarity/AI/Settings accessor is available: candidates must use only actual owner-frozen Inventory rows.
+            var candidates = new InventoryAllocationSuggestionReader(scope.DbContext, Company(CompanyA), null!, null!, null!);
+            var query = new InventoryBaseAllocationSuggestionQueryV2(order, line, request.ProductId, request.ProductVersion, receipt.Request.Source.UnitId);
+            Assert.Equal("3", Assert.Single((await candidates.ReadBaseAsync(query)).Items).UnreservedQuantity);
             var saved = await writer.CreateBaseAsync(request, metadata, _ => Task.CompletedTask);
+            Assert.Equal("1", Assert.Single((await candidates.ReadBaseAsync(query)).Items).UnreservedQuantity);
             Assert.False(saved.IsReplay); Assert.Equal("2", saved.Allocation.RemainingQuantity);
             Assert.Equal(receipt.Request.Source.UnitId, saved.Allocation.UnitId);
             Assert.True((await writer.CreateBaseAsync(request, metadata, _ => Task.CompletedTask)).IsReplay);

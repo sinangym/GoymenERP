@@ -17,7 +17,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// the user stated them (KLN-D99); only when it has no such label are similar products (Settings tolerance) searched,
 /// closest first. Nothing is selected for the user.
 /// </summary>
-internal sealed class InventoryAllocationSuggestionReader(
+internal sealed partial class InventoryAllocationSuggestionReader(
     InventoryDbContext dbContext,
     ICompanyContext companyContext,
     IInventorySimilarProductToleranceSourceV1 tolerances,

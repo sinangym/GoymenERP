@@ -42,6 +42,26 @@ public static partial class InventoryEndpoints
             .ProducesErpBadRequest([.. InventoryPhysicalAllocationHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)]).ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
             .ProducesErpConflict([.. InventoryPhysicalAllocationHttpCodesV1.ChangeStatus409Codes.Order(StringComparer.Ordinal)]).ProducesErpUnprocessableEntity([.. InventoryPhysicalAllocationHttpCodesV1.ChangeStatus422Codes.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+        endpoints.MapGet(PhysicalAllocationsBasePathV2 + "/suggestions", async (HttpContext http, InventoryPhysicalAllocationHostService owner, CancellationToken token) =>
+        {
+            SetPrivateNoStore(http.Response);
+            if (http.Request.Query.Keys.Any(key => key is not "salesOrderId" and not "salesOrderLineId")
+                || !TryReadAllocationSuggestionQuery(http.Request.Query, out var orderId, out var lineId, out _))
+                return PhysicalAllocationReadProblem(400, InventoryAllocationCodesV1.ValidationFailed);
+            try { return Results.Ok(await owner.SuggestBaseAsync(orderId, lineId, token)); }
+            catch (InventoryPhysicalAllocationHostException error) { return PhysicalAllocationReadProblem(error.Status, error.Code); }
+            catch (InventoryAllocationException error)
+            {
+                return error.Status == 409 && error.Code == InventoryAllocationCodesV1.ConcurrentChange
+                    ? PhysicalAllocationReadProblem(409, error.Code) : PhysicalAllocationReadProblem(error.Status is 401 or 403 or 404 ? error.Status : 503);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (Exception) { return PhysicalAllocationReadProblem(503); }
+        }).RequireCompanyContext().RequireAuthorization(ErpPermissions.InventoryPhysicalAllocationWrite)
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata()).WithName("GetInventoryPhysicalAllocationSuggestionsV2").WithTags("Inventory")
+            .Produces<InventoryBaseAllocationSuggestionsV2>().ProducesErpBadRequest(InventoryAllocationCodesV1.ValidationFailed).ProducesErpCodeLessNotFound()
+            .ProducesErpConflict(InventoryAllocationCodesV1.ConcurrentChange).ProducesErpUnprocessableEntity(InventoryAllocationCodesV1.InvalidReference)
+            .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
         endpoints.MapGet(PhysicalAllocationsBasePathV2, (HttpContext http, IInventoryPhysicalAllocationReadsV1 reads, CancellationToken token) =>
         {
             SetPrivateNoStore(http.Response);
