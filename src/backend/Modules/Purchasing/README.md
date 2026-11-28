@@ -605,3 +605,8 @@ Bu durumda eski sürüme destructive rollback yerine gözden geçirilmiş ileri 
 Fiilî kabul faturadan ve maliyet değerlemesinden ayrıdır; sipariş veya sıfır değerlenmiş maliyet üretilmez.
 
 NOPO commercial review source: immutable actual invoice/physical-receipt facts, one native decision and original command receipt; no fabricated PO price or automatic stock/payable/payment effect. Migration `20261128193148_AddUnorderedCommercialReviewHistory` is EF-generated; its first locked Down guard `52372` retains any review/replay history. Model/source exists; endpoint, effective matching/finalization and final acceptance remain pending. SQL acceptance sources are registered in the existing Inventory cohort; execution NOT_RUN. Permission is defined only, no grant or activation.
+
+
+### Native unordered invoice receipt binding history
+
+`20261128200729_AddUnorderedInvoiceReceiptBindings` creates only the native company-scoped invoice/real receipt claim table and indexes (pure DDL Up). It preserves the existing ordered-receipt binding ledger. Down first runs one locked `UPDLOCK, HOLDLOCK` history guard and refuses with `THROW 52373` if any claim remains; retained history requires a forward fix. No existing history is rewritten. Unit migration/model parity and genuine occurrence → physical receipt → commercial review → invoice match/finalization SQL guard test sources are present; actual SQL and train acceptance remain pending.

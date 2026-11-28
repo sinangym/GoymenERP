@@ -11,7 +11,9 @@ using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 using GoymenERP.Api.PurchasingRuntime;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,12 +26,23 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public Task Unordered_invoice_claim_late_authority_loss_preserves_recorded_invoice_and_unclaimed_receipt() => UnorderedInvoiceBindingSql(true);
 
-    private static async Task UnorderedInvoiceBindingSql(bool revokeAfterSource)
+    [SqlServerFact]
+    public Task Unordered_invoice_binding_down_guard_allows_empty_history_and_preserves_genuine_retained_claim() =>
+        UnorderedInvoiceBindingSql(false, verifyDownGuard: true);
+
+    private static async Task UnorderedInvoiceBindingSql(bool revokeAfterSource, bool verifyDownGuard = false)
     {
         await using var run = await Run.StartAsync();
         await using var scope = run.Factory.Services.CreateAsyncScope();
         var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
         var db = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>(); await db.Database.MigrateAsync();
+        var migration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddUnorderedInvoiceReceiptBindings();
+        var downGuard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        if (verifyDownGuard)
+        {
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedReceiptBindings"));
+            await run.ExecuteAsync(downGuard);
+        }
         var audit = scope.ServiceProvider.GetRequiredService<IAuditEventCollector>();
         var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         var occurrence = await RecordPhysicalOccurrence(run, db, company, audit, writer);
@@ -108,6 +121,31 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.NotNull(Assert.Single(PurchaseIncomingInvoiceFinalizationV1.Event(finalized.Invoice.Restore()).Lines).UnorderedGoodsCostSource);
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.OutboxMessages WHERE EventType=@event", ("@event", PurchaseInvoiceFinalizedEventV1.EventType)));
             Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceReceiptBindings"));
+            if (verifyDownGuard)
+            {
+                const string retainedClaim = """
+                    SELECT CompanyId, InvoiceId, InvoiceLineId, SourceInvoiceVersion, ReviewId, ReviewSha256,
+                           AcceptanceId, AcceptanceLineId, AcceptanceVersion, ReceiptId, Quantity
+                    FROM purchasing.InvoiceUnorderedReceiptBindings
+                    WHERE CompanyId=@company AND InvoiceId=@invoice AND InvoiceLineId=@line
+                    FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+                    """;
+                var parameters = new (string Name, object Value)[]
+                {
+                    ("@company", CompanyA), ("@invoice", invoice.Id), ("@line", lineId)
+                };
+                var before = await run.ScalarAsync<string>(retainedClaim, parameters);
+                Assert.False(string.IsNullOrWhiteSpace(before));
+                var refusal = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(downGuard));
+                Assert.Equal(52373, refusal.Number);
+                Assert.Contains("forward fix", refusal.Message, StringComparison.Ordinal);
+                Assert.Equal(before, await run.ScalarAsync<string>(retainedClaim, parameters));
+                Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedReceiptBindings"));
+                Assert.Equal(beforeSnapshot, await run.ScalarAsync<string>(
+                    "SELECT SnapshotJson FROM purchasing.IncomingInvoiceRevisions WHERE InvoiceId=@id AND Version=1", ("@id", invoice.Id)));
+                Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.OutboxMessages WHERE EventType=@event",
+                    ("@event", PurchaseInvoiceFinalizedEventV1.EventType)));
+            }
             db.Add(new PurchaseInvoiceUnorderedReceiptBindingRow { CompanyId = CompanyB, InvoiceId = invoice.Id,
                 InvoiceLineId = Guid.NewGuid(), SourceInvoiceVersion = 1, ReviewId = request.ReviewId,
                 ReviewSha256 = new string('a', 64), AcceptanceId = source.AcceptanceId, AcceptanceLineId = source.AcceptanceLineId,
