@@ -88,7 +88,7 @@ public sealed partial class AiAskServiceTests
     [InlineData(false, "company")] [InlineData(true, "company")]
     public async Task B1_manufacturing_current_owner_authority_is_required_through_response_release(bool plan, string phase)
     {
-        var f = new ManufacturingRecordRig(plan);
+        var f = new ManufacturingRecordRig(plan, mutableCompany: phase == "company");
         if (phase == "before") f.Authority.Revoke(f.Permission);
         if (phase == "read") f.Owner.After = () => f.Authority.Revoke(f.Permission);
         if (phase == "compose") f.Composer.After = () => f.Authority.Revoke(f.Permission);
@@ -145,8 +145,10 @@ public sealed partial class AiAskServiceTests
         public string Permission { get; }
         private readonly ManufacturingRecordSummaryAiToolV1 tool;
         private readonly AiRuntimeOptions options = Harness.ReadyOptions();
-        public ManufacturingRecordRig(bool plan)
+        public ManufacturingRecordRig(bool plan, bool mutableCompany = false)
         {
+            // Production context is immutable; reuse the shared race double only for the deliberate drift test.
+            if (mutableCompany) Common.CompanyScope = new ContextMutableCompanyScope(Company);
             Kind = plan ? ManufacturingRecordSummaryAiToolV1.PlanTargetKind : ManufacturingRecordSummaryAiToolV1.OrderTargetKind;
             Field = plan ? ManufacturingRecordSummaryAiToolV1.PlanIdField : ManufacturingRecordSummaryAiToolV1.OrderIdField;
             Permission = plan ? ErpPermissions.ManufacturingPlansRead : ErpPermissions.ManufacturingOrdersRead;
