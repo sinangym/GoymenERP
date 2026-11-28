@@ -996,3 +996,14 @@ Down first refuses with **THROW 51926** while either proof table contains rows. 
 - `20261122141220_AddInventoryAllocationPieces` adds the two nullable columns and `CK_Allocations_Pieces` (pure DDL). Down
   first refuses with **THROW 52022** while any allocation carries pieces (forward fix). Real SQL acceptance:
   `InventorySqlServerRelationalAcceptanceTests.AllocationPieces.cs`, **NOT_RUN** locally.
+
+
+### Native base-unit physical storage (URN-D27)
+
+`20261128183429_AddInventoryBaseUnitPhysicalQuantities` keeps the existing `Balances`, `MovementLines`,
+`ExactCostPools` and `MovementCostStamps` tables. Legacy rows retain quantity kind 1 and their kg values/hashes;
+base quantities carry an explicit immutable unit/profile and no kg placeholder. Down first refuses with
+**THROW 52365** while any base label, physical row, cost pool or cost stamp remains (forward fix).
+Model/Down sources: `InventoryBaseUnitPhysicalModelTests`; real SQL rollback and legacy round-trip sources:
+`InventorySqlServerRelationalAcceptanceTests.BaseUnitRollback.cs`. These new checks are **NOT_RUN** locally;
+SQL, combined CI and independent K3 acceptance remain required.

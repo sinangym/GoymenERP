@@ -124,6 +124,31 @@ public sealed class InventoryBaseUnitPhysicalModelTests
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
     }
 
+    [Fact]
+    public void Base_unit_migration_Down_refuses_every_physical_or_cost_carrier_before_any_destructive_operation()
+    {
+        var migration = new GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations.AddInventoryBaseUnitPhysicalQuantities();
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52365", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[inventory].[Labels] WITH (UPDLOCK, HOLDLOCK) WHERE [StockQuantityKind] <> 1", guard.Sql, StringComparison.Ordinal);
+        foreach (var name in new[] { "MovementLines", "Balances" })
+            Assert.Contains($"[inventory].[{name}] WITH (UPDLOCK, HOLDLOCK) WHERE [QuantityKind] <> 1 OR [QuantityKg] IS NULL", guard.Sql, StringComparison.Ordinal);
+        foreach (var name in new[] { "ExactCostPools", "MovementCostStamps" })
+            Assert.Contains($"[inventory].[{name}] WITH (UPDLOCK, HOLDLOCK) WHERE [QuantityKind] <> 1", guard.Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.UpdateDataOperation>());
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.DeleteDataOperation>());
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.InsertDataOperation>());
+        var kg = migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AlterColumnOperation>()
+            .Where(operation => operation.Name == "QuantityKg" && operation.Table is "Balances" or "MovementLines").ToArray();
+        Assert.Equal(2, kg.Length);
+        Assert.All(kg, operation => { Assert.Equal("decimal(18,3)", operation.ColumnType); Assert.True(operation.IsNullable); });
+        foreach (var table in new[] { "Balances", "MovementLines", "ExactCostPools", "MovementCostStamps" })
+            Assert.Equal(1, Assert.Single(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>(),
+                operation => operation.Table == table && operation.Name == "QuantityKind").DefaultValue);
+    }
+
     private static InventoryDbContext Context()
     {
         var company = new CompanyContext(); company.Set(CompanyA);
