@@ -79,6 +79,24 @@ public sealed class FinanceBankTransactionClaimTests
         Assert.Empty(db.ChangeTracker.Entries());
     }
 
+    [Fact]
+    public async Task Refused_native_attempt_discards_staged_claim_before_any_later_scoped_save()
+    {
+        var company = new CompanyContext(); company.Set(Guid.NewGuid());
+        await using var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options, company);
+        var facts = Facts(company.CompanyId);
+        var result = await FinanceTreasuryTransaction.ExecuteAsync(db, async () =>
+        {
+            Assert.Equal(FinanceBankClaimOutcomeV1.Staged,
+                await FinanceBankTransactionClaimV1.StageAsync(db, facts, Proof(facts), default));
+            return false; // A later native owner/authority check refused before Save.
+        }, () => Task.FromResult(false), null, default, successful: accepted => accepted);
+        Assert.False(result); Assert.False(db.ChangeTracker.HasChanges());
+        await db.SaveChangesAsync();
+        Assert.Empty(await db.BankTransactionClaims.ToArrayAsync());
+    }
+
     private sealed class ChangingIssuer : IFinanceBankTransactionEvidenceV1
     {
         private int reads;

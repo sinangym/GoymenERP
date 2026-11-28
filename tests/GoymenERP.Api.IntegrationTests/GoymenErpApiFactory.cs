@@ -10,6 +10,7 @@ using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 using GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Identity.Domain.Assignments;
 using GoymenERP.Modules.Organization.Infrastructure.Persistence;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
@@ -88,6 +89,9 @@ public sealed class GoymenErpApiFactory : WebApplicationFactory<Program>
     /// </summary>
     internal static void UseInMemoryDatabases(IServiceCollection services, string databaseName)
     {
+        // SENTETIK host protocol fixture only. Production Finance registers no evidence issuer or fallback.
+        // Bank-proof absence tests explicitly remove this synthetic issuer before resolving native services.
+        services.TryAddSingleton<IFinanceBankTransactionEvidenceV1, SyntheticFinanceBankEvidence>();
         services.RemoveAll<DbContextOptions<OrganizationDbContext>>();
         services.RemoveAll<IDbContextOptionsConfiguration<OrganizationDbContext>>();
         services.AddDbContext<OrganizationDbContext>((serviceProvider, options) =>
