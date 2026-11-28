@@ -57,8 +57,8 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     /// <para>1.20 (WP8): inventory cost cancellation approval has its standalone Work route with the existing reversal approval permission.</para>
     /// <para>1.19 (WP8): both inventory cost approvals have standalone Work routes with their existing native permissions.</para>
     /// </summary>
-    // 1.22: staged quantity-classification control on the existing posting queue; grants nothing.
-    public const string OwnerContractVersion = "1.22";
+    // 1.23: staged narrow classification route; no broad queue read or automatic grant.
+    public const string OwnerContractVersion = "1.23";
 
     public const string InvoicedShipmentPrepareCapabilityId = "accounting.invoiced-shipment-costs.prepare";
     public const string InvoicedShipmentPrepareRoutePath = "/muhasebe/sevk-smm-hazirla";
@@ -116,6 +116,7 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     public const string JournalDetailRouteId = "accounting.journals.detail";
     public const string JournalDetailRoutePath = "/muhasebe/fisler/:journalId";
 
+    public const string FiscalClassificationRoutePath = "/muhasebe/mali-siniflandirma";
     public const string FiscalClassificationManageCapabilityId = "accounting.fiscal-classifications.manage";
     public const string PostingQueuesCapabilityId = "accounting.posting-queues";
     public const string PostingQueuesRouteId = "accounting.posting-queues";
@@ -331,9 +332,9 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
                 [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
             Declaration(PostingQueuesCapabilityId, PostingQueuesRouteId, PostingQueuesRoutePath, PostingQueuesScreenId,
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.PostingQueuesRead], available: true),
-            Declaration(FiscalClassificationManageCapabilityId, PostingQueuesRouteId, PostingQueuesRoutePath, PostingQueuesScreenId,
-                ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.PostingQueuesRead,
-                    AccountingFiscalClassificationPermissionNamesV1.Manage], available: false) with { ParentCapabilityId = PostingQueuesCapabilityId },
+            Declaration(FiscalClassificationManageCapabilityId, FiscalClassificationManageCapabilityId, FiscalClassificationRoutePath,
+                "M-FISCAL-CLASSIFICATION", ShellCapabilityRoutePrecedence.Static,
+                [AccountingFiscalClassificationPermissionNamesV1.Manage], available: false),
             // M-06 Mizan: the real read route and screen exist (#456); walked by acc01 ACC01-09 over the fixture journal.
             Declaration(TrialBalanceCapabilityId, TrialBalanceRouteId, TrialBalanceRoutePath, TrialBalanceScreenId,
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead], available: true),

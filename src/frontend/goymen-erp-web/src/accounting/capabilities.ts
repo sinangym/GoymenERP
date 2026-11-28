@@ -77,6 +77,7 @@ export const ACCOUNTING_CAPABILITY = {
 export type AccountingCapabilityId = (typeof ACCOUNTING_CAPABILITY)[keyof typeof ACCOUNTING_CAPABILITY]
 
 export const ACCOUNTING_ROUTE = {
+  fiscalClassifications: '/muhasebe/mali-siniflandirma',
   invoicedShipmentPrepare: '/muhasebe/sevk-smm-hazirla',
   invoicedShipmentApprove: '/muhasebe/sevk-smm-onay',
   invoicedShipmentReverse: '/muhasebe/sevk-smm-ters-kayit',

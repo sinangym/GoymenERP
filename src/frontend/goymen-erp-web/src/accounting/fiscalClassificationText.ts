@@ -1,5 +1,5 @@
 export const FISCAL_CLASSIFICATION_TEXT = {
-  title: 'Mali kullanım amacı', subject: 'mali sınıflandırma', empty: 'Sınıflandırılabilir bekleyen alış satırı yok.',
+  pageTitle: 'Mali sınıflandırma', title: 'Mali kullanım amacı', subject: 'mali sınıflandırma', empty: 'Sınıflandırılabilir bekleyen alış satırı yok.',
   scope: 'Yalnız fiş kabulü bekleyen alış satırları değiştirilebilir. Fişi hazırlanmış veya kesinleşmiş kayıtlar bu işlemle değiştirilemez.',
   select: 'Miktar paylarını düzenle', production: 'Üretim girdisi miktarı', resale: 'Ticari satış miktarı',
   source: 'Kaynak', invoice: 'Fatura', line: 'Satır', missingInvoice: 'Fatura numarası bulunamadı', missingLine: 'Satır numarası bulunamadı', evidence: 'Kaynak kanıtı', approvedUnit: 'Onaylı birim kimliği', action: 'İşlem', quantity: 'Kaynak miktarı', save: 'Payları kaydet', refresh: 'Yenile', next: 'Sonraki sayfa', back: 'İlk sayfa',

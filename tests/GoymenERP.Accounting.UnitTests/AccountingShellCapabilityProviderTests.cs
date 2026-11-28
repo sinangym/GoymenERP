@@ -167,8 +167,8 @@ public sealed class AccountingShellCapabilityProviderTests
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [AccountingJournalReversalPermissionNamesV1.Approve]),
             ("accounting.posting-queues", "accounting.posting-queues", "/muhasebe/kontrol", "M-01",
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.PostingQueuesRead]),
-            ("accounting.fiscal-classifications.manage", "accounting.posting-queues", "/muhasebe/kontrol", "M-01",
-                ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.PostingQueuesRead, AccountingFiscalClassificationPermissionNamesV1.Manage]),
+            ("accounting.fiscal-classifications.manage", "accounting.fiscal-classifications.manage", "/muhasebe/mali-siniflandirma", "M-FISCAL-CLASSIFICATION",
+                ShellCapabilityRoutePrecedence.Static, [AccountingFiscalClassificationPermissionNamesV1.Manage]),
             ("accounting.trial-balance", "accounting.trial-balance", "/muhasebe/mizan", "M-06",
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead]),
             ("accounting.account-plan", "accounting.account-plan", "/muhasebe/hesap-plani", "M-05",
@@ -224,22 +224,21 @@ public sealed class AccountingShellCapabilityProviderTests
                 control.RequiredPermissions.ToHashSet(StringComparer.Ordinal));
         }
 
-        Assert.Equal(8, declarations.Count(item => item.ParentCapabilityId is not null));
+        Assert.Equal(7, declarations.Count(item => item.ParentCapabilityId is not null));
     }
 
     [Fact]
-    public void Fiscal_classification_is_a_staged_control_of_the_existing_queue_without_mapping_or_journal_authority()
+    public void Fiscal_classification_is_a_staged_narrow_route_without_queue_mapping_or_journal_authority()
     {
         var declarations = new AccountingShellCapabilityProvider().GetDeclarations();
-        var parent = Assert.Single(declarations, x => x.CapabilityId == AccountingShellCapabilityProvider.PostingQueuesCapabilityId);
-        var control = Assert.Single(declarations, x => x.CapabilityId == AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId);
-        Assert.Equal(parent.CapabilityId, control.ParentCapabilityId);
-        Assert.Equal((parent.RouteId, parent.RoutePath, parent.ScreenId, parent.ContextRequirement, parent.ScopeRequirement),
-            (control.RouteId, control.RoutePath, control.ScreenId, control.ContextRequirement, control.ScopeRequirement));
-        Assert.False(control.ImplementationAvailable);
-        Assert.Equal([AccountingPermissionManifestV1.PostingQueuesRead, AccountingFiscalClassificationPermissionNamesV1.Manage], control.RequiredPermissions);
-        Assert.DoesNotContain(AccountingPostingAccountMappingPermissionNamesV1.Prepare, control.RequiredPermissions);
-        Assert.DoesNotContain(NormalJournalPermissionNamesV1.DraftApprove, control.RequiredPermissions);
+        var route = Assert.Single(declarations, x => x.CapabilityId == AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId);
+        Assert.Null(route.ParentCapabilityId);
+        Assert.Equal("/muhasebe/mali-siniflandirma", route.RoutePath);
+        Assert.False(route.ImplementationAvailable);
+        Assert.Equal([AccountingFiscalClassificationPermissionNamesV1.Manage], route.RequiredPermissions);
+        Assert.DoesNotContain(AccountingPermissionManifestV1.PostingQueuesRead, route.RequiredPermissions);
+        Assert.DoesNotContain(AccountingPostingAccountMappingPermissionNamesV1.Read, route.RequiredPermissions);
+        Assert.DoesNotContain(NormalJournalPermissionNamesV1.DraftApprove, route.RequiredPermissions);
     }
 
     [Fact]

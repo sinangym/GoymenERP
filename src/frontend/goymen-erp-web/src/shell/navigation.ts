@@ -140,6 +140,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'accounting.periods.list',
   'accounting.journals.list',
   'accounting.posting-queues',
+  'accounting.fiscal-classifications.manage',
   'accounting.source-vouchers.list',
   'accounting.posting-mappings.read',
   'accounting.invoiced-shipment-costs.prepare',
@@ -375,6 +376,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'accounting.periods.list': 'Muhasebe Dönemleri',
   'accounting.journals.list': 'Muhasebe Fişleri',
   'accounting.posting-queues': 'Muhasebe Kontrol',
+  'accounting.fiscal-classifications.manage': 'Mali sınıflandırma',
   // Staged until the actual M-06 browser acceptance; no sidebar publication yet.
   'accounting.trial-balance': '',
   'accounting.source-vouchers.list': 'Kaynak fişler',
@@ -628,7 +630,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'accounting',
     label: 'Muhasebe',
-    entries: ['accounting.journals.list', 'accounting.periods.list', 'accounting.posting-queues', 'accounting.source-vouchers.list', 'accounting.posting-mappings.read', 'accounting.invoiced-shipment-costs.prepare', 'accounting.invoiced-shipment-costs.approve', 'accounting.invoiced-shipment-costs.reverse', 'accounting.invoiced-shipment-costs.reverse-approve', 'accounting.purchase-cost-differences.prepare', 'accounting.purchase-cost-differences.approve', 'finance.party-ledger.accounting',
+    entries: ['accounting.journals.list', 'accounting.periods.list', 'accounting.posting-queues', 'accounting.fiscal-classifications.manage', 'accounting.source-vouchers.list', 'accounting.posting-mappings.read', 'accounting.invoiced-shipment-costs.prepare', 'accounting.invoiced-shipment-costs.approve', 'accounting.invoiced-shipment-costs.reverse', 'accounting.invoiced-shipment-costs.reverse-approve', 'accounting.purchase-cost-differences.prepare', 'accounting.purchase-cost-differences.approve', 'finance.party-ledger.accounting',
       'accounting.manufacturing-cost-differences.prepare', 'accounting.manufacturing-cost-differences.approve',
       'accounting.invoice-line-cogs.prepare', 'accounting.invoice-line-cogs.approve'],
   },

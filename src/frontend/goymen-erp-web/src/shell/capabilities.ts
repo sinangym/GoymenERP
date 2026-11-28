@@ -348,6 +348,7 @@ export const CAPABILITY = {
   accountingNormalDraftWorkDecision: 'accounting.normal-journal-draft.work-decision',
   /** M-01 Muhasebe Kontrol Merkezi — the posting queues, read-only. Route `/muhasebe/kontrol`. */
   accountingPostingQueues: 'accounting.posting-queues',
+  accountingFiscalClassificationsManage: 'accounting.fiscal-classifications.manage',
   /** M-06 Mizan — posted-journal aggregates, read-only. Route `/muhasebe/mizan`. */
   accountingTrialBalance: 'accounting.trial-balance',
   /** INV-OPEN-2 opening-stock workspace. Home, create and detail share this existing permission. */
@@ -677,6 +678,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.accountingPeriodReopeningWorkDecision]: '/onaylarim/accounting.period-reopening.v1/:approvalId',
   [CAPABILITY.accountingNormalDraftWorkDecision]: '/onaylarim/accounting.normal-journal-draft.v1/:approvalId',
   [CAPABILITY.accountingPostingQueues]: '/muhasebe/kontrol',
+  [CAPABILITY.accountingFiscalClassificationsManage]: '/muhasebe/mali-siniflandirma',
   [CAPABILITY.accountingTrialBalance]: '/muhasebe/mizan',
   [CAPABILITY.inventoryStockScrapWorkDecision]: '/onaylarim/inventory.stock-scrap.v1/:approvalId',
   [CAPABILITY.inventoryStockCountWorkDecision]: '/onaylarim/inventory.stock-count.v1/:approvalId',

@@ -18,6 +18,7 @@ import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE, type AccountingCapabilityId } 
 import { PeriodsPage } from './PeriodsPage'
 import { PeriodProposePage } from './PeriodProposePage'
 import { JournalDetailPage, JournalsPage } from './JournalPages'
+import { FiscalClassificationPage } from './FiscalClassificationPage'
 import { PostingQueuesPage } from './PostingQueuesPage'
 import { TrialBalancePage } from './TrialBalancePage'
 import { AccountPlanPage } from './AccountPlanPage'
@@ -44,6 +45,7 @@ function gate(capability: AccountingCapabilityId, children: ReactNode) {
 }
 
 export const accountingRoutes: RouteObject[] = [
+  { path: ACCOUNTING_ROUTE.fiscalClassifications.slice(1), element: gate(ACCOUNTING_CAPABILITY.fiscalClassificationsManage, <FiscalClassificationPage />) },
   { path: ACCOUNTING_ROUTE.invoicedShipmentPrepare.slice(1), element: gate(ACCOUNTING_CAPABILITY.invoicedShipmentPrepare, <InventoryCostWorkspace kind={1} />) },
   { path: ACCOUNTING_ROUTE.invoicedShipmentApprove.slice(1), element: gate(ACCOUNTING_CAPABILITY.invoicedShipmentApprove, <InventoryCostWorkspace kind={1} />) },
   { path: ACCOUNTING_ROUTE.invoicedShipmentReverse.slice(1), element: gate(ACCOUNTING_CAPABILITY.invoicedShipmentReverse, <InventoryCostWorkspace kind={1} />) },

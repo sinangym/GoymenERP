@@ -15654,17 +15654,22 @@
           ]
         },
         "capability": {
-          "occurrences": 3,
+          "occurrences": 8,
           "locations": [
-            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Shell/AccountingShellCapabilityProvider.cs:119",
-            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Shell/AccountingShellCapabilityProvider.cs:334",
-            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Shell/AccountingShellCapabilityProvider.cs:336"
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Shell/AccountingShellCapabilityProvider.cs:120",
+            "src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Shell/AccountingShellCapabilityProvider.cs:335",
+            "src/frontend/goymen-erp-web/src/shell/capabilities.ts:351",
+            "src/frontend/goymen-erp-web/src/shell/capabilities.ts:681",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:143",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:379",
+            "src/frontend/goymen-erp-web/src/shell/navigation.ts:633",
+            "src/frontend/goymen-erp-web/src/accounting/accountingRoutes.tsx:48"
           ]
         }
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "ROL-D26 / ALS-D132 source extension at f8ada0725; proposal and lexical source references only, no effective grant or runtime acceptance."
+      "notes": "ROL-D26 / ALS-D132 narrow classification route requires Manage alone; proposal and lexical source references only, no effective grant or runtime acceptance."
     }
   ],
   "working_source_extension": "ROL-D27/WP3 and ROL-D26/ALS-D132 CLASSIFY-MIN extend the historical lexical map to 313 permissions; proposal only, no grants or runtime acceptance."
