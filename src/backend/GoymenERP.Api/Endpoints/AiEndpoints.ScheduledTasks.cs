@@ -86,6 +86,10 @@ public static partial class AiEndpoints
                 var members = json.RootElement.EnumerateObject().Select(member => member.Name).ToArray();
                 if (members.Length != fields.Length || members.Distinct(StringComparer.Ordinal).Count() != fields.Length
                     || !members.All(member => fields.Contains(member, StringComparer.Ordinal))) return ScheduledProblem(400);
+                if (json.RootElement.EnumerateObject().Any(member => member.Name == "active"
+                    ? member.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+                    : member.Name == "effect" ? member.Value.ValueKind != JsonValueKind.Number || !member.Value.TryGetInt32(out _)
+                    : member.Value.ValueKind != JsonValueKind.String)) return ScheduledProblem(400);
                 request = json.RootElement.Deserialize<T>(ScheduledTaskJson);
             }
             catch (JsonException) { return ScheduledProblem(400); }
