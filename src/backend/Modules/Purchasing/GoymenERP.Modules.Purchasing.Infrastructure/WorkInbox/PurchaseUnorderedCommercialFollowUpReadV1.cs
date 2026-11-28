@@ -139,7 +139,7 @@ public sealed class PurchaseUnorderedCommercialFollowUpReadV1(PurchasingDbContex
             if (fields.Length != 5 || fields.Distinct(StringComparer.Ordinal).Count() != 5) throw Failure(400);
             var result = JsonSerializer.Deserialize<Cursor>(text, Json) ?? throw Failure(400);
             if (Encode(result) != value || result.CompanyId != companyId || result.InvoiceId == Guid.Empty
-                || !PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(result.InvoiceVersion, out _)
+                || !PurchaseUnorderedCommercialReviewContractV1.TryNativeVersion(result.InvoiceVersion, out _)
                 || result.LineNumber < 0 || result.CandidatePage is < 0 or > 10000 || result.LineNumber == 0 && result.CandidatePage != 0) throw Failure(400);
             return result;
         }
