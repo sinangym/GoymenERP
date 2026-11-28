@@ -1281,6 +1281,9 @@ internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Prog
 
             configuration.AddInMemoryCollection(testConfiguration);
         });
+        // Explicit synthetic issuer for this test-only SQL HTTP host. No production bank evidence is configured.
+        builder.ConfigureServices(services => services.AddScoped<
+            GoymenERP.Modules.Finance.Contracts.IFinanceBankTransactionEvidenceV1, SyntheticFinanceBankEvidence>());
         if (_configureServices is not null)
         {
             builder.ConfigureServices(services =>
