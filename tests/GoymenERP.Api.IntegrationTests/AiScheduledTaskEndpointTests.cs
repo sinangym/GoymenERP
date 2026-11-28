@@ -182,17 +182,18 @@ public sealed class AiScheduledTaskEndpointTests(GoymenErpApiFactory factory) : 
     }
 
     [Theory]
-    [InlineData("/api/v1/ai/scheduled-tasks/not-a-guid")]
-    [InlineData("/api/v1/ai/scheduled-tasks/d7900000-0000-4000-8000-000000000002/run-current")]
-    [InlineData("/api/v1/ai/scheduled-tasks/d7900000-0000-4000-8000-000000000002/manager")]
-    [InlineData("/api/v1/ai/scheduled-tasks-unrelated/d7900000-0000-4000-8000-000000000002")]
-    public async Task Privacy_leaf_does_not_claim_unrelated_invalid_or_unpublished_routes(string path)
+    // Native media matching can return 415 before the GUID route constraint rejects this candidate.
+    [InlineData("/api/v1/ai/scheduled-tasks/not-a-guid", HttpStatusCode.UnsupportedMediaType)]
+    [InlineData("/api/v1/ai/scheduled-tasks/d7900000-0000-4000-8000-000000000002/run-current", HttpStatusCode.NotFound)]
+    [InlineData("/api/v1/ai/scheduled-tasks/d7900000-0000-4000-8000-000000000002/manager", HttpStatusCode.NotFound)]
+    [InlineData("/api/v1/ai/scheduled-tasks-unrelated/d7900000-0000-4000-8000-000000000002", HttpStatusCode.NotFound)]
+    public async Task Privacy_leaf_does_not_claim_unrelated_invalid_or_unpublished_routes(string path, HttpStatusCode expected)
     {
         var probe = new Probe(); using var host = Host(probe); using var client = Client(host);
         using var request = new HttpRequestMessage(HttpMethod.Post, path)
         { Content = new StringContent(Create, Encoding.UTF8, "text/plain") };
         using var response = await client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(expected, response.StatusCode);
         Assert.Null(response.Headers.CacheControl);
         Assert.Empty(response.Headers.Pragma);
         Assert.Equal(0, probe.Calls); Assert.Equal(0, probe.Reads); Assert.Equal(0, probe.Effects);

@@ -17,6 +17,7 @@ public sealed partial class AiAskServiceTests
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
         services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(configuration);
         services.AddSingleton<Microsoft.Extensions.Hosting.IHostEnvironment>(new TestHostEnvironment("Development"));
+        services.AddScoped<IErpAuthorityRevalidationService>(_ => new FakeAuthority());
         services.AddAiRuntime(configuration);
         using var provider = services.BuildServiceProvider(); using var scope = provider.CreateScope();
         var registered = scope.ServiceProvider.GetServices<IAiOwnerToolV1>();
