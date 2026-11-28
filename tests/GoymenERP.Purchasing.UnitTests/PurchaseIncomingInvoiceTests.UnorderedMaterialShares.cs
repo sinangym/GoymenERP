@@ -20,9 +20,10 @@ public sealed partial class PurchaseIncomingInvoiceTests
         Assert.Equal(new[] { first, second }, restored.UnorderedMatches);
         var line = Assert.Single(PurchaseIncomingInvoiceFinalizationV1.Event(restored).Lines);
         Assert.Null(line.GoodsCostSource); Assert.Null(line.UnorderedGoodsCostSource);
-        Assert.Equal(new[] { 4m, 6m }, line.UnorderedGoodsCostShares!.Select(x => x.MatchedQuantity));
-        Assert.Equal(new decimal?[] { 8m, 10m }, line.UnorderedGoodsCostShares.Select(x => x.AcceptedQuantity));
-        Assert.Equal(new[] { first.ReceiptId, second.ReceiptId }, line.UnorderedGoodsCostShares.Select(x => x.ReceiptId));
+        var shares = Assert.IsAssignableFrom<IReadOnlyList<PurchaseInvoiceUnorderedGoodsCostSourceV1>>(line.UnorderedGoodsCostShares);
+        Assert.Equal(new[] { 4m, 6m }, shares.Select(x => x.MatchedQuantity));
+        Assert.Equal(new decimal?[] { 8m, 10m }, shares.Select(x => x.AcceptedQuantity));
+        Assert.Equal(new[] { first.ReceiptId, second.ReceiptId }, shares.Select(x => x.ReceiptId));
     }
 
     [Theory]
