@@ -1,5 +1,9 @@
 using System.Data.Common;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Infrastructure.Persistence;
+using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
@@ -218,6 +222,150 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
         Assert.Equal(4, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Finance.CreditMovement' AND EntityId IN (@a,@b)", ("@a", original.Resource.Id.ToString("D")), ("@b", payment.Resource.Id.ToString("D"))));
     }
 
+    [SqlServerFact]
+    public async Task Noncash_and_legacy_credit_bank_legs_refuse_the_same_actual_reference_in_both_directions_and_replay_original_keys()
+    {
+        foreach (var kind in new[] { CreditMovementKindV1.Drawdown, CreditMovementKindV1.Repayment })
+        foreach (var actualKind in new[] { CreditMovementKindV1.NonCashCompensation, CreditMovementKindV1.NonCashRepayment })
+        foreach (var legacyFirst in new[] { true, false })
+        {
+            await using var run = await Run.StartAsync(); var (account, bank) = await NonCashActualSetup(run);
+            var cash = await NonCashCrossLegacyAccount(run);
+            var actual = NonCashActualClaim(account, bank, "cross-actual", CreditNonCashFundingV1.CompanyDirectDebit, "40", "48");
+            if (actualKind == CreditMovementKindV1.NonCashRepayment)
+            {
+                var debt = await NonCashActualApprove(run, NonCashActualClaim(account, bank, "cross-original"), "cross-original");
+                actual = NonCashActualPayment(account, bank, debt.Resource!.Id, "cross-actual", "40", "41");
+            }
+            var legacy = NonCashCrossLegacySource(cash, kind, bank, actual.BankEffect!.SourceReference);
+            var first = await NonCashActualApprove(run, legacyFirst ? legacy : actual, "cross-first");
+            await using (var maker = run.OpenMovement(Maker))
+            {
+                var refused = await maker.Service.ProposeAsync(maker.Context, Key("cross-second-p"), legacyFirst ? actual : legacy, default);
+                Assert.Equal(CommandOutcome.ValidationFailed, refused.Outcome);
+                Assert.Contains(refused.Issues, x => x.Code == "credit_non_cash_bank_payment_already_recorded");
+            }
+            await using var restarted = new MovementDecisionScope(run);
+            var replay = await restarted.Decide(first.Resource!.Id, "cross-first-a", true);
+            Assert.True(replay.IsReplay); Assert.Equal(first.OriginalCorrelationId, replay.OriginalCorrelationId);
+            Assert.Equal(JsonSerializer.Serialize(first.Resource, FinanceJson.CreateOptions()), JsonSerializer.Serialize(replay.Resource, FinanceJson.CreateOptions()));
+            restarted.AssertClean();
+            var expected = actualKind == CreditMovementKindV1.NonCashRepayment ? 3 : 2; // Native funding, optional retained debt, one accepted actual.
+            Assert.Equal(expected, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditMovements"));
+            Assert.Equal(expected, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages"));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditMovementCommands WHERE KeyHash=@k", ("@k", FinanceCommandKeys.Hash("cross-second-p"))));
+            await NonCashActualNoMoneyCopies(run);
+        }
+    }
+
+    [SqlServerFact]
+    public async Task Noncash_and_legacy_simultaneous_SQL_proposals_reserve_one_cross_kind_bank_identity_without_a_mutation_retry()
+    {
+        await using var run = await Run.StartAsync(); var (account, bank) = await NonCashActualSetup(run);
+        var cash = await NonCashCrossLegacyAccount(run);
+        var actual = NonCashActualClaim(account, bank, "race-cross-actual", CreditNonCashFundingV1.CompanyDirectDebit, "40", "48");
+        var legacy = NonCashCrossLegacySource(cash, CreditMovementKindV1.Repayment, bank, actual.BankEffect!.SourceReference);
+        var barrier = new NonCashCrossRangeBarrier();
+        await using var a = NonCashCrossProposalScope(run, barrier); await using var b = NonCashCrossProposalScope(run, barrier);
+        var results = await Task.WhenAll(
+            a.Service.ProposeAsync(a.Context, Key("race-cross-legacy-p"), legacy, default),
+            b.Service.ProposeAsync(b.Context, Key("race-cross-actual-p"), actual, default));
+        Assert.Equal(2, barrier.Reads); Assert.Single(results, x => x.Outcome == CommandOutcome.Succeeded);
+        Assert.Single(results, x => x.Outcome == CommandOutcome.Unavailable); // Real SERIALIZABLE deadlock: native Propose suppresses and never retries mutation.
+        Assert.False(a.Database.ChangeTracker.HasChanges()); Assert.False(b.Database.ChangeTracker.HasChanges());
+        Assert.Null(a.Database.Database.CurrentTransaction); Assert.Null(b.Database.Database.CurrentTransaction);
+        var winner = results[0].Outcome == CommandOutcome.Succeeded ? 0 : 1; var loser = 1 - winner;
+        var sources = new[] { legacy, actual }; var keys = new[] { "race-cross-legacy-p", "race-cross-actual-p" };
+        await using (var retry = run.OpenMovement(Maker))
+        {
+            var refused = await retry.Service.ProposeAsync(retry.Context, Key(keys[loser]), sources[loser], default);
+            Assert.Equal(CommandOutcome.ValidationFailed, refused.Outcome);
+            Assert.Contains(refused.Issues, x => x.Code == "credit_non_cash_bank_payment_already_recorded");
+            var replay = await retry.Service.ProposeAsync(retry.Context, Key(keys[winner]), sources[winner], default);
+            Assert.True(replay.IsReplay); Assert.Equal(results[winner].OriginalCorrelationId, replay.OriginalCorrelationId);
+            Assert.Equal(results[winner].Resource!.Id, replay.Resource!.Id);
+        }
+        var id = results[winner].Resource!.Id;
+        await using (var checker = new MovementDecisionScope(run))
+        {
+            var approved = await checker.Decide(id, "race-cross-winner-a", true); Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+            Assert.True((await checker.Decide(id, "race-cross-winner-a", true)).IsReplay); checker.AssertClean();
+        }
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditMovements"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditMovementCommands WHERE KeyHash IN (@a,@b)",
+            ("@a", FinanceCommandKeys.Hash(keys[0])), ("@b", FinanceCommandKeys.Hash(keys[1]))));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages WHERE AggregateId=@id", ("@id", id)));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Finance.CreditMovement' AND EntityId=@id", ("@id", id.ToString("D"))));
+        await NonCashActualNoMoneyCopies(run);
+    }
+
+    [SqlServerFact]
+    public async Task Noncash_cross_kind_bank_range_revalidates_after_actual_SQL_await_before_native_approval_mutation()
+    {
+        foreach (var cancellation in new[] { false, true })
+        {
+            await using var run = await Run.StartAsync(); var (account, bank) = await NonCashActualSetup(run);
+            var id = await NonCashActualPropose(run,
+                NonCashActualClaim(account, bank, "cross-late", CreditNonCashFundingV1.CompanyDirectDebit, "40", "48"), "cross-late-p");
+            var probe = new NonCashCrossRangeBoundary(); var save = new MovementDecisionSave(id);
+            await using var scope = new MovementDecisionScope(run, save: save, extra: probe); using var token = new CancellationTokenSource();
+            probe.AfterRead = () => { if (cancellation) token.Cancel(); else scope.Permission.Check = () => PermissionDecision.Denied; };
+            if (cancellation)
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scope.Service.DecideAsync(new(CompanyA, Checker, scope.OriginalCorrelation, null), Key("cross-late-a"), new(id, "1", true, null), token.Token));
+            else Assert.Equal(CommandOutcome.Denied, (await scope.Decide(id, "cross-late-a", true)).Outcome);
+            Assert.Equal(1, probe.Reads); Assert.Equal(0, save.Attempts); scope.AssertClean();
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT Status FROM finance.CreditMovements WHERE Id=@id", ("@id", id)));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditMovementCommands WHERE KeyHash=@k", ("@k", FinanceCommandKeys.Hash("cross-late-a"))));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages WHERE AggregateId=@id", ("@id", id)));
+            probe.AfterRead = null; scope.Permission.Check = null;
+            var success = await scope.Decide(id, "cross-late-a", true); Assert.Equal(CommandOutcome.Succeeded, success.Outcome); Assert.False(success.IsReplay);
+            Assert.True((await scope.Decide(id, "cross-late-a", true)).IsReplay); Assert.Equal(1, save.Attempts); scope.AssertClean();
+        }
+    }
+
+    private static async Task<CreditAccountView> NonCashCrossLegacyAccount(Run run)
+    {
+        await using var reader = run.Open(CompanyA, Checker);
+        var page = await reader.Credits.ListAsync(reader.Context, default); Assert.Equal(ReadOutcome.Found, page.Outcome);
+        return Assert.Single(page.Resource!.Items, x => x.Group == CreditAccountGroup.Cash);
+    }
+    private static CreditMovementProposeV1 NonCashCrossLegacySource(CreditAccountView cash, CreditMovementKindV1 kind, Guid bank, string reference) =>
+        ActualInput(cash) with { Kind = kind, SourceDocument = new("SENTETIK cross legacy source", new(2026, 11, 16), "1"),
+            BankEffect = new(bank, "48", reference) };
+    private static ActualScope NonCashCrossProposalScope(Run run, NonCashCrossRangeBarrier barrier)
+    {
+        // Reuse the existing ActualScope and its native proposal composition, adding only a real query barrier.
+        var company = new CompanyContext(); company.Set(CompanyA); var audit = new AuditEventCollector();
+        var options = new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString,
+            sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
+            .AddInterceptors(new AuditSaveChangesInterceptor(audit, company), barrier);
+        var db = new FinanceDbContext(options.Options, company); var periods = new ActualPeriods();
+        var service = new FinanceCreditMovementServiceV1(db, company, new FixedCurrentUser(Maker, CompanyA), new SyntheticPermissions(),
+            new SyntheticCreditSources(CompanyA), periods, periods, new InternalLedgerTreasuryBalanceGuard(db, company), audit,
+            new(new(ErpPermissions.FinanceCreditsPropose, ["SENTETIK"], "Web"), new(ErpPermissions.FinanceCreditsApprove, ["SENTETIK"], "Web")),
+            TimeProvider.System, groupGate: FinanceCreditGroupGateV1.ApprovedFieldListsV12);
+        return new(db, service, company, new(CompanyA, Maker, run.Correlation, null));
+    }
+    private sealed class NonCashCrossRangeBarrier : DbCommandInterceptor
+    {
+        public int Reads; private readonly TaskCompletionSource<bool> both = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData data, DbDataReader result, CancellationToken token = default)
+        {
+            if (command.CommandText.Contains("finance.credit.cross-kind-bank-source.v1", StringComparison.Ordinal))
+            { if (Interlocked.Increment(ref Reads) == 2) both.TrySetResult(true); await both.Task.WaitAsync(TimeSpan.FromSeconds(20), token); }
+            return result;
+        }
+    }
+    private sealed class NonCashCrossRangeBoundary : DbCommandInterceptor
+    {
+        public int Reads; public Action? AfterRead;
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData data, DbDataReader result, CancellationToken token = default)
+        {
+            if (command.CommandText.Contains("finance.credit.cross-kind-bank-source.v1", StringComparison.Ordinal)) { Reads++; AfterRead?.Invoke(); }
+            return ValueTask.FromResult(result);
+        }
+    }
+
     private static async Task<(CreditAccountView Account, Guid Bank)> NonCashActualSetup(Run run)
     {
         var account = await ApprovedGroupMovementAccount(run, CreditAccountGroup.NonCash); var cash = await ApprovedMovementAccount(run); var bank = Guid.NewGuid();
@@ -281,7 +429,8 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
     }
     private static bool NonCashActualRange(DbCommand command) => command.CommandText.Contains("CreditMovements", StringComparison.Ordinal)
         && command.CommandText.Contains("CreditAccounts", StringComparison.Ordinal) && command.CommandText.Contains("INNER JOIN", StringComparison.OrdinalIgnoreCase)
-        && command.CommandText.Contains("LenderName", StringComparison.Ordinal) && command.CommandText.Contains("SourceJson", StringComparison.Ordinal);
+        && command.CommandText.Contains("LenderName", StringComparison.Ordinal) && command.CommandText.Contains("SourceJson", StringComparison.Ordinal)
+        && !command.CommandText.Contains("finance.credit.cross-kind-bank-source.v1", StringComparison.Ordinal); // Preserve the original NonCash debt-range boundary.
     private sealed class NonCashActualRangeBoundary : DbCommandInterceptor
     {
         public int Reads; public Action? AfterRead;

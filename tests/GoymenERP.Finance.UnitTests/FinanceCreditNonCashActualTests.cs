@@ -222,6 +222,121 @@ public sealed partial class FinanceCreditAccountTests
         Assert.Empty(await check.CreditMovementCommands.ToArrayAsync()); Assert.Empty(await check.OutboxMessages.ToArrayAsync());
     }
 
+    [Theory]
+    [InlineData(CreditMovementKindV1.Drawdown, CreditMovementKindV1.NonCashCompensation, true)]
+    [InlineData(CreditMovementKindV1.Repayment, CreditMovementKindV1.NonCashCompensation, true)]
+    [InlineData(CreditMovementKindV1.Drawdown, CreditMovementKindV1.NonCashCompensation, false)]
+    [InlineData(CreditMovementKindV1.Repayment, CreditMovementKindV1.NonCashCompensation, false)]
+    [InlineData(CreditMovementKindV1.Drawdown, CreditMovementKindV1.NonCashRepayment, true)]
+    [InlineData(CreditMovementKindV1.Repayment, CreditMovementKindV1.NonCashRepayment, true)]
+    [InlineData(CreditMovementKindV1.Drawdown, CreditMovementKindV1.NonCashRepayment, false)]
+    [InlineData(CreditMovementKindV1.Repayment, CreditMovementKindV1.NonCashRepayment, false)]
+    public async Task Actual_bank_identity_is_reserved_between_legacy_and_noncash_in_both_directions_without_relabelling_replay(
+        CreditMovementKindV1 legacyKind, CreditMovementKindV1 actualKind, bool legacyFirst)
+    {
+        await using var run = new Run(); var account = await NonCashAccount(run, "cross-noncash");
+        var cash = await NonCashLegacyAccount(run, "cross-cash");
+        var actual = NonCashCompensation(account, "cross-actual", CreditNonCashFundingV1.CompanyDirectDebit, "40", "48");
+        if (actualKind == CreditMovementKindV1.NonCashRepayment)
+        {
+            var debt = await NonCashApprove(run, NonCashCompensation(account, "cross-original"), "cross-original");
+            actual = NonCashRepayment(account, debt.Resource!.Id, "cross-actual", "40");
+        }
+        var legacy = NonCashLegacySource(cash, legacyKind, "cross-legacy", actual.BankEffect!);
+        var firstSource = legacyFirst ? legacy : actual; var candidate = legacyFirst ? actual : legacy;
+        var first = await NonCashApprove(run, firstSource, "cross-first"); Assert.Equal(CommandOutcome.Succeeded, first.Outcome);
+        var refused = await run.Movement(Maker, service => service.ProposeAsync(Ctx(Maker), new("cross-other"), candidate, default));
+        Assert.Equal(CommandOutcome.ValidationFailed, refused.Outcome);
+        Assert.Contains(refused.Issues, x => x.Code == "credit_non_cash_bank_payment_already_recorded");
+        var replay = await run.Movement(Checker, service => service.DecideAsync(Ctx(Checker), new("cross-first-a"), new(first.Resource!.Id, "1", true, null), default));
+        Assert.True(replay.IsReplay); Assert.Equal(first.OriginalCorrelationId, replay.OriginalCorrelationId);
+        Assert.Equal(JsonSerializer.Serialize(first.Resource, FinanceJson.CreateOptions()), JsonSerializer.Serialize(replay.Resource, FinanceJson.CreateOptions()));
+        var expected = actualKind == CreditMovementKindV1.NonCashRepayment ? 2 : 1;
+        await using var db = run.Memory(CompanyA); Assert.Equal(expected, await db.CreditMovements.CountAsync()); Assert.Equal(expected, await db.OutboxMessages.CountAsync());
+    }
+
+    [Fact]
+    public async Task Same_reference_on_a_different_bank_is_not_the_same_actual_payment()
+    {
+        await using var run = new Run(); var account = await NonCashAccount(run, "bank-scope"); var cash = await NonCashLegacyAccount(run, "bank-scope-cash");
+        var otherBank = Guid.NewGuid();
+        await using (var seed = run.Memory(CompanyA))
+        {
+            seed.BankAccounts.Add(new BankAccountRow { CompanyId = CompanyA, Id = otherBank, CurrencyId = Currency, Version = 2, Status = 2,
+                DisplayName = "SENTETIK other bank", ProposedBy = Maker, ProposedAtUtc = At, ApprovedBy = Checker, ApprovedAtUtc = At,
+                MoneyMovementEligible = true, Iban = "TR330006100519786457841326" });
+            await seed.SaveChangesAsync();
+        }
+        Assert.Equal(CommandOutcome.Succeeded, (await NonCashApprove(run,
+            NonCashLegacySource(cash, CreditMovementKindV1.Repayment, "different-bank-legacy", new(NonCashBank, "48", "same-reference")), "different-bank-legacy")).Outcome);
+        var actual = NonCashCompensation(account, "different-bank-actual", CreditNonCashFundingV1.CompanyDirectDebit, "40", "48")
+            with { BankEffect = new(otherBank, "48", "same-reference") };
+        Assert.Equal(CommandOutcome.Succeeded, (await NonCashApprove(run, actual, "different-bank-actual")).Outcome);
+        await using var check = run.Memory(CompanyA); Assert.Equal(2, await check.CreditMovements.CountAsync()); Assert.Equal(2, await check.OutboxMessages.CountAsync());
+    }
+
+    [Fact]
+    public async Task Foreign_company_legacy_history_does_not_reserve_this_companys_bank_reference()
+    {
+        await using var run = new Run(); var account = await NonCashAccount(run, "company-scope");
+        var foreign = await run.ProposeAsync(Maker, Request() with { ContractReference = "foreign-history" }, company: CompanyB);
+        var approved = await run.ApproveAsync(Checker, new(foreign.Resource!.Id, "1"), company: CompanyB);
+        Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+        await using (var seed = run.Memory(CompanyB))
+        {
+            // Deliberately unreadable foreign facts must never enter this company's validation loop.
+            seed.CreditMovements.Add(new FinanceCreditMovementRow { CompanyId = CompanyB, Id = Guid.NewGuid(), CreditAccountId = approved.Resource!.Id,
+                CurrencyId = Currency, Kind = (int)CreditMovementKindV1.Repayment, Status = 1, Version = 1,
+                BankAccountId = NonCashBank, BankAmountText = "48", SourceJson = "{", SourceIdentityHash = new string('A', 64), MoneyProfileJson = "{}",
+                ProposedBy = Maker, ProposedAtUtc = At });
+            await seed.SaveChangesAsync();
+        }
+        var actual = NonCashCompensation(account, "company-scope", CreditNonCashFundingV1.CompanyDirectDebit, "40", "48");
+        Assert.Equal(CommandOutcome.Succeeded, (await NonCashApprove(run, actual, "company-scope")).Outcome);
+        await using var foreignCheck = run.Memory(CompanyB); Assert.Equal("{", (await foreignCheck.CreditMovements.SingleAsync()).SourceJson);
+    }
+
+    [Fact]
+    public async Task Bank_own_funds_ignores_unrelated_legacy_history_but_actual_bank_admission_fails_closed_on_unreadable_retained_source()
+    {
+        await using var run = new Run(); var account = await NonCashAccount(run, "unreadable-bank-history");
+        var cash = await NonCashLegacyAccount(run, "unreadable-bank-history-cash");
+        await using (var seed = run.Memory(CompanyA))
+        {
+            seed.CreditMovements.Add(new FinanceCreditMovementRow { CompanyId = CompanyA, Id = Guid.NewGuid(), CreditAccountId = cash.Id,
+                CurrencyId = Currency, Kind = (int)CreditMovementKindV1.Repayment, Status = 1, Version = 1,
+                BankAccountId = NonCashBank, BankAmountText = "48", SourceJson = "{", SourceIdentityHash = new string('A', 64), MoneyProfileJson = "{}",
+                ProposedBy = Maker, ProposedAtUtc = At });
+            await seed.SaveChangesAsync();
+        }
+        Assert.Equal(CommandOutcome.Succeeded, (await NonCashApprove(run, NonCashCompensation(account, "unrelated-bank-own"), "unrelated-bank-own")).Outcome);
+        var denied = await run.Movement(Maker, service => service.ProposeAsync(Ctx(Maker), new("unreadable-actual"),
+            NonCashCompensation(account, "unreadable-actual", CreditNonCashFundingV1.CompanyDirectDebit, "40", "48"), default));
+        Assert.Equal(CommandOutcome.Unavailable, denied.Outcome);
+        Assert.Contains(denied.Issues, x => x.Code == "credit_non_cash_retained_source_unavailable");
+        await using var check = run.Memory(CompanyA); Assert.Equal(2, await check.CreditMovements.CountAsync()); Assert.Single(await check.OutboxMessages.ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task Legacy_to_legacy_bank_reference_behavior_is_unchanged()
+    {
+        await using var run = new Run(); var a = await NonCashLegacyAccount(run, "legacy-A"); var b = await NonCashLegacyAccount(run, "legacy-B");
+        var bank = new CreditBankEffectV1(NonCashBank, "48", "SENTETIK legacy reference");
+        Assert.Equal(CommandOutcome.Succeeded, (await NonCashApprove(run, NonCashLegacySource(a, CreditMovementKindV1.Drawdown, "legacy-A", bank), "legacy-A")).Outcome);
+        Assert.Equal(CommandOutcome.Succeeded, (await NonCashApprove(run, NonCashLegacySource(b, CreditMovementKindV1.Repayment, "legacy-B", bank), "legacy-B")).Outcome);
+        await using var check = run.Memory(CompanyA); Assert.Equal(2, await check.OutboxMessages.CountAsync());
+    }
+
+    private static async Task<CreditAccountView> NonCashLegacyAccount(Run run, string reference)
+    {
+        var proposed = await run.ProposeAsync(Maker, Request() with { ContractReference = reference });
+        Assert.Equal(CommandOutcome.Succeeded, proposed.Outcome);
+        var approved = await run.ApproveAsync(Checker, new(proposed.Resource!.Id, "1"));
+        Assert.Equal(CommandOutcome.Succeeded, approved.Outcome); await NonCashSeedBank(run); return approved.Resource!;
+    }
+    private static CreditMovementProposeV1 NonCashLegacySource(CreditAccountView account, CreditMovementKindV1 kind, string document, CreditBankEffectV1 bank) =>
+        NonCashCompensation(account, document) with { Kind = kind, SourceDocument = new(document, Start, "1"), NonCashActual = null, BankEffect = bank };
+
     private static async Task<CreditAccountView> NonCashAccount(Run run, string reference)
     {
         var proposed = await run.ProposeAsync(Maker, Request() with { Group = CreditAccountGroup.NonCash,
