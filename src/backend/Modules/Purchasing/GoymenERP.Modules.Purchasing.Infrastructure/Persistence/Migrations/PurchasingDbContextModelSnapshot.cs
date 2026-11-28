@@ -1012,6 +1012,62 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseInvoiceUnorderedReceiptBindingRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvoiceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AcceptanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AcceptanceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("AcceptanceVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(24, 6)
+                        .HasColumnType("decimal(24,6)");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReviewSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<long>("SourceInvoiceVersion")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "InvoiceId", "InvoiceLineId");
+
+                    b.HasIndex("CompanyId", "ReviewId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "AcceptanceId", "AcceptanceLineId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "InvoiceId", "SourceInvoiceVersion");
+
+                    b.ToTable("InvoiceUnorderedReceiptBindings", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_InvoiceUnorderedReceiptBindings_Source", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceLineId] <> '00000000-0000-0000-0000-000000000000' AND [ReviewId] <> '00000000-0000-0000-0000-000000000000' AND [AcceptanceId] <> '00000000-0000-0000-0000-000000000000' AND [AcceptanceLineId] <> '00000000-0000-0000-0000-000000000000' AND [ReceiptId] <> '00000000-0000-0000-0000-000000000000' AND [SourceInvoiceVersion] > 0 AND [AcceptanceVersion] > 0 AND [Quantity] > 0 AND LEN([ReviewSha256]) = 64");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderCancellationHistoryRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -2801,6 +2857,33 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId", "OrderId", "OrderLineId", "AcceptanceId")
                         .HasPrincipalKey("CompanyId", "OrderId", "LineId", "AcceptanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseInvoiceUnorderedReceiptBindingRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseIncomingInvoiceRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseUnorderedCommercialReviewRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ReviewId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseUnorderedPhysicalReceiptRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "AcceptanceId", "AcceptanceLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseIncomingInvoiceRevisionRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InvoiceId", "SourceInvoiceVersion")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
