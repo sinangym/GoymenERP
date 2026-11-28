@@ -448,7 +448,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `logistics.operations-work.sales.read` | + | + | + | · | · | + | + | + | · | · | · | · | · | · | · | · | ÖNERİ | Operasyon iş listesi (satış). |
 | `logistics.operations-work.purchase.read` | + | · | · | + | + | + | + | + | · | · | · | · | · | · | · | · | ÖNERİ | Operasyon iş listesi (alış). |
 
-### Satınalma (19 izin)
+### Satınalma (20 izin)
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -471,6 +471,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `purchasing.invoices.match` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Eşleştirme muhasebe işidir (satış emsali). |
 | `purchasing.invoices.approve-variance` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | KARARLI | ROL-D10: Muhasebe Müdürü onaylar; siparişi onaylayan Satınalma Müdürü onaylamaz. |
 | `purchasing.invoices.finalize` | + | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Kesinleştirme (SAT-D230 emsali). |
+| `purchasing.unordered-commercial-review.decide` | · | · | · | · | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | ALS-D130: gerçek siparişsiz hammadde/ticari mal faturası ticari kontrolü; fiziksel kabul ödeme veya muhasebe onayı değildir. |
 
 ### Muhasebe (17 izin)
 
@@ -592,7 +593,6 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `reporting.export` | + | · | + | · | + | + | · | · | · | · | · | · | + | · | + | · | ÖNERİ | ROL-D24 ("bütün müdür rolleri + GM"); raporun kendi okuma izni ayrıca gerekir; her dışa aktarma kayıt ve denetim üretir. |
 | `reporting.auditor-package.export` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24; YOL-D13/ROL-D13: denetçiye sistem erişimi yok, paket dışa aktarılır. |
 | `reporting.intercompany.read` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | KARARLI | ROL-D15, ROL-D24: grup içi döküm GM + SYS + MUHM. |
-| `purchasing.unordered-commercial-review.decide` | · | · | · | · | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | ALS-D130: gerçek siparişsiz hammadde/ticari mal faturası ticari kontrolü; fiziksel kabul ödeme veya muhasebe onayı değildir. |
 
 ### 2.4 v1.4 eklemeleri (ROL-D24, ROL-D25; öneri, atama insan kapısı)
 
