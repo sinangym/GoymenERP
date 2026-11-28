@@ -30,7 +30,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     public Task Unordered_invoice_binding_down_guard_allows_empty_history_and_preserves_genuine_retained_claim() =>
         UnorderedInvoiceBindingSql(false, verifyDownGuard: true);
 
-    private static async Task UnorderedInvoiceBindingSql(bool revokeAfterSource, bool verifyDownGuard = false)
+    [SqlServerFact]
+    public Task Unordered_match_options_unknown_retained_proof_returns_unavailable_without_false_candidate_or_writes() =>
+        UnorderedInvoiceBindingSql(false, corruptProof: true);
+
+    private static async Task UnorderedInvoiceBindingSql(bool revokeAfterSource, bool verifyDownGuard = false, bool corruptProof = false)
     {
         await using var run = await Run.StartAsync();
         await using var scope = run.Factory.Services.CreateAsyncScope();
@@ -97,6 +101,26 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             ? new UnorderedMatchRevocation(nativeSource, () => matchingAuthority.Granted = false) : nativeSource;
         var workflow = new PurchaseIncomingInvoiceWorkflow(company, matcher, matchingAuthority, correlation, store,
             TimeProvider.System, unorderedMatching: matchingSource);
+        if (corruptProof)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE purchasing.UnorderedCommercialReviews SET RecordHash={new string('0', 64)} WHERE CompanyId={CompanyA} AND ReviewId={request.ReviewId}");
+            Assert.Equal(503, (await Assert.ThrowsAsync<PurchasingServiceException>(() => workflow.ReadUnorderedMatchOptionsAsync(invoice.Id, "1"))).Status);
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedReceiptBindings"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.IncomingInvoiceRevisions"));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.IncomingInvoiceAttempts"));
+            Assert.False(db.ChangeTracker.HasChanges());
+            return;
+        }
+        var options = await workflow.ReadUnorderedMatchOptionsAsync(invoice.Id, "1");
+        Assert.Equal(invoice.Id, options.InvoiceId); Assert.Equal("1", options.InvoiceVersion);
+        var option = Assert.Single(options.Items); Assert.Equal(request.ReviewId, option.ReviewId);
+        Assert.Equal(invoice.Lines[0].Id, option.InvoiceLineId); Assert.Equal(physical.ReceiptId, option.ReceiptId);
+        Assert.Equal("100.00", option.Amounts.Net); Assert.False(db.ChangeTracker.HasChanges());
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedReceiptBindings"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.IncomingInvoiceAttempts"));
+        company.Set(CompanyB);
+        Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => workflow.ReadUnorderedMatchOptionsAsync(invoice.Id, "1"))).Status);
+        company.Set(CompanyA);
         var matchRequest = new PurchaseIncomingInvoiceUnorderedMatchRequestV1("1", [request.ReviewId]);
         var matchMetadata = new PurchasingCommandMetadata("native-unordered-match", "native-match-original", null, GoodsReceiptTime);
         if (revokeAfterSource)
@@ -115,6 +139,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var replay = await workflow.MatchUnorderedAsync(invoice.Id, matchRequest, matchMetadata with { CorrelationId = "match-retry" });
             Assert.True(replay.IsReplay); Assert.Equal("native-match-original", replay.OriginalCorrelationId);
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceUnorderedReceiptBindings"));
+            Assert.Equal(409, (await Assert.ThrowsAsync<PurchasingServiceException>(() => workflow.ReadUnorderedMatchOptionsAsync(invoice.Id, "1"))).Status);
+            Assert.Empty((await workflow.ReadUnorderedMatchOptionsAsync(invoice.Id, "2")).Items);
             var finalized = await workflow.FinalizeAsync(invoice.Id, new("2"), matchMetadata with { IdempotencyKey = "native-unordered-finalize" });
             Assert.Equal(PurchaseIncomingInvoiceStatus.FinancePending, finalized.Invoice.Status);
             Assert.NotEqual("admitted", finalized.FinanceOutcome); // no Finance adapter was supplied in this owner fixture
@@ -169,6 +195,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
     private sealed class UnorderedMatchRevocation(IPurchaseUnorderedInvoiceMatchSourceV1 inner, Action after) : IPurchaseUnorderedInvoiceMatchSourceV1
     {
+        public Task<PurchaseUnorderedInvoiceMatchOptionsV1> ReadOptionsAsync(Guid invoiceId, long version, int pageIndex,
+            Func<CancellationToken, Task> fence, CancellationToken token = default) => inner.ReadOptionsAsync(invoiceId, version, pageIndex, fence, token);
         public async Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedReceiptMatch>> ReadAsync(PurchaseIncomingInvoice invoice,
             IReadOnlyList<Guid> ids, Func<CancellationToken, Task> fence, CancellationToken token = default)
         { var source = await inner.ReadAsync(invoice, ids, fence, token); after(); return source; }

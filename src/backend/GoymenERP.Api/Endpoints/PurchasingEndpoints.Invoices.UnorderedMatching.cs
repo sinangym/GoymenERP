@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using GoymenERP.Api.OpenApi;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using Microsoft.AspNetCore.Mvc;
@@ -9,6 +11,24 @@ public static partial class PurchasingEndpoints
 {
     private static void MapIncomingInvoiceUnorderedMatching(RouteGroupBuilder group)
     {
+        group.MapGet("/{id:guid}/unordered-match-options", async (Guid id, string expectedVersion, int? pageIndex,
+            HttpContext context, [FromServices] IPurchaseIncomingInvoiceWorkflowV1 service,
+            ICorrelationContext correlation, CancellationToken token) =>
+        {
+            SetPrivateNoStore(context.Response);
+            if (!PurchaseUnorderedInvoiceMatchContractV1.ValidOptions(expectedVersion, pageIndex ?? 0)
+                || context.Request.Query.Keys.Any(x => x is not ("expectedVersion" or "pageIndex"))
+                || context.Request.Query["expectedVersion"].Count != 1 || context.Request.Query["pageIndex"].Count > 1
+                || context.Request.Query.TryGetValue("pageIndex", out var page) && page[0] != (pageIndex ?? 0).ToString(CultureInfo.InvariantCulture))
+                return Problem(400, "validation_failed", correlation);
+            try { return Results.Json(await service.ReadUnorderedMatchOptionsAsync(id, expectedVersion, pageIndex ?? 0, token), PurchasingJson.Options); }
+            catch (PurchasingServiceException error) { return Problem(context, error, correlation); }
+        }).WithName("GetPurchaseIncomingInvoiceUnorderedMatchOptionsV1")
+            .RequireAuthorization(PurchaseIncomingInvoicePermissionNamesV1.Match).Produces<PurchaseUnorderedInvoiceMatchOptionsV1>()
+            .ProducesErpBadRequest("validation_failed").AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpCodeLessNotFound().ProducesErpConflict(PurchasingProblemCodesV1.VersionConflict)
+            .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+
         InvoiceMutation(group.MapPost("/{id:guid}/unordered-matching", (Guid id, HttpContext context,
             [FromServices] IPurchaseIncomingInvoiceWorkflowV1 service, ICorrelationContext correlation, CancellationToken token) =>
         {

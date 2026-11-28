@@ -19,6 +19,10 @@ public interface IPurchaseUnorderedInvoiceMatchSourceV1
 
 public static class PurchaseUnorderedInvoiceMatchContractV1
 {
+    public const int OptionsPageSize = 25;
+    public static bool ValidOptions(string? expectedVersion, int pageIndex) =>
+        PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(expectedVersion, out _)
+        && pageIndex >= 0 && pageIndex <= int.MaxValue / OptionsPageSize;
     public static bool Valid(PurchaseIncomingInvoiceUnorderedMatchRequestV1? request) => request is not null
         && PurchaseInvoiceAcceptanceSelectionContractV1.TryVersion(request.ExpectedVersion, out _)
         && request.ReviewIds is { Count: > 0 } && request.ReviewIds.All(x => x != Guid.Empty)

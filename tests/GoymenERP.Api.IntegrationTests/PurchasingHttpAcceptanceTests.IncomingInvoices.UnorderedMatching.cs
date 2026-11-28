@@ -68,14 +68,59 @@ public sealed partial class PurchasingHttpAcceptanceTests
         Assert.IsType<PurchaseUnorderedInvoiceMatchSourceV1>(scope.ServiceProvider.GetRequiredService<IPurchaseUnorderedInvoiceMatchSourceV1>());
     }
 
+    [Fact]
+    public async Task Unordered_match_options_reload_is_metadata_free_lossless_and_uses_only_Match()
+    {
+        var owner = new IncomingInvoiceHttpOwner(); using var host = UnorderedInvoiceHost(owner); using var client = CreateClient(host);
+        using var response = await client.GetAsync(UnorderedInvoiceOptionsPath(owner) + "?expectedVersion=9007199254740993&pageIndex=0");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); AssertPrivateNoStore(response);
+        Assert.Equal("9007199254740993", owner.OptionsVersion); Assert.Null(owner.Metadata);
+        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("9007199254740993", body.GetProperty("invoiceVersion").GetString());
+        Assert.Equal("9007199254740993", body.GetProperty("items")[0].GetProperty("unitProfileVersion").GetString());
+        Assert.Equal("100.00", body.GetProperty("items")[0].GetProperty("amounts").GetProperty("net").GetString());
+        Assert.Equal("10", body.GetProperty("items")[0].GetProperty("quantity").GetString());
+        Assert.False(response.Headers.Contains("Idempotency-Replayed"));
+        var endpoint = Assert.Single(factory.Services.GetServices<EndpointDataSource>().SelectMany(x => x.Endpoints).OfType<RouteEndpoint>(),
+            x => x.RoutePattern.RawText == PurchaseIncomingInvoiceWireV1.Path + "/{id:guid}/unordered-match-options");
+        Assert.Equal([PurchaseIncomingInvoicePermissionNamesV1.Match], endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+            .Where(x => !string.IsNullOrEmpty(x.Policy)).Select(x => x.Policy!).ToArray());
+    }
+
+    [Theory]
+    [InlineData("?expectedVersion=01")]
+    [InlineData("?expectedVersion=0")]
+    [InlineData("?expectedVersion=1&companyId=foreign")]
+    [InlineData("?expectedVersion=1&expectedVersion=1")]
+    [InlineData("?expectedVersion=1&pageIndex=-1")]
+    [InlineData("?expectedVersion=1&pageIndex=00")]
+    [InlineData("?expectedVersion=1&pageIndex=0&pageIndex=0")]
+    [InlineData("")]
+    public async Task Unordered_match_options_rejects_foreign_or_noncanonical_query_before_owner(string query)
+    {
+        var owner = new IncomingInvoiceHttpOwner(); using var host = UnorderedInvoiceHost(owner); using var client = CreateClient(host);
+        using var response = await client.GetAsync(UnorderedInvoiceOptionsPath(owner) + query);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode); Assert.Null(owner.OptionsVersion); Assert.Null(owner.Metadata);
+    }
+
     private WebApplicationFactory<Program> UnorderedInvoiceHost(IncomingInvoiceHttpOwner owner, bool granted = true) =>
         IncomingInvoiceHost(owner).WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IErpAuthorizationService>(); services.AddSingleton<IErpAuthorizationService>(new UnorderedInvoiceHttpAuthority(granted));
         }));
     private static string UnorderedInvoicePath(IncomingInvoiceHttpOwner owner) => PurchaseIncomingInvoiceWireV1.Path + $"/{owner.Id:D}/unordered-matching";
+    private static string UnorderedInvoiceOptionsPath(IncomingInvoiceHttpOwner owner) => PurchaseIncomingInvoiceWireV1.Path + $"/{owner.Id:D}/unordered-match-options";
     private sealed partial class IncomingInvoiceHttpOwner
     {
+        public string? OptionsVersion { get; private set; }
+        public Task<PurchaseUnorderedInvoiceMatchOptionsV1> ReadUnorderedMatchOptionsAsync(Guid id, string expectedVersion,
+            int pageIndex = 0, CancellationToken token = default)
+        {
+            Assert.Equal(Id, id); OptionsVersion = expectedVersion;
+            return Task.FromResult(new PurchaseUnorderedInvoiceMatchOptionsV1(id, expectedVersion, pageIndex, false,
+                [new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "1", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+                    Guid.NewGuid(), "9007199254740993", "10", Guid.NewGuid(), new("100.00", "20.00", "0.00", "120.00"), null)]));
+        }
         public PurchaseIncomingInvoiceUnorderedMatchRequestV1? UnorderedSelection { get; private set; }
         public Task<PurchaseIncomingInvoiceOperationResultV1> MatchUnorderedAsync(Guid id, PurchaseIncomingInvoiceUnorderedMatchRequestV1 request,
             PurchasingCommandMetadata metadata, CancellationToken token = default)

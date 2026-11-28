@@ -12,7 +12,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 
 /// <summary>Trusted accepted review owner. Reads genuine immutable records inside the invoice owner's transaction.
 /// This reader does not reserve a receipt; the native typed binding performs the single whole-receipt claim.</summary>
-public sealed class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbContext db, ICompanyContext company,
+public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbContext db, ICompanyContext company,
     PurchaseUnorderedPhysicalReceiptStoreV1 physical) : IPurchaseUnorderedInvoiceMatchSourceV1
 {
     public async Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedReceiptMatch>> ReadAsync(PurchaseIncomingInvoice invoice,
@@ -28,25 +28,31 @@ public sealed class PurchaseUnorderedInvoiceMatchSourceV1(PurchasingDbContext db
                 .SingleOrDefaultAsync(x => x.CompanyId == invoice.CompanyId && x.ReviewId == id, token);
             await requireStillAuthorized(token); RequireTransaction(invoice.CompanyId);
             if (row is null) throw Failure();
-            var review = PurchaseUnorderedCommercialReviewServiceV1.Restore(row);
-            if (review.Request.Decision != PurchaseUnorderedCommercialDecisionV1.Accepted
-                || review.Facts.InvoiceVersion != invoice.Version || review.Facts.InvoiceId != invoice.Id) throw Failure();
-            var receipt = await physical.ReadExistingAsync(invoice.CompanyId, row.AcceptanceId, row.AcceptanceLineId, token);
-            await requireStillAuthorized(token); RequireTransaction(invoice.CompanyId);
-            if (receipt is null) throw Failure();
-            var current = PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(PurchaseIncomingInvoiceSnapshot.Capture(invoice), receipt,
-                PurchaseUnorderedCommercialReviewContractV1.Subject(review.Request));
-            if (JsonSerializer.Serialize(current, PurchasingJson.Options) != JsonSerializer.Serialize(review.Facts, PurchasingJson.Options)) throw Failure();
-            var proof = current.QuantityProof; var stock = current.PhysicalReceipt.Stock;
-            result.Add(new(invoice.CompanyId, invoice.Id, invoice.Version, current.InvoiceLineId, row.ReviewId, row.RecordHash,
-                review.ReviewedBy, row.AcceptanceId, row.AcceptanceLineId, row.AcceptanceVersion, stock.ReceiptId,
-                stock.MovementId, stock.LabelId, stock.LabelVersion, current.ProductId, stock.ProductVersion, current.UnitId,
-                proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale, current.Quantity,
-                current.CurrencyId, current.FunctionalCurrencyId, current.Amounts, current.FunctionalAmounts,
-                current.OfficialSource.DocumentId, current.OfficialSource.DocumentVersion, current.OfficialSource.Sha256, current.OfficialSource.Ettn));
+            result.Add(await ReadAcceptedAsync(invoice, row, requireStillAuthorized, token));
         }
         await requireStillAuthorized(token); RequireTransaction(invoice.CompanyId);
         return result;
+    }
+
+    private async Task<PurchaseInvoiceAcceptedUnorderedReceiptMatch> ReadAcceptedAsync(PurchaseIncomingInvoice invoice,
+        PurchaseUnorderedCommercialReviewRow row, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token)
+    {
+        var review = PurchaseUnorderedCommercialReviewServiceV1.Restore(row);
+        if (review.Request.Decision != PurchaseUnorderedCommercialDecisionV1.Accepted
+            || review.Facts.InvoiceVersion != invoice.Version || review.Facts.InvoiceId != invoice.Id) throw Failure();
+        var receipt = await physical.ReadExistingAsync(invoice.CompanyId, row.AcceptanceId, row.AcceptanceLineId, token);
+        await requireStillAuthorized(token); RequireTransaction(invoice.CompanyId);
+        if (receipt is null) throw Failure();
+        var current = PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(PurchaseIncomingInvoiceSnapshot.Capture(invoice), receipt,
+            PurchaseUnorderedCommercialReviewContractV1.Subject(review.Request));
+        if (JsonSerializer.Serialize(current, PurchasingJson.Options) != JsonSerializer.Serialize(review.Facts, PurchasingJson.Options)) throw Failure();
+        var proof = current.QuantityProof; var stock = current.PhysicalReceipt.Stock;
+        return new(invoice.CompanyId, invoice.Id, invoice.Version, current.InvoiceLineId, row.ReviewId, row.RecordHash,
+            review.ReviewedBy, row.AcceptanceId, row.AcceptanceLineId, row.AcceptanceVersion, stock.ReceiptId,
+            stock.MovementId, stock.LabelId, stock.LabelVersion, current.ProductId, stock.ProductVersion, current.UnitId,
+            proof.UnitProfileId, proof.UnitProfileVersion, proof.QuantityScale, current.Quantity,
+            current.CurrencyId, current.FunctionalCurrencyId, current.Amounts, current.FunctionalAmounts,
+            current.OfficialSource.DocumentId, current.OfficialSource.DocumentVersion, current.OfficialSource.Sha256, current.OfficialSource.Ettn);
     }
 
     private void RequireTransaction(Guid id)
