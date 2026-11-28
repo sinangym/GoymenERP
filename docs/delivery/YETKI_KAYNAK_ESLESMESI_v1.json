@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 315,
+  "count": 316,
   "critical_count": 17,
-  "company_wide_count": 300,
-  "role_matrix_rows": 315,
+  "company_wide_count": 301,
+  "role_matrix_rows": 316,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -16,7 +16,8 @@
     "work.delegations.manage",
     "accounting.fiscal-classifications.manage",
     "purchasing.unordered-commercial-review.decide",
-    "ai.email.send"
+    "ai.email.send",
+    "purchasing.unordered-service-control.decide"
   ],
   "runtime_acceptance": "NOT_RUN",
   "method": "All/Critical/CompanyWideOnly lexical extraction; source occurrences, not control-flow proof.",
@@ -15736,6 +15737,43 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "RECORD_BOUND_ONLY",
       "notes": "AI-D55/D56: ungranted narrow human email approval; native source connection in progress. No general email, provider/account or automatic send activation."
+    },
+    {
+      "permission": "purchasing.unordered-service-control.decide",
+      "constant": "PurchasingUnorderedServiceControlDecide",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 1,
+          "locations": [
+            "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/Contracts/PurchasingPermissionManifestV1.cs"
+          ]
+        },
+        "frontend": {
+          "occurrences": 1,
+          "locations": [
+            "src/frontend/goymen-erp-web/src/purchasing/capabilities.ts"
+          ]
+        },
+        "test": {
+          "occurrences": 1,
+          "locations": [
+            "tests/GoymenERP.Purchasing.UnitTests/PurchaseUnorderedServiceControlPermissionTests.cs"
+          ]
+        },
+        "capability": {
+          "occurrences": 1,
+          "locations": [
+            "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Shell/PurchasingShellCapabilityProvider.cs"
+          ]
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "ALS-D133 registered only; native service control source a8f78eae3. No role proposal or effective grant. Exact-head SQL/browser/CI/K3 pending."
     }
   ],
   "working_source_extension": "ROL-D27/WP3, ROL-D26/ALS-D132 CLASSIFY-MIN and ALS-D130 NOPO-MIN extend the historical lexical map to 314 permissions; proposal only, no grants or runtime acceptance."

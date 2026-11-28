@@ -30,6 +30,7 @@ import { UNORDERED_ACCEPTANCE_TEXT as T } from './unorderedAcceptanceText'
 import { unorderedGuid } from './unorderedAcceptanceContract'
 import { fetchUnorderedPhysicalOptionsById } from './unorderedPhysicalReceiptApi'
 import { UNORDERED_PHYSICAL_TEXT as P } from './unorderedPhysicalReceiptText'
+import { UNORDERED_SERVICE_CONTROL_TEXT as SERVICE } from './unorderedServiceControlText'
 import { UnorderedPhysicalReceipt } from './UnorderedPhysicalReceipt'
 import styles from './purchasing.module.css'
 export function UnorderedAcceptancePage() {
@@ -320,7 +321,7 @@ function UnorderedForm() {
               <Link to={`?acceptanceId=${outcome.response.record.source.acceptanceId}&lineId=${outcome.response.record.source.acceptanceLineId}`}>{P.reopen}</Link>
               <UnorderedPhysicalReceipt scope={scope} occurrence={outcome.response.record} readScope={getScope} onPendingChange={setPhysicalPending} />
             </>
-          ) : null}
+          ) : hasCapability(shell, C.unorderedServiceControlDecide) ? <Link to={`/satinalma/hizmet-kabul-kontrolu?acceptanceId=${outcome.response.record.source.acceptanceId}&lineId=${outcome.response.record.source.acceptanceLineId}&version=${outcome.response.record.source.version}`}>{SERVICE.open}</Link> : null}
           <details>
             <summary>{T.documentHeading}</summary>
             <p>{outcome.response.record.source.acceptanceId} / {outcome.response.record.source.acceptanceLineId}</p>

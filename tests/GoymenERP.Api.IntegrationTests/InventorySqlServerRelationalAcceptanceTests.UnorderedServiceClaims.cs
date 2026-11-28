@@ -13,6 +13,7 @@ using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 using GoymenERP.Modules.Purchasing.Domain.Services;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
+using GoymenERP.Modules.Purchasing.Infrastructure.WorkInbox;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,7 +37,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public Task Unordered_mixed_invoice_save_failure_rolls_back_both_claim_families_and_same_key_can_retry() => ServiceClaimsSql(false, true, mixed: true);
 
-    private static async Task ServiceClaimsSql(bool lateRevoke, bool saveFailure, bool concurrent = false, bool mixed = false)
+    [SqlServerFact]
+    public Task Unordered_service_control_issuer_refuses_the_acceptance_preparer_without_native_effects() => ServiceClaimsSql(false, false, controlFault: "self");
+    [SqlServerFact]
+    public Task Unordered_service_control_issuer_rolls_back_on_late_control_permission_loss() => ServiceClaimsSql(false, false, controlFault: "late");
+
+    private static async Task ServiceClaimsSql(bool lateRevoke, bool saveFailure, bool concurrent = false, bool mixed = false, string? controlFault = null)
     {
         await using var run = await Run.StartAsync();
         await using var scope = run.Factory.Services.CreateAsyncScope();
@@ -74,17 +80,37 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 occurrenceRequest.SupplierPartyId, occurrenceRequest.CompanyAccountId, occurrenceRequest.Subject, profile.UnitId, "10", "10", GoodsReceiptTime,
                 occurrenceRequest.Evidence, []) { Declaration = new(day, occurrence.Reason) }, "1", "1", profile.Profile, envelope.ActorId, GoodsReceiptTime)), _ => Task.CompletedTask, default);
         var source = recorded.Record.Source; var type = Assert.IsType<PurchaseUnorderedServiceSubjectV1>(source.Subject);
-        // Explicit synthetic native control fixture: this tests claim persistence, not unconfigured public control authority.
+        // Real native control issuer and transaction; only its test authority/profile ports are explicit fixtures.
         var controlRequest = new RecordPurchaseUnorderedServiceControlV1(Guid.NewGuid(), "0",
             new(source.AcceptanceId, source.AcceptanceLineId, "1", PurchaseServiceOrderKind.ServicePurchase), PurchaseUnorderedCommercialDecisionV1.Accepted, "SYN independent service delivered");
-        var control = PurchaseUnorderedServiceControlRulesV1.Decide(new(recorded.Record, profile, 10m), controlRequest, Guid.NewGuid().ToString("D"), GoodsReceiptTime);
-        var controlJson = JsonSerializer.Serialize(control, PurchasingJson.Options);
-        db.Add(new PurchaseUnorderedServiceControlRow { CompanyId = CompanyA, ControlId = controlRequest.ControlId,
-            AcceptanceId = source.AcceptanceId, AcceptanceLineId = source.AcceptanceLineId, AcceptanceVersion = 1,
-            KeyHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha("synthetic-service-control"),
-            RequestHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(JsonSerializer.Serialize(controlRequest, PurchasingJson.Options)),
-            RecordJson = controlJson, RecordHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(controlJson), ActorId = control.ControlledBy, CorrelationId = "synthetic-control-original" });
-        await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        var controller = controlFault == "self" ? run.Actor : Guid.NewGuid();
+        var controlAuthority = new ServiceControlAuthority { RevokeAt = controlFault == "late" ? 6 : null };
+        var controlProfiles = new ServiceClaimProfiles(profile);
+        var controlCorrelation = new CorrelationContext(); controlCorrelation.Set("native-service-control", null, "Integration", null, null);
+        var controlOwner = new PurchaseUnorderedServiceControlServiceV1(db, company, new FixedCurrentUser(controller, CompanyA), controlAuthority,
+            controlCorrelation, controlProfiles, audit, writer, TimeProvider.System);
+        var pendingControls = new PurchaseUnorderedServiceFollowUpReadV1(db, company, new FixedCurrentUser(controller, CompanyA), controlAuthority, controlOwner);
+        if (controlFault is null)
+        {
+            Assert.Equal(source.AcceptanceId, Assert.Single((await pendingControls.ListMineAsync(null)).Items).AcceptanceId);
+            Assert.Null(await controlOwner.ReadRecordedAsync(source.AcceptanceId, source.AcceptanceLineId));
+        }
+        if (controlFault is not null)
+        {
+            var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.RecordAsync(controlRequest,
+                new("native-service-control", "native-control-original", null, GoodsReceiptTime)));
+            Assert.Equal(403, refused.Status);
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedServiceControls"));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", PurchaseUnorderedServiceControlContractV1.Command)));
+            return;
+        }
+        var controlWrite = await controlOwner.RecordAsync(controlRequest, new("native-service-control", "native-control-original", null, GoodsReceiptTime));
+        Assert.False(controlWrite.IsReplay);
+        var replayControl = await controlOwner.RecordAsync(controlRequest, new("native-service-control", "new-correlation", null, GoodsReceiptTime));
+        Assert.True(replayControl.IsReplay); Assert.Equal("native-control-original", replayControl.OriginalCorrelationId);
+        Assert.Equal(controlRequest.ControlId, (await controlOwner.ReadRecordedAsync(source.AcceptanceId, source.AcceptanceLineId))!.Request.ControlId);
+        Assert.Empty((await pendingControls.ListMineAsync(null)).Items);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", PurchaseUnorderedServiceControlContractV1.Command)));
         Assert.Equal(52376, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(downGuard))).Number);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedServiceControls"));
         var currency = Guid.NewGuid();
@@ -228,6 +254,18 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         company.Set(CompanyB);
         Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => workflow.MatchUnorderedServicesAsync(excess.Id, Select(excess, "1"), metadata))).Status);
         Assert.Equal("10", recorded.Record.Source.UninvoicedQuantity); // immutable original receipt was not rewritten
+    }
+
+    private sealed class ServiceControlAuthority : IErpAuthorityRevalidationService
+    {
+        public int? RevokeAt { get; init; }
+        public int Calls { get; private set; }
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
+        {
+            Assert.Equal(PurchaseUnorderedServiceControlContractV1.Permission, permission); Calls++;
+            return Task.FromResult(companyId == CompanyA && (RevokeAt is null || Calls < RevokeAt)
+                ? new PermissionScope(true, true, new HashSet<string> { "SYN-SERVICE-CONTROLLER" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
+        }
     }
 
     private sealed class ServiceClaimProfiles(UnitProfileV1 profile) : ISettingsPrerequisiteProvider

@@ -9,6 +9,7 @@ public sealed class PurchaseUnorderedServiceControlPermissionTests
     public void Independent_service_control_is_registered_company_wide_noncritical_and_is_not_invoice_or_recording_authority()
     {
         var permission = PurchaseUnorderedServiceControlContractV1.Permission;
+        Assert.Equal("purchasing.unordered-service-control.decide", permission);
         Assert.Equal(ErpPermissions.PurchasingUnorderedServiceControlDecide, permission);
         Assert.Contains(permission, PurchasingPermissionManifestV1.Names);
         Assert.Contains(permission, ErpPermissions.All); Assert.Contains(permission, ErpPermissions.CompanyWideOnly);

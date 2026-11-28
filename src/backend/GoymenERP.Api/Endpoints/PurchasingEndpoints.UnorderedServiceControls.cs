@@ -37,7 +37,7 @@ public static partial class PurchasingEndpoints
             if (http.Request.Query.Count != 0) return Problem(400, "validation_failed", correlation);
             try
             {
-                var subject = PurchaseServiceOrderJsonV1.Read<PurchaseUnorderedServiceControlSubjectV1>(await ReadBodyAsync(http, token));
+                var subject = ReadServiceControlSubject(await ReadBodyAsync(http, token));
                 return Results.Json(PurchaseUnorderedServiceControlWireV1.Preview(await service.ReadPreviewAsync(subject, token)), PurchasingJson.Options);
             }
             catch (JsonException) { return Problem(400, "validation_failed", correlation); }
@@ -51,7 +51,7 @@ public static partial class PurchasingEndpoints
             SetPrivateNoStore(http.Response);
             if (http.Request.Query.Count != 0) return Task.FromResult(Problem(400, "validation_failed", correlation));
             return MutateAsync<RecordPurchaseUnorderedServiceControlV1, PurchaseUnorderedServiceControlWriteViewV1>(http, correlation,
-                PurchaseServiceOrderJsonV1.Read<RecordPurchaseUnorderedServiceControlV1>, async (request, metadata) =>
+                ReadServiceControlRequest, async (request, metadata) =>
                 {
                     var result = await service.RecordAsync(request, metadata, token);
                     if (result.IsReplay) ApplyReplayHeaders(http, result.OriginalCorrelationId);
@@ -64,6 +64,17 @@ public static partial class PurchasingEndpoints
             .ProducesErpUnprocessableEntity("purchasing_unordered_service_source_unavailable").ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
         return endpoints;
     }
+    private static PurchaseUnorderedServiceControlSubjectV1 ReadServiceControlSubject(string text)
+    {
+        var value = PurchaseServiceOrderJsonV1.Read<PurchaseUnorderedServiceControlSubjectV1>(text);
+        if (!PurchaseUnorderedServiceControlContractV1.Valid(value)) throw new JsonException(); return value;
+    }
+    private static RecordPurchaseUnorderedServiceControlV1 ReadServiceControlRequest(string text)
+    {
+        var value = PurchaseServiceOrderJsonV1.Read<RecordPurchaseUnorderedServiceControlV1>(text);
+        if (!PurchaseUnorderedServiceControlContractV1.Valid(value)) throw new JsonException(); return value;
+    }
+
 }
 
 public sealed record PurchaseUnorderedServiceControlPreviewV1(Guid CompanyId, Guid AcceptanceId, Guid AcceptanceLineId,

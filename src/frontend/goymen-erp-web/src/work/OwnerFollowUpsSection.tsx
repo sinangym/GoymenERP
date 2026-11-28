@@ -1,3 +1,4 @@
+import { ServiceOwnerFollowUps } from './ServiceOwnerFollowUps'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -17,8 +18,10 @@ export function OwnerFollowUpsSection() {
   const context = contextKey(shell)
   if (context === null || capabilityFailClosed(shell) || shell.activeContext?.scopeMode !== 'single') return null
   const namespace = contextKeyString(context)
-  return <OwnerFollowUps key={`${namespace}:${shell.routeEntryGeneration}`} namespace={namespace}
+  return <><OwnerFollowUps key={`${namespace}:${shell.routeEntryGeneration}`} namespace={namespace}
     generation={shell.routeEntryGeneration} companyId={shell.activeContext.companyId!} />
+    <ServiceOwnerFollowUps key={`service:${namespace}:${shell.routeEntryGeneration}`} namespace={namespace}
+      generation={shell.routeEntryGeneration} companyId={shell.activeContext.companyId!} /></>
 }
 function OwnerFollowUps({ namespace, generation, companyId }: {
   readonly namespace: string; readonly generation: number; readonly companyId: string
