@@ -1,0 +1,129 @@
+using System.Data;
+using System.Text.Json;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Audit.Domain.Events;
+using GoymenERP.Modules.Purchasing.Application;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain.Invoices;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
+
+/// <summary>A single native review of genuine Purchasing records. It does not mark the invoice matched,
+/// reserve its receipt share, approve payment, create debt or write Inventory. Missing model composition fails closed.</summary>
+public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbContext db, ICompanyContext company,
+    ICurrentUser user, IErpAuthorityRevalidationService authority, ICorrelationContext correlation,
+    PurchaseUnorderedPhysicalReceiptStoreV1 physicalOwner, IAuditEventCollector audit,
+    IAuditTransactionWriterV1 auditWriter, TimeProvider clock) : IPurchaseUnorderedCommercialReviewServiceV1
+{
+    public async Task<PurchaseUnorderedCommercialReviewWriteV1> RecordAsync(RecordPurchaseUnorderedCommercialReviewV1 request,
+        PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
+    {
+        var scope = await RequireAsync(cancellationToken);
+        if (!PurchaseUnorderedCommercialReviewContractV1.Valid(request) || metadata is null
+            || !Text(metadata.IdempotencyKey) || !Text(metadata.CorrelationId)) throw Failure(400);
+        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
+            || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Failure(503);
+        var keyHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(metadata.IdempotencyKey);
+        var requestHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(JsonSerializer.Serialize(request, PurchasingJson.Options));
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var committing = false;
+        try
+        {
+            var rows = db.Set<PurchaseUnorderedCommercialReviewRow>();
+            var previous = await rows.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == scope.Company && x.KeyHash == keyHash, cancellationToken);
+            await Fence(scope, cancellationToken);
+            if (previous is not null)
+            {
+                if (previous.ActorId != scope.Actor || previous.RequestHash != requestHash || previous.ReviewId != request.ReviewId) throw Failure(409);
+                var retained = Restore(previous);
+                committing = true; await tx.CommitAsync(cancellationToken);
+                return new(retained, true, previous.CorrelationId);
+            }
+            var revision = await db.IncomingInvoiceRevisions.AsNoTracking().Where(x => x.CompanyId == scope.Company && x.InvoiceId == request.InvoiceId)
+                .OrderByDescending(x => x.Version).FirstOrDefaultAsync(cancellationToken);
+            await Fence(scope, cancellationToken);
+            if (revision is null) throw Failure(404);
+            var invoice = JsonSerializer.Deserialize<PurchaseIncomingInvoiceSnapshot>(revision.SnapshotJson, PurchasingJson.Options) ?? throw Failure(503);
+            if (invoice.CompanyId != scope.Company || invoice.Id != request.InvoiceId || invoice.Version != revision.Version
+                || (int)invoice.Status != revision.Status) throw Failure(503);
+            var physical = await physicalOwner.ReadExistingAsync(scope.Company, request.AcceptanceId, request.AcceptanceLineId, cancellationToken);
+            await Fence(scope, cancellationToken);
+            if (physical is null) throw Failure(422);
+            var record = PurchaseUnorderedCommercialReviewRulesV1.Prepare(invoice, physical, request, scope.Actor, clock.GetUtcNow());
+            if (await rows.AsNoTracking().AnyAsync(x => x.CompanyId == scope.Company && (x.ReviewId == request.ReviewId
+                || x.InvoiceId == invoice.Id && x.InvoiceLineId == request.InvoiceLineId && x.InvoiceVersion == invoice.Version
+                    && x.AcceptanceId == request.AcceptanceId && x.AcceptanceLineId == request.AcceptanceLineId), cancellationToken)) throw Failure(409);
+            await Fence(scope, cancellationToken);
+            var json = JsonSerializer.Serialize(record, PurchasingJson.Options);
+            rows.Add(new() { CompanyId = scope.Company, ReviewId = request.ReviewId, InvoiceId = invoice.Id, InvoiceLineId = request.InvoiceLineId,
+                InvoiceVersion = invoice.Version, AcceptanceId = request.AcceptanceId, AcceptanceLineId = request.AcceptanceLineId,
+                AcceptanceVersion = physical.Occurrence.Source.Version, KeyHash = keyHash, RequestHash = requestHash,
+                RecordJson = json, RecordHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(json), ActorId = scope.Actor,
+                CorrelationId = metadata.CorrelationId });
+            await db.SaveChangesAsync(cancellationToken);
+            await Fence(scope, cancellationToken);
+            audit.Enqueue(new AuditEventDraft(scope.Company, PurchaseUnorderedCommercialReviewContractV1.Command,
+                "Purchasing.UnorderedCommercialReview", request.ReviewId.ToString("D"), request.Decision.ToString(), 0, 1,
+                AuditActorTypes.User, scope.Actor, PurchaseUnorderedCommercialReviewContractV1.Permission, scope.Roles, "{}", json,
+                request.Reason, null, AuditAiInvolvement.None, null, correlation.SourceChannel, correlation.ClientIpAddress,
+                correlation.UserAgent, metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
+            await auditWriter.WritePendingAsync(tx.GetDbTransaction(), cancellationToken);
+            await Fence(scope, cancellationToken);
+            if (auditWriter.HasPendingDrafts) throw Failure(503);
+            committing = true; await tx.CommitAsync(cancellationToken);
+            return new(record, false, metadata.CorrelationId);
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 or 1205 }) { throw Failure(409); }
+        catch (SqlException error) when (error.Number == 1205) { throw Failure(409); }
+        catch (Exception error) when (error is not (OperationCanceledException or PurchasingServiceException)) { throw Failure(503); }
+        finally
+        {
+            try { if (!committing) await tx.RollbackAsync(CancellationToken.None); }
+            catch (Exception) { /* SQL may already have rolled back a failed transaction. */ }
+            finally { db.ChangeTracker.Clear(); auditWriter.DiscardPending(); }
+        }
+    }
+
+    internal static PurchaseUnorderedCommercialReviewRecordV1 Restore(PurchaseUnorderedCommercialReviewRow row)
+    {
+        if (row.RecordHash != PurchaseUnorderedPhysicalReceiptContractV1.Sha(row.RecordJson)) throw Failure(503);
+        var record = JsonSerializer.Deserialize<PurchaseUnorderedCommercialReviewRecordV1>(row.RecordJson, PurchaseUnorderedAcceptanceStoreV1.Json) ?? throw Failure(503);
+        PurchaseUnorderedCommercialReviewRulesV1.Validate(record);
+        var request = record.Request; var facts = record.Facts;
+        if (facts.CompanyId != row.CompanyId || request.ReviewId != row.ReviewId || facts.InvoiceId != row.InvoiceId
+            || facts.InvoiceLineId != row.InvoiceLineId || facts.InvoiceVersion != row.InvoiceVersion
+            || request.AcceptanceId != row.AcceptanceId || request.AcceptanceLineId != row.AcceptanceLineId
+            || facts.PhysicalReceipt.Occurrence.Source.Version != row.AcceptanceVersion || record.ReviewedBy != row.ActorId
+            || row.RequestHash != PurchaseUnorderedPhysicalReceiptContractV1.Sha(JsonSerializer.Serialize(request, PurchasingJson.Options))
+            || !Text(row.CorrelationId)) throw Failure(503);
+        return record;
+    }
+    private async Task<Scope> RequireAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!user.IsAuthenticated || !Text(user.UserId)) throw Failure(401);
+        if (!company.IsResolved || company.CompanyId == Guid.Empty || !user.CanAccessCompany(company.CompanyId)) throw Failure(403);
+        var id = company.CompanyId; var actor = user.UserId!;
+        var grant = await authority.RevalidatePermissionScopeAsync(PurchaseUnorderedCommercialReviewContractV1.Permission, id, token);
+        token.ThrowIfCancellationRequested();
+        if (grant is null || !grant.IsGranted || !grant.IsCompanyWide || !user.IsAuthenticated || !company.IsResolved
+            || company.CompanyId != id || user.UserId != actor || !user.CanAccessCompany(id)) throw Failure(403);
+        return new(id, actor, grant.RoleCodes.Order(StringComparer.Ordinal).ToArray());
+    }
+    private async Task Fence(Scope expected, CancellationToken token)
+    {
+        var live = await RequireAsync(token);
+        if (live.Company != expected.Company || live.Actor != expected.Actor) throw Failure(403);
+    }
+    private sealed record Scope(Guid Company, string Actor, IReadOnlyList<string> Roles);
+    private static bool Text(string? value) => !string.IsNullOrWhiteSpace(value) && value == value.Trim() && value.Length <= 128;
+    private static PurchasingServiceException Failure(int status) => new(status, status == 400 ? "validation_failed"
+        : status == 401 ? "unauthorized" : status == 403 ? "forbidden" : status == 409 ? "version_conflict"
+        : status == 404 ? "not_found" : "purchasing_unordered_commercial_source_unavailable");
+}
