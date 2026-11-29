@@ -44,6 +44,9 @@ describe('B1 exact supported record routes', () => {
     expect(openRecordScreen(MANUFACTURING_ROUTE[capability].replace(parameter, id))?.detailCapability).toBe(capability)
   })
   it.each([
+    [`/satinalma/talepler/${id}`, 'purchasing.request.summary', 'purchasing.requests.detail', 'purchasing.request-summary.v1'],
+    [`/satinalma/hizmet-siparisleri/${id}`, 'purchasing.service-order.summary', 'purchasing.service-orders.detail', 'purchasing.service-order-summary.v1'],
+    [`/satis/iadeler/${id}`, 'sales.customer-return.summary', 'sales.customer-returns.detail', 'sales.customer-return-summary.v1'],
     [`/finans/tahsilatlar/${id}`, 'finance.receipt.summary', 'finance.receipts.detail', 'finance.receipt-summary.v1'],
     [`/muhasebe/fisler/${id}`, 'accounting.journal.summary', 'accounting.journals.detail', 'accounting.journal-summary.v1'],
     [`/cari/${id}`, 'counterparty.party.summary', 'cari.parties.detail', 'counterparty.party-summary.v1'],
@@ -91,14 +94,11 @@ describe('B1 explicit unsupported native exact detail metadata', () => {
     CAPABILITY.productItemsDetail,
     CAPABILITY.organizationLocationsDetail,
     CAPABILITY.organizationWorkCentersDetail,
-    CAPABILITY.salesCustomerReturnsDetail,
     CAPABILITY.financeOpenItemsDetail,
     CAPABILITY.financeManualBankPaymentsDetail,
     CAPABILITY.accountingNormalDraftDetail,
     CAPABILITY.identityRolesDetail,
     CAPABILITY.logisticsSubcontractDetail,
-    CAPABILITY.purchasingRequestsDetail,
-    CAPABILITY.purchasingServiceOrdersDetail,
   ])('identifies only the actual unsupported detail declaration %s without inventing an owner tool', capability => {
     const route = CAPABILITY_ROUTE[capability]
     const path = route.replace(/:[A-Za-z][A-Za-z0-9]*Id$/, id)
@@ -114,6 +114,9 @@ describe('B1 explicit unsupported native exact detail metadata', () => {
     CAPABILITY.salesDraftsDetail,
     CAPABILITY.purchasingOrdersDetail,
     CAPABILITY.purchasingInvoicesDetail,
+    CAPABILITY.salesCustomerReturnsDetail,
+    CAPABILITY.purchasingRequestsDetail,
+    CAPABILITY.purchasingServiceOrdersDetail,
     CAPABILITY.financeReceiptsDetail,
     CAPABILITY.manufacturingPlansDetail,
     CAPABILITY.manufacturingOrdersDetail,
@@ -131,4 +134,15 @@ describe('B1 explicit unsupported native exact detail metadata', () => {
   ])('does not manufacture a record selection for a list/workspace or unknown family %s', path => {
     expect(unsupportedOpenRecordScreen(path)).toBeNull()
   })
+})
+
+it.each([
+  [PURCHASING_CAPABILITY.requestDetail,':requestId'],
+  [PURCHASING_CAPABILITY.serviceOrderDetail,':serviceOrderId'],
+] as const)('uses native purchasing route/capability %s for a supported exact owner', (capability,parameter) => {
+  const path = PURCHASING_ROUTE[capability]!.replace(parameter,id)
+  expect(openRecordScreen(path)?.detailCapability).toBe(capability)
+  expect(unsupportedOpenRecordScreen(path)).toBeNull()
+  for (const invalid of [path + '/extra',path + '\n',path.replace(id,'yeni'),path.replace(id,'00000000-0000-0000-0000-000000000000')])
+    expect(openRecordScreen(invalid)).toBeNull()
 })

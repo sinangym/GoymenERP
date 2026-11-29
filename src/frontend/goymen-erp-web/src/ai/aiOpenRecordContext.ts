@@ -15,12 +15,15 @@ export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
   const party = /^\/cari\/([0-9a-f-]+)$/i.exec(pathname)
   const instruction = /^\/lojistik\/yukleme-talimatlari\/([0-9a-f-]+)$/i.exec(pathname)
   const draft = /^\/satis\/siparisler\/([0-9a-f-]+)$/i.exec(pathname)
+  const purchaseRequest = /^\/satinalma\/talepler\/([0-9a-f-]+)$/i.exec(pathname)
+  const serviceOrder = /^\/satinalma\/hizmet-siparisleri\/([0-9a-f-]+)$/i.exec(pathname)
+  const customerReturn = /^\/satis\/iadeler\/([0-9a-f-]+)$/i.exec(pathname)
   const purchaseInvoice = /^\/satinalma\/faturalar\/([0-9a-f-]+)$/i.exec(pathname)
   const purchaseOrder = /^\/satinalma\/siparisler\/([0-9a-f-]+)$/i.exec(pathname)
   const inventoryLabel = /^\/stok\/etiket\/([0-9a-f-]+)$/i.exec(pathname)
   const productionPlan = /^\/uretim\/plan\/([0-9a-f-]+)$/i.exec(pathname)
   const productionOrder = /^\/uretim\/emir\/([0-9a-f-]+)$/i.exec(pathname)
-  const match = financeReceipt ?? journal ?? party ?? instruction ?? draft ?? purchaseInvoice ?? purchaseOrder ?? inventoryLabel ?? productionPlan ?? productionOrder
+  const match = financeReceipt ?? journal ?? party ?? instruction ?? draft ?? purchaseRequest ?? serviceOrder ?? customerReturn ?? purchaseInvoice ?? purchaseOrder ?? inventoryLabel ?? productionPlan ?? productionOrder
   const id = match?.[1]
   if (match?.[0] !== pathname || !id || id.length !== 36 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     || id === '00000000-0000-0000-0000-000000000000') return null
@@ -39,6 +42,15 @@ export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
   } : draft ? {
     context: { targetKind: 'sales.order.draft-summary', targetId: id },
     detailCapability: 'sales.drafts.detail', toolId: 'sales.draft-summary.v1', toolVersion: '1',
+  } : purchaseRequest ? {
+    context: { targetKind: 'purchasing.request.summary', targetId: id },
+    detailCapability: 'purchasing.requests.detail', toolId: 'purchasing.request-summary.v1', toolVersion: '1',
+  } : serviceOrder ? {
+    context: { targetKind: 'purchasing.service-order.summary', targetId: id },
+    detailCapability: 'purchasing.service-orders.detail', toolId: 'purchasing.service-order-summary.v1', toolVersion: '1',
+  } : customerReturn ? {
+    context: { targetKind: 'sales.customer-return.summary', targetId: id },
+    detailCapability: 'sales.customer-returns.detail', toolId: 'sales.customer-return-summary.v1', toolVersion: '1',
   } : purchaseInvoice ? {
     context: { targetKind: 'purchasing.invoice.status', targetId: id },
     detailCapability: 'purchasing.invoices.detail', toolId: 'purchasing.invoice-status.v1', toolVersion: '1',
@@ -73,14 +85,11 @@ const unsupportedDetailCapabilities = [
   CAPABILITY.productItemsDetail,
   CAPABILITY.organizationLocationsDetail,
   CAPABILITY.organizationWorkCentersDetail,
-  CAPABILITY.salesCustomerReturnsDetail,
   CAPABILITY.financeOpenItemsDetail,
   CAPABILITY.financeManualBankPaymentsDetail,
   CAPABILITY.accountingNormalDraftDetail,
   CAPABILITY.identityRolesDetail,
   CAPABILITY.logisticsSubcontractDetail,
-  CAPABILITY.purchasingRequestsDetail,
-  CAPABILITY.purchasingServiceOrdersDetail,
 ] as const
 
 /** The caller may show an explicit unsupported-record state and prevent an implicit broad ERP query.
