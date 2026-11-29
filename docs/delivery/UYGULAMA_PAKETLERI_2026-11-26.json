@@ -3031,7 +3031,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Existing five report catalog, run/export/auditor and saved-view API/UI are present. Storage SQL is not all-owner composition proof. Verify each approved report/PDF/export and permissions; home counters depend WP10, avoid new report engine.",
+      "next_action": "Existing five report catalog, run/export/auditor and saved-view API/UI are present. Storage SQL is not all-owner composition proof. Verify each approved report/PDF/export and permissions; home counters depend WP10, avoid new report engine. B-P1-08 source gap: the native Finance adapter still has current-only outstanding amounts and does not implement ReadAsOfAsync; historical aging and its auditor section remain not-connected/incomplete until dated owner evidence is implemented and accepted. Do not relabel a current balance as historical or claim this source gap is only a test/activation gate.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -3043,7 +3043,7 @@
       "change_files": [],
       "closure_split": {
         "category": "ACCEPTANCE_AND_SCOPE_CHECK",
-        "next_action": "Existing five report catalog, run/export/auditor and saved-view API/UI are present. Storage SQL is not all-owner composition proof. Verify each approved report/PDF/export and permissions; home counters depend WP10, avoid new report engine.",
+        "next_action": "Existing five report catalog, run/export/auditor and saved-view API/UI are present. Storage SQL is not all-owner composition proof. Verify each approved report/PDF/export and permissions; home counters depend WP10, avoid new report engine. B-P1-08 source gap: the native Finance adapter still has current-only outstanding amounts and does not implement ReadAsOfAsync; historical aging and its auditor section remain not-connected/incomplete until dated owner evidence is implemented and accepted. Do not relabel a current balance as historical or claim this source gap is only a test/activation gate.",
         "integrated_acceptance": "NOT_RUN"
       }
     },
