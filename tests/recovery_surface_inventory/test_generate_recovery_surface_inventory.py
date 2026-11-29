@@ -37,6 +37,8 @@ MODULE_SPEC.loader.exec_module(generator)
 
 
 EXPECTED_STORES = {
+    ('sales', 'ApprovalRequestAttempts'): ('ApprovalRequestAttemptRow', 'idempotency', 'SalesDbContext'),
+    ('sales', 'OrderSignedApprovalAttempts'): ('OrderSignedApprovalAttemptRow', 'idempotency', 'SalesDbContext'),
     ('sales', 'OfficialInvoiceCancellationDeliveries'): ('OfficialInvoiceCancellationDeliveryRow', 'delivery', 'SalesDbContext'),
     ('work', 'NotificationInbox'): ('WorkNotificationInboxRow', 'inbox', 'WorkDbContext'),
     ('documents', 'DocumentBrandingAttempts'): ('DocumentBrandingAttemptRow', 'idempotency', 'DocumentsDbContext'),
@@ -503,7 +505,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
 
     def test_current_source_inventory_is_exact_and_schema_valid(self) -> None:
         self.assertEqual(
-            {"dbContexts": 21, "migrations": 412, "durableStores": 66},
+            {"dbContexts": 21, "migrations": 412, "durableStores": 68},
             self.inventory["counts"],
         )
         actual = {
@@ -513,13 +515,13 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
             for store in self.inventory["durableStores"]
         }
         self.assertEqual(EXPECTED_STORES, actual)
-        self.assertEqual(66, len(actual))
+        self.assertEqual(68, len(actual))
         self.assertEqual(self.inventory, generator.build_inventory(REPOSITORY_ROOT, SOURCE_COMMIT))
         generator.validate_inventory(REPOSITORY_ROOT, self.inventory)
 
     def test_store_evidence_binds_the_actual_company_setup_producers(self) -> None:
         specs_by_id = {spec.identifier: spec for spec in generator.DURABLE_STORE_SPECS}
-        self.assertEqual(66, len(specs_by_id))
+        self.assertEqual(68, len(specs_by_id))
         # W8 OpenAsync now actually enqueues the existing company-opened outbox in its owner transaction.
         # Every inventoried durable store must retain real operative writer evidence; none is inferred.
         self.assertEqual(
@@ -586,14 +588,14 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
     def test_snapshot_discovery_is_exact_and_excludes_only_audit_metadata(self) -> None:
         discovered = generator._discover_idempotency_key_tables(self.snapshot)
         self.assertEqual(generator.EXPECTED_IDEMPOTENCY_KEY_TABLES, discovered)
-        self.assertEqual(49, len(discovered))
+        self.assertEqual(51, len(discovered))
         replay_tables = set(generator._discover_replay_enforcement_tables(self.snapshot))
         specified = {
             (spec.schema, spec.table)
             for spec in generator.DURABLE_STORE_SPECS
             if spec.kind == "idempotency"
         }
-        self.assertEqual(48, len(replay_tables))
+        self.assertEqual(50, len(replay_tables))
         self.assertEqual(specified, replay_tables)
         self.assertEqual((("audit", "AuditEvents"),), generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
 
@@ -790,6 +792,50 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(generator.InventoryError, "live-source surface drifted"):
             generator._require_discovered_durable_surfaces(changed_projection)
 
+    def test_sales_approval_attempts_are_real_keyed_replay_stores_with_native_writer_proof(self) -> None:
+        expected = {
+            ("sales", "ApprovalRequestAttempts"): ("sales.approval-request-attempts", "RecordApprovalRequestRefusalAsync"),
+            ("sales", "OrderSignedApprovalAttempts"): ("sales.order-signed-approval-attempts", "RecordSignedApprovalRefusalAsync"),
+        }
+        mappings = generator._discover_snapshot_table_mappings(self.snapshot)
+        for table, (identifier, method) in expected.items():
+            with self.subTest(table=table):
+                mapping = next(item for item in mappings if (item.schema, item.table) == table)
+                self.assertEqual(("CompanyId", "CommandName", "IdempotencyKeyHash"), mapping.primary_key)
+                self.assertTrue({"ActorId", "RequestHash", "CorrelationId", "Outcome", "RefusalJson"}.issubset(mapping.property_names))
+                spec = next(item for item in generator.DURABLE_STORE_SPECS if item.identifier == identifier)
+                self.assertEqual("idempotency", spec.kind)
+                self.assertNotIn(table, generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
+                writer = next(item for item in spec.evidence if item.live_code)
+                self.assertEqual(method, generator.WRITER_METHOD_SCOPES[(identifier, writer.path)])
+                content = generator._read_csharp(self.snapshot, writer.path)
+                generator._require_reviewed_live_source(self.snapshot, writer.path)
+                generator._require_reviewed_method_fingerprint(content, writer.path, method)
+                generator._require_method_tokens(content, writer.path, method, writer.required_tokens)
+                altered = content.replace(writer.required_tokens[0], "UnrelatedAttemptWriter(", 1)
+                self.assertNotEqual(content, altered)
+                with self.assertRaisesRegex(generator.InventoryError, "fingerprint drifted"):
+                    generator._require_reviewed_method_fingerprint(altered, writer.path, method)
+
+    def test_work_business_inbox_projections_cannot_gain_transport_semantics(self) -> None:
+        tables = {"ApprovalInboxEvents", "InboxDigestItems", "InboxDigests", "InboxNotificationReads", "InboxNotifications"}
+        snapshot_path = next(path for path in self.snapshot.files if path.endswith("WorkDbContextModelSnapshot.cs"))
+        mappings = generator._discover_snapshot_table_mappings(self.snapshot)
+        for table in sorted(tables):
+            with self.subTest(table=table):
+                mapping = next(item for item in mappings if (item.schema, item.table) == ("work", table))
+                self.assertIn(("work", table), generator.NON_MESSAGE_DELIVERY_TABLES)
+                self.assertFalse(generator._is_message_or_dedup_mapping("", "", mapping.property_names, mapping.primary_key, mapping.unique_indexes))
+                marker = f'b.ToTable("{table}", "work"'
+                def promote(text: str, marker: str = marker) -> str:
+                    self.assertEqual(1, text.count(marker))
+                    return text.replace(marker, 'b.Property<string>("MessageId");\n                    b.Property<DateTimeOffset>("ProcessedAtUtc");\n                    ' + marker, 1)
+                changed = mutate_snapshot(self.snapshot, snapshot_path, promote)
+                with self.assertRaisesRegex(generator.InventoryError, "gained durable message semantics"):
+                    generator._require_discovered_durable_surfaces(changed)
+        self.assertIn(("work", "NotificationInbox"), generator.EXPECTED_MESSAGE_DELIVERY_TABLES)
+        self.assertNotIn(("work", "NotificationInbox"), generator.NON_MESSAGE_DELIVERY_TABLES)
+
     def test_new_snapshot_replay_table_fails_closed(self) -> None:
         unexpected = tuple(
             sorted((*generator.EXPECTED_IDEMPOTENCY_KEY_TABLES, ("test", "NewReplay")))
@@ -812,7 +858,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
         # F-029 S4b: + settings.SalesDeliveryToleranceVersions, a business table whose name matches "deliver".
         # tren-1 W7: two setup inboxes and the physical Organization setup outbox are message surfaces.
         # W8: Finance outbox, official cancellation delivery history and Work notification inbox are actual message surfaces.
-        self.assertEqual(24, len(discovered))
+        self.assertEqual(29, len(discovered))
         self.assertEqual(expected_message | expected_business, discovered)
 
         live_snippets = (

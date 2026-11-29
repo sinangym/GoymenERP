@@ -245,10 +245,12 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('purchasing', 'PurchaseAttempts'),
     ('purchasing', 'PurchaseGoodsReceiptBatchAttempts'),
     ('purchasing', 'PurchaseSupplierReturnAttempts'),
+    ('sales', 'ApprovalRequestAttempts'),
     ('sales', 'ContractAttempts'),
     ('sales', 'CustomerReturnAttempts'),
     ('sales', 'DraftAttempts'),
     ('sales', 'InvoiceAttempts'),
+    ('sales', 'OrderSignedApprovalAttempts'),
     ('sales', 'QuoteAttempts'),
     ('sales', 'RequestAttempts'),
     ('sales', 'ShipmentRiskExceptionAttempts'),
@@ -283,6 +285,14 @@ EXPECTED_MESSAGE_DELIVERY_TABLES = (
     ('work', 'OutboxSourceCursors'),
 )
 NON_MESSAGE_DELIVERY_TABLES = (
+    # W1-A/WP7 owner measurement history, notification projections/read markers and digest
+    # links, not transport receipts. They remain in the Work database recovery set. The
+    # actual event receipt is NotificationInbox; structural transport-promotion checks stay.
+    ("work", "ApprovalInboxEvents"),
+    ("work", "InboxDigestItems"),
+    ("work", "InboxDigests"),
+    ("work", "InboxNotificationReads"),
+    ("work", "InboxNotifications"),
     # A3 API-30 (ALS-D33): append-only purchase order line delivery slices (business records; "Delivery" is in the name only).
     ("purchasing", "PurchaseOrderLineDeliverySlices"),
     ("sales", "DraftDeliveryScheduleDates"),
@@ -453,6 +463,27 @@ WORK_CONTEXT = (
 
 
 DURABLE_STORE_SPECS = (
+    # Native company/command/key replay, actor/body/correlation bound; K3 pending.
+    DurableStoreSpec(
+        "sales.approval-request-attempts", "Sales", "idempotency", "SalesDbContext", "ApprovalRequestAttemptRow", "sales", "ApprovalRequestAttempts", (),
+        (
+            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesDbContext.cs", 'Schema = "sales"'),
+            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesDbContext.ApprovalRequests.cs", "Entity<ApprovalRequestAttemptRow>()", 'ToTable("ApprovalRequestAttempts", Schema', "IdempotencyKeyHash", "HasKey"),
+            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/Migrations/20261123075846_AddSalesApprovalRequests.cs", 'name: "ApprovalRequestAttempts"'),
+            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs", "dbContext.ApprovalRequestAttempts.Add(NewApprovalRequestAttempt(", "await SaveApprovalRequestDecisionAsync(cancellationToken, refusal)", live_code=True),
+        ),
+    ),
+    # Native company/command/key replay, actor/body/correlation bound; K3 pending.
+    DurableStoreSpec(
+        "sales.order-signed-approval-attempts", "Sales", "idempotency", "SalesDbContext", "OrderSignedApprovalAttemptRow", "sales", "OrderSignedApprovalAttempts", (),
+        (
+            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesDbContext.cs", 'Schema = "sales"'),
+            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesDbContext.cs", "Entity<OrderSignedApprovalAttemptRow>()", 'ToTable("OrderSignedApprovalAttempts", Schema', "IdempotencyKeyHash", "HasKey"),
+            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/Migrations/20261122201322_AddSalesOrderSignedApprovals.cs", 'name: "OrderSignedApprovalAttempts"'),
+            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs", "dbContext.OrderSignedApprovalAttempts.Add(NewSignedApprovalAttempt(", "await SaveAsync(cancellationToken)", live_code=True),
+        ),
+    ),
+
     # W8 actual notification inbox and immutable official-cancellation delivery histories; K3 pending.
     DurableStoreSpec(
         'sales.official-invoice-cancellation-deliveries', 'Sales', 'delivery', 'SalesDbContext', 'OfficialInvoiceCancellationDeliveryRow', 'sales', 'OfficialInvoiceCancellationDeliveries', (),
@@ -1130,6 +1161,9 @@ DURABLE_STORE_SPECS = (
 # binding is intentionally explicit: moving a write into an unused helper or a deferred
 # lambda must invalidate the inventory instead of silently preserving its source hash.
 WRITER_METHOD_SCOPES = {
+    ("sales.approval-request-attempts", "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs"): "RecordApprovalRequestRefusalAsync",
+    ("sales.order-signed-approval-attempts", "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs"): "RecordSignedApprovalRefusalAsync",
+
     ('sales.official-invoice-cancellation-deliveries', 'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs'): 'RecordDeliveryCoreAsync',
     ('work.notification-inbox', 'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs'): 'DeliverAsync',
     ('documents.branding-attempts', 'src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Persistence/DocumentBrandingService.cs'): 'ExecuteAsync',
@@ -1341,6 +1375,9 @@ WRITER_METHOD_SCOPES = {
 # These declaration-and-body fingerprints bind recovery evidence to the reviewed live
 # methods.  Any semantic or execution-shape change must be deliberately re-inventoried.
 REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
+    ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs", "RecordApprovalRequestRefusalAsync"): "3ac31b5d08605925fd0a3fa7af341c44d4e8a9f204881fcc2ac5da7e66286a63",
+    ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs", "RecordSignedApprovalRefusalAsync"): "2a8864674bfb68239b16e2364d76807a98b0597692c1ef48f6f4cdeddb9c2b6e",
+
     ('src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceDocumentAdmissionStoreV1.cs', 'WriteCoreAsync'): 'da845ae472da854a457f91ccd0b1aec3380aab4fcf4ed2868ff63e3d3f2f1016',
     ('src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Persistence/DocumentsStore.cs', 'StoreUploadCoreAsync'): '470d2d084382d6a1319d76b6cbe08398511d3b25ae05e4ddcce17c302fdb876a',
     ('src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsStore.cs', 'StoreInstructionCoreAsync'): '66e35b6879cad00bf22e5404c6e1074a659a8899974e9b276ea084af5a71a74a',
@@ -1615,6 +1652,9 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
 # The full blobs retain reachability evidence around the pinned methods (for example,
 # private writer call sites) and bind every emitted source record to reviewed bytes.
 REVIEWED_LIVE_SOURCE_SHA256 = {
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs": "66b25cb703edeeae330e8ec3e74ed20bb5b8e6a71f45ff93d958a57c0ac1a452",
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs": "5e7048f5ad614b93ab9fa9e0377265652a2f9d62d22ac1c9774f7dde94f9d9e3",
+
     'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs': '979bebbe7be230f38c92a3c0e818757a338713080f1d41be61c0408c3a5e8810',
     'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs': '9430b2874213e89c2db57b4a1c982350e438dac8226a677156513476a1241025',
     'src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Persistence/DocumentBrandingService.cs': 'f1f98dac6ef80c409ab8b165a65066c229f5264e7ab28c23180dfb759fc75e4e',
