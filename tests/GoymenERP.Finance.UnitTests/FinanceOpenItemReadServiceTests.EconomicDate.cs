@@ -117,6 +117,64 @@ public sealed partial class FinanceOpenItemReadServiceTests
         Assert.Equal(ReadOutcome.Denied, foreign.Outcome);
     }
 
+    [Fact]
+    public async Task Later_dated_customer_returns_do_not_reduce_an_earlier_report_and_fully_closed_items_are_reconstructed()
+    {
+        var row = DatedRow(); row.Version = 3; row.OutstandingAmountText = "0.00"; row.Status = FinanceOpenItemStatuses.Closed;
+        await using var run = await Run.CreateAsync(row);
+        AddCredit(run, row, "25.25", new(2026, 11, 30));
+        AddCredit(run, row, "100.25", new(2026, 12, 5));
+        await run.Db.SaveChangesAsync(); run.Db.ChangeTracker.Clear();
+        var service = run.Service(Company, "reader", Allowed(12));
+        var november = await service.ListAsOfAuthorizedAsync(Context(Company, "reader"), new(2026, 11, 30),
+            FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), CancellationToken.None);
+        Assert.Equal(ReadOutcome.Found, november.Outcome);
+        var then = Assert.Single(november.Resource!.Items);
+        Assert.Equal("100.25", then.OutstandingAmount.Money!.Amount); Assert.Equal(FinanceOpenItemStatusV1.Open, then.Status);
+        var december = await service.ListAsOfAuthorizedAsync(Context(Company, "reader"), new(2026, 12, 5),
+            FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), CancellationToken.None);
+        Assert.Equal(ReadOutcome.Found, december.Outcome);
+        var now = Assert.Single(december.Resource!.Items);
+        Assert.Equal("0.00", now.OutstandingAmount.Money!.Amount); Assert.Equal(FinanceOpenItemStatusV1.Closed, now.Status);
+        Assert.Equal("0.00", (await run.Db.OpenItems.AsNoTracking().SingleAsync()).OutstandingAmountText);
+        Assert.False(run.Db.ChangeTracker.HasChanges());
+    }
+
+    [Theory]
+    [InlineData("unknown-date")][InlineData("foreign-invoice")][InlineData("foreign-currency")]
+    [InlineData("version-gap")][InlineData("remaining-mismatch")][InlineData("excess")]
+    public async Task Dated_credit_reconstruction_requires_complete_native_identity_version_and_exact_remaining_proof(string fault)
+    {
+        var row = DatedRow(); row.Version = fault == "version-gap" ? 4 : 2; row.OutstandingAmountText = "100.25";
+        if (fault == "remaining-mismatch") row.OutstandingAmountText = "100.24";
+        await using var run = await Run.CreateAsync(row);
+        var credit = AddCredit(run, row, fault == "excess" ? "999.00" : "25.25", new(2026, 12, 5));
+        if (fault == "unknown-date") credit.BusinessDate = default;
+        if (fault == "foreign-invoice") credit.OriginalInvoiceId = Guid.NewGuid();
+        if (fault == "foreign-currency") credit.CurrencyId = Guid.NewGuid();
+        await run.Db.SaveChangesAsync(); run.Db.ChangeTracker.Clear();
+        var read = await run.Service(Company, "reader", Allowed(4)).ListAsOfAuthorizedAsync(Context(Company, "reader"), new(2026, 11, 30),
+            FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), CancellationToken.None);
+        Assert.Equal(ReadOutcome.Unavailable, read.Outcome); Assert.Null(read.Resource);
+    }
+
+    private static FinanceCustomerReturnCreditRow AddCredit(Run run, FinanceOpenItemRow row, string amount, DateOnly businessDate)
+    {
+        var credit = new FinanceCustomerReturnCreditRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, SourceKind = FinanceCustomerReturnCreditRules.SourceKind,
+            DocumentId = Guid.NewGuid(), DocumentVersion = "1", OriginalInvoiceId = row.SourceId,
+            OriginalInvoiceVersion = row.SourceVersion, PartyId = row.PartyId, CompanyAccountId = row.CompanyAccountId,
+            CurrencyId = row.CurrencyId, AmountText = amount, AppliedAmountText = amount, AdvanceAmountText = "0.00",
+            BusinessDate = businessDate, IdempotencyKeyHash = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), PayloadHash = new string('b', 64),
+            ActorId = "SENTETIK", ResultJson = "{}", CorrelationId = "SENTETIK-credit", AcceptedAtUtc = CreatedAtUtc,
+        };
+        run.Db.CustomerReturnCredits.Add(credit);
+        run.Db.CustomerReturnCreditItems.Add(new FinanceCustomerReturnCreditItemRow
+            { CompanyId = Company, CreditId = credit.Id, OpenItemId = row.Id, ReducedAmountText = amount });
+        return credit;
+    }
+
     private static FinanceOpenItemRow DatedRow(Guid? id = null)
     {
         var row = Row(id);

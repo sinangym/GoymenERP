@@ -19,7 +19,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// both measurements, so a stale earlier grant never releases money.
 /// </para>
 /// </summary>
-public sealed class FinanceOpenItemReadService(
+public sealed partial class FinanceOpenItemReadService(
     FinanceDbContext dbContext,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
@@ -90,11 +90,24 @@ public sealed class FinanceOpenItemReadService(
                 || (row.CreatedAtUtc == afterCreatedAtUtc && row.Id.CompareTo(afterId) < 0));
         }
 
-        var rows = await query
-            .OrderByDescending(row => row.CreatedAtUtc)
-            .ThenByDescending(row => row.Id)
-            .Take(PageSize + 1)
-            .ToListAsync(cancellationToken);
+        var ordered = query.OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id).Take(PageSize + 1);
+        IReadOnlyList<HistoricalRow>? history = null;
+        List<FinanceOpenItemRow> rows;
+        if (asOf is not null)
+        {
+            // One owner SQL statement observes both the current projection and its immutable dated reductions.
+            var coherent = dbContext.Database.IsRelational() ? ordered.AsSingleQuery() : ordered;
+            history = await coherent.Select(row => new HistoricalRow(row,
+                (from reduction in dbContext.CustomerReturnCreditItems.AsNoTracking()
+                 join credit in dbContext.CustomerReturnCredits.AsNoTracking()
+                     on new { reduction.CompanyId, Id = reduction.CreditId } equals new { credit.CompanyId, credit.Id }
+                 where reduction.CompanyId == context.CompanyId && reduction.OpenItemId == row.Id
+                 select new HistoricalCredit(credit.Id, credit.CompanyId, credit.OriginalInvoiceId, credit.OriginalInvoiceVersion,
+                     credit.PartyId, credit.CompanyAccountId, credit.CurrencyId, credit.SourceKind, credit.BusinessDate,
+                     reduction.ReducedAmountText)).ToList())).ToListAsync(cancellationToken);
+            rows = history.Select(item => item.Row).ToList();
+        }
+        else rows = await ordered.ToListAsync(cancellationToken);
 
         var amountAfter = await permissions.CheckAsync(
             context, FinanceAction.ReadOpenItemAmount, null, cancellationToken);
@@ -114,20 +127,13 @@ public sealed class FinanceOpenItemReadService(
         var views = new List<FinanceOpenItemViewV1>();
         foreach (var row in pageRows)
         {
+            if (!TryView(row, disclosure, out var view))
+                return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
             if (asOf is { } historicalDate)
             {
-                if (row.EconomicDate is null || row.EconomicDate == default(DateOnly))
+                var evidence = history!.Single(item => item.Row.Id == row.Id);
+                if (!TryHistoricalView(evidence, historicalDate, disclosure, view, out view))
                     return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
-                if (row.EconomicDate > historicalDate) continue;
-                // First connected cohort: immutable admitted original amount, no subsequent reduction/release/cancellation.
-                // A later mutation's economic date is not in the old rows. Never use its audit time or current outstanding.
-                if (row.Version != 1 || row.Status != FinanceOpenItemStatuses.Open
-                    || !FinanceExactDecimalText.Equal(row.OriginalAmountText, row.OutstandingAmountText))
-                    return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
-            }
-            if (!TryView(row, disclosure, out var view))
-            {
-                return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
             }
             views.Add(view);
         }
