@@ -28,7 +28,7 @@ public sealed class AccountingPersistenceModelTests
         typeof(AccountingPostingAccountMappingVersionRow), typeof(AccountingPostingAccountMappingEntryRow),
         typeof(AccountingSourceDocumentAdmissionRow), typeof(AccountingSourceDocumentVoucherDraftRow),
         typeof(AccountingSourceDocumentVoucherDraftLineRow), typeof(AccountingFiscalClassificationRevisionRow),
-        typeof(AccountingSourceInvoiceCancellationRow),
+        typeof(AccountingSourceInvoiceCancellationRow), typeof(AccountingFiscalCorrectionRow),
         typeof(ManufacturingCostDifferenceRow), typeof(CreditMovementProposalRow),
         typeof(InvoiceLineCogsProposalRow), typeof(InvoiceLineCogsRevisionRow),
         typeof(ManufacturingCostAttributionRow), typeof(ManufacturingCostAttributionShareRow), typeof(InvoiceCogsEconomicClaimRow),
@@ -202,9 +202,59 @@ public sealed class AccountingPersistenceModelTests
                 "20261117190022_AddPostedManufacturingCostAttribution", "20261117194231_AddInventoryCostComponentRounding",
                 "20261117205436_AddPostedPurchaseCostAttribution", "20261117213704_AllowCashExchangeJournalSources",
                 "20261117223234_AddInventoryCostComponentCancellations", "20261117232712_AddInvoiceCogsClaimSuccessions",
-                "20261126223339_AddStaleCostProposalClosure", "20261128190952_AddAccountingFiscalClassificationRevisions"],
-            context.Database.GetMigrations().TakeLast(15));
+                "20261126223339_AddStaleCostProposalClosure", "20261128190952_AddAccountingFiscalClassificationRevisions",
+                "20261129111600_AddAccountingFiscalCorrections"],
+            context.Database.GetMigrations().TakeLast(16));
         Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void Fiscal_corrections_preserve_company_source_journal_foreign_keys_cas_and_retained_snapshot_constraints()
+    {
+        using var context = Context();
+        var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingFiscalCorrectionRow))!;
+        Assert.Equal("FiscalCorrections", row.GetTableName());
+        Assert.Equal("accounting", row.GetSchema());
+        Assert.Equal(new[] { "CompanyId", "Id" }, row.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        var version = row.FindProperty(nameof(AccountingFiscalCorrectionRow.Version))!;
+        Assert.True(version.IsConcurrencyToken);
+        Assert.Equal(ValueGenerated.Never, version.ValueGenerated);
+        Assert.Contains(row.GetIndexes(), index => index.Properties.Select(x => x.Name)
+            .SequenceEqual(new[] { "CompanyId", "SourceJournalId", "SourceLineId", "Status" }));
+        foreach (var journalKey in new[] { "SourceJournalId", "CorrectionJournalId" })
+        {
+            var key = Assert.Single(row.GetForeignKeys(), foreignKey => foreignKey.PrincipalEntityType.ClrType == typeof(JournalRow)
+                && foreignKey.Properties.Select(x => x.Name).SequenceEqual(new[] { "CompanyId", journalKey }));
+            Assert.Equal(new[] { "CompanyId", "Id" }, key.PrincipalKey.Properties.Select(x => x.Name));
+            Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior);
+        }
+        var hash = row.FindProperty(nameof(AccountingFiscalCorrectionRow.SnapshotHash))!;
+        Assert.Equal(64, hash.GetMaxLength());
+        Assert.False(hash.IsNullable);
+        Assert.False(hash.IsUnicode());
+        Assert.Equal("nvarchar(max)", row.FindProperty(nameof(AccountingFiscalCorrectionRow.SnapshotJson))!.GetColumnType());
+        var checks = row.GetCheckConstraints().ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal(3, checks.Count);
+        Assert.Contains("[Version] IN (1,2)", checks["CK_FiscalCorrections_Identity"], StringComparison.Ordinal);
+        Assert.Contains("[Status] IN (1,2,3)", checks["CK_FiscalCorrections_Identity"], StringComparison.Ordinal);
+        Assert.Equal("ISJSON([SnapshotJson]) = 1 AND LEN([SnapshotHash]) = 64", checks["CK_FiscalCorrections_Record"]);
+        Assert.Contains("[DecidedBy] <> [PreparedBy]", checks["CK_FiscalCorrections_Decision"], StringComparison.Ordinal);
+        Assert.Contains("[Status]=2 AND [CorrectionJournalId] IS NOT NULL", checks["CK_FiscalCorrections_Decision"], StringComparison.Ordinal);
+        Assert.Contains("[Status]=3 AND [CorrectionJournalId] IS NULL", checks["CK_FiscalCorrections_Decision"], StringComparison.Ordinal);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddAccountingFiscalCorrections();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var table = Assert.Single(migration.UpOperations.OfType<CreateTableOperation>());
+        Assert.Equal("FiscalCorrections", table.Name);
+        Assert.Equal("accounting", table.Schema);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52420", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[FiscalCorrections]", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("UPDLOCK", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("HOLDLOCK", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal("FiscalCorrections", Assert.IsType<DropTableOperation>(migration.DownOperations[1]).Name);
     }
 
     [Fact]
