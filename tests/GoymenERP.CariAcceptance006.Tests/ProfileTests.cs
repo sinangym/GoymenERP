@@ -76,6 +76,29 @@ public sealed class ProfileTests
     }
 
     [Fact]
+    public void ExactSixCardProfile_TracksTheNativeRegistryRevisionWithoutAdmittingLaterOwnerCards()
+    {
+        var provider = new CariAcceptanceProvider();
+        Assert.Equal(new[]
+        {
+            "cari.accounts.contact.update", "cari.accounts.link", "cari.accounts.status.update",
+            "cari.parties.create", "cari.parties.detail", "cari.parties.list",
+        }, provider.GetDeclarations().Select(x => x.CapabilityId).Order(StringComparer.Ordinal));
+        Assert.Equal(new CounterpartyShellCapabilityProvider().ContractVersion, provider.ContractVersion);
+        var nativeProducer = typeof(ShellCapabilityRegistry).GetMethod("ComputeCandidateRevision",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var actual = Assert.IsType<string>(nativeProducer.Invoke(null, new object[] { new IShellCapabilityProvider[] { provider } }));
+        Assert.True(string.Equals(AcceptanceProfile.Revision, actual, StringComparison.Ordinal),
+            $"C006 exact profile authority drifted. Actual: {actual}");
+        // The candidate is diagnostic only; runtime still accepts the single reviewed constant.
+        var services = Canonical();
+        AcceptanceProfile.Configure(services, "Testing", new RunSettings());
+        using var container = services.BuildServiceProvider();
+        var catalog = container.GetRequiredService<ShellCapabilityAuthorityCatalog>();
+        Assert.False(catalog.Accepts(ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail));
+    }
+
+    [Fact]
     public void BasicPermissionGrant_IsTestOnlyExplicitAndIdempotent()
     {
         var services = Canonical();

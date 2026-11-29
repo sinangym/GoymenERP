@@ -101,7 +101,7 @@ public static class AcceptanceProfile
     public const string ReadOnlyActor = "company-a-user";
     // Offline canonical fingerprint for these six exact, single-company declarations.
     // The real registry checks it. It is NOT derived from arbitrary providers at runtime.
-    public const string Revision = "sha256:RcPZNH-580AVN3rnWBOc3dOa3RJp4KhMlXLGSq7TWhI"; // Counterparty 1.6 (FNS-D121), re-derived in place.
+    public const string Revision = "sha256:SFIXpiyF2HENkuI8GBAt5H92aT16Qq7D3dAWsuBrs44"; // Counterparty 1.9, exact six-card C006 profile.
     public static void Configure(IServiceCollection services, string environment, RunSettings identity)
     {
         identity.Validate(environment);
@@ -134,10 +134,13 @@ public sealed class CariAcceptanceProvider : IShellCapabilityProvider
     public string Owner => _source.Owner;
     public string ContractVersion => _source.ContractVersion;
     public IReadOnlyCollection<ShellCapabilityDeclaration> GetDeclarations() =>
-        // FNS-D121 (Counterparty 1.6): the IBAN controls are outside this profile's four reads and contact edit.
+        // Keep the original four owner cards only. Later native IBAN, merge and WP8 cards
+        // are outside this isolated six-card profile, even when the normal provider publishes them.
         Array.AsReadOnly(_source.GetDeclarations()
-            .Where(x => x.CapabilityId is not CounterpartyShellCapabilityProvider.PartyIbansReadCapabilityId
-                and not CounterpartyShellCapabilityProvider.PartyIbansManageCapabilityId)
+            .Where(x => x.CapabilityId is CounterpartyShellCapabilityProvider.ListCapabilityId
+                or CounterpartyShellCapabilityProvider.CreateCapabilityId
+                or CounterpartyShellCapabilityProvider.LinkCapabilityId
+                or CounterpartyShellCapabilityProvider.DetailCapabilityId)
             .Select(x => x with
         {
             ContextRequirement = ShellCapabilityContextRequirement.SingleCompany,
