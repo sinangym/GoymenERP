@@ -7,6 +7,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GoymenERP.Api.Endpoints;
+using GoymenERP.Api.Errors;
+using GoymenERP.Api.Multitenancy;
 using GoymenERP.Api.OpenApi;
 using GoymenERP.Api.Security;
 using GoymenERP.Api.Contracts;
@@ -17,6 +19,7 @@ using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Manufacturing.Application;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Organization.Application.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
@@ -2704,6 +2707,8 @@ public sealed partial class OpenApiContractGenerationTests
             ParameterValues: ["query:includePassive:false:type:boolean", "query:beforeId:false:type:string;format:uuid"]),
         new("get", "/api/v1/work/queue", "GetWorkQueueV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json")),
+        new("get", "/api/v1/work/exception-home", "GetWorkExceptionHomeV1",
+            AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json")),
         new("get", "/api/v1/work/inbox", "GetWorkInboxV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json"),
             ParameterValues: ["query:view:false:type:string", "query:kind:false:type:string"]),
@@ -3223,6 +3228,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["GetWorkApprovalV1"] = "ref:NativeApprovalReadDetailV1",
             ["GetWorkApprovalsV1"] = "ref:NativeApprovalReadPageV1",
             ["GetWorkQueueV1"] = "ref:NativeApprovalQueuePageV1",
+            ["GetWorkExceptionHomeV1"] = "ref:WorkExceptionHomePageV1",
             ["GetWorkInboxV1"] = "ref:WorkInboxPageV1",
             ["RecordWorkInboxEventV1"] = "ref:WorkInboxEventRecordedV1",
             ["GroupDeactivateCounterpartyV1"] = "ref:CounterpartyGroupDeactivationResultView",
@@ -4050,6 +4056,7 @@ public sealed partial class OpenApiContractGenerationTests
         "GetWorkApprovalV1",
         "GetWorkApprovalsV1",
         "GetWorkQueueV1",
+        "GetWorkExceptionHomeV1",
         "GetWorkInboxV1",
         "RecordWorkInboxEventV1",
         "GroupDeactivateCounterpartyV1",
@@ -17072,6 +17079,28 @@ public sealed partial class OpenApiContractGenerationTests
                 ("version", "type:string"),
                 ("versions", "type:array;items:ref:WorkHolidayCalendarVersionViewV1"),
                 ("year", "type:integer|string;format:int32")),
+            ["WorkExceptionHomePageV1"] = ObjectSchema(["companyId", "state", "generatedAtUtc", "overdueApprovals", "orphanedApprovals", "overdueTasks"],
+                ("companyId", "type:string;format:uuid"),
+                ("generatedAtUtc", "type:string;format:date-time"),
+                ("orphanedApprovals", "ref:WorkExceptionHomeSectionV1"),
+                ("overdueApprovals", "ref:WorkExceptionHomeSectionV1"),
+                ("overdueTasks", "ref:WorkExceptionHomeSectionV1"),
+                ("state", "type:string")),
+            ["WorkExceptionHomeSectionV1"] = ObjectSchema(["state", "knownCount", "hasMore", "timingUnknownCount", "items"],
+                ("hasMore", "type:boolean"),
+                ("items", "type:array;items:ref:WorkExceptionHomeItemV1"),
+                ("knownCount", "type:integer|null|string;format:int32"),
+                ("state", "type:string"),
+                ("timingUnknownCount", "type:integer|null|string;format:int32")),
+            ["WorkExceptionHomeItemV1"] = ObjectSchema(["kind", "itemId", "title", "link", "dueAtUtc", "ruleVersion", "awaitingPermission", "sourceVersion"],
+                ("awaitingPermission", "type:null|string"),
+                ("dueAtUtc", "type:null|string;format:date-time"),
+                ("itemId", "type:string;format:uuid"),
+                ("kind", "type:string"),
+                ("link", "type:string"),
+                ("ruleVersion", "type:null|string"),
+                ("sourceVersion", "type:null|string"),
+                ("title", "type:string")),
             ["WorkInboxDurationV1"] = ObjectSchema(["class", "state", "limit", "dueAtUtc", "isOverdue", "policyVersion", "holidayCalendar"],
                 ("class", "type:string"),
                 ("dueAtUtc", "type:null|string;format:date-time"),
@@ -19975,6 +20004,22 @@ public sealed partial class OpenApiContractGenerationTests
             .OfType<RouteEndpoint>()
             .ToArray();
         Assert.NotEmpty(routeEndpoints);
+        // WP10 remains an authenticated, company-bound read even when its native feature flag is closed.
+        var exceptionHome = Assert.Single(routeEndpoints, endpoint =>
+            endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "GetWorkExceptionHomeV1");
+        Assert.Equal("/api/v1/work/exception-home", exceptionHome.RoutePattern.RawText);
+        Assert.Equal(["GET"], exceptionHome.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
+        Assert.NotEmpty(exceptionHome.Metadata.GetOrderedMetadata<IAuthorizeData>());
+        Assert.NotNull(exceptionHome.Metadata.GetMetadata<RequiresCompanyContextAttribute>());
+        Assert.NotNull(exceptionHome.Metadata.GetMetadata<PrivateNoStoreOnAuthorizationFailureMetadata>());
+        var homeResponses = exceptionHome.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>();
+        Assert.Contains(homeResponses, metadata => metadata.StatusCode == 200 && metadata.Type == typeof(WorkExceptionHomePageV1));
+        foreach (var status in new[] { 401, 403, 409, 500, 503 })
+        {
+            Assert.Contains(homeResponses, metadata => metadata.StatusCode == status
+                && metadata.Type == typeof(ErpProblemDetailsContract)
+                && metadata.ContentTypes.Contains("application/problem+json", StringComparer.Ordinal));
+        }
         var runtimeOperations = routeEndpoints
             .SelectMany(endpoint => SnapshotRuntimeEndpoint(endpoint))
             .OrderBy(operation => operation.Path, StringComparer.Ordinal)
