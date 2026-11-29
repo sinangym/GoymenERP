@@ -16,6 +16,8 @@ public sealed record AiBankInstitutionNaturalRequestV1([property: JsonRequired] 
     [property: JsonRequired] string ExpectedVersion, [property: JsonRequired] Guid? BankInstitutionId);
 public sealed record AiBankInstitutionNaturalAnswerV1(int StatusCode, AiBankInstitutionProposalV1? Proposal = null,
     AiBankInstitutionPreparationV1? Preparation = null);
+public sealed record AiBankInstitutionNaturalHandoffV1(AiBankInstitutionProposalV1 Proposal,
+    AiBankInstitutionPreparationV1 Preparation);
 
 /// <summary>C3 language-to-form only. Uses the actual gateway's switches, placement, budget and grounding checks;
 /// never calls a planner/provider directly, never enters C1, and cannot execute any owner command.</summary>

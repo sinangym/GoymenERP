@@ -53,12 +53,12 @@ public static class AiBankInstitutionPreparationEndpoints
                     return Results.Problem(statusCode: 400);
                 var result = await service.PrepareAsync(root.Deserialize<AiBankInstitutionNaturalRequestV1>(Json), token);
                 return result.StatusCode == 200 && result.Proposal is not null && result.Preparation is not null
-                    ? Results.Ok(new { result.Proposal, result.Preparation }) : Results.Problem(statusCode: result.StatusCode, extensions: result.StatusCode == 422 ? new Dictionary<string, object?> { ["code"] = "ai_bank_preparation_untrusted_output" } : null);
+                    ? Results.Ok(new AiBankInstitutionNaturalHandoffV1(result.Proposal, result.Preparation)) : Results.Problem(statusCode: result.StatusCode, extensions: result.StatusCode == 422 ? new Dictionary<string, object?> { ["code"] = "ai_bank_preparation_untrusted_output" } : null);
             }
             catch (JsonException) { return Results.Problem(statusCode: 400); }
         }).RequireAuthorization(ErpPermissions.AiPanelUse).RequireCompanyContext()
             .WithName("PrepareAiBankInstitutionFormFromTextV1").WithTags("Ai")
-            .Accepts<AiBankInstitutionNaturalRequestV1>("application/json").Produces(200)
+            .Accepts<AiBankInstitutionNaturalRequestV1>("application/json").Produces<AiBankInstitutionNaturalHandoffV1>()
             .ProducesErpBadRequest().AllowsCodeLessErpBadRequestBody().ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessConflict().ProducesErpUnprocessableEntity("ai_bank_preparation_untrusted_output")
             .ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();

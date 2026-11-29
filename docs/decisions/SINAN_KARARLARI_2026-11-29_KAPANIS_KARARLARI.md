@@ -29,7 +29,7 @@ Kaynak: Sinan'ın bu oturumda kesinleşmiş mali düzeltmenin tutar kaynağı so
 |---|---|---|---|
 | ALS-D134 | Kesinleşmiş mali sınıflandırma düzeltmesinin değeri | Düzeltme tutarı kesinleşmiş kaynak kaydın ilgili miktar payının değerinden, mevcut para birimi ve yuvarlama politikasıyla hesaplanır. Önceki kısmi düzeltmeler hesaba katılır; kaynak miktar ve değer aşılamaz. Güncel stok ortalaması üzerinden yeniden değerleme yapılmaz. Eski fiş, vergi, cari borç ve fiziksel stok değişmez; yalnız onaylı eski ve yeni hesaplar arasında kaynak kayda bağlı düzeltme fişi oluşur. Muhasebe personeli hazırlar, farklı yetkili Muhasebe Müdürü onaylar; mevcut dönem ve görev ayrılığı kuralları korunur. | Mevcut CORRECTION-MIN, Accounting kaynak payı ve native düzeltme fişi |
 
-ALS-D132 yalnız kesinleşmemiş dağıtım içindir; ALS-D134 kesinleşmiş düzeltme değerini belirler, stok değerleme yöntemini değiştirmez. Mikro'ya aktarılmış kaydın düzeltmesinde dış mutabakatın ne zaman tamamlanacağına ilişkin ayrı soru henüz cevaplanmamıştır; bu karar dış sisteme aktarım, ikinci kayıt, yeni hesap eşlemesi veya kapalı dönemi açma yetkisi vermez.
+ALS-D132 yalnız kesinleşmemiş dağıtım içindir; ALS-D134 kesinleşmiş düzeltme değerini belirler, stok değerleme yöntemini değiştirmez. Mikro'ya aktarılmış kaydın düzeltmesinde dış mutabakatın kapanışı aşağıdaki ALS-D135 ile ayrıca belirlenmiştir. ALS-D134 tek başına dış sisteme aktarım, ikinci kayıt, yeni hesap eşlemesi veya kapalı dönemi açma yetkisi vermez.
 
 ## Mikro mutabakatı ve kaynak düzeltme ilişkisi
 
