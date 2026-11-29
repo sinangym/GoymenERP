@@ -65,6 +65,31 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Equal(2, down.OfType<DropTableOperation>().Count());
     }
 
+    [Fact]
+    public void Passive_signed_approval_state_requires_a_real_deactivation_kind_and_a_guarded_forward_migration()
+    {
+        using var context = Context();
+        var sql = Assert.Single(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(OrderSignedApprovalRow))!
+            .GetCheckConstraints(), check => check.Name == "CK_OrderSignedApprovals_State").Sql;
+        Assert.Contains("[State] = 2 AND [Version] = 2 AND [DeactivationKind] IS NOT NULL", sql);
+        var migration = new GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.RequireSignedApprovalDeactivationKind();
+        var guard = Assert.IsType<SqlOperation>(migration.UpOperations[0]).Sql;
+        Assert.Contains("[sales].[OrderSignedApprovals] WITH (UPDLOCK, HOLDLOCK)", guard);
+        Assert.Contains("[State] = 2 AND [DeactivationKind] IS NULL", guard);
+        Assert.Contains("THROW 52385,", guard);
+        Assert.Single(migration.UpOperations.OfType<SqlOperation>());
+        Assert.Equal("CK_OrderSignedApprovals_State", Assert.Single(migration.UpOperations.OfType<DropCheckConstraintOperation>()).Name);
+        Assert.Equal(SalesDbContext.OrderSignedApprovalStateConstraint, Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>()).Sql);
+        var previous = Assert.Single(new GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.AddSalesOrderSignedApprovals()
+            .UpOperations.OfType<CreateTableOperation>(), table => table.Name == "OrderSignedApprovals")
+            .CheckConstraints.Single(check => check.Name == "CK_OrderSignedApprovals_State").Sql;
+        Assert.Equal(previous, Assert.Single(migration.DownOperations.OfType<AddCheckConstraintOperation>()).Sql);
+        Assert.Single(migration.DownOperations.OfType<DropCheckConstraintOperation>());
+        Assert.Empty(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Empty(migration.UpOperations.OfType<UpdateDataOperation>());
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
     /// <summary>WP13: the application write guard admits only Active → Passive with its deactivation facts; nothing else of a record moves.</summary>
     [Fact]
     public void The_signed_approval_write_guard_refuses_a_change_of_the_pinned_document_and_a_delete_and_admits_the_deactivation()

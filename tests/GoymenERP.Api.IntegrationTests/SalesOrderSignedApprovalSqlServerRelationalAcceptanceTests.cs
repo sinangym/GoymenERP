@@ -3,6 +3,9 @@ using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using System.Security.Cryptography;
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
@@ -218,6 +221,21 @@ public sealed class SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests
             await run.ScalarAsync<int>("SELECT [DeactivationKind] FROM [sales].[OrderSignedApprovals] WHERE [Id] = @id", ("@id", first.Id)),
             await run.ScalarAsync<Guid>("SELECT [SupersededById] FROM [sales].[OrderSignedApprovals] WHERE [Id] = @id", ("@id", first.Id))));
 
+        // SQL CHECK must reject UNKNOWN, not rely on the AFTER trigger to notice a later mutation.
+        // All other facts form the native one-step withdrawal; only its required kind is absent.
+        var evidenceBefore = await run.ScalarAsync<string>("SELECT * FROM sales.OrderSignedApprovals ORDER BY Id FOR JSON PATH");
+        var attemptsBefore = await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovalAttempts");
+        var auditsBefore = await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents");
+        var missingKind = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
+            "UPDATE sales.OrderSignedApprovals SET State=2, Version=2, DeactivationKind=NULL, DeactivatedBy=N'SENTETIK-seller', "
+            + "DeactivatedAtUtc=@at, DeactivationReason=N'SENTETIK withdrawal', SupersededById=NULL WHERE Id=@id; SELECT 1",
+            ("@id", second.Id), ("@at", T0.AddHours(1))));
+        Assert.Equal(547, missingKind.Number);
+        Assert.Contains("CK_OrderSignedApprovals_State", missingKind.Message, StringComparison.Ordinal);
+        Assert.Equal(evidenceBefore, await run.ScalarAsync<string>("SELECT * FROM sales.OrderSignedApprovals ORDER BY Id FOR JSON PATH"));
+        Assert.Equal(attemptsBefore, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovalAttempts"));
+        Assert.Equal(auditsBefore, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents"));
+
         const string where = " WHERE [Id] = @id; SELECT 1";
         // TR_OrderSignedApprovals_Guard: the pinned document never changes, a passive record never comes back, nothing is deleted.
         Assert.Equal(52261, (await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
@@ -322,6 +340,49 @@ public sealed class SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests
 
         Assert.Equal(52260, (await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + " SELECT 1"))).Number);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM [sales].[OrderSignedApprovals]"));
+    }
+
+    [SqlServerFact]
+    public async Task Signed_approval_kind_forward_migration_preserves_valid_history_and_refuses_unknown_passive_history_without_repair()
+    {
+        await using var run = await Run.StartAsync();
+        var migration = new RequireSignedApprovalDeactivationKind();
+        var preflight = Assert.IsType<SqlOperation>(migration.UpOperations[0]).Sql;
+        await run.ScalarAsync<int>(preflight + " SELECT 1");
+        var order = await run.ApprovedOrderAsync(CompanyA, "kind-preflight");
+        var first = Approval(order, 1); var second = Approval(order, 2);
+        await using (var owner = run.SalesStore(CompanyA))
+        {
+            await owner.Store.StoreSignedApprovalAsync(run.Envelope("kind-first"), Hash("kind-first"), order.Version, first, Recorded, Superseded);
+            await owner.Store.StoreSignedApprovalAsync(run.Envelope("kind-second"), Hash("kind-second"), order.Version, second, Recorded, Superseded);
+        }
+        var history = await run.ScalarAsync<string>("SELECT * FROM sales.OrderSignedApprovals ORDER BY Id FOR JSON PATH");
+        var attempts = await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovalAttempts");
+        var audits = await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents");
+        // Run the generated Down operations only in this unique synthetic test database. They restore the old CHECK,
+        // without updating business rows or removing the append-only trigger.
+        var company = new CompanyContext(); company.Set(CompanyA);
+        await using var schema = new SalesDbContext(new DbContextOptionsBuilder<SalesDbContext>()
+            .UseSqlServer(run.Factory.DatabaseConnectionString).Options, company);
+        var generator = schema.GetService<IMigrationsSqlGenerator>();
+        foreach (var command in generator.Generate(migration.DownOperations, schema.GetService<IDesignTimeModel>().Model))
+            await run.ScalarAsync<int>(command.CommandText + " SELECT 1");
+        Assert.Equal(history, await run.ScalarAsync<string>("SELECT * FROM sales.OrderSignedApprovals ORDER BY Id FOR JSON PATH"));
+        // This was the historical SQL UNKNOWN loophole: the existing immutable trigger allows the one-step transition,
+        // while the old CHECK did not require its kind. Do not silently repair such a retained record during Up.
+        await run.ScalarAsync<int>("UPDATE sales.OrderSignedApprovals SET State=2, Version=2, DeactivationKind=NULL, "
+            + "DeactivatedBy=N'SENTETIK-seller', DeactivatedAtUtc=@at, DeactivationReason=N'SENTETIK withdrawal', SupersededById=NULL "
+            + "WHERE Id=@id; SELECT 1", ("@id", second.Id), ("@at", T0.AddHours(1)));
+        var invalidHistory = await run.ScalarAsync<string>("SELECT * FROM sales.OrderSignedApprovals ORDER BY Id FOR JSON PATH");
+        var oldCheck = await run.ScalarAsync<string>("SELECT definition FROM sys.check_constraints WHERE name='CK_OrderSignedApprovals_State'");
+        var refusal = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(preflight + " SELECT 1"));
+        Assert.Equal(52385, refusal.Number);
+        Assert.Equal(invalidHistory, await run.ScalarAsync<string>("SELECT * FROM sales.OrderSignedApprovals ORDER BY Id FOR JSON PATH"));
+        Assert.Equal(oldCheck, await run.ScalarAsync<string>("SELECT definition FROM sys.check_constraints WHERE name='CK_OrderSignedApprovals_State'"));
+        Assert.Equal(attempts, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovalAttempts"));
+        Assert.Equal(audits, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovals WHERE Id=@id AND State=2 AND DeactivationKind=2 AND SupersededById=@next", ("@id", first.Id), ("@next", second.Id)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovals WHERE Id=@id AND State=2 AND DeactivationKind IS NULL", ("@id", second.Id)));
     }
 
     /// <summary>A raw copy of the stored record under another id, still active (the unique filtered index refuses it).</summary>

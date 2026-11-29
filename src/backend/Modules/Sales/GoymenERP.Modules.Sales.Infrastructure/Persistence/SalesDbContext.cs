@@ -528,7 +528,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
     internal const string OrderSignedApprovalStateConstraint =
         "([State] = 1 AND [Version] = 1 AND [DeactivationKind] IS NULL AND [DeactivatedBy] IS NULL AND [DeactivatedAtUtc] IS NULL "
         + "AND [DeactivationReason] IS NULL AND [SupersededById] IS NULL) "
-        + "OR ([State] = 2 AND [Version] = 2 AND [DeactivatedBy] IS NOT NULL AND LEN([DeactivatedBy]) > 0 AND [DeactivatedAtUtc] IS NOT NULL "
+        + "OR ([State] = 2 AND [Version] = 2 AND [DeactivationKind] IS NOT NULL AND [DeactivatedBy] IS NOT NULL AND LEN([DeactivatedBy]) > 0 AND [DeactivatedAtUtc] IS NOT NULL "
         + "AND (([DeactivationKind] = 1 AND [DeactivationReason] IS NOT NULL AND LEN([DeactivationReason]) > 0 AND [SupersededById] IS NULL) "
         + "OR ([DeactivationKind] = 2 AND [DeactivationReason] IS NULL AND [SupersededById] IS NOT NULL AND [SupersededById] <> [Id])))";
 
