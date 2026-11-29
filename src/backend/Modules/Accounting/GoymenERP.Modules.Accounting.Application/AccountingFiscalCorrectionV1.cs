@@ -15,7 +15,7 @@ public sealed record ProposeAccountingFiscalCorrectionV1(Guid ProposalId, Accoun
 public sealed record DecideAccountingFiscalCorrectionV1(long ExpectedVersion, bool Approve, string Reason);
 /// <summary>Immutable original posted quantity/value, never current average or a stock revaluation.</summary>
 public sealed record AccountingFiscalCorrectionSourceV1(Guid CompanyId, Guid SourceId, Guid SourceDocumentId, Guid SourceLineId,
-    string SourceVersion, DateOnly SourceDate, Guid JournalId, long VoucherVersion, int SourceLineNumber, decimal SourceQuantity, decimal SourceNet,
+    string SourceVersion, DateOnly SourceDate, long FinalizedVersion, Guid JournalId, long VoucherVersion, int SourceLineNumber, decimal SourceQuantity, decimal SourceNet,
     Guid CurrencyId, Guid MoneyProfileId, long MoneyProfileVersion, int MoneyScale, Guid UnitId, Guid UnitProfileId,
     long UnitProfileVersion, int QuantityScale, string CurrentPurpose, string TargetPurpose, Guid CurrentAccountId,
     Guid TargetAccountId, long TargetMappingVersion, decimal PreviouslyCorrectedQuantity, decimal PreviouslyCorrectedValue,
@@ -28,13 +28,18 @@ public sealed record AccountingFiscalCorrectionWriteV1(AccountingFiscalCorrectio
 public sealed record AccountingFiscalCorrectionCandidateV1(Guid SourceId, Guid SourceLineId, string SourceVersion, Guid JournalId,
     string? InvoiceNumber, int SourceLineNumber, string SourceQuantity, Guid UnitId, string CurrentPurpose);
 public sealed record AccountingFiscalCorrectionCandidatesV1(IReadOnlyList<AccountingFiscalCorrectionCandidateV1> Items, int? NextOffset);
+public sealed record AccountingFiscalCorrectionExternalFollowUpV1(Guid ProposalId, Guid SourceJournalId, Guid CorrectionJournalId,
+    string SourceReference, DateTimeOffset WaitingSinceUtc, string State, string Link);
+public sealed record AccountingFiscalCorrectionExternalFollowUpPageV1(IReadOnlyList<AccountingFiscalCorrectionExternalFollowUpV1> Items, int? NextOffset);
+public sealed record AccountingFiscalCorrectionPageV1(IReadOnlyList<AccountingFiscalCorrectionViewV1> Items, int? NextOffset);
 public interface IAccountingFiscalCorrectionStoreV1
 {
+    Task<AccountingFiscalCorrectionExternalFollowUpPageV1> ExternalFollowUpsAsync(int offset, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<AccountingFiscalCorrectionCandidatesV1> CandidatesAsync(int offset, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<AccountingFiscalCorrectionSourceV1> PreviewAsync(AccountingFiscalCorrectionSelectionV1 selection,
         Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<AccountingFiscalCorrectionViewV1?> ReadAsync(Guid proposalId, Func<CancellationToken, Task> fence, CancellationToken token = default);
-    Task<IReadOnlyList<AccountingFiscalCorrectionViewV1>> PendingAsync(Func<CancellationToken, Task> fence, CancellationToken token = default);
+    Task<AccountingFiscalCorrectionPageV1> PendingAsync(int offset, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<AccountingFiscalCorrectionWriteV1> ProposeAsync(ProposeAccountingFiscalCorrectionV1 request,
         AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default);
     Task<AccountingFiscalCorrectionWriteV1> DecideAsync(Guid proposalId, DecideAccountingFiscalCorrectionV1 request,
@@ -73,14 +78,16 @@ public sealed class AccountingFiscalCorrectionServiceV1(IAccountingFiscalCorrect
     ICurrentUser user, IErpAuthorityRevalidationService authority, ICorrelationContext correlation)
 {
     private sealed class Denied : Exception { }
+    public Task<AccountingApiResult<AccountingFiscalCorrectionExternalFollowUpPageV1>> ExternalFollowUpsAsync(int offset, CancellationToken token = default) =>
+        Read(AccountingFiscalCorrectionRulesV1.PreparePermission, fence => store.ExternalFollowUpsAsync(offset, fence, token), token);
     public Task<AccountingApiResult<AccountingFiscalCorrectionCandidatesV1>> CandidatesAsync(int offset, CancellationToken token = default) =>
         Read(AccountingFiscalCorrectionRulesV1.PreparePermission, fence => store.CandidatesAsync(offset, fence, token), token);
     public Task<AccountingApiResult<AccountingFiscalCorrectionSourceV1>> PreviewAsync(AccountingFiscalCorrectionSelectionV1 request,
         CancellationToken token = default) => Read(AccountingFiscalCorrectionRulesV1.PreparePermission, fence => store.PreviewAsync(request, fence, token), token);
     public Task<AccountingApiResult<AccountingFiscalCorrectionViewV1>> ReadAsync(Guid id, CancellationToken token = default) =>
         Read(AccountingFiscalCorrectionRulesV1.ApprovePermission, async fence => await store.ReadAsync(id, fence, token) ?? throw new AccountingStoreException("accounting_fiscal_correction_not_found", "Correction not found."), token);
-    public Task<AccountingApiResult<IReadOnlyList<AccountingFiscalCorrectionViewV1>>> PendingAsync(CancellationToken token = default) =>
-        Read(AccountingFiscalCorrectionRulesV1.ApprovePermission, fence => store.PendingAsync(fence, token), token);
+    public Task<AccountingApiResult<AccountingFiscalCorrectionPageV1>> PendingAsync(int offset = 0, CancellationToken token = default) =>
+        Read(AccountingFiscalCorrectionRulesV1.ApprovePermission, fence => store.PendingAsync(offset, fence, token), token);
     public Task<AccountingApiResult<AccountingFiscalCorrectionWriteV1>> ProposeAsync(ProposeAccountingFiscalCorrectionV1 request,
         string key, CancellationToken token = default) => Write(AccountingFiscalCorrectionRulesV1.PreparePermission, key,
             (metadata, fence) => store.ProposeAsync(request, metadata, fence, token), token);
@@ -113,4 +120,16 @@ public sealed class AccountingFiscalCorrectionServiceV1(IAccountingFiscalCorrect
         }, token);
         return result.Resource is { } resource ? result with { IsReplay = resource.IsReplay, OriginalCorrelationId = resource.OriginalCorrelationId } : result;
     }
+}
+
+/// <summary>Accounting-owned proof of one actual still-pending correction. This is not a public source selector.</summary>
+public sealed record AccountingFiscalCorrectionPendingSourceProofV1(Guid CompanyId, Guid ProposalId, Guid SourceId,
+    Guid SourceLineId, string ExpectedSourceVersion, string PreparationVersion);
+public interface IAccountingFiscalCorrectionPendingSourceReadV1
+{
+    Task<AccountingFiscalCorrectionPendingSourceProofV1?> ReadPendingSourceAsync(Guid companyId, Guid proposalId, CancellationToken token = default);
+}
+public interface IAccountingFiscalCorrectionDecisionSourceReaderV1
+{
+    Task<Contracts.AccountingFiscalClassificationSourceV1?> ReadForPendingCorrectionAsync(Guid companyId, Guid proposalId, CancellationToken token = default);
 }

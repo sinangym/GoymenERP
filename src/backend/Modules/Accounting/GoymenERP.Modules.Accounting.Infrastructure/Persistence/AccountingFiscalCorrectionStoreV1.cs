@@ -29,12 +29,12 @@ public sealed partial class AccountingFiscalCorrectionStoreV1(AccountingDbContex
         }, token);
     public Task<AccountingFiscalCorrectionViewV1?> ReadAsync(Guid id, Func<CancellationToken, Task> fence, CancellationToken token = default) =>
         Run(fence, async () => { var row = await db.FiscalCorrections.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, token); return row is null ? null : Restore(row); }, token);
-    public Task<IReadOnlyList<AccountingFiscalCorrectionViewV1>> PendingAsync(Func<CancellationToken, Task> fence, CancellationToken token = default) =>
-        Run<IReadOnlyList<AccountingFiscalCorrectionViewV1>>(fence, async () => {
+    public Task<AccountingFiscalCorrectionPageV1> PendingAsync(int offset, Func<CancellationToken, Task> fence, CancellationToken token = default) =>
+        Run(fence, async () => {
+            if (offset is < 0 or > 10000) throw Conflict();
             // Native pending decisions and approved corrections awaiting verified external reconciliation. No external success is inferred.
-            var rows = await db.FiscalCorrections.AsNoTracking().Where(x => x.Status == 1 || x.Status == 2).OrderBy(x => x.Id).Take(26).ToListAsync(token);
-            if (rows.Count > 25) throw Conflict(); // Incomplete authority workspace is not silently reported as complete.
-            return rows.Select(Restore).ToArray();
+            var rows = await db.FiscalCorrections.AsNoTracking().Where(x => x.Status == 1 || x.Status == 2).OrderBy(x => x.Id).Skip(offset).Take(21).ToListAsync(token);
+            return new AccountingFiscalCorrectionPageV1(rows.Take(20).Select(Restore).ToArray(), rows.Count > 20 ? offset + 20 : null);
         }, token);
     public Task<AccountingFiscalCorrectionWriteV1> ProposeAsync(ProposeAccountingFiscalCorrectionV1 request,
         AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default) => Run(fence, async () => {
@@ -73,7 +73,7 @@ public sealed partial class AccountingFiscalCorrectionStoreV1(AccountingDbContex
             {
                 var source = before.Source;
                 var selection = new AccountingFiscalCorrectionSelectionV1(source.SourceId, source.SourceLineId, source.SourceVersion, source.SelectedQuantity, source.TargetPurpose);
-                var current = await Source(selection, token); await fence(token);
+                var current = await Source(selection, token, id); await fence(token);
                 if (current != source) throw Conflict();
                 correction = Guid.NewGuid();
                 var result = await postings.CorrectAsync(AccountingFiscalCorrectionRulesV1.DecideCommand, id.ToString("D"), id,
@@ -155,7 +155,7 @@ public sealed partial class AccountingFiscalCorrectionStoreV1(AccountingDbContex
             || frozen.Source.PreviouslyCorrectedQuantity < 0 || frozen.Source.PreviouslyCorrectedValue < 0
             || frozen.Source.PreparationVersion is not { Length: 64 } || frozen.Source.UnitId == Guid.Empty
             || frozen.Source.UnitProfileId == Guid.Empty || frozen.Source.UnitProfileVersion < 1 || frozen.Source.CurrencyId == Guid.Empty
-            || frozen.Source.SourceDocumentId == Guid.Empty || frozen.Source.SourceLineNumber < 1
+            || frozen.Source.SourceDocumentId == Guid.Empty || frozen.Source.FinalizedVersion < 1 || frozen.Source.SourceLineNumber < 1
             || frozen.Source.TargetMappingVersion < 1 || frozen.Source.MoneyProfileId == Guid.Empty || frozen.Source.MoneyProfileVersion < 1 || frozen.Source.CurrentAccountId == frozen.Source.TargetAccountId || frozen.Source.CurrentAccountId == Guid.Empty || frozen.Source.TargetAccountId == Guid.Empty
             || frozen.ExternalReconciliationState != AccountingFiscalCorrectionRulesV1.ExternalPending
             || (row.Status == 1 ? row.Version != 1 || row.DecidedBy is not null || row.CorrectionJournalId is not null

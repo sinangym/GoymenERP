@@ -13,7 +13,7 @@ namespace GoymenERP.Api.AccountingRuntime;
 /// choice, new permission or grant. This is whole invoice-line quantity, not a live unallocated stock-share assertion.</summary>
 public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvoiceStoreV1 invoices,
     ISettingsPrerequisiteProvider settings, ICompanyContext company, ICurrentUser user,
-    IErpAuthorityRevalidationService authority, IAccountingFiscalClassificationPostingStateReaderV1? postings = null) : IAccountingFiscalClassificationSourceReaderV1
+    IErpAuthorityRevalidationService authority, IAccountingFiscalClassificationPostingStateReaderV1? postings = null, IAccountingFiscalCorrectionPendingSourceReadV1? corrections = null) : IAccountingFiscalClassificationSourceReaderV1, IAccountingFiscalCorrectionDecisionSourceReaderV1
 {
     public async Task<IReadOnlyList<AccountingFiscalClassificationSourceV1>?> ReadLinesAsync(Guid companyId, Guid sourceId,
         CancellationToken cancellationToken = default)
@@ -40,16 +40,17 @@ public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvo
         return result.AsReadOnly();
     }
 
-    public async Task<AccountingFiscalClassificationSourceV1?> ReadAsync(Guid companyId, Guid sourceId, Guid sourceLineId,
-        CancellationToken cancellationToken = default)
+    public Task<AccountingFiscalClassificationSourceV1?> ReadAsync(Guid companyId, Guid sourceId, Guid sourceLineId, CancellationToken cancellationToken = default) =>
+        ReadCoreAsync(companyId, sourceId, sourceLineId, false, cancellationToken);
+    private async Task<AccountingFiscalClassificationSourceV1?> ReadCoreAsync(Guid companyId, Guid sourceId, Guid sourceLineId, bool correctionDecision, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (companyId == Guid.Empty || sourceId == Guid.Empty || sourceLineId == Guid.Empty
-            || !TryActor(companyId, out var actor) || !await Allowed(companyId, actor, cancellationToken)) return null;
+            || !TryActor(companyId, out var actor) || !await Allowed(companyId, actor, cancellationToken, correctionDecision)) return null;
         try
         {
             var snapshot = await invoices.FindIncomingInvoiceAsync(sourceId, cancellationToken);
-            if (!await Allowed(companyId, actor, cancellationToken)) return null;
+            if (!await Allowed(companyId, actor, cancellationToken, correctionDecision)) return null;
             if (snapshot is null || snapshot.CompanyId != companyId || snapshot.Id != sourceId) return null;
             // Restore validates the actual recorded/matched/finalized state sequence; a client status flag is insufficient.
             var invoice = snapshot.Restore();
@@ -64,7 +65,7 @@ public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvo
             if (proof is null || proof.SourceLineId != line.Id || proof.ProductId != line.ProductId || proof.UnitId != line.UnitId
                 || proof.Quantity != line.Quantity || invoice.AdmissionId is not { } admissionId || postings is null) return null;
             var posting = await postings.ReadAsync(companyId, invoice.Id, invoice.FinalizedVersion.Value, admissionId, cancellationToken);
-            if (!await Allowed(companyId, actor, cancellationToken)) return null;
+            if (!await Allowed(companyId, actor, cancellationToken, correctionDecision)) return null;
             if (posting is null || posting.CompanyId != companyId || posting.InvoiceId != invoice.Id
                 || posting.FinalizedVersion != invoice.FinalizedVersion || posting.SourceDocumentId != admissionId
                 || posting.AdmissionVersion < 1 || posting.State is not ("AdmissionWaiting" or "AwaitingPosting" or "Posted")
@@ -73,7 +74,7 @@ public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvo
             var date = invoice.Source.InvoiceDate;
             var profile = await settings.GetUnitProfileAsync(line.UnitId, date, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!await Allowed(companyId, actor, cancellationToken)) return null;
+            if (!await Allowed(companyId, actor, cancellationToken, correctionDecision)) return null;
             if (profile is null || profile.CompanyId != companyId || profile.UnitId != line.UnitId || !profile.IsActive
                 || profile.Profile is not { Version: > 0 } version || version.ProfileId == Guid.Empty
                 || version.ProfileId != proof.UnitProfileId || version.Version != proof.UnitProfileVersion || profile.Scale != proof.QuantityScale
@@ -90,18 +91,30 @@ public sealed class PurchaseFiscalClassificationSourceV1(IPurchasingIncomingInvo
         { return null; }
     }
 
+    public async Task<AccountingFiscalClassificationSourceV1?> ReadForPendingCorrectionAsync(Guid companyId, Guid proposalId, CancellationToken token = default)
+    {
+        if (corrections is null || !TryActor(companyId, out var actor) || !await Allowed(companyId, actor, token, true)) return null;
+        var before = await corrections.ReadPendingSourceAsync(companyId, proposalId, token);
+        if (!await Allowed(companyId, actor, token, true) || before is null || before.CompanyId != companyId || before.ProposalId != proposalId) return null;
+        var source = await ReadCoreAsync(companyId, before.SourceId, before.SourceLineId, true, token);
+        var after = await corrections.ReadPendingSourceAsync(companyId, proposalId, token);
+        if (!await Allowed(companyId, actor, token, true) || after != before || source is null || source.SourceVersion != before.ExpectedSourceVersion
+            || source.SourceId != before.SourceId || source.SourceLineId != before.SourceLineId || source.PostingState?.State != "Posted") return null;
+        return source;
+    }
+
     private bool TryActor(Guid companyId, out Guid actor)
     {
         actor = Guid.Empty;
         return company.IsResolved && company.CompanyId == companyId && user.IsAuthenticated
             && Guid.TryParse(user.UserId, out actor) && actor != Guid.Empty && user.CanAccessCompany(companyId);
     }
-    private async Task<bool> Allowed(Guid companyId, Guid actor, CancellationToken token)
+    private async Task<bool> Allowed(Guid companyId, Guid actor, CancellationToken token, bool correctionDecision = false)
     {
         if (!TryActor(companyId, out var current) || current != actor) return false;
-        var grant = await authority.RevalidatePermissionScopeAsync(AccountingPostingAccountMappingPermissionNamesV1.Read, companyId, token);
+        var grant = await authority.RevalidatePermissionScopeAsync(correctionDecision ? AccountingFiscalCorrectionRulesV1.ApprovePermission : AccountingPostingAccountMappingPermissionNamesV1.Read, companyId, token);
         token.ThrowIfCancellationRequested();
-        if (grant is not { IsGranted: true, IsCompanyWide: true })
+        if (!correctionDecision && grant is not { IsGranted: true, IsCompanyWide: true })
             grant = await authority.RevalidatePermissionScopeAsync(AccountingFiscalClassificationPermissionNamesV1.Manage, companyId, token);
         token.ThrowIfCancellationRequested();
         return grant is { IsGranted: true, IsCompanyWide: true } && TryActor(companyId, out current) && current == actor;

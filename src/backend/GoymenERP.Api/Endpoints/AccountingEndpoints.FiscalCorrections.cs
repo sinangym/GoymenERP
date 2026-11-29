@@ -13,6 +13,7 @@ public sealed record AccountingFiscalCorrectionWireV1(Guid ProposalId, string Ve
     Guid PeriodId, DateOnly AccountingDate, string Reason, string PreparedBy, DateTimeOffset PreparedAtUtc, string? DecidedBy,
     DateTimeOffset? DecidedAtUtc, string? DecisionReason, Guid? CorrectionJournalId, string ExternalReconciliationState, string OriginalCorrelationId);
 public sealed record AccountingFiscalCorrectionWriteWireV1(AccountingFiscalCorrectionWireV1 Proposal, bool IsReplay, string OriginalCorrelationId);
+public sealed record AccountingFiscalCorrectionPageWireV1(IReadOnlyList<AccountingFiscalCorrectionWireV1> Items, int? NextOffset);
 public static partial class AccountingEndpoints
 {
     private static readonly JsonSerializerOptions FiscalCorrectionJson = new(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = false };
@@ -39,12 +40,12 @@ public static partial class AccountingEndpoints
             return await WriteAsync(http, async key => CorrectionMap(await service.ProposeAsync(input, key, token), CorrectionWire));
         }).RequireAuthorization(AccountingFiscalCorrectionRulesV1.PreparePermission).WithName("ProposeAccountingFiscalCorrectionV1")
             .Accepts<ProposeAccountingFiscalCorrectionV1>("application/json").Produces<AccountingFiscalCorrectionWriteWireV1>().WithIdempotencyContract(200, 409).WithReadProblems(notFound: false);
-        group.MapGet("/pending", async (HttpContext http, AccountingFiscalCorrectionServiceV1 service, CancellationToken token) => {
+        group.MapGet("/pending", async (int? offset, HttpContext http, AccountingFiscalCorrectionServiceV1 service, CancellationToken token) => {
             SetPrivateNoStore(http.Response.Headers);
-            if (http.Request.Query.Count != 0) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
-            return ToHttpResult(http, CorrectionMap(await service.PendingAsync(token), rows => (IReadOnlyList<AccountingFiscalCorrectionWireV1>)rows.Select(CorrectionWire).ToArray()), null);
+            if (http.Request.Query.Keys.Any(x => x != "offset") || http.Request.Query["offset"].Count > 1) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
+            return ToHttpResult(http, CorrectionMap(await service.PendingAsync(offset ?? 0, token), page => new AccountingFiscalCorrectionPageWireV1(page.Items.Select(CorrectionWire).ToArray(), page.NextOffset)), null);
         }).RequireAuthorization(AccountingFiscalCorrectionRulesV1.ApprovePermission).WithName("ListAccountingFiscalCorrectionsV1")
-            .Produces<IReadOnlyList<AccountingFiscalCorrectionWireV1>>().WithReadProblems(notFound: false);
+            .Produces<AccountingFiscalCorrectionPageWireV1>().WithReadProblems(notFound: false);
         group.MapGet("/{id:guid}", async (Guid id, HttpContext http, AccountingFiscalCorrectionServiceV1 service, CancellationToken token) => {
             SetPrivateNoStore(http.Response.Headers);
             if (http.Request.Query.Count != 0) return Problem(400, AccountingApiCodes.RequestInvalid, "request");

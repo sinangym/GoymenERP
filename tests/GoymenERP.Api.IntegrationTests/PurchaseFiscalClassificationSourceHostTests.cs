@@ -198,6 +198,49 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
             f.Invoice.Id, f.Invoice.Lines[0].Id, cancel.Token));
     }
 
+    [Fact]
+    public async Task Correction_approver_reads_only_the_actual_pending_proposals_source_without_general_read_grants()
+    {
+        var f = new Fixture();
+        f.Authority.OnlyPermission = AccountingFiscalCorrectionRulesV1.ApprovePermission;
+        f.Posting.Source = f.Posting.Source! with { State = "Posted", JournalId = f.Posting.Source!.VoucherId };
+        var proposal = Guid.NewGuid();
+        var proof = new PendingCorrectionProof(new(TestCompanyIds.CompanyA, proposal, f.Invoice.Id, f.Invoice.Lines[0].Id, "3", new string('a', 64)));
+        var host = new PurchaseFiscalClassificationSourceV1(f.Store, f.Settings, f.Company, f.User, f.Authority, f.Posting, proof);
+        Assert.Null(await host.ReadAsync(TestCompanyIds.CompanyA, f.Invoice.Id, f.Invoice.Lines[0].Id));
+        Assert.Null(await host.ReadLinesAsync(TestCompanyIds.CompanyA, f.Invoice.Id));
+        var source = await host.ReadForPendingCorrectionAsync(TestCompanyIds.CompanyA, proposal);
+        Assert.NotNull(source); Assert.Equal(f.Invoice.Lines[0].Id, source.SourceLineId);
+        Assert.Equal(2, proof.Calls);
+    }
+    [Theory]
+    [InlineData("missing")] [InlineData("foreign")] [InlineData("other-proposal")] [InlineData("changed")]
+    [InlineData("stale-source")] [InlineData("late-denied")] [InlineData("not-posted")]
+    public async Task Correction_approval_source_requires_retained_proposal_and_fresh_narrow_authority(string fault)
+    {
+        var f = new Fixture(); f.Authority.OnlyPermission = AccountingFiscalCorrectionRulesV1.ApprovePermission;
+        f.Posting.Source = f.Posting.Source! with { State = "Posted", JournalId = f.Posting.Source!.VoucherId };
+        var proposal = Guid.NewGuid();
+        var proof = new PendingCorrectionProof(new(TestCompanyIds.CompanyA, proposal, f.Invoice.Id, f.Invoice.Lines[0].Id, "3", new string('a', 64)));
+        if (fault == "missing") proof.Value = null;
+        if (fault == "foreign") proof.Value = proof.Value! with { CompanyId = TestCompanyIds.CompanyB };
+        if (fault == "other-proposal") proof.Value = proof.Value! with { ProposalId = Guid.NewGuid() };
+        if (fault == "stale-source") proof.Value = proof.Value! with { ExpectedSourceVersion = "2" };
+        if (fault == "changed") proof.After = () => proof.Value = proof.Value! with { PreparationVersion = new string('b',64) };
+        if (fault == "late-denied") f.Owner.After = () => f.Authority.Granted = false;
+        if (fault == "not-posted") f.Posting.Source = f.Posting.Source! with { State = "AwaitingPosting", JournalId = null };
+        var host = new PurchaseFiscalClassificationSourceV1(f.Store, f.Settings, f.Company, f.User, f.Authority, f.Posting, proof);
+        Assert.Null(await host.ReadForPendingCorrectionAsync(TestCompanyIds.CompanyA, proposal));
+    }
+    private sealed class PendingCorrectionProof(AccountingFiscalCorrectionPendingSourceProofV1 value) : IAccountingFiscalCorrectionPendingSourceReadV1
+    {
+        public AccountingFiscalCorrectionPendingSourceProofV1? Value { get; set; } = value;
+        public Action? After { get; set; }
+        public int Calls { get; private set; }
+        public Task<AccountingFiscalCorrectionPendingSourceProofV1?> ReadPendingSourceAsync(Guid company, Guid proposal, CancellationToken token = default)
+        { Calls++; var result = Value; After?.Invoke(); return Task.FromResult(result); }
+    }
+
     private static PurchaseIncomingInvoice Invoice(bool finalize = true)
     {
         var currency = Guid.NewGuid();
