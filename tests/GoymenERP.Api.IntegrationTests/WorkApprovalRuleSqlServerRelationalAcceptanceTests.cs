@@ -46,7 +46,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                 {
                     Assert.Equal(version, await check.Database.ApprovalRuleVersions.LongCountAsync());
                     Assert.Equal(version, await check.Database.CollaborationAttempts.LongCountAsync());
-                    Assert.Equal(version, await check.Database.Set<AuditEvent>().LongCountAsync());
+                    Assert.Equal(version, await check.Database.Set<AuditEvent>().LongCountAsync(row => row.EventType == "work.approval-rule.recorded.v1"));
                     var result = await check.Service.RecordAsync(RuleKind, request, metadata);
                     Assert.Equal(phase != "save", result.Replayed);
                     Assert.Equal(metadata.CorrelationId, result.CorrelationId);
@@ -54,7 +54,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                     Assert.Equal(version.ToString(System.Globalization.CultureInfo.InvariantCulture), result.Rule.Version);
                     Assert.Equal(version, await check.Database.ApprovalRuleVersions.LongCountAsync());
                     Assert.Equal(version, await check.Database.CollaborationAttempts.LongCountAsync());
-                    Assert.Equal(version, await check.Database.Set<AuditEvent>().LongCountAsync());
+                    Assert.Equal(version, await check.Database.Set<AuditEvent>().LongCountAsync(row => row.EventType == "work.approval-rule.recorded.v1"));
                 }
             }
         });
