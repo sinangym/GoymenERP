@@ -54,6 +54,39 @@ public sealed class FinanceAllocationEconomicDateContractTests
         Assert.Equal("economicDate", exception.Field); Assert.Equal("finance_allocation_economic_date_invalid", exception.Code);
     }
 
+    [Theory]
+    [InlineData(false, "create-min")][InlineData(true, "create-min")]
+    [InlineData(false, "release-min")][InlineData(true, "release-min")]
+    [InlineData(false, "active-release")][InlineData(true, "active-release")]
+    public async Task Native_EF_entry_refuses_invalid_economic_date_or_release_date_without_a_release_before_any_SQL(bool payment, string fault)
+    {
+        var company = new CompanyContext(); company.Set(Guid.NewGuid());
+        await using var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer("Server=invalid;Database=NOT_ENV;").Options, company);
+        DateOnly? date = fault == "create-min" ? default(DateOnly) : null;
+        DateOnly? release = fault == "release-min" ? default(DateOnly) : fault == "active-release" ? new DateOnly(2026, 12, 5) : null;
+        var status = fault == "release-min" ? FinanceAllocationStatuses.Released : FinanceAllocationStatuses.Active;
+        object retained;
+        if (payment)
+        {
+            retained = new FinancePaymentAllocationRow { Id = Guid.NewGuid(), CompanyId = company.CompanyId,
+                PaymentId = Guid.NewGuid(), OpenItemId = Guid.NewGuid(), CurrencyId = Guid.NewGuid(),
+                AmountText = "25.00", Reason = "SENTETIK", CreatedBy = "SENTETIK", Status = status, Version = 1,
+                EconomicDate = date, ReleaseEconomicDate = release };
+            db.Add(retained);
+        }
+        else
+        {
+            retained = new FinanceAllocationRow { Id = Guid.NewGuid(), CompanyId = company.CompanyId,
+                SourceId = Guid.NewGuid(), OpenItemId = Guid.NewGuid(), CurrencyId = Guid.NewGuid(),
+                AmountText = "25.00", Reason = "SENTETIK", CreatedBy = "SENTETIK", Status = status, Version = 1,
+                EconomicDate = date, ReleaseEconomicDate = release };
+            db.Add(retained);
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        Assert.Same(retained, Assert.Single(db.ChangeTracker.Entries()).Entity);
+        Assert.Equal(EntityState.Added, db.Entry(retained).State);
+    }
+
     [Fact]
     public void Both_native_allocation_rows_use_nullable_date_columns_and_keep_unknown_history_without_backfill()
     {
