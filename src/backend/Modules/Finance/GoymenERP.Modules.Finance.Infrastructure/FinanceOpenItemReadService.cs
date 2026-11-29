@@ -104,7 +104,21 @@ public sealed partial class FinanceOpenItemReadService(
                  where reduction.CompanyId == context.CompanyId && reduction.OpenItemId == row.Id
                  select new HistoricalCredit(credit.Id, credit.CompanyId, credit.OriginalInvoiceId, credit.OriginalInvoiceVersion,
                      credit.PartyId, credit.CompanyAccountId, credit.CurrencyId, credit.SourceKind, credit.BusinessDate,
-                     reduction.ReducedAmountText)).ToList())).ToListAsync(cancellationToken);
+                     reduction.ReducedAmountText)).ToList(),
+                dbContext.Allocations.AsNoTracking()
+                    .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
+                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
+                        value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate,
+                        dbContext.ReceiptDrafts.Any(source => source.CompanyId == value.CompanyId && source.Id == value.SourceId
+                            && source.CurrencyId == value.CurrencyId && source.Stage == ReceiptStages.Recorded))).ToList(),
+                dbContext.PaymentAllocations.AsNoTracking()
+                    .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
+                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
+                        value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate,
+                        dbContext.ManualBankPayments.Any(source => source.CompanyId == value.CompanyId && source.Id == value.PaymentId
+                            && source.CurrencyId == value.CurrencyId && source.Status == ManualBankPaymentStatuses.Recorded)
+                        && dbContext.OutgoingMoneyEvents.Any(source => source.CompanyId == value.CompanyId && source.PaymentId == value.PaymentId))).ToList()))
+                .ToListAsync(cancellationToken);
             rows = history.Select(item => item.Row).ToList();
         }
         else rows = await ordered.ToListAsync(cancellationToken);

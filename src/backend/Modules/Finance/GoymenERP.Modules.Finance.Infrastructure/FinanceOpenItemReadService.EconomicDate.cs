@@ -5,7 +5,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 
 public sealed partial class FinanceOpenItemReadService
 {
-    private sealed record HistoricalRow(FinanceOpenItemRow Row, List<HistoricalCredit> Credits);
+    private sealed record HistoricalRow(FinanceOpenItemRow Row, List<HistoricalCredit> Credits,
+        List<HistoricalAllocation> ReceiptAllocations, List<HistoricalAllocation> PaymentAllocations);
+    private sealed record HistoricalAllocation(Guid Id, Guid CompanyId, Guid CurrencyId, string Amount,
+        int Status, long Version, DateOnly? EconomicDate, DateOnly? ReleaseEconomicDate, bool SourceRecorded);
     private sealed record HistoricalCredit(Guid Id, Guid CompanyId, Guid InvoiceId, string InvoiceVersion, Guid PartyId,
         Guid CompanyAccountId, Guid CurrencyId, string SourceKind, DateOnly BusinessDate, string ReducedAmount);
 
@@ -15,7 +18,6 @@ public sealed partial class FinanceOpenItemReadService
         historical = null!;
         var row = evidence.Row;
         if (row.EconomicDate is null || row.EconomicDate == default(DateOnly) || row.EconomicDate > asOf
-            || row.Version != 1L + evidence.Credits.Count
             || row.Status is not (FinanceOpenItemStatuses.Open or FinanceOpenItemStatuses.Closed)
             || evidence.Credits.Select(credit => credit.Id).Distinct().Count() != evidence.Credits.Count
             || !FinanceExactDecimalText.TryParsePositive(row.OriginalAmountText, out var original)) return false;
@@ -32,13 +34,45 @@ public sealed partial class FinanceOpenItemReadService
             all = all.Add(reduced);
             if (credit.BusinessDate <= asOf) throughDate = throughDate.Add(reduced);
         }
-        if (all.CompareTo(original) > 0) return false;
-        var remainingNow = original.Subtract(all);
+        FinanceExactDecimalText.TryParseNonNegative("0", out var restored);
+        FinanceExactDecimalText.TryParseNonNegative("0", out var restoredThroughDate);
+        var releasedCount = 0;
+        var allocations = evidence.ReceiptAllocations.Concat(evidence.PaymentAllocations).ToArray();
+        if ((evidence.ReceiptAllocations.Count != 0 && row.Direction != FinanceOpenItemDirectionCodes.Receivable)
+            || (evidence.PaymentAllocations.Count != 0 && row.Direction != FinanceOpenItemDirectionCodes.Payable)
+            || allocations.Select(value => value.Id).Distinct().Count() != allocations.Length) return false;
+        foreach (var allocation in allocations)
+        {
+            if (allocation.Id == Guid.Empty || allocation.CompanyId != row.CompanyId || allocation.CurrencyId != row.CurrencyId
+                || !allocation.SourceRecorded || allocation.EconomicDate is null || allocation.EconomicDate == default(DateOnly)
+                || !FinanceExactDecimalText.TryParsePositive(allocation.Amount, out var amount)) return false;
+            if (allocation.Status == FinanceAllocationStatuses.Active)
+            {
+                if (allocation.Version != 1 || allocation.ReleaseEconomicDate is not null) return false;
+            }
+            else if (allocation.Status == FinanceAllocationStatuses.Released)
+            {
+                if (allocation.Version != 2 || allocation.ReleaseEconomicDate is null || allocation.ReleaseEconomicDate == default(DateOnly)
+                    || allocation.ReleaseEconomicDate < allocation.EconomicDate) return false;
+                releasedCount++;
+                restored = restored.Add(amount);
+                if (allocation.ReleaseEconomicDate <= asOf) restoredThroughDate = restoredThroughDate.Add(amount);
+            }
+            else return false;
+            all = all.Add(amount);
+            if (allocation.EconomicDate <= asOf) throughDate = throughDate.Add(amount);
+        }
+        if (row.Version != 1L + evidence.Credits.Count + allocations.Length + releasedCount
+            || restored.CompareTo(all) > 0 || restoredThroughDate.CompareTo(throughDate) > 0) return false;
+        var effectiveNow = all.Subtract(restored);
+        var effectiveThen = throughDate.Subtract(restoredThroughDate);
+        if (effectiveNow.CompareTo(original) > 0 || effectiveThen.CompareTo(original) > 0) return false;
+        var remainingNow = original.Subtract(effectiveNow);
         if (!FinanceExactDecimalText.Equal(remainingNow.Text, row.OutstandingAmountText)
             || row.Status != (remainingNow.IsZero ? FinanceOpenItemStatuses.Closed : FinanceOpenItemStatuses.Open)) return false;
-        // Allocations, releases, cancellations and beneficiary transfers change the native open-item version. Without
-        // their own economic-date facts they cannot pass the complete version/remaining proof above, even if net zero.
-        var remainingThen = original.Subtract(throughDate);
+        // Unknown legacy dates, automatic releases without a verified own date, cancellation and beneficiary
+        // transfers cannot pass this complete version/remaining proof, even when their current net effect is zero.
+        var remainingThen = original.Subtract(effectiveThen);
         historical = current with
         {
             Status = disclosure == AmountDisclosure.Visible

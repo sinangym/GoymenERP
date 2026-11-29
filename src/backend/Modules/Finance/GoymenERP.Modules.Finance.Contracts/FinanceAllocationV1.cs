@@ -15,13 +15,15 @@ public sealed record CreateFinanceAllocationRequest(
     string Amount,
     string Reason,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationPartyId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationAccountId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationAccountId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 
 public sealed record ReleaseFinanceAllocationRequest(
     Guid AllocationId,
     string ExpectedAllocationVersion,
     string ExpectedOpenItemVersion,
-    string Reason);
+    string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter<FinanceAllocationStatus>))]
 public enum FinanceAllocationStatus
@@ -46,7 +48,9 @@ public sealed record FinanceAllocationView(
     DateTimeOffset? ReleasedAtUtc,
     string? ReleaseReason,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationPartyId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationAccountId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? AllocationAccountId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ReleaseEconomicDate = null);
 
 public sealed record FinanceAllocationCommandResult(
     CommandOutcome Outcome,

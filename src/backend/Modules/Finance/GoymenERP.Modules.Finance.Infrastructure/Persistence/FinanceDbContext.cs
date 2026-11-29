@@ -801,6 +801,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 "LEN([AmountText]) > 0 AND LEN([Reason]) > 0 AND LEN([CreatedBy]) > 0");
             table.HasCheckConstraint("CK_Allocations_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_Allocations_Status", AllocationStatusCheck);
+            table.HasCheckConstraint("CK_Allocations_EconomicDates", AllocationEconomicDatesCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -808,6 +809,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         entity.Property(x => x.Version).IsConcurrencyToken();
+        entity.Property(x => x.EconomicDate).HasColumnType("date");
+        entity.Property(x => x.ReleaseEconomicDate).HasColumnType("date");
         entity.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ReleasedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.Property(x => x.ReleaseReason).HasMaxLength(1000);
@@ -867,6 +870,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 "LEN([AmountText]) > 0 AND LEN([Reason]) > 0 AND LEN([CreatedBy]) > 0");
             table.HasCheckConstraint("CK_PaymentAllocations_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_PaymentAllocations_Status", AllocationStatusCheck);
+            table.HasCheckConstraint("CK_PaymentAllocations_EconomicDates", AllocationEconomicDatesCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -874,6 +878,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         entity.Property(x => x.Version).IsConcurrencyToken();
+        entity.Property(x => x.EconomicDate).HasColumnType("date");
+        entity.Property(x => x.ReleaseEconomicDate).HasColumnType("date");
         entity.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ReleasedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.Property(x => x.ReleaseReason).HasMaxLength(1000);
@@ -2385,6 +2391,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             {
                 throw new InvalidOperationException("Finans kayıtları silinmez.");
             }
+            GuardAllocationEconomicDates(entry.Entity);
 
             if (entry.Entity.CompanyId == Guid.Empty)
             {
@@ -2679,12 +2686,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     FinanceAllocationRow =>
                     [
                         nameof(FinanceAllocationRow.Status), nameof(FinanceAllocationRow.ReleasedBy),
-                        nameof(FinanceAllocationRow.ReleasedAtUtc), nameof(FinanceAllocationRow.ReleaseReason),
+                        nameof(FinanceAllocationRow.ReleasedAtUtc), nameof(FinanceAllocationRow.ReleaseEconomicDate), nameof(FinanceAllocationRow.ReleaseReason),
                     ],
                     FinancePaymentAllocationRow =>
                     [
                         nameof(FinancePaymentAllocationRow.Status), nameof(FinancePaymentAllocationRow.ReleasedBy),
-                        nameof(FinancePaymentAllocationRow.ReleasedAtUtc),
+                        nameof(FinancePaymentAllocationRow.ReleasedAtUtc), nameof(FinancePaymentAllocationRow.ReleaseEconomicDate),
                         nameof(FinancePaymentAllocationRow.ReleaseReason),
                     ],
                     FinancePaymentAllocationStateRow =>
@@ -2914,6 +2921,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && current.Version == checked(originalVersion + 1)
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleasedBy)] is null
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleasedAtUtc)] is null
+            && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseEconomicDate)] is null
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null
@@ -2931,6 +2939,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && current.Version == checked(originalVersion + 1)
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleasedBy)] is null
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleasedAtUtc)] is null
+            && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseEconomicDate)] is null
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null

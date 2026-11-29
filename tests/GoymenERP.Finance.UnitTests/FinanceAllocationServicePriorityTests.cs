@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace GoymenERP.Finance.UnitTests;
 
 /// <summary>SENTETIK / NOT_ENV actual-service evidence. SQL transaction/constraint acceptance is separate.</summary>
-public sealed class FinanceAllocationServicePriorityTests
+public sealed partial class FinanceAllocationServicePriorityTests
 {
     [Theory]
     [InlineData("300.00", "500.00", "300.01", null, false, "finance_allocation_exceeds_source")]

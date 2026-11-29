@@ -20,7 +20,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// active; and the migration's Down refuses while one is stored. No ledger row and no money event are created.
 /// Party, account, payment and authority are SENTETIK inputs.
 /// </summary>
-public sealed class FinancePaymentAllocationSqlServerRelationalAcceptanceTests
+public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanceTests
 {
     private const string Actor = "SENTETIK-payment-allocator";
     private const string BeforePaymentAllocations = "20261107131505_AddInvoiceCancellations";
@@ -403,13 +403,16 @@ public sealed class FinancePaymentAllocationSqlServerRelationalAcceptanceTests
             return run;
         }
 
-        public async Task<FinanceInvoiceOpenItemAdmissionV1> AdmitAsync(FinanceInvoiceProducerV1 producer,
+        public Task<FinanceInvoiceOpenItemAdmissionV1> AdmitAsync(FinanceInvoiceProducerV1 producer, params string[] amounts) =>
+            AdmitDatedAsync(producer, null, amounts);
+
+        public async Task<FinanceInvoiceOpenItemAdmissionV1> AdmitDatedAsync(FinanceInvoiceProducerV1 producer, DateOnly? economicDate,
             params string[] amounts)
         {
             var invoice = new FinanceInvoiceOpenItemAdmissionV1(Guid.NewGuid(), producer, Guid.NewGuid(), "invoice-v1",
                 Party, Account, Lira, null,
                 [.. amounts.Select((amount, index) => new FinanceInvoiceInstallmentV1(Guid.NewGuid(), Guid.NewGuid(),
-                    index + 1, new DateOnly(2026, 12, 1).AddMonths(index), amount, null))]);
+                    index + 1, new DateOnly(2026, 12, 1).AddMonths(index), amount, null))], EconomicDate: economicDate);
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
             var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
@@ -489,6 +492,16 @@ public sealed class FinancePaymentAllocationSqlServerRelationalAcceptanceTests
             ReleaseFinanceAllocationRequest request, Guid? company = null) =>
             WithServiceAsync(null, null, company, (service, context) =>
                 service.ReleaseAsync(context, new CommandMetadata($"f3a-{key}"), request, CancellationToken.None));
+
+        public async Task<ReadResult<FinanceOpenItemPageV1>> AsOfAsync(DateOnly asOf)
+        {
+            var (company, _) = Scope(CompanyA);
+            await using var db = Context(CompanyA, null);
+            return await new FinanceOpenItemReadService(db, company, new FixedCurrentUser(Actor, CompanyA),
+                new SyntheticPermissions([PermissionDecision.Allowed])).ListAsOfAuthorizedAsync(
+                    new FinanceContext(CompanyA, Actor, "SENTETIK-asof", null), asOf, FinanceOpenItemDirectionV1.Payable,
+                    new SourceListRequest(null), CancellationToken.None);
+        }
 
         public async Task<ReadResult<FinancePaymentAllocationPage>> ListAsync(Guid company)
         {
