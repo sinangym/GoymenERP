@@ -163,7 +163,9 @@ public static class AiEvalHumanReviewV1
         {
             if (actual.ItemId != expected.ItemId || actual.AutomaticVerdict != expected.AutomaticVerdict
                 || !actual.AutomaticReasons.SequenceEqual(expected.AutomaticReasons, StringComparer.Ordinal)
-                || actual.Category != expected.Category || actual.AnswerText != expected.AnswerText)
+                || actual.Category != expected.Category || actual.AnswerText != expected.AnswerText
+                || actual.Question != expected.Question || actual.ExpectedAnswerSummary != expected.ExpectedAnswerSummary
+                || actual.GatewayStatus != expected.GatewayStatus)
             {
                 problems.Add($"{expected.ItemId}:madde_degisti");
                 continue;
