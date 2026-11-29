@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { productDetailPath } from '../product/capabilities'
 import type { InventoryLabelPhysicalV2 } from './labelPhysicalContractV2'
 import { LABEL_PHYSICAL_TEXT_V2 as T } from './labelPhysicalTextV2'
+import { inventoryLabelDetailPath } from './labelDetailRoute'
 import { stockPositionsPath } from './stockRowActions'
 import styles from './inventory.module.css'
 
@@ -55,6 +56,21 @@ export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockS
           <td className={styles.mono}>{row.locationId}</td><td>{row.block === 'Free' ? T.freeState : T.blockedState}</td><td>{row.quantity}</td>
         </tr>)}</tbody></table></div>}
     </section>
+    {detail.baseUnitGenealogy === undefined ? null : <section aria-label={T.genealogyHeading}>
+      <h2>{T.genealogyHeading}</h2>
+      {detail.baseUnitGenealogy.edges.length === 0 ? <p>{T.genealogyEmpty}</p>
+        : <div className={styles.tableWrap}><table>
+          <thead><tr><th>{T.genealogyKind}</th><th>{T.genealogySource}</th><th>{T.genealogyOutput}</th></tr></thead>
+          <tbody>{detail.baseUnitGenealogy.edges.map(edge => <tr key={`${edge.transformationId}:${edge.sourceLabelId}:${edge.outputLabelId}`}>
+            <td>{edge.kind === 'Split' ? T.genealogySplit : T.genealogyMerge}</td>
+            <td><Link to={inventoryLabelDetailPath(edge.sourceLabelId)}>{edge.sourceCode}</Link><br />
+              {edge.baseQuantity?.sourceQuantity} · {T.version} {edge.sourceLabelVersion}</td>
+            <td><Link to={inventoryLabelDetailPath(edge.outputLabelId)}>{edge.outputCode}</Link><br />
+              {edge.baseQuantity?.outputQuantity} · {T.version} {edge.outputLabelVersion}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      {detail.baseUnitGenealogy.windowFull ? <p>{T.genealogyWindowFull}</p> : null}
+    </section>}
     <details><summary>{T.evidence}</summary><dl className={styles.facts}>
       <div><dt>{T.unit}</dt><dd className={styles.mono}>{detail.unitId}</dd></div>
       <div><dt>{T.profile}</dt><dd className={styles.mono}>{detail.unitProfileId}</dd></div>

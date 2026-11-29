@@ -58,6 +58,15 @@ export interface InventoryLabelBalances {
   readonly blockedPieces?: number
 }
 
+export interface InventoryLabelGenealogyBaseQuantity {
+  readonly unitId: string
+  readonly unitProfileId: string
+  readonly unitProfileVersion: string
+  readonly quantityScale: number
+  readonly sourceQuantity: string
+  readonly outputQuantity: string
+}
+
 export interface InventoryLabelGenealogyEdge {
   readonly transformationId: string
   readonly kind: 'Split' | 'Merge' | 'Manufacturing'
@@ -65,11 +74,12 @@ export interface InventoryLabelGenealogyEdge {
   readonly sourceLabelId: string
   readonly sourceCode: string
   readonly sourceLabelVersion: string
-  readonly sourceQuantityKg: string
+  readonly sourceQuantityKg: string | null
   readonly outputLabelId: string
   readonly outputCode: string
   readonly outputLabelVersion: string
-  readonly outputQuantityKg: string
+  readonly outputQuantityKg: string | null
+  readonly baseQuantity?: InventoryLabelGenealogyBaseQuantity
 }
 
 export interface InventoryLabelGenealogy {
@@ -227,14 +237,22 @@ function position(value: unknown): InventoryLabelPosition | null {
 
 function genealogyEdge(value: unknown): InventoryLabelGenealogyEdge | null {
   const source = record(value)
-  if (source === null || !exact(source, [
+  if (source === null || !exactWithOptional(source, [
     'transformationId', 'kind', 'occurredAtUtc', 'sourceLabelId', 'sourceCode', 'sourceLabelVersion',
     'sourceQuantityKg', 'outputLabelId', 'outputCode', 'outputLabelVersion', 'outputQuantityKg',
-  ]) || !guid(source.transformationId) || (source.kind !== 'Split' && source.kind !== 'Merge' && source.kind !== 'Manufacturing') ||
+  ], ['baseQuantity']) || !guid(source.transformationId) || (source.kind !== 'Split' && source.kind !== 'Merge' && source.kind !== 'Manufacturing') ||
     !instant(source.occurredAtUtc) || !guid(source.sourceLabelId) || !text(source.sourceCode) ||
-    !version(source.sourceLabelVersion) || !positiveQuantity(source.sourceQuantityKg) ||
-    !guid(source.outputLabelId) || !text(source.outputCode) || !version(source.outputLabelVersion) ||
-    !positiveQuantity(source.outputQuantityKg)) return null
+    !version(source.sourceLabelVersion) ||
+    !guid(source.outputLabelId) || !text(source.outputCode) || !version(source.outputLabelVersion)) return null
+  if (Object.hasOwn(source, 'baseQuantity')) {
+    const base = record(source.baseQuantity)
+    if (source.sourceQuantityKg !== null || source.outputQuantityKg !== null || source.kind === 'Manufacturing'
+      || base === null || !exact(base, ['unitId', 'unitProfileId', 'unitProfileVersion', 'quantityScale', 'sourceQuantity', 'outputQuantity'])
+      || !guid(base.unitId) || !guid(base.unitProfileId) || !version(base.unitProfileVersion)
+      || !Number.isInteger(base.quantityScale) || (base.quantityScale as number) < 0 || (base.quantityScale as number) > 28
+      || !positiveQuantity(base.sourceQuantity) || !positiveQuantity(base.outputQuantity)
+      || [base.sourceQuantity, base.outputQuantity].some(amount => (amount.split('.')[1]?.length ?? 0) > (base.quantityScale as number))) return null
+  } else if (!positiveQuantity(source.sourceQuantityKg) || !positiveQuantity(source.outputQuantityKg)) return null
   return source as unknown as InventoryLabelGenealogyEdge
 }
 
@@ -293,6 +311,12 @@ function sameGenealogyLabelFacts(
   return true
 }
 
+function sameGenealogyBinding(left: InventoryLabelGenealogyBaseQuantity | undefined, right: InventoryLabelGenealogyBaseQuantity | undefined): boolean {
+  return left === undefined || right === undefined ? left === right
+    : left.unitId === right.unitId && left.unitProfileId === right.unitProfileId
+      && left.unitProfileVersion === right.unitProfileVersion && left.quantityScale === right.quantityScale
+}
+
 function validGenealogyTransformations(edges: readonly InventoryLabelGenealogyEdge[]): boolean {
   const groups = new Map<string, InventoryLabelGenealogyEdge[]>()
   for (const edge of edges) {
@@ -309,10 +333,11 @@ function validGenealogyTransformations(edges: readonly InventoryLabelGenealogyEd
     for (const edge of group) {
       const pair = `${edge.sourceLabelId}:${edge.outputLabelId}`
       if (edge.kind !== first.kind || edge.occurredAtUtc !== first.occurredAtUtc || pairs.has(pair) ||
+        !sameGenealogyBinding(edge.baseQuantity, first.baseQuantity) ||
         !sameGenealogyLabelFacts(sources, edge.sourceLabelId, edge.sourceCode,
-          edge.sourceLabelVersion, edge.sourceQuantityKg) ||
+          edge.sourceLabelVersion, edge.baseQuantity?.sourceQuantity ?? edge.sourceQuantityKg!) ||
         !sameGenealogyLabelFacts(outputs, edge.outputLabelId, edge.outputCode,
-          edge.outputLabelVersion, edge.outputQuantityKg)) return false
+          edge.outputLabelVersion, edge.baseQuantity?.outputQuantity ?? edge.outputQuantityKg!)) return false
       pairs.add(pair)
     }
     if ([...sources.keys()].some((labelId) => outputs.has(labelId)) ||
@@ -427,7 +452,7 @@ export function combineInventoryLabelDetail(
     identity.companyId !== expectedCompanyId || identity.labelId !== expectedLabelId ||
     balances.labelId !== expectedLabelId || genealogy.labelId !== expectedLabelId ||
     movementTimeline.labelId !== expectedLabelId ||
-    genealogy.labelCode !== identity.code ||
+    genealogy.labelCode !== identity.code || genealogy.edges.some(edge => edge.baseQuantity !== undefined) ||
     balances.positions.some((item) => item.productId !== identity.productId) ||
     movementTimeline.entries.some((entry) => entry.lines.some((line) => line.productId !== identity.productId))) return null
   return { labelVersion, identity, balances, genealogy, movementTimeline }

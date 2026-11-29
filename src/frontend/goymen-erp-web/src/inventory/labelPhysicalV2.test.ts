@@ -79,3 +79,34 @@ it.each([{ unitProfileVersion: '4' }, { matchedQuantity: 2 }, { matchedQuantity:
   { exactInvoiceValue: '15.010' }, { invoiceLineNo: 0 }, { amount: 0 }])('refuses malformed or differently bound invoice-share evidence %j', delta => {
   expect(decodeInventoryLabelPhysicalV2({ ...fixture(), costStatus: 'Unavailable', baseUnitInvoiceShares: [{ ...invoiceShare, ...delta }] }, COMPANY, LABEL)).toBeNull()
 })
+
+function splitGenealogy() {
+  const edge = { transformationId: ID, kind: 'Split', occurredAtUtc: '2026-11-29T10:00:00Z',
+    sourceLabelId: ID, sourceCode: 'SYN-ROOT', sourceLabelVersion: '1', sourceQuantityKg: null,
+    outputLabelId: LABEL, outputCode: 'SYN-BASE', outputLabelVersion: '3', outputQuantityKg: null,
+    baseQuantity: { unitId: ID, unitProfileId: ID, unitProfileVersion: '3', quantityScale: 2, sourceQuantity: '10.25', outputQuantity: '4' } }
+  return { labelId: LABEL, labelCode: 'SYN-BASE', windowFull: false, edges: [edge,
+    { ...edge, outputLabelId: '44444444-4444-4444-8444-444444444444', outputCode: 'SYN-REST',
+      baseQuantity: { ...edge.baseQuantity, outputQuantity: '6.25' } }] }
+}
+it('uses the existing genealogy decoder for exact base quantities without populating kilograms', () => {
+  const value = { ...fixture(), baseUnitGenealogy: splitGenealogy() }
+  expect(decodeInventoryLabelPhysicalV2(value, COMPANY, LABEL)).toEqual(value)
+  expect(decodeInventoryLabelPhysicalV2({ ...value, baseUnitGenealogy: { ...splitGenealogy(), windowFull: true } }, COMPANY, LABEL)?.baseUnitGenealogy?.windowFull).toBe(true)
+})
+it.each([
+  { sourceQuantityKg: '10.25' }, { baseQuantity: null }, { kind: 'Manufacturing' },
+  { baseQuantity: { ...splitGenealogy().edges[0].baseQuantity, unitProfileVersion: '4' } },
+  { baseQuantity: { ...splitGenealogy().edges[0].baseQuantity, outputQuantity: '4.001' } },
+  { baseQuantity: { ...splitGenealogy().edges[0].baseQuantity, outputQuantity: '5' } },
+])('rejects mixed or mismatched genealogy evidence %j', delta => {
+  const genealogy = splitGenealogy()
+  expect(decodeInventoryLabelPhysicalV2({ ...fixture(), baseUnitGenealogy: { ...genealogy, edges: [{ ...genealogy.edges[0], ...delta }, genealogy.edges[1]] } }, COMPANY, LABEL)).toBeNull()
+})
+it('refuses foreign roots, null genealogy and partial transformations rather than showing a complete empty tree', () => {
+  const genealogy = splitGenealogy()
+  for (const value of [null, { ...genealogy, labelId: ID }, { ...genealogy, labelCode: 'OTHER' },
+    { ...genealogy, edges: genealogy.edges.slice(0, 1) }]) {
+    expect(decodeInventoryLabelPhysicalV2({ ...fixture(), baseUnitGenealogy: value }, COMPANY, LABEL)).toBeNull()
+  }
+})

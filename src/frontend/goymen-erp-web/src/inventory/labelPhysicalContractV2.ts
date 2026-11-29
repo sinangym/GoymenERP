@@ -1,3 +1,5 @@
+import { decodeInventoryLabelGenealogy, type InventoryLabelGenealogy } from './labelDetailContract'
+
 export interface InventoryLabelPhysicalBalanceV2 {
   readonly ownerKind: 'Company' | 'Counterparty'
   readonly ownerId: string
@@ -38,6 +40,7 @@ export interface InventoryLabelPhysicalV2 {
   readonly blockedPhysicalQuantity: string
   readonly quantityKg: string | null
   readonly costStatus: 'NotProjected' | 'Hidden' | 'Unavailable' | 'Known'
+  readonly baseUnitGenealogy?: InventoryLabelGenealogy
   readonly baseUnitInvoiceShares?: readonly InventoryLabelBaseUnitInvoiceShareV2[]
   readonly baseUnitCosts?: readonly InventoryLabelBaseUnitCostV2[]
   readonly balances: readonly InventoryLabelPhysicalBalanceV2[]
@@ -53,7 +56,7 @@ const balanceKeys = ['ownerKind', 'ownerId', 'custodianKind', 'custodianId', 'lo
 const KG = 'c5ef643e-a6e8-51f3-89f2-8e68b00cb983'
 /** Exact frozen owner contract. No arithmetic, quantity conversion, guessed profile or tolerance. */
 export function decodeInventoryLabelPhysicalV2(value: unknown, companyId: string, labelId: string): InventoryLabelPhysicalV2 | null {
-  if (!object(value) || !exact(value, [...keys, ...(Object.hasOwn(value, 'baseUnitCosts') ? ['baseUnitCosts'] : []), ...(Object.hasOwn(value, 'baseUnitInvoiceShares') ? ['baseUnitInvoiceShares'] : [])]) || value.companyId !== companyId || value.labelId !== labelId || !guid(value.companyId) || !guid(value.labelId)
+  if (!object(value) || !exact(value, [...keys, ...(Object.hasOwn(value, 'baseUnitCosts') ? ['baseUnitCosts'] : []), ...(Object.hasOwn(value, 'baseUnitInvoiceShares') ? ['baseUnitInvoiceShares'] : []), ...(Object.hasOwn(value, 'baseUnitGenealogy') ? ['baseUnitGenealogy'] : [])]) || value.companyId !== companyId || value.labelId !== labelId || !guid(value.companyId) || !guid(value.labelId)
     || !text(value.labelVersion) || !/^[1-9]\d{0,18}$/.test(value.labelVersion) || BigInt(value.labelVersion) > 9223372036854775807n
     || !text(value.labelCode) || value.labelCode.length > 64 || !guid(value.productId) || !guid(value.lotId) || !guid(value.unitId)
     || value.productVersion !== null && (!text(value.productVersion) || value.productVersion.length > 128)
@@ -120,6 +123,14 @@ export function decodeInventoryLabelPhysicalV2(value: unknown, companyId: string
       if (shares.has(identity)) return null
       shares.add(identity)
     }
+  }
+  if (Object.hasOwn(value, 'baseUnitGenealogy')) {
+    const genealogy = decodeInventoryLabelGenealogy(value.baseUnitGenealogy, labelId, value.labelCode)
+    if (value.quantityKind !== 'BaseUnit' || genealogy === null || genealogy.edges.some(edge =>
+      edge.baseQuantity === undefined || edge.baseQuantity.unitId !== value.unitId
+      || edge.baseQuantity.unitProfileId !== value.unitProfileId
+      || edge.baseQuantity.unitProfileVersion !== String(value.unitProfileVersion)
+      || edge.baseQuantity.quantityScale !== value.quantityScale)) return null
   }
   return value as unknown as InventoryLabelPhysicalV2
 }
