@@ -16,11 +16,12 @@ using GoymenERP.Modules.Identity.Domain.Roles;
 using GoymenERP.Modules.Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Xunit.Abstractions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>SENTETIK SQL evidence only; not a real invoice file, mapping, grant or user UAT.</summary>
-public sealed class FinanceOfficialInvoiceImportPendingApprovalSqlServerRelationalAcceptanceTests
+public sealed class FinanceOfficialInvoiceImportPendingApprovalSqlServerRelationalAcceptanceTests(ITestOutputHelper output)
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly Guid Batch = Guid.Parse("93000000-0000-0000-0000-000000000003");
@@ -30,100 +31,124 @@ public sealed class FinanceOfficialInvoiceImportPendingApprovalSqlServerRelation
     [SqlServerFact]
     public async Task Public_http_uses_production_di_for_authorized_list_detail_isolation_and_true_empty()
     {
-        await using var factory = new SqlServerRelationalApiFactory(
-            Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!);
-        using var healthClient = factory.CreateClient();
-        using var health = await healthClient.GetAsync("/health/live");
-        health.EnsureSuccessStatusCode();
-        var authorizedActor = await GrantAsync(factory, TestUsers.GroupAdmin, Company);
-        await GrantAsync(factory, TestUsers.GroupAdmin, TestCompanyIds.CompanyB);
-
-        var company = new CompanyContext();
-        company.Set(Company);
-        using var auditOwner = factory.Services.CreateScope();
-        auditOwner.ServiceProvider.GetRequiredService<ICompanyContext>().Set(Company);
-        var collector = auditOwner.ServiceProvider.GetRequiredService<AuditEventCollector>();
-        var writer = auditOwner.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
-        var options = new DbContextOptionsBuilder<FinanceDbContext>()
-            .UseSqlServer(factory.DatabaseConnectionString,
-                sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema)).Options;
-        await using var db = new FinanceDbContext(options, company);
-        await db.Database.MigrateAsync();
-        var authority = new AllowAuthority();
-        var maker = Approval(db, company, "SENTETIK-maker", authority);
-        var uploaded = await maker.UploadAsync(Context("SENTETIK-maker"), new CommandMetadata("upload-key"),
-            Request(Batch), default);
-        Assert.Equal(CommandOutcome.Succeeded, uploaded.Outcome);
-        var selfMaker = Approval(db, company, authorizedActor, authority);
-        var selfUploaded = await selfMaker.UploadAsync(Context(authorizedActor),
-            new CommandMetadata("self-upload-key"), Request(SelfBatch), default);
-        Assert.Equal(CommandOutcome.Succeeded, selfUploaded.Outcome);
-
-        using var client = WorkClient(factory, TestUsers.GroupAdmin, Company, Correlation);
-        using var list = await client.GetAsync(WorkApprovalEndpoints.Path);
-        using var detail = await client.GetAsync(
-            $"{WorkApprovalEndpoints.Path}/{NativeApprovalKindsV1.FinanceOfficialInvoiceImport}/{Batch:D}");
-        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
-        Assert.Equal(Correlation, list.Headers.GetValues("X-Correlation-Id").Single());
-        using (var page = JsonDocument.Parse(await list.Content.ReadAsStringAsync()))
+        const string StartupPhase = "CI_SAFE_DIAGNOSTIC:fin_import_pending_startup";
+        const string ArrangePhase = "CI_SAFE_DIAGNOSTIC:fin_import_pending_arrange";
+        const string ListPhase = "CI_SAFE_DIAGNOSTIC:fin_import_pending_list";
+        const string DetailPhase = "CI_SAFE_DIAGNOSTIC:fin_import_pending_detail";
+        const string IsolationPhase = "CI_SAFE_DIAGNOSTIC:fin_import_pending_isolation";
+        const string ApprovalPhase = "CI_SAFE_DIAGNOSTIC:fin_import_pending_approval";
+        var phase = StartupPhase;
+        try
         {
-            var item = Assert.Single(page.RootElement.GetProperty("items").EnumerateArray());
-            Assert.Equal(Batch, item.GetProperty("approvalId").GetGuid());
-            Assert.Equal("SENTETIK-maker", item.GetProperty("submittedBy").GetString());
-            Assert.Equal(JsonValueKind.Null, page.RootElement.GetProperty("nextCursor").ValueKind);
+            await using var factory = new SqlServerRelationalApiFactory(
+                Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!);
+            using var healthClient = factory.CreateClient();
+            using var health = await healthClient.GetAsync("/health/live");
+            health.EnsureSuccessStatusCode();
+            phase = ArrangePhase;
+            var authorizedActor = await GrantAsync(factory, TestUsers.GroupAdmin, Company);
+            await GrantAsync(factory, TestUsers.GroupAdmin, TestCompanyIds.CompanyB);
+
+            var company = new CompanyContext();
+            company.Set(Company);
+            using var auditOwner = factory.Services.CreateScope();
+            auditOwner.ServiceProvider.GetRequiredService<ICompanyContext>().Set(Company);
+            var collector = auditOwner.ServiceProvider.GetRequiredService<AuditEventCollector>();
+            var writer = auditOwner.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
+            var options = new DbContextOptionsBuilder<FinanceDbContext>()
+                .UseSqlServer(factory.DatabaseConnectionString,
+                    sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema)).Options;
+            await using var db = new FinanceDbContext(options, company);
+            await db.Database.MigrateAsync();
+            var authority = new AllowAuthority();
+            var maker = Approval(db, company, "SENTETIK-maker", authority);
+            var uploaded = await maker.UploadAsync(Context("SENTETIK-maker"), new CommandMetadata("upload-key"),
+                Request(Batch), default);
+            Assert.Equal(CommandOutcome.Succeeded, uploaded.Outcome);
+            var selfMaker = Approval(db, company, authorizedActor, authority);
+            var selfUploaded = await selfMaker.UploadAsync(Context(authorizedActor),
+                new CommandMetadata("self-upload-key"), Request(SelfBatch), default);
+            Assert.Equal(CommandOutcome.Succeeded, selfUploaded.Outcome);
+
+            using var client = WorkClient(factory, TestUsers.GroupAdmin, Company, Correlation);
+            phase = ListPhase;
+            using var list = await client.GetAsync(WorkApprovalEndpoints.Path);
+            phase = DetailPhase;
+            using var detail = await client.GetAsync(
+                $"{WorkApprovalEndpoints.Path}/{NativeApprovalKindsV1.FinanceOfficialInvoiceImport}/{Batch:D}");
+            phase = ListPhase;
+            Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+            phase = DetailPhase;
+            Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+            phase = ListPhase;
+            Assert.Equal(Correlation, list.Headers.GetValues("X-Correlation-Id").Single());
+            using (var page = JsonDocument.Parse(await list.Content.ReadAsStringAsync()))
+            {
+                var item = Assert.Single(page.RootElement.GetProperty("items").EnumerateArray());
+                Assert.Equal(Batch, item.GetProperty("approvalId").GetGuid());
+                Assert.Equal("SENTETIK-maker", item.GetProperty("submittedBy").GetString());
+                Assert.Equal(JsonValueKind.Null, page.RootElement.GetProperty("nextCursor").ValueKind);
+            }
+            phase = DetailPhase;
+            using (var body = JsonDocument.Parse(await detail.Content.ReadAsStringAsync()))
+            {
+                Assert.Equal(uploaded.Resource!.BatchChecksum,
+                    body.RootElement.GetProperty("preview").GetProperty("sourceSha256").GetString());
+                Assert.Equal(Company,
+                    body.RootElement.GetProperty("item").GetProperty("companyId").GetGuid());
+            }
+
+            phase = IsolationPhase;
+            using var anonymous = factory.CreateClient();
+            using var anonymousResponse = await anonymous.GetAsync(WorkApprovalEndpoints.Path);
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymousResponse.StatusCode);
+
+            using var noCompany = WorkClient(factory, TestUsers.GroupAdmin, null, "d05-no-company");
+            using var noCompanyResponse = await noCompany.GetAsync(WorkApprovalEndpoints.Path);
+            Assert.Equal(HttpStatusCode.BadRequest, noCompanyResponse.StatusCode);
+
+            using var badCorrelation = WorkClient(factory, TestUsers.GroupAdmin, Company, "invalid/correlation");
+            using var badCorrelationResponse = await badCorrelation.GetAsync(WorkApprovalEndpoints.Path);
+            Assert.Equal(HttpStatusCode.BadRequest, badCorrelationResponse.StatusCode);
+
+            using var denied = WorkClient(factory, TestUsers.CompanyAViewer, Company, "d05-denied");
+            using var deniedResponse = await denied.GetAsync(WorkApprovalEndpoints.Path);
+            Assert.Equal(HttpStatusCode.Forbidden, deniedResponse.StatusCode);
+
+            using var foreign = WorkClient(factory, TestUsers.GroupAdmin, TestCompanyIds.CompanyB, "d05-foreign");
+            using var foreignList = await foreign.GetAsync(WorkApprovalEndpoints.Path);
+            using var foreignDetail = await foreign.GetAsync(
+                $"{WorkApprovalEndpoints.Path}/{NativeApprovalKindsV1.FinanceOfficialInvoiceImport}/{Batch:D}");
+            Assert.Equal(HttpStatusCode.OK, foreignList.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, foreignDetail.StatusCode);
+            using (var foreignPage = JsonDocument.Parse(await foreignList.Content.ReadAsStringAsync()))
+            {
+                Assert.Empty(foreignPage.RootElement.GetProperty("items").EnumerateArray());
+            }
+
+            phase = ApprovalPhase;
+            var checker = Approval(db, company, "SENTETIK-checker", authority, collector, writer);
+            var approved = await checker.ApproveAsync(Context("SENTETIK-checker"), new CommandMetadata("approve-key"),
+                new FinanceOfficialInvoiceImportApproveRequestV1(Batch, "1"), default);
+            Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+            using var afterApproval = await client.GetAsync(WorkApprovalEndpoints.Path);
+            Assert.Equal(HttpStatusCode.OK, afterApproval.StatusCode);
+            using (var empty = JsonDocument.Parse(await afterApproval.Content.ReadAsStringAsync()))
+            {
+                Assert.Empty(empty.RootElement.GetProperty("items").EnumerateArray());
+                Assert.Equal(JsonValueKind.Null, empty.RootElement.GetProperty("nextCursor").ValueKind);
+            }
+
+            var source = await checker.GetApprovedAsync(Context("SENTETIK-checker"),
+                new FinanceOpenItemSourceReference(Batch, approved.Resource!.BatchVersion, approved.Resource.BatchChecksum), default);
+            Assert.Equal(ReadOutcome.Found, source.Outcome);
+            Assert.Single(source.Resource!.Rows);
         }
-        using (var body = JsonDocument.Parse(await detail.Content.ReadAsStringAsync()))
+        catch
         {
-            Assert.Equal(uploaded.Resource!.BatchChecksum,
-                body.RootElement.GetProperty("preview").GetProperty("sourceSha256").GetString());
-            Assert.Equal(Company,
-                body.RootElement.GetProperty("item").GetProperty("companyId").GetGuid());
+            output.WriteLine(phase);
+            throw;
         }
-
-        using var anonymous = factory.CreateClient();
-        using var anonymousResponse = await anonymous.GetAsync(WorkApprovalEndpoints.Path);
-        Assert.Equal(HttpStatusCode.Unauthorized, anonymousResponse.StatusCode);
-
-        using var noCompany = WorkClient(factory, TestUsers.GroupAdmin, null, "d05-no-company");
-        using var noCompanyResponse = await noCompany.GetAsync(WorkApprovalEndpoints.Path);
-        Assert.Equal(HttpStatusCode.BadRequest, noCompanyResponse.StatusCode);
-
-        using var badCorrelation = WorkClient(factory, TestUsers.GroupAdmin, Company, "invalid/correlation");
-        using var badCorrelationResponse = await badCorrelation.GetAsync(WorkApprovalEndpoints.Path);
-        Assert.Equal(HttpStatusCode.BadRequest, badCorrelationResponse.StatusCode);
-
-        using var denied = WorkClient(factory, TestUsers.CompanyAViewer, Company, "d05-denied");
-        using var deniedResponse = await denied.GetAsync(WorkApprovalEndpoints.Path);
-        Assert.Equal(HttpStatusCode.Forbidden, deniedResponse.StatusCode);
-
-        using var foreign = WorkClient(factory, TestUsers.GroupAdmin, TestCompanyIds.CompanyB, "d05-foreign");
-        using var foreignList = await foreign.GetAsync(WorkApprovalEndpoints.Path);
-        using var foreignDetail = await foreign.GetAsync(
-            $"{WorkApprovalEndpoints.Path}/{NativeApprovalKindsV1.FinanceOfficialInvoiceImport}/{Batch:D}");
-        Assert.Equal(HttpStatusCode.OK, foreignList.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, foreignDetail.StatusCode);
-        using (var foreignPage = JsonDocument.Parse(await foreignList.Content.ReadAsStringAsync()))
-        {
-            Assert.Empty(foreignPage.RootElement.GetProperty("items").EnumerateArray());
-        }
-
-        var checker = Approval(db, company, "SENTETIK-checker", authority, collector, writer);
-        var approved = await checker.ApproveAsync(Context("SENTETIK-checker"), new CommandMetadata("approve-key"),
-            new FinanceOfficialInvoiceImportApproveRequestV1(Batch, "1"), default);
-        Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
-        using var afterApproval = await client.GetAsync(WorkApprovalEndpoints.Path);
-        Assert.Equal(HttpStatusCode.OK, afterApproval.StatusCode);
-        using (var empty = JsonDocument.Parse(await afterApproval.Content.ReadAsStringAsync()))
-        {
-            Assert.Empty(empty.RootElement.GetProperty("items").EnumerateArray());
-            Assert.Equal(JsonValueKind.Null, empty.RootElement.GetProperty("nextCursor").ValueKind);
-        }
-
-        var source = await checker.GetApprovedAsync(Context("SENTETIK-checker"),
-            new FinanceOpenItemSourceReference(Batch, approved.Resource!.BatchVersion, approved.Resource.BatchChecksum), default);
-        Assert.Equal(ReadOutcome.Found, source.Outcome);
-        Assert.Single(source.Resource!.Rows);
     }
 
     private static FinanceOfficialInvoiceImportApprovalServiceV1 Approval(
