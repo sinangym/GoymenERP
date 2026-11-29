@@ -18,6 +18,45 @@ public sealed partial class PurchaseServiceOrderWorkInboxSourceV1Tests
     private static readonly DateTimeOffset Start = new(2026, 11, 18, 6, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task A_service_bound_to_a_mixed_parent_has_no_separate_pending_card_or_standalone_decision()
+    {
+        var world = new PurchasingWorkInboxTestWorld();
+        var bound = Draft(CompanyA, "SENTETIK-BOUND", Start);
+        var standalone = Draft(CompanyA, "SENTETIK-STANDALONE", Start.AddMinutes(1));
+        var parentId = Guid.NewGuid();
+        await world.SeedAsync(CompanyA, db =>
+        {
+            Add(db, [bound], [standalone]);
+            db.Orders.Add(new PurchaseOrderRow
+            {
+                CompanyId = CompanyA, Id = parentId, SupplierPartyId = bound.SupplierPartyId,
+                CompanyAccountId = bound.CompanyAccountId, CurrencyId = bound.Money.CurrencyId,
+                Status = (int)GoymenERP.Modules.Purchasing.Domain.Orders.PurchaseOrderStatus.Draft,
+                Version = 1, CreatedBy = Maker, CreatedAtUtc = Start, UpdatedAtUtc = Start
+            });
+        });
+        await world.SeedAsync(CompanyA, db =>
+        {
+            var parent = db.Orders.Single(x => x.Id == parentId);
+            _ = db.ServiceOrderRevisions.Single(x => x.OrderId == bound.OrderId && x.Version == bound.Version);
+            parent.Version = 2; parent.UpdatedAtUtc = Start.AddMinutes(2);
+            db.OrderServiceMemberships.Add(new()
+            {
+                CompanyId = CompanyA, OrderId = parentId, ServiceOrderId = bound.OrderId, PreparedVersion = bound.Version,
+                SupplierPartyId = bound.SupplierPartyId, CompanyAccountId = bound.CompanyAccountId,
+                CurrencyId = bound.Money.CurrencyId, OrderVersionAfter = 2, MemberNo = 1, MemberCount = 1,
+                RecordedAtUtc = parent.UpdatedAtUtc, LineIdsJson = JsonSerializer.Serialize(bound.Lines.Select(x => x.LineId).ToArray())
+            });
+        });
+        var source = Source(world);
+        var result = await source.ListPendingAsync(world.Caller(CompanyA), 5, default);
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Found, result.Outcome);
+        Assert.Equal(standalone.OrderId, Assert.Single(result.Items!).ItemId);
+        Assert.Null(await source.ReadDecisionAsync(world.Caller(CompanyA), bound.OrderId, default));
+        Assert.NotNull(await source.ReadDecisionAsync(world.Caller(CompanyA), standalone.OrderId, default));
+    }
+
+    [Fact]
     public async Task Only_current_draft_service_orders_of_the_caller_company_are_listed_oldest_first()
     {
         var world = new PurchasingWorkInboxTestWorld();

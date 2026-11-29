@@ -49,6 +49,8 @@ internal sealed class PurchaseServiceOrderWorkInboxSourceV1(
         if (itemId == Guid.Empty || await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null) return null;
         var row = await (from parent in dbContext.ServiceOrders.AsNoTracking()
             where parent.CompanyId == context.CompanyId && parent.OrderId == itemId
+                && !dbContext.OrderServiceMemberships.Any(member => member.CompanyId == parent.CompanyId
+                    && member.ServiceOrderId == parent.OrderId)
             join revision in dbContext.ServiceOrderRevisions.AsNoTracking()
                 on new { parent.CompanyId, parent.OrderId, parent.Version }
                 equals new { revision.CompanyId, revision.OrderId, revision.Version }
@@ -81,6 +83,8 @@ internal sealed class PurchaseServiceOrderWorkInboxSourceV1(
             var current = await (
                     from parent in dbContext.ServiceOrders.AsNoTracking()
                     where parent.CompanyId == context.CompanyId
+                        && !dbContext.OrderServiceMemberships.Any(member => member.CompanyId == parent.CompanyId
+                            && member.ServiceOrderId == parent.OrderId)
                     join revision in dbContext.ServiceOrderRevisions.AsNoTracking()
                         on new { parent.CompanyId, parent.OrderId, parent.Version }
                         equals new { revision.CompanyId, revision.OrderId, revision.Version }
