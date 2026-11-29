@@ -97,6 +97,7 @@
   },
   {
    "toolId": "counterparty.party-contacts.v1",
+   "descriptionSha256": "09be41865875ed56debcb016a8fab25e3cf67d7be1b351c23d4b6c679bcf0d13",
    "version": "1",
    "ownerModule": "Counterparty",
    "risk": "Read",
@@ -136,7 +137,7 @@
    "ownerModule": "Counterparty",
    "risk": "Read",
    "dataClass": "Internal",
-   "descriptionSha256": "7106b548d9e35a5f9cc2f799ed6b630ca58b09be5e6ea8cfd0653ec7fda365b9",
+   "descriptionSha256": "c378fd0ab41e0ebc78841e5feceb8377e73aa7bac2f7af6e2e8fc2f6df809e72",
    "requiredPermissions": [
     "counterparty.parties.read"
    ],
@@ -171,7 +172,7 @@
    },
    "source": "ICounterpartyReadService.GetAuthorizedPageAsync (Cari sahibi; counterparty.parties.read şirket çapında, oturum bağlı)",
    "personalData": "Gerçek kişi carinin unvanı ve ticari adı [KİŞİ] ile maskelenir (AI-D34 d, AI-D36); iletişim, adres, vergi, banka alanı verilmez.",
-   "dataClassNote": "Confidential: cari listesi ticari gizli; Ai:MaxDataClass=Internal iken listelenmez (NEEDS-SINAN veri sınıfı).",
+   "dataClassNote": "AI-D42: cari unvanı ve kodu İç; gerçek kişi adları AI-D36 uyarınca maskelenir.",
    "fieldClasses": {
     "code": "Internal",
     "isActive": "Internal",
@@ -188,7 +189,7 @@
    "ownerModule": "Counterparty",
    "risk": "Read",
    "dataClass": "Internal",
-   "descriptionSha256": "6b8bd2e857d7b8a0889b5b2462094e1bd8a7bf0568f4ce36a488f14da2d88651",
+   "descriptionSha256": "f910a2cbe962f390722b3d1b198e59261a8d7fb3cdc41d030bf680535465b5d8",
    "requiredPermissions": [
     "counterparty.parties.read"
    ],
@@ -204,7 +205,7 @@
    },
    "source": "ICounterpartyReadService.GetAuthorizedPartyAsync (Cari sahibi; çözümlenmiş şirkette hesabı olmayan cari görünmez)",
    "personalData": "Gerçek kişi adları [KİŞİ]; yetkili kişi ve iletişim counterparty.party-contacts.v1'de; bakiye ve risk finans sahibinde (WP-A3c).",
-   "dataClassNote": "Confidential (NEEDS-SINAN veri sınıfı).",
+   "dataClassNote": "AI-D42: cari özeti İç; iletişim ve kişisel kimlik alanları bu araçta verilmez.",
    "fieldClasses": {
     "code": "Internal",
     "isActive": "Internal",
@@ -363,7 +364,7 @@
    "ownerModule": "Finance",
    "risk": "Read",
    "dataClass": "Confidential",
-   "descriptionSha256": "df2d3025a3079a7ad64e579c2afc06627f3711fc240757acc3eb85d78da93bed",
+   "descriptionSha256": "b6af5e329293232edafc1414555fdad66d7a407831354582e22f8db03e66f1e5",
    "requiredPermissions": [
     "finance.bank-account.read",
     "finance.cash-account.read",
@@ -396,6 +397,7 @@
   },
   {
    "toolId": "inventory.average-cost.v1",
+   "descriptionSha256": "602cd9e006c8221a3cbc963f24e2781315b863e2ccf22a3ab987d3e335bb2e3e",
    "version": "1",
    "ownerModule": "Inventory",
    "risk": "Read",
@@ -411,11 +413,13 @@
     "locationId": {
      "type": "string",
      "format": "uuid",
+     "required": true,
      "note": "Zorunlu."
     },
     "productId": {
      "type": "string",
      "format": "uuid",
+     "required": true,
      "note": "Zorunlu."
     }
    },

@@ -2911,7 +2911,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "Persistence/LogisticsWeighingDifferenceStore.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured 5dc21988 -> b991bca6; semantic K3 acceptance remains pending.
-                        "b991bca60e662fda502cd850afe0c16a9cf7803fdf09857033431b2f0d0d723a",
+                        "9302c2020efbcb759845790276bbf2580de085b8f4067afa7454397a816803fa",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
