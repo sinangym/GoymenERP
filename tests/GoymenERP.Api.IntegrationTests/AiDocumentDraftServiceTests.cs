@@ -237,6 +237,8 @@ public sealed partial class AiDocumentDraftServiceTests
     [InlineData("10x999999999999999999999999999999x1", "section", AiDraftReasonCodesV1.SectionFormatInvalid)]
     [InlineData("Ø999999999999999999999999999999x1", "section", AiDraftReasonCodesV1.SectionFormatInvalid)]
     [InlineData("10x10x999999999999999999999999999999", "wall", AiDraftReasonCodesV1.DimensionFormatInvalid)]
+    [InlineData("10.0000000000000000000000000001x10x1", "section", AiDraftReasonCodesV1.SectionFormatInvalid)]
+    [InlineData("10x10x1.00000000000000000000000000001", "wall", AiDraftReasonCodesV1.DimensionFormatInvalid)]
     [InlineData("10x10x79228162514264337593543950335", "wall", AiDraftReasonCodesV1.WallThicknessExceedsSection)]
     [InlineData("10x10x1 79228162514264337593543950335 m", "length", AiDraftReasonCodesV1.DimensionFormatInvalid)]
     public async Task Pasted_profile_numbers_outside_decimal_arithmetic_remain_invalid_fields(
