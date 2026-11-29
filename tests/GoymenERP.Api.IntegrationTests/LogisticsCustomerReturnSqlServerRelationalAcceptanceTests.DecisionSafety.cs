@@ -186,6 +186,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
             var options = new DbContextOptionsBuilder<LogisticsDbContext>().UseSqlServer(factory.DatabaseConnectionString)
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company));
             if (extra is not null) options.AddInterceptors(extra);
+            if (extra is ReturnReleaseProbe release) release.Configure(options);
             if (cleanup is not null) { options.AddInterceptors(cleanup); cleanup.Configure(options); }
             var db = new LogisticsDbContext(options.Options, company); var user = new LogisticsCustomerReturnDecisionSafetyTests.SafetyUser();
             var authority = new LogisticsCustomerReturnDecisionSafetyTests.SafetyAuthority();

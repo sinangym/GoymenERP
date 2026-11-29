@@ -57,30 +57,38 @@ internal sealed class LogisticsCustomerReturnTransactionRunner(LogisticsDbContex
         Require(companyId, work, beforeCommit);
         var audit = RequireOwnedEntry(companyId);
         var actor = user.UserId!;
-        var transaction = await logistics.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var disposed = false;
-        try
+        var completed = await RunCoreAsync();
+        // This release check is outside owned rollback/cleanup. A committed original receipt remains replayable.
+        await FenceAsync(companyId, actor, beforeCommit, cancellationToken);
+        return completed;
+
+        async Task<T> RunCoreAsync()
         {
-            await FenceAsync(companyId, actor, beforeCommit, cancellationToken);
-            var result = await work(cancellationToken);
-            await FenceAsync(companyId, actor, beforeCommit, cancellationToken);
-            if (audit.HasPendingDrafts)
+            var transaction = await logistics.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var disposed = false;
+            try
             {
-                await audit.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
                 await FenceAsync(companyId, actor, beforeCommit, cancellationToken);
+                var result = await work(cancellationToken);
+                await FenceAsync(companyId, actor, beforeCommit, cancellationToken);
+                if (audit.HasPendingDrafts)
+                {
+                    await audit.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
+                    await FenceAsync(companyId, actor, beforeCommit, cancellationToken);
+                }
+                if (audit.HasPendingDrafts) throw Unavailable();
+                await FenceAsync(companyId, actor, beforeCommit, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return result;
             }
-            if (audit.HasPendingDrafts) throw Unavailable();
-            await FenceAsync(companyId, actor, beforeCommit, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return result;
+            catch
+            {
+                disposed = true;
+                if (!await AbortAsync(transaction, null, audit)) throw Unavailable();
+                throw;
+            }
+            finally { if (!disposed) await transaction.DisposeAsync(); }
         }
-        catch
-        {
-            disposed = true;
-            if (!await AbortAsync(transaction, null, audit)) throw Unavailable();
-            throw;
-        }
-        finally { if (!disposed) await transaction.DisposeAsync(); }
     }
 
     public async Task<T> ExecuteApprovalAsync<T>(Guid companyId,
@@ -91,37 +99,46 @@ internal sealed class LogisticsCustomerReturnTransactionRunner(LogisticsDbContex
         Require(companyId, work, beforeCommit);
         var audit = RequireOwnedEntry(companyId);
         var actor = user.UserId!;
-        var transaction = await logistics.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var stock = new CustomerReturnStock(logistics.Database.GetDbConnection(), transaction.GetDbTransaction(),
-            companyId, services, company, user, authority, clock);
-        var disposed = false;
-        try
+        var completed = await RunCoreAsync();
+        // The participant and transaction are disposed before any success or replay is released.
+        // The native callback measures authority only; it cannot undo the already committed physical effect.
+        await FenceAsync(companyId, actor, token => beforeCommit(completed.Stock, token), cancellationToken);
+        return completed.Result;
+
+        async Task<(T Result, CustomerReturnStock Stock)> RunCoreAsync()
         {
-            await FenceAsync(companyId, actor, token => beforeCommit(stock, token), cancellationToken);
-            var result = await work(stock, cancellationToken);
-            await FenceAsync(companyId, actor, token => beforeCommit(stock, token), cancellationToken);
-            if (audit.HasPendingDrafts)
+            var transaction = await logistics.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var stock = new CustomerReturnStock(logistics.Database.GetDbConnection(), transaction.GetDbTransaction(),
+                companyId, services, company, user, authority, clock);
+            var disposed = false;
+            try
             {
-                await audit.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
                 await FenceAsync(companyId, actor, token => beforeCommit(stock, token), cancellationToken);
+                var result = await work(stock, cancellationToken);
+                await FenceAsync(companyId, actor, token => beforeCommit(stock, token), cancellationToken);
+                if (audit.HasPendingDrafts)
+                {
+                    await audit.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
+                    await FenceAsync(companyId, actor, token => beforeCommit(stock, token), cancellationToken);
+                }
+                if (audit.HasPendingDrafts) throw Unavailable();
+                await FenceAsync(companyId, actor, token => beforeCommit(stock, token), cancellationToken);
+                // The Inventory participant has already saved its own audit in this same borrowed transaction.
+                // Finish its context before commit; a disposal fault must not release a committed success.
+                await stock.DisposeAsync();
+                // Native callback only revalidates the captured permission and stock authority; no new participant is enlisted.
+                await FenceAsync(companyId, actor, token => beforeCommit(stock, token), cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return (result, stock);
             }
-            if (audit.HasPendingDrafts) throw Unavailable();
-            await FenceAsync(companyId, actor, token => beforeCommit(stock, token), cancellationToken);
-            // The Inventory participant has already saved its own audit in this same borrowed transaction.
-            // Finish its context before commit; a disposal fault must not release a committed success.
-            await stock.DisposeAsync();
-            // Native callback only revalidates the captured permission and stock authority; no new participant is enlisted.
-            await FenceAsync(companyId, actor, token => beforeCommit(stock, token), cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return result;
+            catch
+            {
+                disposed = true;
+                if (!await AbortAsync(transaction, stock, audit)) throw Unavailable();
+                throw;
+            }
+            finally { if (!disposed) await transaction.DisposeAsync(); }
         }
-        catch
-        {
-            disposed = true;
-            if (!await AbortAsync(transaction, stock, audit)) throw Unavailable();
-            throw;
-        }
-        finally { if (!disposed) await transaction.DisposeAsync(); }
     }
 
     private static void Require(Guid companyId, Delegate work, Delegate beforeCommit)
