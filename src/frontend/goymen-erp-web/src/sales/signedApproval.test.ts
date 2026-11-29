@@ -52,7 +52,7 @@ describe('WP13 single native command and proof binding', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 201, headers })))
     expect((await sendSignedApproval(ORDER, snapshot(), new AbortController().signal)).type).toBe('malformed')
   })
-  it.each([
+  it.each<Record<string, string>>([
     { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'original-native-correlation' },
     { 'Idempotency-Replayed': 'false' },
   ])('accepts a valid replay proof or explicit legacy fresh marker %j', async headers => {
