@@ -88,7 +88,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             Assert.Equal((int)WorkAssistantMemoryStateV1.DeletedByOwner, retained.State);
             Assert.Equal(3L, retained.Version); Assert.Equal(MemoryOwner, retained.EndedByUserId);
             Assert.Equal(created.Entry.Body, retained.Body); Assert.Null(retained.CloseReason);
-            Assert.Single(await retainedDb.CollaborationAttempts.Where(row => row.CommandName == WorkAssistantMemoryCommandsV1.DeleteEntry).ToArrayAsync());
+            Assert.Single(await retainedDb.CollaborationAttempts.Where(row => row.Command == WorkAssistantMemoryCommandsV1.DeleteEntry).ToArrayAsync());
         });
     }
 
