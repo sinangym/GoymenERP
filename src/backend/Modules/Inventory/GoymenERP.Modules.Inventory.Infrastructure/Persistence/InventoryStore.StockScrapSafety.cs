@@ -26,16 +26,26 @@ public sealed partial class InventoryStore
         Func<CancellationToken, Task> freshAuthorityFence, bool decision, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(freshAuthorityFence);
+        var companyId = companyContext.CompanyId;
+        T result;
         try
         {
-            return await RunOwnedStockScrapAsync(command, freshAuthorityFence, decision, false, token);
+            result = await RunOwnedStockScrapAsync(command, freshAuthorityFence, decision, false, token);
         }
         catch (StockScrapSaveRace)
         {
             // Dispose and discard the failed mutation before reading a winner in one fresh, read-only transaction.
             // No mutation retry or durable concurrency refusal is produced here.
-            return await RunOwnedStockScrapAsync(command, freshAuthorityFence, decision, true, token);
+            result = await RunOwnedStockScrapAsync(command, freshAuthorityFence, decision, true, token);
         }
+        // The owned attempt has committed and finished asynchronous disposal/cleanup.
+        // Refuse disclosure here without entering its rollback or race-replay machinery.
+        if (!companyContext.IsResolved || companyContext.CompanyId != companyId)
+            throw StockScrapError(403, InventoryStockScrapCodesV1.Forbidden);
+        await freshAuthorityFence(token);
+        if (!companyContext.IsResolved || companyContext.CompanyId != companyId)
+            throw StockScrapError(403, InventoryStockScrapCodesV1.Forbidden);
+        return result;
     }
 
     private async Task<T> RunOwnedStockScrapAsync<T>(

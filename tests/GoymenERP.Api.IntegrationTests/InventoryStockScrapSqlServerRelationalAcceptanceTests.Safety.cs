@@ -3,6 +3,9 @@ using System.Transactions;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
+using GoymenERP.Modules.Audit.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application;
+using Microsoft.Extensions.DependencyInjection;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -153,16 +156,22 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 ? store.RecordStockScrapAsync(request, metadata, fence)
                 : store.DecideStockScrapAsync(request.ScrapId, decision, metadata, fence);
             var transactions = new HashSet<Guid>();
-            Task CountTransactions(CancellationToken _) { transactions.Add(scope.DbContext.Database.CurrentTransaction!.TransactionId); return Task.CompletedTask; }
+            Task CountTransactions(CancellationToken _) { if (scope.DbContext.Database.CurrentTransaction is { } current) transactions.Add(current.TransactionId); return Task.CompletedTask; }
             var absent = await Assert.ThrowsAsync<InventoryStockScrapException>(() => Invoke(scope.Store, CountTransactions));
             Assert.Equal((409, InventoryStockScrapCodesV1.ConcurrentChange), (absent.Status, absent.Code));
             Assert.Equal(2, transactions.Count); Assert.Equal(1, probe.SaveAttempts);
             Assert.Equal(baseline, await ScrapEffectsAsync(run, source.LabelId));
             Assert.Empty(scope.DbContext.ChangeTracker.Entries()); Assert.False(scope.AuditWriter.HasPendingDrafts);
             Guid? first = null; InventoryStockScrapResultV1? winner = null;
+            var denyReleasedWinner = true;
             async Task PublishWinner(CancellationToken _)
             {
-                var current = scope.DbContext.Database.CurrentTransaction!.TransactionId;
+                if (scope.DbContext.Database.CurrentTransaction is not { } transaction)
+                {
+                    if (denyReleasedWinner) throw new InventoryStockScrapException(403, InventoryStockScrapCodesV1.Forbidden);
+                    return;
+                }
+                var current = transaction.TransactionId;
                 first ??= current;
                 if (current != first && winner is null)
                 {
@@ -175,7 +184,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                     Assert.False(winner.IsReplay);
                 }
             }
+            var lateDenied = await Assert.ThrowsAsync<InventoryStockScrapException>(() => Invoke(scope.Store, PublishWinner));
+            Assert.Equal((403, InventoryStockScrapCodesV1.Forbidden), (lateDenied.Status, lateDenied.Code));
+            Assert.NotNull(winner);
+            var retainedEffects = await ScrapEffectsAsync(run, source.LabelId);
+            denyReleasedWinner = false;
             var replay = await Invoke(scope.Store, PublishWinner);
+            Assert.Equal(retainedEffects, await ScrapEffectsAsync(run, source.LabelId));
             Assert.NotNull(winner); Assert.True(replay.IsReplay); Assert.Equal(winner.Scrap, replay.Scrap);
             Assert.Equal(winner.OriginalCorrelationId, replay.OriginalCorrelationId);
             Assert.NotEqual(metadata.CorrelationId, replay.OriginalCorrelationId);
@@ -324,6 +339,80 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.True(checkedEntry); Assert.False(result.IsReplay);
             Assert.False(scope.AuditWriter.HasPendingDrafts);
         }
+    }
+
+    [SqlServerFact]
+    public async Task Stock_scrap_commit_and_dispose_authority_loss_withholds_committed_result_and_same_key_replays_one_stock_effect()
+    {
+        await using var run = await Run.StartAsync();
+        foreach (var phase in new[] { "commit", "dispose" })
+        foreach (var loss in new[] { "authority", "company" })
+        {
+            var source = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-SCRAP-RELEASE-" + Guid.NewGuid().ToString("N"), 100m);
+            var request = Scrap(source.LabelId, source.LabelVersion, "1");
+            await using (var seed = run.Store(CompanyA))
+                await seed.Store.RecordStockScrapAsync(request, Metadata(run), static _ => Task.CompletedTask);
+            var probe = new StockScrapReleaseProbe(phase);
+            await using var scope = StockScrapReleaseStore(run, probe);
+            var deny = false;
+            probe.Revoke = () => { if (loss == "company") scope.CompanyContext.Set(CompanyB); else deny = true; };
+            Task Fence(CancellationToken _) => deny
+                ? Task.FromException(new InventoryStockScrapException(403, InventoryStockScrapCodesV1.Forbidden)) : Task.CompletedTask;
+            var checker = Metadata(run) with { ActorId = Guid.NewGuid().ToString("D") };
+            var decision = new DecideInventoryStockScrapV1(InventoryStockScrapDecisionKindV1.Approve, "SENTETIK final release check");
+            InventoryStockScrapResultV1? released = null;
+            var refusal = await Assert.ThrowsAsync<InventoryStockScrapException>(async () => released =
+                await scope.Store.DecideStockScrapAsync(request.ScrapId, decision, checker, Fence));
+            Assert.Equal((403, InventoryStockScrapCodesV1.Forbidden), (refusal.Status, refusal.Code));
+            Assert.Null(released);
+            Assert.Equal(1, probe.Commits); Assert.Equal(1, probe.Disposals); Assert.Equal(0, probe.Rollbacks);
+            Assert.Null(scope.DbContext.Database.CurrentTransaction);
+            Assert.False(scope.DbContext.ChangeTracker.HasChanges()); Assert.False(scope.AuditWriter.HasPendingDrafts);
+            scope.CompanyContext.Set(CompanyA); deny = false; probe.Revoke = null;
+            var committed = await ScrapEffectsAsync(run, source.LabelId);
+            Assert.Equal(99m, await LabelKgAsync(run, source.LabelId));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Kind=7 AND SourceId=@id", ("@id", request.ScrapId)));
+            var original = await scope.Store.DecideStockScrapAsync(request.ScrapId, decision, checker, Fence);
+            Assert.True(original.IsReplay); Assert.Equal(checker.CorrelationId, original.OriginalCorrelationId);
+            var again = await scope.Store.DecideStockScrapAsync(request.ScrapId, decision, checker, Fence);
+            Assert.Equal(original, again);
+            Assert.Equal(committed, await ScrapEffectsAsync(run, source.LabelId));
+            Assert.Equal(0, probe.Rollbacks);
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Commands WHERE CommandName=@c AND TargetId=@id",
+                ("@c", InventoryStore.DecideStockScrapCommand), ("@id", request.ScrapId)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'inventory.stock-scrap.approved.v1' AND EntityId=@id",
+                ("@id", request.ScrapId.ToString("D"))));
+        }
+    }
+
+    private static StoreScope StockScrapReleaseStore(Run run, StockScrapReleaseProbe probe)
+    {
+        // Existing real SQL/scoped Audit composition; only transaction diagnostics inject the revocation.
+        var scope = run.Factory.Services.CreateScope();
+        var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var collector = scope.ServiceProvider.GetRequiredService<AuditEventCollector>();
+        var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
+        var options = new DbContextOptionsBuilder<InventoryDbContext>()
+            .UseSqlServer(run.Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", InventoryDbContext.Schema))
+            .AddInterceptors(new AuditSaveChangesInterceptor(collector, company), probe);
+        probe.Configure(options);
+        var db = new InventoryDbContext(options.Options, company);
+        var settings = new ApprovedSettingsPrerequisiteProvider(company, new FixedCurrentUser(run.Actor, CompanyA));
+        return new(db, new InventoryStore(db, company, collector, new InventoryKilogramScale(settings), TimeProvider.System,
+            lossDecisionAuditWriter: writer), scope);
+    }
+
+    private sealed class StockScrapReleaseProbe(string phase) : DbTransactionInterceptor
+    {
+        public Action? Revoke; public int Commits, Disposals, Rollbacks;
+        public void Configure(DbContextOptionsBuilder<InventoryDbContext> options) => options.LogTo(
+            (id, _) => id == RelationalEventId.TransactionDisposed,
+            _ => { Disposals++; if (phase == "dispose") Revoke?.Invoke(); });
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData data, CancellationToken token = default)
+        { Commits++; if (phase == "commit") Revoke?.Invoke(); return Task.CompletedTask; }
+        public override ValueTask<InterceptionResult> TransactionRollingBackAsync(DbTransaction transaction, TransactionEventData data,
+            InterceptionResult result, CancellationToken token = default)
+        { Rollbacks++; return ValueTask.FromResult(result); }
     }
 
     private sealed class StockScrapSafetySaveProbe(Guid count) : SaveChangesInterceptor
