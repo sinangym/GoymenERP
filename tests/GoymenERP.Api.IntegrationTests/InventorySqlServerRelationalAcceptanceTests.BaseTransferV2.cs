@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Transfers;
 using GoymenERP.Modules.Inventory.Domain.Costing;
@@ -259,6 +261,219 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal("Accepted", (await stock.Store.AcceptBaseAsync(reverse.ReverseTransferId, reverse.Lines[0].LineId, backAccepted, Metadata(run), Authorized)).Transfer.Status);
         Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location", ("@id", receipt.Request.LabelId), ("@location", plan.SourceLocationId)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferReversalLines WHERE TransferId=@id AND AcceptanceSequence=1", ("@id", reverse.ReverseTransferId)));
+    }
+    [SqlServerFact]
+    public async Task Base_transfer_history_beyond_one_thousand_receipts_completes_the_last_native_acceptance_and_replays_once()
+    {
+        await using var run = await Run.StartAsync();
+        var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-LONG-HISTORY", 1001m);
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "1001");
+        var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2));
+        await using (var scope = run.Store(CompanyA))
+            await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, Metadata(run), Authorized);
+        // Explicit bulk history setup: clone native typed receipt/document/movement shapes and retain
+        // genuine canonical movement hashes. Do not execute 1,000 HTTP or owner-write round trips.
+        await SeedBaseTransferHistoryAsync(run, plan, first, 1000);
+        var last = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(3));
+        var metadata = Metadata(run);
+        await using (var scope = run.Store(CompanyA))
+        {
+            var saved = await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, metadata, Authorized);
+            Assert.Equal("Accepted", saved.Transfer.Status);
+            Assert.Equal("1001", saved.Transfer.Lines[0].AcceptedQuantity);
+            Assert.Equal("0", saved.Transfer.Lines[0].RemainingTransitQuantity);
+            Assert.Equal(1001, saved.Transfer.Lines[0].Acceptances!.Count);
+            Assert.True((await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, metadata, Authorized)).IsReplay);
+        }
+        Assert.Equal(1001m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(1001, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferAcceptances WHERE TransferId=@id", ("@id", plan.TransferId)));
+        Assert.Equal(1001, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE SourceId=@id AND Kind=9", ("@id", plan.TransferId)));
+        await using var foreign = run.Store(CompanyB);
+        Assert.Null(await foreign.Store.ReadBaseAsync(plan.TransferId));
+    }
+
+    [SqlServerFact]
+    public Task Completed_base_transfer_empty_source_position_does_not_block_native_allocation() => BaseTransferEmptySourceAsync(false);
+    [SqlServerFact]
+    public Task Completed_base_transfer_empty_source_position_does_not_block_native_scrap() => BaseTransferEmptySourceAsync(true);
+    private async Task BaseTransferEmptySourceAsync(bool scrap)
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-ZERO-SOURCE");
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
+        var accept = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "3", At.AddHours(2));
+        await using (var scope = run.Store(CompanyA))
+            await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accept, Metadata(run), Authorized);
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(0m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id AND LocationId=@loc", ("@id", receipt.Request.LabelId), ("@loc", plan.SourceLocationId)));
+        await using var owner = run.Store(CompanyA);
+        var version = (await owner.DbContext.Labels.SingleAsync(x => x.Id == receipt.Request.LabelId)).Version.ToString(CultureInfo.InvariantCulture);
+        if (scrap)
+        {
+            var request = new RecordInventoryStockScrapV2(Guid.NewGuid(), receipt.Request.LabelId, version, "1", At.AddHours(3), "SENTETIK hasarlı malzeme");
+            var metadata = Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.StockScrapRecord };
+            var saved = await owner.Store.RecordBaseStockScrapAsync(request, metadata, Authorized);
+            Assert.Equal("3", saved.Scrap.BookQuantity);
+            var approved = await owner.Store.DecideBaseStockScrapAsync(request.ScrapId,
+                new(InventoryStockScrapDecisionKindV1.Approve, "SENTETIK gerçek hurda doğrulandı"),
+                Metadata(run) with { ActorId = Guid.NewGuid().ToString("D"), PermissionCode = InventoryPermissionManifestV1.StockScrapApprove }, Authorized);
+            Assert.Equal("Approved", approved.Scrap.Status);
+            Assert.Equal(2m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
+        }
+        else
+        {
+            var request = new CreatePhysicalSalesAllocationV2(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), receipt.Request.Source.ProductId,
+                receipt.Request.Source.ExpectedProductVersion, receipt.Request.LabelId, version, "2", "SENTETIK taşınmış stok tahsisi", null);
+            var writer = BaseAllocationWriter(owner.Store, owner.DbContext, request, receipt.Request.Source.UnitId, "3");
+            var saved = await writer.CreateBaseAsync(request, Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.PhysicalAllocationWrite }, Authorized);
+            Assert.Equal("2", saved.Allocation.RemainingQuantity);
+            Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
+        }
+    }
+
+    [SqlServerFact]
+    public async Task Native_quality_only_revision_between_partial_receipts_preserves_remaining_acceptance_and_current_label_CAS()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-QUALITY");
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
+        var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2));
+        await using (var scope = run.Store(CompanyA))
+        {
+            await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, Metadata(run), Authorized);
+            var quality = await scope.Store.ClassifyAsync(receipt.Request.LabelId, new("3", InventoryLabelClassificationV1.SecondQuality), Metadata(run), Authorized);
+            Assert.Equal("4", quality.Classification.LabelVersion);
+        }
+        var last = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "2", At.AddHours(3));
+        await using (var scope = run.Store(CompanyA, new RejectBaseTransferLabelCas()))
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, Metadata(run), Authorized));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferAcceptances WHERE TransferId=@id", ("@id", plan.TransferId)));
+        var metadata = Metadata(run);
+        await using (var scope = run.Store(CompanyA))
+        {
+            var saved = await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, metadata, Authorized);
+            Assert.Equal("Accepted", saved.Transfer.Status);
+            Assert.Equal("5", saved.Transfer.Lines[0].Acceptances![^1].LabelVersionAfterAcceptance);
+            Assert.True((await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, metadata, Authorized)).IsReplay);
+        }
+        await using var reload = run.Store(CompanyA);
+        Assert.Equal("Accepted", (await reload.Store.ReadBaseAsync(plan.TransferId))!.Status);
+    }
+
+    [SqlServerFact]
+    public async Task Partial_base_transfer_unexplained_physical_version_change_still_refuses_the_remaining_receipt()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-PHYSICAL-CHANGE");
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
+        var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2));
+        await using (var scope = run.Store(CompanyA))
+        {
+            await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, Metadata(run), Authorized);
+            var destination = (await scope.Movements.ReadMovementsAsync(receipt.Request.LabelId)).Single(x => x.Kind == StockMovementKind.TransferAccept).Lines.Single();
+            var returned = new StockMovement(Guid.NewGuid(), CompanyA, StockMovementKind.Return, At.AddHours(2).AddMinutes(1),
+                new StockSourceReference("test.actual-unused-return", Guid.NewGuid()), [destination]);
+            Assert.Equal(InventoryWriteOutcome.Recorded, await scope.Movements.RecordMovementAsync(returned, Metadata(run)));
+        }
+        var last = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "2", At.AddHours(3));
+        await using var owner = run.Store(CompanyA);
+        var error = await Assert.ThrowsAsync<InventoryTransferException>(() => owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, Metadata(run), Authorized));
+        Assert.Equal(InventoryTransferCodesV1.LabelVersionConflict, error.Code);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferAcceptances WHERE TransferId=@id", ("@id", plan.TransferId)));
+    }
+
+    [SqlServerFact]
+    public async Task Base_allocation_and_scrap_still_refuse_multiple_live_positions_after_a_real_return()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-MULTIPLE-LIVE");
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
+        var accept = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "3", At.AddHours(2));
+        await using var owner = run.Store(CompanyA);
+        await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accept, Metadata(run), Authorized);
+        var source = (await owner.Movements.ReadMovementsAsync(receipt.Request.LabelId)).Single(x => x.Kind == StockMovementKind.Receipt).Lines.Single();
+        var returned = new StockMovement(Guid.NewGuid(), CompanyA, StockMovementKind.Return, At.AddHours(3),
+            new StockSourceReference("test.actual-unused-return", Guid.NewGuid()),
+            [StockMovementLine.InBaseUnit(source.Position, StockDirection.In, source.PhysicalQuantity.Binding!, 1m)]);
+        await owner.Movements.RecordMovementAsync(returned, Metadata(run));
+        var version = (await owner.DbContext.Labels.SingleAsync(x => x.Id == receipt.Request.LabelId)).Version.ToString(CultureInfo.InvariantCulture);
+        var allocation = new CreatePhysicalSalesAllocationV2(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), receipt.Request.Source.ProductId,
+            receipt.Request.Source.ExpectedProductVersion, receipt.Request.LabelId, version, "1", "SENTETIK multiple live positions", null);
+        var writer = BaseAllocationWriter(owner.Store, owner.DbContext, allocation, receipt.Request.Source.UnitId, "4");
+        Assert.Equal(InventoryAllocationCodesV1.InsufficientFreeStock,
+            (await Assert.ThrowsAsync<InventoryAllocationException>(() => writer.CreateBaseAsync(allocation,
+                Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.PhysicalAllocationWrite }, Authorized))).Code);
+        Assert.Equal(InventoryStockScrapCodesV1.PositionConflict,
+            (await Assert.ThrowsAsync<InventoryStockScrapException>(() => owner.Store.RecordBaseStockScrapAsync(
+                new(Guid.NewGuid(), receipt.Request.LabelId, version, "1", At.AddHours(4), "SENTETIK multiple live positions"),
+                Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.StockScrapRecord }, Authorized))).Code);
+    }
+
+    private static async Task<PlanInventoryTransferV2> DispatchBaseFixtureAsync(Run run,
+        InventoryUnorderedGoodsReceiptRequestV2 request, InventoryUnorderedGoodsReceiptResultV2 result, string quantity)
+    {
+        var plan = new PlanInventoryTransferV2(Guid.NewGuid(), request.LocationId, "Company", CompanyA,
+            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
+            [new(Guid.NewGuid(), request.LabelId, result.LabelVersion, quantity)]);
+        var dispatch = TransferDispatch();
+        await using var scope = run.Store(CompanyA);
+        await scope.Store.PlanBaseAsync(plan, Metadata(run), Authorized);
+        await scope.Store.DispatchBaseAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId),
+            InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
+        return plan;
+    }
+
+    private static async Task SeedBaseTransferHistoryAsync(Run run, PlanInventoryTransferV2 plan, AcceptInventoryTransferLineV2 first, int count)
+    {
+        await using var scope = run.Store(CompanyA);
+        var db = scope.DbContext; var lineId = plan.Lines[0].LineId;
+        var original = await db.TransferAcceptances.AsNoTracking().SingleAsync(x => x.TransferId == plan.TransferId);
+        var originalMovement = await db.Movements.AsNoTracking().SingleAsync(x => x.Id == original.MovementId);
+        var originalLines = await db.PhysicalMovementLines.OfType<BaseUnitMovementLineRow>().AsNoTracking().Where(x => x.MovementId == original.MovementId).ToArrayAsync();
+        var movement = (await scope.Movements.ReadMovementsAsync(plan.Lines[0].LabelId)).Single(x => x.Id == original.MovementId);
+        var documents = await db.TransferReceiptDocumentVersions.AsNoTracking().Where(x => x.DocumentId == original.DocumentId).ToArrayAsync();
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var templateLine = JsonSerializer.Deserialize<InventoryTransferReceiptDocumentLineV2[]>(documents[0].LinesJson, json)!.Single();
+        T Clone<T>(T value) where T : class => (T)db.Entry(value).CurrentValues.ToObject();
+        for (var sequence = 2; sequence <= count; sequence++)
+        {
+            var documentId = Guid.NewGuid(); var documentLine = Guid.NewGuid(); var movementId = Guid.NewGuid();
+            var at = first.AcceptedAtUtc.AddTicks(sequence);
+            var request = first with { ExpectedTransferVersion = (sequence + 1).ToString(CultureInfo.InvariantCulture), AcceptedAtUtc = at,
+                IncomingDocument = new(InventoryTransferReceiptDocumentV1.Kind, documentId, documentLine) };
+            foreach (var template in documents)
+            {
+                var document = Clone(template); document.DocumentId = documentId; document.SourceTransferVersion = sequence + 1;
+                document.ReceivedAtUtc = at; document.RecordedAtUtc = at;
+                document.LinesJson = JsonSerializer.Serialize(new[] { templateLine with { DocumentLineId = documentLine } }, json);
+                db.TransferReceiptDocumentVersions.Add(document);
+            }
+            var nativeMovement = new StockMovement(movementId, CompanyA, StockMovementKind.TransferAccept, at,
+                new StockSourceReference(InventoryTransfer.SourceKind, plan.TransferId, documentLine), movement.Lines);
+            var stored = Clone(originalMovement); stored.Id = movementId; stored.SourceLineId = documentLine;
+            stored.OccurredAtUtc = at; stored.RecordedAtUtc = at; stored.PayloadHash = InventoryStore.PayloadHash(nativeMovement);
+            db.Movements.Add(stored);
+            foreach (var template in originalLines)
+            {
+                var row = Clone(template); row.MovementId = movementId; db.PhysicalMovementLines.Add(row);
+            }
+            var acceptance = Clone(original); acceptance.Sequence = sequence; acceptance.MovementId = movementId;
+            acceptance.DocumentId = documentId; acceptance.DocumentLineId = documentLine;
+            acceptance.AcceptedAtUtc = at; acceptance.RecordedAtUtc = at; acceptance.LabelVersionAfterAcceptance = sequence + 2;
+            acceptance.PayloadHash = InventoryStore.GenealogyPayloadHash(new { transferId = plan.TransferId, request = new { lineId, request } });
+            db.TransferAcceptances.Add(acceptance);
+        }
+        var header = await db.Transfers.SingleAsync(x => x.Id == plan.TransferId); header.Version = count + 2;
+        var label = await db.Labels.SingleAsync(x => x.Id == plan.Lines[0].LabelId); label.Version = count + 2;
+        var destination = await db.PhysicalBalances.OfType<BaseUnitBalanceRow>().SingleAsync(x => x.LabelId == label.Id && x.LocationId == plan.DestinationLocationId);
+        destination.BaseQuantity = count;
+        await db.SaveChangesAsync();
+    }
+
+    private sealed class RejectBaseTransferLabelCas : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData data, InterceptionResult<int> result, CancellationToken token = default)
+        {
+            var label = data.Context!.ChangeTracker.Entries<LabelRow>().SingleOrDefault(x => x.State == EntityState.Modified);
+            if (label is not null) label.Property(x => x.Version).OriginalValue--;
+            return ValueTask.FromResult(result);
+        }
     }
     private static async Task<AcceptInventoryTransferLineV2> BaseIncomingDocumentAsync(Run run, Guid id, Guid line, string quantity, DateTimeOffset at, IReadOnlyList<InventoryTransferBaseBucketInputV2>? buckets = null)
     {

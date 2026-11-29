@@ -401,7 +401,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AK-4b (KLN-D119): +3 allocation piece facts (create/change/release, definite shipment, 52022 Down guard), ordinal-sorted; SQL execution NOT_RUN (10cf1aea… -> 2d0b7ef5…).
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
-                "2ce24396b58a9253ff154930233e6d3c01232d645bc3e8e2ecffcb7e900963f6",
+                "4abbb6a2e66ebc66065e001b3cd204bb6ea492c76f14f72057c1a5e91c3d7fe8",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).

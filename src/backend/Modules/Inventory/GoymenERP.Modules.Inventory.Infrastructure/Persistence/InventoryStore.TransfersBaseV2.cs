@@ -158,7 +158,8 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         var latest = frame.Accepted.Where(x => x.LineId == lineId).OrderBy(x => x.Sequence).LastOrDefault();
         var expectedLabelVersion = latest?.LabelVersionAfterAcceptance ?? frame.Actual.Single(x => x.LineId == lineId).LabelVersionAfterDispatch;
         var label = frame.Labels[line.LabelId];
-        if (label.Version != expectedLabelVersion) throw TransferError(409, InventoryTransferCodesV1.LabelVersionConflict);
+        if (!await BaseClassificationOnlyGapAsync(label.Id, expectedLabelVersion, label.Version, token))
+            throw TransferError(409, InventoryTransferCodesV1.LabelVersionConflict);
         InventoryTransferAcceptanceEffect effect;
         try { effect = frame.Aggregate.AcceptBaseLine(version, lineId, request.AcceptedAtUtc, document, StockPhysicalQuantityV1.InBaseUnit(binding, quantity), BaseTransferSelections(request.Buckets, binding)); }
         catch (InventoryRuleException error) { throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict, error); }

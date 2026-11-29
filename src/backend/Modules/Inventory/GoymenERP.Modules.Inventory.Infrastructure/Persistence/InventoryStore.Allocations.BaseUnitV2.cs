@@ -169,7 +169,10 @@ public sealed partial class InventoryStore
         if (label.Version != expectedVersion) throw AllocationError(409, InventoryAllocationCodesV1.LabelVersionConflict);
         if (label.ProductId != productId || label.StockQuantityKind != 2) throw AllocationError(422, InventoryAllocationCodesV1.InvalidReference);
         var material = IdentityOnly(label); var binding = material.BaseUnitBinding ?? throw AllocationError(503, InventoryAllocationCodesV1.InvalidReference);
-        var balances = await dbContext.PhysicalBalances.Where(x => x.LabelId == label.Id).ToArrayAsync(token);
+        // A completed transfer retains its empty source position in the same ledger.
+        // Ignore only known base-unit zero rows; malformed or multiple live positions still refuse.
+        var balances = (await dbContext.PhysicalBalances.Where(x => x.LabelId == label.Id).ToArrayAsync(token))
+            .Where(x => x is not BaseUnitBalanceRow { BaseQuantity: 0m }).ToArray();
         if (balances.Length != 1 || balances[0] is not BaseUnitBalanceRow balance || balance.Block != (int)BlockState.Free)
             throw AllocationError(409, InventoryAllocationCodesV1.InsufficientFreeStock);
         _ = StoredBalance(balance, material);

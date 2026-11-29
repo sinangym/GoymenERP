@@ -133,15 +133,15 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements"));
     }
 
-    private static async Task<(InventoryUnorderedGoodsReceiptRequestV2 Request, InventoryUnorderedGoodsReceiptResultV2 Result)> NativeBaseReceiptAsync(Run run, string suffix)
+    private static async Task<(InventoryUnorderedGoodsReceiptRequestV2 Request, InventoryUnorderedGoodsReceiptResultV2 Result)> NativeBaseReceiptAsync(Run run, string suffix, decimal quantity = 3m)
     {
         var settings = GoodsReceiptSettings(run); var day = new DateOnly(2026, 9, 23);
         var profile = await settings.GetUnitProfileAsync(SettingsUnitIdentitiesV1.Piece, day);
         var request = new InventoryUnorderedGoodsReceiptRequestV2(Guid.NewGuid(),
             new(CompanyA, Guid.NewGuid(), Guid.NewGuid(), "1", Product, "1", profile.UnitId, profile.Profile.ProfileId,
-                profile.Profile.Version, "3", GoodsReceiptTime, day), Guid.NewGuid(), Guid.NewGuid(), "SYN-BASE-COST-" + suffix,
+                profile.Profile.Version, quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), GoodsReceiptTime, day), Guid.NewGuid(), Guid.NewGuid(), "SYN-BASE-COST-" + suffix,
             null, null, [], StockPartyKind.Company, CompanyA, StockPartyKind.Company, CompanyA,
-            await run.LocationOfAsync(CompanyA), BlockState.Free, Guid.NewGuid(), null, BaseQuantity: 3m);
+            await run.LocationOfAsync(CompanyA), BlockState.Free, Guid.NewGuid(), null, BaseQuantity: quantity);
         await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString); await connection.OpenAsync();
         await using var transaction = (DbTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
         await using var participant = await InventoryGoodsReceiptParticipant.EnlistAsync(connection, transaction, CompanyA, settings,

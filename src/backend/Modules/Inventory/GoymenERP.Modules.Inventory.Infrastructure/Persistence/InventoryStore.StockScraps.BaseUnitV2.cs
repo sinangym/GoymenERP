@@ -52,7 +52,10 @@ public sealed partial class InventoryStore
         if (label is null) throw StockScrapError(404, InventoryStockScrapCodesV1.LabelNotFound);
         if (label.Version != version) throw StockScrapError(409, InventoryStockScrapCodesV1.LabelVersionConflict);
         var identity = IdentityOnly(label); var binding = identity.BaseUnitBinding ?? throw StockScrapError(409, InventoryStockScrapCodesV1.PositionConflict);
-        var rows = await dbContext.PhysicalBalances.AsNoTracking().Where(x => x.LabelId == label.Id).ToArrayAsync(token); await fence(token);
+        // A completed transfer retains its empty source position in the same ledger.
+        // Ignore only known base-unit zero rows; malformed or multiple live positions still refuse.
+        var rows = (await dbContext.PhysicalBalances.AsNoTracking().Where(x => x.LabelId == label.Id).ToArrayAsync(token))
+            .Where(x => x is not BaseUnitBalanceRow { BaseQuantity: 0m }).ToArray(); await fence(token);
         if (rows.Length != 1 || rows[0] is not BaseUnitBalanceRow balance) throw StockScrapError(409, InventoryStockScrapCodesV1.PositionConflict);
         var stored = StoredBalance(balance, identity);
         if (balance.OwnerKind != (int)StockPartyKind.Company || balance.OwnerId != company || balance.CustodianKind != (int)StockPartyKind.Company || balance.CustodianId != company)

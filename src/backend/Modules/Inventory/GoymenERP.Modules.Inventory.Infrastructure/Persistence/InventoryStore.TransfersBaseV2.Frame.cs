@@ -26,10 +26,39 @@ public sealed partial class InventoryStore
             var dispatch = await dbContext.TransferDispatches.AsNoTracking().SingleOrDefaultAsync(x => x.TransferId == id, token);
             var actual = await dbContext.TransferDispatchLines.AsNoTracking().Where(x => x.TransferId == id).ToArrayAsync(token);
             var buckets = await dbContext.TransferBuckets.AsNoTracking().Where(x => x.TransferId == id).OrderBy(x => x.Sequence).ToArrayAsync(token);
-            var accepted = await dbContext.TransferAcceptances.AsNoTracking().Where(x => x.TransferId == id).OrderBy(x => x.AcceptedAtUtc).ThenBy(x => x.Sequence).Take(1001).ToArrayAsync(token);
-            if (accepted.Length > 1000 || buckets.Length > InventoryTransferApiV1.MaximumLines * 2
+            // The request line count is bounded; lifetime receipt history is not a business limit.
+            // Read each immutable line history by its native sequence key in bounded SQL pages.
+            var historyRows = new List<InventoryTransferAcceptanceRow>();
+            const int historyPageSize = 256;
+            foreach (var line in lines)
+            {
+                var afterSequence = 0;
+                while (true)
+                {
+                    var page = await dbContext.TransferAcceptances.AsNoTracking()
+                        .Where(x => x.TransferId == id && x.LineId == line.LineId && x.Sequence > afterSequence)
+                        .OrderBy(x => x.Sequence).Take(historyPageSize).ToArrayAsync(token);
+                    historyRows.AddRange(page);
+                    if (page.Length < historyPageSize) break;
+                    afterSequence = page[^1].Sequence;
+                }
+            }
+            var accepted = historyRows.OrderBy(x => x.AcceptedAtUtc).ThenBy(x => x.Sequence).ToArray();
+            if (buckets.Length > InventoryTransferApiV1.MaximumLines * 2
                 || dispatch is null && (actual.Length != 0 || buckets.Length != 0 || accepted.Length != 0)
                 || dispatch is not null && actual.Length != lines.Length) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
+            if (dispatch is not null)
+                foreach (var line in lines)
+                {
+                    var previousVersion = actual.Single(x => x.LineId == line.LineId).LabelVersionAfterDispatch;
+                    foreach (var receipt in accepted.Where(x => x.LineId == line.LineId).OrderBy(x => x.Sequence))
+                    {
+                        if (receipt.LabelVersionAfterAcceptance is not { } receiptVersion || receiptVersion <= previousVersion
+                            || !await BaseClassificationOnlyGapAsync(line.LabelId, previousVersion, receiptVersion - 1, token))
+                            throw TransferError(503, InventoryTransferCodesV1.Unavailable);
+                        previousVersion = receiptVersion;
+                    }
+                }
             var inputs = dispatch is null ? null : lines.Select(line =>
             {
                 var binding = BaseTransferBinding(line); var measured = actual.Single(x => x.LineId == line.LineId);
@@ -53,7 +82,6 @@ public sealed partial class InventoryStore
                 if (!history.Select(x => x.Sequence).SequenceEqual(Enumerable.Range(1, history.Length))) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
                 foreach (var receipt in history)
                     if (receipt.QuantityKind != 2 || receipt.AcceptedBaseQuantity is not > 0m || receipt.DocumentLineId is null
-                        || receipt.LabelVersionAfterAcceptance != checked(measured.LabelVersionAfterDispatch + receipt.Sequence)
                         || receipt.UnitId != binding.UnitId || receipt.UnitProfileId != binding.ProfileId || receipt.UnitProfileVersion != binding.ProfileVersion || receipt.QuantityScale != binding.Scale)
                         throw TransferError(503, InventoryTransferCodesV1.Unavailable);
                 return new InventoryTransferDispatchLine(line.LineId, line.ExpectedLabelVersion, balances);
@@ -74,6 +102,26 @@ public sealed partial class InventoryStore
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or InventoryRuleException or OverflowException)
         { throw TransferError(503, InventoryTransferCodesV1.Unavailable, error); }
+    }
+    // A quality-only command has an immutable, company-filtered native receipt for its new
+    // label version. Never treat an unexplained version change as harmless metadata.
+    private async Task<bool> BaseClassificationOnlyGapAsync(Guid labelId, long afterVersion, long throughVersion, CancellationToken token)
+    {
+        if (throughVersion < afterVersion) return false;
+        if (throughVersion == afterVersion) return true;
+        var proven = new HashSet<long>();
+        await foreach (var json in dbContext.Commands.AsNoTracking()
+            .Where(x => x.TargetId == labelId && x.CommandName == ClassifyLabelCommand)
+            .Select(x => x.ResultJson).AsAsyncEnumerable().WithCancellation(token))
+        {
+            ClassificationCommandResult? result;
+            try { result = JsonSerializer.Deserialize<ClassificationCommandResult>(json, Json); }
+            catch (JsonException) { return false; }
+            if (result?.Classification is not { } classification || classification.LabelId != labelId
+                || !TryVersion(classification.LabelVersion, out var version)) return false;
+            if (version > afterVersion && version <= throughVersion && !proven.Add(version)) return false;
+        }
+        return proven.Count == throughVersion - afterVersion;
     }
     private static InventoryTransferViewV2 BaseTransferView(BaseTransferFrame frame)
     {
