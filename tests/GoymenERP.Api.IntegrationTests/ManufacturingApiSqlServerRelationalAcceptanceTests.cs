@@ -1618,6 +1618,13 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
                 InventoryMetadata(writer)));
         }
 
+        // Keep the native HTTP assertion in one source-backed frame; the safe CI receipt
+        // can report its closed status pair without printing an error body or request.
+        private static void RequireCreated(HttpResponseMessage response)
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+
         /// <summary>An approved plan of one roll and its open order in company A, through the API.</summary>
         public async Task<(Guid OrderId, Guid Roll)> OpenOrderAsync(
             string user,
@@ -1628,7 +1635,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
             var roll = await StockedLabelAsync($"SYN-MFG-ORDER-{Guid.NewGuid():N}", costedInput);
             var plan = new SavePlanRequestV1(Guid.NewGuid(), await WorkCenterOfKindAsync(CompanyA, process.ToString()),
                 [new PlannedInputRequestV1(roll.Id, "1000", roll.Version)], null);
-            Assert.Equal(HttpStatusCode.Created, (await client.PostWithKeyAsync($"{Base}/plans", plan)).StatusCode);
+            RequireCreated(await client.PostWithKeyAsync($"{Base}/plans", plan));
             await EnterTerminAsync(plan.PlanId);
             Assert.Equal(HttpStatusCode.OK, (await (await ApproverAsync(CompanyA)).PostWithKeyAsync($"{Base}/plans/{plan.PlanId}/approval",
                 new ApprovePlanRequestV1(1))).StatusCode);
