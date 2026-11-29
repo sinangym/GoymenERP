@@ -114,6 +114,73 @@ public sealed partial class PurchaseUnorderedCommercialReviewRulesTests
         Assert.Throws<PurchasingServiceException>(() => PurchaseUnorderedCommercialReviewServiceV1.Restore(row));
     }
 
+    [Theory]
+    [InlineData(false, "commit")]
+    [InlineData(false, "dispose")]
+    [InlineData(true, "commit")]
+    [InlineData(true, "dispose")]
+    public async Task Committed_commercial_review_withholds_after_the_last_transaction_await_and_replays_the_original_receipt(
+        bool replay, string lossAt)
+    {
+        var world = World();
+        var record = PurchaseUnorderedCommercialReviewRulesV1.Prepare(world.Invoice, world.Receipt, world.Request, "reviewer", Now);
+        var json = JsonSerializer.Serialize(record, PurchasingJson.Options);
+        var retained = new PurchaseUnorderedCommercialReviewRow
+        {
+            CompanyId = world.Invoice.CompanyId, ReviewId = world.Request.ReviewId, InvoiceId = world.Invoice.Id,
+            InvoiceLineId = world.Request.InvoiceLineId, InvoiceVersion = world.Invoice.Version,
+            AcceptanceId = world.Request.AcceptanceId, AcceptanceLineId = world.Request.AcceptanceLineId, AcceptanceVersion = 1,
+            KeyHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha("retained-key"),
+            RequestHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(JsonSerializer.Serialize(world.Request, PurchasingJson.Options)),
+            RecordJson = json, RecordHash = PurchaseUnorderedPhysicalReceiptContractV1.Sha(json), ActorId = "reviewer", CorrelationId = "first-correlation",
+        };
+        // Unit fault seam only: the durable owner-shaped receipt and audit counts model
+        // persistence; no InMemory/SQL transaction or rollback proof is claimed here.
+        PurchaseUnorderedCommercialReviewRow? stored = replay ? retained : null;
+        var reviewWrites = replay ? 1 : 0; var auditWrites = replay ? 1 : 0;
+        var granted = true; var revokeOnce = true; var disposed = false; var cleaned = false;
+        async Task<PurchaseUnorderedCommercialReviewWriteV1> PersistAsync()
+        {
+            disposed = false; cleaned = false;
+            var isReplay = stored is not null;
+            stored ??= retained;
+            if (!isReplay) { reviewWrites++; auditWrites++; }
+            try
+            {
+                await Task.Yield(); // The commit may yield after the durable receipt exists.
+                if (revokeOnce && lossAt == "commit") granted = false;
+                return new(PurchaseUnorderedCommercialReviewServiceV1.Restore(stored), isReplay, stored.CorrelationId);
+            }
+            finally
+            {
+                await Task.Yield(); // Asynchronous transaction disposal follows the return expression.
+                if (revokeOnce && lossAt == "dispose") granted = false;
+                disposed = true; cleaned = true;
+            }
+        }
+        Task FenceAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.True(disposed); Assert.True(cleaned);
+            return granted ? Task.CompletedTask : Task.FromException(new PurchasingServiceException(403, "forbidden"));
+        }
+        PurchaseUnorderedCommercialReviewWriteV1? released = null;
+        var refusal = await Assert.ThrowsAsync<PurchasingServiceException>(async () => released =
+            await PurchaseUnorderedCommercialReviewServiceV1.ReleaseCommittedAsync(PersistAsync, FenceAsync, CancellationToken.None));
+        Assert.Equal((403, "forbidden"), (refusal.Status, refusal.Code));
+        Assert.Null(released);
+        Assert.Same(retained, stored);
+        Assert.Equal((1, 1), (reviewWrites, auditWrites));
+        Assert.Equal(json, stored!.RecordJson);
+        granted = true; revokeOnce = false;
+        var retry = await PurchaseUnorderedCommercialReviewServiceV1.ReleaseCommittedAsync(PersistAsync, FenceAsync, CancellationToken.None);
+        Assert.True(retry.IsReplay);
+        Assert.Equal("first-correlation", retry.OriginalCorrelationId);
+        Assert.Equal(world.Request.ReviewId, retry.Record.Request.ReviewId);
+        Assert.Equal(json, JsonSerializer.Serialize(retry.Record, PurchasingJson.Options));
+        Assert.Equal((1, 1), (reviewWrites, auditWrites));
+    }
+
     private static (PurchaseIncomingInvoiceSnapshot Invoice, PurchaseUnorderedPhysicalReceiptRecordV1 Receipt,
         RecordPurchaseUnorderedCommercialReviewV1 Request) World()
     {

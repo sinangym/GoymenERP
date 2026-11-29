@@ -25,6 +25,25 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        return await ReleaseCommittedAsync(() => RecordCoreAsync(scope, request, metadata, cancellationToken),
+            token => Fence(scope, token), cancellationToken);
+    }
+
+    // RecordCore owns the transaction, including its asynchronous disposal and cleanup.
+    // ADR-011: a retained success is not a current grant to disclose its invoice facts.
+    // A denied response leaves that exact receipt intact for an authorized same-key replay.
+    internal static async Task<PurchaseUnorderedCommercialReviewWriteV1> ReleaseCommittedAsync(
+        Func<Task<PurchaseUnorderedCommercialReviewWriteV1>> persist,
+        Func<CancellationToken, Task> requireStillAuthorized, CancellationToken cancellationToken)
+    {
+        var retained = await persist();
+        await requireStillAuthorized(cancellationToken);
+        return retained;
+    }
+
+    private async Task<PurchaseUnorderedCommercialReviewWriteV1> RecordCoreAsync(Scope scope,
+        RecordPurchaseUnorderedCommercialReviewV1 request, PurchasingCommandMetadata metadata, CancellationToken cancellationToken)
+    {
         if (!PurchaseUnorderedCommercialReviewContractV1.Valid(request) || metadata is null
             || !Text(metadata.IdempotencyKey) || !Text(metadata.CorrelationId)) throw Failure(400);
         if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
