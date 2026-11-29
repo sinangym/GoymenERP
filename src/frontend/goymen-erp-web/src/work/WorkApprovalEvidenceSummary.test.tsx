@@ -36,8 +36,8 @@ function install(answer: () => Response | Promise<Response> = () => json(reply()
 }
 function mount() {
   const router = createMemoryRouter([{ path: '/', element: <AppShell />, children: [
-    { path: 'evidence', element: <CapabilityRoute capability={AI_PANEL_CAPABILITY}><WorkApprovalEvidenceSummary companyId={COMPANY_A} kind={kind} itemId={itemId} expectedVersion="7" /></CapabilityRoute> },
-    { path: 'next', element: <CapabilityRoute capability={AI_PANEL_CAPABILITY}><WorkApprovalEvidenceSummary companyId={COMPANY_A} kind={kind} itemId={itemId} expectedVersion="8" /></CapabilityRoute> },
+    { path: 'evidence', element: <CapabilityRoute capability={[AI_PANEL_CAPABILITY]}><WorkApprovalEvidenceSummary companyId={COMPANY_A} kind={kind} itemId={itemId} expectedVersion="7" /></CapabilityRoute> },
+    { path: 'next', element: <CapabilityRoute capability={[AI_PANEL_CAPABILITY]}><WorkApprovalEvidenceSummary companyId={COMPANY_A} kind={kind} itemId={itemId} expectedVersion="8" /></CapabilityRoute> },
   ] }], { initialEntries: ['/evidence'] })
   render(<ShellProvider queryClient={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 0 } } })}><RouterProvider router={router} /></ShellProvider>)
   return router

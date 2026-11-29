@@ -666,7 +666,7 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
         ? <WorkSalesSummary companyId={preview.companyId} draftId={preview.itemId} expectedVersion={preview.sourceVersion} /> : null}
       {kind === 'purchasing.order.v1' && hasCapability(shell, AI_PANEL_CAPABILITY) && hasCapability(shell, 'purchasing.orders.detail')
         ? <WorkPurchasingSummary companyId={preview.companyId} orderId={preview.itemId} expectedVersion={preview.sourceVersion} /> : null}
-      {kind !== 'sales.order.v1' && kind !== 'purchasing.order.v1' && !reconciledHistorical
+      {kind !== 'sales.order-draft.v1' && kind !== 'purchasing.order.v1' && !reconciledHistorical
         ? <WorkApprovalEvidenceSummary companyId={preview.companyId} kind={kind} itemId={preview.itemId} expectedVersion={preview.sourceVersion} /> : null}
       {(preview.pending || (salesRequest || salesQuoteConversion) && preview.rejectionSupported === true) && !reconciledHistorical ? <fieldset disabled={frozen}>
         {salesDiscount && preview.salesDiscount ? <><p>{DISCOUNT.reasonHelp}</p>{preview.salesDiscount.lines.filter(line=>line.discountCheck?.requiresApproval===true&&line.discountCheck.approvedBy===null).map(line=><label key={line.lineId}>{DISCOUNT.lineReason(line.lineNo)}<textarea value={currentDiscountReasons[line.lineId]??''} onChange={event=>{setDiscountReasons({...currentDiscountReasons,[line.lineId]:event.target.value});setDiscountReasonBinding(currentDiscountBinding)}} /></label>)}</> : null}
