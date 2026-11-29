@@ -96,7 +96,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         var frame = await BaseTransferFrameAsync(header, token);
         if (!SameOutgoingBinding(proof, header.CompanyId, id, request.OutgoingDocumentId, parsed.DocumentVersion, frame.Lines))
             throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-        await RequireBaseReverseDispatchAsync(frame, token);
+        var reverseBalances = await RequireBaseReverseDispatchAsync(frame, token);
         var ids = frame.Lines.Select(x => x.LabelId).ToArray();
         if (await dbContext.PhysicalAllocations.AnyAsync(x => ids.Contains(x.LabelId) && x.Status == (int)StockAllocationStatus.Active, token))
             throw TransferError(409, InventoryTransferCodesV1.ActiveAllocationConflict);
@@ -106,7 +106,9 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         {
             var label = frame.Labels[line.LabelId];
             if (label.Version != line.ExpectedLabelVersion) throw TransferError(409, InventoryTransferCodesV1.LabelVersionConflict);
-            var stored = balances.Where(x => x.LabelId == line.LabelId).Select(x => StoredBalance(x, IdentityOnly(label))).ToArray();
+            var stored = reverseBalances is null
+                ? balances.Where(x => x.LabelId == line.LabelId).Select(x => StoredBalance(x, IdentityOnly(label))).ToArray()
+                : reverseBalances[line.LineId];
             if (stored.Length == 0) throw TransferError(409, InventoryTransferCodesV1.SourcePositionConflict);
             return new InventoryTransferDispatchLine(line.LineId, label.Version, stored);
         }).ToArray();

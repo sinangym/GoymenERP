@@ -263,6 +263,92 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferReversalLines WHERE TransferId=@id AND AcceptanceSequence=1", ("@id", reverse.ReverseTransferId)));
     }
     [SqlServerFact]
+    public Task Base_reverse_first_receipt_dispatches_only_its_one_unit_and_serializes_competing_reversals()
+        => BaseSelectedReceiptReverseAsync(1, "1");
+
+    [SqlServerFact]
+    public Task Base_reverse_second_receipt_dispatches_only_its_two_units_and_serializes_competing_reversals()
+        => BaseSelectedReceiptReverseAsync(2, "2");
+
+    private async Task BaseSelectedReceiptReverseAsync(int sequence, string quantity)
+    {
+        await using var run = await Run.StartAsync();
+        var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-SELECTED-REVERSE");
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
+        var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2));
+        await using (var scope = run.Store(CompanyA))
+            await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, Metadata(run), Authorized);
+        var second = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "2", At.AddHours(3));
+        InventoryTransferViewV2 original;
+        await using (var scope = run.Store(CompanyA))
+            original = (await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, second, Metadata(run), Authorized)).Transfer;
+        var labelVersion = original.Lines[0].Acceptances!.Last().LabelVersionAfterAcceptance;
+        var selected = original.Lines[0].Acceptances!.Single(x => x.Sequence == sequence);
+        var reverse = new ReverseInventoryTransferV2(Guid.NewGuid(), original.Version, At.AddHours(4), "SENTETIK seçilmiş gerçek kabul geri gönderiliyor",
+            [new(Guid.NewGuid(), plan.Lines[0].LineId, sequence, labelVersion, quantity)]);
+        var competing = reverse with { ReverseTransferId = Guid.NewGuid(), Lines = [reverse.Lines[0] with { LineId = Guid.NewGuid() }] };
+        await using (var scope = run.Store(CompanyA))
+        {
+            var excess = reverse with { Lines = [reverse.Lines[0] with { PlannedQuantity = "3" }] };
+            Assert.Equal(InventoryTransferCodesV1.SourcePositionConflict,
+                (await Assert.ThrowsAsync<InventoryTransferException>(() => scope.Store.ReverseBaseAsync(plan.TransferId, excess, Metadata(run), Authorized))).Code);
+            var saved = await scope.Store.ReverseBaseAsync(plan.TransferId, reverse, Metadata(run), Authorized);
+            Assert.Equal(selected.ReceiptDocumentLineId, saved.Reversal.Lines[0].ReceiptDocumentLineId);
+            await scope.Store.ReverseBaseAsync(plan.TransferId, competing, Metadata(run), Authorized);
+        }
+        var outgoing = TransferDispatch() with { DispatchedAtUtc = At.AddHours(5) };
+        var metadata = Metadata(run);
+        await using (var scope = run.Store(CompanyA, new RejectBaseTransferLabelCas()))
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => scope.Store.DispatchBaseAsync(reverse.ReverseTransferId, outgoing,
+                EffectiveOutgoing(reverse.ReverseTransferId, outgoing, reverse.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, metadata, Authorized));
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatches WHERE TransferId=@id", ("@id", reverse.ReverseTransferId)));
+
+        var competingMetadata = Metadata(run);
+        async Task<(bool Success, string? Code)> DispatchAsync(ReverseInventoryTransferV2 request, InventoryCommandMetadata command)
+        {
+            await using var scope = run.Store(CompanyA);
+            try
+            {
+                var result = await scope.Store.DispatchBaseAsync(request.ReverseTransferId, outgoing,
+                    EffectiveOutgoing(request.ReverseTransferId, outgoing, request.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, command, Authorized);
+                Assert.Equal(quantity, result.Transfer.Lines[0].DispatchedQuantity);
+                return (true, null);
+            }
+            catch (InventoryTransferException error) { return (false, error.Code); }
+        }
+        var outcomes = await Task.WhenAll(DispatchAsync(reverse, metadata), DispatchAsync(competing, competingMetadata));
+        Assert.Single(outcomes.Where(x => x.Success));
+        Assert.Equal(InventoryTransferReverseCodesV1.LineAlreadyReversed, Assert.Single(outcomes.Where(x => !x.Success)).Code);
+        Assert.Equal(3m - decimal.Parse(quantity, CultureInfo.InvariantCulture), await run.ScalarAsync<decimal>(
+            "SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
+            ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
+        var winner = outcomes[0].Success ? reverse : competing;
+        var winnerMetadata = outcomes[0].Success ? metadata : competingMetadata;
+        await using (var scope = run.Store(CompanyA))
+        {
+            var replay = await scope.Store.DispatchBaseAsync(winner.ReverseTransferId, outgoing,
+                EffectiveOutgoing(winner.ReverseTransferId, outgoing, winner.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, winnerMetadata, Authorized);
+            Assert.True(replay.IsReplay);
+            Assert.Equal(winnerMetadata.CorrelationId, replay.OriginalCorrelationId);
+            Assert.Equal(quantity, replay.Transfer.Lines[0].DispatchedQuantity);
+            Assert.Equal(InventoryTransferReverseCodesV1.LineAlreadyReversed,
+                (await Assert.ThrowsAsync<InventoryTransferException>(() => scope.Store.ReverseBaseAsync(plan.TransferId,
+                    reverse with { ReverseTransferId = Guid.NewGuid() }, Metadata(run), Authorized))).Code);
+            await scope.Store.CancelBaseDispatchAsync(winner.ReverseTransferId,
+                new("2", At.AddHours(6), "SENTETIK seçilmiş ters çıkış fiziksel olarak yapılmadı"), null, null, Metadata(run), Authorized);
+        }
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
+            ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatches WHERE TransferId IN (@first,@second)",
+            ("@first", reverse.ReverseTransferId), ("@second", competing.ReverseTransferId)));
+        Assert.Equal(decimal.Parse(quantity, CultureInfo.InvariantCulture), await run.ScalarAsync<decimal>(
+            "SELECT SUM(ActualBaseQuantity) FROM inventory.TransferDispatchLines WHERE TransferId IN (@first,@second)",
+            ("@first", reverse.ReverseTransferId), ("@second", competing.ReverseTransferId)));
+    }
+
+    [SqlServerFact]
     public async Task Base_transfer_history_beyond_one_thousand_receipts_completes_the_last_native_acceptance_and_replays_once()
     {
         await using var run = await Run.StartAsync();
