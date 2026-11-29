@@ -28,8 +28,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var otherCompany = await ListLossInboxAsync(run, CompanyB, approver);
 
         var item = Assert.Single(open.Items!);
-        Assert.Equal((InventoryWorkInboxFence.TransferLineItemId("inventory.transfer-loss.v1", plan.TransferId, lineId),
-                maker.ActorId, "/stok/transferler/kayip-onaylari", TimeSpan.Zero),
+        var expectedItemId = InventoryWorkInboxFence.TransferLineItemId("inventory.transfer-loss.v1", plan.TransferId, lineId);
+        Assert.Equal((expectedItemId,
+                maker.ActorId, $"/onaylarim/inventory.transfer-loss.v1/{expectedItemId:D}", TimeSpan.Zero),
             (item.ItemId, item.PreparedBy, item.Link, item.WaitingSinceUtc.Offset));
         Assert.Equal(plan.DestinationLocationId, item.Scope!.LocationId);
         var rule = Assert.Single(item.Rules);
