@@ -67,7 +67,8 @@ it('preparation entry uses actual catalog identity and only reads a structured p
 it.each(['session', 'company'])('discards a late owner handoff response after the %s boundary changes', async change => {
   let release: ((response: Response) => void) | undefined
   const pending = new Promise<Response>(resolve => { release = resolve })
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/ai/preparations/') ? pending : json(workspace())))
+  let preparationReads = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/ai/preparations/') ? ++preparationReads === 1 ? pending : json({}, 503) : json(workspace())))
   const oldPreparation = preparation(), view = show()
   await waitFor(() => expect(release).toBeDefined())
   // Readiness is asserted against an actual in-flight POST, not just an allocated promise.
