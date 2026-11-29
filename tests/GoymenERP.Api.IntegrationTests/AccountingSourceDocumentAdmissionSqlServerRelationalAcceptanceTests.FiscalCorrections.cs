@@ -162,6 +162,43 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var request=FiscalSqlPurchase();var admission=await run.AdmitAsync(CompanyA,request);await OpenVoucherPeriod(run);
         var posted=await ApproveVoucher(run,admission.VoucherDraftId!.Value,_=>Task.CompletedTask);
         var period=await run.ScalarAsync<Guid>("SELECT PeriodId FROM accounting.Journals WHERE CompanyId=@c AND Id=@id",("@c",CompanyA),("@id",posted.JournalId!.Value));
+        // SQL's exact decimal(38,18) zero side and a native empty-side sum are numerically identical
+        // despite their retained representation. Admission must use numeric equality, not JSON bytes.
+        await using (var proofScope = run.Factory.Services.CreateAsyncScope())
+        {
+            var services = proofScope.ServiceProvider;
+            var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+            var db = services.GetRequiredService<AccountingDbContext>();
+            var line = await db.JournalLines.AsNoTracking().SingleAsync(x => x.JournalId == posted.JournalId
+                && x.AccountId == Inventory150 && x.Debit > 0m);
+            var nativeEmptySide = Array.Empty<decimal>().Sum();
+            Assert.Equal(nativeEmptySide, line.Credit);
+            Assert.NotEqual(decimal.GetBits(nativeEmptySide)[3], decimal.GetBits(line.Credit)[3]);
+            var owner = FiscalCorrectionOwner(services, company, request);
+            var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId,
+                request.Lines[0].QuantityProof!.SourceLineId, "5", 6m, "resale");
+            Assert.Equal(600m, (await owner.PreviewAsync(selection, _ => Task.CompletedTask)).SelectedValue);
+            // These are deliberate corruption probes in this test's isolated synthetic database only.
+            // Each preserves valid SQL scalar values but must fail the original posting's exact proof.
+            var key = $"CompanyId='{CompanyA:D}' AND JournalId='{posted.JournalId.Value:D}' AND LineNumber={line.LineNumber}";
+            foreach (var change in new[] {
+                "Debit=Debit+0.01",
+                $"AccountId='{Expense770:D}'",
+                "Credit=Debit, Debit=0" })
+            {
+                try
+                {
+                    await run.ExecuteAsync($"UPDATE accounting.JournalLines SET {change} WHERE {key}");
+                    await Assert.ThrowsAsync<AccountingStoreException>(() => owner.PreviewAsync(selection, _ => Task.CompletedTask));
+                    Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalCorrections WHERE CompanyId=@c", ("@c", CompanyA)));
+                }
+                finally
+                {
+                    await run.ExecuteAsync($"UPDATE accounting.JournalLines SET AccountId='{line.AccountId:D}', Debit={line.Debit.ToString(System.Globalization.CultureInfo.InvariantCulture)}, Credit={line.Credit.ToString(System.Globalization.CultureInfo.InvariantCulture)} WHERE {key}");
+                }
+            }
+            Assert.Equal(600m, (await owner.PreviewAsync(selection, _ => Task.CompletedTask)).SelectedValue);
+        }
         var proposals=new[]{Guid.NewGuid(),Guid.NewGuid()};
         await using(var scope=run.Factory.Services.CreateAsyncScope())
         {

@@ -111,7 +111,10 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
             account = x.Key, debit = x.Where(y => y.Side == AccountingSourceDocumentSidesV1.Debit).Sum(y => y.Amount),
             credit = x.Where(y => y.Side == AccountingSourceDocumentSidesV1.Credit).Sum(y => y.Amount) }).ToArray();
         var actualTotals = posted.GroupBy(x => x.AccountId).OrderBy(x => x.Key).Select(x => new { account = x.Key, debit = x.Sum(y => y.Debit), credit = x.Sum(y => y.Credit) }).ToArray();
-        if (JsonSerializer.Serialize(expectedTotals, Json) != JsonSerializer.Serialize(actualTotals, Json)) throw Conflict();
+        // Compare the exact typed account/debit/credit values. SQL decimal(38,18) retains trailing scale,
+        // including a zero credit/debit, whereas Sum over the empty source side returns scale-zero 0m.
+        // JSON bytes distinguish those equal decimals; no monetary tolerance or rounding belongs here.
+        if (!expectedTotals.SequenceEqual(actualTotals)) throw Conflict();
         var mapped = await mappings.ResolveAsync(captured, AccountingPostingAccountMappingPurposesV1.PurchaseInvoice,
             source.BusinessDate, AccountingPostingAccountMappingKeysV1.Inventory, source.ItemType, selection.TargetPurpose,
             isExport: null, vatRateCode: null, cancellationToken: token);
