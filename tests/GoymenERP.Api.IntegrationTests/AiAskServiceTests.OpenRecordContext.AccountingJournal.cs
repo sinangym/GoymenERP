@@ -22,7 +22,7 @@ public sealed partial class AiAskServiceTests
         Assert.Equal(AiSourceVersionV1.Of([grounding.ContentJson]), citation.SourceVersion);
         Assert.Equal(1, rig.Owner.Owner.Calls);
         Assert.Equal(rig.Owner.Id, rig.Owner.Owner.ReadId);
-        Assert.Equal("Kayıtlı borç 12345678901234567890.1200 [1]", answer.Text);
+        Assert.Equal("KayÄ±tlÄ± borÃ§ 12345678901234567890.1200 [1]", answer.Text);
     }
 
     [Theory]
@@ -43,17 +43,34 @@ public sealed partial class AiAskServiceTests
         if (fault != "stale") Assert.Equal(0, rig.Owner.Owner.Calls);
     }
 
+    [Fact]
+    public async Task Accounting_journal_context_does_not_read_an_owner_after_its_company_context_changes()
+    {
+        var rig = new AccountingJournalContextRig();
+        rig.Owner.Company.Set(OtherCompany);
+        var result = await rig.Service().AskAsync(rig.Request());
+        Assert.Equal(AiAskStatusV1.Refused, result.Status);
+        Assert.Null(result.Response);
+        Assert.Equal(0, rig.Owner.Owner.Calls);
+        Assert.Empty(rig.Common.ReceiptStore.Receipts);
+        Assert.Empty(rig.Composer.Requests);
+    }
+
     private sealed class AccountingJournalContextRig
     {
         internal Harness Common = new();
         internal AiAccountingJournalSummaryToolTests.Fixture Owner = new();
-        internal MarginComposer Composer = new() { Text = "Kayıtlı borç 12345678901234567890.1200 [1]" };
+        internal MarginComposer Composer = new() { Text = "KayÄ±tlÄ± borÃ§ 12345678901234567890.1200 [1]" };
         internal AccountingJournalContextRig()
         {
-            Owner.User.Actor = Actor.ToString("D");
+            // The owner, its user membership and the common Ask context must share one company.
+            // The reusable direct-tool fixture defaults to CompanyA, unlike this Ask harness.
+            Owner.Company.Set(Company);
+            Owner.User = new(Company) { Actor = Actor.ToString("D") };
+            Owner.Tool = new(Owner.Owner, Owner.Company, Owner.User, Owner.Authority);
             Common.Provider.Plan = request => new([new(request.Hint!.ToolId, request.Hint.ToolVersion, request.Hint.ArgumentsJson)]);
         }
-        internal AiAskRequestV1 Request() => new("SENTETIK fişin kayıtlı kaynak ve tutarını açıkla", null, null, null,
+        internal AiAskRequestV1 Request() => new("SENTETIK fiÅŸin kayÄ±tlÄ± kaynak ve tutarÄ±nÄ± aÃ§Ä±kla", null, null, null,
             OpenRecordContext: new(AccountingJournalSummaryAiToolV1.TargetKind, Owner.Id));
         internal AiAskService Service(bool badPin = false)
         {

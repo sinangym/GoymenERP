@@ -199,11 +199,24 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddScoped<IAiCommandLedgerV1, SqlAiCommandLedger>();
         services.TryAddScoped<IAiStepUpVerifierV1, AiLocalAccountStepUpVerifier>();
         services.AddScoped<AiCommandToolCatalog>();
-        services.AddScoped<GoymenERP.Modules.Work.Domain.IWorkAiCommandSourceV1>(provider =>
-            (GoymenERP.Modules.Work.Domain.IWorkAiCommandSourceV1)provider.GetRequiredService<GoymenERP.Modules.Work.Domain.IWorkCollaborationServiceV1>());
-        services.AddScoped<IAiOwnerToolV1, WorkCreateTaskAiToolV1>();
-        services.AddScoped<IAiOwnerToolV1, WorkAddNoteAiToolV1>();
-        services.AddScoped<IAiOwnerToolV1, WorkCompletePersonalTaskAiToolV1>();
+        // Resolve the native owner when the scoped tool is requested: the host may add Work later.
+        // A missing module keeps these adapters unavailable without preventing unrelated READ tools
+        // from resolving. No synthetic Work owner or result is registered.
+        services.AddScoped<IAiOwnerToolV1>(provider => new WorkCreateTaskAiToolV1(
+            WorkCommandSource(provider),
+            provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+            provider.GetService<ICurrentUser>(), provider.GetRequiredService<IOptionsMonitor<AiCommandOptions>>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddScoped<IAiOwnerToolV1>(provider => new WorkAddNoteAiToolV1(
+            WorkCommandSource(provider),
+            provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+            provider.GetService<ICurrentUser>(), provider.GetRequiredService<IOptionsMonitor<AiCommandOptions>>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddScoped<IAiOwnerToolV1>(provider => new WorkCompletePersonalTaskAiToolV1(
+            WorkCommandSource(provider),
+            provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+            provider.GetService<ICurrentUser>(), provider.GetRequiredService<IOptionsMonitor<AiCommandOptions>>(),
+            provider.GetRequiredService<TimeProvider>()));
         services.AddScoped<AiCommandPipeline>();
         // AI-D55/D56: native human email admission, not an AI command tool or an activated sender.
         services.TryAddScoped<AiEmailNativeAuthorityV1>();
@@ -228,6 +241,11 @@ public static class AiRuntimeServiceCollectionExtensions
         services.AddScoped<IAiOwnerToolV1, SecurityTechWatchAiTool>();
         return services;
     }
+
+    private static GoymenERP.Modules.Work.Domain.IWorkAiCommandSourceV1? WorkCommandSource(IServiceProvider services) =>
+        services.GetService<GoymenERP.Modules.Work.Domain.IWorkAiCommandSourceV1>()
+        ?? services.GetService<GoymenERP.Modules.Work.Domain.IWorkCollaborationServiceV1>()
+            as GoymenERP.Modules.Work.Domain.IWorkAiCommandSourceV1;
 
     private static IAiModelProviderV1 ResolveModelProvider(IServiceProvider services) =>
         string.Equals(

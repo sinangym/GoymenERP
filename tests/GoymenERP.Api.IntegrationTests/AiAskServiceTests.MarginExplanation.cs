@@ -1,10 +1,13 @@
 using System.Text.Json;
 using GoymenERP.Api.Ai;
 using GoymenERP.Api.Ai.Gateway;
+using GoymenERP.Api.Ai.Commands;
 using GoymenERP.Api.Ai.Tools;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Work.Domain;
+using GoymenERP.BuildingBlocks.Multitenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -30,6 +33,62 @@ public sealed partial class AiAskServiceTests
         var input = new AiSalesLineMarginExplanationToolTests.Fixture();
         var answer = await tool.ReadAsync(new(input.Arguments), input.Context);
         Assert.Equal(AiToolOutcomeV1.Unavailable, answer.Outcome); Assert.Null(answer.ContentJson); Assert.Null(answer.Source);
+        var workTools = registered.OfType<WorkAiCommandToolV1>().ToArray();
+        Assert.Equal(3, workTools.Length);
+        foreach (var workTool in workTools)
+        {
+            var preview = await workTool.PreviewAsync(new("{}"), input.Context);
+            Assert.Equal(AiToolOutcomeV1.Unavailable, preview.Outcome);
+            Assert.Null(preview.Preview);
+        }
+        Assert.Empty(scope.ServiceProvider.GetRequiredService<AiCommandToolCatalog>().Descriptors);
+    }
+
+    [Fact]
+    public async Task Runtime_resolves_a_native_Work_owner_registered_after_AI_without_activating_commands()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Ai:Enabled"] = "false", ["Ai:Commands:PreviewLifetime"] = "00:15:00",
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton<IHostEnvironment>(new TestHostEnvironment("Development"));
+        services.AddScoped<IErpAuthorityRevalidationService>(_ => new FakeAuthority());
+        services.AddAiRuntime(configuration);
+        var input = new AiSalesLineMarginExplanationToolTests.Fixture();
+        var owner = new LateRegisteredWorkSource(input.Context);
+        services.AddSingleton<IWorkAiCommandSourceV1>(owner);
+        services.AddSingleton<ICompanyContext>(input.Company);
+        services.AddSingleton<ICurrentUser>(input.User);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var tool = Assert.Single(scope.ServiceProvider.GetServices<IAiOwnerToolV1>().OfType<WorkCompletePersonalTaskAiToolV1>());
+        var preview = await tool.PreviewAsync(new(JsonSerializer.Serialize(new { taskId = owner.TaskId, expectedVersion = "7" })), input.Context);
+        Assert.Equal(AiToolOutcomeV1.Succeeded, preview.Outcome);
+        Assert.Equal(("work.personal-task", owner.TaskId, "7"),
+            (preview.Preview!.TargetKind, preview.Preview.TargetId, preview.Preview.TargetVersion));
+        Assert.Equal(1, owner.ReadCalls);
+        Assert.Empty(scope.ServiceProvider.GetRequiredService<AiToolCatalog>().Descriptors);
+        Assert.Empty(scope.ServiceProvider.GetRequiredService<AiCommandToolCatalog>().Descriptors);
+    }
+
+    // Synthetic read-only target fixture. Execution/result methods deliberately cannot produce receipts.
+    private sealed class LateRegisteredWorkSource(AiServerContextV1 context) : IWorkAiCommandSourceV1
+    {
+        internal Guid TaskId { get; } = Guid.NewGuid();
+        internal int ReadCalls;
+        public Task<WorkAiCommandTargetV1> ReadCommandTargetAsync(WorkAiCommandInputV1 input, CancellationToken token = default)
+        {
+            var complete = Assert.IsType<WorkAiCompleteTaskV1>(input);
+            Assert.Equal((TaskId, "7"), (complete.TaskId, complete.ExpectedVersion));
+            ReadCalls++;
+            return Task.FromResult(new WorkAiCommandTargetV1(context.CompanyId, Guid.Parse(context.ActorId), "work.personal-task", TaskId, "7"));
+        }
+        public Task<WorkAiCommandReceiptV1> ExecuteCommandAsync(WorkAiCommandInputV1 input, WorkCommandMetadataV1 metadata, CancellationToken token = default)
+            => throw new NotSupportedException();
+        public Task<WorkAiCommandReceiptV1?> FindCommandResultAsync(WorkAiCommandInputV1 input, WorkCommandMetadataV1 metadata, CancellationToken token = default)
+            => throw new NotSupportedException();
     }
 
     [Fact]

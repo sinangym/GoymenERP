@@ -9,19 +9,19 @@ using Microsoft.Extensions.Options;
 namespace GoymenERP.Api.Ai.Commands;
 
 public enum WorkAiCommandFamilyV1 { CreateTask = 1, AddNote = 2, CompletePersonalTask = 3 }
-public sealed class WorkCreateTaskAiToolV1(IWorkAiCommandSourceV1 owner, ICompanyContext company, ICurrentUser user,
+public sealed class WorkCreateTaskAiToolV1(IWorkAiCommandSourceV1? owner, ICompanyContext? company, ICurrentUser? user,
     IOptionsMonitor<AiCommandOptions> options, TimeProvider clock)
     : WorkAiCommandToolV1(WorkAiCommandFamilyV1.CreateTask, owner, company, user, options, clock);
-public sealed class WorkAddNoteAiToolV1(IWorkAiCommandSourceV1 owner, ICompanyContext company, ICurrentUser user,
+public sealed class WorkAddNoteAiToolV1(IWorkAiCommandSourceV1? owner, ICompanyContext? company, ICurrentUser? user,
     IOptionsMonitor<AiCommandOptions> options, TimeProvider clock)
     : WorkAiCommandToolV1(WorkAiCommandFamilyV1.AddNote, owner, company, user, options, clock);
-public sealed class WorkCompletePersonalTaskAiToolV1(IWorkAiCommandSourceV1 owner, ICompanyContext company, ICurrentUser user,
+public sealed class WorkCompletePersonalTaskAiToolV1(IWorkAiCommandSourceV1? owner, ICompanyContext? company, ICurrentUser? user,
     IOptionsMonitor<AiCommandOptions> options, TimeProvider clock)
     : WorkAiCommandToolV1(WorkAiCommandFamilyV1.CompletePersonalTask, owner, company, user, options, clock);
 
 /// <summary>Only C1 calls this adapter after a concrete human approval. Model planning never calls native writes.</summary>
-public abstract class WorkAiCommandToolV1(WorkAiCommandFamilyV1 family, IWorkAiCommandSourceV1 owner,
-    ICompanyContext company, ICurrentUser user, IOptionsMonitor<AiCommandOptions> options, TimeProvider clock)
+public abstract class WorkAiCommandToolV1(WorkAiCommandFamilyV1 family, IWorkAiCommandSourceV1? owner,
+    ICompanyContext? company, ICurrentUser? user, IOptionsMonitor<AiCommandOptions> options, TimeProvider clock)
     : IAiOwnerCommandToolV1, IAiOwnerCommandEffectsV1
 {
     public IReadOnlyCollection<AiCommandEffectV1> Effects { get; } = [AiCommandEffectV1.RecordChange];
@@ -29,6 +29,7 @@ public abstract class WorkAiCommandToolV1(WorkAiCommandFamilyV1 family, IWorkAiC
 
     public async Task<AiPreviewResultV1> PreviewAsync(AiToolInputV1 input, AiServerContextV1 context, CancellationToken token = default)
     {
+        if (owner is null || company is null || user is null) return new(AiToolOutcomeV1.Unavailable);
         if (!Current(context)) return new(AiToolOutcomeV1.Denied);
         if (!TryInput(family, input.ArgumentsJson, out var native)) return new(AiToolOutcomeV1.Invalid);
         if (options.CurrentValue.PreviewLifetime is not { } lifetime || lifetime <= TimeSpan.Zero) return new(AiToolOutcomeV1.Unavailable);
@@ -51,18 +52,20 @@ public abstract class WorkAiCommandToolV1(WorkAiCommandFamilyV1 family, IWorkAiC
     public async Task<AiOwnerRecordedResultV1> ExecuteAsync(AiOwnerCommandRequestV1 request, CancellationToken token = default)
     {
         var input = RequireRequest(request);
-        var current = await owner.ReadCommandTargetAsync(input, token);
+        var commandOwner = owner ?? throw new InvalidOperationException("Native Work owner is unavailable.");
+        var current = await commandOwner.ReadCommandTargetAsync(input, token);
         if (!Current(request.ServerContext) || current.CompanyId != request.ServerContext.CompanyId
             || !Guid.TryParse(request.ServerContext.ActorId, out var actor) || current.ActorUserId != actor
             || current.TargetKind != request.Preview.TargetKind || current.TargetId != request.Preview.TargetId
             || current.TargetVersion != request.Preview.TargetVersion) throw new InvalidOperationException("Work preview is no longer current.");
-        var result = await owner.ExecuteCommandAsync(input, Metadata(request), token);
+        var result = await commandOwner.ExecuteCommandAsync(input, Metadata(request), token);
         return Recorded(request, result, false);
     }
     public async Task<AiOwnerLookupResultV1> FindResultAsync(AiOwnerCommandRequestV1 request, CancellationToken token = default)
     {
         var input = RequireRequest(request);
-        var result = await owner.FindCommandResultAsync(input, Metadata(request), token);
+        var commandOwner = owner ?? throw new InvalidOperationException("Native Work owner is unavailable.");
+        var result = await commandOwner.FindCommandResultAsync(input, Metadata(request), token);
         return result is null ? new(request) : new(request, recordedResult: Recorded(request, result, true));
     }
     private AiOwnerRecordedResultV1 Recorded(AiOwnerCommandRequestV1 request, WorkAiCommandReceiptV1 receipt, bool replay)
@@ -100,7 +103,8 @@ public abstract class WorkAiCommandToolV1(WorkAiCommandFamilyV1 family, IWorkAiC
             || !TryInput(family, request.Preview.CanonicalCommandJson, out var input)) throw new InvalidOperationException("Unbound Work command request.");
         return input!;
     }
-    private bool Current(AiServerContextV1 context) => company.IsResolved && company.CompanyId == context.CompanyId && user.IsAuthenticated
+    private bool Current(AiServerContextV1 context) => owner is not null && company is { IsResolved: true }
+        && company.CompanyId == context.CompanyId && user is { IsAuthenticated: true }
         && Guid.TryParse(user.UserId, out var actor) && Guid.TryParse(context.ActorId, out var expected) && actor == expected && user.CanAccessCompany(context.CompanyId);
     private static WorkCommandMetadataV1 Metadata(AiOwnerCommandRequestV1 request) =>
         new(request.CommandContext.IdempotencyKey, request.ServerContext.CorrelationId, request.ServerContext.CausationId);
