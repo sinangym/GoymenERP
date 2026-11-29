@@ -871,6 +871,25 @@ public static partial class ErpOpenApiContract
                 operation, ParameterLocation.Query, "expectedProductVersion", 1, 128);
         }
 
+        // These owners parse the original query themselves to reject duplicates and non-canonical values.
+        // Describe that existing wire contract without inserting a second model-binding parser.
+        if (operation.OperationId == "GetOwnAiRecordEmailRecipientV1")
+        {
+            AddQueryParameter(operation, "partyId",
+                new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                "Required non-empty party identifier; exactly one value is accepted.", required: true);
+        }
+
+        if (operation.OperationId is "GetOwnAiScheduledTasksV1" or "GetCompanyAiScheduledTaskMetadataV1")
+        {
+            AddQueryParameter(operation, "offset",
+                new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "0" },
+                "Canonical non-negative integer offset; default 0. Offset plus take must fit Int32.");
+            AddQueryParameter(operation, "take",
+                new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "1", Maximum = "100" },
+                "Canonical integer page size; default 20, range 1..100. Exactly one value is accepted.");
+        }
+
         if (string.Equals(operation.OperationId, "GetAccountingTrialBalanceV1", StringComparison.Ordinal))
         {
             AddQueryParameter(operation, "fromAccountingDate",
