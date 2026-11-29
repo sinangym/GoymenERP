@@ -3094,7 +3094,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/"
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceAllocationReadService.cs"] =
                     new(
-                        "9cfe9429c78722de63658d7c37a52b587d35061fcade4895720e11f2eee9d1b8",
+                        "fba5ee7464ee999f75ad999550a2292e55baf68df49d6857c26fd9d894cd3d84",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // F-03 source admission uses the tenant-filtered FinanceDbContext. SqlClient is
                 // referenced only to classify 2601/2627 races after SaveChanges; there is no direct
