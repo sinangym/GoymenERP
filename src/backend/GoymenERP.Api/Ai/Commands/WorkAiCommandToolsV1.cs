@@ -115,15 +115,18 @@ public abstract class WorkAiCommandToolV1(WorkAiCommandFamilyV1 family, IWorkAiC
             var fields = Fields(family);
             var names = value.EnumerateObject().Select(property => property.Name).ToArray();
             if (names.Length != fields.Length || names.Distinct(StringComparer.Ordinal).Count() != names.Length || names.Except(fields, StringComparer.Ordinal).Any()) return false;
-            string Text(string name) => value.GetProperty(name).GetString() ?? throw new FormatException();
+            JsonElement Property(string name) => value.TryGetProperty(name, out var field) ? field : throw new FormatException();
+            string Text(string name) => Property(name).GetString() ?? throw new FormatException();
             Guid Id(string name) => Guid.TryParseExact(Text(name), "D", out var id) && id != Guid.Empty ? id : throw new FormatException();
-            string? Optional(string name) => value.GetProperty(name).ValueKind == JsonValueKind.Null ? null : Text(name);
+            string? Optional(string name) => Property(name).ValueKind == JsonValueKind.Null ? null : Text(name);
             if (family == WorkAiCommandFamilyV1.CreateTask)
             {
                 var recordType = Optional("recordType");
-                Guid? recordId = value.GetProperty("recordId").ValueKind == JsonValueKind.Null ? null : Id("recordId");
+                Guid? recordId = Property("recordId").ValueKind == JsonValueKind.Null ? null : Id("recordId");
                 if ((recordType is null) != (recordId is null) || recordType is not null && !WorkRecordTypesV1.TryParse(recordType, out _)) return false;
-                var due = value.GetProperty("dueAtUtc").Deserialize<DateTimeOffset>();
+                var dueText = Text("dueAtUtc");
+                if (!dueText.EndsWith("Z", StringComparison.Ordinal) && !dueText.EndsWith("+00:00", StringComparison.Ordinal)) return false;
+                var due = Property("dueAtUtc").Deserialize<DateTimeOffset>();
                 if (due.Offset != TimeSpan.Zero) return false;
                 input = new WorkAiCreateTaskV1(new(Text("title"), Optional("details"), Id("assigneeUserId"), due, recordType, recordId));
             }
@@ -141,6 +144,12 @@ public abstract class WorkAiCommandToolV1(WorkAiCommandFamilyV1 family, IWorkAiC
             return input is not null;
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException or ArgumentException) { return false; }
+    }
+    public static bool TryFamily(string? toolId, out WorkAiCommandFamilyV1 family)
+    {
+        foreach (var candidate in Enum.GetValues<WorkAiCommandFamilyV1>())
+            if (Describe(candidate).ToolId == toolId) { family = candidate; return true; }
+        family = default; return false;
     }
     private static string[] Fields(WorkAiCommandFamilyV1 family) => family switch
     {
