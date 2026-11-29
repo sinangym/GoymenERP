@@ -141,7 +141,10 @@ public sealed class FinanceBankAccountTests
         const string leasingVat = "20261126181654_AddLeasingInstallmentVat";
         const string legalIdentity = "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts";
         const string nonCashActuals = "20261128150123_AddNonCashCreditActuals";
-        Assert.Equal(new[] { bankStatementMatches, leasingVat, legalIdentity, nonCashActuals }, migrations.TakeLast(4));
+        const string verifiedBankClaims = "20261128175517_AddVerifiedBankTransactionClaims";
+        const string registeredStatementIbans = "20261129132840_AddBankStatementRegisteredCounterpartyIbans";
+        Assert.Equal(new[] { bankStatementMatches, leasingVat, legalIdentity, nonCashActuals,
+            verifiedBankClaims, registeredStatementIbans }, migrations.TakeLast(6));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
