@@ -3,7 +3,7 @@ import type { ViewOutcome } from '../shell/uiState'
 import type { CommandOutcome } from '../settings/discountLimitApi'
 import { decodeBaseTransfer, decodeBasePlanCandidates, isBasePlanRequest, type BaseTransfer, type BasePlanRequest } from './transferBaseV2Contract'
 const base = /\/api\/v1\/?$/.test(API_BASE) ? API_BASE.replace(/\/api\/v1\/?$/, '/api/v2') : null
-async function read<T>(path: string, company: string, decode: (raw: unknown) => T | null, signal?: AbortSignal): Promise<ViewOutcome<T>> {
+export async function readBaseTransferSource<T>(path: string, company: string, decode: (raw: unknown) => T | null, signal?: AbortSignal): Promise<ViewOutcome<T>> {
   if (base === null) return { type: 'malformed' }
   try {
     const response = await fetch(`${base}${path}`, { headers: inventoryHeaders(company), cache: 'no-store', signal })
@@ -13,10 +13,10 @@ async function read<T>(path: string, company: string, decode: (raw: unknown) => 
     const data = decode(raw); return data === null ? { type: 'malformed' } : { type: 'ok-single', data }
   } catch { return signal?.aborted ? { type: 'fence-stale' } : { type: navigator.onLine ? 'network-error' : 'offline' } }
 }
-export const fetchBaseTransfer = (company: string, id: string, signal?: AbortSignal) => read(`/inventory/transfers/${encodeURIComponent(id)}`, company, raw => decodeBaseTransfer(raw, company, id), signal)
+export const fetchBaseTransfer = (company: string, id: string, signal?: AbortSignal) => readBaseTransferSource(`/inventory/transfers/${encodeURIComponent(id)}`, company, raw => decodeBaseTransfer(raw, company, id), signal)
 export function fetchBasePlanCandidates(company: string, query: string | null, signal?: AbortSignal) {
   const parameters = new URLSearchParams({ limit: '25' }); if (query !== null) parameters.set('q', query)
-  return read(`/inventory/transfer-plan-candidates?${parameters}`, company, raw => decodeBasePlanCandidates(raw, company, query), signal)
+  return readBaseTransferSource(`/inventory/transfer-plan-candidates?${parameters}`, company, raw => decodeBasePlanCandidates(raw, company, query), signal)
 }
 export async function sendBasePlan(company: string, payload: BasePlanRequest, key: string): Promise<CommandOutcome<BaseTransfer>> {
   if (base === null || !isBasePlanRequest(payload)) return { type: 'unknown', reason: 'unexpected' }

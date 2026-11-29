@@ -12,4 +12,11 @@ export const BASE_TRANSFER_TEXT = {
   actionSaved: 'İşlem kaydedildi. Güncel kaynak yeniden okunuyor.', actionInvalid: 'Güncel kaynakları, işlem zamanını ve gerekli gerekçeyi kontrol edin.',
   cancelDispatch: 'Sevki iptal et', cancelAt: 'Sevk iptal zamanı',
   cancelDispatchNote: 'İptal edilebilirlik ve güncel dış belge teyitleri mevcut sahip modüllerce yeniden doğrulanır. Kabul edilmiş miktar geri alınmaz.',
+  receiptHeading: 'Temel birimli transfer kabulü', receiptNote: 'Gerçek sevk paylarını ve fiilî kabulü kaydedin. Belge hazırlama, kesinleştirme ve stok kabulü ayrı işlemlerdir.',
+  receiptDocument: 'Kayıtlı kabul belgesi', noReceiptDocuments: 'Bu pencerede kayıtlı kabul belgesi yok.', previousPage: 'Önceki belge penceresi', nextPage: 'Sonraki belge penceresi',
+  createReceipt: 'Kabul belgesi taslağı oluştur', finalizeReceipt: 'Kabul belgesini kesinleştir', acceptReceipt: 'Belgedeki miktarı stokta kabul et',
+  receiptLine: 'Gerçek sevk satırı', receivedQuantity: 'Fiilen kabul edilen temel miktar', receivedAt: 'Fiilî kabul zamanı (yerel saat)', receiptReason: 'Kabul belgesi kesinleştirme gerekçesi',
+  bucketSequence: 'Gerçek pay', explicitBuckets: 'Miktarın hangi mevcut sevk paylarından alındığını açıkça girin. Toplam ve pay koruması sunucuda doğrulanır; kg dönüşümü yapılmaz.',
+  receiptAlreadyAccepted: 'Bu belge satırı stokta kabul edilmiş.', receiptInvalid: 'Güncel sevk satırını, gerçek payları, temel miktarı, zamanı ve gerekçeyi kontrol edin.',
+  otherReceiptPending: 'Başka transferin kabul işlemi henüz doğrulanmadı. Aynı transferde özgün isteği yeniden deneyin.',
 } as const

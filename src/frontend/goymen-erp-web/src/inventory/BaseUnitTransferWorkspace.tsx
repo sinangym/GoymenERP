@@ -4,6 +4,7 @@ import { contextKey, contextKeyString, hasCapability } from '../shell/shellState
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome } from '../shell/uiState'
+import { BaseUnitTransferReceiptPanel } from './BaseUnitTransferReceiptPanel'
 import { BaseUnitTransferDispatchPanel } from './BaseUnitTransferDispatchPanel'
 import { fetchBaseTransfer } from './transferBaseV2Api'
 import { TRANSFER_PLAN_CAPABILITY } from './transferPlanApi'
@@ -35,6 +36,7 @@ function Detail({ companyId, namespace, transferId }: { readonly companyId: stri
                 {bucket.sequence} · {bucket.block} · {bucket.dispatchedQuantity} / {bucket.acceptedQuantity} / {bucket.remainingTransitQuantity}
               </li>)}</ul> : null}</td></tr>)}</tbody>
         </table>
+        {transfer.dispatchedAtUtc !== null && transfer.status !== 'DispatchCancelled' ? <BaseUnitTransferReceiptPanel key={`${namespace}:receipt:${transfer.transferId}`} transfer={transfer} namespace={namespace} onChanged={() => void query.refetch()} /> : null}
         <BaseUnitTransferDispatchPanel key={`${namespace}:${transfer.transferId}`} transfer={transfer} namespace={namespace} onChanged={() => void query.refetch()} />
       </>}
   </section>
