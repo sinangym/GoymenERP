@@ -318,8 +318,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             catch (InventoryTransferException error) { return (false, error.Code); }
         }
         var outcomes = await Task.WhenAll(DispatchAsync(reverse, metadata), DispatchAsync(competing, competingMetadata));
-        Assert.Single(outcomes.Where(x => x.Success));
-        Assert.Equal(InventoryTransferReverseCodesV1.LineAlreadyReversed, Assert.Single(outcomes.Where(x => !x.Success)).Code);
+        Assert.Single(outcomes, x => x.Success);
+        Assert.Equal(InventoryTransferReverseCodesV1.LineAlreadyReversed, Assert.Single(outcomes, x => !x.Success).Code);
         Assert.Equal(3m - decimal.Parse(quantity, CultureInfo.InvariantCulture), await run.ScalarAsync<decimal>(
             "SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
             ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));

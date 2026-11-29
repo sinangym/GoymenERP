@@ -39,7 +39,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             await MixedApprove(approval, f, MixedRequest(f), run.Envelope("mixed-schedule-actual-approval", actor: OrderApprover));
         var slices = new[] { KgSlice(4m, ScheduleD1), KgSlice(6m, ScheduleD2) };
         var envelope = run.Envelope("mixed-approved-schedule") with
-            { PermissionCode = GoymenERP.Modules.Purchasing.Application.PurchasingPermissionManifestV1.OrdersRevise };
+            { PermissionCode = PurchasingPermissionManifestV1.OrdersRevise };
         await using (var wrongCommand = run.Store(CompanyA))
             await Assert.ThrowsAsync<InvalidOperationException>(() => wrongCommand.Store.MutateOrderAsync(
                 run.Envelope("mixed-schedule-under-wrong-command"), Hash("mixed-schedule-under-wrong-command"),
