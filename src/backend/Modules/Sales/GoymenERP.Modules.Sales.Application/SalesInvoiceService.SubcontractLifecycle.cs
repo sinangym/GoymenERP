@@ -219,7 +219,8 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
             try
             {
                 var recorded = await store.RecordLifecycleRefusalWithFenceAsync(envelope, hash, command, refusal, FreshFence, token);
-                return SubcontractReplay(recorded);
+                return DiscloseSubcontractResult(SubcontractReplay(recorded),
+                    await DiscloseSubcontractAsync(scope, permission, token));
             }
             catch (SalesDraftStoreException exception) when (exception.Code == SalesDraftStoreCodes.ConcurrentChange)
             {

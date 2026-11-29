@@ -134,6 +134,26 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Fact]
+    public async Task Subcontract_refusal_race_winner_hides_prices_after_commit_without_replacing_the_original_receipt()
+    {
+        var fixture = new SubcontractLifecycleWorld(pending: true);
+        var request = new SalesDraftStateCommandRequest("2");
+        var metadata = Metadata("sc-refusal-race");
+        var first = await fixture.Service().ApproveSubcontractInvoiceAsync(fixture.Invoice.Id, request, metadata);
+        fixture.Lifecycle.HideNextReplay = true;
+        fixture.Lifecycle.RefusalWinner = new(fixture.Reader.Stored[fixture.Invoice.Id], null, first.OriginalCorrelationId);
+        fixture.Lifecycle.OnCommitted = () => fixture.World.Authority.Denied.Add(SalesPermissionManifestV1.OrdersPriceRead);
+        var replay = await fixture.Service().ApproveSubcontractInvoiceAsync(fixture.Invoice.Id, request, metadata);
+        AssertSubcontractWithheld(replay);
+        Assert.True(replay.IsReplay);
+        Assert.Equal(first.OriginalCorrelationId, replay.OriginalCorrelationId);
+        Assert.Equal(first.Invoice.Id, replay.Invoice.Id);
+        Assert.Equal(first.Invoice.Version, replay.Invoice.Version);
+        Assert.Equal(1, fixture.Lifecycle.Writes);
+        Assert.Equal(0, fixture.Lifecycle.Refusals);
+    }
+
+    [Fact]
     public async Task Subcontract_native_approval_replay_requires_fresh_price_authority_before_disclosing_the_receipt()
     {
         var fixture = new SubcontractLifecycleWorld(pending: true);
@@ -305,9 +325,12 @@ public sealed partial class SalesDraftServiceTests
         public Action? OnCommitted { get; set; }
         public Action? OnReplayRead { get; set; }
         public int Refusals { get; private set; }
+        public bool HideNextReplay { get; set; }
+        public SalesSubcontractInvoiceReplayV1? RefusalWinner { get; set; }
         public Task<SalesSubcontractInvoiceReplayV1?> FindLifecycleReplayAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
             CancellationToken cancellationToken = default)
         {
+            if (HideNextReplay) { HideNextReplay = false; return Task.FromResult<SalesSubcontractInvoiceReplayV1?>(null); }
             if (ReplayConcurrentFinanceOffer && commandName == SalesSubcontractInvoiceLifecycleCommandsV1.ResendFinance)
             {
                 var invoice = Assert.Single(reader.Stored.Values);
@@ -350,6 +373,7 @@ public sealed partial class SalesDraftServiceTests
             await freshFence(cancellationToken);
             OnSaved?.Invoke();
             await freshFence(cancellationToken);
+            if (RefusalWinner is { } winner) { OnCommitted?.Invoke(); return winner; }
             return await RecordLifecycleRefusalAsync(envelope, requestHash, commandName, refusal, cancellationToken);
         }
         public Task<SalesSubcontractInvoiceReplayV1> RecordLifecycleRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash,
