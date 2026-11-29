@@ -349,7 +349,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W5 (integration): +7 fact(s) from the W5 team merges; value from guard_fingerprint.py (eb0d35db… -> 1b47e9a3…).
                 // Re-fingerprinted for tren-1 W7: source facts kept ordinal-sorted; SQL execution NOT_RUN.
                 // Source candidate cf039b3eb: measured c340aab3 -> ad2ca9e7; semantic K3 acceptance remains pending.
-                "ad2ca9e72c4afbd7d28738c19c02d3d04fee436c7b5f030ab4df281d197b9e0c",
+                // Statement integrity: +3 native SQL facts, ordinal-sorted (ad2ca9e7 -> daaaadfd); actual SQL/K3 pending.
+                "daaaadfdedc3868eda1da86dafbc930243cf8ee2bf748a92e5d4879ce3873b25",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1526,7 +1527,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryStockAgingReadPortV1.cs"] = new("64e3ca4a41906a6ed9c61eece684564984a93028fe605f54a00805fe8f29dd23",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; K3 acceptance pending. Fully-qualified DbException failure classification only, no raw command or new connection.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankStatementImportServiceV1.cs"] = new("db237e32e9081a678b3a89f38755196b917ffb514ed60341ae221b77cbbf008c",
+                // Native Settings currency fence; same exception API count, no new raw SQL or connection. Full K3 pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankStatementImportServiceV1.cs"] = new("9e4cb84ffe02c5d4551b9d45e689ddc052642c2d8618427e0ccd14705368f4be",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 3 }),
                 // Train-2 source pin only; K3 acceptance pending. Fully-qualified SqlException rollback/deadlock/conflict classification only; native Serializable owner transaction.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalCorrectionStoreV1.cs"] = new("3080c0d02e4eff992c82cc2be48ea0685daa7232a8206cd1b27fc6a81240ccf7",
@@ -1650,7 +1652,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalClassificationPostingStateReaderV1.cs"] = new("3ce6a85a29d227d47e61f664872dce79ce5fff4f4c4a57c6da292cc90aee10b6", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/GoymenERP.Api/FinanceRuntime/FinanceBankStatementHostV1.cs"] = new("2f31d118318160c73d2a078a6cce78a277cb33fa645c515a71bda468eb0ec3ff", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // Existing Settings reader injected; no additional direct database API. Full K3 pending.
+                ["src/backend/GoymenERP.Api/FinanceRuntime/FinanceBankStatementHostV1.cs"] = new("322a0f37bebfdf45f95905210408fdadd0b25af06013f614850e4f266cbb5525", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/GoymenERP.Api/Ai/Pilot/AiExternalReadPilotAdmissionAuditV1.cs"] = new("1e2b3478457eacb0e3cc7ce7fc2b3d56dae9dcbdc3cbef55b29574a4bb3bef2e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
@@ -6793,6 +6796,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 W8; K3 review pending. Deployment-time Down refuses recorded owner history loss; Explicit collateral bank proof exists; AddCollateralBankProof is not rolled back (forward fix). 1 lexical Sql call(s).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261117220054_AddCollateralBankProof.cs"] =
                     new("90aa325edba4dc64deb81eb8cd6590b644e06b6b92aab408414fcf7e5df9248c", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // Source-only review remediation: registered-country statement IBAN storage; Down first refuses loss with THROW 52421. Full K3/SQL pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129132840_AddBankStatementRegisteredCounterpartyIbans.cs"] =
+                    new("58bfdfa2e8e29923449f7887099de26fa1a6c2de77f3bd8efde66b728efcecfb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // WP12 (tren-2); K3 review pending. Down refuses while bank statement imports, lines or command records exist; AddBankStatementImports is not rolled back (forward fix, THROW 52250). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122201621_AddBankStatementImports.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 5de15a20; semantic K3 acceptance remains pending.

@@ -55,9 +55,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # AK-2b (KLN-D119): +1 migration AddInventoryMovementPieceCounts; producer re-measured, K3 review pending.
 # AK-7 (URT-D112): +1 migration AddManufacturingOutputPieces; producer re-measured, K3 review pending.
 # AK-4/AK-5/AK-6: Sales/Logistics piece-line migrations; producer re-measured, K3 review pending.
-EXPECTED_MIGRATION_COUNT = 412
+# Native review-fix measurement: +1 generated statement IBAN migration; SQL/full K3 remain pending.
+EXPECTED_MIGRATION_COUNT = 413
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    'ee3a28f6cfa56a717c2eb902d193d6b132c4b00bb78fdaa3982707fb1610b409'
+    'd5ac35c7ed7b2d38f2e362bfab68a4e65988fadb230f1e661438ba2948621035'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -102,12 +103,13 @@ EXPECTED_DURABLE_STORE_COUNT = 68
 # The full src/backend byte digest is still computed and emitted as `sourceSurface` in the
 # inventory (and copied into the release manifest).  The manifest sourceSurface is post-hoc
 # evidence, not a merge block: it is never compared with a pinned constant.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1980
+# Native helper measured 1982 inputs after the guarded IBAN migration and source-only merge/currency repairs.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1982
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '9e6c32727287549096d65b90f1ddd1017f99e4ab600d1f463502dea3dd10c9eb'
+    'e7c109cbd3d3603396098c52cbf1717facbd3efdb0959e84bc8bc5a860617f71'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1675,7 +1677,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityCompanySetupService.cs": 'a3fa5e5ff32fcf0f46eadef3b29e999f1688905219ee94998fc0dd93a5a7e406',
     "src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanySetupInboxConsumer.cs": '189e07903bbbc13b01140f5c435ad55c873ed6eec72330245ffd9a18949a5c52',
     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Deactivation.cs": "6f44d4f0d467bf3f80f95e84f4d63eb662cbec25a18282fbbf050d211314d827",
-    "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Merge.cs": '8c595106c914462992f2e79563b3e4778c32794f039e4aa48723c66beafc0edb',
+    "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Merge.cs": '30fe823a28f85d48ddc5c64d69eb9ebef08baaeeab39142ab031035e41de379d',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs": '74a355d274940c7d71bdaa51d2ed9a93a1f55cfcc744a85bcd7353d135b73d88',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCollateralService.cs": 'ff97f2ec411a72cc3ae7ca57038d0e94447db856da2423dbd09cee8de08629bb',
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Bootstrap/FounderBootstrapService.cs": "4c377e3caa4740adbc809ddbb3b5e09dff96f11f623e5088908a70a426db5be0",
