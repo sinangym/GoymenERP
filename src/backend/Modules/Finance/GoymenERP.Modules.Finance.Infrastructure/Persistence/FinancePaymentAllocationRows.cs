@@ -22,6 +22,7 @@ internal sealed class FinancePaymentAllocationRow : IFinanceTenantRow
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateOnly? EconomicDate { get; set; }
     public DateOnly? ReleaseEconomicDate { get; set; }
+    public Guid? ReleaseCancellationId { get; set; }
     public string? ReleasedBy { get; set; }
     public DateTimeOffset? ReleasedAtUtc { get; set; }
     public string? ReleaseReason { get; set; }

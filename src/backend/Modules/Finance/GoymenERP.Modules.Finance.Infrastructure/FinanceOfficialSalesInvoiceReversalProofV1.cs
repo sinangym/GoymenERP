@@ -24,7 +24,7 @@ internal static class FinanceOfficialSalesInvoiceReversalProofV1
             || admission.CompanyId != company || !Text(admission.ActorId) || !Text(admission.CorrelationId)
             || admission.AdmittedAtUtc == default || !Hash(admission.IdempotencyKeyHash) || !Hash(admission.SourceChecksum)) return false;
         var native = new FinanceInvoiceOpenItemCancellationV1(cancellation.Id, FinanceInvoiceProducerV1.Sales,
-            invoiceId, cancellation.InvoiceVersion, cancellation.Reason);
+            invoiceId, cancellation.InvoiceVersion, cancellation.Reason, EconomicDate: cancellation.EconomicDate);
         if (FinanceInvoiceOpenItemCancellationService.Validate(native, out var kind).Count != 0 || kind != cancellation.SourceKind) return false;
         // Confirmation is represented by the native request hash, not a new policy/flag. Both existing wire variants
         // are understood; releases occurring in this cancellation require its already-supported confirmed variant.

@@ -33,6 +33,22 @@ public sealed class SalesFinanceCancellationAdapterTests
         var f=new Fixture();Assert.Equal("Pending",(await f.Adapter.CancelAsync(f.Request with {Admission=f.Source.Admission with {CurrencyId=Guid.NewGuid()}})).Status);Assert.Empty(f.Calls);
         f.Authority.Allowed=false;await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>f.Adapter.CancelAsync(f.Request));Assert.Empty(f.Calls);
     }
+    [Fact]
+    public async Task Finance_cancellation_uses_only_the_explicit_date_retained_by_the_actual_sales_cancellation()
+    {
+        var f = new Fixture();
+        // A caller cannot add or replace the immutable producer date when replaying delivery.
+        Assert.Equal("Pending", (await f.Adapter.CancelAsync(f.Request with { EconomicDate = new(2026, 11, 1) })).Status);
+        Assert.Empty(f.Calls);
+        var source = f.Source with { Cancellation = f.Source.Cancellation with { EconomicDate = new(2026, 11, 1) } };
+        var store = new SourceStore(source);
+        var company = new CompanyContext(); company.Set(f.Company);
+        var adapter = new SalesFinanceCancellationAdapterV1(f.Admission, f.Cancel, store,
+            new(f.Authority, company, new User(f.Actor, f.Company), store));
+        Assert.Equal("Cancelled", (await adapter.CancelAsync(f.Request with { EconomicDate = source.Cancellation.EconomicDate })).Status);
+        Assert.Equal(source.Cancellation.EconomicDate, f.Cancel.Request!.EconomicDate);
+    }
+
     private sealed class Fixture
     {
         public Guid Company{get;}=Guid.NewGuid();public string Actor{get;}=Guid.NewGuid().ToString("D");public List<string> Calls{get;}=[];
@@ -59,7 +75,7 @@ public sealed class SalesFinanceCancellationAdapterTests
         public Task<SalesOfficialCancellationCandidatesV1> ListCandidatesAsync(SalesOfficialInvoiceKindV1 kind,Guid? after,Func<CancellationToken,Task> fence,CancellationToken ct=default)=>throw new NotSupportedException();
         public Task<SalesOfficialInvoiceCancellationResultV1?> FindReplayAsync(SalesDraftWriteEnvelope e,string h,string c,Func<CancellationToken,Task> f,CancellationToken ct=default)=>throw new NotSupportedException();
         public Task<SalesOfficialCancellationTargetV1?> ReadTargetAsync(SalesOfficialInvoiceKindV1 k,Guid id,Func<CancellationToken,Task> f,CancellationToken ct=default)=>throw new NotSupportedException();
-        public Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesDraftWriteEnvelope e,string h,SalesOfficialInvoiceKindV1 k,Guid id,long v,string r,SalesOfficialInvoiceCancellationEvidenceV1 proof,Func<CancellationToken,Task> f,CancellationToken ct=default)=>throw new NotSupportedException();
+        public Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesDraftWriteEnvelope e,string h,SalesOfficialInvoiceKindV1 k,Guid id,long v,string r,SalesOfficialInvoiceCancellationEvidenceV1 proof,Func<CancellationToken,Task> f,CancellationToken ct=default,DateOnly? economicDate=null)=>throw new NotSupportedException();
         public Task<SalesOfficialInvoiceCancellationResultV1> RecordDeliveryAsync(SalesDraftWriteEnvelope e,string h,Guid id,long v,bool release,SalesFinanceCancellationAnswerV1 a,Func<CancellationToken,Task> f,CancellationToken ct=default)=>throw new NotSupportedException();
         public Task<SalesOfficialInvoiceCancellationResultV1> RecordRefusalAsync(SalesDraftWriteEnvelope e,string h,string c,SalesDraftTerminalRefusal r,Func<CancellationToken,Task> f,CancellationToken ct=default)=>throw new NotSupportedException();
     }

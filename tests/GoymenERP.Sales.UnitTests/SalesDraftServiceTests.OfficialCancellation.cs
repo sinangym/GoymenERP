@@ -66,6 +66,23 @@ public sealed partial class SalesDraftServiceTests
         Assert.Equal(decision.DecidedBy,invoice.Decision.DecidedBy); Assert.Equal(decision.DecidedAtUtc,invoice.Decision.DecidedAtUtc);
         Assert.Throws<SalesRuleException>(()=>invoice.RecordOfficialCancellation(5,Guid.NewGuid().ToString("D"),"SENTETIK",proof,time));
     }
+    [Fact]
+    public async Task Official_cancellation_retains_the_explicit_economic_date_and_omits_unknown_legacy_dates_from_the_request_hash_shape()
+    {
+        var f = new CancellationWorld();
+        var date = new DateOnly(2026, 11, 1);
+        var result = await f.Service().RecordAsync(SalesOfficialInvoiceKindV1.Normal, f.Id,
+            new("4", "SENTETIK", date), Metadata("official-economic-date"));
+        Assert.Equal(date, result.Cancellation.EconomicDate);
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        Assert.Equal("{\"expectedVersion\":\"4\",\"reason\":\"SENTETIK\"}",
+            System.Text.Json.JsonSerializer.Serialize(new RecordSalesOfficialInvoiceCancellationV1("4", "SENTETIK"), json));
+        var invalid = new CancellationWorld();
+        var refused = await Assert.ThrowsAsync<SalesDraftServiceException>(() => invalid.Service().RecordAsync(
+            SalesOfficialInvoiceKindV1.Normal, invalid.Id, new("4", "SENTETIK", default(DateOnly)), Metadata("invalid-date")));
+        Assert.Equal(400, refused.Status); Assert.Equal(0, invalid.Store.Writes); Assert.Equal(0, invalid.Evidence.Calls);
+    }
+
     // Adversarial company drift tests the service fence; the production context stays immutable.
     private sealed class CancellationCompany : ICompanyContext
     {
@@ -96,7 +113,7 @@ public sealed partial class SalesDraftServiceTests
         public int Writes{get;private set;} public int Refusals{get;private set;} public List<string> Hashes{get;}=[];
         public Task<SalesOfficialInvoiceCancellationResultV1?> FindReplayAsync(SalesDraftWriteEnvelope e,string h,string c,Func<CancellationToken,Task> f,CancellationToken t=default){Hashes.Add(h);return Task.FromResult(Replay);}
         public Task<SalesOfficialCancellationTargetV1?> ReadTargetAsync(SalesOfficialInvoiceKindV1 k,Guid id,Func<CancellationToken,Task> f,CancellationToken t=default)=>Task.FromResult<SalesOfficialCancellationTargetV1?>(Target);
-        public async Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesDraftWriteEnvelope e,string h,SalesOfficialInvoiceKindV1 k,Guid id,long v,string r,SalesOfficialInvoiceCancellationEvidenceV1 proof,Func<CancellationToken,Task> f,CancellationToken t=default){Hashes.Add(h);await f(t);Writes++;return new(new(proof.CompanyId,Guid.NewGuid(),id,k,"5","4",Target.Admission.AdmissionId,proof.OfficialInvoiceNo,proof.Ettn,e.ActorId,DateTimeOffset.UtcNow,r,proof),false,e.CorrelationId);}
+        public async Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesDraftWriteEnvelope e,string h,SalesOfficialInvoiceKindV1 k,Guid id,long v,string r,SalesOfficialInvoiceCancellationEvidenceV1 proof,Func<CancellationToken,Task> f,CancellationToken t=default,DateOnly? economicDate=null){Hashes.Add(h);await f(t);Writes++;return new(new(proof.CompanyId,Guid.NewGuid(),id,k,"5","4",Target.Admission.AdmissionId,proof.OfficialInvoiceNo,proof.Ettn,e.ActorId,DateTimeOffset.UtcNow,r,proof,EconomicDate:economicDate),false,e.CorrelationId);}
         public Task<SalesOfficialCancellationDeliveryV1?> ReadDeliveryAsync(Guid id,Func<CancellationToken,Task> f,CancellationToken t=default)=>throw new NotSupportedException();
         public Task<SalesOfficialCancellationDeliveryV1?> ReadForInvoiceAsync(SalesOfficialInvoiceKindV1 k,Guid id,Func<CancellationToken,Task> f,CancellationToken t=default)=>throw new NotSupportedException();
         public Task<SalesOfficialCancellationCandidatesV1> ListCandidatesAsync(SalesOfficialInvoiceKindV1 k,Guid? id,Func<CancellationToken,Task> f,CancellationToken t=default)=>throw new NotSupportedException();

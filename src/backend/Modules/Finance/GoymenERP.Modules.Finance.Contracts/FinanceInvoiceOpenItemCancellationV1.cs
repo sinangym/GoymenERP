@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GoymenERP.Modules.Finance.Contracts;
 
 // F2b / API-11 (SAT-D96, FNS-D14): when the producing module records that a finalised invoice was cancelled outside the ERP
@@ -18,7 +20,8 @@ public sealed record FinanceInvoiceOpenItemCancellationV1(
     Guid InvoiceId,
     string InvoiceVersion,
     string Reason,
-    bool ReleaseActiveAllocations = false);
+    bool ReleaseActiveAllocations = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 
 /// <summary>
 /// The Finance side of the invoice cancellation (API-11). Synchronous, idempotent and in-process (no HTTP surface), like

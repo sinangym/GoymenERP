@@ -152,6 +152,8 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             allocation.ReleasedBy = context.ActorId;
             allocation.ReleasedAtUtc = now;
             allocation.ReleaseReason = cancellation.Reason;
+            allocation.ReleaseEconomicDate = cancellation.EconomicDate;
+            allocation.ReleaseCancellationId = cancellation.CancellationId;
             sourceState.UnallocatedAmountText = available.Add(amount).Text;
             sourceState.Version = checked(sourceState.Version + 1);
             sourceState.UpdatedBy = context.ActorId;
@@ -186,6 +188,8 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             allocation.ReleasedBy = context.ActorId;
             allocation.ReleasedAtUtc = now;
             allocation.ReleaseReason = cancellation.Reason;
+            allocation.ReleaseEconomicDate = cancellation.EconomicDate;
+            allocation.ReleaseCancellationId = cancellation.CancellationId;
             paymentState.UnallocatedAmountText = available.Add(amount).Text;
             paymentState.Version = checked(paymentState.Version + 1);
             paymentState.UpdatedBy = context.ActorId;
@@ -236,6 +240,7 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             CorrelationId = context.CorrelationId,
             CausationId = context.CausationId,
             CancelledAtUtc = now,
+            EconomicDate = cancellation.EconomicDate,
         });
         // The authority is measured again right before the save: a grant withdrawn meanwhile writes nothing
         // (the audit draft is queued only after the fence, so a refusal leaves none behind).
@@ -290,6 +295,8 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
         {
             issues.Add(new ValidationIssue("reason", "finance_invoice_cancellation_reason_invalid"));
         }
+        if (cancellation.EconomicDate == default(DateOnly))
+            issues.Add(new ValidationIssue("economicDate", "finance_invoice_cancellation_economic_date_invalid"));
         return issues;
     }
 

@@ -657,6 +657,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         var header = modelBuilder.Entity<FinanceInvoiceCancellationRow>();
         header.ToTable("InvoiceCancellations", Schema, table =>
         {
+            table.HasCheckConstraint("CK_InvoiceCancellations_EconomicDate", "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'");
             table.HasCheckConstraint("CK_InvoiceCancellations_Identity",
                 "[Id] <> '00000000-0000-0000-0000-000000000000' AND "
                 + "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND "
@@ -671,6 +672,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         header.Property(x => x.Id).ValueGeneratedNever();
         header.Property(x => x.SourceKind).HasMaxLength(128).IsUnicode(false).IsRequired();
         header.Property(x => x.InvoiceVersion).HasMaxLength(128).IsUnicode(false).IsRequired();
+        header.Property(x => x.EconomicDate).HasColumnType("date");
         header.Property(x => x.Reason).HasMaxLength(FinanceInvoiceCancellationRules.ReasonMaximumLength).IsRequired();
         header.Property(x => x.IdempotencyKeyHash).HasMaxLength(64).IsUnicode(false).IsFixedLength().IsRequired();
         header.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsFixedLength().IsRequired();
@@ -688,6 +690,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         item.ToTable("InvoiceCancellationItems", Schema, table =>
             table.HasCheckConstraint("CK_InvoiceCancellationItems_Amount", "LEN([ReversedAmountText]) > 0"));
         item.HasKey(x => new { x.CompanyId, x.OpenItemId });
+        item.HasAlternateKey(x => new { x.CompanyId, x.OpenItemId, x.CancellationId });
         item.Property(x => x.ReversedAmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         item.HasIndex(x => new { x.CompanyId, x.CancellationId });
         item.HasOne<FinanceInvoiceCancellationRow>().WithMany()
@@ -811,6 +814,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.EconomicDate).HasColumnType("date");
         entity.Property(x => x.ReleaseEconomicDate).HasColumnType("date");
+        entity.HasOne<FinanceInvoiceCancellationItemRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.OpenItemId, x.ReleaseCancellationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.OpenItemId, x.CancellationId })
+            .OnDelete(DeleteBehavior.Restrict);
         entity.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ReleasedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.Property(x => x.ReleaseReason).HasMaxLength(1000);
@@ -880,6 +887,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.EconomicDate).HasColumnType("date");
         entity.Property(x => x.ReleaseEconomicDate).HasColumnType("date");
+        entity.HasOne<FinanceInvoiceCancellationItemRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.OpenItemId, x.ReleaseCancellationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.OpenItemId, x.CancellationId })
+            .OnDelete(DeleteBehavior.Restrict);
         entity.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ReleasedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.Property(x => x.ReleaseReason).HasMaxLength(1000);
@@ -2392,6 +2403,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 throw new InvalidOperationException("Finans kayıtları silinmez.");
             }
             GuardAllocationEconomicDates(entry.Entity);
+            if (entry.Entity is FinanceInvoiceCancellationRow { EconomicDate: { } cancellationDate } && cancellationDate == default)
+                throw new InvalidOperationException("Invoice cancellation economic date must be valid.");
 
             if (entry.Entity.CompanyId == Guid.Empty)
             {
@@ -2686,12 +2699,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     FinanceAllocationRow =>
                     [
                         nameof(FinanceAllocationRow.Status), nameof(FinanceAllocationRow.ReleasedBy),
-                        nameof(FinanceAllocationRow.ReleasedAtUtc), nameof(FinanceAllocationRow.ReleaseEconomicDate), nameof(FinanceAllocationRow.ReleaseReason),
+                        nameof(FinanceAllocationRow.ReleasedAtUtc), nameof(FinanceAllocationRow.ReleaseEconomicDate), nameof(FinanceAllocationRow.ReleaseCancellationId), nameof(FinanceAllocationRow.ReleaseReason),
                     ],
                     FinancePaymentAllocationRow =>
                     [
                         nameof(FinancePaymentAllocationRow.Status), nameof(FinancePaymentAllocationRow.ReleasedBy),
-                        nameof(FinancePaymentAllocationRow.ReleasedAtUtc), nameof(FinancePaymentAllocationRow.ReleaseEconomicDate),
+                        nameof(FinancePaymentAllocationRow.ReleasedAtUtc), nameof(FinancePaymentAllocationRow.ReleaseEconomicDate), nameof(FinancePaymentAllocationRow.ReleaseCancellationId),
                         nameof(FinancePaymentAllocationRow.ReleaseReason),
                     ],
                     FinancePaymentAllocationStateRow =>
@@ -2922,6 +2935,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleasedBy)] is null
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleasedAtUtc)] is null
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseEconomicDate)] is null
+            && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseCancellationId)] is null
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null
@@ -2940,6 +2954,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleasedBy)] is null
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleasedAtUtc)] is null
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseEconomicDate)] is null
+            && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseCancellationId)] is null
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null

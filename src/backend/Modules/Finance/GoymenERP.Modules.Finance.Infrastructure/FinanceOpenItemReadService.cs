@@ -108,16 +108,21 @@ public sealed partial class FinanceOpenItemReadService(
                 dbContext.Allocations.AsNoTracking()
                     .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
                     .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
-                        value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate,
+                        value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
                         dbContext.ReceiptDrafts.Any(source => source.CompanyId == value.CompanyId && source.Id == value.SourceId
                             && source.CurrencyId == value.CurrencyId && source.Stage == ReceiptStages.Recorded))).ToList(),
                 dbContext.PaymentAllocations.AsNoTracking()
                     .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
                     .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
-                        value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate,
+                        value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
                         dbContext.ManualBankPayments.Any(source => source.CompanyId == value.CompanyId && source.Id == value.PaymentId
                             && source.CurrencyId == value.CurrencyId && source.Status == ManualBankPaymentStatuses.Recorded)
-                        && dbContext.OutgoingMoneyEvents.Any(source => source.CompanyId == value.CompanyId && source.PaymentId == value.PaymentId))).ToList()))
+                        && dbContext.OutgoingMoneyEvents.Any(source => source.CompanyId == value.CompanyId && source.PaymentId == value.PaymentId))).ToList(),
+                (from reversal in dbContext.InvoiceCancellationItems.AsNoTracking()
+                 join cancellation in dbContext.InvoiceCancellations.AsNoTracking()
+                     on new { reversal.CompanyId, Id = reversal.CancellationId } equals new { cancellation.CompanyId, cancellation.Id }
+                 where reversal.CompanyId == context.CompanyId && reversal.OpenItemId == row.Id
+                 select new HistoricalCancellation(cancellation, reversal.OpenItemId, reversal.ReversedAmountText)).ToList()))
                 .ToListAsync(cancellationToken);
             rows = history.Select(item => item.Row).ToList();
         }

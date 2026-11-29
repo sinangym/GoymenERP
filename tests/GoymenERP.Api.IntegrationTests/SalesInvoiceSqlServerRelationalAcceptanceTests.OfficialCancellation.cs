@@ -107,8 +107,9 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         var proof=OfficialProof(invoice);SalesOfficialInvoiceCancellationResultV1 first;
         await using(var scope=run.OfficialStore(CompanyA))
         {
-            first=await scope.Store.RecordAsync(run.Envelope("official-key",actor:actor,permission:SalesPermissionManifestV1.InvoicesFinalize),Hash('a'),SalesOfficialInvoiceKindV1.Normal,invoice.Id,invoice.Version,"SENTETIK",proof,_=>Task.CompletedTask);
+            first=await scope.Store.RecordAsync(run.Envelope("official-key",actor:actor,permission:SalesPermissionManifestV1.InvoicesFinalize),Hash('a'),SalesOfficialInvoiceKindV1.Normal,invoice.Id,invoice.Version,"SENTETIK",proof,_=>Task.CompletedTask,economicDate:new DateOnly(2026,11,1));
             Assert.False(first.IsReplay);Assert.Equal("Pending",first.Cancellation.FinanceStatus);
+            Assert.Equal(new DateOnly(2026,11,1),first.Cancellation.EconomicDate);
         }
         Assert.Equal(7,await run.ScalarAsync<int>("SELECT State FROM sales.Invoices WHERE Id=@id",("@id",invoice.Id)));
         Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.InvoiceLines WHERE InvoiceId=@id AND ReleasedAtUtc IS NULL",("@id",invoice.Id)));

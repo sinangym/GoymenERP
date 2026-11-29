@@ -52,7 +52,7 @@ public sealed class SalesFinanceCancellationAdapterV1(ISalesFinanceAdmissionPort
         var source = await sales.ReadDeliveryAsync(request.CancellationId, Fence, cancellationToken);
         await Fence(cancellationToken);
         if (source is null || source.Cancellation.CompanyId != request.CompanyId || source.Cancellation.Reason != request.Reason
-            || source.Cancellation.InvoiceId != request.Admission.InvoiceId
+            || source.Cancellation.InvoiceId != request.Admission.InvoiceId || source.Cancellation.EconomicDate != request.EconomicDate
             || JsonSerializer.Serialize(source.Admission, Json) != JsonSerializer.Serialize(request.Admission, Json))
             return new SalesFinanceCancellationAnswerV1("Pending", "cancellation_source_unavailable");
         if (!request.Admission.WasAdmitted)
@@ -68,7 +68,7 @@ public sealed class SalesFinanceCancellationAdapterV1(ISalesFinanceAdmissionPort
         }
         var result = await cancellation.CancelAsync(context, new CommandMetadata(Key("cancel", request)),
             new FinanceInvoiceOpenItemCancellationV1(request.CancellationId, FinanceInvoiceProducerV1.Sales, request.Admission.InvoiceId,
-                request.Admission.InvoiceVersion, request.Reason, request.ReleaseActiveAllocations), cancellationToken);
+                request.Admission.InvoiceVersion, request.Reason, request.ReleaseActiveAllocations, request.EconomicDate), cancellationToken);
         await Fence(cancellationToken);
         if (result.Outcome == CommandOutcome.Succeeded) return new SalesFinanceCancellationAnswerV1("Cancelled");
         if (result.Issues.Any(x => x.Code == "finance_invoice_cancellation_has_allocations")) return new SalesFinanceCancellationAnswerV1("AllocationConfirmationRequired");

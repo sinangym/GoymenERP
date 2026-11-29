@@ -31,7 +31,8 @@ public sealed class UnavailableSalesOfficialCancellationEvidenceReadPortV1 : ISa
     }
 }
 
-public sealed record RecordSalesOfficialInvoiceCancellationV1(string ExpectedVersion, string Reason);
+public sealed record RecordSalesOfficialInvoiceCancellationV1(string ExpectedVersion, string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 public sealed record RetrySalesOfficialInvoiceCancellationFinanceV1(long ExpectedDeliveryVersion, bool ReleaseActiveAllocations = false);
 
 /// <summary>Price-free command receipt. No Finance or Accounting effect is implied by recording the Sales fact.</summary>
@@ -39,7 +40,8 @@ public sealed record SalesOfficialInvoiceCancellationViewV1(Guid CompanyId, Guid
     Guid InvoiceId, SalesOfficialInvoiceKindV1 Kind, string InvoiceVersion, string FinalizedVersion, Guid AdmissionId,
     string OfficialInvoiceNo, string Ettn, string RecordedBy, DateTimeOffset RecordedAtUtc, string Reason,
     SalesOfficialInvoiceCancellationEvidenceV1 Evidence, long DeliveryVersion = 0, string FinanceStatus = "Pending",
-    string? FinanceReason = null);
+    string? FinanceReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 
 public sealed record SalesOfficialInvoiceCancellationResultV1(SalesOfficialInvoiceCancellationViewV1 Cancellation,
     bool IsReplay, string OriginalCorrelationId);
@@ -58,7 +60,8 @@ public sealed record SalesOfficialCancellationDeliveryV1(SalesOfficialInvoiceCan
 
 public sealed record SalesFinanceCancellationRequestV1(Guid CompanyId, string ActorId, string CorrelationId,
     string? CausationId, string IdempotencyKey, Guid CancellationId, string Reason,
-    SalesOfficialCancellationAdmissionV1 Admission, bool ReleaseActiveAllocations);
+    SalesOfficialCancellationAdmissionV1 Admission, bool ReleaseActiveAllocations,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 
 public sealed record SalesFinanceCancellationAnswerV1(string Status, string? Reason = null);
 
@@ -90,7 +93,7 @@ public interface ISalesOfficialInvoiceCancellationStoreV1
     Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         SalesOfficialInvoiceKindV1 kind, Guid invoiceId, long expectedVersion, string reason,
         SalesOfficialInvoiceCancellationEvidenceV1 evidence, Func<CancellationToken, Task> freshFence,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, DateOnly? economicDate = null);
     Task<SalesOfficialCancellationDeliveryV1?> ReadForInvoiceAsync(SalesOfficialInvoiceKindV1 kind, Guid invoiceId,
         Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
     Task<SalesOfficialCancellationDeliveryV1?> ReadDeliveryAsync(Guid cancellationId,

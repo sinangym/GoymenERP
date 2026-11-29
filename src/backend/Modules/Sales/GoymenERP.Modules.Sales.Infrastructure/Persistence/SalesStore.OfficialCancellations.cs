@@ -81,8 +81,9 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
     public Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         SalesOfficialInvoiceKindV1 kind, Guid invoiceId, long expectedVersion, string reason,
         SalesOfficialInvoiceCancellationEvidenceV1 evidence, Func<CancellationToken, Task> freshFence,
-        CancellationToken cancellationToken = default) => OfficialTransaction(async () =>
+        CancellationToken cancellationToken = default, DateOnly? economicDate = null) => OfficialTransaction(async () =>
     {
+        if (economicDate == default(DateOnly)) throw InvalidOfficial();
         const string command = SalesOfficialInvoiceCancellationCommandsV1.Record;
         RequireOfficialCommand(envelope, requestHash, command);
         var companyId = RequireResolvedCompany();
@@ -109,7 +110,7 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
         var nextVersion = checked(target.Version + 1);
         var view = new SalesOfficialInvoiceCancellationViewV1(companyId, cancellationId, invoiceId, kind,
             Number(nextVersion), target.Admission.InvoiceVersion, target.Admission.AdmissionId, target.OfficialInvoiceNo,
-            target.Ettn, envelope.ActorId, now, reason, evidence);
+            target.Ettn, envelope.ActorId, now, reason, evidence, EconomicDate: economicDate);
         ValidateOfficialView(view, companyId, cancellationId);
         dbContext.OfficialInvoiceCancellations.Add(new()
         {
@@ -348,7 +349,7 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
             || view.FinalizedVersion != Number(finalized)
             || view.InvoiceVersion != Number(checked(finalized + 1)) || view.AdmissionId == Guid.Empty
             || !Guid.TryParseExact(view.RecordedBy, "D", out var actor) || actor == Guid.Empty
-            || view.RecordedAtUtc == default || view.RecordedAtUtc.Offset != TimeSpan.Zero || string.IsNullOrWhiteSpace(view.Reason)
+            || view.EconomicDate == default(DateOnly) || view.RecordedAtUtc == default || view.RecordedAtUtc.Offset != TimeSpan.Zero || string.IsNullOrWhiteSpace(view.Reason)
             || view.Evidence is null || !view.Evidence.IsValidFor(companyId, view.InvoiceId, view.OfficialInvoiceNo, view.Ettn)
             || view.Evidence.OfficiallyCancelledAtUtc > view.RecordedAtUtc || view.DeliveryVersion < 0
             || view.FinanceStatus is not ("Pending" or "Cancelled" or "AllocationConfirmationRequired")) throw InvalidOfficial();
