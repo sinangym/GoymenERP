@@ -309,6 +309,41 @@ public sealed class FinanceAiReadToolsTests
         Assert.Contains(balances.Asked, asked => asked.Id == account && asked.Through == statementDate);
     }
 
+    [Theory]
+    [InlineData("1", "1.00000000000000000000000000001", "Unavailable")]
+    [InlineData("1.00000000000000000000000000001", "1", "Unavailable")]
+    [InlineData("0", "0.00000000000000000000000000001", "Unavailable")]
+    [InlineData("-1", "-1.00000000000000000000000000001", "Unavailable")]
+    [InlineData("1", "1.00000000000000000000000000000", "Matched")]
+    [InlineData("-1.25", "-1.2500", "Matched")]
+    public async Task Statement_comparison_never_rounds_an_exact_source_balance_into_a_match(
+        string ledgerBalance, string statementBalance, string expectedState)
+    {
+        var banks = new Banks();
+        var account = banks.Add("SENTETIK precision", SettingsCurrencyIdentitiesV1.TurkishLira, true);
+        var date = new DateOnly(2026, 11, 20);
+        var balances = new Balances();
+        balances.Set(account, "1");
+        balances.Set(account, ledgerBalance, date);
+        var statements = new Statements();
+        statements.Add(account, date, statementBalance);
+        var result = await Treasury(banks, new CashAccounts(), balances, statements)
+            .ReadAsync(new AiToolInputV1("{\"kind\":\"Bank\"}"), Context());
+        using var content = JsonDocument.Parse(result.ContentJson!);
+        var statement = content.RootElement.GetProperty("items")[0].GetProperty("statement");
+        Assert.Equal(expectedState, statement.GetProperty("state").GetString());
+        if (expectedState == "Unavailable")
+        {
+            Assert.Equal(JsonValueKind.Null, statement.GetProperty("difference").ValueKind);
+            Assert.Equal(JsonValueKind.Null, statement.GetProperty("statementBalance").ValueKind);
+        }
+        else
+        {
+            Assert.Equal(statementBalance, statement.GetProperty("statementBalance").GetString());
+            Assert.Equal(0m, decimal.Parse(statement.GetProperty("difference").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
     [Fact]
     public async Task A_matching_statement_says_matched_and_an_absent_or_unreadable_statement_does_not_refuse_the_balance()
     {

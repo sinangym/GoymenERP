@@ -349,8 +349,15 @@ public sealed class FinanceTreasuryAccountsAiTool(
         DateOnly? statementDate = null) =>
         new(state, import?.Id, import?.Version, statementDate, null, null, null);
 
-    private static bool TryAmount(string? text, out decimal value) =>
-        decimal.TryParse(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
+    private static bool TryAmount(string? text, out decimal value)
+    {
+        if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture, out value) || string.IsNullOrEmpty(text)) return false;
+        // TryParse can round excess fractional digits. Never release a rounded balance or report
+        // a false match: reuse the ledger's exact comparison and withhold unrepresentable values.
+        var magnitude = text[0] is '-' or '+' ? text[1..] : text;
+        return FinanceExactDecimalText.Equal(magnitude, decimal.Abs(value).ToString(CultureInfo.InvariantCulture));
+    }
 
     private sealed record Account(string Kind, Guid Id, Guid CurrencyId, string DisplayName, string State, bool IsActive, string Version);
 }
