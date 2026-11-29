@@ -134,10 +134,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         Func<CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(beforeWrite);
-        // The same owned-transaction pattern as incoming invoice commands: a revocation while SQL
-        // saves must still roll back the request, receipt and audit. No borrowed/ambient transaction.
-        if (dbContext.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null)
-            throw new InvalidOperationException("Talep kararı kendi işlemini tamamlar; başka bir transaction'a katılmaz.");
+        // Refuse caller-owned work before authority/replay reads and outside owned cleanup.
+        RequireCleanEntry();
         var companyId = RequireResolvedCompany();
         async Task Fence(CancellationToken token)
         {
@@ -146,10 +144,20 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Company context changed.");
         }
         await Fence(cancellationToken);
+        // An authority callback may have staged caller-owned work while awaited. Never adopt or clear it.
+        RequireCleanEntry();
         var completed = await RunCoreAsync();
         // Release is outside both transaction disposal and rollback/cleanup handlers.
         await Fence(cancellationToken);
         return completed;
+
+        void RequireCleanEntry()
+        {
+            if (System.Transactions.Transaction.Current is not null || !dbContext.Database.IsRelational()
+                || dbContext.Database.CurrentTransaction is not null || dbContext.ChangeTracker.HasChanges()
+                || decisionAuditWriter?.HasPendingDrafts == true)
+                throw new PurchasingServiceException(503, "service_unavailable");
+        }
 
         async Task<PurchasingRequestStoreResult?> RunCoreAsync()
         {
