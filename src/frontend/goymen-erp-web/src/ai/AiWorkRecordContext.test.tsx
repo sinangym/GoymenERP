@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
+import { useLayoutEffect } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AiWorkRecordPublication, AiWorkRecordScope } from './AiWorkRecordContext'
 import { useAiWorkRecordContext, workRecordRoute, type AiWorkRecordProof } from './aiWorkRecordContextState'
@@ -42,7 +43,11 @@ describe('native Work preview scoped publication', () => {
   })
   it('late cleanup of an old preview cannot clear a newer source-version lease', () => {
     let register: NonNullable<ReturnType<typeof useAiWorkRecordContext>>['register'] | undefined
-    function Capture() { register = useAiWorkRecordContext()!.register; return <Probe/> }
+    function Capture() {
+      const currentRegister = useAiWorkRecordContext()!.register
+      useLayoutEffect(() => { register = currentRegister }, [currentRegister])
+      return <Probe/>
+    }
     render(<AiWorkRecordScope pathname={path} companyId={companyId} allowed><Capture/></AiWorkRecordScope>)
     let oldCleanup: () => void = () => {}
     act(() => { oldCleanup = register!(proof) })

@@ -36,7 +36,7 @@ export function AiWorkRecordScope({ pathname, companyId, allowed, children, scop
   const valid = allowed && companyId !== null && route !== null && proof !== undefined
     && proof.companyId.toLowerCase() === companyId.toLowerCase() && proof.kind === route.kind
     && proof.itemId.toLowerCase() === route.itemId.toLowerCase()
-    && /^[A-Za-z0-9_/:.\-]{1,256}$/.test(proof.sourceVersion)
+    && /^[A-Za-z0-9_/:.-]{1,256}$/.test(proof.sourceVersion)
   const screen: AiOpenRecordScreen | null = valid ? {
     context: { targetKind: 'work.approval', targetId: proof.itemId,
       workApproval: { kind: proof.kind, expectedOwnerVersion: proof.sourceVersion } },
