@@ -30,7 +30,7 @@ public sealed partial class FinanceOpenItemReadServiceTests
         {
             (new DateOnly(2026, 11, 29), "125.50", FinanceOpenItemStatusV1.Open),
             (new DateOnly(2026, 11, 30), "100.25", FinanceOpenItemStatusV1.Open),
-            (new DateOnly(2026, 12, 5), "0", FinanceOpenItemStatusV1.Cancelled),
+            (new DateOnly(2026, 12, 5), "0.00", FinanceOpenItemStatusV1.Cancelled),
         })
         {
             var read = await run.Service(Company, "reader", Allowed(4)).ListAsOfAuthorizedAsync(Context(Company, "reader"), date,

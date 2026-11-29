@@ -186,7 +186,7 @@ public sealed partial class FinanceInvoiceOpenItemCancellationSqlServerRelationa
             + "INNER JOIN finance.InvoiceCancellations c ON c.CompanyId=i.CompanyId AND c.Id=i.CancellationId "
             + "WHERE a.Id=@id AND a.ReleaseEconomicDate=c.EconomicDate AND c.EconomicDate=@date",
             ("@id", allocationId), ("@date", new DateTime(2026, 11, 15))));
-        foreach (var (date, expected) in new[] { (new DateOnly(2026, 11, 9), "200.00"), (new DateOnly(2026, 11, 10), "150.00"), (new DateOnly(2026, 11, 15), "0") })
+        foreach (var (date, expected) in new[] { (new DateOnly(2026, 11, 9), "200.00"), (new DateOnly(2026, 11, 10), "150.00"), (new DateOnly(2026, 11, 15), "0.00") })
         {
             var historical = await run.ReadAsOfAsync(date);
             Assert.Equal(ReadOutcome.Found, historical.Outcome);
