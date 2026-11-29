@@ -1,9 +1,13 @@
+import {useEffect} from 'react'
 import {afterEach,describe,it,expect,vi} from 'vitest'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
 import {QueryClient} from '@tanstack/react-query'
+import userEvent from '@testing-library/user-event'
 import {AppShell} from '../shell/AppShell'
 import {ShellProvider} from '../shell/ShellProvider'
+import {useShellState} from '../shell/shellContext'
+import {capabilityFailClosed, hasCapability, type ShellState} from '../shell/shellState'
 import {workRoutes} from './workRoutes'
 import {WORK_DECISION_TEXT as W} from './workDecisionText'
 import {WorkSalesQuoteConversionFacts} from './WorkSalesQuoteConversionFacts'
@@ -13,10 +17,32 @@ import {salesQuoteConversionHuman as human,salesQuoteConversionFixture as fixtur
 import {COMPANY_A,IDENTITY,installFetch,json,problem} from '../settings/testHarness'
 afterEach(()=>{cleanup();sessionStorage.clear();vi.unstubAllGlobals();vi.restoreAllMocks();Object.assign(IDENTITY,{authenticationSessionBinding:null})})
 const ownerPath=`/work/decisions/${kind}/${id}`
-function mount(client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0,staleTime:0}}})){
+function mount(client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0,staleTime:0}}}), observeShell?: (state: ShellState) => void){
  const router=createMemoryRouter([{path:'/',element:<AppShell/>,children:workRoutes}],{initialEntries:[`/onaylarim/${kind}/${id}`]})
- render(<ShellProvider queryClient={client}><RouterProvider router={router}/> </ShellProvider>);return client
+ render(<ShellProvider queryClient={client}>{observeShell ? <ObserveShell onChange={observeShell}/> : null}<RouterProvider router={router}/> </ShellProvider>);return client
 }
+function ObserveShell({onChange}: {readonly onChange: (state: ShellState) => void}) {
+  const state = useShellState()
+  useEffect(() => onChange(state), [onChange, state])
+  return null
+}
+async function expectFreshRetryAuthority(current: () => ShellState | null) {
+  // The restored journal/button may precede the new route's authority effects.
+  // Observe the actual shell before dispatch; never substitute a mock grant.
+  await waitFor(() => {
+    const state = current()
+    expect(state).not.toBeNull()
+    expect(state!.phase).toBe('idle')
+    expect(state!.activeContext?.companyId).toBe(COMPANY_A)
+    expect(state!.activeContext?.userId).toBe(IDENTITY.userId)
+    expect(state!.sessionBinding).toBe(IDENTITY.authenticationSessionBinding)
+    expect(state!.routeEntryKey).toBe(`/onaylarim/${kind}/${id}`)
+    expect(state!.verifiedEntryGeneration).toBe(state!.routeEntryGeneration)
+    expect(capabilityFailClosed(state!)).toBe(false)
+    expect(hasCapability(state!, cap)).toBe(true)
+  })
+}
+
 function result(approve:boolean,replayed=false){return json({companyId:COMPANY_A,kind,itemId:id,state:approve?'Approved':'Rejected',replayed,originalCorrelationId:'original-sales-quote'},200,replayed?{'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'original-sales-quote'}:undefined)}
 // Actual Work page/router over synthetic HTTP transport. This is not native SQL/browser acceptance.
 describe('Selected quote full human facts and generic Work lifecycle',()=>{
@@ -65,8 +91,12 @@ describe('Selected quote full human facts and generic Work lifecycle',()=>{
   fireEvent.click(screen.getByRole('button',{name:approve?W.approve:W.reject}));await screen.findByText(W.unknown)
   const gets=calls.filter(c=>c.url.includes(ownerPath)&&c.method==='GET').length
   for(const value of ['0001.2500','SENTETIK full quote note','SENTETIK full quote line','productName','sourceFactsDigest','originalDecisionReceipt'])expect(JSON.stringify(sessionStorage)).not.toContain(value)
-  cleanup();mount();await screen.findByText(W.unknown);expect(screen.getByText(T.retained)).toBeTruthy();expect(screen.queryByRole('region',{name:T.title})).toBeNull()
-  fireEvent.click(screen.getByRole('button',{name:W.retry}));await screen.findByText(W.done)
+  cleanup()
+  let currentShell: ShellState | null = null
+  mount(undefined, state => {currentShell = state})
+  await expectFreshRetryAuthority(() => currentShell)
+  await screen.findByText(W.unknown);expect(screen.getByText(T.retained)).toBeTruthy();expect(screen.queryByRole('region',{name:T.title})).toBeNull()
+  await userEvent.setup().click(screen.getByRole('button',{name:W.retry}));await screen.findByText(W.done)
   const sent=calls.filter(c=>c.method==='POST');expect(sent).toHaveLength(2);expect(sent[1]!.body).toEqual(sent[0]!.body);expect(sent[1]!.headers['Idempotency-Key']).toBe(sent[0]!.headers['Idempotency-Key'])
   expect(sent[1]!.body).toEqual({expectedVersion:approve?'9007199254740993':'1',approve,reason:approve?null:'  SENTETIK raw reason  ',delegationId:null,salesQuoteConversion:{quoteId:human(COMPANY_A).quote.quote.id,requestNo:3,subjectRevision:0,requestVersion:'1'}});expect(calls.filter(c=>c.url.includes(ownerPath)&&c.method==='GET')).toHaveLength(gets)
  })

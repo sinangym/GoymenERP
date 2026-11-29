@@ -1,3 +1,4 @@
+import {useEffect} from 'react'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -5,6 +6,8 @@ import {createMemoryRouter, RouterProvider} from 'react-router'
 import {QueryClient} from '@tanstack/react-query'
 import {AppShell} from '../shell/AppShell'
 import {ShellProvider} from '../shell/ShellProvider'
+import {useShellState} from '../shell/shellContext'
+import {capabilityFailClosed, hasCapability, type ShellState} from '../shell/shellState'
 import {COMPANY_A, COMPANY_B, IDENTITY, installFetch, json, problem} from '../settings/testHarness'
 import {workRoutes} from './workRoutes'
 import {WORK_DECISION_TEXT as W} from './workDecisionText'
@@ -14,10 +17,32 @@ import {salesContractDiscountFixture as fixture, salesContractDiscountId as id, 
 import {decodeWorkDecisionPreview, isWorkDecisionRequest, sendWorkDecision, WORK_DECISION_KINDS} from './workDecisionApi'
 const originalActor = IDENTITY.userId, ownerPath = `/work/decisions/${kind}/${id}`
 afterEach(() => {cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.assign(IDENTITY, {authenticationSessionBinding: null, userId: originalActor})})
-function mount(client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0, staleTime: 0}}})) {
+function mount(client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0, staleTime: 0}}}), observeShell?: (state: ShellState) => void) {
   const router = createMemoryRouter([{path: '/', element: <AppShell/>, children: workRoutes}], {initialEntries: [`/onaylarim/${kind}/${id}`]})
-  render(<ShellProvider queryClient={client}><RouterProvider router={router}/></ShellProvider>); return client
+  render(<ShellProvider queryClient={client}>{observeShell ? <ObserveShell onChange={observeShell}/> : null}<RouterProvider router={router}/></ShellProvider>); return client
 }
+function ObserveShell({onChange}: {readonly onChange: (state: ShellState) => void}) {
+  const state = useShellState()
+  useEffect(() => onChange(state), [onChange, state])
+  return null
+}
+async function expectFreshRetryAuthority(current: () => ShellState | null) {
+  // The restored journal/button may precede the new route's authority effects.
+  // Observe the actual shell before dispatch; never substitute a mock grant.
+  await waitFor(() => {
+    const state = current()
+    expect(state).not.toBeNull()
+    expect(state!.phase).toBe('idle')
+    expect(state!.activeContext?.companyId).toBe(COMPANY_A)
+    expect(state!.activeContext?.userId).toBe(IDENTITY.userId)
+    expect(state!.sessionBinding).toBe(IDENTITY.authenticationSessionBinding)
+    expect(state!.routeEntryKey).toBe(`/onaylarim/${kind}/${id}`)
+    expect(state!.verifiedEntryGeneration).toBe(state!.routeEntryGeneration)
+    expect(capabilityFailClosed(state!)).toBe(false)
+    expect(hasCapability(state!, cap)).toBe(true)
+  })
+}
+
 function result(approve = true, replayed = false) {return json({companyId: COMPANY_A, kind, itemId: id, state: approve ? 'Active' : 'DiscountRejected', replayed, originalCorrelationId: 'SENTETIK-original-contract'}, 200, replayed ? {'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'SENTETIK-original-contract'} : undefined)}
 describe('Actual Contract purpose route, canonical prepared reason and immutable original-key recovery', () => {
   it('publishes one purpose beside all62 previous handlers and decodes only its own complete human wire', () => {
@@ -56,8 +81,14 @@ describe('Actual Contract purpose route, canonical prepared reason and immutable
     expect(screen.queryByRole('region', {name: T.title})).toBeNull()
     act(() => client.setQueriesData({predicate: q => q.queryKey.includes('work-decision')}, {type: 'ok-single', data: fixture(COMPANY_A, '9007199254740995', 'Active')}))
     expect(screen.queryByRole('region', {name: T.title})).toBeNull()
-    if (mode === 'remount') {cleanup(); mount(); await screen.findByRole('button', {name: W.retry})}
-    fireEvent.click(screen.getByRole('button', {name: W.retry})); await screen.findByText(W.done)
+    if (mode === 'remount') {
+      cleanup()
+      let currentShell: ShellState | null = null
+      mount(undefined, state => {currentShell = state})
+      await expectFreshRetryAuthority(() => currentShell)
+      await screen.findByRole('button', {name: W.retry})
+    }
+    await userEvent.setup().click(screen.getByRole('button', {name: W.retry})); await screen.findByText(W.done)
     const writes = calls.filter(c => c.method === 'POST'); expect(writes).toHaveLength(2); expect(writes[0].headers['Idempotency-Key']).toBe(writes[1].headers['Idempotency-Key']); expect(writes[0].body).toEqual(writes[1].body)
     expect(writes[1].body).toEqual({expectedVersion: '9007199254740993', approve: false, reason: 'canonical frozen', delegationId: null})
     expect(calls.filter(c => c.url.includes(ownerPath) && c.method === 'GET')).toHaveLength(1); expect(screen.queryByRole('region', {name: T.title})).toBeNull()
