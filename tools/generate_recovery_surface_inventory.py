@@ -56,9 +56,9 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # AK-7 (URT-D112): +1 migration AddManufacturingOutputPieces; producer re-measured, K3 review pending.
 # AK-4/AK-5/AK-6: Sales/Logistics piece-line migrations; producer re-measured, K3 review pending.
 # Native review-fix measurement: +1 generated statement IBAN migration; SQL/full K3 remain pending.
-EXPECTED_MIGRATION_COUNT = 413
+EXPECTED_MIGRATION_COUNT = 414
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    'd5ac35c7ed7b2d38f2e362bfab68a4e65988fadb230f1e661438ba2948621035'
+    '29e2ce698ae5f8597a05af4a07900f85f53c38fa38bccb7752c5658dfbcfbc51'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is

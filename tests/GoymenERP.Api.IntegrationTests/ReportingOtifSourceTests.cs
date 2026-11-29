@@ -150,6 +150,7 @@ public sealed class ReportingOtifSourceTests
     {
         public bool IsResolved => true;
         public Guid CompanyId { get; set; } = Company;
+        public void Set(Guid companyId) => CompanyId = companyId;
     }
 
     private sealed class PagedPromises(params SalesOrderPromisedLineV1[][] pages) : ISalesOrderPromiseReadPortV1
