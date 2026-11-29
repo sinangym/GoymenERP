@@ -254,12 +254,13 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
             {
                 await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
                 await database.SaveChangesAsync(cancellationToken);
-                RequireStill(scope);
+                await RequireStillPermissionAsync(scope, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
             else
             {
                 await database.SaveChangesAsync(cancellationToken);
+                await RequireStillPermissionAsync(scope, cancellationToken);
             }
 
             return null;

@@ -14,6 +14,7 @@ using GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence;
 using GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence.Migrations;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
@@ -546,6 +547,30 @@ public sealed class AiKnowledgeApprovalTests
         Assert.Empty(scope.ServiceProvider.GetRequiredService<AiToolCatalog>().Descriptors);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_fresh_approval_permission_revoked_during_the_actual_save_prevents_approval_or_withdrawal_success(bool withdraw)
+    {
+        var harness = new Harness(); Guid approvalId = Guid.Empty;
+        if (withdraw)
+            approvalId = (await harness.Service(ErpPermissions.AiKnowledgeApprove).ApproveAsync(new("decision-index", DecisionSha), Meta("seed"))).Approval.Id;
+        var observed = false;
+        harness.AfterSave = () => { observed = true; harness.LastAuthority!.Revoked = true; };
+        var service = harness.Service(ErpPermissions.AiKnowledgeApprove);
+        var error = withdraw
+            ? await Assert.ThrowsAsync<AiKnowledgeException>(() => service.WithdrawAsync(approvalId, new("1", "SENTETIK withdraw"), Meta("late-withdraw")))
+            : await Assert.ThrowsAsync<AiKnowledgeException>(() => service.ApproveAsync(new("decision-index", DecisionSha), Meta("late-approve")));
+        Assert.True(observed); Assert.Equal(403, error.Status);
+        // The unit provider proves no success response; real SQL separately proves atomic rollback.
+    }
+
+    private sealed class ApprovalSaveObserver(Action saved) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken token = default)
+        { saved(); return ValueTask.FromResult(result); }
+    }
+
     // ---- Helpers -------------------------------------------------------------------------------------------------------
 
     private static AiKnowledgeCommandMetadataV1 Meta(string key, string? correlationId = null) =>
@@ -629,9 +654,12 @@ public sealed class AiKnowledgeApprovalTests
         private readonly string name = Guid.NewGuid().ToString("N");
         public CollectingAudit Audit { get; } = new();
         public FakeCatalog Catalog { get; } = new();
+        public FakeAuthority? LastAuthority { get; private set; }
+        public Action? AfterSave { get; set; }
 
         public DbContextOptions<AiKnowledgeDbContext> Options() =>
-            new DbContextOptionsBuilder<AiKnowledgeDbContext>().UseInMemoryDatabase(name).Options;
+            new DbContextOptionsBuilder<AiKnowledgeDbContext>().UseInMemoryDatabase(name)
+                .AddInterceptors(new ApprovalSaveObserver(() => AfterSave?.Invoke())).Options;
 
         public AiKnowledgeDbContext Database()
         {
@@ -653,8 +681,9 @@ public sealed class AiKnowledgeApprovalTests
         {
             var company = new CompanyContext();
             company.Set(contextCompany ?? Company);
+            LastAuthority = new FakeAuthority(permission, siteScoped, contextCompany ?? Company);
             return new AiKnowledgeApprovalServiceV1(new AiKnowledgeDbContext(Options(), company), company,
-                new FakeUser(actor, allowedCompany), new FakeAuthority(permission, siteScoped, contextCompany ?? Company), Catalog, Audit,
+                new FakeUser(actor, allowedCompany), LastAuthority, Catalog, Audit,
                 new FakeCorrelation(), new FixedTime(Now));
         }
     }
@@ -703,8 +732,9 @@ public sealed class AiKnowledgeApprovalTests
 
     private sealed class FakeAuthority(string? granted, bool siteScoped, Guid grantedIn) : IErpAuthorityRevalidationService
     {
+        public bool Revoked { get; set; }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(permission == granted && companyId == grantedIn
+            Task.FromResult(!Revoked && permission == granted && companyId == grantedIn
                 ? new PermissionScope(true, !siteScoped, new HashSet<string>(["SENTETIK_ROLE"]),
                     siteScoped ? new HashSet<Guid>([Guid.NewGuid()]) : new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
