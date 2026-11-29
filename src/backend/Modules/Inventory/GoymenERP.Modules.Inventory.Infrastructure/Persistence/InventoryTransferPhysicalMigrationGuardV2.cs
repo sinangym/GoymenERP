@@ -3,7 +3,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 internal static class InventoryTransferPhysicalMigrationGuardV2
 {
     internal const int ThrowCode = 52380;
-    internal const string Sql = "IF EXISTS (SELECT 1 FROM [inventory].[Transfers] WHERE [QuantityKind]<>1) "
+    internal const string CommandText = "IF EXISTS (SELECT 1 FROM [inventory].[Transfers] WHERE [QuantityKind]<>1) "
         + "OR EXISTS (SELECT 1 FROM [inventory].[TransferLines] WHERE [QuantityKind]<>1 OR [PlannedKg] IS NULL OR [PlannedBaseQuantity] IS NOT NULL) "
         + "OR EXISTS (SELECT 1 FROM [inventory].[TransferDispatchLines] WHERE [QuantityKind]<>1 OR [ActualKg] IS NULL OR [DifferenceKg] IS NULL OR [ActualBaseQuantity] IS NOT NULL) "
         + "OR EXISTS (SELECT 1 FROM [inventory].[TransferBuckets] WHERE [QuantityKind]<>1 OR [QuantityKg] IS NULL OR [BaseQuantity] IS NOT NULL) "

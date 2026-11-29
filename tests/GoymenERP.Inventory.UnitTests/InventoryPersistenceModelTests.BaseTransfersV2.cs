@@ -11,7 +11,7 @@ public sealed partial class InventoryPersistenceModelTests
     {
         var migration = new GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations.InventoryBaseUnitTransfersV2();
         var first = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
-        Assert.Equal(InventoryTransferPhysicalMigrationGuardV2.Sql, first.Sql);
+        Assert.Equal(InventoryTransferPhysicalMigrationGuardV2.CommandText, first.Sql);
         Assert.Contains("THROW 52380", first.Sql, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
         Assert.Empty(migration.UpOperations.OfType<CreateTableOperation>());

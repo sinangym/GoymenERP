@@ -53,7 +53,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferAcceptances WHERE TransferId=@id AND QuantityKind=2 AND AcceptedBaseQuantity IS NOT NULL", ("@id", plan.TransferId)));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferBuckets WHERE TransferId=@id AND (QuantityKg IS NOT NULL OR PieceCount IS NOT NULL)", ("@id", plan.TransferId)));
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(DISTINCT SourceLineId) FROM inventory.Movements WHERE SourceId=@id AND Kind=9", ("@id", plan.TransferId)));
-        Assert.Equal(52380, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(InventoryTransferPhysicalMigrationGuardV2.Sql))).Number);
+        Assert.Equal(52380, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(InventoryTransferPhysicalMigrationGuardV2.CommandText))).Number);
         await using var foreign = run.Store(CompanyB); Assert.Null(await foreign.Store.ReadBaseAsync(plan.TransferId));
     }
     [SqlServerFact]

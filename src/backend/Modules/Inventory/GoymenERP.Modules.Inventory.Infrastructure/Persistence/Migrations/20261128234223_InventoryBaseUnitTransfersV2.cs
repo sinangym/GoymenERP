@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -523,7 +523,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql(InventoryTransferPhysicalMigrationGuardV2.Sql);
+            migrationBuilder.Sql(InventoryTransferPhysicalMigrationGuardV2.CommandText);
             migrationBuilder.DropForeignKey(
                 name: "FK_TransferAcceptances_TransferLines_CompanyId_TransferId_LineId_QuantityKind",
                 schema: "inventory",
