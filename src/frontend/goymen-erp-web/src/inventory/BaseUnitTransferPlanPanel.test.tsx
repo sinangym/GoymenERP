@@ -5,7 +5,7 @@ import { initialShellState, type ShellState } from '../shell/shellState'
 import { BaseUnitTransferPlanPanel } from './BaseUnitTransferPlanPanel'
 import { BASE_TRANSFER_TEXT as T } from './transferBaseV2Text'
 import { TRANSFER_PLAN_CAPABILITY } from './transferPlanApi'
-import type { BasePlanRequest } from './transferBaseV2Contract'
+import type { BasePlanRequest, BaseTransfer } from './transferBaseV2Contract'
 const C = '11111111-1111-4111-8111-111111111111', L = '22222222-2222-4222-8222-222222222222', D = '33333333-3333-4333-8333-333333333333'
 const ID = '44444444-4444-4444-8444-444444444444', P = '55555555-5555-4555-8555-555555555555'
 let shell: ShellState
@@ -19,10 +19,10 @@ const destination = { locationId: D, locationCode: 'SENTETIK-HEDEF', locationNam
 const json = (raw: unknown, status = 200, headers?: Record<string,string>) => new Response(JSON.stringify(raw), { status, headers })
 const planned = (request: BasePlanRequest) => ({ ...request, companyId: C, version: '1', status: 'Planned', dispatchedAtUtc: null,
   lines: request.lines.map(line => ({ ...line, unitId: P, unitProfileId: P, unitProfileVersion: '3', quantityScale: 2, dispatchedQuantity: null, acceptedQuantity: '0', remainingTransitQuantity: null, status: 'Planned' })) })
-let calls: { url: string; init?: RequestInit }[], onPlanned: ReturnType<typeof vi.fn>, client: QueryClient
+let calls: { url: string; init?: RequestInit }[], onPlanned: ReturnType<typeof vi.fn<(transfer: BaseTransfer) => void>>, client: QueryClient
 let send: (body: BasePlanRequest) => Promise<Response>, sourceCompany: string
 beforeEach(() => {
-  sessionStorage.clear(); calls = []; onPlanned = vi.fn(); sourceCompany = C
+  sessionStorage.clear(); calls = []; onPlanned = vi.fn<(transfer: BaseTransfer) => void>(); sourceCompany = C
   shell = { ...initialShellState, phase: 'idle', sessionEpoch: 1, sessionBinding: 'SENTETIK-session', committedContextRevision: 1,
     activeContext: { userId: 'SENTETIK-actor', scopeMode: 'single', companyId: C, capabilityGeneration: 'g1', capabilities: [TRANSFER_PLAN_CAPABILITY] } }
   send = async body => json(planned(body), 201)
