@@ -4,6 +4,7 @@ import { INVENTORY_STOCK_POSITIONS_CAPABILITY } from '../inventory/capabilities'
 import { INVENTORY_LABEL_DETAIL_ROUTE } from '../inventory/labelDetailRoute'
 import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE } from '../accounting/capabilities'
 import { MANUFACTURING_CAPABILITY, MANUFACTURING_ROUTE } from '../manufacturing/capabilities'
+import { FINANCE_CAPABILITY, FINANCE_ROUTE } from '../finance/capabilities'
 import { PURCHASING_CAPABILITY, PURCHASING_ROUTE } from '../purchasing/capabilities'
 import { hasOpenRecordTool, openRecordScreen, unsupportedOpenRecordScreen } from './aiOpenRecordContext'
 
@@ -20,6 +21,10 @@ describe('B1 exact supported record routes', () => {
       const path = CAPABILITY_ROUTE[capability].replace(parameter, id)
       expect(openRecordScreen(path)?.detailCapability).toBe(capability)
     }
+  })
+  it('uses the actual receipt detail route and existing metadata capability', () => {
+    const path = FINANCE_ROUTE.receiptsDetail.replace(':sourceId',id)
+    expect(openRecordScreen(path)?.detailCapability).toBe(FINANCE_CAPABILITY.receiptsDetail)
   })
   it('uses the existing incoming-invoice exact owner route without obtaining a general invoice grant', () => {
     const path = PURCHASING_ROUTE[PURCHASING_CAPABILITY.invoiceDetail]!.replace(':invoiceId', id)
@@ -39,6 +44,7 @@ describe('B1 exact supported record routes', () => {
     expect(openRecordScreen(MANUFACTURING_ROUTE[capability].replace(parameter, id))?.detailCapability).toBe(capability)
   })
   it.each([
+    [`/finans/tahsilatlar/${id}`, 'finance.receipt.summary', 'finance.receipts.detail', 'finance.receipt-summary.v1'],
     [`/muhasebe/fisler/${id}`, 'accounting.journal.summary', 'accounting.journals.detail', 'accounting.journal-summary.v1'],
     [`/cari/${id}`, 'counterparty.party.summary', 'cari.parties.detail', 'counterparty.party-summary.v1'],
     [`/lojistik/yukleme-talimatlari/${id}`, 'logistics.loading-instruction.shipment-status', 'logistics.instructions.detail', 'logistics.instruction-shipment-status.v1'],
@@ -61,6 +67,8 @@ describe('B1 exact supported record routes', () => {
     '/lojistik/yukleme-talimatlari', '/lojistik/yukleme-talimatlari/yeni', `/onaylarim/counterparty.tax-identity-change.v1/${id}`,
     '/satis/siparisler', '/satis/siparisler/yeni', '/satis/siparisler/00000000-0000-0000-0000-000000000000',
     `/satis/siparisler/${id}/kontrol`, `/satis/siparisler/${id}/extra`, `/satis/siparisler/${id}\n`,
+    '/finans/tahsilatlar', '/finans/tahsilatlar/yeni', '/finans/tahsilatlar/not-a-guid',
+    '/finans/tahsilatlar/00000000-0000-0000-0000-000000000000', `/finans/tahsilatlar/${id}/extra`, `/finans/tahsilatlar/${id}\n`,
     '/satinalma/faturalar', '/satinalma/faturalar/yeni', '/satinalma/faturalar/not-a-guid',
     '/satinalma/faturalar/00000000-0000-0000-0000-000000000000', `/satinalma/faturalar/${id}/extra`, `/satinalma/faturalar/${id}\n`,
     '/satinalma/siparisler', '/satinalma/siparisler/yeni', '/satinalma/siparisler/not-a-guid',
@@ -84,7 +92,6 @@ describe('B1 explicit unsupported native exact detail metadata', () => {
     CAPABILITY.organizationLocationsDetail,
     CAPABILITY.organizationWorkCentersDetail,
     CAPABILITY.salesCustomerReturnsDetail,
-    CAPABILITY.financeReceiptsDetail,
     CAPABILITY.financeOpenItemsDetail,
     CAPABILITY.financeManualBankPaymentsDetail,
     CAPABILITY.accountingNormalDraftDetail,
@@ -107,6 +114,7 @@ describe('B1 explicit unsupported native exact detail metadata', () => {
     CAPABILITY.salesDraftsDetail,
     CAPABILITY.purchasingOrdersDetail,
     CAPABILITY.purchasingInvoicesDetail,
+    CAPABILITY.financeReceiptsDetail,
     CAPABILITY.manufacturingPlansDetail,
     CAPABILITY.manufacturingOrdersDetail,
     CAPABILITY.accountingJournalsDetail,

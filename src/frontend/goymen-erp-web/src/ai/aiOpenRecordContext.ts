@@ -10,6 +10,7 @@ export interface AiOpenRecordScreen {
 
 // Only explicit owner READ families are supported. A route is a reference, never authorization or owner data.
 export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
+  const financeReceipt = /^\/finans\/tahsilatlar\/([0-9a-f-]+)$/i.exec(pathname)
   const journal = /^\/muhasebe\/fisler\/([0-9a-f-]+)$/i.exec(pathname)
   const party = /^\/cari\/([0-9a-f-]+)$/i.exec(pathname)
   const instruction = /^\/lojistik\/yukleme-talimatlari\/([0-9a-f-]+)$/i.exec(pathname)
@@ -19,11 +20,14 @@ export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
   const inventoryLabel = /^\/stok\/etiket\/([0-9a-f-]+)$/i.exec(pathname)
   const productionPlan = /^\/uretim\/plan\/([0-9a-f-]+)$/i.exec(pathname)
   const productionOrder = /^\/uretim\/emir\/([0-9a-f-]+)$/i.exec(pathname)
-  const match = journal ?? party ?? instruction ?? draft ?? purchaseInvoice ?? purchaseOrder ?? inventoryLabel ?? productionPlan ?? productionOrder
+  const match = financeReceipt ?? journal ?? party ?? instruction ?? draft ?? purchaseInvoice ?? purchaseOrder ?? inventoryLabel ?? productionPlan ?? productionOrder
   const id = match?.[1]
   if (match?.[0] !== pathname || !id || id.length !== 36 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     || id === '00000000-0000-0000-0000-000000000000') return null
-  return journal ? {
+  return financeReceipt ? {
+    context: { targetKind: 'finance.receipt.summary', targetId: id },
+    detailCapability: 'finance.receipts.detail', toolId: 'finance.receipt-summary.v1', toolVersion: '1',
+  } : journal ? {
     context: { targetKind: 'accounting.journal.summary', targetId: id },
     detailCapability: 'accounting.journals.detail', toolId: 'accounting.journal-summary.v1', toolVersion: '1',
   } : party ? {
@@ -70,7 +74,6 @@ const unsupportedDetailCapabilities = [
   CAPABILITY.organizationLocationsDetail,
   CAPABILITY.organizationWorkCentersDetail,
   CAPABILITY.salesCustomerReturnsDetail,
-  CAPABILITY.financeReceiptsDetail,
   CAPABILITY.financeOpenItemsDetail,
   CAPABILITY.financeManualBankPaymentsDetail,
   CAPABILITY.accountingNormalDraftDetail,
