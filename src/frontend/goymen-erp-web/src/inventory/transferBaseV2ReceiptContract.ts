@@ -12,8 +12,12 @@ export interface BaseReceiptDocument {
   readonly finalizedBy: string | null; readonly finalizedAtUtc: string | null; readonly finalizationReason: string | null; readonly sourceVersion: 'inventory.transfer-receipt-document.v2'
 }
 export interface BaseReceiptPage { readonly companyId: string; readonly transferId: string; readonly items: readonly BaseReceiptDocument[]; readonly searchWindowFull: boolean; readonly nextCursor: string | null }
-export const baseReceiptReason = (value: unknown): value is string => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= 500 && !/[\u0000-\u001f\u007f-\u009f]/.test(value)
-const actor = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= 128 && !/[\u0000-\u001f\u007f]/.test(value)
+const hasControlCharacter = (value: string, includeC1 = false): boolean => [...value].some(character => {
+  const code = character.charCodeAt(0)
+  return code < 32 || code === 127 || includeC1 && code >= 128 && code <= 159
+})
+export const baseReceiptReason = (value: unknown): value is string => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= 500 && !hasControlCharacter(value, true)
+const actor = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= 128 && !hasControlCharacter(value)
 const positive = (value: unknown): value is string => quantity(value) && value !== '0'
 export function baseBucketSelections(value: unknown): value is readonly BaseBucketSelection[] {
   return Array.isArray(value) && value.length > 0 && value.every(bucket => obj(bucket) && exact(bucket,['sequence','receivedQuantity'])

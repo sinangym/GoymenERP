@@ -53,7 +53,7 @@ function Plan({ companyId, namespace, onPlanned }: { readonly companyId: string;
   function search(event: FormEvent, side: 'label' | 'destination') {
     event.preventDefault(); if (frozen) return
     const value = (side === 'label' ? query : destinationQuery).trim()
-    if (value.length > (side === 'label' ? 64 : 200) || /[\u0000-\u001f\u007f]/.test(value)) { setError(T.invalid); return }
+    if (value.length > (side === 'label' ? 64 : 200) || [...value].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) { setError(T.invalid); return }
     if (side === 'label') { setSelected([]); setQ(value || null); if ((value || null) === q) void labels.refetch() }
     else { setTarget(null); setDq(value || null); if ((value || null) === dq) void destinations.refetch() }
   }

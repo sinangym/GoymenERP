@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { initialShellState, type ShellState } from '../shell/shellState'
 import { BaseUnitTransferReceiptPanel } from './BaseUnitTransferReceiptPanel'
-import { decodeBaseReceipt, decodeBaseReceiptPage, isBaseReceiptAction, type BaseReceiptAction, type BaseReceiptDocument } from './transferBaseV2ReceiptContract'
+import { baseReceiptReason, decodeBaseReceipt, decodeBaseReceiptPage, isBaseReceiptAction, type BaseReceiptAction, type BaseReceiptDocument } from './transferBaseV2ReceiptContract'
 import { fetchBaseReceiptDocuments, sendBaseReceiptAction } from './transferBaseV2ReceiptApi'
 import type { BaseTransfer } from './transferBaseV2Contract'
 import { BASE_TRANSFER_TEXT as T } from './transferBaseV2Text'
@@ -117,4 +117,19 @@ it('consumes actual persistent document list/get and records the operator-select
   expect(posts.map(post => post.path)).toEqual(['/api/v2/inventory/transfer-receipt-documents',`/api/v2/inventory/transfer-receipt-documents/${stored!.documentId}/finalize`,`/api/v2/inventory/transfers/${ID}/receive-lines/${LINE}`])
   expect(JSON.parse(String(posts[0]!.init.body)).lines[0].buckets).toEqual([{ sequence:1,receivedQuantity:'4.25' }])
   expect(JSON.parse(String(posts[2]!.init.body)).incomingDocument).toEqual({ kind:'inventory.transfer.incoming',id:stored!.documentId,lineId:stored!.lines[0]!.documentLineId })
+})
+
+it('retains exact C0, DEL and C1 reason rejection without widening the existing actor contract', () => {
+  for (const code of [0, 1, 9, 10, 31, 127, 128, 159]) {
+    expect(baseReceiptReason(`SENTETIK${String.fromCharCode(code)}gerekçe`)).toBe(false)
+  }
+  for (const code of [32, 126, 160]) {
+    expect(baseReceiptReason(`SENTETIK${String.fromCharCode(code)}gerekçe`)).toBe(true)
+  }
+  const request = acceptRequest()
+  for (const code of [0, 9, 31, 127]) {
+    expect(isBaseReceiptAction({ ...request, actorId: `SENTETIK${String.fromCharCode(code)}actor` })).toBe(false)
+  }
+  // Actor identifiers previously excluded C0 and DEL only; this change does not select a new policy for C1.
+  expect(isBaseReceiptAction({ ...request, actorId: `SENTETIK${String.fromCharCode(128)}actor` })).toBe(true)
 })

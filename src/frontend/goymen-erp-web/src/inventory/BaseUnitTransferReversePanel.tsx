@@ -49,7 +49,7 @@ export function BaseUnitTransferReversePanel({ transfer, namespace, onPlanned }:
   function search(event: FormEvent) {
     event.preventDefault(); if (frozen) return
     const next = query.trim()
-    if (next.length > 64 || /[\u0000-\u001f\u007f]/.test(next)) { setError(true); return }
+    if (next.length > 64 || [...next].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) { setError(true); return }
     setSelected(null); setQ(next || null); if ((next || null) === q) void candidates.refetch()
   }
   if (occurrences.length === 0 && !attempt.hasPendingRetry) return null
