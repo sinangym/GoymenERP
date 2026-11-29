@@ -139,7 +139,7 @@ it('settles the original create after a lost response using the native 200 repla
  const document=draft()
  const request:BaseReceiptAction={transfer:transfer(),actorId:ACTOR,kind:'create',payload:{
   documentId:DOC,transferId:ID,expectedTransferVersion:transfer().version,receivedAtUtc:AT,
-  lines:document.lines.map(line=>({documentLineId:line.documentLineId,transferLineId:line.transferLineId,receivedQuantity:line.receivedQuantity,buckets:line.buckets})),
+  lines:document.lines.map(line=>({documentLineId:line.documentLineId,transferLineId:line.transferLineId,receivedQuantity:line.receivedQuantity,buckets:[{sequence:1,receivedQuantity:'4.25'}]})),
  }}
  const reply={document,isReplay:true,originalCorrelationId:'SENTETIK-original'}
  const headers={'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-original'}
