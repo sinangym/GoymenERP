@@ -135,7 +135,14 @@ public sealed class AiKnowledgeApprovalTests
         var current = Assert.Single(await database.Approvals.ToArrayAsync());
         Assert.Equal((int)AiKnowledgeApprovalStatusV1.Withdrawn, current.Status); Assert.Equal(2L, current.Version);
         Assert.Equal(OtherCompany, current.WithdrawnOriginCompanyId);
-        Assert.Equal(2, await database.Attempts.CountAsync()); Assert.Equal(2, harness.Audit.Events.Count);
+        // Approval state is group-wide, but attempts remain scoped to their originating company.
+        Assert.Single(await database.Attempts.ToArrayAsync());
+        var otherContext = new CompanyContext(); otherContext.Set(OtherCompany);
+        await using var otherDatabase = new AiKnowledgeDbContext(harness.Options(), otherContext);
+        Assert.Single(await otherDatabase.Attempts.ToArrayAsync());
+        Assert.Equal(2, harness.Audit.Events.Count);
+        Assert.Single(harness.Audit.Events, item => item.CompanyId == Company);
+        Assert.Single(harness.Audit.Events, item => item.CompanyId == OtherCompany);
         Assert.Equal(AiKnowledgeApprovalStateV1.NotApproved,
             await new AiKnowledgeApprovalReaderV1(database).GetStateAsync(AiKnowledgeSourceKindV1.DecisionIndex, DecisionSha));
     }
