@@ -1,3 +1,4 @@
+import { RolePreparationBoundaryNotice } from './RolePreparationBoundaryNotice'
 import { readRoleCapabilityImpact, type RoleCapabilityImpact } from './rolePreparationCapabilityImpact'
 import { CAPABILITY_NAV_LABEL } from '../shell/capabilities'
 import { ROLE_CAPABILITY_IMPACT_TEXT as I } from './criticalRoleRequestPreparationText'
@@ -62,6 +63,7 @@ function PreparationBody({ ordinaryForm = false, company, userId, roles, disable
       <Field label={T.question}>{props => <textarea {...props} value={question} onChange={e => setQuestion(e.target.value)} />}</Field>
       <Button type="button" disabled={!roleId || !question.trim()} onClick={() => void run(false)}>{T.prepare}</Button>
       {result && preparedKey === key && <><p>{result.proposal.reason}</p><p>{result.proposal.validFromUtc ?? '—'} — {result.proposal.validUntilUtc ?? '—'}</p>
+        <RolePreparationBoundaryNotice impact={result.source.impact} />
         <p>{T.holders}: {result.source.otherEffectiveRoleHolderCount}</p><p>{T.versions}: {result.source.targetAssignments.map(x => `${x.assignmentId} / ${x.version}`).join(', ')}</p>
         <Button type="button" onClick={() => void readImpact()}>{I.read}</Button>
         {impact?.key === key && <section aria-label={I.title}><h5>{I.title}</h5><p>{I.notice}</p>

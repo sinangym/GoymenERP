@@ -126,7 +126,9 @@ public sealed class AiCriticalRoleRequestPreparationServiceV1(IIdentityAccessRea
                 || role.Permissions is null || role.Permissions.Any(x => x.IsCritical) != criticalRequest
                 || role.Permissions.Any(x => !ErpPermissions.IsKnown(x.Code) || x.IsCritical != ErpPermissions.IsCritical(x.Code))
                 || role.Permissions.Select(x => x.Code).Distinct(StringComparer.Ordinal).Count() != role.Permissions.Count
-                || target.Assignments is null || role.Holders is null
+                // The current AT004 owner proves existing targets through actual assignment versions.
+                // A new/first-assignment target needs its native managed-user owner; an empty list is not invented target CAS.
+                || target.Assignments is null || target.Assignments.Count == 0 || role.Holders is null
                 || target.Assignments.Any(x => x.Scopes is null || x.Scopes.Any(scope => scope.Type == "Company" && scope.Id != companyId))
                 || role.Holders.Any(x => x.Scopes is null || x.Scopes.Any(scope => scope.Type == "Company" && scope.Id != companyId))) return null;
             var versions = target.Assignments.OrderBy(x => x.AssignmentId).Select(x => new AiCriticalRoleAssignmentVersionV1(x.AssignmentId, x.Version)).ToArray();

@@ -149,3 +149,8 @@ it('discards a late prerequisite projection after a session boundary change', as
   await act(async () => { release?.(json({ roleSourceSha256: handoff().source.sourceSha256, registryRevision: 'actual', projectionSha256: 'b'.repeat(64), candidates: [] })); await pending })
   expect(screen.queryByText(I.none)).toBeNull()
 })
+
+it('refuses a handoff with no native target assignment version proof', () => {
+  const raw = handoff()
+  expect(decodeCriticalRequestHandoff({ ...raw, source: { ...raw.source, targetAssignments: [] } }, context.company, context.actor, target, role)).toBeNull()
+})

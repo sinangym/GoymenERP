@@ -174,6 +174,18 @@ public sealed class AiCriticalRoleRequestPreparationTests
         Assert.Equal(source.SourceSha256, otherRevision.RoleSourceSha256);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Target_without_native_assignment_versions_is_unavailable_before_model_or_form_handoff(bool critical)
+    {
+        var rig = new Rig(); rig.Reads.Critical = critical; rig.Reads.NoAssignments = true;
+        var answer = critical ? await rig.Service.FromTextAsync(Request)
+            : await new AiRoleAssignmentFormPreparationServiceV1(rig.Service).FromTextAsync(Request);
+        Assert.Equal(503, answer.StatusCode); Assert.Null(answer.Handoff);
+        Assert.Equal(0, rig.Composer.Calls); Assert.Empty(rig.Store.Reservations);
+    }
+
     private sealed class Rig
     {
         public Reads Reads { get; } = new(); public ActorContext User { get; } = new(); public Authority Authority { get; } = new(); public Composer Composer { get; } = new();
@@ -192,9 +204,9 @@ public sealed class AiCriticalRoleRequestPreparationTests
     }
     private sealed class Reads : IIdentityAccessReadService
     {
-        public bool Critical { get; set; } = true; public bool EmptyHolders { get; set; } public string Version { get; set; } = "9007199254740993"; public Guid ScopeCompany { get; set; } = Company;
+        public bool Critical { get; set; } = true; public bool NoAssignments { get; set; } public bool EmptyHolders { get; set; } public string Version { get; set; } = "9007199254740993"; public Guid ScopeCompany { get; set; } = Company;
         public Task<IdentityAccessUserDetail?> GetUserAsync(Guid userId, CancellationToken token = default) => Task.FromResult<IdentityAccessUserDetail?>(new(Target, "SENTETIK target", true,
-            [new IdentityAccessAssignment(Assignment, Guid.Parse("55555555-5555-4555-8555-555555555555"), "SYN-OLD", "SENTETIK old", true, "Active", IdentityAccessValidity.Effective,
+            NoAssignments ? [] : [new IdentityAccessAssignment(Assignment, Guid.Parse("55555555-5555-4555-8555-555555555555"), "SYN-OLD", "SENTETIK old", true, "Active", IdentityAccessValidity.Effective,
                 Since, null, Since, null, [new("Company", ScopeCompany)]) { Version = Version }], [new(ErpPermissions.SalesDraftsRead, false, ["SYN-OLD"])]));
         public Task<IdentityAccessRoleDetail?> GetRoleAsync(Guid roleId, CancellationToken token = default) => Task.FromResult<IdentityAccessRoleDetail?>(new(Role, "SYN-REQUEST", "SENTETIK critical", false, true,
             Critical ? [new(IdentityPermissionManifestV1.AssignmentsRead, true)] : [new(ErpPermissions.SalesDraftsRead, false)], EmptyHolders ? [] :

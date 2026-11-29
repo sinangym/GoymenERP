@@ -1,3 +1,4 @@
+import { RolePreparationBoundaryNotice } from './RolePreparationBoundaryNotice'
 import { CriticalRoleRequestPreparationPanel } from './CriticalRoleRequestPreparationPanel'
 import { previewCriticalRoleRequest, previewRoleAssignmentForm, type CriticalRequestHandoff, type CriticalRequestProposal } from './criticalRoleRequestPreparation'
 import { CRITICAL_REQUEST_PREPARATION_TEXT, ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT } from './criticalRoleRequestPreparationText'
@@ -79,7 +80,7 @@ export function AssignmentForm({ company, user, roles, initialRoleId, preparedRe
   return <CommandForm initialReason={preparedForm?.proposal.reason} validateBeforeSend={validatePrepared} company={company} action={requestOnly ? 'request' : ordinaryOnly ? 'assign' : selected?.isCritical ? 'request' : 'assign'} id={null} body={body} finish={finish} valid={valid} submitLabel={requestOnly || selected?.isCritical ? T.request : T.assign}>
     <Field label={T.role}>{(control) => <select {...control} required disabled={formOnly || initialRoleId !== undefined} value={roleId} onChange={(event) => setRole(event.target.value)}><option value="">{T.chooseRole}</option>{roles.filter((role) => role.isActive).map((role) => <option key={role.roleId} value={role.roleId}>{role.name}</option>)}</select>}</Field>
     {selected?.isCritical && <p role="note">{T.critical}</p>}
-    {formOnly && <><p role="note">{(ordinaryOnly ? ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT : CRITICAL_REQUEST_PREPARATION_TEXT).handoff}</p><p>{preparedForm!.proposal.validFromUtc ?? '—'} — {preparedForm!.proposal.validUntilUtc ?? '—'}</p></>}
+    {formOnly && <><RolePreparationBoundaryNotice impact={preparedForm!.source.impact} /><p role="note">{(ordinaryOnly ? ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT : CRITICAL_REQUEST_PREPARATION_TEXT).handoff}</p><p>{preparedForm!.proposal.validFromUtc ?? '—'} — {preparedForm!.proposal.validUntilUtc ?? '—'}</p></>}
     <Field label={T.from}>{(control) => <input {...control} type="datetime-local" step="any" value={from} onChange={(event) => setFrom(event.target.value)} />}</Field>
     <Field label={T.until}>{(control) => <input {...control} type="datetime-local" step="any" min={from} value={until} onChange={(event) => setUntil(event.target.value)} />}</Field>
     <section aria-label={T.preview}><h4>{T.preview}</h4><p>{T.target}: {user.displayName} · {selected?.name}</p><p>{from || T.from} — {until || T.until}</p></section>

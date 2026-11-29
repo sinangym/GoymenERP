@@ -16,7 +16,7 @@ export function decodeCriticalRequestHandoff(raw: unknown, company: string, acto
     || !S.text(p.reason) || p.reason.length > 500 || Array.from(p.reason).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
     || !S.exact(s, ['companyId', 'actorId', 'sourceSha256', 'targetAssignments', 'otherEffectiveRoleHolderCount', 'impact']) || s.companyId !== company || s.actorId !== actor
     || typeof s.sourceSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(s.sourceSha256)
-    || !Array.isArray(s.targetAssignments) || !s.targetAssignments.every(x => S.object(x) && S.exact(x, ['assignmentId', 'version']) && S.guid(x.assignmentId) && accessGrantVersion(x.version))
+    || !Array.isArray(s.targetAssignments) || s.targetAssignments.length === 0 || !s.targetAssignments.every(x => S.object(x) && S.exact(x, ['assignmentId', 'version']) && S.guid(x.assignmentId) && accessGrantVersion(x.version))
     || !S.unique(s.targetAssignments, x => (x as { assignmentId: string }).assignmentId)
     || typeof s.otherEffectiveRoleHolderCount !== 'number' || !Number.isSafeInteger(s.otherEffectiveRoleHolderCount) || s.otherEffectiveRoleHolderCount < 0) return null
   const impact = decodeRoleRequestImpact(s.impact, company, user, role)

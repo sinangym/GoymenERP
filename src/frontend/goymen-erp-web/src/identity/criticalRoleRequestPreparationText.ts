@@ -20,3 +20,10 @@ export const ROLE_CAPABILITY_IMPACT_TEXT = {
   missing: 'Kod birleşiminde hâlâ eksik ön koşullar', noneMissing: 'Kod eksiği görünmüyor; kapsam ve çalışma zamanı ayrıca doğrulanmalıdır.',
   detail: 'Teknik kaynak ayrıntısı',
 } as const
+
+export const ROLE_PREPARATION_BOUNDARY_TEXT = {
+  title: 'İnsan formuna aktarım sınırı', sod: 'Sahip modülün görev ayrılığı değerlendirmesi', scope: 'Sahip modülün kapsam genişlemesi değerlendirmesi',
+  unassessed: 'Değerlendirilmedi; güvenli veya uygun sonucu değildir.', conflict: 'Sahip modül çatışma bildirdi.', noConflict: 'Sahip modül çatışma bildirmedi; bu bir yetki veya işlem onayı değildir.',
+  expands: 'Sahip modül kapsam genişlemesi bildirdi.', noExpansion: 'Sahip modül kapsam genişlemesi bildirmedi; etkin yetki verildiği anlamına gelmez.',
+  humanRequired: 'Bu hazırlık etkin yetkiyi değerlendirmez ve izin vermez. Gerçek işlem yalnız yetkili insanın mevcut formu göndermesiyle yürür; sahip modül güncel yetki, kayıt sürümü, görev ayrılığı ve tekrarlı istek kurallarını yeniden uygular.',
+} as const
