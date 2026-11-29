@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useShellState } from '../shell/shellContext'
-import { hasCapability } from '../shell/shellState'
+import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { useBoundaryRead } from '../settings/SalesPolicyParts'
 import { fetchBankInstitutions } from '../settings/collateralPolicyApi'
@@ -14,8 +14,13 @@ import { BANK_PREPARATION_SCREEN, BANK_PREPARATION_STATE, type BankPreparation, 
 import { BANK_PREPARATION_TEXT as T, BANK_PREPARATION_FIELD_TEXT } from './bankInstitutionPreparationText'
 
 export function BankInstitutionPreparationPanel({ companyId }: { readonly companyId: string }) {
+  const shell = useShellState(), context = contextKey(shell)
+  const lifetime = JSON.stringify([shell.sessionEpoch, context === null ? null : contextKeyString(context), companyId, shell.routeEntryGeneration])
+  return <BankInstitutionPreparationBody key={lifetime} companyId={companyId} lifetime={lifetime} />
+}
+function BankInstitutionPreparationBody({ companyId, lifetime }: { readonly companyId: string; readonly lifetime: string }) {
   const shell = useShellState(), boundary = useAuthBoundary(), navigate = useNavigate()
-  const actor = shell.activeContext?.userId ?? '', allowed = hasCapability(shell, FINANCE_POLICY_CAPS.prepare) && hasCapability(shell, SETTINGS_CAPABILITY.bankInstitutions)
+  const actor = shell.activeContext?.userId ?? '', allowed = shell.activeContext?.scopeMode === 'single' && shell.activeContext.companyId === companyId && hasCapability(shell, FINANCE_POLICY_CAPS.prepare) && hasCapability(shell, SETTINGS_CAPABILITY.bankInstitutions)
   const source = useBoundaryRead(['ai-bank-preparation', shell.sessionEpoch, companyId, shell.routeEntryGeneration], allowed, signal => fetchBankInstitutions(companyId, signal))
   const data = source.data?.type === 'ok-single' ? source.data.data : null
   const [bankId, setBankId] = useState(''), [name, setName] = useState(''), [eft, setEft] = useState(''), [active, setActive] = useState(true)
@@ -25,13 +30,20 @@ export function BankInstitutionPreparationPanel({ companyId }: { readonly compan
   const currentVersion = latest?.version ?? 0
   const draft = JSON.stringify([bankId, name, eft, active, from, through, reason, currentVersion, data?.businessDate])
   const [preparedKey, setPreparedKey] = useState('')
+  const alive = useRef(true), sequence = useRef(0)
+  const current = useRef({ lifetime, companyId, actor, allowed, draft })
+  current.current = { lifetime, companyId, actor, allowed, draft }
+  useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++ } }, [])
   async function preview(event: FormEvent) {
     event.preventDefault(); if (!allowed || !data || busy || !Number.isSafeInteger(currentVersion)) return
-    const captured = boundary.capture(), key = draft
+    const captured = boundary.capture(), key = draft, binding = current.current, requestSequence = ++sequence.current
     const proposal: BankProposal = { expectedVersion: String(currentVersion), bankInstitutionId: bankId || null, name, eftCode: eft, active, validFrom: from || data.businessDate, validThrough: through || null, reason }
     setBusy(true); setResult(null); setError(false)
     const answer = await prepareAiBankInstitution(proposal, companyId, actor)
+    if (!alive.current || sequence.current !== requestSequence || current.current.lifetime !== binding.lifetime
+      || current.current.companyId !== binding.companyId || current.current.actor !== binding.actor || !current.current.allowed) return
     setBusy(false)
+    if (current.current.draft !== key) { setError(true); return }
     if (answer.type === 'http') boundary.report(answer.status, captured)
     if (answer.type === 'ok-single') { setResult({ proposal, preparation: answer.data }); setPreparedKey(key) } else setError(true)
   }
