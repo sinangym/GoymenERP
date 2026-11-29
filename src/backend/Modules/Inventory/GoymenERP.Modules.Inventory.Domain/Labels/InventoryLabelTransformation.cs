@@ -23,12 +23,13 @@ public sealed record InventoryLabelTransformationSource
         : this(Label, Position, StockPhysicalQuantityV1.FromKilograms(Quantity), ExpectedVersion, Pieces) { }
     public InventoryLabelTransformationSource(MaterialLabel label, StockPosition position, StockPhysicalQuantityV1 quantity, long expectedVersion, PieceCount? pieces = null)
     { Label = label; Position = position; PhysicalQuantity = quantity ?? throw new ArgumentNullException(nameof(quantity)); ExpectedVersion = expectedVersion; Pieces = pieces; }
-    public MaterialLabel Label { get; }
-    public StockPosition Position { get; }
-    public StockPhysicalQuantityV1 PhysicalQuantity { get; }
-    public Kilograms Quantity => PhysicalQuantity.RequireKilograms();
-    public long ExpectedVersion { get; }
-    public PieceCount? Pieces { get; }
+    public MaterialLabel Label { get; init; }
+    public StockPosition Position { get; init; }
+    public StockPhysicalQuantityV1 PhysicalQuantity { get; init; }
+    public Kilograms Quantity
+    { get => PhysicalQuantity.RequireKilograms(); init => PhysicalQuantity = StockPhysicalQuantityV1.FromKilograms(value); }
+    public long ExpectedVersion { get; init; }
+    public PieceCount? Pieces { get; init; }
 }
 
 /// <summary>A new physical label retaining exactly the source quantity carrier.</summary>
@@ -38,11 +39,12 @@ public sealed record InventoryLabelTransformationOutput
         : this(Label, Position, StockPhysicalQuantityV1.FromKilograms(Quantity), Pieces) { }
     public InventoryLabelTransformationOutput(MaterialLabel label, StockPosition position, StockPhysicalQuantityV1 quantity, PieceCount? pieces = null)
     { Label = label; Position = position; PhysicalQuantity = quantity ?? throw new ArgumentNullException(nameof(quantity)); Pieces = pieces; }
-    public MaterialLabel Label { get; }
-    public StockPosition Position { get; }
-    public StockPhysicalQuantityV1 PhysicalQuantity { get; }
-    public Kilograms Quantity => PhysicalQuantity.RequireKilograms();
-    public PieceCount? Pieces { get; }
+    public MaterialLabel Label { get; init; }
+    public StockPosition Position { get; init; }
+    public StockPhysicalQuantityV1 PhysicalQuantity { get; init; }
+    public Kilograms Quantity
+    { get => PhysicalQuantity.RequireKilograms(); init => PhysicalQuantity = StockPhysicalQuantityV1.FromKilograms(value); }
+    public PieceCount? Pieces { get; init; }
 }
 
 /// <summary>
