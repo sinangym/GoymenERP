@@ -1,3 +1,6 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using System.Globalization;
 using System.Data;
 using GoymenERP.Api.PurchasingRuntime;
@@ -41,6 +44,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     public Task Unordered_service_control_issuer_refuses_the_acceptance_preparer_without_native_effects() => ServiceClaimsSql(false, false, controlFault: "self");
     [SqlServerFact]
     public Task Unordered_service_control_issuer_rolls_back_on_late_control_permission_loss() => ServiceClaimsSql(false, false, controlFault: "late");
+
+    [SqlServerFact]
+    public Task Unordered_service_control_final_release_withholds_committed_and_replayed_receipts_and_disposed_reads() =>
+        ServiceClaimsSql(false, false, controlFault: "release");
 
     private static async Task ServiceClaimsSql(bool lateRevoke, bool saveFailure, bool concurrent = false, bool mixed = false, string? controlFault = null)
     {
@@ -87,8 +94,39 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var controlAuthority = new ServiceControlAuthority { RevokeAt = controlFault == "late" ? 6 : null };
         var controlProfiles = new ServiceClaimProfiles(profile);
         var controlCorrelation = new CorrelationContext(); controlCorrelation.Set("native-service-control", null, "Integration", null, null);
-        var controlOwner = new PurchaseUnorderedServiceControlServiceV1(db, company, new FixedCurrentUser(controller, CompanyA), controlAuthority,
+        var releaseBoundary = new ServiceControlReleaseBoundary(() => controlAuthority.Granted = false);
+        var controlOptions = new DbContextOptionsBuilder<PurchasingDbContext>(
+            (DbContextOptions<PurchasingDbContext>)db.GetService<IDbContextOptions>()).AddInterceptors(releaseBoundary);
+        controlOptions.LogTo((id, _) => id == RelationalEventId.TransactionDisposed, _ => releaseBoundary.Disposed());
+        await using var releaseDb = controlFault == "release" ? new PurchasingDbContext(controlOptions.Options, company) : null;
+        var controlOwner = new PurchaseUnorderedServiceControlServiceV1(releaseDb ?? db, company, new FixedCurrentUser(controller, CompanyA), controlAuthority,
             controlCorrelation, controlProfiles, audit, writer, TimeProvider.System);
+        if (controlFault == "release")
+        {
+            var metadata = new PurchasingCommandMetadata("native-service-control", "native-control-original", null, GoodsReceiptTime);
+            releaseBoundary.Arm("commit");
+            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.RecordAsync(controlRequest, metadata))).Status);
+            Assert.True(releaseBoundary.Fired);
+            var retainedJson = await run.ScalarAsync<string>("SELECT RecordJson FROM purchasing.UnorderedServiceControls WHERE ControlId=@id", ("@id", controlRequest.ControlId));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", PurchaseUnorderedServiceControlContractV1.Command)));
+            controlAuthority.Granted = true; releaseBoundary.Arm("dispose");
+            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.RecordAsync(controlRequest, metadata with { CorrelationId = "unreleased-replay" }))).Status);
+            Assert.True(releaseBoundary.Fired);
+            controlAuthority.Granted = true; releaseBoundary.Arm("dispose");
+            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.ReadPreviewAsync(controlRequest.Subject))).Status);
+            Assert.True(releaseBoundary.Fired);
+            controlAuthority.Granted = true; releaseBoundary.Arm("dispose");
+            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.ReadRecordedAsync(source.AcceptanceId, source.AcceptanceLineId))).Status);
+            Assert.True(releaseBoundary.Fired);
+            controlAuthority.Granted = true; releaseBoundary.Arm(null);
+            var recovered = await controlOwner.RecordAsync(controlRequest, metadata with { CorrelationId = "authorized-replay" });
+            Assert.True(recovered.IsReplay); Assert.Equal(metadata.CorrelationId, recovered.OriginalCorrelationId);
+            Assert.Equal(retainedJson, JsonSerializer.Serialize(recovered.Record, PurchasingJson.Options));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedServiceControls"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", PurchaseUnorderedServiceControlContractV1.Command)));
+            Assert.Null(releaseDb!.Database.CurrentTransaction); Assert.False(releaseDb.ChangeTracker.HasChanges()); Assert.False(writer.HasPendingDrafts);
+            return;
+        }
         var pendingControls = new PurchaseUnorderedServiceFollowUpReadV1(db, company, new FixedCurrentUser(controller, CompanyA), controlAuthority, controlOwner);
         if (controlFault is null)
         {
@@ -259,13 +297,25 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     private sealed class ServiceControlAuthority : IErpAuthorityRevalidationService
     {
         public int? RevokeAt { get; init; }
+        public bool Granted { get; set; } = true;
         public int Calls { get; private set; }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         {
             Assert.Equal(PurchaseUnorderedServiceControlContractV1.Permission, permission); Calls++;
-            return Task.FromResult(companyId == CompanyA && (RevokeAt is null || Calls < RevokeAt)
+            return Task.FromResult(Granted && companyId == CompanyA && (RevokeAt is null || Calls < RevokeAt)
                 ? new PermissionScope(true, true, new HashSet<string> { "SYN-SERVICE-CONTROLLER" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
         }
+    }
+
+    private sealed class ServiceControlReleaseBoundary(Action revoke) : DbTransactionInterceptor
+    {
+        private string? phase;
+        public bool Fired { get; private set; }
+        public void Arm(string? value) { phase = value; Fired = false; }
+        private void Hit(string value) { if (!Fired && phase == value) { Fired = true; revoke(); } }
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData data, CancellationToken token = default)
+        { Hit("commit"); return Task.CompletedTask; }
+        public void Disposed() => Hit("dispose");
     }
 
     private sealed class ServiceClaimProfiles(UnitProfileV1 profile) : ISettingsPrerequisiteProvider

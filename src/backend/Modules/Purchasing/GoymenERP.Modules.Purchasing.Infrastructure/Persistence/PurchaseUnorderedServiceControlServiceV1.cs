@@ -26,6 +26,13 @@ public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext
         PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        return await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(
+            () => RecordCoreAsync(scope, request, metadata, cancellationToken), token => Fence(scope, token), cancellationToken);
+    }
+
+    private async Task<PurchaseUnorderedServiceControlWriteV1> RecordCoreAsync(Scope scope,
+        RecordPurchaseUnorderedServiceControlV1 request, PurchasingCommandMetadata metadata, CancellationToken cancellationToken)
+    {
         if (!PurchaseUnorderedServiceControlContractV1.Valid(request) || metadata is null
             || !Text(metadata.IdempotencyKey) || !Text(metadata.CorrelationId)) throw Failure(400);
         if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
@@ -89,6 +96,13 @@ public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        return await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(
+            () => ReadRecordedCoreAsync(scope, acceptanceId, acceptanceLineId, cancellationToken), token => Fence(scope, token), cancellationToken);
+    }
+
+    private async Task<PurchaseUnorderedServiceControlRecordV1?> ReadRecordedCoreAsync(Scope scope,
+        Guid acceptanceId, Guid acceptanceLineId, CancellationToken cancellationToken)
+    {
         if (acceptanceId == Guid.Empty || acceptanceLineId == Guid.Empty) throw Failure(400);
         if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
             || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Failure(503);
@@ -114,6 +128,13 @@ public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        return await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(
+            () => ReadPreviewCoreAsync(scope, subject, cancellationToken), token => Fence(scope, token), cancellationToken);
+    }
+
+    private async Task<PurchaseUnorderedServiceControlFactsV1> ReadPreviewCoreAsync(Scope scope,
+        PurchaseUnorderedServiceControlSubjectV1 subject, CancellationToken cancellationToken)
+    {
         if (!PurchaseUnorderedServiceControlContractV1.Valid(subject)) throw Failure(400);
         if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
             || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Failure(503);
