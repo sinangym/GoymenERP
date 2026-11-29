@@ -145,7 +145,8 @@ public sealed class FinanceBankAccountTests
         const string registeredStatementIbans = "20261129132840_AddBankStatementRegisteredCounterpartyIbans";
         Assert.Equal(new[] { bankStatementMatches, leasingVat, legalIdentity, nonCashActuals,
             verifiedBankClaims, registeredStatementIbans,
-            "20261129143902_ScopeBankStatementTransferMatchesToAccountLegs" }, migrations.TakeLast(7));
+            "20261129143902_ScopeBankStatementTransferMatchesToAccountLegs",
+            "20261129170457_RequireParsedBankStatementEvidence" }, migrations.TakeLast(8));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

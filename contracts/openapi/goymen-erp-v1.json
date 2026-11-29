@@ -301552,6 +301552,16 @@
           },
           "currentPurpose": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountingFiscalCorrectionOriginSelectionV1"
+              }
+            ]
           }
         }
       },
@@ -301618,6 +301628,53 @@
           }
         }
       },
+      "AccountingFiscalCorrectionOriginSelectionV1": {
+        "required": [
+          "classificationVersion",
+          "purpose",
+          "proofDigest"
+        ],
+        "type": "object",
+        "properties": {
+          "classificationVersion": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "proofDigest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountingFiscalCorrectionOriginWireV1": {
+        "required": [
+          "selection",
+          "quantity",
+          "net",
+          "previouslyCorrectedQuantity",
+          "previouslyCorrectedValue"
+        ],
+        "type": "object",
+        "properties": {
+          "selection": {
+            "$ref": "#/components/schemas/AccountingFiscalCorrectionOriginSelectionV1"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "net": {
+            "type": "string"
+          },
+          "previouslyCorrectedQuantity": {
+            "type": "string"
+          },
+          "previouslyCorrectedValue": {
+            "type": "string"
+          }
+        }
+      },
       "AccountingFiscalCorrectionPageWireV1": {
         "required": [
           "items",
@@ -301673,6 +301730,16 @@
           },
           "targetPurpose": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountingFiscalCorrectionOriginSelectionV1"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -301778,6 +301845,16 @@
           },
           "preparationVersion": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountingFiscalCorrectionOriginWireV1"
+              }
+            ]
           }
         }
       },
