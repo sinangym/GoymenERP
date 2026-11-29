@@ -54,7 +54,7 @@ public static class SalesOrderSignedApprovalProblemCodesV1
 /// Omitting both retains the original request contract and canonical replay hash.
 /// </summary>
 public sealed record RecordSalesOrderSignedApprovalRequest(Guid DocumentId, string ExpectedOrderVersion,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ExpectedDocumentVersionNo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonNumberHandling(JsonNumberHandling.Strict)] int? ExpectedDocumentVersionNo = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpectedDocumentSha256 = null);
 
 /// <summary>Withdraws the active signed approval record (its expected version, a reason ≤ 4000); the record and the file stay.</summary>
