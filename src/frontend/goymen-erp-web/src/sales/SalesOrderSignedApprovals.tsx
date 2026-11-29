@@ -90,7 +90,7 @@ function SignedApprovalsBody({ orderId, companyId, namespace, entryGeneration, o
     {data === null ? <StateBlock subject={T.heading} state={history.data === undefined || history.isFetching ? { kind: 'initial-loading' } : classifyOutcome(history.data)} /> : <>
       <p role="status">{data.signedApprovalReceived ? T.current : T.missing} {data.customerAccepted ? T.customerAccepted : T.customerPending}</p>
       {data.active !== null && data.active.orderRevision !== data.orderRevision ? <p>{T.old}</p> : null}
-      {data.items.length === 0 ? <p>{T.empty}</p> : <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>{T.revision}</th><th>{T.document}</th><th>{T.actor}</th><th>{T.date}</th><th>{T.state}</th></tr></thead><tbody>
+      {data.items.length === 0 ? <p>{T.empty}</p> : <div className={styles.tableWrap}><table className={styles.table}><caption>{T.heading}</caption><thead><tr><th>{T.revision}</th><th>{T.document}</th><th>{T.actor}</th><th>{T.date}</th><th>{T.state}</th></tr></thead><tbody>
         {data.items.map(item => <tr key={item.id}><td>{item.orderRevision}</td><td>{list?.items.find(doc => doc.id === item.documentId && doc.versionNo === item.documentVersionNo && doc.sha256 === item.documentSha256)?.fileName ?? T.document} — {T.version} {item.documentVersionNo}</td>
           <td>{item.recordedBy}</td><td>{item.recordedAtUtc}</td><td>{item.state === 'Active' ? T.active : item.deactivationKind === 'Withdrawn' ? T.withdrawn : T.superseded}
             {item.deactivationReason ? <p>{item.deactivationReason}</p> : null}{item.deactivatedBy ? <p>{item.deactivatedBy} — {item.deactivatedAtUtc}</p> : null}</td></tr>)}</tbody></table></div>}
