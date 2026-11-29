@@ -329,6 +329,7 @@ public sealed class FinanceAiReadToolsTests
         statements.Add(account, date, statementBalance);
         var result = await Treasury(banks, new CashAccounts(), balances, statements)
             .ReadAsync(new AiToolInputV1("{\"kind\":\"Bank\"}"), Context());
+        Assert.Equal(AiToolOutcomeV1.Succeeded, result.Outcome);
         using var content = JsonDocument.Parse(result.ContentJson!);
         var statement = content.RootElement.GetProperty("items")[0].GetProperty("statement");
         Assert.Equal(expectedState, statement.GetProperty("state").GetString());

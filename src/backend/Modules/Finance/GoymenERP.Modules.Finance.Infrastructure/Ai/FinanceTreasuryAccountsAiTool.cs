@@ -319,10 +319,11 @@ public sealed class FinanceTreasuryAccountsAiTool(
             }
 
             var ledger = await ReadBalanceAsync(owner, context, account, statementDate, cancellationToken);
-            if (ledger.Refusal is not null)
+            if (ledger.Refusal is { Outcome: AiToolOutcomeV1.Denied })
             {
                 return Statement("Refused");
             }
+            if (ledger.Refusal is not null) return Statement(StatementUnavailable, latest, statementDate);
 
             if (ledger.Text is null || !TryAmount(ledger.Text, out var ledgerBalance))
             {
