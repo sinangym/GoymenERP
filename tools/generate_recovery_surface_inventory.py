@@ -56,9 +56,9 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # AK-7 (URT-D112): +1 migration AddManufacturingOutputPieces; producer re-measured, K3 review pending.
 # AK-4/AK-5/AK-6: Sales/Logistics piece-line migrations; producer re-measured, K3 review pending.
 # Native review-fix measurement: +1 generated statement IBAN migration; SQL/full K3 remain pending.
-EXPECTED_MIGRATION_COUNT = 414
+EXPECTED_MIGRATION_COUNT = 415
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '29e2ce698ae5f8597a05af4a07900f85f53c38fa38bccb7752c5658dfbcfbc51'
+    '2005466e90ed7ba5b8c632c690b048b2e7013aac0be7ed9e3370896b2bc8a75b'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -103,13 +103,13 @@ EXPECTED_DURABLE_STORE_COUNT = 68
 # The full src/backend byte digest is still computed and emitted as `sourceSurface` in the
 # inventory (and copied into the release manifest).  The manifest sourceSurface is post-hoc
 # evidence, not a merge block: it is never compared with a pinned constant.
-# Native helper measured 1982 inputs after the guarded IBAN migration and source-only merge/currency repairs.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1982
+# Native helper measured 1986 risky inputs and 415 migrations after retained fiscal-share and authority repairs; full K3 pending.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1986
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'e7c109cbd3d3603396098c52cbf1717facbd3efdb0959e84bc8bc5a860617f71'
+    'c7570702ada68edb9a0a0268e82d64f0aabd58f0ecad1cb8de5ff10d4c387f70'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1436,7 +1436,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs",
         "MutateOrderCoreAsync",
-    ): '33cf57de6dc237c4f9591f22c468b7ee9ca336644bfa69ac9a96b6d142cb79ea',
+    ): '384132aab83eb0c161bd6046fb9205b1c7fb42e269fd927a7e173473138a5f0d',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Contracts.cs",
         "StoreContractAsync",
@@ -1660,7 +1660,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
 # private writer call sites) and bind every emitted source record to reviewed bytes.
 REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs": "66b25cb703edeeae330e8ec3e74ed20bb5b8e6a71f45ff93d958a57c0ac1a452",
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs": "5e7048f5ad614b93ab9fa9e0377265652a2f9d62d22ac1c9774f7dde94f9d9e3",
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs": "33547384523abde2874e9625f493a949770f368264320fb2feaf35d3aa1a4956",
 
     'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs': '979bebbe7be230f38c92a3c0e818757a338713080f1d41be61c0408c3a5e8810',
     'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs': '9430b2874213e89c2db57b4a1c982350e438dac8226a677156513476a1241025',
@@ -1710,7 +1710,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPriceListStore.cs": 'ab9f608a13670d953aab3d2f10ebb683a2049294ce8d6750a0ae3985e98e39b1',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductItemTypeService.cs": "3f7ba4e6a381dfc4d6c94655c866e027153f6a7e669a4ffc20bde33d7829d6bd",
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs": 'f95c6c7d0d80208bbbe25c8c720740f48123fd5618641eee01d5d440419505c3',
-    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": 'a41e7897030c1a096f20c2c912b33078abb897b710bb5025c09feba9ae09b2e7',
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": 'df77edde0a5366bb07cf22ac10dab980279e9b2d8c07d6b7a5a67b3b29da23cb',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": 'be5d0a409ba6bb0077c3701c44e642e59130b9cb1230abace190991659f65cc4',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs": 'f32961df3af009057c710ee343d924363f498bab0cd03ddda7d0698b0dd6f7cd',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.InvoiceFinalization.cs": '606383383dadd15c8ce61866d9e95d8b0dc916913604e054599eec15735b135f',
