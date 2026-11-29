@@ -7,6 +7,7 @@ using GoymenERP.Modules.Counterparty.Domain.Accounts;
 using GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
 using GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -124,6 +125,64 @@ public sealed class CounterpartyPartyIbanTests
             (await run.DeactivateAsync("SENTETIK-n", Guid.NewGuid(), new("1", "SENTETIK"))).Outcome);
     }
 
+    [Theory]
+    [InlineData(false, "permission")]
+    [InlineData(false, "actor")]
+    [InlineData(false, "company")]
+    [InlineData(true, "permission")]
+    [InlineData(true, "actor")]
+    [InlineData(true, "company")]
+    public async Task A_saved_iban_is_withheld_after_late_authority_loss_and_the_original_receipt_replays_once_authorized(
+        bool deactivate, string loss)
+    {
+        await using var run = new Run();
+        var id = Guid.NewGuid();
+        var add = new AddCounterpartyPartyIbanV1(id, Iban, "SENTETIK Banka", "SENTETIK private IBAN");
+        if (deactivate) await run.AddAsync("SENTETIK-seed", add);
+        var originalActor = run.Actor.UserId;
+        run.AfterSave = () =>
+        {
+            switch (loss)
+            {
+                case "permission": run.Authority.Denied.Add(CounterpartyPartyIbanPermissionsV1.Manage); break;
+                case "actor": run.Actor.UserId = "SENTETIK-other-actor"; break;
+                case "company": run.Company.Set(Guid.NewGuid()); break;
+                default: throw new ArgumentOutOfRangeException(nameof(loss));
+            }
+        };
+        var deactivation = new DeactivateCounterpartyPartyIbanV1("1", "SENTETIK closed");
+        var withheld = deactivate
+            ? await run.DeactivateAsync("SENTETIK-late", id, deactivation)
+            : await run.AddAsync("SENTETIK-late", add);
+        Assert.Equal(CounterpartyPartyIbanOutcomeV1.Denied, withheld.Outcome);
+        Assert.Null(withheld.Resource);
+        Assert.False(withheld.Replayed);
+        run.AfterSave = null;
+        run.Authority.Denied.Clear(); run.Actor.UserId = originalActor; run.Company.Set(run.CompanyId);
+        run.Db.ChangeTracker.Clear();
+        // The InMemory save completed before the fault. This proves service disclosure
+        // and retained replay behavior, not native SQL atomicity or rollback.
+        var row = Assert.Single(await run.Db.PartyIbans.AsNoTracking().ToArrayAsync());
+        Assert.Equal((id, Iban, !deactivate, deactivate ? 2L : 1L), (row.Id, row.Iban, row.IsActive, row.Version));
+        var command = Assert.Single(await run.Db.PartyIbanCommands.AsNoTracking()
+            .Where(x => x.CommandName == (deactivate ? CounterpartyPartyIbanService.DeactivateCommand : CounterpartyPartyIbanService.AddCommand))
+            .ToArrayAsync());
+        var retained = System.Text.Json.JsonSerializer.Deserialize<CounterpartyPartyIbanCommandResultV1>(command.ResultJson,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, retained.Outcome);
+        Assert.Equal(Iban, retained.Resource!.Iban);
+        Assert.Equal(originalActor, retained.Resource.AddedBy);
+        var replay = deactivate
+            ? await run.DeactivateAsync("SENTETIK-late", id, deactivation)
+            : await run.AddAsync("SENTETIK-late", add);
+        Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, replay.Outcome);
+        Assert.True(replay.Replayed);
+        Assert.Equal(retained.Resource, replay.Resource);
+        Assert.Single(await run.Db.PartyIbans.ToArrayAsync());
+        Assert.Equal(deactivate ? 2 : 1, await run.Db.PartyIbanCommands.CountAsync());
+        Assert.Equal(deactivate ? 2 : 1, run.Audit.Events.Count);
+    }
+
     [Fact]
     public async Task A_row_is_never_deleted_or_edited_in_place()
     {
@@ -213,6 +272,8 @@ public sealed class CounterpartyPartyIbanTests
         public Guid Party { get; } = Guid.NewGuid();
         public MutableCompany Company { get; }
         public CounterpartyDbContext Db { get; }
+        public User Actor { get; }
+        public Action? AfterSave { get; set; }
         public Authority Authority { get; } = new();
         public Collector Audit { get; } = new();
         public CounterpartyPartyIbanService Service { get; }
@@ -221,11 +282,12 @@ public sealed class CounterpartyPartyIbanTests
         {
             Company = new MutableCompany(CompanyId);
             Db = new CounterpartyDbContext(new DbContextOptionsBuilder<CounterpartyDbContext>()
-                .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options, Company);
+                .UseInMemoryDatabase(Guid.NewGuid().ToString()).AddInterceptors(new AfterSaveInterceptor(() => AfterSave?.Invoke())).Options, Company);
             Db.CompanyPartyAccounts.Add(new CompanyPartyAccount(Guid.NewGuid(), CompanyId, Party, PartyRole.Customer));
             Db.SaveChanges();
             Db.ChangeTracker.Clear();
-            Service = new CounterpartyPartyIbanService(Db, new User(CompanyId), Company, Authority, Audit, TimeProvider.System);
+            Actor = new User(CompanyId);
+            Service = new CounterpartyPartyIbanService(Db, Actor, Company, Authority, Audit, TimeProvider.System);
         }
 
         public Task<CounterpartyPartyIbanCommandResultV1> AddAsync(string key, AddCounterpartyPartyIbanV1 request) =>
@@ -235,6 +297,16 @@ public sealed class CounterpartyPartyIbanTests
             Service.DeactivateAsync(Party, id, request, key, "SENTETIK-correlation", null, "Web", null, null, default);
 
         public ValueTask DisposeAsync() => Db.DisposeAsync();
+    }
+
+    private sealed class AfterSaveInterceptor(Action afterSave) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            afterSave();
+            return ValueTask.FromResult(result);
+        }
     }
 
     private sealed class Authority : IErpAuthorityRevalidationService
@@ -252,7 +324,7 @@ public sealed class CounterpartyPartyIbanTests
     private sealed class User(Guid company) : ICurrentUser
     {
         public bool IsAuthenticated => true;
-        public string? UserId => "SENTETIK-actor";
+        public string? UserId { get; set; } = "SENTETIK-actor";
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { company };
         public bool CanAccessCompany(Guid companyId) => companyId == company;
     }

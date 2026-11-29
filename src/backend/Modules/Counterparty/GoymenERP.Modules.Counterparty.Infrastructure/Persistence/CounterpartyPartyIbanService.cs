@@ -152,6 +152,10 @@ internal sealed class CounterpartyPartyIbanService(
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            // A committed command is retained for replay, but does not grant current
+            // access to its IBAN, actor or timestamps after the save await.
+            if ((await FenceAsync(CounterpartyPartyIbanPermissionsV1.Manage, fence, cancellationToken)).Refusal is { } late)
+                return Refused(late);
             return result;
         }
         catch (DbUpdateException)
