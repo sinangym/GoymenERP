@@ -44,7 +44,7 @@
           "const": 417
         },
         "durableStores": {
-          "const": 68
+          "const": 72
         }
       }
     },
@@ -220,8 +220,8 @@
     },
     "durableStores": {
       "type": "array",
-      "minItems": 68,
-      "maxItems": 68,
+      "minItems": 72,
+      "maxItems": 72,
       "uniqueItems": true,
       "items": {
         "type": "object",
@@ -245,6 +245,7 @@
           "module": {
             "enum": [
               "Accounting",
+              "AiKnowledge",
               "Counterparty",
               "Documents",
               "Finance",
@@ -256,6 +257,7 @@
               "Organization",
               "Product",
               "Purchasing",
+              "Reporting",
               "Sales",
               "Work"
             ]

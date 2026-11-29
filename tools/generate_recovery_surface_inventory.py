@@ -68,7 +68,7 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # alis_cari: supplier-return attempts; satis: subcontract-service-invoice attempts); every new
 # classification is K3 review pending (owning team) until an independent K3 review signs it.
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 68
+EXPECTED_DURABLE_STORE_COUNT = 72
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -209,6 +209,8 @@ EXPECTED_OUTBOX_CONTRACT_PATHS = (
 EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('accounting', 'Commands'),
     ('accounting', 'SourceDocumentAdmissions'),
+    ('ai', 'FeedbackIdentities'),
+    ('aiknowledge', 'CommandAttempts'),
     ('audit', 'AuditEvents'),
     ('documents', 'DocumentAttempts'),
     ('documents', 'DocumentBrandingAttempts'),
@@ -247,6 +249,7 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('purchasing', 'PurchaseAttempts'),
     ('purchasing', 'PurchaseGoodsReceiptBatchAttempts'),
     ('purchasing', 'PurchaseSupplierReturnAttempts'),
+    ('reporting', 'CommandAttempts'),
     ('sales', 'ApprovalRequestAttempts'),
     ('sales', 'ContractAttempts'),
     ('sales', 'CustomerReturnAttempts'),
@@ -258,7 +261,9 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('sales', 'ShipmentRiskExceptionAttempts'),
     ('sales', 'SubcontractInvoiceCommandAttempts'),
     ('sales', 'SubcontractServiceInvoiceAttempts'),
+    ('work', 'CollaborationAttempts'),
 )
+IDEMPOTENCY_KEY_HASH_PROPERTIES = ("IdempotencyKeyHash", "IdempotencyKeySha256")
 METADATA_ONLY_IDEMPOTENCY_KEY_TABLES = (("audit", "AuditEvents"),)
 AUDIT_SOURCE_ROOT = "src/backend/Modules/Audit/"
 AUDIT_LIVE_SOURCE_EXCLUDED_SUFFIXES = (".designer.cs", ".g.cs", ".generated.cs")
@@ -465,6 +470,71 @@ WORK_CONTEXT = (
 
 
 DURABLE_STORE_SPECS = (
+    # Native retained terminal/result identities, not audit metadata. Classification remains K3 pending.
+    DurableStoreSpec(
+        "aiknowledge.command-attempts", "AiKnowledge", "idempotency", "AiKnowledgeDbContext", "AiKnowledgeCommandAttemptRow", "aiknowledge", "CommandAttempts", (),
+        (
+            _evidence("src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/Persistence/AiKnowledgeDbContext.cs",
+                      'Schema = "aiknowledge"', "Entity<AiKnowledgeCommandAttemptRow>()", 'ToTable("CommandAttempts", Schema',
+                      "HasKey(row => new { row.CompanyId, row.ActorUserId, row.IdempotencyKeySha256 })"),
+            _evidence("src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/Persistence/Migrations/20261122202208_InitialAiKnowledgeApprovals.cs", 'name: "CommandAttempts"'),
+            _evidence("src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs",
+                      "database.Attempts.Add(new AiKnowledgeCommandAttemptRow", "CompanyId = scope.CompanyId", "ActorUserId = scope.ActorUserId",
+                      "IdempotencyKeySha256 = KeyHash(metadata.IdempotencyKey)", "RequestSha256 = requestHash", "CorrelationId = metadata.CorrelationId", live_code=True),
+            _evidence("src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs",
+                      "row.CompanyId == scope.CompanyId && row.ActorUserId == scope.ActorUserId && row.IdempotencyKeySha256 == keyHash",
+                      "attempt.Command != command || attempt.RequestSha256 != requestHash", "attempt.CorrelationId"),
+        ),
+    ),
+    DurableStoreSpec(
+        "ai.feedback-identities", "AiKnowledge", "idempotency", "AiKnowledgeDbContext", "AiFeedbackIdentityRow", "ai", "FeedbackIdentities", (),
+        (
+            _evidence("src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/Persistence/AiKnowledgeDbContext.Commands.cs", 'CommandSchema = "ai"'),
+            _evidence("src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/Persistence/AiKnowledgeDbContext.Feedback.cs",
+                      "Entity<AiFeedbackIdentityRow>()", 'ToTable("FeedbackIdentities", CommandSchema',
+                      "HasKey(row => new { row.CompanyId, row.AnswerId, row.Version })",
+                      "HasIndex(row => new { row.CompanyId, row.ActorId, row.IdempotencyKeySha256 }).IsUnique()"),
+            _evidence("src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/Persistence/Migrations/20261127084023_AddAiAnswerFeedback.cs", 'name: "FeedbackIdentities"'),
+            _evidence("src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs",
+                      "database.FeedbackIdentities.Add(new AiFeedbackIdentityRow", "CompanyId = request.CompanyId", "ActorId = request.ActorId",
+                      "IdempotencyKeySha256 = keyHash, RequestSha256 = hash", "CorrelationId = request.CorrelationId",
+                      "await database.SaveChangesAsync(cancellationToken)", "await transaction.CommitAsync(cancellationToken)", live_code=True),
+            _evidence("src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs",
+                      "identity.CompanyId == request.CompanyId && identity.ActorId == request.ActorId && identity.IdempotencyKeySha256 == key",
+                      "stored.Identity.RequestSha256 != hash", "AiFeedbackWriteStatusV1.Replayed", "stored.Identity.CorrelationId"),
+        ),
+    ),
+    DurableStoreSpec(
+        "reporting.command-attempts", "Reporting", "idempotency", "ReportingDbContext", "ReportingAttemptRow", "reporting", "CommandAttempts", (),
+        (
+            _evidence("src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/Persistence/ReportingDbContext.cs",
+                      'Schema = "reporting"', "Entity<ReportingAttemptRow>()", 'ToTable("CommandAttempts", Schema',
+                      "HasKey(row => new { row.CompanyId, row.ActorUserId, row.IdempotencyKeySha256 })"),
+            _evidence("src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/Persistence/Migrations/20261122201929_AddReportingCenter.cs", 'name: "CommandAttempts"'),
+            _evidence("src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs",
+                      "database.Attempts.Add(new ReportingAttemptRow", "CompanyId = scope.CompanyId", "ActorUserId = scope.ActorUserId",
+                      "IdempotencyKeySha256 = KeyHash(metadata.IdempotencyKey)", "RequestSha256 = requestHash", "CorrelationId = metadata.CorrelationId", live_code=True),
+            _evidence("src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs",
+                      "row.CompanyId == scope.CompanyId && row.ActorUserId == scope.ActorUserId && row.IdempotencyKeySha256 == keyHash",
+                      "attempt.Command != command || attempt.RequestSha256 != requestHash", "attempt.CorrelationId"),
+        ),
+    ),
+    DurableStoreSpec(
+        "work.collaboration-attempts", "Work", "idempotency", "WorkDbContext", "WorkCollaborationAttemptRow", "work", "CollaborationAttempts", (),
+        (
+            _evidence("src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkDbContext.cs", 'Schema = "work"'),
+            _evidence("src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkDbContext.Collaboration.cs",
+                      "Entity<WorkCollaborationAttemptRow>()", 'ToTable("CollaborationAttempts", Schema',
+                      "HasKey(row => new { row.CompanyId, row.ActorUserId, row.IdempotencyKeySha256 })"),
+            _evidence("src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261122162808_AddWorkCollaboration.cs", 'name: "CollaborationAttempts"'),
+            _evidence("src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs",
+                      "database.CollaborationAttempts.Add(new WorkCollaborationAttemptRow", "CompanyId = scope.CompanyId", "ActorUserId = scope.ActorUserId",
+                      "IdempotencyKeySha256 = KeyHash(metadata.IdempotencyKey)", "RequestSha256 = requestHash", "CorrelationId = metadata.CorrelationId", live_code=True),
+            _evidence("src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs",
+                      "row.CompanyId == scope.CompanyId && row.ActorUserId == scope.ActorUserId && row.IdempotencyKeySha256 == keyHash",
+                      "attempt.Command != command || attempt.RequestSha256 != requestHash", "attempt.CorrelationId"),
+        ),
+    ),
     # Native company/command/key replay, actor/body/correlation bound; K3 pending.
     DurableStoreSpec(
         "sales.approval-request-attempts", "Sales", "idempotency", "SalesDbContext", "ApprovalRequestAttemptRow", "sales", "ApprovalRequestAttempts", (),
@@ -1168,6 +1238,10 @@ DURABLE_STORE_SPECS = (
 # binding is intentionally explicit: moving a write into an unused helper or a deferred
 # lambda must invalidate the inventory instead of silently preserving its source hash.
 WRITER_METHOD_SCOPES = {
+    ('aiknowledge.command-attempts', 'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs'): 'AddAttempt',
+    ('ai.feedback-identities', 'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs'): 'AppendAsync',
+    ('reporting.command-attempts', 'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs'): 'AddAttempt',
+    ('work.collaboration-attempts', 'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs'): 'AddAttempt',
     ("sales.approval-request-attempts", "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs"): "RecordApprovalRequestRefusalAsync",
     ("sales.order-signed-approval-attempts", "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs"): "RecordSignedApprovalRefusalAsync",
 
@@ -1382,6 +1456,10 @@ WRITER_METHOD_SCOPES = {
 # These declaration-and-body fingerprints bind recovery evidence to the reviewed live
 # methods.  Any semantic or execution-shape change must be deliberately re-inventoried.
 REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
+    ('src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs', 'AddAttempt'): '94b666eb3e28dcf59529e77d7aa9754447039e6d6213974a8ea6701c4969136e',
+    ('src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs', 'AppendAsync'): '98beb859a72a8558d04d8a9173412acb1775671991c5fe8fe20f92a2ee216be4',
+    ('src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs', 'AddAttempt'): 'deee82270cca9b97fcaa86dd192a4bc7b3306c0f600c1dd2fe21f8c7a8b68a5e',
+    ('src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs', 'AddAttempt'): '4022efbc17c27794375c56fdb0c8781bdad36f196246b9f246a5bc9ac9f4e0e5',
     ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs", "RecordApprovalRequestRefusalAsync"): "3ac31b5d08605925fd0a3fa7af341c44d4e8a9f204881fcc2ac5da7e66286a63",
     ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs", "RecordSignedApprovalRefusalAsync"): "2a8864674bfb68239b16e2364d76807a98b0597692c1ef48f6f4cdeddb9c2b6e",
 
@@ -1659,6 +1737,10 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
 # The full blobs retain reachability evidence around the pinned methods (for example,
 # private writer call sites) and bind every emitted source record to reviewed bytes.
 REVIEWED_LIVE_SOURCE_SHA256 = {
+    'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs': '3dd5db9bf576238e215c9f694a75f3e2a2f112ccc317aec5d075b12f7df7ba1b',
+    'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs': '4b62d88a20f11546370dbac314c1fb68a65b91b7778023a71582a1097e4b7968',
+    'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs': 'd710d89909fb1fc75014fff4b03a4d40f5e5f694791ebea402367cc122c2316f',
+    'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs': 'cebb6b2034f4a552b0226e17a46126e03f479f22553596538dc13f92514671fd',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs": "66b25cb703edeeae330e8ec3e74ed20bb5b8e6a71f45ff93d958a57c0ac1a452",
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs": "33547384523abde2874e9625f493a949770f368264320fb2feaf35d3aa1a4956",
 
@@ -3401,7 +3483,7 @@ def _discover_idempotency_key_tables(
             {
                 (mapping.schema, mapping.table)
                 for mapping in snapshot_mappings
-                if "IdempotencyKeyHash" in mapping.property_names
+                if any(name in mapping.property_names for name in IDEMPOTENCY_KEY_HASH_PROPERTIES)
             }
         )
     )
@@ -3418,13 +3500,10 @@ def _discover_replay_enforcement_tables(
             {
                 (mapping.schema, mapping.table)
                 for mapping in snapshot_mappings
-                if "IdempotencyKeyHash" in mapping.property_names
-                and (
-                    "IdempotencyKeyHash" in mapping.primary_key
-                    or any(
-                        "IdempotencyKeyHash" in index
-                        for index in mapping.unique_indexes
-                    )
+                if any(
+                    name in mapping.property_names
+                    and (name in mapping.primary_key or any(name in index for index in mapping.unique_indexes))
+                    for name in IDEMPOTENCY_KEY_HASH_PROPERTIES
                 )
             }
         )
