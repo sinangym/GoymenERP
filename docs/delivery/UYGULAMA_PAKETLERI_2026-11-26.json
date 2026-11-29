@@ -503,7 +503,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Reuse existing FounderBootstrapService and company first-admin owner, not a new grant mechanism. Missing company-specific setup-status owner/API/UI (calendar and runtime/admission gate facts); production fresh-DB full-context migration/seed/bootstrap delivery recipe needs reviewed rehearsal. Implement narrow readonly status; actual people/company/role setup and SQL/browser remain human/acceptance gates.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -513,7 +513,12 @@
         "tests/GoymenERP.Identity.UnitTests/ErpAuthorityRevalidationServiceTests.cs"
       ],
       "change_files": [],
-      "activation_status": "HUMAN_ACTIVATION_REQUIRED"
+      "activation_status": "HUMAN_ACTIVATION_REQUIRED",
+      "closure_split": {
+        "category": "CODE_GAP_AND_REAL_DATA",
+        "next_action": "Reuse existing FounderBootstrapService and company first-admin owner, not a new grant mechanism. Missing company-specific setup-status owner/API/UI (calendar and runtime/admission gate facts); production fresh-DB full-context migration/seed/bootstrap delivery recipe needs reviewed rehearsal. Implement narrow readonly status; actual people/company/role setup and SQL/browser remain human/acceptance gates.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "W1-CARI/QUICK-CREATE",
@@ -1866,7 +1871,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Unposted classification exists; posted quantity-bound correction is missing. Reuse native posted-state reader, reversal maker/checker and approved mapping. Source-value share and Mikro-exported correction handling question pending; never substitute full invoice cancellation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -1875,7 +1880,12 @@
         "tests/GoymenERP.Accounting.UnitTests/AccountingJournalReversalLifecycleV1Tests.cs",
         "tests/GoymenERP.Accounting.UnitTests/NormalJournalDraftLifecycleV1Tests.cs"
       ],
-      "change_files": []
+      "change_files": [],
+      "closure_split": {
+        "category": "CODE_GAP_AND_DECISION",
+        "next_action": "Unposted classification exists; posted quantity-bound correction is missing. Reuse native posted-state reader, reversal maker/checker and approved mapping. Source-value share and Mikro-exported correction handling question pending; never substitute full invoice cancellation.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "W4-FINANS/EXPENSE-CATALOG",
@@ -2609,7 +2619,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Preserve five deterministic engines. Existing input-piece source is closed; execute each full motor chain and sequential HRC/slit/ERW/paint in SQL/browser with ownership, mass balance and replay negatives.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -2627,7 +2637,12 @@
         "tests/GoymenERP.Manufacturing.UnitTests/Engines/TubeProfileAndPaintingEngineTests.cs",
         "tests/GoymenERP.Manufacturing.UnitTests/ProductionDueDateSuggestionCalculatorTests.cs"
       ],
-      "change_files": []
+      "change_files": [],
+      "closure_split": {
+        "category": "ACCEPTANCE_ONLY_UNLESS_FAILURE",
+        "next_action": "Preserve five deterministic engines. Existing input-piece source is closed; execute each full motor chain and sequential HRC/slit/ERW/paint in SQL/browser with ownership, mass balance and replay negatives.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "W3-URETIM/SUBCONTRACT",
@@ -2686,7 +2701,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Verify implemented LOJ-D22 native weighing/piece binding, migration and paired native/Work UI; then complete genuine SQL/replay/rollback and full two-direction subcontract acceptance.",
+      "next_action": "Preserve inbound/outbound native owners and actual weighed return. Validate two directions, ownership, partial return/invoice/cost, rollback and replay with real SQL/browser.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -2757,6 +2772,11 @@
         "independent_review": "Bounded root/nonauthor source reviews, no full K3 acceptance.",
         "new_permissions": [],
         "native_ui": "Exact4839e27c4c6c29e0eb1c5f10f5c8a52e86849908:6 native frontend files108/108PASS0skip, fulltsc exit0/50.30s,12pathlint exit0/5existing warnings. Root independently parsed108 JSON. First106/2 and107/1 fixture failures retained. Provider1.17 parent contract fixed; real candidate registry fact awaiting current .NET batch. No actual SQL/browser/CI/K3 acceptance."
+      },
+      "closure_split": {
+        "category": "ACCEPTANCE_ONLY_UNLESS_FAILURE",
+        "next_action": "Preserve inbound/outbound native owners and actual weighed return. Validate two directions, ownership, partial return/invoice/cost, rollback and replay with real SQL/browser.",
+        "integrated_acceptance": "NOT_RUN"
       }
     },
     {
@@ -2812,7 +2832,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Transfer physical-departure owner and seven SQL scenario sources exist; actual official-document evidence provider remains closed. Verify ordinary sales departure separately; transfer proof does not establish all logistics. External evidence and browser/SQL pending.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -2824,7 +2844,12 @@
         "tests/GoymenERP.Sales.UnitTests/SalesSubcontractServiceInvoiceTests.OfficialCancellation.cs"
       ],
       "change_files": [],
-      "activation_status": "HUMAN_ACTIVATION_REQUIRED"
+      "activation_status": "HUMAN_ACTIVATION_REQUIRED",
+      "closure_split": {
+        "category": "OWNER_CONNECTION_AND_ACCEPTANCE",
+        "next_action": "Transfer physical-departure owner and seven SQL scenario sources exist; actual official-document evidence provider remains closed. Verify ordinary sales departure separately; transfer proof does not establish all logistics. External evidence and browser/SQL pending.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "W2-BELGE/MIKRO-EDOC",
@@ -2883,7 +2908,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Existing Documents/UBL import/official record are reusable; Sales export is XLSX, not UBL-TR. Need actual Mikro version/format and selected official provider contract before adapter; no duplicate economic owner or fabricated official evidence.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -2897,7 +2922,12 @@
         "tests/GoymenERP.Sales.UnitTests/SalesSubcontractServiceInvoiceTests.OfficialCancellation.cs"
       ],
       "change_files": [],
-      "activation_status": "HUMAN_ACTIVATION_REQUIRED"
+      "activation_status": "HUMAN_ACTIVATION_REQUIRED",
+      "closure_split": {
+        "category": "CODE_AND_EXTERNAL_CONTRACT_GAP",
+        "next_action": "Existing Documents/UBL import/official record are reusable; Sales export is XLSX, not UBL-TR. Need actual Mikro version/format and selected official provider contract before adapter; no duplicate economic owner or fabricated official evidence.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "W5-RAPOR/WP14-COVERAGE",
@@ -2950,7 +2980,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Existing five report catalog, run/export/auditor and saved-view API/UI are present. Storage SQL is not all-owner composition proof. Verify each approved report/PDF/export and permissions; home counters depend WP10, avoid new report engine.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -2959,7 +2989,12 @@
         "src/frontend/goymen-erp-web/src/sales/SalesOrderTabs.tsx",
         "tests/GoymenERP.Reporting.UnitTests/ReportingServiceTests.cs"
       ],
-      "change_files": []
+      "change_files": [],
+      "closure_split": {
+        "category": "ACCEPTANCE_AND_SCOPE_CHECK",
+        "next_action": "Existing five report catalog, run/export/auditor and saved-view API/UI are present. Storage SQL is not all-owner composition proof. Verify each approved report/PDF/export and permissions; home counters depend WP10, avoid new report engine.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "W5-MIGRASYON/CUTOVER",
@@ -3034,7 +3069,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Retain all mandatory P0 dependencies, two full migration rehearsals and single batch cutover. Actual opening inputs, user-role browser acceptance, stock/value reconciliation, restore and human activation remain.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -3045,7 +3080,12 @@
         "tests/backup_restore_verifier/test_verify_backup_restore.py",
         "tools/verify_backup_restore.py"
       ],
-      "change_files": []
+      "change_files": [],
+      "closure_split": {
+        "category": "BUSINESS_ACCEPTANCE_AND_ACTIVATION",
+        "next_action": "Retain all mandatory P0 dependencies, two full migration rehearsals and single batch cutover. Actual opening inputs, user-role browser acceptance, stock/value reconciliation, restore and human activation remain.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "T2/WP3",
@@ -6403,7 +6443,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "ShellHome still common shell entry screen. Proposed initial deterministic overdue/orphan approvals and overdue personal tasks awaits user scope answer; reuse approved SLA, no invented new thresholds.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -6412,7 +6452,12 @@
         "tests/GoymenERP.Reporting.UnitTests/ReportingServiceTests.cs",
         "tests/GoymenERP.Work.UnitTests/WorkCollaborationServiceTests.Wp9.cs"
       ],
-      "change_files": []
+      "change_files": [],
+      "closure_split": {
+        "category": "CODE_GAP_AND_DECISION",
+        "next_action": "ShellHome still common shell entry screen. Proposed initial deterministic overdue/orphan approvals and overdue personal tasks awaits user scope answer; reuse approved SLA, no invented new thresholds.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "T2/WP-B1",
@@ -6711,7 +6756,7 @@
       "backlog_parent": "W5-AIGATEWAY",
       "title": "Kanıt önce onay kartı",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K2",
       "scope": "Kural/hesap/ek/geçmiş önce; öneri kapalı; katılmıyorum ve neden kodu.",
@@ -6753,7 +6798,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Verify real AnswerId receipt composition and model/SQL proof, then bind C9 feedback and B2 summaries; recommendations remain disabled. Receipt persistence does not prove response delivery; final release authority is revalidated after commit.",
+      "next_action": "No further source rewrite: verify all mapped native decision families and evidence-before-summary through real owner API/browser, current SQL/full CI and independent release review.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -6860,6 +6905,12 @@
           "scope": "One native Work approval evidence tool, exact kind/item/expected owner version; code-only owner and native duration proof; current company/authority rechecked after model, at receipt and release. Existing panel/AnswerId/C9 reused; deterministic rules remain before sourced summary. No human preview amount/IBAN/text/links, recommendations/confidence remain off.",
           "local": "16 native Work cases PASS0skip in work-base-native.trx; Work evidence UI11PASS0pending after real malformed receipt/citation stale classification fix. API/test compile0/0. No actual provider/SQL/browser/full CI/K3 acceptance.",
           "remaining": "Remaining approved record-family context and final end-to-end actual owner acceptance; no claim that all64 approval runtime flows are accepted."
+        },
+        "source_closure_20261129": {
+          "reviewed_base": "ed76af16ae96a52e374ec7bea773a5c4e1e293ab",
+          "scope": "Existing WorkDecisionHostV1 SupportsAiEvidenceKind/ReadAiEvidenceAsync and WorkApprovalEvidenceAiToolV1 native fenced bridge covers remaining families; shared WorkApprovalEvidenceSummary uses actual AnswerId/C9. No fabricated rules/history/attachment or recommendation.",
+          "local_evidence": "Previous distinct cohorts: native16 PASS and summaryUI11 PASS, not rerun and not current full-head acceptance.",
+          "acceptance": "SQL/browser/fullCI/two exact-head K3 NOT_RUN"
         }
       }
     },
@@ -7206,7 +7257,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Durable C1 exists; production command family implementation missing. Proposed create task/add record note/complete personal task awaits user selection under AI-D25; never ERP approval/payment/role/policy command.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7215,7 +7266,12 @@
         "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
         "tests/GoymenERP.Api.IntegrationTests/CounterpartyCompanyScopedIdempotencySqlServerRelationalAcceptanceTests.cs"
       ],
-      "change_files": []
+      "change_files": [],
+      "closure_split": {
+        "category": "CODE_GAP_AND_DECISION",
+        "next_action": "Durable C1 exists; production command family implementation missing. Proposed create task/add record note/complete personal task awaits user selection under AI-D25; never ERP approval/payment/role/policy command.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "T2/WP-C3",
@@ -7397,6 +7453,12 @@
           "scope": "Bounded structured bank add/edit preparation from actual owner, exact field/source diff and native human form handoff. Company/actor/session/lifetime/source revalidated, native Prepare only on original human submit. No B3 fake document, role grant/policy publish/C1 closed-list bypass.",
           "local": "7native service cases PASS0skip; strict contract10PASS; handoff6PASS after actual Published/stateVersion2 fixture and late-boundary fix. UI import/package errors and initial3failed fixtures retained. Scoped lint0/0; no SQL/browser/fullCI/K3 acceptance.",
           "remaining": "Natural-language producer, actual role-request draft and authoritative affected-operation/SoD analysis; unknown stays null, never SAFE. Full C3 source remains partial; do not present structured form input as completed conversational AI."
+        },
+        "natural_bank_increment_20261129": {
+          "source_commit": "6c2bc013c",
+          "scope": "Actual guarded gateway language-to-bank native human form; strict typed fields and repeated owner/grant fences; no command execution.",
+          "tests": "SOURCE_WRITTEN_NOT_RUN",
+          "remaining": "Actual role request draft and authoritative operation/SoD preview; full C3 remains partial."
         }
       }
     },
@@ -8809,7 +8871,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Finish approved missing source, produce decision/catalog/OpenAPI/shell/guard/relational/recovery/release pins on integrated candidate; existing PR CI SQL2022 shards/RCSI/fullCI and two independent exact-head K3. No stale-head acceptance or author self-merge.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -8820,7 +8882,12 @@
         "tests/backup_restore_verifier/test_verify_backup_restore.py",
         "tools/verify_backup_restore.py"
       ],
-      "change_files": []
+      "change_files": [],
+      "closure_split": {
+        "category": "SOURCE_DEPENDENCIES_AND_TECHNICAL_ACCEPTANCE",
+        "next_action": "Finish approved missing source, produce decision/catalog/OpenAPI/shell/guard/relational/recovery/release pins on integrated candidate; existing PR CI SQL2022 shards/RCSI/fullCI and two independent exact-head K3. No stale-head acceptance or author self-merge.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "W5-RAPOR/PROACTIVE",
@@ -8879,7 +8946,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Keep module-specific deterministic exceptions in existing later wave; new thresholds, owners and success criteria require actual decisions. Work remains independent of AI.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -8892,7 +8959,12 @@
         "tests/GoymenERP.Work.UnitTests/WorkCollaborationServiceTests.Wp9.cs",
         "tests/GoymenERP.Work.UnitTests/WorkOutboxDispatcherTests.cs"
       ],
-      "change_files": []
+      "change_files": [],
+      "closure_split": {
+        "category": "LATER_SCOPE_AND_DECISION",
+        "next_action": "Keep module-specific deterministic exceptions in existing later wave; new thresholds, owners and success criteria require actual decisions. Work remains independent of AI.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     },
     {
       "id": "W4-MUHASEBE/EQUIPMENT-LINK",
@@ -8951,7 +9023,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Önce listedeki dosya/metot ve test davranışını aç; yalnız farkı uygula. Bu paket kaydı ownership lease veya otomatik START-GO değildir.",
+      "next_action": "Full asset/equipment and maintenance link stays in approved subsequent stage; no first-use blocker or new source work now.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -8964,7 +9036,12 @@
         "tests/GoymenERP.Inventory.UnitTests/InventoryCompanyWideAverageCostCalculatorTests.cs",
         "tests/GoymenERP.Work.UnitTests/WorkCollaborationServiceTests.Wp9.cs"
       ],
-      "change_files": []
+      "change_files": [],
+      "closure_split": {
+        "category": "DEFERRED",
+        "next_action": "Full asset/equipment and maintenance link stays in approved subsequent stage; no first-use blocker or new source work now.",
+        "integrated_acceptance": "NOT_RUN"
+      }
     }
   ],
   "open_questions": [

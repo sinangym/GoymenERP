@@ -63,7 +63,7 @@ Bu bölüm başlangıç anıdır; güncel teslim ve kalan kabul kanıtları aşa
 | T2/WP8 | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | T2/WP3 |
 | T2/WP10 | P1 / K2 | DECISION_REQUIRED | — |
 | T2/WP-B1 | P1 / K3 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
-| T2/WP-B2 | P1 / K2 | SOURCE_PARTIALLY_IMPLEMENTED_LOCAL | — |
+| T2/WP-B2 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP-B4 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP-B5 | P1 / K2 | SOURCE_IMPLEMENTED_LOCAL | — |
 | T2/WP-C1-LEDGER | P1 / K3 | SOURCE_IMPLEMENTED_LOCAL | — |
@@ -491,3 +491,5 @@ Aynı dar kaynak kapanışında ROLE-UX ilk rol/canlı rol/native komut bağlant
 Dar doğrulama: Work/transfer host **23 PASS, skip0**; stok/transfer **228 PASS + 1 eski fixture hatası**, düzeltilen tek test PASS; model **64 PASS + 1 eski FK fixture hatası**, düzeltilen tek test PASS. Üretilen snapshot eşliği ve Down koruması modelde doğrulandı; gerçek SQL değildir. Transfer UI **19 PASS + 1 inherited-fieldset fixture hatası**, düzeltilen dispatch dosyası **3 PASS**; önceki hata kayıtları korunur. Ortak Work kaynak kartı/C9 bağlantısı **16 native test** ve **11 UI testiyle** dar doğrulandı. Gerçek SQL, tarayıcı, tam CI ve iki K3 hâlâ NOT_RUN; tek birleşik tam kabul iddiası yok.
 
 29 Kasım güncel kaynak kapanışı (`f754709fe`): **25 kaynak/yerel paket, 3 kısmi kaynak paketi (B1/B2/C3), 13 diğer**. UNIT-SCOPE ve NOPO-MIN kaynak seviyesinde kapandı; önceki kısmi checkpointler tarihsel kanıttır. Native temel birim kabul/iade ekranları da bağlı; yeni onaylı temel birim NOPO önkoşulu23/23, NOPOProduct/C3 native17/17 geçti (skip0). Kabul/iade UI6+4, kontrol karakter farkı7, C3 sınır6 ve sözleşme10 dar test geçti. Yeni23 frontend dosyasında lint0 hata/0 uyarı. Son kaynakta tam TypeScript exit0 ve 41 paket/50 referans doğrulaması0 hata; gerçek SQL/tarayıcı/tamCI/ikiK3 ve işletme verileri/aktivasyon **bekliyor**. C3 yalnız yapılandırılmış banka formu hazırlama artımıdır; doğal dil, rol talebi ve gerçek etki/görev ayrılığı analizi tamamlanmış sayılmadı.
+
+29 Kasım kapanış ayrımı: B2 mevcut ortak native Work kanıt köprüsüyle kaynak seviyesinde kapandı; tekrar geliştirilmez. Güncel dağılım **26 kaynak/yerel, 2 kısmi (B1/C3), 13 diğer**; bu teknik veya işletme kabulü değildir. Diğer 13 paketin kod eksiği, karar, dış sözleşme, kabul ve aktivasyon ayrımı aynı JSON içindeki `closure_split` alanındadır. CORRECTION-MIN kesinleşmiş miktar payı düzeltmesi gerçek kod eksiğidir; WP10/C2 kaynak ve karar bekler. Beş motor, iki yönlü fason ve raporlama mevcut kaynakları kabul sırasında doğrulanır, gereksiz yeniden yazılmaz. B1 alış faturası gerçek owner bağlantısı ve C3 doğal dil banka formu ortak dala alındı; yeni artımların dar derlemesi sürüyor, test/SQL/CI/K3 başarısı ilan edilmedi.
