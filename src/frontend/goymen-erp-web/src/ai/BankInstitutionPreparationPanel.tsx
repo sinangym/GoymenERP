@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
@@ -32,8 +32,8 @@ function BankInstitutionPreparationBody({ companyId, lifetime }: { readonly comp
   const [preparedKey, setPreparedKey] = useState('')
   const alive = useRef(true), sequence = useRef(0)
   const current = useRef({ lifetime, companyId, actor, allowed, draft })
-  current.current = { lifetime, companyId, actor, allowed, draft }
-  useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++ } }, [])
+  useLayoutEffect(() => { current.current = { lifetime, companyId, actor, allowed, draft } }, [lifetime, companyId, actor, allowed, draft])
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   async function preview(event: FormEvent) {
     event.preventDefault(); if (!allowed || !data || busy || !Number.isSafeInteger(currentVersion)) return
     const captured = boundary.capture(), key = draft, binding = current.current, requestSequence = ++sequence.current

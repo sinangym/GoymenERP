@@ -2,7 +2,7 @@ import { useLocation } from 'react-router'
 import { prepareAiBankInstitution } from '../ai/aiApi'
 import { BANK_PREPARATION_STATE, decodeBankHandoff } from '../ai/bankInstitutionPreparation'
 import { BANK_PREPARATION_TEXT } from '../ai/bankInstitutionPreparationText'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { StateBlock } from '../shell/StateBlock'
@@ -49,22 +49,30 @@ function Editor({ data, family, changed, handoff }: { readonly data: BankInstitu
   const [expiry, setExpiry] = useState(''); const [previewDate, setPreviewDate] = useState(data.businessDate)
   const [preview, setPreview] = useState<{ readonly key: string; readonly value: ViewOutcome<CollateralRatePreview> } | null>(null)
   const type = rateData?.types.entries.find(x => x.id === typeId); const bank = rateData?.banks.entries.find(x => x.bankInstitutionId === bankId)
-  const previewKey = JSON.stringify([typeId, type?.version, bankId, bank?.sourceVersion, expiry, previewDate, data.versions]); const previewCurrent = useRef(previewKey); previewCurrent.current = previewKey
+  const previewKey = JSON.stringify([typeId, type?.version, bankId, bank?.sourceVersion, expiry, previewDate, data.versions]); const previewCurrent = useRef(previewKey)
+  useLayoutEffect(() => { previewCurrent.current = previewKey }, [previewKey])
   const previewSequence = useRef(0)
   const frozen = busy || held !== null; const canPublish = hasCapability(shell, C.publish)
   const selectedVersions = rateData ? rateData.versions.filter(x => x.scope === scope && (scope === 'Company' || x.collateralTypeId === typeId && x.bankInstitutionId === bankId)) : data.versions
   const latest = Math.max(0, ...selectedVersions.map(x => x.version))
   const handoffBinding = JSON.stringify([scopeKey, shell.sessionEpoch, shell.committedContextRevision, shell.requestFenceGeneration,
     shell.routeEntryGeneration, shell.activeContext?.capabilityGeneration, shell.activeContext?.userId, data.companyId, data.versions])
-  const currentHandoffBinding = useRef(handoffBinding); currentHandoffBinding.current = handoffBinding
+  const currentHandoffBinding = useRef(handoffBinding)
+  useLayoutEffect(() => { currentHandoffBinding.current = handoffBinding }, [handoffBinding])
   const handoffSequence = useRef(0)
   const appliedHandoff = useRef<unknown>(null)
+  const handoffPayload = typeof handoff === 'object' && handoff !== null && BANK_PREPARATION_STATE in handoff ? (handoff as Record<string, unknown>)[BANK_PREPARATION_STATE] : null
+  const handoffInvalid = banks && handoff !== undefined && handoff !== null && (() => {
+    const decoded = decodeBankHandoff(handoffPayload, data.companyId, shell.activeContext?.userId ?? '')
+    return decoded === null || decoded.preparation.nativeRequest.expectedVersion !== String(latest)
+  })()
+  const shownNotice = notice ?? (handoffInvalid ? BANK_PREPARATION_TEXT.stale : null)
   useEffect(() => {
     if (!banks || handoff === undefined || handoff === null || appliedHandoff.current === handoff || frozen) return
     appliedHandoff.current = handoff
     const payload = typeof handoff === 'object' && BANK_PREPARATION_STATE in handoff ? (handoff as Record<string, unknown>)[BANK_PREPARATION_STATE] : null
     const decoded = decodeBankHandoff(payload, data.companyId, shell.activeContext?.userId ?? '')
-    if (!decoded || decoded.preparation.nativeRequest.expectedVersion !== String(latest)) { setNotice(BANK_PREPARATION_TEXT.stale); return }
+    if (!decoded || decoded.preparation.nativeRequest.expectedVersion !== String(latest)) return
     const controller = new AbortController(), captured = boundary.capture(), binding = handoffBinding, sequence = ++handoffSequence.current
     void prepareAiBankInstitution(decoded.proposal, data.companyId, shell.activeContext?.userId ?? '', controller.signal).then(answer => {
       if (controller.signal.aborted || !alive.current || currentHandoffBinding.current !== binding || handoffSequence.current !== sequence) return
@@ -76,7 +84,7 @@ function Editor({ data, family, changed, handoff }: { readonly data: BankInstitu
       setEntries(request.entries); setFrom(request.validFrom); setThrough(request.validThrough ?? ''); setReason(request.reason)
       setNotice(BANK_PREPARATION_TEXT.handoff)
     })
-    return () => { controller.abort(); handoffSequence.current++ }
+    return () => controller.abort()
   }, [banks, handoff, frozen, data.companyId, latest, shell.activeContext?.userId, boundary, handoffBinding])
   async function execute(suffix: string, body: object) {
     if (busy || scopeKey === null) return
@@ -109,7 +117,7 @@ function Editor({ data, family, changed, handoff }: { readonly data: BankInstitu
   const patchBank = (i: number, patch: Partial<BankInput>) => setEntries(entries.map((entry, j) => j === i ? { ...entry, ...patch } : entry))
   const daysValid = /^[0-9]+$/.test(days) && Number.isSafeInteger(Number(days)) && Number(days) <= 2147483647
   const previewValue = preview?.key === previewKey ? preview.value : null
-  return <section><p>{banks ? K.unpublished : K.priority}</p><p>{K.noDefault}</p>{notice && <p role={held ? 'alert' : 'status'}>{notice}</p>}
+  return <section><p>{banks ? K.unpublished : K.priority}</p><p>{K.noDefault}</p>{shownNotice && <p role={held ? 'alert' : 'status'}>{shownNotice}</p>}
     {held && <Button type="button" disabled={busy} onClick={() => void execute(held.suffix, held.body)}>{busy ? T.pending : T.retry}</Button>}
     {data.versions.length === 0 && <p>{banks ? K.emptyBanks : K.noRates}</p>}
     <table className={styles.table}><caption>{T.history}</caption><thead><tr><th scope="col">{T.version}</th><th scope="col">{T.state}</th><th scope="col">{T.from}</th><th scope="col">{T.through}</th><th scope="col">{T.reason}</th><th scope="col">{T.publish}</th></tr></thead><tbody>
