@@ -141,7 +141,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("\\b(?:db\\s*\\.\\s*BankTransactionClaims|dbContext\\s*\\.\\s*(?:ExactCostPools|PhysicalBalances))(?<api>\\s*\\.\\s*Local)\\b", 1),
             ]),
             // FinanceDbContext.BankTransactionClaims / InventoryDbContext.ExactCostPools,PhysicalBalances tracked rows; actual CompanyId predicate retained.
-            ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryStore.BaseUnitCosting.cs"] = new("1fb095192dbe15492f48f7f5524a5b20a8c859652e1670323037837b38ba99c1",
+            ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryStore.BaseUnitCosting.cs"] = new("acae9ccafa579a58227334a74968de6e8f55e3970b176d47af185af30635cb5e",
             [
                 new("\\b(?:db\\s*\\.\\s*BankTransactionClaims|dbContext\\s*\\.\\s*(?:ExactCostPools|PhysicalBalances))(?<api>\\s*\\.\\s*Local)\\b", 2),
             ]),
