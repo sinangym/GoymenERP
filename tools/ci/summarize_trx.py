@@ -162,7 +162,56 @@ EXCEPTION_KINDS = {
 EXCEPTION_HEADER = re.compile(
     r"^(?:---> )?([A-Za-z_][A-Za-z0-9_.+`]{0,255}Exception)(?: \(0x[0-9A-Fa-f]{8}\))?[ \t]*:"
 )
-FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None]
+XUNIT_CAUSE_HEADER = re.compile(r"^([A-Za-z_][A-Za-z0-9_.+`]{0,255}) : ")
+MAX_CAUSE_CHAIN_LENGTH = 8
+FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None, str | None]
+
+
+def closed_cause_kind(message: str) -> str | None:
+    """Closed alias for the last header of one bounded, linear exception chain.
+
+    xUnit 2.9.3 ExceptionUtility.GetMessage uses four hyphens per child level:
+    https://github.com/xunit/xunit/blob/v2-2.9.3/src/common/ExceptionUtility.cs
+    Untrusted messages cannot establish a root cause; branches, unknown leaves,
+    malformed headers, mixed formats and excess depth never select a known alias.
+    """
+    lines = message.split("\n")
+    first_index = next((i for i, line in enumerate(lines) if line.strip()), None)
+    if first_index is None or EXCEPTION_HEADER.match(lines[first_index].strip()) is None:
+        return None
+    candidates = [line.removesuffix("\r") for line in lines[first_index + 1:]
+                  if line.lstrip(" \t").startswith(("----", "--->"))]
+    if not candidates:
+        return None
+    if any((ord(char) < 32 and char not in "\r\n\t") or 127 <= ord(char) <= 159
+           or char in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for char in message):
+        return "unknown"
+    root = XUNIT_CAUSE_HEADER.match(lines[first_index].strip())
+    if root is None:
+        return "unknown"
+    seen = {root[1]}
+    kind = None
+    depth = 0
+    for line in lines[first_index + 1:]:
+        line = line.removesuffix("\r")
+        stripped = line.lstrip(" \t")
+        if stripped.startswith(("----", "--->")):
+            match = re.match(r"^(----)+ ", line)
+            if match is None or len(match[0][:-1]) != 4 * (depth + 1):
+                return "unknown"
+            header_text = line[len(match[0]):]
+            header = XUNIT_CAUSE_HEADER.match(header_text)
+            if header is None or header[1] in seen:
+                return "unknown"
+            seen.add(header[1])
+            depth += 1
+            if depth >= MAX_CAUSE_CHAIN_LENGTH:
+                return "unknown"
+            kind = EXCEPTION_KINDS.get(header[1], "unknown")
+        elif XUNIT_CAUSE_HEADER.match(stripped) is not None or EXCEPTION_HEADER.match(stripped) is not None:
+            # A second root/quoted unprefixed header is not a child.
+            return "unknown"
+    return kind
 
 
 def closed_exception_kind(message: str) -> str | None:
@@ -493,6 +542,7 @@ class ResultCollector:
         self.stdout_overflow = False
         self.stdout_has_unexpected_child = False
         self.exception_kind: str | None = None
+        self.cause_kind: str | None = None
         self.assertion_kind: str | None = None
         self.stack_depth: int | None = None
         self.stack_parts: list[str] = []
@@ -532,6 +582,7 @@ class ResultCollector:
             self.stdout_overflow = False
             self.stdout_has_unexpected_child = False
             self.exception_kind = None
+            self.cause_kind = None
             self.assertion_kind = None
             self.stack_depth = None
             self.stack_parts = []
@@ -659,6 +710,7 @@ class ResultCollector:
                     self.message_source_frame = self.repository_sources.frame(message)
                 kind = closed_assertion_kind(message)
                 exception = closed_exception_kind(message)
+                self.cause_kind = closed_cause_kind(message) if self.message_count == 1 else None
                 if exception is not None:
                     self.exception_kind = exception if self.exception_kind is None else "unknown"
             if kind is not None:
@@ -669,6 +721,7 @@ class ResultCollector:
                     self.sql_error_code = sql_code if self.sql_error_code is None else "sql_error_unknown"
             if self.message_count != 1 or self.message_overflow or self.message_has_unexpected_child:
                 self.message_source_frame = None
+                self.cause_kind = None
             self.message_parts = []
             self.message_has_unexpected_child = False
             self.message_depth = None
@@ -695,7 +748,7 @@ class ResultCollector:
                 elif self.stack_source_frame is not None:
                     self.source_path, self.source_line = self.stack_source_frame
                     self.source_frame_scope = "repository_source"
-                self.failures[(test_fqn, category, diagnostic, self.sql_error_code, self.assertion_kind, self.source_line, self.exception_kind, self.source_frame_scope, self.source_path)] += 1
+                self.failures[(test_fqn, category, diagnostic, self.sql_error_code, self.assertion_kind, self.source_line, self.exception_kind, self.source_frame_scope, self.source_path, self.cause_kind)] += 1
             self.result_depth = None
             self.failure_identity = None
             self.output_depth = None
@@ -850,7 +903,7 @@ def build_summary(
         failures.update(file_failures)
 
     unresolved_failure_count = sum(
-        count for (test_fqn, _, _, _, _, _, _, _, _), count in failures.items() if test_fqn is None
+        count for (test_fqn, _, _, _, _, _, _, _, _, _), count in failures.items() if test_fqn is None
     )
     safe_groups = sorted(
         (
@@ -860,15 +913,16 @@ def build_summary(
                 **({"sqlErrorCode": sql_error_code} if sql_error_code is not None else {}),
                 **({"assertionKind": assertion_kind} if assertion_kind is not None else {}),
                 **({"exceptionKind": exception_kind} if exception_kind is not None else {}),
+                **({"causeKind": cause_kind} if cause_kind is not None else {}),
                 **({"sourceLine": source_line} if source_line is not None else {}),
                 **({"sourceFrameScope": source_frame_scope} if source_frame_scope is not None else {}),
                 **({"sourcePath": source_path} if source_path is not None else {}),
             }
-            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path), count in failures.items()
+            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path, cause_kind), count in failures.items()
             if test_fqn is not None
         ),
         key=lambda item: (
-            str(item["testFqn"]), str(item["category"]), str(item.get("diagnosticCode", "")), str(item.get("sqlErrorCode", "")), str(item.get("assertionKind", "")), int(item.get("sourceLine", 0)), str(item.get("exceptionKind", "")), str(item.get("sourceFrameScope", "")), str(item.get("sourcePath", ""))
+            str(item["testFqn"]), str(item["category"]), str(item.get("diagnosticCode", "")), str(item.get("sqlErrorCode", "")), str(item.get("assertionKind", "")), int(item.get("sourceLine", 0)), str(item.get("exceptionKind", "")), str(item.get("sourceFrameScope", "")), str(item.get("sourcePath", "")), str(item.get("causeKind", ""))
         ),
     )
     reported_groups = safe_groups[:failure_group_limit]

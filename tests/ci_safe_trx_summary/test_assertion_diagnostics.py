@@ -144,6 +144,88 @@ class ClosedAssertionDiagnosticsTests(unittest.TestCase):
         for outcome in ("Passed", "Skipped"):
             self.assertEqual({}, self.group("System.InvalidOperationException: private-data", stack="", outcome=outcome))
 
+    def test_xunit_linear_causes_emit_only_the_closed_leaf_and_keep_outer_semantics(self):
+        # xunit 2.9.3 src/common/ExceptionUtility.cs GetMessage prefixes level * "----".
+        message = ("Private.ServiceException : private-data\n"
+                   "---- Private.StoreException : private-data\n"
+                   "-------- Private.NativeLostRace : private-data\n"
+                   "------------ Microsoft.EntityFrameworkCore.DbUpdateException : private-data\n"
+                   "---------------- Microsoft.Data.SqlClient.SqlException : private-data")
+        for chunk in (1, 17, 1024):
+            group = self.group(message, stack="", chunk=chunk)
+            self.assertEqual("unknown", group["exceptionKind"])
+            self.assertEqual("sql_client", group["causeKind"])
+            self.assertNotIn("Private", json.dumps(group))
+        for exception, alias in SUMMARY.EXCEPTION_KINDS.items():
+            group = self.group("Private.WrapperException : private-data\n---- " + exception + " : private-data", stack="")
+            self.assertEqual(alias, group["causeKind"])
+
+    def test_cause_header_requires_one_complete_canonical_linear_hierarchy(self):
+        root = "Private.WrapperException : private-data\n"
+        child = "---- System.InvalidOperationException : private-data"
+        for tail in (
+            child + "\n---- System.TimeoutException : private-data",  # sibling
+            "-------- System.TimeoutException : private-data",  # missing parent
+            child + "\n------------ System.TimeoutException : private-data",  # gap
+            child + "\n-------- System.InvalidOperationException : private-data",  # duplicate type
+            "---- Private.WrapperException : private-data",  # duplicate root
+            " ---- System.TimeoutException : private-data",  # noncanonical indentation
+            "\t---- System.TimeoutException : private-data",
+            "----- System.TimeoutException : private-data",
+            "----System.TimeoutException : private-data",
+            "---- System.TimeoutException extra-private-data : private-data",
+            "---- System.TimeoutException: private-data",  # xUnit requires spaced separator
+            "---- System.TimeoutException (0x80131505) : private-data",
+            "---- Private.SecretException : private-data",  # unknown leaf
+            child + "\n-------- Private.SecretException : private-data",  # never keep earlier known alias
+            child + "\n ---> System.TimeoutException: private-data",  # mixed format
+            " ---> System.TimeoutException: private-data",  # unsupported ToString format
+            child + "\nSystem.TimeoutException : private-data",  # duplicate root header
+            child + "\nPrivate.NativeLostRace : private-data",  # opaque second root
+            child + "\nprivate-data\u0085",  # control text
+            child + "\nprivate-data\u202e",  # direction control
+        ):
+            with self.subTest(tail=tail):
+                self.assertEqual("unknown", self.group(root + tail, stack="")["causeKind"])
+        self.assertNotIn("causeKind", self.group("private-data\n" + child, stack=""))
+        self.assertNotIn("causeKind", self.group("System.TimeoutException : private-data", stack=""))
+
+    def test_cause_chain_is_bounded_and_overflow_or_markup_never_exports_a_leaf(self):
+        names = ["Private.Wrapper" + str(index) + "Exception" for index in range(8)]
+        def chain(count):
+            return "\n".join("----" * depth + (" " if depth else "") + names[depth] + " : private-data" for depth in range(count - 1)) + "\n" + "----" * (count - 1) + " System.TimeoutException : private-data"
+        self.assertEqual("timeout", self.group(chain(8), stack="")["causeKind"])
+        self.assertEqual("unknown", self.group(chain(9), stack="")["causeKind"])
+        message = "Private.WrapperException : private-data\n---- System.TimeoutException : private-data"
+        self.assertNotIn("causeKind", self.group(message + "x" * 16384, stack=""))
+        self.assertNotIn("causeKind", self.group("<Foreign>" + message + "</Foreign>", stack="", raw=True))
+        self.assertNotIn("causeKind", self.group(message.replace("----", "<Foreign>----</Foreign>"), stack="", raw=True))
+        for outcome in ("Passed", "Skipped"):
+            self.assertNotIn("causeKind", self.group(message, stack="", outcome=outcome))
+
+    def test_duplicate_messages_omit_cause_even_after_a_valid_first_message(self):
+        collector = SUMMARY.ResultCollector({"one": FQN})
+        collector.start("UnitTestResult", {"testId": "one", "outcome": "Failed"}, 1)
+        collector.start("Output", {}, 2); collector.start("ErrorInfo", {}, 3)
+        for _ in range(2):
+            collector.start("Message", {}, 4)
+            collector.data("Private.WrapperException : private-data\n---- System.TimeoutException : private-data")
+            collector.end("Message", 4)
+        self.assertIsNone(collector.cause_kind)
+
+    def test_closed_cause_is_part_of_the_failure_group_identity(self):
+        collector = SUMMARY.ResultCollector({"one": FQN})
+        for exception in ("System.TimeoutException", "System.FormatException", "System.TimeoutException"):
+            collector.start("UnitTestResult", {"testId": "one", "outcome": "Failed"}, 1)
+            collector.start("Output", {}, 2); collector.start("ErrorInfo", {}, 3)
+            collector.start("Message", {}, 4)
+            collector.data("Private.WrapperException : private-data\n---- " + exception + " : private-data")
+            collector.end("Message", 4); collector.end("ErrorInfo", 3)
+            collector.end("Output", 2); collector.end("UnitTestResult", 1)
+        self.assertEqual(2, len(collector.failures))
+        self.assertEqual({"timeout": 2, "format": 1}, {key[-1]: count for key, count in collector.failures.items()})
+        self.assertTrue(all(key[6] == "unknown" for key in collector.failures))
+
     def test_unique_same_class_helper_emits_scope_and_line_but_never_helper_name(self):
         frame = FRAME.replace("Records()", "PrivateHelperIdentifier()")
         group = self.group(stack=frame)
