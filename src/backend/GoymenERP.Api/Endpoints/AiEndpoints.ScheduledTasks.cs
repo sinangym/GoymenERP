@@ -280,6 +280,19 @@ public sealed class AiScheduledTaskTransportMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context)
     {
+        // C9 manual JSON transport can be rejected by media matching before its handler runs.
+        if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsPost(context.Request.Method))
+            && context.Request.Path.StartsWithSegments("/api/v1/ai/answers", StringComparison.OrdinalIgnoreCase, out var feedbackRemaining))
+        {
+            var feedbackTail = feedbackRemaining.Value ?? "";
+            if (feedbackTail.EndsWith('/')) feedbackTail = feedbackTail[..^1];
+            var feedbackSegments = feedbackTail.Split('/');
+            if (feedbackSegments.Length == 3 && feedbackSegments[0].Length == 0
+                && Guid.TryParse(feedbackSegments[1], out _)
+                && feedbackSegments[2].Equals("feedback", StringComparison.OrdinalIgnoreCase))
+                ProtectTransport(context);
+        }
+
         var management = context.Request.Path.StartsWithSegments("/api/v1/ai/scheduled-task-management", StringComparison.OrdinalIgnoreCase, out var managedRemaining);
         if (HttpMethods.IsPost(context.Request.Method)
             && (context.Request.Path.StartsWithSegments("/api/v1/ai/scheduled-tasks", StringComparison.OrdinalIgnoreCase, out var remaining) || management))
@@ -294,19 +307,24 @@ public sealed class AiScheduledTaskTransportMiddleware(RequestDelegate next)
                     || segments[2].Equals("close", StringComparison.OrdinalIgnoreCase)
                     || segments[2].Equals("run-current", StringComparison.OrdinalIgnoreCase)))
             {
-                context.Response.OnStarting(static state =>
-                {
-                    var headers = ((HttpContext)state).Response.Headers;
-                    headers[HeaderNames.CacheControl] = "private, no-store";
-                    headers[HeaderNames.Pragma] = "no-cache";
-                    headers.Remove(HeaderNames.ETag);
-                    headers.Remove(HeaderNames.LastModified);
-                    headers.Remove(HeaderNames.Expires);
-                    return Task.CompletedTask;
-                }, context);
+                ProtectTransport(context);
             }
         }
 
         await next(context);
+    }
+
+    private static void ProtectTransport(HttpContext context)
+    {
+        context.Response.OnStarting(static state =>
+        {
+            var headers = ((HttpContext)state).Response.Headers;
+            headers[HeaderNames.CacheControl] = "private, no-store";
+            headers[HeaderNames.Pragma] = "no-cache";
+            headers.Remove(HeaderNames.ETag);
+            headers.Remove(HeaderNames.LastModified);
+            headers.Remove(HeaderNames.Expires);
+            return Task.CompletedTask;
+        }, context);
     }
 }

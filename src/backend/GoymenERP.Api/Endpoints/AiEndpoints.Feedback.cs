@@ -19,9 +19,9 @@ public static partial class AiEndpoints
     // Feedback records an observation; it never invokes an ERP command or creates a model tool.
     private static void MapFeedbackEndpoints(IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/v1/ai/answers/{answerId:guid}/feedback")
+        var group = endpoints.MapGroup("/api/v1/ai/answers/{answerId:guid}")
             .WithTags("Ai").RequireAuthorization().RequireCompanyContext();
-        group.MapGet("", async (Guid answerId, HttpContext http, [FromServices] AiFeedbackServiceV1 service, CancellationToken token) =>
+        group.MapGet("/feedback", async (Guid answerId, HttpContext http, [FromServices] AiFeedbackServiceV1 service, CancellationToken token) =>
         {
             NoStore(http);
             var answer = await service.GetAsync(answerId, token);
@@ -30,7 +30,7 @@ public static partial class AiEndpoints
         }).WithName("GetAiAnswerFeedbackV1").Produces<AiFeedbackViewV1>()
             .ProducesErpBadRequest(AiFeedbackInvalidCode).AllowsEmptyErpBadRequestBody()
             .ProducesErpCodeLessNotFound().ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();
-        group.MapPost("", async (Guid answerId, HttpContext http, [FromServices] AiFeedbackServiceV1 service,
+        group.MapPost("/feedback", async (Guid answerId, HttpContext http, [FromServices] AiFeedbackServiceV1 service,
             ICorrelationContext correlation, CancellationToken token) =>
         {
             NoStore(http);
