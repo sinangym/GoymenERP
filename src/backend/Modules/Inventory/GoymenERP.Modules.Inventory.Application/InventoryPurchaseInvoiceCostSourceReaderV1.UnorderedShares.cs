@@ -6,7 +6,8 @@ public static partial class InventoryPurchaseInvoiceCostSourceReaderV1
 {
     private static InventoryPurchaseInvoiceCostProjectionV1 ReadUnorderedShares(InventoryPurchaseInvoiceCostSourceV1 source, bool isTl)
     {
-        var ids = new HashSet<Guid>(); var numbers = new HashSet<int>(); var acceptances = new HashSet<Guid>();
+        var ids = new HashSet<Guid>(); var numbers = new HashSet<int>();
+        var claims = new HashSet<(Guid InvoiceLineId, Guid AcceptanceId, Guid AcceptanceLineId)>();
         var total = ExactCostRatio.Of(0m); var functionalTotal = ExactCostRatio.Of(0m);
         var result = new List<InventoryPurchaseInvoiceUnorderedReceiptCostV1>();
         foreach (var line in source.Lines!)
@@ -33,7 +34,8 @@ public static partial class InventoryPurchaseInvoiceCostSourceReaderV1
             {
                 if (share is null || share.ReviewId == Guid.Empty || share.ReviewSha256 is not { Length: 64 } || !share.ReviewSha256.All(char.IsAsciiHexDigit)
                     || share.SourceInvoiceVersion < 1 || share.SourceInvoiceVersion >= source.Version
-                    || share.AcceptanceId == Guid.Empty || !acceptances.Add(share.AcceptanceId) || share.AcceptanceLineId == Guid.Empty || share.AcceptanceVersion < 1
+                    || share.AcceptanceId == Guid.Empty || share.AcceptanceLineId == Guid.Empty
+                    || !claims.Add((line.LineId, share.AcceptanceId, share.AcceptanceLineId)) || share.AcceptanceVersion < 1
                     || share.ReceiptId == Guid.Empty || share.MovementId == Guid.Empty || share.LabelId == Guid.Empty
                     || !long.TryParse(share.LabelVersion, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version)
                     || version < 1 || share.LabelVersion != version.ToString(System.Globalization.CultureInfo.InvariantCulture)
@@ -48,9 +50,28 @@ public static partial class InventoryPurchaseInvoiceCostSourceReaderV1
             }
             if (quantity.CompareTo(ExactCostRatio.Of(proof.Quantity)) != 0) throw UnorderedPending();
         }
+        foreach (var group in result.GroupBy(x => x.Source.AcceptanceId))
+        {
+            var first = group.First().Source;
+            var claimed = ExactCostRatio.Of(0m);
+            foreach (var item in group)
+            {
+                if (!SameUnorderedReceipt(first, item.Source)) throw UnorderedPending();
+                claimed = claimed.Add(ExactCostRatio.Of(item.Source.MatchedQuantity));
+            }
+            if (claimed.CompareTo(ExactCostRatio.Of(first.AcceptedQuantity!.Value)) > 0) throw UnorderedPending();
+        }
         if (result.Count == 0 || total.CompareTo(ExactCostRatio.Of(source.Net!.Value)) != 0
             || functionalTotal.CompareTo(ExactCostRatio.Of(isTl ? source.Net!.Value : source.FunctionalNet!.Value)) != 0) throw UnorderedPending();
         return new(source.CompanyId, source.InvoiceId, source.Version, source.AdmissionId, source.InvoiceDate,
-            source.FinalizedBy!, source.OfficialDocument!, [], result.OrderBy(x => x.Source.AcceptanceId).ToArray());
+            source.FinalizedBy!, source.OfficialDocument!, [], result.OrderBy(x => x.Source.AcceptanceId).ThenBy(x => x.InvoiceLineNo).ThenBy(x => x.InvoiceLineId).ToArray());
     }
+
+    private static bool SameUnorderedReceipt(InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1 first,
+        InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1 next) => first.AcceptanceLineId == next.AcceptanceLineId
+        && first.AcceptanceVersion == next.AcceptanceVersion && first.ReceiptId == next.ReceiptId
+        && first.MovementId == next.MovementId && first.LabelId == next.LabelId && first.LabelVersion == next.LabelVersion
+        && first.ProductId == next.ProductId && first.ProductVersion == next.ProductVersion && first.UnitId == next.UnitId
+        && first.UnitProfileId == next.UnitProfileId && first.UnitProfileVersion == next.UnitProfileVersion
+        && first.QuantityScale == next.QuantityScale && first.AcceptedQuantity == next.AcceptedQuantity;
 }

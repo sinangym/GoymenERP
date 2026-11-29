@@ -23,6 +23,47 @@ public sealed partial class InventoryPurchaseInvoiceCostSourceTests
         Assert.DoesNotContain(retained, x => x.Source.AcceptanceId == Guid.Empty);
     }
 
+    [Fact]
+    public void One_actual_unordered_receipt_can_supply_two_distinct_fiscal_invoice_lines_without_combining_their_values()
+    {
+        var source = SplitUnorderedCostSource(6m);
+        var shares = Read(source).UnorderedReceipts!;
+        Assert.Equal(2, shares.Count);
+        Assert.Equal(2, shares.Select(x => x.InvoiceLineId).Distinct().Count());
+        Assert.Single(shares.Select(x => x.Source.AcceptanceId).Distinct());
+        Assert.Equal(new[] { 4m, 6m }, shares.Select(x => x.Source.MatchedQuantity));
+        Assert.Equal(0, shares[0].TlNetValue.Value().CompareTo(ExactCostRatio.Of(40m)));
+        Assert.Equal(0, shares[1].TlNetValue.Value().CompareTo(ExactCostRatio.Of(120m)));
+    }
+
+    [Theory]
+    [InlineData("overclaim")]
+    [InlineData("changed-physical-source")]
+    public void Split_invoice_lines_cannot_overclaim_or_change_the_same_actual_unordered_receipt(string fault)
+    {
+        var source = SplitUnorderedCostSource(fault == "overclaim" ? 7m : 6m);
+        if (fault == "changed-physical-source")
+        {
+            var second = source.Lines![1];
+            source = source with { Lines = [source.Lines[0], second with
+                { UnorderedGoodsCostShares = [second.UnorderedGoodsCostShares![0] with { ReceiptId = Guid.NewGuid() }] }] };
+        }
+        Assert.Equal("purchase_invoice_unordered_cost_pending", Assert.Throws<InvalidOperationException>(() => Read(source)).Message);
+    }
+
+    private static InventoryPurchaseInvoiceCostSourceV1 SplitUnorderedCostSource(decimal secondQuantity)
+    {
+        var source = UnorderedCostSource(); var line = source.Lines![0];
+        var receipt = line.UnorderedGoodsCostSource! with { MatchedQuantity = 4m, AcceptedQuantity = 10m };
+        var first = line with { Net = 40m, UnorderedGoodsCostSource = null, UnorderedGoodsCostShares = [receipt],
+            QuantityProof = line.QuantityProof! with { Quantity = 4m } };
+        var secondId = Guid.NewGuid();
+        var second = first with { LineId = secondId, LineNo = 2, Net = 120m,
+            UnorderedGoodsCostShares = [receipt with { ReviewId = Guid.NewGuid(), MatchedQuantity = secondQuantity }],
+            QuantityProof = first.QuantityProof! with { SourceLineId = secondId, Quantity = secondQuantity } };
+        return source with { Net = 160m, Lines = [first, second] };
+    }
+
     [Theory]
     [InlineData("overclaim")] [InlineData("total")] [InlineData("duplicate")] [InlineData("unit")]
     public void Base_partial_projection_keeps_inconsistent_frozen_quantity_or_source_pending(string fault)

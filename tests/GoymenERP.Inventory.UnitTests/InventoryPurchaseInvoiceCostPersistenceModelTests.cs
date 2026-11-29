@@ -55,7 +55,9 @@ public sealed class InventoryPurchaseInvoiceCostPersistenceModelTests
             .SequenceEqual(["CompanyId", "InvoiceId"]));
         var effect = db.Model.FindEntityType(typeof(PurchaseInvoiceReceiptCostEffectRow))!;
         Assert.Contains(effect.GetIndexes(), index => index.IsUnique && index.Properties.Select(p => p.Name)
-            .SequenceEqual(["CompanyId", "AcceptanceId", "SourceEventId"]));
+            .SequenceEqual(["CompanyId", "AcceptanceId", "SourceEventId", "InvoiceLineId"]));
+        Assert.Equal(new[] { "CompanyId", "SourceEventId", "AcceptanceId", "InvoiceLineId" },
+            effect.FindPrimaryKey()!.Properties.Select(x => x.Name));
     }
 
     [Fact]

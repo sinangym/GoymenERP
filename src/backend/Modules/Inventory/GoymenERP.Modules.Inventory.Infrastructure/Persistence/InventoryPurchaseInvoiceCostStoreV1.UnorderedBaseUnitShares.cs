@@ -22,7 +22,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
     {
         if (source.UnorderedReceipts is not { Count: > 0 } || source.Receipts.Count != 0
             || source.UnorderedReceipts.Any(x => x.Source.AcceptedQuantity is null)
-            || source.UnorderedReceipts.Select(x => x.Source.AcceptanceId).Distinct().Count() != source.UnorderedReceipts.Count
+            || source.UnorderedReceipts.Select(x => (x.InvoiceLineId, x.Source.AcceptanceId, x.Source.AcceptanceLineId)).Distinct().Count() != source.UnorderedReceipts.Count
             || auditWriter.HasPendingDrafts || db.ChangeTracker.HasChanges() || db.Database.CurrentTransaction is not null
             || System.Transactions.Transaction.Current is not null || !db.Database.IsRelational()) throw BasePending();
         RequireCompany(source.CompanyId);
@@ -42,16 +42,18 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
             if (await db.PurchaseInvoiceCostApplications.AnyAsync(x => x.InvoiceId == source.InvoiceId || x.AdmissionId == source.AdmissionId, token))
                 throw Invalid("purchase_invoice_cost_duplicate_invoice");
             var results = new List<InventoryUnorderedBaseUnitInvoiceShareV1>();
+            var stagedShares = new Dictionary<Guid, (InventoryUnorderedBaseUnitInvoiceShareV1 Last, ExactCostRatio Quantity, ExactCostRatio Value)>();
             var plans = new List<(UnorderedBaseBasis Basis, InventoryUnorderedBaseUnitInvoiceShareV1 Result)>();
-            foreach (var share in source.UnorderedReceipts.OrderBy(x => x.Source.AcceptanceId))
+            foreach (var share in source.UnorderedReceipts.OrderBy(x => x.Source.AcceptanceId).ThenBy(x => x.InvoiceLineNo).ThenBy(x => x.InvoiceLineId))
             {
                 var accepted = share.Source.AcceptedQuantity!.Value;
                 var basis = await ReadUnorderedBaseUnitBasisAsync(source, share, accepted, true, token);
                 // This indexed acceptance range is the same native permanent quantity claim used by invoice costs.
                 var prior = await db.PurchaseInvoiceReceiptCostEffects.AsNoTracking().Where(x => x.AcceptanceId == share.Source.AcceptanceId)
-                    .OrderBy(x => x.SourceEventId).ToArrayAsync(token);
+                    .OrderBy(x => x.SourceEventId).ThenBy(x => x.InvoiceLineId).ToArrayAsync(token);
                 RequireCompany(source.CompanyId);
-                var quantity = ExactCostRatio.Of(share.Source.MatchedQuantity); var value = share.TlNetValue.Value();
+                var batchQuantity = ExactCostRatio.Of(share.Source.MatchedQuantity); var batchValue = share.TlNetValue.Value();
+                var quantity = batchQuantity; var value = batchValue;
                 if (value.Sign <= 0) throw BasePending();
                 foreach (var row in prior)
                 {
@@ -71,9 +73,19 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                     InventoryPurchaseInvoiceCostApplicationResultV1? application;
                     try { application = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostApplicationResultV1>(app.ResultJson, Json); }
                     catch (JsonException) { throw BasePending(); }
-                    var retained = application?.UnorderedBaseUnitInvoiceShares?.SingleOrDefault(x => x.Source.AcceptanceId == row.AcceptanceId);
+                    var retained = application?.UnorderedBaseUnitInvoiceShares?.SingleOrDefault(x => x.Source.AcceptanceId == row.AcceptanceId && x.InvoiceLineId == row.InvoiceLineId);
                     if (retained is null || JsonSerializer.Serialize(retained, Json) != row.ResultJson) throw BasePending();
                     quantity = quantity.Add(ExactCostRatio.Of(row.MatchedQuantity)); value = value.Add(saved.InvoiceValue.Value());
+                }
+                // Earlier fiscal lines in this same event are not yet in the database. They still
+                // consume the same receipt range and contribute value exactly once before recognition.
+                if (stagedShares.TryGetValue(share.Source.AcceptanceId, out var staged))
+                {
+                    if (!SameBaseReceipt(staged.Last.Source, share.Source) || staged.Last.PhysicalSourceJson != basis.PhysicalJson
+                        || staged.Last.PhysicalSourceSha256 != basis.PhysicalHash || staged.Last.PoolRecognized || staged.Last.Recognition is not null)
+                        throw BasePending();
+                    quantity = quantity.Add(staged.Quantity); value = value.Add(staged.Value);
+                    batchQuantity = batchQuantity.Add(staged.Quantity); batchValue = batchValue.Add(staged.Value);
                 }
                 if (quantity.CompareTo(ExactCostRatio.Of(accepted)) > 0) throw Invalid("purchase_invoice_cost_receipt_share_conflict");
                 var complete = quantity.CompareTo(ExactCostRatio.Of(accepted)) == 0;
@@ -83,6 +95,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                     accepted, share.Source.MatchedQuantity, share.TlNetValue, Ratio(quantity), Ratio(value), basis.PhysicalJson,
                     basis.PhysicalHash, complete, recognition);
                 results.Add(result); plans.Add((basis, result));
+                stagedShares[share.Source.AcceptanceId] = (result, batchQuantity, batchValue);
             }
             // All actual source ranges and current pools are validated before any effect is staged.
             foreach (var plan in plans)

@@ -11,6 +11,69 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
     [SqlServerFact]
+    public Task One_native_base_receipt_values_two_invoice_lines_once_with_distinct_source_evidence_and_original_replay()
+        => SplitBaseInvoiceCostSql(false);
+
+    [SqlServerFact]
+    public Task Split_base_invoice_lines_remain_individually_replayable_when_a_later_invoice_completes_the_same_receipt()
+        => SplitBaseInvoiceCostSql(true);
+
+    private static async Task SplitBaseInvoiceCostSql(bool laterInvoice)
+    {
+        await using var run = await Run.StartAsync();
+        var receipt = await NativeBaseReceiptAsync(run, "SPLIT-LINES", 10m);
+        var whole = BaseReceiptCostEvent(receipt.Request, receipt.Result);
+        var source = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostSourceV1>(whole.PayloadJson, PurchaseCostJson)!;
+        var line = source.Lines![0];
+        var marker = line.UnorderedGoodsCostSource! with { MatchedQuantity = 4m, AcceptedQuantity = 10m };
+        var first = line with { Net = 40m, UnorderedGoodsCostSource = null, UnorderedGoodsCostShares = [marker],
+            QuantityProof = line.QuantityProof! with { Quantity = 4m } };
+        var secondId = Guid.NewGuid();
+        var secondQuantity = laterInvoice ? 2m : 6m;
+        var second = first with { LineId = secondId, LineNo = 2, Net = laterInvoice ? 20m : 120m,
+            UnorderedGoodsCostShares = [marker with { ReviewId = Guid.NewGuid(), MatchedQuantity = secondQuantity }],
+            QuantityProof = first.QuantityProof! with { SourceLineId = secondId, Quantity = secondQuantity } };
+        source = source with { Net = first.Net + second.Net, Lines = [first, second] };
+        var split = whole with { PayloadJson = JsonSerializer.Serialize(source, PurchaseCostJson) };
+        var originalLabelVersion = await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId));
+        var physicalHash = await run.ScalarAsync<string>("SELECT PayloadHash FROM inventory.Movements WHERE Id=@id", ("@id", receipt.Request.MovementId));
+        await Assert.ThrowsAsync<PurchaseInvoiceCostSaveFault>(() => ApplyInvoiceCostCore(run, split, new FirstCostPrerequisites(), new RejectPurchaseInvoiceCostSave()));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
+        Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM inventory.ExactCostPools WHERE CurrencyId=@currency", ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
+        await ApplyInvoiceCostCore(run, split, new FirstCostPrerequisites());
+        var retained = await run.ScalarAsync<string>("SELECT ResultJson FROM inventory.PurchaseInvoiceCostApplications WHERE SourceEventId=@event", ("@event", split.EventId));
+        var application = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostApplicationResultV1>(retained, PurchaseCostJson)!;
+        var shares = application.UnorderedBaseUnitInvoiceShares!;
+        Assert.Equal(2, shares.Count); Assert.Equal(new[] { 4m, secondQuantity }, shares.Select(x => x.MatchedQuantity));
+        Assert.Equal(new[] { first.LineId, second.LineId }, shares.Select(x => x.InvoiceLineId));
+        Assert.Equal(0, shares[0].InvoiceValue.Value().CompareTo(ExactCostRatio.Of(40m)));
+        Assert.Equal(0, shares[1].InvoiceValue.Value().CompareTo(ExactCostRatio.Of(second.Net!.Value)));
+        Assert.Equal(laterInvoice ? 0 : 1, shares.Count(x => x.PoolRecognized));
+        if (laterInvoice)
+        {
+            Assert.Equal(originalLabelVersion, await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
+            var tail = PartialBaseCostEvent(BaseReceiptCostEvent(receipt.Request, receipt.Result), 4m, 100m);
+            await ApplyInvoiceCostCore(run, tail, new FirstCostPrerequisites());
+            await ApplyInvoiceCostCore(run, tail, new FirstCostPrerequisites());
+        }
+        await ApplyInvoiceCostCore(run, split, new FirstCostPrerequisites());
+        Assert.Equal(retained, await run.ScalarAsync<string>("SELECT ResultJson FROM inventory.PurchaseInvoiceCostApplications WHERE SourceEventId=@event", ("@event", split.EventId)));
+        var changed = source with { Net = source.Net + 1m, Lines = [first with { Net = first.Net + 1m }, second] };
+        Assert.Equal("purchase_invoice_cost_source_conflict", (await Assert.ThrowsAsync<OutboxPermanentFailureException>(() =>
+            ApplyInvoiceCostCore(run, split with { PayloadJson = JsonSerializer.Serialize(changed, PurchaseCostJson) }, new FirstCostPrerequisites()))).Code);
+        var overclaim = PartialBaseCostEvent(BaseReceiptCostEvent(receipt.Request, receipt.Result), 1m, 1m);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ApplyInvoiceCostCore(run, overclaim, new FirstCostPrerequisites()));
+        Assert.Equal(laterInvoice ? 3 : 2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
+        Assert.Equal(laterInvoice ? 2 : 1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceCostApplications"));
+        Assert.Equal(16m, await run.ScalarAsync<decimal>("SELECT AverageCostPerBaseUnit FROM inventory.ExactCostPools WHERE CurrencyId=@currency", ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
+        Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM inventory.ExactCostPools WHERE CurrencyId=@currency", ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
+        Assert.Equal(originalLabelVersion + 1, await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(10m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(physicalHash, await run.ScalarAsync<string>("SELECT PayloadHash FROM inventory.Movements WHERE Id=@id", ("@id", receipt.Request.MovementId)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements"));
+    }
+
+    [SqlServerFact]
     public Task Partial_unordered_base_invoice_cost_is_retained_exactly_until_complete_pool_recognition_and_original_replay() => PartialBaseCostSql(false);
 
     [SqlServerFact]
