@@ -539,6 +539,100 @@ public sealed class AiCommandPipelineTests
         harness.AssertEveryEventIsValid();
     }
 
+    [Theory]
+    [InlineData("tool")]
+    [InlineData("panel")]
+    [InlineData("owner-version")]
+    [InlineData("expiry")]
+    public async Task Second_approval_rechecks_changes_while_the_password_verification_is_pending(string change)
+    {
+        var harness = new Harness();
+        var view = (await harness.Service().ProposeAsync(Proposal())).Preview!;
+        var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.StepUp.BeforeResultAsync = async token =>
+        {
+            ready.TrySetResult();
+            await release.Task.WaitAsync(token);
+        };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var pending = harness.AsSecondApprover(() => harness.Service().SecondApproveAsync(view.PreviewId,
+            view.PreviewHash, approval.ApprovalId!.Value, "SENTETIK-dogru", timeout.Token));
+        try
+        {
+            await ready.Task.WaitAsync(timeout.Token);
+            ChangeSecondApprovalBinding(harness, change);
+        }
+        finally { release.TrySetResult(); }
+        var result = await pending;
+        await AssertSecondApprovalBindingRefusalAsync(harness, view, approval.ApprovalId!.Value, result, change);
+        Assert.Equal([OtherActor.ToString("D")], harness.StepUp.VerifiedActors);
+    }
+
+    [Theory]
+    [InlineData("tool")]
+    [InlineData("panel")]
+    [InlineData("expiry")]
+    [InlineData("authority")]
+    public async Task Second_approval_rechecks_authority_and_expiry_after_its_final_owner_preview(string change)
+    {
+        var harness = new Harness();
+        var view = (await harness.Service().ProposeAsync(Proposal())).Preview!;
+        var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        // Only the preview after successful password verification changes the binding.
+        harness.StepUp.BeforeResultAsync = _ =>
+        {
+            harness.Tool.BeforePreviewResult = () => ChangeSecondApprovalBinding(harness, change);
+            return Task.CompletedTask;
+        };
+        var result = await harness.SecondApproveAsync(view, approval.ApprovalId!.Value);
+        await AssertSecondApprovalBindingRefusalAsync(harness, view, approval.ApprovalId!.Value, result, change);
+        Assert.Equal([OtherActor.ToString("D")], harness.StepUp.VerifiedActors);
+    }
+
+    private static void ChangeSecondApprovalBinding(Harness harness, string change)
+    {
+        switch (change)
+        {
+            case "tool": harness.Authority.RevokeFor(OtherActor, ToolPermission); break;
+            case "panel": harness.Authority.RevokeFor(OtherActor, ErpPermissions.AiPanelUse); break;
+            case "owner-version": harness.Tool.TargetVersion = "rv-changed-during-step-up"; break;
+            case "expiry": harness.Time.Advance(TimeSpan.FromMinutes(15)); break;
+            case "authority": harness.Authority.RoleCode = "ROLE-SENTETIK-CHANGED"; break;
+            default: throw new ArgumentOutOfRangeException(nameof(change));
+        }
+    }
+
+    private static async Task AssertSecondApprovalBindingRefusalAsync(Harness harness, AiCommandPreviewViewV1 view,
+        Guid approvalId, AiCommandPipelineResultV1 result, string change)
+    {
+        var expectedReason = change switch
+        {
+            "tool" or "panel" => AiCommandReasonCodesV1.PermissionMissing,
+            "owner-version" => AiCommandReasonCodesV1.PreviewStale,
+            "expiry" => AiCommandReasonCodesV1.PreviewExpired,
+            "authority" => AiCommandReasonCodesV1.AuthorityChanged,
+            _ => throw new ArgumentOutOfRangeException(nameof(change)),
+        };
+        Assert.Equal((change is "tool" or "panel" ? AiCommandStatusV1.Refused : AiCommandStatusV1.Invalidated, expectedReason),
+            (result.Status, result.ReasonCode));
+        Assert.Null(result.Preview);
+        Assert.Null(result.ApprovalId);
+        Assert.Empty(harness.Tool.Executions);
+        Assert.DoesNotContain(harness.Ledger.Events, item => item.Kind == AiCommandEventKindV1.SecondApproved);
+        Assert.Contains(harness.Ledger.Events, item => item.PreviewId == view.PreviewId && item.ReasonCode == expectedReason);
+        var stored = (await harness.Ledger.GetAsync(Company, view.PreviewId))!;
+        Assert.Null(stored.SecondApprovalId);
+        Assert.Null(stored.SecondApprovedBy);
+        Assert.Null(stored.SecondApprovedAtUtc);
+        var execution = await harness.Service().ExecuteAsync(view.PreviewId, view.PreviewHash, approvalId);
+        Assert.Equal(change is "tool" or "panel" ? AiCommandReasonCodesV1.SecondApprovalRequired : expectedReason, execution.ReasonCode);
+        Assert.Null(execution.Preview);
+        Assert.Empty(harness.Tool.Executions);
+        harness.AssertEveryEventIsValid();
+    }
+
     [Fact]
     public async Task The_preparer_and_first_approver_cannot_give_the_second_approval()
     {
@@ -898,6 +992,7 @@ public sealed class AiCommandPipelineTests
         public bool ThrowAfterApplying { get; set; }
         public bool CanRead { get; set; } = true;
         public Action? BeforeLookupResult { get; set; }
+        public Action? BeforePreviewResult { get; set; }
         public List<AiServerContextV1> Previews { get; } = [];
         public List<AiOwnerCommandRequestV1> Executions { get; } = [];
         public List<AiOwnerCommandRequestV1> Lookups { get; } = [];
@@ -908,8 +1003,10 @@ public sealed class AiCommandPipelineTests
             if (!CanRead) return Task.FromResult(new AiPreviewResultV1(AiToolOutcomeV1.Denied));
             var now = time.GetUtcNow();
             var difference = $"{{\"name\":{{\"from\":\"{CurrentName ?? "SENTETIK eski ad"}\",\"to\":\"SENTETIK yeni ad\"}}}}";
-            return Task.FromResult(new AiPreviewResultV1(AiToolOutcomeV1.Succeeded, new AiPreviewV1(
-                Guid.NewGuid(), "item", Target, TargetVersion, input.ArgumentsJson, difference, [], now, now + OwnerPreviewLifetime)));
+            var result = new AiPreviewResultV1(AiToolOutcomeV1.Succeeded, new AiPreviewV1(
+                Guid.NewGuid(), "item", Target, TargetVersion, input.ArgumentsJson, difference, [], now, now + OwnerPreviewLifetime));
+            BeforePreviewResult?.Invoke();
+            return Task.FromResult(result);
         }
 
         public Task<AiOwnerRecordedResultV1> ExecuteAsync(AiOwnerCommandRequestV1 request, CancellationToken cancellationToken = default)
@@ -1002,8 +1099,9 @@ public sealed class AiCommandPipelineTests
     private sealed class PasswordStepUp : IAiStepUpVerifierV1
     {
         public List<string> VerifiedActors { get; } = [];
+        public Func<CancellationToken, Task>? BeforeResultAsync { get; set; }
 
-        public Task<bool> IsVerifiedAsync(AiStepUpChallengeV1 challenge, string? password, CancellationToken cancellationToken = default)
+        public async Task<bool> IsVerifiedAsync(AiStepUpChallengeV1 challenge, string? password, CancellationToken cancellationToken = default)
         {
             var verified = password == "SENTETIK-dogru" && challenge.PreviewHash.Length == 64;
             if (verified)
@@ -1011,7 +1109,8 @@ public sealed class AiCommandPipelineTests
                 VerifiedActors.Add(challenge.ActorId);
             }
 
-            return Task.FromResult(verified);
+            if (BeforeResultAsync is { } beforeResult) await beforeResult(cancellationToken);
+            return verified;
         }
     }
 

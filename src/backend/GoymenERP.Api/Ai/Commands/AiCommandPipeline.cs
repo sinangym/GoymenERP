@@ -538,6 +538,14 @@ public sealed class AiCommandPipeline(
             return await RefuseAsync(caller, record, tool.Descriptor, AiCommandStatusV1.Refused, AiCommandReasonCodesV1.StepUpRequired, null, cancellationToken);
         }
 
+        // Password verification may await external work. Its success authenticates the
+        // challenge, not a stale permission, owner preview or lifetime measured before it.
+        (tool, bindingFailure) = await CheckBindingAsync(caller, record, bindToPreparer: false, cancellationToken);
+        if (tool is null)
+        {
+            return bindingFailure!;
+        }
+
         var secondApprovalId = Guid.NewGuid();
         var secondApproved = record with
         {
@@ -723,6 +731,23 @@ public sealed class AiCommandPipeline(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return (null, await RefuseAsync(caller, record, descriptor, AiCommandStatusV1.Unavailable, AiCommandReasonCodesV1.OwnerFailed, null, cancellationToken));
+        }
+
+        // The owner preview itself can await. Re-measure the same authority under which
+        // it ran, then check time after that await before approving or releasing content.
+        var (currentAuthorityRevision, currentMissingPermission) = await MeasureAuthorityAsync(caller, descriptor, cancellationToken);
+        if (currentAuthorityRevision is null)
+        {
+            return (null, await RefuseAsync(caller, record, descriptor, AiCommandStatusV1.Refused,
+                AiCommandReasonCodesV1.PermissionMissing, currentMissingPermission, cancellationToken));
+        }
+        if (!string.Equals(currentAuthorityRevision, authorityRevision, StringComparison.Ordinal))
+        {
+            return (null, await InvalidateAsync(caller, record, descriptor, AiCommandReasonCodesV1.AuthorityChanged, cancellationToken));
+        }
+        if (Now() >= record.ExpiresAtUtc)
+        {
+            return (null, await InvalidateAsync(caller, record, descriptor, AiCommandReasonCodesV1.PreviewExpired, cancellationToken));
         }
 
         if (fresh is not { Outcome: AiToolOutcomeV1.Succeeded, Preview: { } current } || !SameEffect(record.Preview, current))
