@@ -353,8 +353,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Statement integrity: +3 native SQL facts, ordinal-sorted (ad2ca9e7 -> daaaadfd); actual SQL/K3 pending.
                 // Closure regressions: +1 native SQL facts; measured fbe674cc -> 9cad3c1f; execution and K3 pending.
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
-                // YOL-D45: allocation date regression inventory measured ba1208ce -> 82ca704b; no facts removed, actual SQL pending.
-                "82ca704bd33aab94ff74fc7cab66b153f446b6246c8fa04ee458b40b2f761792",
+                // YOL-D45: multi-source transfer chain SQL fact added; measured 82ca704b -> 916f1841; actual SQL pending.
+                "916f18417aebe454da71ba3a6125544004535c21ea05669bb2b903a03626e656",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1615,15 +1615,15 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsDbContext.CustomerReturnGuards.cs"] = new("0f8d06835aabe8eaa1187ae20f4948a01a3addbce4c08075a3b5faebfd64e41e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryTransferOverageWorkInboxSourceV1.cs"] = new("25d60ac43854b5efa459c9919f7e475fc34f1141cfb1415482e21970988bad4b", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryTransferOverageWorkInboxSourceV1.cs"] = new("082bcbadff6ececae2be6a934b4bf584eb8272fb2769b1c6e4af92af3f1e66e2", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryTransferLossWorkInboxSourceV1.cs"] = new("32e9ef3055f2b7ad0857e41a96bba139e009a6428264c7cef22268ffe1a9911b", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryTransferLossWorkInboxSourceV1.cs"] = new("74b15a55d7ca3a34b3589dfb23f82e8f48d6146bf04ed8649953a705ebd883cd", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryStockScrapWorkInboxSourceV1.cs"] = new("d16fea251654680c204b2f550a6df08a6ba173e69300169a14b809b2a7f340f8", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryStockCountWorkInboxSourceV1.cs"] = new("1579cd3c00293a660a178215afd037d6c968a5ec09d80cdf84b04b636b187905", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryOpeningCostWorkInboxSourceV1.cs"] = new("3a376f3adfb981d53e3ceef57fb75634252cee9ce8c849089f36c2fd2b315914", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryOpeningCostWorkInboxSourceV1.cs"] = new("3fe62128b633439fa444f8b53a927c41b26388a12a28b0af6b311ac705f84c73", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventorySubcontractOrderDeliveryProofReadPortV1.cs"] = new("bdc437bf0f364f1f02b764d58b85e334fe29b7905c3ef05890616607e77a2e26", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -3138,10 +3138,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         }),
                 // FI04 adds a separate read-only scoped service. No raw SQL, connection, save or filter bypass.
                 // F2b: maps the stored Cancelled status (2f7afd0e… -> 0fa87abe…).
-                // YOL-D45: cancellation and verified first-transfer evidence share one company-filtered SQL read; no raw SQL or write.
+                // YOL-D45: verified multi-source transfer chains use one company-filtered SQL read; no raw SQL or write.
                 [ReviewedFinanceOpenItemReadServicePath] =
                     new(
-                        "4415dd0ea289d67d70d94ec292319f7dc30d019531d865281d35f48d48d9e31d",
+                        "54d9915fd782ea0e1258f3336d9820b022c38471f746c0203c8741b93f523de5",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // FS0 (#312): the bank-account master is the module's second writer; the SqlClient
                 // namespace only to recognise a unique-key violation (SqlException 2601/2627) after
