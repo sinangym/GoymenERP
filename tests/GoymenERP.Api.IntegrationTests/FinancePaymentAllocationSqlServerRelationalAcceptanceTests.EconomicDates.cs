@@ -1,5 +1,8 @@
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Data.SqlClient;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -9,11 +12,15 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
     public async Task Verified_allocation_and_release_economic_dates_reconstruct_one_native_SQL_snapshot_and_replay_without_changing_money_or_legacy_dates()
     {
         await using var run = await Run.StartAsync();
+        var rollbackGuard = Assert.IsType<SqlOperation>(new RetainAllocationEconomicDates().DownOperations[0]).Sql;
+        Assert.Equal(1, await run.ScalarAsync<int>(rollbackGuard + "\nSELECT 1;"));
         var invoice = await run.AdmitDatedAsync(FinanceInvoiceProducerV1.Purchasing, new(2026, 11, 1), "500.00");
         var payment = await run.RecordPaymentAsync("800.00");
         var request = Allocate(payment, invoice.Installments[0].OpenItemId, "300.00") with { EconomicDate = new(2026, 11, 30) };
         var created = await run.CreateAsync("dated-create", request);
         Assert.Equal(CommandOutcome.Succeeded, created.Outcome); Assert.Equal(request.EconomicDate, created.Resource!.EconomicDate);
+        var refusedRollback = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(rollbackGuard + "\nSELECT 1;"));
+        Assert.Equal(52453, refusedRollback.Number);
         var beforeRelease = await run.AsOfAsync(new(2026, 11, 30));
         Assert.Equal(ReadOutcome.Found, beforeRelease.Outcome);
         Assert.Equal("200.00", Assert.Single(beforeRelease.Resource!.Items).OutstandingAmount.Money!.Amount);

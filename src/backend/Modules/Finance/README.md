@@ -978,3 +978,5 @@ Mevcut Transfer sözleşmesindeki her hesap bacağı aynı kaynak virman kimliğ
 ## YOL-D45 geçmiş tarihli yaşlandırma
 
 `20261129213530_RetainInvoiceEconomicDates`, sahip faturanın doğrulanmış ekonomik tarihini nullable `OpenItems.EconomicDate` alanında korur; geçmiş bilinmeyen tarihleri doldurmaz. Vade yaşlandırma, kayıt zamanı denetim amacıyla korunur. Down ilk adımda doğrulanmış tarih varsa `THROW 52450` ile durur (forward fix). Tarihli fatura ve iade payları mevcut Finance okuma portundan WP14'e bağlanır. Ekonomik tarihi kanıtlanamayan mahsup/ters işlem geçmişi tahmin edilmez ve sonuç açıkça `Unavailable` kalır. Gerçek SQL, tam CI ve bağımsız K3 kabulü bekler.
+
+`20261129220448_RetainAllocationEconomicDates`, tahsilat/ödeme mahsuplarının oluşturma ve bırakma ekonomik tarihlerini ayrı nullable alanlarda korur. Eski tarihsiz kayıtlar değiştirilmez; istemciler tarih tahmin etmez. Down doğrulanmış tarihli kayıt varsa ilk adımda `THROW 52453` ile durur. Tarihsiz veya doğrulanamayan ters işlem geçmişi geçmiş tarihli raporda açıkça `Unavailable` kalır. Migration ve tarih sözleşmesi dar Finance koşusunda 68 testle geçti; gerçek SQL ve tam kabul bekler.

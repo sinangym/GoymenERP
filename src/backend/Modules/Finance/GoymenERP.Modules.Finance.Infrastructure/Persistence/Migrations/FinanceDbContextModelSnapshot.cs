@@ -1468,6 +1468,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CurrencyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("EconomicDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("OpenItemId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1475,6 +1478,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly?>("ReleaseEconomicDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("ReleaseReason")
                         .HasMaxLength(1000)
@@ -1507,6 +1513,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("Allocations", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_Allocations_Beneficiary", "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR ([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')");
+
+                            t.HasCheckConstraint("CK_Allocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2))");
 
                             t.HasCheckConstraint("CK_Allocations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
 
@@ -3558,6 +3566,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CurrencyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("EconomicDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("OpenItemId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3568,6 +3579,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly?>("ReleaseEconomicDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("ReleaseReason")
                         .HasMaxLength(1000)
@@ -3599,6 +3613,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("PaymentAllocations", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_PaymentAllocations_Beneficiary", "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR ([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')");
+
+                            t.HasCheckConstraint("CK_PaymentAllocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2))");
 
                             t.HasCheckConstraint("CK_PaymentAllocations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PaymentId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
 

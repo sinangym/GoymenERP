@@ -1,34 +1,34 @@
-# SQL Server relational acceptance inventory: Finance.
-# Owner: the Finance module owner (single writer). The guard pin of this file is central (CARİ).
-# One fully qualified test name per line, sorted. A test that executes n > 1 times (theory rows)
-# is written `<name>  x<n>  # <reason>`. Read by tools/verify_rcsi_relational_acceptance.py.
-# Tren-1 W7: +6 source facts; execution NOT_RUN.
-# W8: compiled discovery aligned; six decision-backed renamed facts retained under their current names. SQL execution NOT_RUN.
-# FNS-D127: +1 source leasing VAT fact; SQL execution NOT_RUN; train pin deferred.
 # 27 November: +14 legal-identity/dispatch safety source facts; actual SQL NOT_RUN, pin deferred.
-# WP8 manual bank payment native approval: +1 SQL HTTP source fact; execution NOT_RUN.
-# WP8 native manual approval owned safety: +5 SQL source facts, actual SQL NOT_RUN.
-# WP8 native IBAN approval owned safety: +5 SQL source facts, compiled; actual SQL NOT_RUN.
-# WP8 private immutable IBAN receipt: +1 SQL source fact, compiled; actual SQL NOT_RUN.
-# WP8 IBAN human purpose: +1 native Finance SQL source fact compiled; actual SQL NOT_RUN.
-# WP8 native party-credit-limit decision owned boundary: +7 SQL source facts; actual SQL NOT_RUN.
-# WP8 party-credit-limit purpose: +2 SQL source facts using the native fixture; actual SQL NOT_RUN.
-# WP8 official import/sales-invoice native approval safety: +16 SQL source facts; actual SQL NOT_RUN, train pin deferred.
-# WP8 approval deadlock recovery: +8 SQL source facts (one real-deadlock source, seven controlled boundary sources); actual SQL NOT_RUN.
 # 27 November: +3 official invoice import Work purpose source facts; actual SQL NOT_RUN, pin deferred.
 # 27 November: +3 official sales invoice decision owner source facts; actual SQL NOT_RUN, pin deferred.
-# WP8 native receipt reversal safety: +9 SQL source facts; actual SQL NOT_RUN, train pin deferred.
-# WP8 payment/receipt reversal owner proof and human read: +6 SQL source facts; actual SQL NOT_RUN, train pin deferred.
-# WP8 native expense approval owned safety: +7 SQL source facts; actual SQL NOT_RUN, pin deferred.
-# WP8 expense human purpose and original receipt: +3 SQL source facts; actual SQL NOT_RUN, pin deferred.
-# WP8 opening and bank-credit-limit owned boundaries: +15 SQL source Facts; actual SQL NOT_RUN, train pin deferred.
-# WP8 bank-credit-limit and opening native receipt/read: +6 SQL source Facts; actual SQL NOT_RUN, train pin deferred.
-# WP8 credit movement owned safety and book-value/last-consumer proof: +17 SQL source Facts; actual SQL NOT_RUN, train pin deferred.
+# 28 November: +2 credit-group movement source facts; actual SQL NOT_RUN, pin deferred.
+# Expense catalog: +3 native Settings/Finance SQL source facts; execution NOT_RUN; train pin deferred.
+# FNS-D126 retained instrument binding: +3 SQL source facts; actual SQL NOT_RUN, train pin deferred.
+# FNS-D127: +1 source leasing VAT fact; SQL execution NOT_RUN; train pin deferred.
 # Flow43 owner receipt/purpose: +5 source Facts; real SQL NOT_RUN, train pin deferred.
 # Native period approval/carry-forward fence: source facts; actual SQL NOT_RUN.
-# 28 November: +2 credit-group movement source facts; actual SQL NOT_RUN, pin deferred.
-# FNS-D126 retained instrument binding: +3 SQL source facts; actual SQL NOT_RUN, train pin deferred.
-# Expense catalog: +3 native Settings/Finance SQL source facts; execution NOT_RUN; train pin deferred.
+# One fully qualified test name per line, sorted. A test that executes n > 1 times (theory rows)
+# Owner: the Finance module owner (single writer). The guard pin of this file is central (CARİ).
+# SQL Server relational acceptance inventory: Finance.
+# Tren-1 W7: +6 source facts; execution NOT_RUN.
+# W8: compiled discovery aligned; six decision-backed renamed facts retained under their current names. SQL execution NOT_RUN.
+# WP8 IBAN human purpose: +1 native Finance SQL source fact compiled; actual SQL NOT_RUN.
+# WP8 approval deadlock recovery: +8 SQL source facts (one real-deadlock source, seven controlled boundary sources); actual SQL NOT_RUN.
+# WP8 bank-credit-limit and opening native receipt/read: +6 SQL source Facts; actual SQL NOT_RUN, train pin deferred.
+# WP8 credit movement owned safety and book-value/last-consumer proof: +17 SQL source Facts; actual SQL NOT_RUN, train pin deferred.
+# WP8 expense human purpose and original receipt: +3 SQL source facts; actual SQL NOT_RUN, pin deferred.
+# WP8 manual bank payment native approval: +1 SQL HTTP source fact; execution NOT_RUN.
+# WP8 native IBAN approval owned safety: +5 SQL source facts, compiled; actual SQL NOT_RUN.
+# WP8 native expense approval owned safety: +7 SQL source facts; actual SQL NOT_RUN, pin deferred.
+# WP8 native manual approval owned safety: +5 SQL source facts, actual SQL NOT_RUN.
+# WP8 native party-credit-limit decision owned boundary: +7 SQL source facts; actual SQL NOT_RUN.
+# WP8 native receipt reversal safety: +9 SQL source facts; actual SQL NOT_RUN, train pin deferred.
+# WP8 official import/sales-invoice native approval safety: +16 SQL source facts; actual SQL NOT_RUN, train pin deferred.
+# WP8 opening and bank-credit-limit owned boundaries: +15 SQL source Facts; actual SQL NOT_RUN, train pin deferred.
+# WP8 party-credit-limit purpose: +2 SQL source facts using the native fixture; actual SQL NOT_RUN.
+# WP8 payment/receipt reversal owner proof and human read: +6 SQL source facts; actual SQL NOT_RUN, train pin deferred.
+# WP8 private immutable IBAN receipt: +1 SQL source fact, compiled; actual SQL NOT_RUN.
+# is written `<name>  x<n>  # <reason>`. Read by tools/verify_rcsi_relational_acceptance.py.
 GoymenERP.Api.IntegrationTests.FinanceAllocationReadSqlServerRelationalAcceptanceTests.Read_permission_lists_reopens_and_fences_real_company_rows_without_writes
 GoymenERP.Api.IntegrationTests.FinanceBankAccountSqlServerRelationalAcceptanceTests.A_Sales_only_TRY_profile_does_not_open_a_GSP_or_GIN_bank_account
 GoymenERP.Api.IntegrationTests.FinanceBankAccountSqlServerRelationalAcceptanceTests.A_card_keeps_what_was_typed_with_its_IBAN_normalised_and_an_IBAN_less_card_is_storable
@@ -419,6 +419,7 @@ GoymenERP.Api.IntegrationTests.FinancePaymentAllocationSqlServerRelationalAccept
 GoymenERP.Api.IntegrationTests.FinancePaymentAllocationSqlServerRelationalAcceptanceTests.Another_company_or_a_missing_or_withdrawn_authority_sees_and_writes_nothing
 GoymenERP.Api.IntegrationTests.FinancePaymentAllocationSqlServerRelationalAcceptanceTests.The_payment_allocations_migrations_Down_passes_on_an_empty_store_and_refuses_while_an_allocation_exists
 GoymenERP.Api.IntegrationTests.FinancePaymentAllocationSqlServerRelationalAcceptanceTests.Two_concurrent_allocations_of_one_payment_and_a_stale_item_version_never_overspend_it
+GoymenERP.Api.IntegrationTests.FinancePaymentAllocationSqlServerRelationalAcceptanceTests.Verified_allocation_and_release_economic_dates_reconstruct_one_native_SQL_snapshot_and_replay_without_changing_money_or_legacy_dates
 GoymenERP.Api.IntegrationTests.FinancePaymentReversalSqlServerRelationalAcceptanceTests.A_reused_key_is_an_idempotency_conflict_and_an_approve_grant_lost_before_the_save_writes_nothing
 GoymenERP.Api.IntegrationTests.FinancePaymentReversalSqlServerRelationalAcceptanceTests.A_reversed_payment_is_refused_by_the_allocation_service_and_an_active_allocation_blocks_the_reversal
 GoymenERP.Api.IntegrationTests.FinancePaymentReversalSqlServerRelationalAcceptanceTests.An_approval_by_another_user_appends_one_counter_event_and_a_credit_ledger_row_in_one_save

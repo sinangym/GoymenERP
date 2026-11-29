@@ -6,11 +6,33 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Finance.UnitTests;
 
 public sealed class FinanceAllocationEconomicDateContractTests
 {
+    [Fact]
+    public void Migration_retains_unknown_history_and_refuses_dated_fact_loss_before_dropping_columns()
+    {
+        var migration = new RetainAllocationEconomicDates();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var columns = migration.UpOperations.OfType<AddColumnOperation>().ToArray();
+        Assert.Equal(4, columns.Length);
+        Assert.All(columns, column => {
+            Assert.Equal("finance", column.Schema); Assert.Equal("date", column.ColumnType);
+            Assert.True(column.IsNullable); Assert.Null(column.DefaultValue); Assert.Null(column.DefaultValueSql);
+        });
+        Assert.Equal(2, migration.UpOperations.OfType<AddCheckConstraintOperation>().Count());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52453", guard, StringComparison.Ordinal);
+        Assert.Contains("UPDLOCK, HOLDLOCK", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[Allocations]", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[PaymentAllocations]", guard, StringComparison.Ordinal);
+        Assert.Contains("[EconomicDate] IS NOT NULL OR [ReleaseEconomicDate] IS NOT NULL", guard, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Unknown_dates_keep_the_exact_legacy_create_and_release_JSON_hash_input_shape()
     {
