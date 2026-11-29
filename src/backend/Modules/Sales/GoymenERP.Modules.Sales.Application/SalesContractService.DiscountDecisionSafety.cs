@@ -39,6 +39,8 @@ public sealed partial class SalesContractService
             var firstDisclosure = await DiscloseAmountsAsync(scope, token); token.ThrowIfCancellationRequested();
             await RequireStillAsync(scope, ApprovePermission, token); token.ThrowIfCancellationRequested();
             var finalDisclosure = await DiscloseAmountsAsync(scope, token); token.ThrowIfCancellationRequested();
+            // Optional price disclosure cannot be the last authority await for an approval result.
+            await RequireStillAsync(scope, ApprovePermission, token); token.ThrowIfCancellationRequested();
             if (!Matches(scope.CompanyId, scope.ActorId)) throw new SalesDraftServiceException(403, "forbidden");
             // A late price grant never upgrades an already withheld native result; a late loss removes every amount/rate.
             if (firstDisclosure == SalesPriceDisclosure.Withheld || finalDisclosure == SalesPriceDisclosure.Withheld)

@@ -69,4 +69,74 @@ public sealed partial class SalesDraftServiceTests
             .ApproveDiscountExceptionsAsync(Guid.NewGuid(), DiscountSafetyRequest(), Metadata("SENTETIK-discount-cancel"), cancelled.Token));
         Assert.Equal(0, world.Authority.Calls); Assert.Empty(world.Store.Transitions); Assert.Empty(world.Store.Refusals);
     }
+    [Theory]
+    [InlineData(false, "approval")] [InlineData(true, "approval")]
+    [InlineData(false, "actor")] [InlineData(true, "actor")]
+    [InlineData(false, "company")] [InlineData(true, "company")]
+    [InlineData(false, "authenticated")] [InlineData(true, "authenticated")]
+    [InlineData(false, "final-approval-actor")] [InlineData(true, "final-approval-actor")]
+    public async Task Final_discount_or_floor_price_callback_cannot_release_after_operation_authority_or_context_loss(bool floor, string fault)
+    {
+        var world = new World();
+        world.Bindings = world.Bindings with { DiscountExceptionApprovePermission = SchedulePermission, PriceFloorExceptionApprovePermission = SchedulePermission };
+        SalesOrderDraftDetailView draft;
+        if (floor)
+        {
+            world.PriceReferences = new FakePriceReferences { Price = 12.50m, Floor = 12m };
+            draft = (await world.Service().CreateDraftAsync(Request(), Metadata("SENTETIK-release-create"))).Detail;
+            draft = (await world.Service().ReviseCommercialAsync(draft.Draft.Id,
+                Revision(draft.Draft.Version, new SalesDraftLineCommercialV1(draft.Lines[0].LineId, "12.50", KgUnit, "10",
+                    new SalesDraftPriceReferenceRequestV1(PriceList, 1))), Metadata("SENTETIK-release-revise"))).Detail;
+        }
+        else draft = (await world.Service().CreateDraftAsync(Priced(discount: "5"), Metadata("SENTETIK-release-create"))).Detail;
+        world.User.Id = "SENTETIK independent-release-approver";
+        world.Store.DiscountReleaseProtocol = !floor; world.Store.PriceFloorReleaseProtocol = floor;
+        var prices = 0; var fired = false;
+        world.Authority.OnRead = (permission, _) =>
+        {
+            if (permission == PriceReadPermission) prices++;
+            if (prices != 3 || (fault == "final-approval-actor" ? permission != SchedulePermission : permission != PriceReadPermission)) return;
+            fired = true;
+            if (fault == "approval") world.Authority.Denied.Add(SchedulePermission);
+            if (fault is "actor" or "final-approval-actor") world.User.Id = "SENTETIK changed-release-actor";
+            if (fault == "company") world.User.Company = Guid.NewGuid();
+            if (fault == "authenticated") world.User.Authenticated = false;
+        };
+        var service = world.Service();
+        Task<SalesOrderDraftResponse> Decide() => floor
+            ? service.WithPriceFloorApprovalSafety().ApprovePriceFloorExceptionsAsync(draft.Draft.Id,
+                new(draft.Draft.Version, [new(draft.Lines[0].LineId, "SENTETIK source agreement")]), Metadata("SENTETIK-release-approve"))
+            : service.WithDiscountApprovalSafety().ApproveDiscountExceptionsAsync(draft.Draft.Id,
+                DiscountApproval(draft.Draft.Version, draft.Lines[0].LineId), Metadata("SENTETIK-release-approve"));
+        var denied = await Assert.ThrowsAsync<SalesDraftServiceException>(Decide);
+        Assert.Equal(fault == "authenticated" ? 401 : 403, denied.Status);
+        Assert.True(fired); Assert.Equal(3, prices);
+        Assert.Single(world.Store.Transitions, item => item.Command == (floor ? SalesDraftCommands.ApprovePriceFloorExceptionsV1 : SalesDraftCommands.ApproveDiscountExceptionsV1));
+        Assert.Empty(world.Store.Refusals);
+        world.Authority.OnRead = null; world.Authority.Denied.Remove(SchedulePermission);
+        world.User.Id = "SENTETIK independent-release-approver"; world.User.Company = Company; world.User.Authenticated = true;
+        var replay = await Decide();
+        Assert.True(replay.IsReplay);
+        Assert.Single(world.Store.Transitions, item => item.Command == (floor ? SalesDraftCommands.ApprovePriceFloorExceptionsV1 : SalesDraftCommands.ApproveDiscountExceptionsV1));
+        Assert.Empty(world.Store.Refusals);
+    }
+
+    // Explicit application boundary only: the existing native core and replay store run unchanged.
+    private sealed partial class FakeStore : ISalesDiscountApprovalStoreV1
+    {
+        internal bool DiscountReleaseProtocol;
+        public bool DiscountApprovalEntryIsClean => DiscountReleaseProtocol;
+        public async Task<SalesOrderDraftResponse> RunDiscountApprovalAsync(SalesDraftWriteEnvelope envelope, string hash,
+            bool cleanBeforeAuthority, Func<CancellationToken, Task<SalesOrderDraftResponse>> execute,
+            Func<CancellationToken, Task<SalesOrderDraftResponse?>> readOriginalKey, Func<CancellationToken, Task> freshFence,
+            CancellationToken token)
+        {
+            Assert.True(cleanBeforeAuthority); Assert.True(DiscountReleaseProtocol);
+            await freshFence(token);
+            var answer = await execute(token);
+            await freshFence(token);
+            return answer;
+        }
+    }
+
 }

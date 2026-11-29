@@ -46,6 +46,8 @@ public sealed partial class SalesDraftService
             // Receipt reads and release fences may revoke PriceRead after the native core chose its response.
             // Only reduce visibility; a newly granted PriceRead never upgrades the first Withheld answer.
             var finalPrice = await DiscloseAsync(scope, token); token.ThrowIfCancellationRequested();
+            // Optional price disclosure cannot be the last authority await for an approval result.
+            scope = await RequireStillAsync(scope, permission, token); token.ThrowIfCancellationRequested();
             if (!Matches(scope.CompanyId, scope.ActorId)) throw new SalesDraftServiceException(403, "forbidden");
             if (disclosure.Disclosure == SalesPriceDisclosure.Withheld || finalPrice == SalesPriceDisclosure.Withheld)
             {

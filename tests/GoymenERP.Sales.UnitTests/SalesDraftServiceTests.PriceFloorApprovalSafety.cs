@@ -69,4 +69,22 @@ public sealed partial class SalesDraftServiceTests
             .ApprovePriceFloorExceptionsAsync(Guid.NewGuid(), FloorSafetyRequest(), Metadata("SENTETIK-floor-cancel"), cancelled.Token));
         Assert.Equal(0, world.Authority.Calls); Assert.Empty(world.Store.Transitions); Assert.Empty(world.Store.Refusals);
     }
+    // Explicit application boundary only: the existing native core and replay store run unchanged.
+    private sealed partial class FakeStore : ISalesPriceFloorApprovalStoreV1
+    {
+        internal bool PriceFloorReleaseProtocol;
+        public bool PriceFloorApprovalEntryIsClean => PriceFloorReleaseProtocol;
+        public async Task<SalesOrderDraftResponse> RunPriceFloorApprovalAsync(SalesDraftWriteEnvelope envelope, string hash,
+            bool cleanBeforeAuthority, Func<CancellationToken, Task<SalesOrderDraftResponse>> execute,
+            Func<CancellationToken, Task<SalesOrderDraftResponse?>> readOriginalKey, Func<CancellationToken, Task> freshFence,
+            CancellationToken token)
+        {
+            Assert.True(cleanBeforeAuthority); Assert.True(PriceFloorReleaseProtocol);
+            await freshFence(token);
+            var answer = await execute(token);
+            await freshFence(token);
+            return answer;
+        }
+    }
+
 }

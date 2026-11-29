@@ -98,13 +98,13 @@ public sealed partial class SalesContractServiceTests
         Assert.Equal(SalesPriceDisclosure.Withheld, answer.Contract.AmountDisclosure);
         Assert.Null(answer.Contract.PlannedTotalAmount); Assert.Null(answer.Contract.DiscountLimitPercent);
         Assert.All(answer.Contract.Installments, x => Assert.Null(x.Amount)); Assert.All(answer.Contract.DiscountRules, x => Assert.Null(x.RatePercent));
-        Assert.Equal(3, f.Authority.PriceReads); Assert.Equal(SalesPermissionManifestV1.OrdersPriceRead, f.Authority.Asked[^1]);
+        Assert.Equal(3, f.Authority.PriceReads); Assert.Equal(SalesPermissionManifestV1.ContractsDiscountApprove, f.Authority.Asked[^1]);
         Assert.DoesNotContain(SalesPermissionManifestV1.ContractsRead, f.Authority.Asked);
         Assert.Equal(1, f.Store.Calls.Count(x => x == "decide"));
     }
 
     [Theory]
-    [InlineData("price")] [InlineData("actor")] [InlineData("membership")] [InlineData("company")] [InlineData("cancel")]
+    [InlineData("price")] [InlineData("approval")] [InlineData("actor")] [InlineData("membership")] [InlineData("company")] [InlineData("cancel")]
     public async Task Final_price_callback_cannot_release_a_native_answer_under_changed_context_or_cancellation(string fault)
     {
         var f = ContractSafetyFixture(); using var cancellation = new CancellationTokenSource(); var fired = false;
@@ -116,14 +116,34 @@ public sealed partial class SalesContractServiceTests
             if (fault == "membership") f.User.Member = false;
             if (fault == "company") f.Company.Set(Guid.Parse("00000000-0000-4000-8000-000000000001"));
             if (fault == "cancel") cancellation.Cancel();
-            // No authority await may follow the final optional disclosure: only context/token are synchronized here.
+            // Revoke the operation grant during the final optional disclosure; release must measure it again.
             if (fault == "price") f.Authority.PriceGranted = false;
+            if (fault == "approval") f.Authority.Granted = false;
             return Task.CompletedTask;
         };
         if (fault == "cancel") await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ContractDecide(f.Service, true, new("1"), cancellation.Token));
-        else if (fault is "actor" or "membership" or "company") Assert.Equal(403, (await Refused(() => ContractDecide(f.Service, true, new("1")))).Status);
+        else if (fault is "approval" or "actor" or "membership" or "company") Assert.Equal(403, (await Refused(() => ContractDecide(f.Service, true, new("1")))).Status);
         else Assert.Equal(SalesPriceDisclosure.Withheld, (await ContractDecide(f.Service, true, new("1"))).Contract.AmountDisclosure);
         Assert.True(fired); Assert.Equal(1, f.Store.Calls.Count(x => x == "decide"));
+    }
+
+    [Theory]
+    [InlineData("actor")] [InlineData("company")]
+    public async Task Final_contract_approval_permission_await_still_fences_captured_identity(string fault)
+    {
+        var f = ContractSafetyFixture(); var changed = false;
+        f.Authority.AfterRead = permission =>
+        {
+            if (permission == SalesPermissionManifestV1.ContractsDiscountApprove && f.Authority.PriceReads == 3)
+            {
+                changed = true;
+                if (fault == "actor") f.User.Actor = "SENTETIK final-fence-other";
+                else f.Company.Set(Guid.Parse("00000000-0000-4000-8000-000000000001"));
+            }
+            return Task.CompletedTask;
+        };
+        Assert.Equal(403, (await Refused(() => ContractDecide(f.Service, true, new("1")))).Status);
+        Assert.True(changed); Assert.Equal(1, f.Store.Calls.Count(x => x == "decide")); Assert.Empty(f.Store.Refusals);
     }
 
     private static Task<SalesContractCommandResult> ContractDecide(SalesContractService service, bool approve, SalesDraftStateCommandRequest body, CancellationToken token = default) => approve
