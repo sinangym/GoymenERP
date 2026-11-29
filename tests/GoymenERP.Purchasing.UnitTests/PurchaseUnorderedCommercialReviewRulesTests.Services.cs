@@ -19,10 +19,31 @@ public sealed partial class PurchaseUnorderedCommercialReviewRulesTests
         Assert.Equal(10m, record.Facts.Quantity);
         Assert.Empty(record.Facts.Occurrence.Source.ControlEvidence);
         var json = JsonSerializer.Serialize(record, PurchasingJson.Options);
-        Assert.DoesNotContain("invoice", json, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("expectedNet", json, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("orderId", json, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("physicalReceipt", json, StringComparison.OrdinalIgnoreCase);
+        using var document = JsonDocument.Parse(json);
+        var names = PropertyNames(document.RootElement).ToArray();
+        // The native acceptance snapshot retains uninvoicedQuantity; it is not an invoice binding.
+        // Reject every other invoice-named property recursively, including unexpected future bindings.
+        Assert.Contains("uninvoicedQuantity", names);
+        Assert.DoesNotContain(names, name => name.Contains("invoice", StringComparison.OrdinalIgnoreCase)
+            && !name.Equals("uninvoicedQuantity", StringComparison.OrdinalIgnoreCase));
+        foreach (var forbidden in new[] { "expectedNet", "orderId", "physicalReceipt" })
+            Assert.DoesNotContain(names, name => name.Equals(forbidden, StringComparison.OrdinalIgnoreCase));
+        var subject = JsonSerializer.SerializeToElement(request, PurchasingJson.Options).GetProperty("subject");
+        Assert.Equal(new[] { "acceptanceId", "acceptanceLineId", "expectedAcceptanceVersion", "kind" },
+            subject.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+
+        static IEnumerable<string> PropertyNames(JsonElement value)
+        {
+            if (value.ValueKind == JsonValueKind.Object)
+                foreach (var property in value.EnumerateObject())
+                {
+                    yield return property.Name;
+                    foreach (var nested in PropertyNames(property.Value)) yield return nested;
+                }
+            else if (value.ValueKind == JsonValueKind.Array)
+                foreach (var item in value.EnumerateArray())
+                    foreach (var nested in PropertyNames(item)) yield return nested;
+        }
     }
 
     [Theory]
