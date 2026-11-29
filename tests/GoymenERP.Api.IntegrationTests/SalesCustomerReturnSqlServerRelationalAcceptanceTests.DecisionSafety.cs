@@ -144,9 +144,16 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
         {
             var id = await SeedOwnedReturn(run, invoice); var before = await ReturnEffects(run, id); var key = "race-return-" + id.ToString("N");
             var query = new ReturnKeyProbe(); await using var loser = ReturnScope(run, Approver, query); SalesCustomerReturnCommandResult? original = null;
-            query.First = async () => { if (winner) { await using var actual = ReturnScope(run); original = await DecideReturn(actual, id, key, true); } throw SqlConcurrencyWrapperPolicyTests.SqlFailure(number); };
+            var nativeFailure = SqlConcurrencyWrapperPolicyTests.SqlFailure(number);
+            query.First = async () => { if (winner) { await using var actual = ReturnScope(run); original = await DecideReturn(actual, id, key, true); } throw nativeFailure; };
             if (winner) { var replay = await DecideReturn(loser, id, key, true); Assert.NotNull(original); Assert.True(replay.IsReplay); Assert.Equal(original.OriginalCorrelationId, replay.OriginalCorrelationId); }
-            else Assert.Equal(503, (await Assert.ThrowsAsync<SalesDraftServiceException>(() => DecideReturn(loser, id, key, true))).Status);
+            else
+            {
+                var failure = await Assert.ThrowsAsync<SalesDraftServiceException>(() => DecideReturn(loser, id, key, true));
+                Assert.Equal((503, "service_unavailable"), (failure.Status, failure.Code));
+                Assert.IsType<SalesDraftStoreException>(failure.InnerException);
+                Assert.Same(nativeFailure, failure.GetBaseException());
+            }
             Assert.Equal(2, query.Reads); Assert.Equal(winner ? 1 : 0, await ReturnAttempts(run, key)); AssertReturnClean(loser);
             Assert.Equal(winner ? before with { State = 3, Version = 3, Audits = before.Audits + 1, Attempts = before.Attempts + 1 } : before, await ReturnEffects(run, id));
         }
