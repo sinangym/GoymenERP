@@ -8,6 +8,7 @@ using GoymenERP.Modules.Work.Infrastructure.ApprovalRules;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
 using GoymenERP.Modules.Work.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -230,10 +231,40 @@ public sealed class WorkApprovalRuleServiceTests
 
     private static WorkCommandMetadataV1 Meta(string key, string? correlation = null) => new(key, correlation ?? "corr-" + key, null);
 
+    [Fact]
+    public async Task A_permission_lost_during_save_withholds_the_result_and_preserves_the_original_receipt_for_retry()
+    {
+        var harness = new Harness(); var service = harness.Service();
+        var authority = harness.LastAuthority!;
+        harness.AfterSave = () => authority.Revoked = true;
+        var request = new RecordWorkApprovalRuleRequestV1("0", "Hours", null, "SENTETIK changed duration");
+        var metadata = Meta("late-rule-permission");
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkApprovalRuleException>(() =>
+            service.RecordAsync(PaymentKind, request, metadata))).Status);
+        // InMemory proves release withholding only; real SQL separately proves pre-commit rollback.
+        await using var database = harness.Database();
+        Assert.Single(await database.ApprovalRuleVersions.ToArrayAsync());
+        Assert.Single(await database.CollaborationAttempts.ToArrayAsync());
+        harness.AfterSave = null;
+        var replay = await harness.Service().RecordAsync(PaymentKind, request, metadata);
+        Assert.True(replay.Replayed); Assert.Equal(metadata.CorrelationId, replay.CorrelationId);
+        Assert.Equal("1", replay.Rule.Version);
+    }
+
+    [Fact]
+    public async Task The_rule_table_is_not_released_when_its_manage_permission_is_lost_after_the_owner_read()
+    {
+        var harness = new Harness(); var service = harness.Service();
+        harness.LastAuthority!.RefuseAfter = 1;
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkApprovalRuleException>(() => service.ListAsync())).Status);
+    }
+
     private sealed class Harness
     {
         private readonly string name = Guid.NewGuid().ToString("N");
         public WorkCollaborationServiceTests.CollectingAudit Audit { get; } = new();
+        public Action? AfterSave { get; set; }
+        public FakeAuthority? LastAuthority { get; private set; }
         public IReadOnlyList<IWorkInboxSourceV1> Sources { get; } =
         [
             new FakeSource("manufacturing", PlanKind, "manufacturing.plans.approve"),
@@ -244,7 +275,8 @@ public sealed class WorkApprovalRuleServiceTests
         {
             var company = new CompanyContext();
             company.Set(companyId ?? Company);
-            return new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseInMemoryDatabase(name).Options, company);
+            return new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseInMemoryDatabase(name)
+                .AddInterceptors(new RuleSaveObserver(() => AfterSave?.Invoke())).Options, company);
         }
 
         public WorkApprovalRuleServiceV1 Service(Guid? actor = null, bool granted = true, bool companyWide = true,
@@ -254,8 +286,9 @@ public sealed class WorkApprovalRuleServiceTests
         {
             var company = new CompanyContext();
             company.Set(Company);
+            LastAuthority = new FakeAuthority(granted, companyWide);
             return new WorkApprovalRuleServiceV1(Database(), company, new FakeUser(anonymous ? null : actor, allowedCompany ?? Company),
-                new FakeAuthority(granted, companyWide), Audit, new FakeCorrelation(), new FixedTime(Now), Sources);
+                LastAuthority, Audit, new FakeCorrelation(), new FixedTime(Now), Sources);
         }
     }
 
@@ -271,13 +304,26 @@ public sealed class WorkApprovalRuleServiceTests
 
     private sealed class FakeAuthority(bool granted, bool companyWide) : IErpAuthorityRevalidationService
     {
+        public bool Revoked { get; set; }
+        public int RefuseAfter { get; set; } = int.MaxValue;
+        private int calls;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(granted && permission == Manage && companyId == Company
+            Task.FromResult(++calls <= RefuseAfter && !Revoked && granted && permission == Manage && companyId == Company
                 ? new PermissionScope(true, companyWide, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(),
                     companyWide ? new HashSet<Guid>() : new HashSet<Guid>([Guid.Parse("d1000000-0000-4000-8000-000000000001")]),
                     new HashSet<Guid>())
                 : PermissionScope.Denied);
+    }
+
+    private sealed class RuleSaveObserver(Action saved) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<WorkApprovalRuleVersionRow>().Any()) saved();
+            return ValueTask.FromResult(result);
+        }
     }
 
     private sealed class FakeUser(Guid? actor, Guid allowed) : ICurrentUser

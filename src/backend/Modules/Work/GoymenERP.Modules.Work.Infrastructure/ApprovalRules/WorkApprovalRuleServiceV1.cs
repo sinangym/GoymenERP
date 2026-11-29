@@ -47,7 +47,7 @@ public sealed class WorkApprovalRuleServiceV1(
         var rows = await database.ApprovalRuleVersions.AsNoTracking()
             .Where(row => row.CompanyId == scope.CompanyId)
             .ToArrayAsync(cancellationToken);
-        RequireStill(scope);
+        await RequireStillPermissionAsync(scope, cancellationToken);
         var byKind = rows.ToLookup(row => row.Kind, StringComparer.Ordinal);
         var views = sources.Values
             .OrderBy(source => source.Module, StringComparer.Ordinal)
@@ -204,7 +204,7 @@ public sealed class WorkApprovalRuleServiceV1(
         var rows = await database.ApprovalRuleVersions.AsNoTracking()
             .Where(row => row.CompanyId == scope.CompanyId && row.Kind == source.Kind)
             .ToArrayAsync(cancellationToken);
-        RequireStill(scope);
+        await RequireStillPermissionAsync(scope, cancellationToken);
         return View(source, rows);
     }
 
@@ -362,31 +362,42 @@ public sealed class WorkApprovalRuleServiceV1(
         CancellationToken cancellationToken)
     {
         RequireStill(scope);
-        try
-        {
-            if (database.Database.IsRelational())
-            {
-                await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-                await database.SaveChangesAsync(cancellationToken);
-                RequireStill(scope);
-                await transaction.CommitAsync(cancellationToken);
-            }
-            else
-            {
-                await database.SaveChangesAsync(cancellationToken);
-            }
+        var result = await RunCoreAsync();
+        // Commit/dispose and cleanup are complete; withholding a response must not rewrite
+        // the committed version or its original command receipt.
+        await RequireStillPermissionAsync(scope, cancellationToken);
+        return result;
 
-            return null;
-        }
-        catch (DbUpdateException)
+        async Task<string?> RunCoreAsync()
         {
-            database.ChangeTracker.Clear();
-            var replay = await FindReplayAsync(scope, metadata, requestHash, cancellationToken);
-            return replay ?? throw new WorkApprovalRuleException(409, WorkApprovalRuleProblemCodesV1.ConcurrentChange);
-        }
-        finally
-        {
-            database.ChangeTracker.Clear();
+            try
+            {
+                if (database.Database.IsRelational())
+                {
+                    await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+                    await database.SaveChangesAsync(cancellationToken);
+                    // A loss during the native save/audit still has an owned transaction to roll back.
+                    await RequireStillPermissionAsync(scope, cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                }
+                else
+                {
+                    await database.SaveChangesAsync(cancellationToken);
+                    await RequireStillPermissionAsync(scope, cancellationToken);
+                }
+
+                return null;
+            }
+            catch (DbUpdateException)
+            {
+                database.ChangeTracker.Clear();
+                var replay = await FindReplayAsync(scope, metadata, requestHash, cancellationToken);
+                return replay ?? throw new WorkApprovalRuleException(409, WorkApprovalRuleProblemCodesV1.ConcurrentChange);
+            }
+            finally
+            {
+                database.ChangeTracker.Clear();
+            }
         }
     }
 }

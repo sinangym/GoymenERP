@@ -10,6 +10,11 @@ using GoymenERP.Modules.Work.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using GoymenERP.Modules.Audit.Domain.Events;
+using GoymenERP.Modules.Audit.Infrastructure.Services;
+using GoymenERP.Modules.Audit.Infrastructure.Persistence;
+using System.Data.Common;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -18,6 +23,83 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid RuleManager = Guid.Parse("b2000000-0000-4000-8000-000000000001");
     private const string RuleKind = "finance.manual-bank-payment.v1";
+
+    [SqlServerFact]
+    public async Task Approval_rule_save_revocation_rolls_back_and_commit_dispose_revocations_withhold_one_original_receipt()
+    {
+        await WithDatabaseAsync(async connection =>
+        {
+            var version = 0L;
+            foreach (var phase in new[] { "save", "commit", "dispose" })
+            {
+                var request = new RecordWorkApprovalRuleRequestV1(version.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    version % 2 == 0 ? "Hours" : "BusinessDays", null, "SENTETIK native rule boundary");
+                var metadata = new WorkCommandMetadataV1("rule-boundary-" + phase, "corr-rule-boundary-" + phase, null);
+                var probe = new RuleBoundaryProbe(phase);
+                await using (var denied = new RuleBoundaryScope(connection, probe))
+                {
+                    var refusal = await Assert.ThrowsAsync<WorkApprovalRuleException>(() => denied.Service.RecordAsync(RuleKind, request, metadata));
+                    Assert.Equal(403, refusal.Status); Assert.True(probe.Lost);
+                }
+                if (phase != "save") version++;
+                await using (var check = new RuleBoundaryScope(connection, new("off")))
+                {
+                    Assert.Equal(version, await check.Database.ApprovalRuleVersions.LongCountAsync());
+                    Assert.Equal(version, await check.Database.CollaborationAttempts.LongCountAsync());
+                    Assert.Equal(version, await check.Database.Set<AuditEvent>().LongCountAsync());
+                    var result = await check.Service.RecordAsync(RuleKind, request, metadata);
+                    Assert.Equal(phase != "save", result.Replayed);
+                    Assert.Equal(metadata.CorrelationId, result.CorrelationId);
+                    if (phase == "save") version++;
+                    Assert.Equal(version.ToString(System.Globalization.CultureInfo.InvariantCulture), result.Rule.Version);
+                    Assert.Equal(version, await check.Database.ApprovalRuleVersions.LongCountAsync());
+                    Assert.Equal(version, await check.Database.CollaborationAttempts.LongCountAsync());
+                    Assert.Equal(version, await check.Database.Set<AuditEvent>().LongCountAsync());
+                }
+            }
+        });
+    }
+
+    private sealed class RuleBoundaryScope : IAsyncDisposable
+    {
+        public WorkDbContext Database { get; }
+        public WorkApprovalRuleServiceV1 Service { get; }
+        public RuleBoundaryScope(string connection, RuleBoundaryProbe probe)
+        {
+            var company = new CompanyContext(); company.Set(TestCompanyIds.CompanyA);
+            var collector = new AuditEventCollector();
+            var options = new DbContextOptionsBuilder<WorkDbContext>()
+                .UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", WorkDbContext.Schema))
+                .AddInterceptors(new AuditSaveChangesInterceptor(collector, company), probe, new RuleBoundarySaveObserver(probe))
+                .LogTo(_ => probe.Disposed(), [RelationalEventId.TransactionDisposed]);
+            Database = new(options.Options, company);
+            Service = new(Database, company, new RuleUser(), new RuleBoundaryAuthority(probe), collector, new RuleCorrelation(),
+                TimeProvider.System, [new RuleSource()]);
+        }
+        public ValueTask DisposeAsync() => Database.DisposeAsync();
+    }
+
+    private sealed class RuleBoundaryAuthority(RuleBoundaryProbe probe) : IErpAuthorityRevalidationService
+    {
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
+            !probe.Lost ? new RuleAuthority().RevalidatePermissionScopeAsync(permission, companyId, cancellationToken)
+                : Task.FromResult(PermissionScope.Denied);
+    }
+
+    private sealed class RuleBoundaryProbe(string phase) : DbTransactionInterceptor
+    {
+        public bool Lost;
+        public void Saved() { if (phase == "save") Lost = true; }
+        public void Disposed() { if (phase == "dispose") Lost = true; }
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        { if (phase == "commit") Lost = true; return Task.CompletedTask; }
+    }
+
+    private sealed class RuleBoundarySaveObserver(RuleBoundaryProbe probe) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        { probe.Saved(); return ValueTask.FromResult(result); }
+    }
 
     [SqlServerFact]
     public async Task Approval_rule_Down_allows_an_empty_store_refuses_with_52100_while_a_version_exists_and_a_same_version_race_keeps_one()
