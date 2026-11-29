@@ -466,7 +466,9 @@ public sealed partial class AiScheduledTaskEndpointTests(GoymenErpApiFactory fac
         using var host = Host(probe); using var client = Client(host);
         using var response = await client.GetAsync(Path + "/summary");
         Assert.Equal(status, (int)response.StatusCode);
-        Assert.Equal("private, no-store", response.Headers.CacheControl!.ToString());
+        // Cache directives are unordered; the native parser may serialize no-store before private.
+        // Reuse the stronger transport check, including pragma and absence of cache validators.
+        NoStore(response);
         if (status == 200)
         {
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
