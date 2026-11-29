@@ -4,6 +4,7 @@ import { INVENTORY_STOCK_POSITIONS_CAPABILITY } from '../inventory/capabilities'
 import { INVENTORY_LABEL_DETAIL_ROUTE } from '../inventory/labelDetailRoute'
 import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE } from '../accounting/capabilities'
 import { MANUFACTURING_CAPABILITY, MANUFACTURING_ROUTE } from '../manufacturing/capabilities'
+import { PURCHASING_CAPABILITY, PURCHASING_ROUTE } from '../purchasing/capabilities'
 import { hasOpenRecordTool, openRecordScreen } from './aiOpenRecordContext'
 
 const id = 'cccccccc-0000-0000-0000-000000000003'
@@ -19,6 +20,10 @@ describe('B1 exact supported record routes', () => {
       const path = CAPABILITY_ROUTE[capability].replace(parameter, id)
       expect(openRecordScreen(path)?.detailCapability).toBe(capability)
     }
+  })
+  it('uses the existing incoming-invoice exact owner route without obtaining a general invoice grant', () => {
+    const path = PURCHASING_ROUTE[PURCHASING_CAPABILITY.invoiceDetail]!.replace(':invoiceId', id)
+    expect(openRecordScreen(path)?.detailCapability).toBe(PURCHASING_CAPABILITY.invoiceDetail)
   })
   it('uses the native Accounting journal detail route and capability', () => {
     expect(openRecordScreen(ACCOUNTING_ROUTE.journalsDetail.replace(':journalId', id))?.detailCapability).toBe(ACCOUNTING_CAPABILITY.journalsDetail)
@@ -38,6 +43,7 @@ describe('B1 exact supported record routes', () => {
     [`/cari/${id}`, 'counterparty.party.summary', 'cari.parties.detail', 'counterparty.party-summary.v1'],
     [`/lojistik/yukleme-talimatlari/${id}`, 'logistics.loading-instruction.shipment-status', 'logistics.instructions.detail', 'logistics.instruction-shipment-status.v1'],
     [`/satis/siparisler/${id}`, 'sales.order.draft-summary', 'sales.drafts.detail', 'sales.draft-summary.v1'],
+    [`/satinalma/faturalar/${id}`, 'purchasing.invoice.status', 'purchasing.invoices.detail', 'purchasing.invoice-status.v1'],
     [`/satinalma/siparisler/${id}`, 'purchasing.order.summary', 'purchasing.orders.detail', 'purchasing.order-summary.v1'],
     [`/stok/etiket/${id}`, 'inventory.label.summary', 'inventory.stock-positions.list', 'inventory.label-summary.v1'],
     [`/uretim/plan/${id}`, 'manufacturing.plan.summary', 'manufacturing.plans.detail', 'manufacturing.plan-summary.v1'],
@@ -55,6 +61,8 @@ describe('B1 exact supported record routes', () => {
     '/lojistik/yukleme-talimatlari', '/lojistik/yukleme-talimatlari/yeni', `/onaylarim/counterparty.tax-identity-change.v1/${id}`,
     '/satis/siparisler', '/satis/siparisler/yeni', '/satis/siparisler/00000000-0000-0000-0000-000000000000',
     `/satis/siparisler/${id}/kontrol`, `/satis/siparisler/${id}/extra`, `/satis/siparisler/${id}\n`,
+    '/satinalma/faturalar', '/satinalma/faturalar/yeni', '/satinalma/faturalar/not-a-guid',
+    '/satinalma/faturalar/00000000-0000-0000-0000-000000000000', `/satinalma/faturalar/${id}/extra`, `/satinalma/faturalar/${id}\n`,
     '/satinalma/siparisler', '/satinalma/siparisler/yeni', '/satinalma/siparisler/not-a-guid',
     '/satinalma/siparisler/00000000-0000-0000-0000-000000000000',
     `/satinalma/siparisler/${id}/duzenle`, `/satinalma/siparisler/${id}/extra`, `/satinalma/siparisler/${id}\n`,
