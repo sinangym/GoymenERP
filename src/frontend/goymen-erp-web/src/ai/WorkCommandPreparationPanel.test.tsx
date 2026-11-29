@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { WorkCommandPreparationPanel } from './WorkCommandPreparationPanel'
 import { WORK_COMMAND_TEXT as T } from './workCommandText'
@@ -49,6 +49,43 @@ describe('three native Work commands require concrete human review', () => {
     await screen.findByText(T.status.Executed)
     expect(vi.mocked(workCommandRequest).mock.calls[2].slice(0, 3)).toEqual([company, `/${previewId}/execute`, { previewHash: 'a'.repeat(64), approvalId: approval }])
     expect(fetchMyTasks).not.toHaveBeenCalled(); expect(searchWorkPeople).not.toHaveBeenCalled()
+  })
+  it('creates a preview only from actual company people selection without implicit execution', async () => {
+    state.capabilities.push('work.tasks.assign')
+    vi.mocked(searchWorkPeople).mockResolvedValue({ type: 'ok-single', data: { companyId: company, people: [{ userId: actor, displayName: 'SENTETIK KİŞİ' }], hasMore: false } })
+    vi.mocked(workCommandRequest).mockResolvedValue({ type: 'http', status: 503 })
+    render(<WorkCommandPreparationPanel companyId={company} />)
+    const user = userEvent.setup()
+    await screen.findByRole('option', { name: 'SENTETIK KİŞİ' })
+    await user.selectOptions(screen.getByRole('combobox', { name: T.assignee }), actor)
+    await user.type(screen.getByRole('textbox', { name: T.title }), 'SENTETIK')
+    fireEvent.change(screen.getByLabelText(T.due), { target: { value: '2026-12-01T10:00' } })
+    await user.click(screen.getByRole('button', { name: T.prepare }))
+    await waitFor(() => expect(workCommandRequest).toHaveBeenCalledOnce())
+    const request = vi.mocked(workCommandRequest).mock.calls[0][2] as { toolId: string; argumentsJson: string }
+    expect(request.toolId).toBe(WORK_COMMAND_TOOLS.create)
+    const fields = JSON.parse(request.argumentsJson)
+    expect(fields).toEqual({ title: 'SENTETIK', details: null, assigneeUserId: actor, dueAtUtc: new Date('2026-12-01T10:00').toISOString(), recordType: null, recordId: null })
+    expect(screen.queryByRole('button', { name: T.execute })).toBeNull()
+  })
+  it('prepares only a genuine assigned open task and preserves its exact native long version', async () => {
+    state.capabilities.push('work.tasks.mine')
+    const task = { id: parent, companyId: company, recordType: null, recordId: null, title: 'SENTETIK AÇIK GÖREV', details: null,
+      assignerUserId: actor, assignerDisplayName: 'SENTETIK', assigneeUserId: actor, assigneeDisplayName: 'SENTETIK', dueAtUtc: '2026-12-01T08:00:00Z',
+      status: 'open' as const, version: '9007199254740993', createdAtUtc: '2026-11-29T08:00:00Z', closedAtUtc: null, closedByUserId: null, cancelReason: null }
+    vi.mocked(fetchMyTasks).mockResolvedValue({ type: 'ok-single', data: { companyId: company, hasMore: false, items: [task, { ...task, id: approval, title: 'BAŞKASININ GÖREVİ', assigneeUserId: approval }] } })
+    vi.mocked(workCommandRequest).mockResolvedValue({ type: 'http', status: 503 })
+    render(<WorkCommandPreparationPanel companyId={company} />)
+    const user = userEvent.setup()
+    await screen.findByRole('option', { name: task.title })
+    expect(screen.queryByRole('option', { name: 'BAŞKASININ GÖREVİ' })).toBeNull()
+    await user.selectOptions(screen.getByRole('combobox', { name: T.task }), parent)
+    await user.click(screen.getByRole('button', { name: T.prepare }))
+    await waitFor(() => expect(workCommandRequest).toHaveBeenCalledOnce())
+    const request = vi.mocked(workCommandRequest).mock.calls[0][2] as { toolId: string; argumentsJson: string }
+    expect(request.toolId).toBe(WORK_COMMAND_TOOLS.complete)
+    expect(JSON.parse(request.argumentsJson)).toEqual({ taskId: parent, expectedVersion: '9007199254740993' })
+    expect(screen.queryByRole('button', { name: T.execute })).toBeNull()
   })
   it('after an unknown execution only reads the original durable preview across remount', async () => {
     vi.mocked(workCommandRequest).mockResolvedValueOnce({ type: 'ok', data: noteResult() }).mockResolvedValueOnce({ type: 'ok', data: noteResult('Approved') })
