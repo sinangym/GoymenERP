@@ -240,6 +240,9 @@ public sealed class WorkAssistantMemoryServiceV1(
                 HashJson),
             "Yönetici kişisel asistan hafızasını görüntüledi.");
         await SaveOnceAsync(scope, cancellationToken);
+        // Saving the mandatory audit can await external work. A committed view record is
+        // not a current grant to release another person's private memory after that await.
+        await RequireStillPermissionAsync(scope, cancellationToken);
         return new WorkAssistantMemoryOversightPageV1(scope.CompanyId, subjectUserId, viewId, closed,
             page.Select(row => View(row, now, showCloseReason: true)).ToArray(),
             rows.Length > WorkAssistantMemoryLimitsV1.PageSize);

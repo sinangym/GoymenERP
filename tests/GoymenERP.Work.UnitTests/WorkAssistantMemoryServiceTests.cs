@@ -6,6 +6,7 @@ using GoymenERP.Modules.Work.Domain;
 using GoymenERP.Modules.Work.Infrastructure.AssistantMemory;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Work.UnitTests;
@@ -167,6 +168,37 @@ public sealed class WorkAssistantMemoryServiceTests
                 .Where(row => row.EventId != null || row.SourceName != null || row.Kind == 4 || row.Kind == 5)
                 .ToListAsync());
         }
+    }
+
+    [Fact]
+    public async Task Oversight_revocation_during_the_saved_audit_never_releases_private_memory_as_a_successful_read()
+    {
+        var harness = new Harness(OpenPilot());
+        var entry = await harness.Service(Owner, ErpPermissions.AiPanelUse)
+            .CreateEntryAsync(new("note", "SENTETIK private memory never released after revoke."), Meta("release-fence"));
+        harness.Audit.Events.Clear();
+        var authority = new FakeAuthority(WorkPermissionManifestV1.AssistantMemoryOversee);
+        harness.AfterSave = () => authority.Revoked = true;
+        WorkAssistantMemoryOversightPageV1? released = null;
+        var refusal = await Assert.ThrowsAsync<WorkCollaborationException>(async () =>
+            released = await harness.Service(Overseer, authorityOverride: authority).ViewUserMemoryAsync(Owner));
+        Assert.Equal(403, refusal.Status);
+        Assert.Null(released);
+        Assert.True(authority.Revoked);
+        var audit = Assert.Single(harness.Audit.Events);
+        Assert.Equal("work.assistant-memory.viewed.v1", audit.EventType);
+        Assert.DoesNotContain(entry.Entry.Body, audit.AfterJson, StringComparison.Ordinal);
+        // The already-saved oversight attempt is retained; this is no rollback claim for InMemory.
+        await using (var database = harness.Database())
+        {
+            Assert.Single(await database.AssistantMemoryOversightViews.ToListAsync());
+            Assert.Equal(entry.Entry.Body, (await database.AssistantMemoryEntries.SingleAsync()).Body);
+        }
+        harness.AfterSave = null;
+        authority.Revoked = false;
+        var current = await harness.Service(Overseer, authorityOverride: authority).ViewUserMemoryAsync(Owner);
+        Assert.Equal(entry.Entry.Body, Assert.Single(current.Items).Body);
+        Assert.Equal(2, harness.Audit.Events.Count);
     }
 
     [Fact]
@@ -364,20 +396,34 @@ public sealed class WorkAssistantMemoryServiceTests
         public WorkCollaborationServiceTests.CollectingAudit Audit { get; } = new();
         public WorkCollaborationServiceTests.MutableTime Time { get; } = new() { Now = Now };
         public SwitchableCorrelation Correlation { get; } = new();
+        public Action? AfterSave { get; set; }
 
         public WorkDbContext Database()
         {
             var company = new CompanyContext();
             company.Set(Company);
-            return new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseInMemoryDatabase(name).Options, company);
+            var builder = new DbContextOptionsBuilder<WorkDbContext>().UseInMemoryDatabase(name);
+            if (AfterSave is { } afterSave) builder.AddInterceptors(new AfterSaveInterceptor(afterSave));
+            return new WorkDbContext(builder.Options, company);
         }
 
-        public WorkAssistantMemoryServiceV1 Service(Guid? actor, string? permission = null, Guid? allowedCompany = null)
+        public WorkAssistantMemoryServiceV1 Service(Guid? actor, string? permission = null, Guid? allowedCompany = null,
+            IErpAuthorityRevalidationService? authorityOverride = null)
         {
             var company = new CompanyContext();
             company.Set(Company);
-            return new WorkAssistantMemoryServiceV1(Database(), company, new FakeUser(actor, allowedCompany ?? Company), new FakeAuthority(permission),
+            return new WorkAssistantMemoryServiceV1(Database(), company, new FakeUser(actor, allowedCompany ?? Company), authorityOverride ?? new FakeAuthority(permission),
                 new FakePeople(), Audit, Correlation, Microsoft.Extensions.Options.Options.Create(Options), Time);
+        }
+    }
+
+    private sealed class AfterSaveInterceptor(Action afterSave) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            afterSave();
+            return ValueTask.FromResult(result);
         }
     }
 
@@ -397,8 +443,9 @@ public sealed class WorkAssistantMemoryServiceTests
 
     private sealed class FakeAuthority(string? granted) : IErpAuthorityRevalidationService
     {
+        public bool Revoked { get; set; }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(permission == granted && companyId == Company
+            Task.FromResult(!Revoked && permission == granted && companyId == Company
                 ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
     }
