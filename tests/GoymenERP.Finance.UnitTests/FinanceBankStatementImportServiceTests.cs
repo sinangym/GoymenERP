@@ -15,7 +15,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// WP12 (Finance K3) SENTETIK / NOT_ENV service evidence with the in-memory provider: it does not replace the real SQL
 /// unique index, check constraints, serializable race or atomic audit (FinanceBankStatementSqlServerRelationalAcceptanceTests).
 /// </summary>
-public sealed class FinanceBankStatementImportServiceTests
+public sealed partial class FinanceBankStatementImportServiceTests
 {
     private const string OwnIban = "TR420001000000000000000001";
     private const string OtherIban = "TR130006200000000000000002";
@@ -386,6 +386,8 @@ public sealed class FinanceBankStatementImportServiceTests
     private sealed class Run : IAsyncDisposable
     {
         public Guid Company { get; } = Guid.NewGuid();
+        public Guid CurrencyId { get; } = Guid.NewGuid();
+        public CurrencyReader Currencies { get; } = new();
         public Guid BankAccount { get; } = Guid.NewGuid();
         public Guid ProposedBankAccount { get; } = Guid.NewGuid();
         public Guid OtherBankAccount { get; } = Guid.NewGuid();
@@ -409,8 +411,9 @@ public sealed class FinanceBankStatementImportServiceTests
             Context = new(Company, user.UserId, "SENTETIK-correlation", null);
             Mapping = FinanceBankStatementParserTests.SignedMapping(Company);
             MappingProvider = new MappingProvider(Mapping);
+            Currencies.Items = [new(CurrencyId, "TRY", "SENTETIK currency")];
             Service = new(Db, company, user, Permissions, MappingProvider, Documents, PartyIbans, Audit,
-                new(FinanceBankStatementPermissionsV1.Import, ["SENTETIK-YETKI"], "Web"), TimeProvider.System);
+                new(FinanceBankStatementPermissionsV1.Import, ["SENTETIK-YETKI"], "Web"), TimeProvider.System, currencies: Currencies);
             Db.BankAccounts.AddRange(Account(BankAccount, 2, OwnIban), Account(ProposedBankAccount, 1, null),
                 Account(OtherBankAccount, 2, OtherIban));
             Db.SaveChanges();
@@ -419,7 +422,7 @@ public sealed class FinanceBankStatementImportServiceTests
 
         private BankAccountRow Account(Guid id, int status, string? iban) => new()
         {
-            Id = id, CompanyId = Company, CurrencyId = Guid.NewGuid(), DisplayName = "SENTETIK hesap", Status = status,
+            Id = id, CompanyId = Company, CurrencyId = CurrencyId, DisplayName = "SENTETIK hesap", Status = status,
             Version = 1, ProposedBy = "SENTETIK-proposer", ProposedAtUtc = DateTimeOffset.UnixEpoch, Iban = iban,
             ApprovedBy = status == 2 ? "SENTETIK-approver" : null, ApprovedAtUtc = status == 2 ? DateTimeOffset.UnixEpoch : null,
             UpdatedAtUtc = DateTimeOffset.UnixEpoch,
@@ -506,6 +509,18 @@ public sealed class FinanceBankStatementImportServiceTests
         {
             Asked.Add(ibans.ToArray());
             return Task.FromResult(Answer);
+        }
+    }
+
+    private sealed class CurrencyReader : ISettingsMoneyCandidateReader
+    {
+        public IReadOnlyList<MoneyCurrencyCandidateV1> Items { get; set; } = [];
+        public bool Unavailable { get; set; }
+        public Action? OnRead { get; set; }
+        public Task<IReadOnlyList<MoneyCurrencyCandidateV1>> GetMoneyCurrencyCandidatesAsync(CancellationToken cancellationToken = default)
+        {
+            OnRead?.Invoke();
+            return Unavailable ? throw new InvalidOperationException("SENTETIK unavailable") : Task.FromResult(Items);
         }
     }
 

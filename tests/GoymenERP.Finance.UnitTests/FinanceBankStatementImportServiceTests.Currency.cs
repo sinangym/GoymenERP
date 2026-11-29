@@ -1,0 +1,112 @@
+using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+
+namespace GoymenERP.Finance.UnitTests;
+
+public sealed partial class FinanceBankStatementImportServiceTests
+{
+    private static async Task<FinanceBankStatementCommandResultV1> ParseCurrencyAsync(Run run, string code)
+    {
+        await run.Service.ReserveAsync(run.Context, new("SENTETIK-currency-reserve"),
+            new(run.ImportId, run.BankAccount, FinanceBankStatementFormatV1.Mt940, null), default);
+        run.Documents.Format = FinanceBankStatementFormatV1.Mt940;
+        return await run.ParseAsync("SENTETIK-currency-parse", ":20:S\n:25:" + OwnIban
+            + "\n:60F:C261116" + code + "0,00\n:61:2611171117C7,00NTRFREF\n:86:SENTETIK\n");
+    }
+
+    [Fact]
+    public async Task Explicit_foreign_currency_cannot_create_lines_for_the_same_nominal_account_amount()
+    {
+        await using var run = new Run();
+        var parsed = await ParseCurrencyAsync(run, "USD");
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceBankStatementCodesV1.AccountMismatch), (parsed.Outcome, parsed.Code));
+        Assert.Empty(await run.Db.BankStatementLines.ToListAsync());
+        Assert.Single(await run.Db.BankStatementCommands.ToListAsync());
+        Assert.Single(run.Audit.Events);
+    }
+
+    [Fact]
+    public async Task Account_currency_is_the_actual_settings_identity_code_not_a_fixed_lira_default()
+    {
+        await using var run = new Run();
+        run.Currencies.Items = [new(run.CurrencyId, "USD", "SENTETIK USD")];
+        Assert.Equal(CommandOutcome.Succeeded, (await ParseCurrencyAsync(run, "USD")).Outcome);
+        var line = Assert.Single(await run.Db.BankStatementLines.ToListAsync());
+        Assert.Equal("USD", line.CurrencyText);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Missing_or_unavailable_explicit_currency_proof_creates_no_lines(bool unavailable)
+    {
+        await using var run = new Run();
+        run.Currencies.Unavailable = unavailable;
+        run.Currencies.Items = [];
+        Assert.Equal(CommandOutcome.Unavailable, (await ParseCurrencyAsync(run, "TRY")).Outcome);
+        Assert.Empty(await run.Db.BankStatementLines.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Existing_mismatched_line_is_neither_suggested_nor_confirmable_and_does_not_create_money()
+    {
+        await using var run = new Run();
+        Assert.Equal(CommandOutcome.Succeeded, (await ParseCurrencyAsync(run, "TRY")).Outcome);
+        var line = await run.Db.BankStatementLines.SingleAsync();
+        line.CurrencyText = "USD"; // retained line from a historical import admitted before this fix
+        await run.Db.SaveChangesAsync();
+        var movement = await run.SeedTransferInAsync("7", new DateOnly(2026, 11, 17));
+        var read = await run.Service.GetAuthorizedAsync(run.Context, run.ImportId, default);
+        Assert.Equal(ReadOutcome.Unavailable, read.Outcome);
+        Assert.Null(read.Detail);
+        var confirmed = await run.Service.ConfirmMatchAsync(run.Context, new("SENTETIK-currency-confirm"), run.ImportId,
+            new(Guid.NewGuid(), line.Id, FinanceBankStatementCandidateKindV1.Transfer, movement), default);
+        Assert.Equal((CommandOutcome.ValidationFailed, FinanceBankStatementCodesV1.RecordNotEligible),
+            (confirmed.Outcome, confirmed.Code));
+        Assert.Empty(await run.Db.BankStatementMatches.ToListAsync());
+        Assert.Empty(await run.Db.MoneyEvents.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Lost_currency_proof_prevents_both_suggestion_release_and_new_confirmation()
+    {
+        await using var run = new Run();
+        Assert.Equal(CommandOutcome.Succeeded, (await ParseCurrencyAsync(run, "TRY")).Outcome);
+        var line = Assert.Single(await run.Db.BankStatementLines.ToListAsync());
+        var movement = await run.SeedTransferInAsync("7", new DateOnly(2026, 11, 17));
+        run.Currencies.Unavailable = true;
+        Assert.Equal(ReadOutcome.Unavailable,
+            (await run.Service.GetAuthorizedAsync(run.Context, run.ImportId, default)).Outcome);
+        var result = await run.Service.ConfirmMatchAsync(run.Context, new("SENTETIK-unavailable"), run.ImportId,
+            new(Guid.NewGuid(), line.Id, FinanceBankStatementCandidateKindV1.Transfer, movement), default);
+        Assert.Equal(CommandOutcome.Unavailable, result.Outcome);
+        Assert.Empty(await run.Db.BankStatementMatches.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Account_currency_changed_during_settings_read_refuses_the_original_proof()
+    {
+        await using var run = new Run();
+        run.Currencies.OnRead = () =>
+        {
+            var account = run.Db.BankAccounts.Single(x => x.Id == run.BankAccount);
+            account.CurrencyId = Guid.NewGuid();
+            account.Version++;
+            run.Db.SaveChanges();
+            run.Db.ChangeTracker.Clear();
+            run.Currencies.OnRead = null;
+        };
+        Assert.Equal(CommandOutcome.Unavailable, (await ParseCurrencyAsync(run, "TRY")).Outcome);
+        Assert.Empty(await run.Db.BankStatementLines.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Settings_read_losing_native_authority_is_denied_before_currency_result_release()
+    {
+        await using var run = new Run();
+        run.Currencies.OnRead = () => run.Permissions.Decision = PermissionDecision.Denied;
+        Assert.Equal(CommandOutcome.Denied, (await ParseCurrencyAsync(run, "USD")).Outcome);
+        Assert.Empty(await run.Db.BankStatementLines.ToListAsync());
+    }
+}

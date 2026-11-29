@@ -35,7 +35,8 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
     ICurrentUser user, IFinancePermissionPort permissions, ISettingsBankCsvMappingProviderV1 csvMappings,
     IFinanceBankStatementDocumentReadV1 documents, IFinancePartyIbanReadPortV1 partyIbans, IAuditEventCollector audit,
     FinanceAuditEnvelope auditEnvelope,
-    TimeProvider clock, IAuditTransactionWriterV1? auditOwner = null, FinanceAuditEnvelope? matchAuditEnvelope = null)
+    TimeProvider clock, IAuditTransactionWriterV1? auditOwner = null, FinanceAuditEnvelope? matchAuditEnvelope = null,
+    ISettingsMoneyCandidateReader? currencies = null)
     : IFinanceBankStatementImportServiceV1
 {
     private readonly FinanceAuditEnvelope matchEnvelope = matchAuditEnvelope
@@ -177,6 +178,10 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
             return new FinanceBankStatementCommandResultV1(CommandOutcome.ValidationFailed, null,
                 FinanceBankStatementCodesV1.FileInvalid, parsed.Issues);
         if (parsed.Lines.Count == 0) return Refused(CommandOutcome.ValidationFailed, FinanceBankStatementCodesV1.NoLines);
+        if (await CurrencyFenceAsync(context, row.BankAccountId, parsed.Lines.Select(x => x.CurrencyText),
+                FinanceAction.ImportBankStatement, cancellationToken) is { } currencyRefusal)
+            return Refused(currencyRefusal, currencyRefusal == CommandOutcome.ValidationFailed
+                ? FinanceBankStatementCodesV1.AccountMismatch : FinanceBankStatementCodesV1.Unavailable);
 
         var keyed = new List<(FinanceParsedStatementLine Line, string Fingerprint, int Occurrence)>(parsed.Lines.Count);
         var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -199,6 +204,10 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
 
         if (await FenceAsync(context, FinanceAction.ImportBankStatement, cancellationToken) is { } late) return Refused(late);
         var now = clock.GetUtcNow();
+        if (await CurrencyFenceAsync(context, row.BankAccountId, parsed.Lines.Select(x => x.CurrencyText),
+                FinanceAction.ImportBankStatement, cancellationToken) is { } finalCurrencyRefusal)
+            return Refused(finalCurrencyRefusal, finalCurrencyRefusal == CommandOutcome.ValidationFailed
+                ? FinanceBankStatementCodesV1.AccountMismatch : FinanceBankStatementCodesV1.Unavailable);
         var before = View(row);
         var added = 0;
         foreach (var (line, fingerprint, occurrence) in keyed)
@@ -254,6 +263,9 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
 
             var lines = await database.BankStatementLines.AsNoTracking().Where(x => x.ImportId == importId)
                 .OrderBy(x => x.LineNumber).ThenBy(x => x.Occurrence).ToListAsync(cancellationToken);
+            if (await CurrencyFenceAsync(context, row.BankAccountId, lines.Select(x => x.CurrencyText),
+                    FinanceAction.ReadBankStatements, cancellationToken) is { } currencyRefusal)
+                return new(ReadRefusal(currencyRefusal), null);
             var movements = row.FirstTransactionOn is { } from && row.LastTransactionOn is { } through
                 ? await MovementsAsync(row.BankAccountId, from, through, cancellationToken)
                 : [];
@@ -267,6 +279,9 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
             var parties = await PartyIbansAsync(context, lines.Select(x => x.CounterpartyIban), cancellationToken);
             if (await FenceAsync(context, FinanceAction.ReadBankStatements, cancellationToken) is { } late)
                 return new(ReadRefusal(late), null);
+            if (await CurrencyFenceAsync(context, row.BankAccountId, lines.Select(x => x.CurrencyText),
+                    FinanceAction.ReadBankStatements, cancellationToken) is { } finalCurrencyRefusal)
+                return new(ReadRefusal(finalCurrencyRefusal), null);
             var suggestions = FinanceBankStatementMatcher.Suggest(
                 lines.Select(x => new FinanceStatementMatchLine(x.Id, x.TransactionOn, Direction(x.Direction), x.AmountText,
                     x.CounterpartyIban)).ToArray(),
@@ -367,6 +382,11 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
                 && (x.LineId == line.Id || (x.CandidateKind == kind && x.RecordId == request.RecordId)), cancellationToken))
             return MatchRefused(CommandOutcome.VersionConflict, FinanceBankStatementCodesV1.AlreadyMatched);
 
+        if (await CurrencyFenceAsync(context, line.BankAccountId, [line.CurrencyText],
+                FinanceAction.MatchBankStatement, cancellationToken) is { } currencyRefusal)
+            return MatchRefused(currencyRefusal, currencyRefusal == CommandOutcome.ValidationFailed
+                ? FinanceBankStatementCodesV1.RecordNotEligible : FinanceBankStatementCodesV1.Unavailable);
+
         // FNS-D113: the record must be a recorded movement of the same bank account, same direction, exactly the same amount.
         // The date is the person's decision (a value-date difference is not a tolerance on the amount).
         var movement = (await MovementsAsync(line.BankAccountId, DateOnly.MinValue, DateOnly.MaxValue, request.RecordId,
@@ -380,6 +400,10 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         if (check == FinanceBankStatementCounterpartyCheckV1.Mismatch)
             return MatchRefused(CommandOutcome.ValidationFailed, FinanceBankStatementCodesV1.CounterpartyMismatch);
 
+        if (await CurrencyFenceAsync(context, line.BankAccountId, [line.CurrencyText],
+                FinanceAction.MatchBankStatement, cancellationToken) is { } finalCurrencyRefusal)
+            return MatchRefused(finalCurrencyRefusal, finalCurrencyRefusal == CommandOutcome.ValidationFailed
+                ? FinanceBankStatementCodesV1.RecordNotEligible : FinanceBankStatementCodesV1.Unavailable);
         if (await FenceAsync(context, FinanceAction.MatchBankStatement, cancellationToken) is { } late) return MatchRefused(late);
         var now = clock.GetUtcNow();
         var row = new FinanceBankStatementMatchRow
@@ -565,6 +589,39 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         static string? Counterparty(int kind, Guid accountId, IReadOnlyDictionary<Guid, string?> ibans) =>
             kind == CashTransferAccountKinds.Bank && ibans.TryGetValue(accountId, out var iban) && iban is not null
                 && FinanceIban.IsStructurallyValid(iban) ? iban : null;
+    }
+
+    // Currency-less CSV/XLSX lines retain their documented account context. Explicit currency must
+    // agree with the Settings owner's actual code for that approved account; never infer or convert.
+    private async Task<CommandOutcome?> CurrencyFenceAsync(FinanceContext context, Guid accountId,
+        IEnumerable<string?> lineCurrencies, FinanceAction action, CancellationToken cancellationToken)
+    {
+        var explicitCodes = lineCurrencies.Where(x => x is not null).Distinct(StringComparer.Ordinal).ToArray();
+        var account = await ApprovedBankAccountAsync(accountId, cancellationToken);
+        if (await FenceAsync(context, action, cancellationToken) is { } initial) return initial;
+        if (account is null || account.CurrencyId == Guid.Empty) return CommandOutcome.Unavailable;
+        if (explicitCodes.Length == 0) return null;
+        if (currencies is null) return CommandOutcome.Unavailable;
+        IReadOnlyList<MoneyCurrencyCandidateV1> candidates;
+        try
+        {
+            candidates = MoneyCurrencyCandidatesV1.EnsureWellFormed(
+                await currencies.GetMoneyCurrencyCandidatesAsync(cancellationToken));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            if (await FenceAsync(context, action, cancellationToken) is { } lost) return lost;
+            return CommandOutcome.Unavailable;
+        }
+        if (await FenceAsync(context, action, cancellationToken) is { } late) return late;
+        var current = await ApprovedBankAccountAsync(accountId, cancellationToken);
+        if (await FenceAsync(context, action, cancellationToken) is { } final) return final;
+        if (current is null || current.CurrencyId != account.CurrencyId || current.Version != account.Version)
+            return CommandOutcome.Unavailable;
+        var code = candidates.SingleOrDefault(x => x.CurrencyId == current.CurrencyId)?.Code;
+        if (code is null || !ExchangeRateCurrencyIdentitiesV1.IsIsoCode(code)) return CommandOutcome.Unavailable;
+        return explicitCodes.All(x => string.Equals(x, code, StringComparison.Ordinal))
+            ? null : CommandOutcome.ValidationFailed;
     }
 
     private async Task<BankAccountRow?> ApprovedBankAccountAsync(Guid bankAccountId, CancellationToken cancellationToken) =>

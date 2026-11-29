@@ -1,3 +1,5 @@
+using System.Globalization;
+using GoymenERP.BuildingBlocks.Banking;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
@@ -37,11 +39,16 @@ public sealed partial class FinanceDbContext
         + "AND (([Format] = 1 AND [CsvMappingProfileId] IS NOT NULL AND [CsvMappingProfileVersion] >= 1) "
         + "OR ([Format] <> 1 AND [CsvMappingProfileId] IS NULL AND [CsvMappingProfileVersion] IS NULL)))";
 
-    internal const string BankStatementLineCheck = "[Id] <> " + EmptyGuid + " AND [ImportId] <> " + EmptyGuid
+    internal static readonly string BankStatementLineCheck = "[Id] <> " + EmptyGuid + " AND [ImportId] <> " + EmptyGuid
         + " AND [BankAccountId] <> " + EmptyGuid + " AND [LineNumber] >= 0 AND [Occurrence] >= 1 AND LEN([Fingerprint]) = 64 "
         + "AND [Direction] IN (1,2) AND LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' "
         + "AND [AmountText] NOT LIKE '%.%.%' AND [AmountText] NOT LIKE '.%' AND [AmountText] NOT LIKE '%.' "
-        + "AND LEN([Description]) > 0 AND ([CounterpartyIban] IS NULL OR LEN([CounterpartyIban]) = 26)";
+        + "AND LEN([Description]) > 0 AND ([CounterpartyIban] IS NULL OR ("
+        + "[CounterpartyIban] NOT LIKE '%[^A-Z0-9]%' AND SUBSTRING([CounterpartyIban], 3, 2) NOT LIKE '%[^0-9]%' AND ("
+        + string.Join(" OR ", IbanRegistryV1.Lengths.OrderBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => "(LEFT([CounterpartyIban], 2) = '" + x.Key + "' AND LEN([CounterpartyIban]) = "
+                + x.Value.ToString(CultureInfo.InvariantCulture) + ")"))
+        + ") AND (LEFT([CounterpartyIban], 2) <> 'TR' OR SUBSTRING([CounterpartyIban], 3, 24) NOT LIKE '%[^0-9]%')))";
 
     private void ConfigureBankStatements(ModelBuilder model)
     {
@@ -78,7 +85,7 @@ public sealed partial class FinanceDbContext
         line.Property(x => x.CurrencyText).HasMaxLength(3).IsUnicode(false);
         line.Property(x => x.Reference).HasMaxLength(128);
         line.Property(x => x.Description).HasMaxLength(1000);
-        line.Property(x => x.CounterpartyIban).HasMaxLength(26).IsUnicode(false).UseCollation(IdentityCollation);
+        line.Property(x => x.CounterpartyIban).HasMaxLength(IbanRegistryV1.MaximumLength).IsUnicode(false).UseCollation(IdentityCollation);
         line.HasIndex(x => new { x.CompanyId, x.BankAccountId, x.Fingerprint, x.Occurrence }).IsUnique();
         line.HasIndex(x => new { x.CompanyId, x.ImportId, x.LineNumber });
         line.HasOne<FinanceBankStatementImportRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ImportId })
