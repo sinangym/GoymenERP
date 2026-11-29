@@ -401,7 +401,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AK-4b (KLN-D119): +3 allocation piece facts (create/change/release, definite shipment, 52022 Down guard), ordinal-sorted; SQL execution NOT_RUN (10cf1aea… -> 2d0b7ef5…).
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
-                "f55e089cbddc9dec229cd2d5fa87dcfaa8dd47993cefb4bf80c7292eac19fc6e",
+                "92eb5d4b6d58e911aebde2d0d24a76cf2cc05cf817118b695cebc3275cef45c8",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -4824,6 +4824,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("b7a86324eea7526501bfae17998ff6ff0238f1fd6bac67479c23f1f24095156e",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Train-2 source pin only; K3/real-SQL acceptance pending. Down uses the same retained base-transfer and partial-acceptance guard payload; THROW 52380 (native retained payload).
+                // Existing fiscal-line source identity; Down protects distinct same-receipt shares (52492). Real SQL/full K3 pending.
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129150137_BindUnorderedBaseCostSharesToInvoiceLines.cs"] =
+                    new("fb69123b12702be9fe3052ee56eabbbc3bbaeab8b64dd8f5eaf53c3c2e65d458", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261128234223_InventoryBaseUnitTransfersV2.cs"] =
                     new("c82cee5772b89c8bef5914ef844462c54d9271b2396f5b4170e1a96e821bbf48",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

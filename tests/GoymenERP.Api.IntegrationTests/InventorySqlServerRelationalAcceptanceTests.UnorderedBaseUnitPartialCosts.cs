@@ -5,6 +5,9 @@ using GoymenERP.Modules.Inventory.Domain.Costing;
 using GoymenERP.Modules.Inventory.Domain.Movements;
 using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -21,6 +24,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     private static async Task SplitBaseInvoiceCostSql(bool laterInvoice)
     {
         await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new BindUnorderedBaseCostSharesToInvoiceLines().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
         var receipt = await NativeBaseReceiptAsync(run, "SPLIT-LINES", 10m);
         var whole = BaseReceiptCostEvent(receipt.Request, receipt.Result);
         var source = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostSourceV1>(whole.PayloadJson, PurchaseCostJson)!;
@@ -71,6 +76,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(10m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
         Assert.Equal(physicalHash, await run.ScalarAsync<string>("SELECT PayloadHash FROM inventory.Movements WHERE Id=@id", ("@id", receipt.Request.MovementId)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements"));
+        Assert.Equal(52492, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+        Assert.Equal(laterInvoice ? 3 : 2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
     }
 
     [SqlServerFact]

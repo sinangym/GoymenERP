@@ -3639,12 +3639,12 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AcceptanceId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("InvoiceLineId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("AcceptedQuantity")
                         .IsRequired()
                         .HasColumnType("varchar(64)");
-
-                    b.Property<Guid>("InvoiceLineId")
-                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("MatchedQuantity")
                         .IsRequired()
@@ -3660,12 +3660,12 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.HasKey("CompanyId", "SourceEventId", "AcceptanceId");
-
-                    b.HasIndex("CompanyId", "AcceptanceId", "SourceEventId")
-                        .IsUnique();
+                    b.HasKey("CompanyId", "SourceEventId", "AcceptanceId", "InvoiceLineId");
 
                     b.HasIndex("CompanyId", "MovementId", "MovementLineNumber");
+
+                    b.HasIndex("CompanyId", "AcceptanceId", "SourceEventId", "InvoiceLineId")
+                        .IsUnique();
 
                     b.ToTable("PurchaseInvoiceReceiptCostEffects", "inventory", t =>
                         {

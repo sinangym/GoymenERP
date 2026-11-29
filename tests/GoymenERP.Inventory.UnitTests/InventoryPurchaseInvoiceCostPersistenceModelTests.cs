@@ -80,6 +80,23 @@ public sealed class InventoryPurchaseInvoiceCostPersistenceModelTests
         Assert.Throws<InvalidOperationException>(() => db.SaveChanges());
     }
 
+    [Fact]
+    public void Distinct_invoice_line_cost_evidence_has_a_guarded_native_forward_migration_without_rewriting_history()
+    {
+        using var db = Context();
+        Assert.False(db.Database.HasPendingModelChanges());
+        Assert.Equal("20261129150137_BindUnorderedBaseCostSharesToInvoiceLines", db.Database.GetMigrations().Last());
+        var migration = new BindUnorderedBaseCostSharesToInvoiceLines();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52492", guard);
+        Assert.Contains("GROUP BY [CompanyId], [SourceEventId], [AcceptanceId]", guard);
+        Assert.Contains("UPDLOCK, HOLDLOCK", guard);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Equal(new[] { "CompanyId", "SourceEventId", "AcceptanceId", "InvoiceLineId" },
+            Assert.Single(migration.UpOperations.OfType<AddPrimaryKeyOperation>()).Columns);
+    }
+
     private static InventoryDbContext Context()
     {
         var company = new CompanyContext(); company.Set(new("11000000-0000-0000-0000-000000000001"));
