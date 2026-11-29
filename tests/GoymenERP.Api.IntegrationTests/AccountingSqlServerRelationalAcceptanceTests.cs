@@ -17,6 +17,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Xunit.Abstractions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -28,7 +29,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// ledger's amounts are checked against a SYNTHETIC scale-2 money profile here (these cases are about the
 /// ledger, not the Settings source — the Settings answer itself is proven in the ACC-V0 cases).
 /// </summary>
-public sealed partial class AccountingSqlServerRelationalAcceptanceTests
+public sealed partial class AccountingSqlServerRelationalAcceptanceTests(ITestOutputHelper output)
 {
     private const string Consumer = "synthetic-accounting-consumer";
     private const string Purpose = "synthetic-purpose-a";
@@ -42,97 +43,112 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task A_normal_draft_is_reopened_posted_once_and_a_late_fence_refusal_rolls_everything_back()
     {
-        await using var run = await Run.StartAsync();
-        var period = await run.OpenSeptemberAsync(CompanyA);
-        var draft = NormalDraft(run, "normal-draft-1");
-        await using (var scope = run.Store(CompanyA))
+        var phase = "CI_SAFE_DIAGNOSTIC:acc_normal_draft_startup";
+        try
         {
-            var created = await scope.Drafts.CreateNormalDraftAsync(draft,
-                static _ => Task.CompletedTask,
-                Metadata(run, Completion(run, NormalJournalCommandNamesV1.CreateDraft, "create-1")));
-            Assert.Equal(AccountingWriteOutcome.Recorded, created.Outcome);
-            Assert.Equal(NormalJournalDraftStatusV1.Draft, created.Record.Status);
-        }
-
-        var reordered = NormalDraft(run, "normal-draft-1", draft, reverseLines: true);
-        await using (var scope = run.Store(CompanyA))
-        {
-            var conflict = await Assert.ThrowsAsync<AccountingStoreException>(() =>
-                scope.Drafts.CreateNormalDraftAsync(
-                    reordered,
+            await using var run = await Run.StartAsync();
+            var period = await run.OpenSeptemberAsync(CompanyA);
+            phase = "CI_SAFE_DIAGNOSTIC:acc_normal_draft_create";
+            var draft = NormalDraft(run, "normal-draft-1");
+            await using (var scope = run.Store(CompanyA))
+            {
+                var created = await scope.Drafts.CreateNormalDraftAsync(draft,
                     static _ => Task.CompletedTask,
-                    Metadata(run)));
-            Assert.Equal(NormalJournalDraftStoreCodesV1.ContentConflict, conflict.Code);
-            var preserved = (await scope.Drafts.FindNormalDraftAsync(draft.Id))!;
-            Assert.Collection(preserved.Request.Lines,
-                line => Assert.Equal("synthetic-debit-key", line.MappingKey),
-                line => Assert.Equal("synthetic-credit-key", line.MappingKey));
-        }
+                    Metadata(run, Completion(run, NormalJournalCommandNamesV1.CreateDraft, "create-1")));
+                Assert.Equal(AccountingWriteOutcome.Recorded, created.Outcome);
+                Assert.Equal(NormalJournalDraftStatusV1.Draft, created.Record.Status);
+            }
 
-        await using (var reopened = run.Store(CompanyA))
+            phase = "CI_SAFE_DIAGNOSTIC:acc_normal_draft_restore";
+            var reordered = NormalDraft(run, "normal-draft-1", draft, reverseLines: true);
+            await using (var scope = run.Store(CompanyA))
+            {
+                var conflict = await Assert.ThrowsAsync<AccountingStoreException>(() =>
+                    scope.Drafts.CreateNormalDraftAsync(
+                        reordered,
+                        static _ => Task.CompletedTask,
+                        Metadata(run)));
+                Assert.Equal(NormalJournalDraftStoreCodesV1.ContentConflict, conflict.Code);
+                var preserved = (await scope.Drafts.FindNormalDraftAsync(draft.Id))!;
+                Assert.Collection(preserved.Request.Lines,
+                    line => Assert.Equal("synthetic-debit-key", line.MappingKey),
+                    line => Assert.Equal("synthetic-credit-key", line.MappingKey));
+            }
+
+            await using (var reopened = run.Store(CompanyA))
+            {
+                Assert.Equal(draft.Id, (await reopened.Drafts.FindNormalDraftAsync(draft.Id))!.Id);
+            }
+
+            phase = "CI_SAFE_DIAGNOSTIC:acc_normal_draft_approve";
+            await using (var scope = run.Store(CompanyA))
+            {
+                var approved = await scope.Drafts.ApproveAndPostNormalDraftAsync(
+                    draft.Id,
+                    1,
+                    period,
+                    run.Actor,
+                    _ => Task.CompletedTask,
+                    Metadata(run, Completion(run, NormalJournalCommandNamesV1.ApproveDraft, "approve-1")));
+                Assert.Equal(NormalJournalDraftStatusV1.Approved, approved.Status);
+                Assert.Equal(draft.Id, approved.PostedJournalId);
+            }
+
+            phase = "CI_SAFE_DIAGNOSTIC:acc_normal_draft_reopen";
+            await using (var reopened = run.Store(CompanyA))
+            {
+                var stored = (await reopened.Drafts.FindNormalDraftAsync(draft.Id))!;
+                Assert.Equal(2, stored.Version);
+                Assert.Equal(NormalJournalDraftStatusV1.Approved, stored.Status);
+                Assert.Equal(run.Actor, stored.ApprovedByUserId);
+                Assert.Equal(draft.Id, stored.PostedJournalId);
+                Assert.Equal(draft.Id, (await reopened.Postings.FindJournalAsync(draft.Id))!.Id);
+            }
+
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE Id = @id", ("@id", draft.Id)));
+            Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.JournalLines WHERE JournalId = @id", ("@id", draft.Id)));
+            Assert.Equal(2, await run.ScalarAsync<int>(
+                "SELECT COUNT(*) FROM accounting.Commands WHERE CommandName LIKE N'accounting.normal-journal-draft.%'"));
+
+            phase = "CI_SAFE_DIAGNOSTIC:acc_normal_draft_late_fence";
+            var refused = NormalDraft(run, "normal-draft-refused");
+            await using (var scope = run.Store(CompanyA))
+            {
+                await scope.Drafts.CreateNormalDraftAsync(refused, static _ => Task.CompletedTask, Metadata(run));
+            }
+
+            await using (var scope = run.Store(CompanyA))
+            {
+                var calls = 0;
+                await Assert.ThrowsAsync<InvalidOperationException>(() => scope.Drafts.ApproveAndPostNormalDraftAsync(
+                    refused.Id,
+                    1,
+                    period,
+                    run.Actor,
+                    _ => ++calls == 2 ? throw new InvalidOperationException("synthetic authority revoked") : Task.CompletedTask,
+                    Metadata(run, Completion(run, NormalJournalCommandNamesV1.ApproveDraft, "approve-refused"))));
+                Assert.Equal(2, calls);
+            }
+
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT Status FROM accounting.NormalJournalDrafts WHERE Id = @id",
+                ("@id", refused.Id)));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE Id = @id", ("@id", refused.Id)));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Deliveries WHERE MessageId = @m",
+                ("@m", refused.Request.MessageId)));
+            Assert.Equal(1, await run.ScalarAsync<int>(
+                "SELECT COUNT(*) FROM accounting.Commands WHERE CommandName = @n AND CorrelationId = @c",
+                ("@n", NormalJournalCommandNamesV1.ApproveDraft), ("@c", run.Correlation)));
+
+            // The approval race on real SQL Server, hosted in this inventoried normal-draft test so the central relational
+            // inventory (tools/relational_inventory/accounting.txt and its guard pin) stays unchanged.
+            phase = "CI_SAFE_DIAGNOSTIC:acc_normal_draft_race";
+            await RacingNormalDraftApprovalsPostExactlyOneJournalAsync(run, period);
+        }
+        catch
         {
-            Assert.Equal(draft.Id, (await reopened.Drafts.FindNormalDraftAsync(draft.Id))!.Id);
+            output.WriteLine(phase);
+            throw;
         }
-
-        await using (var scope = run.Store(CompanyA))
-        {
-            var approved = await scope.Drafts.ApproveAndPostNormalDraftAsync(
-                draft.Id,
-                1,
-                period,
-                run.Actor,
-                _ => Task.CompletedTask,
-                Metadata(run, Completion(run, NormalJournalCommandNamesV1.ApproveDraft, "approve-1")));
-            Assert.Equal(NormalJournalDraftStatusV1.Approved, approved.Status);
-            Assert.Equal(draft.Id, approved.PostedJournalId);
-        }
-
-        await using (var reopened = run.Store(CompanyA))
-        {
-            var stored = (await reopened.Drafts.FindNormalDraftAsync(draft.Id))!;
-            Assert.Equal(2, stored.Version);
-            Assert.Equal(NormalJournalDraftStatusV1.Approved, stored.Status);
-            Assert.Equal(run.Actor, stored.ApprovedByUserId);
-            Assert.Equal(draft.Id, stored.PostedJournalId);
-            Assert.Equal(draft.Id, (await reopened.Postings.FindJournalAsync(draft.Id))!.Id);
-        }
-
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE Id = @id", ("@id", draft.Id)));
-        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.JournalLines WHERE JournalId = @id", ("@id", draft.Id)));
-        Assert.Equal(2, await run.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM accounting.Commands WHERE CommandName LIKE N'accounting.normal-journal-draft.%'"));
-
-        var refused = NormalDraft(run, "normal-draft-refused");
-        await using (var scope = run.Store(CompanyA))
-        {
-            await scope.Drafts.CreateNormalDraftAsync(refused, static _ => Task.CompletedTask, Metadata(run));
-        }
-
-        await using (var scope = run.Store(CompanyA))
-        {
-            var calls = 0;
-            await Assert.ThrowsAsync<InvalidOperationException>(() => scope.Drafts.ApproveAndPostNormalDraftAsync(
-                refused.Id,
-                1,
-                period,
-                run.Actor,
-                _ => ++calls == 2 ? throw new InvalidOperationException("synthetic authority revoked") : Task.CompletedTask,
-                Metadata(run, Completion(run, NormalJournalCommandNamesV1.ApproveDraft, "approve-refused"))));
-            Assert.Equal(2, calls);
-        }
-
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT Status FROM accounting.NormalJournalDrafts WHERE Id = @id",
-            ("@id", refused.Id)));
-        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE Id = @id", ("@id", refused.Id)));
-        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Deliveries WHERE MessageId = @m",
-            ("@m", refused.Request.MessageId)));
-        Assert.Equal(1, await run.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM accounting.Commands WHERE CommandName = @n AND CorrelationId = @c",
-            ("@n", NormalJournalCommandNamesV1.ApproveDraft), ("@c", run.Correlation)));
-
-        // The approval race on real SQL Server, hosted in this inventoried normal-draft test so the central relational
-        // inventory (tools/relational_inventory/accounting.txt and its guard pin) stays unchanged.
-        await RacingNormalDraftApprovalsPostExactlyOneJournalAsync(run, period);
     }
 
     /// <summary>

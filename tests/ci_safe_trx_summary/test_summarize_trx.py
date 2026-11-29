@@ -247,6 +247,13 @@ class SafeTrxSummaryTests(unittest.TestCase):
 
     def test_failed_stdout_emits_exact_finance_and_product_phase_markers(self) -> None:
         cases = (
+            *(("CI_SAFE_DIAGNOSTIC:" + code, code) for code in (
+                "acc_normal_draft_startup", "acc_normal_draft_create", "acc_normal_draft_restore",
+                "acc_normal_draft_approve", "acc_normal_draft_reopen", "acc_normal_draft_late_fence",
+                "acc_normal_draft_race",
+                "fin_import_pending_startup", "fin_import_pending_arrange", "fin_import_pending_list",
+                "fin_import_pending_detail", "fin_import_pending_isolation", "fin_import_pending_approval",
+            )),
             (
                 "CI_SAFE_DIAGNOSTIC:acc_nj_sql_receipt_record_replay",
                 "acc_nj_sql_receipt_record_replay",
