@@ -34,7 +34,7 @@ function Correction({namespace,company,prepare,approve}:{readonly namespace:stri
  const securityKey=JSON.stringify([shell.sessionBinding,shell.sessionEpoch,shell.requestFenceGeneration])
  const [sourceOffset,setSourceOffset]=useState(0),[pendingOffset,setPendingOffset]=useState(0),[chosen,setChosen]=useState(''),[quantity,setQuantity]=useState('')
  const [selection,setSelection]=useState<CorrectionSelection|null>(null),[date,setDate]=useState(''),[period,setPeriod]=useState(''),[reason,setReason]=useState(''),[decisionReason,setDecisionReason]=useState(''),[invalid,setInvalid]=useState(false)
- const attempt=useScopedCommandAttempt<CorrectionCommand,FiscalCorrection>('accounting-fiscal-correction',(body,key)=>sendCorrection(company,body,key),acceptsCorrectionCommand)
+ const attempt=useScopedCommandAttempt<CorrectionCommand,FiscalCorrection>('accounting-fiscal-correction',(body,key)=>{const captured=boundary.capture();return sendCorrection(company,body,key,status=>boundary.report(status,captured))},acceptsCorrectionCommand)
  const frozen=attempt.status.kind==='busy'||attempt.hasPendingRetry
  const read=async<T,>(request:()=>Promise<T>)=>{const captured=boundary.capture();const result=await request(); if(typeof result==='object'&&result!==null&&'type'in result&&result.type==='http'&&'status'in result&&typeof result.status==='number') boundary.report(result.status,captured);return result}
  const candidates=useQuery({queryKey:[namespace,securityKey,shell.routeEntryGeneration,'correction-sources',sourceOffset],enabled:prepare,retry:false,gcTime:0,queryFn:({signal})=>read(()=>fetchCorrectionCandidates(company,sourceOffset,signal))})

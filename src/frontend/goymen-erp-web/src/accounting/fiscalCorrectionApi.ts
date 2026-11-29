@@ -74,9 +74,12 @@ export function acceptsCorrectionCommand(raw: unknown): raw is CorrectionCommand
   return S.guid(raw.body.proposalId) && S.guid(raw.body.periodId) && S.date(raw.body.accountingDate) && S.text(raw.body.reason) && typeof raw.body.expectedPreparationVersion === 'string' && /^[0-9a-f]{64}$/.test(raw.body.expectedPreparationVersion)
     && S.exact(s,['sourceId','sourceLineId','expectedSourceVersion','quantity','targetPurpose',...(Object.hasOwn(s,'origin')?['origin']:[])]) && S.guid(s.sourceId) && S.guid(s.sourceLineId) && version(s.expectedSourceVersion) && decimal(s.quantity) && purpose(s.targetPurpose) && (!Object.hasOwn(s,'origin') || originSelection(s.origin) && s.origin.purpose !== s.targetPurpose)
 }
-export async function sendCorrection(company: string, request: CorrectionCommand, key: string): Promise<CommandOutcome<FiscalCorrection>> {
+export async function sendCorrection(company: string, request: CorrectionCommand, key: string, reportAmbiguousAuthBoundary?: (status: 403) => void): Promise<CommandOutcome<FiscalCorrection>> {
   try { const response=await fetch(base+(request.action==='propose'?'/':`/${encodeURIComponent(request.id??'')}/decision`), {method:'POST',credentials:'same-origin',cache:'no-store',headers:{...devHeaders(),'X-Company-Id':company,'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(request.body)})
     if(response.status>=500 || response.status<400 && response.status!==200)return {type:'unknown',reason:'server'}
+    // The native owner revalidates release authority after its transaction commits.
+    // A 403 cannot settle this attempt: retain the original key for native receipt replay.
+    if(response.status===403){reportAmbiguousAuthBoundary?.(403);return {type:'unknown',reason:'unexpected'}}
     if(response.status!==200)return {type:'refused',status:response.status,code:null,companyId:null,groupCode:null,replayed:false}
     const raw:unknown=await response.json(); if(!S.object(raw)||!S.exact(raw,['proposal','isReplay','originalCorrelationId'])||typeof raw.isReplay!=='boolean'||!S.text(raw.originalCorrelationId))return {type:'unknown',reason:'unexpected'}
     const data=decodeFiscalCorrection(raw.proposal,company); return data===null?{type:'unknown',reason:'unexpected'}:{type:'applied',data,replayed:raw.isReplay}
