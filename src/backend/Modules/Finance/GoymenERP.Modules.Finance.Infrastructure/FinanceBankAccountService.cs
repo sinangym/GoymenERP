@@ -285,12 +285,18 @@ public sealed partial class FinanceBankAccountService(
     private async Task<BankAccountCommandResult> RunBankApprovalAsync(FinanceContext context, FinanceAction action,
         Guid accountId, Func<bool, CancellationToken, Task<BankAccountCommandResult>> execute, CancellationToken token)
     {
-        try { return await RunOwnedBankApprovalAsync(context, action, accountId, execute, false, token); }
+        BankAccountCommandResult result;
+        try { result = await RunOwnedBankApprovalAsync(context, action, accountId, execute, false, token); }
         catch (BankApprovalSaveRace)
         {
             // The failed writer has rolled back and disposed before this bounded, read-only receipt lookup.
-            return await RunOwnedBankApprovalAsync(context, action, accountId, execute, true, token);
+            result = await RunOwnedBankApprovalAsync(context, action, accountId, execute, true, token);
         }
+        // The owned transaction, audit cleanup and disposal have finished. A late grant loss withholds
+        // the approved card, never rolls back a committed effect or replaces its original replay receipt.
+        if (result.Outcome == CommandOutcome.Succeeded
+            && await FenceAsync(context, action, accountId, token) is { } refused) return refused;
+        return result;
     }
 
     private async Task<BankAccountCommandResult> RunOwnedBankApprovalAsync(FinanceContext context, FinanceAction action,

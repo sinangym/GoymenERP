@@ -123,6 +123,54 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
         Assert.False(scope.Writer.HasPendingDrafts);
     }
 
+    [SqlServerFact]
+    public async Task Account_and_IBAN_approval_withhold_late_release_permission_loss_but_replay_one_original_committed_effect()
+    {
+        await using var run = await Run.StartAsync();
+        foreach (var iban in new[] { false, true })
+        foreach (var phase in new[] { "commit", "released" })
+        {
+            var id = iban ? await IbanSafetyPending(run) : await BankSafetyProposal(run);
+            var probe = new BankSafetyFinalReleaseProbe();
+            await using var scope = new BankSafetyScope(run, extra: probe);
+            var deny = true; var observed = false;
+            scope.Permissions.BeforeRead = () =>
+            {
+                var atBoundary = probe.Committed && (phase == "commit" || scope.Database.Database.CurrentTransaction is null);
+                if (!deny || !atBoundary) return PermissionDecision.Allowed;
+                observed = true; return PermissionDecision.Denied;
+            };
+            var key = "SENTETIK-final-" + id.ToString("N");
+            Task<BankAccountCommandResult> Invoke() => iban ? IbanSafetyApprove(scope, id, key) : scope.Approve(id, key);
+            var refused = await Invoke();
+            Assert.True(probe.Committed); Assert.True(observed);
+            Assert.Equal(CommandOutcome.Denied, refused.Outcome); Assert.Null(refused.Resource);
+            Assert.Null(refused.ApprovalReceipt); Assert.Null(scope.Database.Database.CurrentTransaction);
+            Assert.False(scope.Writer.HasPendingDrafts);
+            var command = iban ? FinanceBankAccountService.ApproveIbanChangeCommand : FinanceBankAccountService.ApproveCommand;
+            var original = await run.ScalarAsync<string>("SELECT CorrelationId FROM finance.Commands WHERE CommandName=@command AND BankAccountId=@id",
+                ("@command", command), ("@id", id));
+            deny = false;
+            var replay = await Invoke();
+            Assert.Equal(CommandOutcome.Succeeded, replay.Outcome); Assert.True(replay.IsReplay);
+            Assert.Equal(original, replay.OriginalCorrelationId);
+            Assert.Equal(iban ? 4L : 2L, await run.ScalarAsync<long>("SELECT Version FROM finance.BankAccounts WHERE Id=@id", ("@id", id)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.Commands WHERE CommandName=@command AND BankAccountId=@id",
+                ("@command", command), ("@id", id)));
+            var eventType = iban ? IbanSafetyApprovedEvent : "finance.bank-account.approved.v1";
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@event AND EntityId=@id",
+                ("@event", eventType), ("@id", id.ToString("D"))));
+        }
+    }
+
+    private sealed class BankSafetyFinalReleaseProbe : DbTransactionInterceptor
+    {
+        public bool Committed;
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData data,
+            CancellationToken token = default)
+        { Committed = true; return Task.CompletedTask; }
+    }
+
     private static async Task<Guid> BankSafetyProposal(Run run)
     {
         await using var proposer=run.Open(CompanyA,Proposer);var answer=await proposer.Accounts.ProposeAsync(proposer.Context,Key("safety-propose-"+Guid.NewGuid().ToString("N")),

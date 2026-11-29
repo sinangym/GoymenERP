@@ -353,7 +353,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Statement integrity: +3 native SQL facts, ordinal-sorted (ad2ca9e7 -> daaaadfd); actual SQL/K3 pending.
                 // Closure regressions: +1 native SQL facts; measured fbe674cc -> 9cad3c1f; execution and K3 pending.
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
-                "b7f576e343a26749fbfff46d9c04c51983d72b18b994d288b92b1e60cfa21fcb",
+                "53d3bbcacaa9a3880f5149d502fc71253f8a0b01d8cb7181e0ec6420bbb2122d",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -3146,7 +3146,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceBankAccountService.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured dfa5d4d6 -> b6ab8523; semantic K3 acceptance remains pending.
-                        "b6ab85234080dae7673ff6f7a6697c535f16a1506d226e6cf6166654d9980037",
+                        "14f285e8602712075069228fcb0cd04cc91d1b24837f7df0298c005fad4ca0d9",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
