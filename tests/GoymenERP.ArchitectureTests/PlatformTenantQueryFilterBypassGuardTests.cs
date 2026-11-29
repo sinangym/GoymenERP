@@ -1661,7 +1661,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("f4ae6fb4a063ee3f98682f2d7a80c9be9c478070fddc4c002154cd49ce1e4300", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
-                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = new("f1b26d92284fce9a3a536170ea5ad7dbf98a57a6aae02f1e0622e4ed5069e7c1", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 2, ["System.Data.Common"] = 1 }),
+                // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
+                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = new("9e4f76bd7d6357e6e3a425fd52a416cbe09f8a32fd6a34891a598c21e4409d5b", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 2, ["System.Data.Common"] = 1 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Fixed SELECT MIN_ACTIVE_ROWVERSION() only; native company-scoped bounded outbox below commit horizon, no caller SQL; K3 pending.
                 ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/ScheduledTasks/AiScheduledTaskStoppedOutboxSourceV1.cs"] = new("6e951f0cafc6f2dd998997e9d00f8709e635fbfb4cf85352e39447be7c87ce1e", new Dictionary<string, int>(StringComparer.Ordinal) { ["SqlQueryRaw"] = 1 }),
@@ -1789,7 +1790,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryPurchaseInvoiceCostStoreV1.UnorderedBaseUnitShares.cs"] =
-                    new("11e21be2fd0b438aa1727deaeea8afda246fef0a6607bb67135316cbea04c8f2",
+                    // A9: per-invoice-line frozen receipt shares, unchanged provider error classification; full K3 pending.
+                    new("8af14e8391b8e4a4973d21d9e47449b176daeab84b8705f1c4a0356dd0a4dd2e",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationMasterDataService.CompanyTaxIdApprovalSafety.cs"] =
@@ -3550,8 +3552,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W6: KLN-D105 / SAT-S8: serialize schedule changes with future-allocation reduction using the existing order-line locks; reviewed API counts unchanged (35f883d4... -> 8bd3ca9b...).
                         // W8 numbered cancellation uses one Serializable owner transaction; same API counts, K3 pending.
                         // Re-fingerprinted for AK-3 (SAT-D437): the theoretical kg-per-unit snapshot is written once at first approval and never moves; same API counts; K3 review pending.
-                // Source candidate cf039b3eb: measured fa69f642 -> a41e7897; semantic K3 acceptance remains pending.
-                        "a41e7897030c1a096f20c2c912b33078abb897b710bb5025c09feba9ae09b2e7",
+                // A10: native approved schedule-only mutation, unchanged GetDbConnection/SqlClient counts; full K3 pending.
+                        "df77edde0a5366bb07cf22ac10dab980279e9b2d8c07d6b7a5a67b3b29da23cb",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["GetDbConnection"] = 1,
