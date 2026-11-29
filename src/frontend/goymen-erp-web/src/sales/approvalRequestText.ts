@@ -53,7 +53,7 @@ export const APPROVAL_REQUEST_TEXT = {
     heading: 'Dönüşüm onayı talepleri',
     intro:
       'Süresi dolmuş teklif ancak yönetici onayıyla siparişe dönüştürülür. Talep iş kutusunda bekler; onay teklifin kendi süre onayıyla verilir.',
-    revision: (revision: string) => `Rev.${revision}`,
+    revision: (revision: string) => revision,
     request: 'Dönüşüm onayı talep et',
     noteLabel: 'Not (isteğe bağlı)',
     requested: 'Dönüşüm onayı talebi açıldı; iş kutusunda onay bekliyor.',

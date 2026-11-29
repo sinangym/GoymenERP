@@ -14,7 +14,7 @@ import {
   requestQuoteConversion,
   type ApprovalRequest,
 } from './approvalRequests'
-import { APPROVAL_REQUEST_PROBLEM_TEXT, APPROVAL_REQUEST_STATUS_TEXT, approvalRequestProblemText } from './approvalRequestText'
+import { APPROVAL_REQUEST_PROBLEM_TEXT, APPROVAL_REQUEST_STATUS_TEXT, APPROVAL_REQUEST_TEXT, approvalRequestProblemText } from './approvalRequestText'
 import { LOGISTICS_PROBLEM_CODE } from '../logistics/contract'
 import { PROBLEM_CODE_TEXT as LOGISTICS_PROBLEM_TEXT } from '../logistics/logisticsText'
 
@@ -27,7 +27,7 @@ const overDelivery = (overrides: Partial<Record<keyof ApprovalRequest, unknown>>
   kind: 'OverDelivery',
   subjectId: ORDER,
   requestNo: 1,
-  subjectRevision: '0',
+  subjectRevision: 'Rev.0',
   status: 'Pending',
   version: '1',
   lineId: LINE,
@@ -47,7 +47,7 @@ const overDelivery = (overrides: Partial<Record<keyof ApprovalRequest, unknown>>
 
 const quoteRequest = (overrides: Partial<Record<keyof ApprovalRequest, unknown>> = {}) => ({
   ...overDelivery({
-    kind: 'QuoteExpiredConversion', subjectId: QUOTE, subjectRevision: '2', lineId: null, ordered: null, quantity: null,
+    kind: 'QuoteExpiredConversion', subjectId: QUOTE, subjectRevision: 'Rev.2', lineId: null, ordered: null, quantity: null,
     requestedTotal: null, loadingInstructionId: null, shipmentId: null, note: 'SENTETIK not', requestedBy: 'SENTETIK-seller',
   }),
   ...overrides,
@@ -67,6 +67,24 @@ describe('approval request decoder', () => {
     expect(decodeApprovalRequest(overDelivery({
       status: 'Rejected', version: '2', decidedBy: 'SENTETIK-approver', decidedAtUtc: '2026-11-23T08:00:00Z', decisionReason: 'SENTETIK',
     }))?.status).toBe('Rejected')
+  })
+
+  it.each(['Rev.0', 'Rev.2', 'Rev.10', 'Rev.2147483647'])('preserves the native commercial revision %s separately from its concurrency counter', (subjectRevision) => {
+    const order = decodeApprovalRequest(overDelivery({ subjectRevision }))
+    const quote = decodeApprovalRequest(quoteRequest({ subjectRevision }))
+    expect(order?.subjectRevision).toBe(subjectRevision)
+    expect(quote?.subjectRevision).toBe(subjectRevision)
+    expect(order?.version).toBe('1')
+    expect(APPROVAL_REQUEST_TEXT.quote.revision(subjectRevision)).toBe(subjectRevision)
+  })
+
+  it.each(['0', '2', 0, 2, 'Rev.-1', 'Rev.01', 'Rev.+1', 'Rev.1.0', 'Rev. 1', ' Rev.1', 'Rev.1 ', 'rev.1', 'Rev.'])('rejects a non-native subject revision %s', (subjectRevision) => {
+    expect(decodeApprovalRequest(overDelivery({ subjectRevision }))).toBeNull()
+    expect(decodeApprovalRequest(quoteRequest({ subjectRevision }))).toBeNull()
+  })
+
+  it('never accepts a commercial revision token in place of the native concurrency version', () => {
+    expect(decodeApprovalRequest(overDelivery({ version: 'Rev.1' }))).toBeNull()
   })
 
   it.each([

@@ -71,6 +71,8 @@ const KEYS = [
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DECIMAL = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/
 const COUNTER = /^(?:0|[1-9][0-9]*)$/
+// The native owner publishes the commercial revision via SalesDraftApiV1.RevisionText; version stays a separate counter.
+const REVISION = /^Rev\.(?:0|[1-9][0-9]*)$/
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -93,7 +95,7 @@ export function decodeApprovalRequest(body: unknown): ApprovalRequest | null {
   if (kind !== APPROVAL_REQUEST_KIND.quote && kind !== APPROVAL_REQUEST_KIND.overDelivery) return null
   if (!Object.values(APPROVAL_REQUEST_STATUS).includes(status as ApprovalRequestStatus)) return null
   if (!guid(body.subjectId) || typeof body.requestNo !== 'number' || !Number.isInteger(body.requestNo) || body.requestNo < 1) return null
-  if (!counter(body.subjectRevision) || !counter(body.version) || body.version === '0') return null
+  if (typeof body.subjectRevision !== 'string' || !REVISION.test(body.subjectRevision) || !counter(body.version) || body.version === '0') return null
   if (!text(body.requestedBy) || !instant(body.requestedAtUtc)) return null
   if (!optional(body.lineId, guid) || !optional(body.ordered, decimal) || !optional(body.quantity, decimal)
     || !optional(body.requestedTotal, decimal) || !optional(body.loadingInstructionId, guid) || !optional(body.shipmentId, guid)
