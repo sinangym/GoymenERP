@@ -14,7 +14,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await run.ExecuteAsync(guard);
         var receipt = await NativeBaseReceiptAsync(run, "SCRAP");
         var request = new RecordInventoryStockScrapV2(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion,
-            "1", GoodsReceiptTime.AddHours(1), "Hasarlı malzeme");
+            "1", BaseReceiptTime.AddHours(1), "Hasarlı malzeme");
         var record = Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.StockScrapRecord };
         var decision = new DecideInventoryStockScrapV1(InventoryStockScrapDecisionKindV1.Approve, "Fiziksel hurda doğrulandı");
         var approve = Metadata(run) with { ActorId = Guid.NewGuid().ToString("D"), PermissionCode = InventoryPermissionManifestV1.StockScrapApprove };
@@ -59,7 +59,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "SCRAP-ROLLBACK");
         var request = new RecordInventoryStockScrapV2(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion,
-            "1", GoodsReceiptTime.AddHours(1), "Hasarlı malzeme");
+            "1", BaseReceiptTime.AddHours(1), "Hasarlı malzeme");
         await using (var scope = run.Store(CompanyA)) await scope.Store.RecordBaseStockScrapAsync(request, Metadata(run), _ => Task.CompletedTask);
         await using (var scope = run.Store(CompanyA, new RejectBaseScrapDecisionSave()))
             await Assert.ThrowsAsync<IOException>(() => scope.Store.DecideBaseStockScrapAsync(request.ScrapId,

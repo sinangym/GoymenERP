@@ -163,7 +163,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         {
             var label = (await owner.Labels.FindLabelAsync(receipt.Request.LabelId))!;
             var position = new StockPosition(CompanyA, new(StockPartyKind.Company, CompanyA), new(StockPartyKind.Company, CompanyA), receipt.Request.LocationId, label, BlockState.Free);
-            await owner.Movements.RecordMovementAsync(new(Guid.NewGuid(), CompanyA, StockMovementKind.Issue, GoodsReceiptTime.AddHours(1),
+            await owner.Movements.RecordMovementAsync(new(Guid.NewGuid(), CompanyA, StockMovementKind.Issue, BaseReceiptTime.AddHours(1),
                 new("synthetic.partial-base-consumption", Guid.NewGuid()), [StockMovementLine.InBaseUnit(position, StockDirection.Out, label.BaseUnitBinding!, 1m)], CostResult.NotCalculated), Metadata(run));
         }
         Assert.Equal("purchase_invoice_unordered_cost_pending", (await Assert.ThrowsAsync<InvalidOperationException>(() =>

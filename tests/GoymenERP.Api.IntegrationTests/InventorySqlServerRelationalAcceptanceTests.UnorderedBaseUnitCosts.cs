@@ -18,6 +18,9 @@ namespace GoymenERP.Api.IntegrationTests;
 
 public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
+    // The genuine approved piece profile starts on its decision date; kg-only September fixtures cannot open base-unit stock.
+    private static readonly DateTimeOffset BaseReceiptTime = new(
+        GoymenERP.Modules.Settings.Application.ApprovedUnitProfileCatalog.GdcPieceV1.EffectiveFrom.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);
     [SqlServerFact]
     public async Task Whole_native_unordered_base_receipt_initial_cost_updates_current_pool_once_without_rewriting_physical_or_stamp_history()
     {
@@ -72,7 +75,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var label = (await owner.Labels.FindLabelAsync(receipt.Request.LabelId))!;
             var position = new StockPosition(CompanyA, new(StockPartyKind.Company, CompanyA), new(StockPartyKind.Company, CompanyA),
                 receipt.Request.LocationId, label, BlockState.Free);
-            await owner.Movements.RecordMovementAsync(new(Guid.NewGuid(), CompanyA, StockMovementKind.Issue, GoodsReceiptTime.AddHours(1),
+            await owner.Movements.RecordMovementAsync(new(Guid.NewGuid(), CompanyA, StockMovementKind.Issue, BaseReceiptTime.AddHours(1),
                 new("synthetic.base-consumption", Guid.NewGuid()),
                 [StockMovementLine.InBaseUnit(position, StockDirection.Out, label.BaseUnitBinding!, 1m)], CostResult.NotCalculated), Metadata(run));
         }
@@ -135,11 +138,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
     private static async Task<(InventoryUnorderedGoodsReceiptRequestV2 Request, InventoryUnorderedGoodsReceiptResultV2 Result)> NativeBaseReceiptAsync(Run run, string suffix, decimal quantity = 3m)
     {
-        var settings = GoodsReceiptSettings(run); var day = new DateOnly(2026, 9, 23);
+        var settings = GoodsReceiptSettings(run); var day = DateOnly.FromDateTime(BaseReceiptTime.UtcDateTime);
         var profile = await settings.GetUnitProfileAsync(SettingsUnitIdentitiesV1.Piece, day);
+        Assert.True(profile.IsActive && profile.EffectiveFrom <= day && (profile.EffectiveThrough is null || day <= profile.EffectiveThrough));
         var request = new InventoryUnorderedGoodsReceiptRequestV2(Guid.NewGuid(),
             new(CompanyA, Guid.NewGuid(), Guid.NewGuid(), "1", Product, "1", profile.UnitId, profile.Profile.ProfileId,
-                profile.Profile.Version, quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), GoodsReceiptTime, day), Guid.NewGuid(), Guid.NewGuid(), "SYN-BASE-COST-" + suffix,
+                profile.Profile.Version, quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), BaseReceiptTime, day), Guid.NewGuid(), Guid.NewGuid(), "SYN-BASE-COST-" + suffix,
             null, null, [], StockPartyKind.Company, CompanyA, StockPartyKind.Company, CompanyA,
             await run.LocationOfAsync(CompanyA), BlockState.Free, Guid.NewGuid(), null, BaseQuantity: quantity);
         await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString); await connection.OpenAsync();
@@ -163,7 +167,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 QuantityProof: new(lineId, source.ProductId, source.UnitId, request.BaseQuantity.Value, source.UnitProfileId, source.UnitProfileVersion, 0))],
             new(Guid.NewGuid(), 1, new string('a', 64), Guid.NewGuid()));
         return new(InventoryPurchaseInvoiceCostInboxV1.SourceName, Guid.NewGuid(), CompanyA, InventoryPurchaseInvoiceCostInboxV1.EventType,
-            1, JsonSerializer.Serialize(invoice, PurchaseCostJson), GoodsReceiptTime.AddDays(7), "synthetic-base-invoice", null);
+            1, JsonSerializer.Serialize(invoice, PurchaseCostJson), BaseReceiptTime.AddDays(7), "synthetic-base-invoice", null);
     }
     private sealed class SyntheticBaseReceiptProduct(UnitProfileV1 profile) : IInventoryBaseUnitProductSourceV1
     {
