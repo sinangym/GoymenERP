@@ -20,7 +20,7 @@ public static class InventoryTransferPlanCandidateEndpoints
         Common(endpoints.MapGet(BasePath + "/destinations", DestinationsAsync).WithName("ListInventoryTransferPlanDestinationsV1"))
             .Produces<InventoryTransferPlanDestinationsV1>();
         Common(endpoints.MapGet("/api/v2/inventory/transfer-plan-candidates", BaseLabelsAsync).WithName("ListInventoryTransferPlanCandidatesV2"))
-            .Produces<InventoryTransferPlanCandidatesV2>();
+            .Produces<InventoryTransferPlanCandidatesV2>().AllowsEmptyErpBadRequestBody();
         return endpoints;
     }
     private static RouteHandlerBuilder Common(RouteHandlerBuilder route) => route.WithTags("Inventory")
@@ -48,12 +48,13 @@ public static class InventoryTransferPlanCandidateEndpoints
             };
         }
     }
-    internal static async Task<IResult> BaseLabelsAsync(HttpContext context, IInventoryTransferPlanCandidatesV2 source, CancellationToken token)
+    internal static async Task<IResult> BaseLabelsAsync(HttpContext context, IInventoryTransferPlanCandidatesV2 source,
+        string? q, int? limit, CancellationToken token)
     {
         context.Response.Headers.CacheControl = "private, no-store";
-        if (!TryQuery(context.Request.Query, 64, out var q, out var limit)) return Results.Problem(statusCode: 400,
+        if (!TryQuery(context.Request.Query, 64, out var parsedQuery, out var parsedLimit)) return Results.Problem(statusCode: 400,
             extensions: new Dictionary<string, object?> { ["code"] = Invalid });
-        try { return Results.Ok(await source.SearchBaseAsync(q, limit, token)); }
+        try { return Results.Ok(await source.SearchBaseAsync(parsedQuery, parsedLimit, token)); }
         catch (OperationCanceledException) { throw; }
         catch (InventoryTransferException error)
         {
