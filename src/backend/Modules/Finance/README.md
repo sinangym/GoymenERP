@@ -954,3 +954,14 @@ kimlik hash'i kalıcı olarak tekildir. Claim native etki, komut ve audit/outbox
 `THROW 52363` ile durur (forward fix). Sentetik sağlayıcı yalnız test fixture'larında kullanılır.
 Kaynak/model/rollback/HTTP bilinmeyen kanıt ve eşzamanlılık testleri vardır; gerçek SQL, tarayıcı, tam CI ve iki bağımsız
 exact-head K3 kabulü ayrıca gereklidir.
+
+## Ekstre para birimi ve kayıtlı uluslararası IBAN bütünlüğü
+
+Ekstrede açık para birimi varsa mevcut Settings para birimi sahibinin kodu, onaylı banka hesabıyla tekrar doğrulanır;
+uyuşmayan veya doğrulanamayan satır öneri/kesin eşleme üretmez. Kur dönüşümü yapılmaz. Para birimi belirtilmeyen
+CSV/XLSX satırlarının mevcut onaylı hesap bağlamı korunur.
+
+`20261129132840_AddBankStatementRegisteredCounterpartyIbans`, mevcut IBAN sicilinin ülke/uzunluk kurallarını ekstre
+satırına taşır; sütun üst sınırı aynı sicilin 34 karakteridir. Eski migration ve kayıtlar değiştirilmez. Down'ın ilk
+işlemi, eski 26 karakter kuralına sığmayan kayıt varken `THROW 52421` ile durur (forward fix). SQL, tam CI ve bağımsız
+K3 kabulü ayrıca zorunludur.
