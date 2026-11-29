@@ -22,7 +22,7 @@ namespace GoymenERP.Modules.Work.Infrastructure.Collaboration;
 /// nothing to hand to the outbox). Every query names the server-resolved company; record access is the record owner's answer
 /// through <see cref="IWorkRecordAccessPortV1"/>.
 /// </summary>
-public sealed class WorkCollaborationServiceV1(
+public sealed partial class WorkCollaborationServiceV1(
     WorkDbContext database,
     ICompanyContext company,
     ICurrentUser user,
@@ -31,7 +31,7 @@ public sealed class WorkCollaborationServiceV1(
     IWorkPersonDirectoryV1 people,
     IAuditEventCollector audit,
     ICorrelationContext correlation,
-    TimeProvider time) : IWorkCollaborationServiceV1
+    TimeProvider time) : IWorkCollaborationServiceV1, IWorkAiCommandSourceV1
 {
     private static readonly JsonSerializerOptions HashJson = new(JsonSerializerDefaults.Web);
 
