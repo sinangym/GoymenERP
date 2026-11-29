@@ -452,6 +452,17 @@ public sealed class AiWpA3cReadToolsTests
 
         public void Deny(string permission) => denied.Add(permission);
 
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var scope = new PermissionScope(true, true, new HashSet<string>(StringComparer.Ordinal), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
+            var snapshot = new AuthorizationSnapshot("synthetic-inbox-final-image:" + string.Join(",", denied.Order(StringComparer.Ordinal)), new HashSet<Guid> { companyId },
+                permissions.ToDictionary(permission => permission, permission => denied.Contains(permission) ? PermissionScope.Denied : scope, StringComparer.Ordinal));
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, Actor.ToString("D"), snapshot));
+        }
+
+
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,
             CancellationToken cancellationToken = default) =>
             // Any company the user may access is granted here, so the TOOL's own company fence is what a foreign scope meets.

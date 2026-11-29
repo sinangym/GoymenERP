@@ -537,15 +537,15 @@ public sealed partial class WorkInboxReadQueryV1Tests
 
     private static WorkInboxFixture Fixture(IReadOnlyList<IWorkInboxSourceV1> sources,
         SettingsWorkApprovalDurationPolicyV1? policy, Holidays? holidays = null, Rules? rules = null,
-        bool zoneMissing = false, string actor = Checker)
+        bool zoneMissing = false, string actor = Checker, Action? duringPolicy = null)
     {
         var company = new MutableCompanyContext(Company);
         var user = new MutableUser(actor);
         var correlation = new MutableCorrelation();
-        var authority = new Authority();
+        var authority = new Authority(actor);
         var measurements = new Measurements();
         rules ??= new Rules();
-        var query = new WorkInboxReadQueryV1(company, user, correlation, authority, new Durations(policy),
+        var query = new WorkInboxReadQueryV1(company, user, correlation, authority, new Durations(policy) { During = duringPolicy },
             holidays ?? new Holidays(new SettingsWorkHolidayCalendarsV1(Company, [])), measurements, rules,
             new Zone(zoneMissing ? null : Istanbul), new FixedTime(Now), NullLogger<WorkInboxReadQueryV1>.Instance, sources);
         return new(query, company, authority, measurements, rules);
@@ -609,9 +609,29 @@ public sealed partial class WorkInboxReadQueryV1Tests
         }
     }
 
-    private sealed class Authority : IErpAuthorityRevalidationService
+    private sealed class Authority(string actor = Checker) : IErpAuthorityRevalidationService
     {
         public Dictionary<string, PermissionScope> Scopes { get; } = new(StringComparer.Ordinal);
+        public int BatchReads { get; private set; }
+        public bool BatchUnavailable { get; set; }
+        public Action? DuringBatch { get; set; }
+        public Func<AuthorityRevalidationBatch, AuthorityRevalidationBatch>? BatchTransform { get; set; }
+        public IReadOnlyList<string> LastBatchPermissions { get; private set; } = [];
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested(); BatchReads++; LastBatchPermissions = permissions.ToArray();
+            DuringBatch?.Invoke();
+            if (BatchUnavailable) return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            // A controlled immutable image, not sequential permission callbacks presented as one native read.
+            var snapshot = new AuthorizationSnapshot("synthetic-final-image:" + string.Join("|", Scopes.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => pair.Key + ":" + pair.Value.IsGranted + ":" + pair.Value.IsCompanyWide + ":" + string.Join(",", pair.Value.RoleCodes.Order(StringComparer.Ordinal))
+                        + ":" + string.Join(",", pair.Value.SiteIds.Order()) + ":" + string.Join(",", pair.Value.LocationIds.Order()) + ":" + string.Join(",", pair.Value.WorkCenterIds.Order()))), new HashSet<Guid> { companyId },
+                permissions.ToDictionary(permission => permission, permission => Scopes.TryGetValue(permission, out var scope) ? scope : Scope(true, true), StringComparer.Ordinal));
+            var batch = new AuthorityRevalidationBatch(companyId, actor, snapshot);
+            return Task.FromResult<AuthorityRevalidationBatch?>(BatchTransform is null ? batch : BatchTransform(batch));
+        }
+
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,
             CancellationToken cancellationToken = default) =>
@@ -620,19 +640,25 @@ public sealed partial class WorkInboxReadQueryV1Tests
 
     private sealed class Durations(SettingsWorkApprovalDurationPolicyV1? policy) : ISettingsWorkApprovalDurationPolicyProviderV1
     {
+        public Action? During { get; init; }
         public Task<SettingsWorkApprovalDurationPolicyV1> GetWorkApprovalDurationAsync(Guid companyId,
-            CancellationToken cancellationToken = default) =>
-            policy is null ? throw new InvalidOperationException("Settings unavailable.") : Task.FromResult(policy);
+            CancellationToken cancellationToken = default)
+        {
+            During?.Invoke();
+            return policy is null ? throw new InvalidOperationException("Settings unavailable.") : Task.FromResult(policy);
+        }
     }
 
     private sealed class Holidays(SettingsWorkHolidayCalendarsV1? answer) : ISettingsWorkHolidayCalendarProviderV1
     {
         public (int From, int To)? Asked { get; private set; }
+        public Action? During { get; set; }
 
         public Task<SettingsWorkHolidayCalendarsV1> GetWorkHolidayCalendarsAsync(Guid companyId, int fromYear, int toYear,
             CancellationToken cancellationToken = default)
         {
             Asked = (fromYear, toYear);
+            During?.Invoke();
             return answer is null ? throw new InvalidOperationException("Settings unavailable.") : Task.FromResult(answer);
         }
     }
@@ -641,11 +667,13 @@ public sealed partial class WorkInboxReadQueryV1Tests
     {
         public List<(Guid CompanyId, string Kind, IReadOnlyList<WorkApprovalInboxCycleV1> Pending, bool Complete)> Observations { get; } = [];
         public List<WorkApprovalInboxInteractionV1> Interactions { get; } = [];
+        public Action? DuringObservation { get; set; }
 
         public Task ObserveAsync(Guid companyId, string kind, IReadOnlyList<WorkApprovalInboxCycleV1> pending, bool complete,
             CancellationToken cancellationToken = default)
         {
             Observations.Add((companyId, kind, pending, complete));
+            DuringObservation?.Invoke();
             return Task.CompletedTask;
         }
 

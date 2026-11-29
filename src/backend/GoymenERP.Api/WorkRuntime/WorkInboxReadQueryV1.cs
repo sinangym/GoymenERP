@@ -233,11 +233,18 @@ internal sealed class WorkInboxReadQueryV1
             return new(WorkInboxReadOutcomeV1.Unavailable, null);
         }
 
+        // The native revision also binds the caller's other live authority rows. An owner's optional sensitive read
+        // may depend on a permission other than ApproverPermission; a changed image requires a fresh owner projection.
+        var sourcePermissions = selected.Select(source => source.ApproverPermission).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var initialAuthority = await ReadAuthorityImageAsync(context, sourcePermissions, cancellationToken);
+        if (initialAuthority.Refusal is { } initialRefusal) return new(initialRefusal, null);
+
         SettingsWorkApprovalDurationPolicyV1? policy = null;
         var policyRead = false;
         var now = time.GetUtcNow();
         var visible = new List<(IWorkInboxSourceV1 Source, WorkApprovalRuleResolutionV1 Rule, WorkInboxItemV1 Item)>();
         var states = new List<WorkInboxSourceStateV1>();
+        var capturedDecisions = new Dictionary<string, Decision>(StringComparer.Ordinal);
         foreach (var source in selected)
         {
             var decision = await MayDecideAsync(source, context, cancellationToken);
@@ -250,6 +257,7 @@ internal sealed class WorkInboxReadQueryV1
                 continue;
             }
 
+            capturedDecisions.Add(source.Kind, decision);
             var rule = resolved[source.Kind];
             if (!rule.ApproverPermissionMatches)
             {
@@ -334,6 +342,11 @@ internal sealed class WorkInboxReadQueryV1
                 return new(WorkInboxReadOutcomeV1.Denied, null);
             }
         }
+        // Measurements, Settings and holiday owners may await after the initial source grant. Measure all retained
+        // source permissions in one fresh native image last; never release captured cards under an older scope.
+        if (await RequireReleaseAuthorityAsync(context, selected.Where(source => capturedDecisions.ContainsKey(source.Kind)).ToArray(),
+                capturedDecisions, sourcePermissions, initialAuthority.Image, cancellationToken) is { } releaseRefusal)
+            return new(releaseRefusal, null);
         var items = visible.Select(entry => new WorkInboxPageItemV1(
                 entry.Item.Module,
                 entry.Item.Kind,
@@ -473,27 +486,70 @@ internal sealed class WorkInboxReadQueryV1
         {
             var scope = await authority.RevalidatePermissionScopeAsync(
                 source.ApproverPermission, context.CompanyId, cancellationToken);
-            if (!SameContext(context) || scope is not { IsGranted: true })
-            {
-                return default;
-            }
-            if (scope.IsCompanyWide)
-            {
-                return new(true, null);
-            }
-            if (!source.AcceptsScopedApprovers
-                || scope.SiteIds.Count + scope.LocationIds.Count + scope.WorkCenterIds.Count == 0)
-            {
-                return default;
-            }
-            return new(true, new WorkInboxGrantScopeV1(
-                scope.SiteIds.ToHashSet(), scope.LocationIds.ToHashSet(), scope.WorkCenterIds.ToHashSet()));
+            return SameContext(context) ? DecisionFor(source, scope) : default;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogWarning(exception, "Work inbox permission check for {Kind} failed.", source.Kind);
             return default;
         }
+    }
+
+    private static Decision DecisionFor(IWorkInboxSourceV1 source, PermissionScope scope)
+    {
+        if (!scope.IsGranted) return default;
+        if (scope.IsCompanyWide) return new(true, null);
+        if (!source.AcceptsScopedApprovers || scope.SiteIds.Count + scope.LocationIds.Count + scope.WorkCenterIds.Count == 0)
+            return default;
+        return new(true, new WorkInboxGrantScopeV1(scope.SiteIds.ToHashSet(), scope.LocationIds.ToHashSet(), scope.WorkCenterIds.ToHashSet()));
+    }
+
+    private async Task<(AuthorityRevalidationBatch? Image, WorkInboxReadOutcomeV1? Refusal)> ReadAuthorityImageAsync(
+        WorkInboxSourceContextV1 context, IReadOnlyCollection<string> permissions, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!SameContext(context)) return (null, WorkInboxReadOutcomeV1.Denied);
+        if (permissions.Count == 0) return (null, null);
+        AuthorityRevalidationBatch? batch;
+        try { batch = await authority.RevalidatePermissionScopesAsync(permissions, context.CompanyId, token); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "Work inbox source authority image could not be read.");
+            return (null, SameContext(context) ? WorkInboxReadOutcomeV1.Unavailable : WorkInboxReadOutcomeV1.Denied);
+        }
+        token.ThrowIfCancellationRequested();
+        if (!SameContext(context) || batch is { IsDenied: true }) return (null, WorkInboxReadOutcomeV1.Denied);
+        if (batch is null || batch.CompanyId != context.CompanyId || batch.ActorId != context.UserId
+            || batch.Snapshot is not { } snapshot || snapshot.PermissionScopes.Count != permissions.Count
+            || permissions.Any(permission => !snapshot.PermissionScopes.ContainsKey(permission))) return (null, WorkInboxReadOutcomeV1.Unavailable);
+        if (!snapshot.AllowedCompanyIds.Contains(context.CompanyId)) return (null, WorkInboxReadOutcomeV1.Denied);
+        return (batch, null);
+    }
+
+    private async Task<WorkInboxReadOutcomeV1?> RequireReleaseAuthorityAsync(WorkInboxSourceContextV1 context,
+        IReadOnlyList<IWorkInboxSourceV1> retained, IReadOnlyDictionary<string, Decision> captured,
+        IReadOnlyCollection<string> permissions, AuthorityRevalidationBatch? initial, CancellationToken token)
+    {
+        var release = await ReadAuthorityImageAsync(context, permissions, token);
+        if (release.Refusal is { } refusal) return refusal;
+        if (permissions.Count == 0) return null;
+        if (initial is null || release.Image is null
+            || !string.Equals(initial.Snapshot.Revision, release.Image.Snapshot.Revision, StringComparison.Ordinal))
+            return WorkInboxReadOutcomeV1.Unavailable;
+        foreach (var source in retained)
+        {
+            if (!captured.TryGetValue(source.Kind, out var previous)
+                || !release.Image.Snapshot.PermissionScopes.TryGetValue(source.ApproverPermission, out var grant))
+                return WorkInboxReadOutcomeV1.Unavailable;
+            var current = DecisionFor(source, grant);
+            if (!current.Allowed || (current.Scope is null) != (previous.Scope is null)
+                || current.Scope is { } now && previous.Scope is { } before
+                    && (!now.SiteIds.SetEquals(before.SiteIds) || !now.LocationIds.SetEquals(before.LocationIds)
+                        || !now.WorkCenterIds.SetEquals(before.WorkCenterIds))) return WorkInboxReadOutcomeV1.Denied;
+        }
+        // No awaited metadata or owner reads follow this image. A changed scope/authority revision requires a fresh owner
+        // read, not a guessed partial list, HasMore or sensitive-field projection from the former authority.
+        return null;
     }
 
     /// <summary>
