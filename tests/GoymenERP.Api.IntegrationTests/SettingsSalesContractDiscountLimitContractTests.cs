@@ -25,7 +25,7 @@ public sealed class SettingsSalesContractDiscountLimitContractTests
                 "20261117200733_AddFinanceDocumentNumberSeries", "20261117220044_AddFinancePolicyFamilies",
                 "20261120101534_HardenWorkCenterSafetyBufferNullPairs", "20261122181548_AddWorkApprovalDurationPolicies",
                 "20261122202227_AddLegalDeadlineCalendars", "20261122202350_AddAiGatewayPolicyAndBudgetLedger",
-                "20261122224127_Wp2WorkDigestTimes"], database.Database.GetMigrations().TakeLast(13));
+                "20261122224127_Wp2WorkDigestTimes", "20261128203148_AddAiScheduledMorningTaskPolicyLimit"], database.Database.GetMigrations().TakeLast(14));
         Assert.False(database.Database.HasPendingModelChanges());
     }
 
