@@ -39,6 +39,45 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
         Assert.Equal(1, revoked.Store.Current.Version); Assert.Empty(revoked.Store.Committed); Assert.Empty(revoked.Finance.Offers);
     }
 
+    [Theory]
+    [InlineData("operation")] [InlineData("price")] [InlineData("actor")] [InlineData("company")]
+    public async Task Committed_unordered_match_is_withheld_after_owner_release_and_original_key_recovers_once(string loss)
+    {
+        var world = new World(recorded: true); var owner = new UnorderedMatchSource(world.Store);
+        var service = UnorderedService(world, owner); var actor = world.User.Actor;
+        var request = new PurchaseIncomingInvoiceUnorderedMatchRequestV1("1", [Guid.NewGuid()]);
+        var metadata = Metadata("unordered-release");
+        // Unit owner-store completion seam only; native SQL commit/disposal is covered separately.
+        world.Store.AfterMutationRelease = () =>
+        {
+            Assert.False(world.Store.InMutation);
+            if (loss == "operation") world.Authority.Denied = PurchaseIncomingInvoicePermissionNamesV1.Match;
+            if (loss == "price") world.Authority.Denied = PurchasingPermissionManifestV1.OrdersPriceRead;
+            if (loss == "actor") world.User.Actor = "SENTETIK-other-actor";
+            if (loss == "company") world.Company.Set(Guid.NewGuid());
+        };
+        Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => service.MatchUnorderedAsync(world.Id, request, metadata))).Status);
+        Assert.Single(world.Store.Committed); Assert.Equal(2L, world.Store.Current.Version);
+        world.Store.AfterMutationRelease = null; world.Authority.Denied = null; world.User.Actor = actor; world.Company.Set(Company);
+        var replay = await service.MatchUnorderedAsync(world.Id, request, metadata with { CorrelationId = "SENTETIK-later" });
+        Assert.True(replay.IsReplay); Assert.Equal(metadata.CorrelationId, replay.OriginalCorrelationId);
+        Assert.Single(world.Store.Committed); Assert.Equal(1, owner.Calls); Assert.Empty(world.Finance.Offers);
+    }
+
+    [Fact]
+    public async Task Unordered_match_rechecks_operation_after_the_last_price_owner_await_before_any_source_or_write()
+    {
+        var world = new World(recorded: true); var owner = new UnorderedMatchSource(world.Store);
+        world.Authority.AfterMeasure = permission =>
+        {
+            if (permission == PurchasingPermissionManifestV1.OrdersPriceRead)
+                world.Authority.Denied = PurchaseIncomingInvoicePermissionNamesV1.Match;
+        };
+        Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => UnorderedService(world, owner)
+            .MatchUnorderedAsync(world.Id, new("1", [Guid.NewGuid()]), Metadata("unordered-price-await")))).Status);
+        Assert.Empty(world.Store.Committed); Assert.Equal(0, owner.Calls); Assert.Equal(1L, world.Store.Current.Version);
+    }
+
     private static PurchaseIncomingInvoiceWorkflow UnorderedService(World world, IPurchaseUnorderedInvoiceMatchSourceV1? owner) =>
         new(world.Company, world.User, world.Authority, new Correlation(), world.Store, new Clock(), world.Finance, world.Diagnostics,
             unorderedMatching: owner);

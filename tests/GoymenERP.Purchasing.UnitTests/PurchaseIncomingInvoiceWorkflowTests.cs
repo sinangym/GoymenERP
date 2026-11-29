@@ -331,6 +331,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
     private sealed class Store(PurchaseIncomingInvoice initial) : IPurchasingIncomingInvoiceStoreV1
     {
         public Action? BeforeReplayAnswer;
+        public Action? AfterMutationRelease;
         public PurchaseIncomingInvoiceSnapshot Current { get; private set; } = PurchaseIncomingInvoiceSnapshot.Capture(initial);
         public int Reads { get; private set; }
         public bool InMutation { get; private set; }
@@ -374,7 +375,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
                 attempts.Add((command, envelope.IdempotencyKey), (requestHash, envelope.ActorId, result));
                 return result;
             }
-            finally { InMutation = false; }
+            finally { InMutation = false; AfterMutationRelease?.Invoke(); }
         }
         public async Task<PurchasingIncomingInvoiceWriteResult> RecordIncomingInvoiceRefusalAsync(string command,
             PurchasingWriteEnvelope envelope, string requestHash, PurchasingTerminalRefusal refusal,

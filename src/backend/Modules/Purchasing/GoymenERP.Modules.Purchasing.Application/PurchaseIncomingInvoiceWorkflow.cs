@@ -167,6 +167,8 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
                     if (invoice.CompanyId != scope.Company) throw new PurchasingServiceException(503, "service_unavailable");
                     return mutate(invoice, cancellationToken);
                 }, cancellationToken => FenceAsync(scope, cancellationToken), token);
+            // The store owns commit and asynchronous disposal; only a current owner may receive its retained result.
+            await FenceAsync(scope, token);
             return Result(result ?? throw new PurchasingServiceException(404, "not_found"), scope.Company, invoiceId);
         }
         catch (PurchasingVersionConflictException)
@@ -195,9 +197,14 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
     private async Task<PurchaseIncomingInvoiceOperationResultV1> RefuseAsync(Scope scope, Guid invoiceId, string command,
         object request, PurchasingCommandMetadata metadata, string code, CancellationToken token)
     {
-        try { return Result(await store.RecordIncomingInvoiceRefusalAsync(command, Envelope(scope, metadata),
-            PurchasingRequestHash.Compute(command, invoiceId, request), new(409, code, [new("invoice", code)]),
-            cancellationToken => FenceAsync(scope, cancellationToken), token), scope.Company, invoiceId); }
+        try
+        {
+            var retained = await store.RecordIncomingInvoiceRefusalAsync(command, Envelope(scope, metadata),
+                PurchasingRequestHash.Compute(command, invoiceId, request), new(409, code, [new("invoice", code)]),
+                cancellationToken => FenceAsync(scope, cancellationToken), token);
+            await FenceAsync(scope, token);
+            return Result(retained, scope.Company, invoiceId);
+        }
         catch (PurchasingStoreException exception) { throw Map(exception); }
     }
 
@@ -226,12 +233,9 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
         if (!measured.IsGranted || !measured.IsCompanyWide || !Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
         var price = await authority.RevalidatePermissionScopeAsync(PurchasingPermissionManifestV1.OrdersPriceRead, companyId, token);
         if (!price.IsGranted || !price.IsCompanyWide || !Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
-        if (permission == PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance)
-        {
-            // The price permission is another owner await; the deciding permission/delegation must be fresh after it.
-            measured = await authority.RevalidatePermissionScopeAsync(permission, companyId, token);
-            if (!measured.IsGranted || !measured.IsCompanyWide || !Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
-        }
+        // The price permission is another owner await; the native operation must still be authorized after it.
+        measured = await authority.RevalidatePermissionScopeAsync(permission, companyId, token);
+        if (!measured.IsGranted || !measured.IsCompanyWide || !Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
         return new(companyId, actor, permission, measured.RoleCodes.Order(StringComparer.Ordinal).ToArray());
     }
 
