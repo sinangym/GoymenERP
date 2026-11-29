@@ -46,66 +46,75 @@ public sealed partial class InventoryStore
             RequireResolvedCompany();
             if (companyContext.CompanyId != companyId) throw TransferError(403, InventoryTransferCodesV1.Forbidden);
         }
-        try
+        var completed = await RunCoreAsync();
+        // Release only after commit/dispose and native owned cleanup; refusal cannot roll back a committed result.
+        await Fence(token);
+        token.ThrowIfCancellationRequested();
+        return completed;
+
+        async Task<InventoryTransferReceiptResultV1?> RunCoreAsync()
         {
-            lossDecisionFence = Fence;
-            lossDecisionReceiptProven = false;
-            await using var owned = await dbContext.Database.BeginTransactionAsync(token);
             try
             {
-                await Fence(token);
-                var result = replayOnly
-                    ? await FindReceiptKeyReplayAsync(command, GenealogyHash(metadata.IdempotencyKey.Trim()),
-                        hash, metadata.ActorId, Fence, token)
-                    : await mutate(Fence);
-                await Fence(token);
-                // Only a successfully stored native command or a real immutable key replay can commit.
-                // A different-key prior domain decision remains the existing read-only answer, never a new receipt.
-                if (lossDecisionReceiptProven)
+                lossDecisionFence = Fence;
+                lossDecisionReceiptProven = false;
+                await using var owned = await dbContext.Database.BeginTransactionAsync(token);
+                try
                 {
-                    if (lossDecisionAuditWriter.HasPendingDrafts)
-                    {
-                        await lossDecisionAuditWriter.WritePendingAsync(owned.GetDbTransaction(), token);
-                        await Fence(token);
-                    }
-                    if (lossDecisionAuditWriter.HasPendingDrafts)
-                        throw new InvalidOperationException("A loss decision cannot commit pending audit drafts.");
                     await Fence(token);
-                    await owned.CommitAsync(token);
+                    var result = replayOnly
+                        ? await FindReceiptKeyReplayAsync(command, GenealogyHash(metadata.IdempotencyKey.Trim()),
+                            hash, metadata.ActorId, Fence, token)
+                        : await mutate(Fence);
+                    await Fence(token);
+                    // Only a successfully stored native command or a real immutable key replay can commit.
+                    // A different-key prior domain decision remains the existing read-only answer, never a new receipt.
+                    if (lossDecisionReceiptProven)
+                    {
+                        if (lossDecisionAuditWriter.HasPendingDrafts)
+                        {
+                            await lossDecisionAuditWriter.WritePendingAsync(owned.GetDbTransaction(), token);
+                            await Fence(token);
+                        }
+                        if (lossDecisionAuditWriter.HasPendingDrafts)
+                            throw new InvalidOperationException("A loss decision cannot commit pending audit drafts.");
+                        await Fence(token);
+                        await owned.CommitAsync(token);
+                    }
+                    else
+                    {
+                        await owned.RollbackAsync(CancellationToken.None);
+                        dbContext.ChangeTracker.Clear();
+                    }
+                    return result is null ? null : result with { CommandReceiptProven = lossDecisionReceiptProven };
                 }
-                else
+                catch (Exception exception)
                 {
-                    await owned.RollbackAsync(CancellationToken.None);
-                    dbContext.ChangeTracker.Clear();
-                }
-                return result is null ? null : result with { CommandReceiptProven = lossDecisionReceiptProven };
-            }
-            catch (Exception exception)
-            {
-                try { await owned.RollbackAsync(CancellationToken.None); }
-                finally
-                {
-                    try { await owned.DisposeAsync(); }
+                    try { await owned.RollbackAsync(CancellationToken.None); }
                     finally
                     {
-                        try { dbContext.ChangeTracker.Clear(); }
-                        finally { lossDecisionAuditWriter.DiscardPending(); }
+                        try { await owned.DisposeAsync(); }
+                        finally
+                        {
+                            try { dbContext.ChangeTracker.Clear(); }
+                            finally { lossDecisionAuditWriter.DiscardPending(); }
+                        }
                     }
+                    if (exception is DbUpdateException update
+                        && (update is DbUpdateConcurrencyException || IsUniqueConstraintViolation(update)))
+                        throw new LossDecisionSaveRace(update);
+                    if (negativeStockAttempts is not null) await RecordPhysicalRefusalAfterRollbackAsync(exception);
+                    throw;
                 }
-                if (exception is DbUpdateException update
-                    && (update is DbUpdateConcurrencyException || IsUniqueConstraintViolation(update)))
-                    throw new LossDecisionSaveRace(update);
-                if (negativeStockAttempts is not null) await RecordPhysicalRefusalAfterRollbackAsync(exception);
-                throw;
             }
-        }
-        finally
-        {
-            lossDecisionFence = null;
-            lossDecisionReceiptProven = false;
-            negativeValidationTransaction = null;
-            negativeCountBoundaries.Clear();
-            lossDecisionAuditWriter.DiscardPending();
+            finally
+            {
+                lossDecisionFence = null;
+                lossDecisionReceiptProven = false;
+                negativeValidationTransaction = null;
+                negativeCountBoundaries.Clear();
+                lossDecisionAuditWriter.DiscardPending();
+            }
         }
     }
 

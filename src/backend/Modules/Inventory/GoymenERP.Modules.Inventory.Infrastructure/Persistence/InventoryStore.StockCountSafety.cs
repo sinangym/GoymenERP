@@ -59,63 +59,72 @@ public sealed partial class InventoryStore
                 throw StockCountError(403, InventoryStockCountCodesV1.Forbidden);
         }
 
-        stockCountCommandActive = true;
-        try
+        var completed = await RunCoreAsync();
+        // Release only after commit/dispose and native owned cleanup; refusal cannot roll back a committed result.
+        await Fence(token);
+        token.ThrowIfCancellationRequested();
+        return completed;
+
+        async Task<InventoryStockCountResultV1> RunCoreAsync()
         {
-            await using var owned = await dbContext.Database.BeginTransactionAsync(
-                decision ? IsolationLevel.Serializable : IsolationLevel.ReadCommitted, token);
+            stockCountCommandActive = true;
             try
             {
-                await Fence(token);
-                var result = await command(Fence, replayOnly);
-                await Fence(token);
-                // AuditSaveChangesInterceptor may have flushed already; without it use the same scoped writer/TX.
-                if (lossDecisionAuditWriter.HasPendingDrafts)
-                {
-                    await lossDecisionAuditWriter.WritePendingAsync(owned.GetDbTransaction(), token);
-                    await Fence(token);
-                }
-                if (lossDecisionAuditWriter.HasPendingDrafts)
-                    throw StockCountError(503, InventoryStockCountCodesV1.Unavailable);
-                await Fence(token);
-                await owned.CommitAsync(token);
-                return result;
-            }
-            catch (Exception exception)
-            {
-                // Even an unconfirmed rollback or failed dispose must not retain this owned attempt's
-                // tracked mutation/audit drafts. Cleanup errors escape here, before any winner replay.
+                await using var owned = await dbContext.Database.BeginTransactionAsync(
+                    decision ? IsolationLevel.Serializable : IsolationLevel.ReadCommitted, token);
                 try
                 {
-                    await owned.RollbackAsync(CancellationToken.None);
+                    await Fence(token);
+                    var result = await command(Fence, replayOnly);
+                    await Fence(token);
+                    // AuditSaveChangesInterceptor may have flushed already; without it use the same scoped writer/TX.
+                    if (lossDecisionAuditWriter.HasPendingDrafts)
+                    {
+                        await lossDecisionAuditWriter.WritePendingAsync(owned.GetDbTransaction(), token);
+                        await Fence(token);
+                    }
+                    if (lossDecisionAuditWriter.HasPendingDrafts)
+                        throw StockCountError(503, InventoryStockCountCodesV1.Unavailable);
+                    await Fence(token);
+                    await owned.CommitAsync(token);
+                    return result;
                 }
-                finally
+                catch (Exception exception)
                 {
+                    // Even an unconfirmed rollback or failed dispose must not retain this owned attempt's
+                    // tracked mutation/audit drafts. Cleanup errors escape here, before any winner replay.
                     try
                     {
-                        await owned.DisposeAsync();
+                        await owned.RollbackAsync(CancellationToken.None);
                     }
                     finally
                     {
-                        try { dbContext.ChangeTracker.Clear(); }
-                        finally { lossDecisionAuditWriter.DiscardPending(); }
+                        try
+                        {
+                            await owned.DisposeAsync();
+                        }
+                        finally
+                        {
+                            try { dbContext.ChangeTracker.Clear(); }
+                            finally { lossDecisionAuditWriter.DiscardPending(); }
+                        }
                     }
+                    if (exception is DbUpdateException update
+                        && (update is DbUpdateConcurrencyException || IsUniqueConstraintViolation(update)))
+                    {
+                        if (replayOnly) throw StockCountError(409, InventoryStockCountCodesV1.ConcurrentChange, update);
+                        throw new StockCountSaveRace(update);
+                    }
+                    await RecordPhysicalRefusalAfterRollbackAsync(exception);
+                    throw;
                 }
-                if (exception is DbUpdateException update
-                    && (update is DbUpdateConcurrencyException || IsUniqueConstraintViolation(update)))
-                {
-                    if (replayOnly) throw StockCountError(409, InventoryStockCountCodesV1.ConcurrentChange, update);
-                    throw new StockCountSaveRace(update);
-                }
-                await RecordPhysicalRefusalAfterRollbackAsync(exception);
-                throw;
             }
-        }
-        finally
-        {
-            stockCountCommandActive = false;
-            negativeValidationTransaction = null;
-            negativeCountBoundaries.Clear();
+            finally
+            {
+                stockCountCommandActive = false;
+                negativeValidationTransaction = null;
+                negativeCountBoundaries.Clear();
+            }
         }
     }
 

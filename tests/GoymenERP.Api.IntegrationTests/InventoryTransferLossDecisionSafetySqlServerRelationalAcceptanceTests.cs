@@ -10,6 +10,61 @@ namespace GoymenERP.Api.IntegrationTests;
 
 public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
+    [SqlServerFact]
+    public async Task Loss_and_overage_approval_commit_and_dispose_revocation_withhold_response_preserve_one_effect_and_original_replay()
+    {
+        await using var run = await Run.StartAsync();
+        foreach (var overage in new[] { false, true })
+        foreach (var phase in new[] { "commit", "dispose" })
+        {
+            var code = "SYN-RECEIPT-RELEASE-" + Guid.NewGuid().ToString("N");
+            Guid transfer; Guid line; string version;
+            if (overage)
+            {
+                var source = await ReceivedWithOverageAsync(run, code);
+                transfer = source.TransferId; line = source.LineId; version = source.Received.Transfer.Version;
+            }
+            else
+            {
+                var source = await DispatchedLossTransferAsync(run, code);
+                transfer = source.Plan.TransferId; line = source.LineId; version = "2";
+                await LossRequestAsync(run, transfer, line, new(version, At.AddHours(2), LossRenewalExplanation), Metadata(run));
+            }
+            var beforeMovements = await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE CompanyId=@p", ("@p", CompanyA));
+            var metadata = LossChecker(run);
+            var probe = new InventoryCountLossFinalReleaseProbe(phase) { Armed = true };
+            await using var scope = run.Store(CompanyA, probe);
+            Task Fence(CancellationToken _)
+            {
+                if (probe.Lost)
+                {
+                    Assert.Null(scope.DbContext.Database.CurrentTransaction);
+                    throw new InventoryTransferException(403, InventoryTransferCodesV1.Forbidden);
+                }
+                return Task.CompletedTask;
+            }
+            Task<InventoryTransferReceiptResultV1> Invoke(InventoryCommandMetadata input) => overage
+                ? scope.Store.DecideOverageAsync(transfer, line, new(version, InventoryTransferDecisionKindV1.Approve, At.AddHours(3), OverageDecisionReason, 1), input, Fence)
+                : scope.Store.DecideLossAsync(transfer, line, new(version, InventoryTransferDecisionKindV1.Approve, At.AddHours(3), "SENTETIK kayıp kararı", 1), input, Fence);
+            Assert.Equal(403, (await Assert.ThrowsAsync<InventoryTransferException>(() => Invoke(metadata))).Status);
+            Assert.True(probe.Lost); Assert.Null(scope.DbContext.Database.CurrentTransaction); Assert.False(scope.AuditWriter.HasPendingDrafts);
+            var command = overage ? InventoryStore.DecideTransferOverageCommand : InventoryStore.DecideTransferLossCommand;
+            var eventType = overage ? "inventory.transfer.overage-decided.v1" : "inventory.transfer.loss-decided.v1";
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Commands WHERE CommandName=@c AND TargetId=@p", ("@c", command), ("@p", transfer)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@e AND EntityId=@p", ("@e", eventType), ("@p", transfer.ToString("D"))));
+            Assert.Equal(beforeMovements + 1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE CompanyId=@p", ("@p", CompanyA)));
+            probe.Lost = false;
+            Assert.Equal(403, (await Assert.ThrowsAsync<InventoryTransferException>(() => Invoke(metadata))).Status);
+            probe.Armed = false; probe.Lost = false;
+            var replay = await Invoke(metadata with { CorrelationId = "SENTETIK-later" });
+            Assert.True(replay.IsReplay); Assert.True(replay.CommandReceiptProven);
+            Assert.Equal(metadata.CorrelationId, replay.OriginalCorrelationId);
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Commands WHERE CommandName=@c AND TargetId=@p", ("@c", command), ("@p", transfer)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@e AND EntityId=@p", ("@e", eventType), ("@p", transfer.ToString("D"))));
+            Assert.Equal(beforeMovements + 1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE CompanyId=@p", ("@p", CompanyA)));
+        }
+    }
+
     // Real native loss requests, decisions, stock movement and audit; authority refusal is controlled.
     [SqlServerFact]
     public Task Loss_approval_post_save_revocation_rolls_back_the_actual_writeoff_receipt_and_audit() => AssertLossSafetyRollback(true);
@@ -87,7 +142,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Guid? firstTransaction = null; var winnerRecorded = false;
         async Task Fence(CancellationToken _)
         {
-            var current = scope.DbContext.Database.CurrentTransaction!.TransactionId;
+            if (scope.DbContext.Database.CurrentTransaction is not { } active) return; // Final response fence is outside the completed transaction.
+            var current = active.TransactionId;
             firstTransaction ??= current;
             if (current != firstTransaction && !winnerRecorded)
             {

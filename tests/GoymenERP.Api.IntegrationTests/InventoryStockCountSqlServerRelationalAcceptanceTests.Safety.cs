@@ -16,6 +16,61 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
     [SqlServerFact]
+    public async Task Stock_count_record_and_approval_commit_and_dispose_revocation_preserve_committed_effect_and_original_replay()
+    {
+        await using var run = await Run.StartAsync();
+        foreach (var operation in new[] { "record", "approve" })
+        foreach (var phase in new[] { "commit", "dispose" })
+        {
+            var source = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-COUNT-RELEASE-" + Guid.NewGuid().ToString("N"), 100m);
+            var request = Count(source.LabelId, source.LabelVersion, "101");
+            if (operation == "approve")
+                await using (var seed = run.Store(CompanyA))
+                    await seed.Store.RecordStockCountAsync(request, Metadata(run), Authorized);
+            var metadata = Metadata(run) with { ActorId = Guid.NewGuid().ToString("D") };
+            var probe = new InventoryCountLossFinalReleaseProbe(phase) { Armed = true };
+            await using var scope = run.Store(CompanyA, probe);
+            Task Fence(CancellationToken _)
+            {
+                if (probe.Lost)
+                {
+                    Assert.Null(scope.DbContext.Database.CurrentTransaction);
+                    throw new InventoryStockCountException(403, InventoryStockCountCodesV1.Forbidden);
+                }
+                return Task.CompletedTask;
+            }
+            Task<InventoryStockCountResultV1> Invoke(InventoryCommandMetadata input) => operation == "record"
+                ? scope.Store.RecordStockCountAsync(request, input, Fence)
+                : scope.Store.DecideStockCountAsync(request.CountId, new(InventoryStockCountDecisionKindV1.Approve, "Sayım doğrulandı."), input, Fence);
+            Assert.Equal(403, (await Assert.ThrowsAsync<InventoryStockCountException>(() => Invoke(metadata))).Status);
+            Assert.True(probe.Lost); Assert.Null(scope.DbContext.Database.CurrentTransaction); Assert.False(scope.AuditWriter.HasPendingDrafts);
+            var committed = await CountEffectsAsync(run, source.LabelId);
+            var command = operation == "record" ? InventoryStore.RecordStockCountCommand : InventoryStore.DecideStockCountCommand;
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Commands WHERE CommandName=@command AND TargetId=@id", ("@command", command), ("@id", request.CountId)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@event AND EntityId=@id",
+                ("@event", operation == "record" ? "inventory.stock-count.recorded.v1" : "inventory.stock-count.approved.v1"), ("@id", request.CountId.ToString("D"))));
+            probe.Lost = false;
+            Assert.Equal(403, (await Assert.ThrowsAsync<InventoryStockCountException>(() => Invoke(metadata))).Status);
+            Assert.Equal(committed, await CountEffectsAsync(run, source.LabelId));
+            probe.Armed = false; probe.Lost = false;
+            var replay = await Invoke(metadata with { CorrelationId = "SENTETIK-later" });
+            Assert.True(replay.IsReplay); Assert.Equal(metadata.CorrelationId, replay.OriginalCorrelationId);
+            Assert.Equal(committed, await CountEffectsAsync(run, source.LabelId));
+        }
+    }
+
+    private sealed class InventoryCountLossFinalReleaseProbe(string phase) : DbTransactionInterceptor
+    {
+        public bool Armed, Lost;
+        public void Disposed() { if (Armed && phase == "dispose") Lost = true; }
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (Armed && phase == "commit") Lost = true;
+            return Task.CompletedTask;
+        }
+    }
+
+    [SqlServerFact]
     public async Task Stock_count_record_and_decision_entry_refusals_preserve_caller_transaction_changes_and_audit_even_for_replay()
     {
         await using var run = await Run.StartAsync();
@@ -165,7 +220,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Guid? first = null; InventoryStockCountResultV1? winner = null;
             async Task PublishWinner(CancellationToken _)
             {
-                var current = scope.DbContext.Database.CurrentTransaction!.TransactionId;
+                if (scope.DbContext.Database.CurrentTransaction is not { } active) return; // Final response fence is outside the completed transaction.
+                var current = active.TransactionId;
                 first ??= current;
                 if (current != first && winner is null)
                 {

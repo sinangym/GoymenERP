@@ -1230,6 +1230,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests(Xunit.Ab
                 .AddInterceptors(interceptors);
             foreach (var release in extra.OfType<BaseCancelFinalReleaseProbe>())
                 options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
+            foreach (var release in extra.OfType<InventoryCountLossFinalReleaseProbe>())
+                options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
             var dbContext = new InventoryDbContext(options.Options, companyContext);
             var settings = new ApprovedSettingsPrerequisiteProvider(companyContext, new FixedCurrentUser(Actor, company));
             var store = new InventoryStore(dbContext, companyContext, collector, new InventoryKilogramScale(settings),

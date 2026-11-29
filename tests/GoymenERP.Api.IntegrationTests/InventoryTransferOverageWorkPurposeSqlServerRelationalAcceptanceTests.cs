@@ -129,7 +129,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var first = (Guid?)null; var won = false;
         async Task Winner(CancellationToken _)
         {
-            var current = scope.DbContext.Database.CurrentTransaction!.TransactionId;
+            if (scope.DbContext.Database.CurrentTransaction is not { } active) return; // Final response fence is outside the completed transaction.
+            var current = active.TransactionId;
             first ??= current;
             if (current != first && !won)
             {
