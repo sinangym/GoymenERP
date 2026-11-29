@@ -743,7 +743,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Complete the same native transfer base-unit plan/dispatch/receipt-document/partial accept/cancel adapters, actual bucket quantity proof, V2 API/UI, generated migration/snapshot and Logistics source compatibility. Remaining real quantity stays in transit; no fake kg/tolerance/loss. Real unit profiles and final SQL/browser/full CI/two K3 are separate.",
+      "next_action": "Complete typed receipt/partial acceptance and exact-occurrence reverse UI through existing native owners; remove NOPO upstream KG-only prerequisite for approved base profiles. Do not reimplement closed native chain. Final SQL/browser/CI/two K3 and real setup remain separate.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -813,6 +813,28 @@
           "development_duration": "NOT_SEPARATELY_MEASURED",
           "source_delta": "6 files; 99 added/6 removed including 3 existing test files",
           "test_duration": "2s test runtime excluding restore/build; full log retained"
+        },
+        "native_transfer_checkpoint_20261129": {
+          "source_commits": [
+            "878dec752",
+            "81c3a510c",
+            "823c5c543",
+            "be2a1b452",
+            "7db912c65",
+            "3f541dd69",
+            "9d234b57a",
+            "bed957469",
+            "bd17605d6",
+            "834e75bd9"
+          ],
+          "scope": "Same native transfer/ledger: frozen base quantities, actual bucket selection and acceptance occurrence, partial receipt/remainder in transit, guarded reverse, typed candidate/receipt read-list/API and header discovery; actual plan/outgoing-document/dispatch/cancel UI. No invented KG/tolerance/loss/profile or second engine.",
+          "local": "API dependency source build0/0; corrected integration-test-only compile0/0. Native Work/transfer23PASS0skip (16 Work,7 transfer host). Inventory targeted229:228PASS, one old single-AK fixture failed; exact two-AK assertion correction1PASS. Persistence model65:64PASS including generated snapshot/Down, one old reversal FK fixture failed; exact acceptance-occurrence FK correction1PASS. UI20:19PASS; inherited disabled fieldset assertion corrected without production change and full dispatch file3PASS. Original failure logs retained. No claimed single final aggregate run.",
+          "migration": "20261128234223_InventoryBaseUnitTransfersV2 EF10.0.8 generated, old kind/sequence defaults1 and originalKGprecision preserved. Down first52380. No SQL applied.",
+          "remaining": [
+            "Actual receipt create/finalize/partial accept and exact-occurrence reverse UI actions",
+            "NOPO prerequisite approved-base verifier connection",
+            "Final actual SQL/browser/full CI/two exact-head K3 and real approved unit profiles"
+          ]
         }
       }
     },
@@ -1599,10 +1621,8 @@
           "new_master_cases": "47 source/behavior cases included within1429, not added again; synthetic external document evidence does not establish an operational owner bridge."
         },
         "remaining": [
-          "Actual immutable document-line/supplier/account/subject/unit/quantity and businessDate owner evidence adapter; unconfigured503",
-          "Commercial source-price/invoice matching and serialized consumption bridge",
-          "Separate real physical inventory effect where applicable; service has no stock",
-          "Actual SQL/migration apply/rollback/native HTTP/browser/CI/two K3/business acceptance"
+          "Approved non-KG goods still rejected upstream by PurchaseUnorderedAcceptancePrerequisitesV1 -> legacy PurchaseUnitVerifier; connect the existing approved base profile/eligibility proof without changing ordered steel behavior.",
+          "Actual SQL/migration apply/rollback/native HTTP/browser/CI/two K3/business acceptance; real company service-control grants remain human assignment."
         ],
         "sql": "9 native SQL Fact sources compiled; actualSQL NOT_RUN. Purchasing inventory203 unique source names.",
         "runtime_acceptance": "NOT_IMPLEMENTED",
@@ -1657,6 +1677,17 @@
             "skipped": 0,
             "scope": "Existing purchasing API and NOPO transport test files; controlled fetch only, not actual browser acceptance."
           }
+        },
+        "service_control_checkpoint_20261129": {
+          "source_commits": [
+            "a66450c38",
+            "8cb026f4c",
+            "6a3f898d3",
+            "ab266a24d"
+          ],
+          "scope": "Native one-time company service control, different acceptance preparer, immutable occurrence version and partial-invoice reuse; actual purpose/control UI, derived Work follow-ups and endpoint wiring. Existing V2 document hash/actual occurrence evidence, physical receipt transactional participant, commercial review and serialized partial invoice consumption are connected; original V1 unconfigured path is intentionally closed.",
+          "local": "NOPO service UI9PASS0pending; source included in successful current API/test assembly build. Actual SQL/HTTP/browser/full CI/K3 NOT_RUN.",
+          "permissions": "316 total17Critical, narrow service-control permission nonCritical and ungranted."
         }
       },
       "source_delivery_2026_11_28": {
@@ -6635,6 +6666,17 @@
             "active_development_seconds": "NOT_SEPARATELY_MEASURED",
             "phase_timestamps": "Preserved in the host/compile metadata; initial failures and different-head evidence are not overwritten or summed into current-head acceptance."
           }
+        },
+        "shared_work_owner_checkpoint_20261129": {
+          "source_commits": [
+            "dffc22c2b",
+            "6118599b9",
+            "04570b6a5",
+            "bd17605d6"
+          ],
+          "scope": "One native Work approval evidence tool, exact kind/item/expected owner version; code-only owner and native duration proof; current company/authority rechecked after model, at receipt and release. Existing panel/AnswerId/C9 reused; deterministic rules remain before sourced summary. No human preview amount/IBAN/text/links, recommendations/confidence remain off.",
+          "local": "16 native Work cases PASS0skip in work-base-native.trx; Work evidence UI11PASS0pending after real malformed receipt/citation stale classification fix. API/test compile0/0. No actual provider/SQL/browser/full CI/K3 acceptance.",
+          "remaining": "Remaining approved record-family context and final end-to-end actual owner acceptance; no claim that all64 approval runtime flows are accepted."
         }
       }
     },
@@ -6781,6 +6823,17 @@
             "Scoped Node/tsc/lint",
             "Real SQL/runtime/browser/CI/K3 and other B2 families"
           ]
+        },
+        "shared_work_owner_checkpoint_20261129": {
+          "source_commits": [
+            "dffc22c2b",
+            "6118599b9",
+            "04570b6a5",
+            "bd17605d6"
+          ],
+          "scope": "One native Work approval evidence tool, exact kind/item/expected owner version; code-only owner and native duration proof; current company/authority rechecked after model, at receipt and release. Existing panel/AnswerId/C9 reused; deterministic rules remain before sourced summary. No human preview amount/IBAN/text/links, recommendations/confidence remain off.",
+          "local": "16 native Work cases PASS0skip in work-base-native.trx; Work evidence UI11PASS0pending after real malformed receipt/citation stale classification fix. API/test compile0/0. No actual provider/SQL/browser/full CI/K3 acceptance.",
+          "remaining": "Remaining approved record-family context and final end-to-end actual owner acceptance; no claim that all64 approval runtime flows are accepted."
         }
       }
     },
