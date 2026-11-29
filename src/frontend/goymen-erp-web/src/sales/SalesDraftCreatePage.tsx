@@ -33,7 +33,7 @@
  */
 
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { CariQuickCreate } from '../cari/CariQuickCreate'
 import { findQuickCreatedOffer } from '../cari/quickCreateSelection'
 import { PARTY_ROLE_FLAG } from '../cari/contract'
@@ -100,6 +100,9 @@ import { SalesDueTermsEditor } from './SalesDueTermsEditor'
 import { BuyerTaxFields } from './SalesTaxFields'
 import { EMPTY_BUYER_TAX_INPUT, readOptions, situationOf } from './orderTax'
 import { useTaxOptions } from './useTaxOptions'
+import { AI_DOCUMENT_DRAFT_STATE_KEY, decodeDocumentDraftHandoff } from '../ai/documentDraftContract'
+import { DOCUMENT_DRAFT_OWNER_TEXT as DOCUMENT } from '../ai/documentDraftOwnerText'
+import { prepareSalesDocumentLines, verifiedDocumentDate } from './documentDraftHandoff'
 import styles from './SalesDraftCreatePage.module.css'
 
 
@@ -162,6 +165,10 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
   const company = directory.find((entry) => entry.id === companyId)
   // UI-14: the shell's price-write control, re-read on every render (a capability refresh hides the fields at once).
   const priceWrite = hasCapability(shell, SALES_PRICE_WRITE_CAPABILITY)
+  const location = useLocation()
+  const draftContext = hasCapability(shell, SALES_CAPABILITY.draftsCreate) && shell.sessionBinding && shell.activeContext?.userId
+    ? { companyId, actorId: shell.activeContext.userId, sessionEpoch: shell.sessionEpoch, sessionBinding: shell.sessionBinding } : null
+  const documentDraft = decodeDocumentDraftHandoff(location.state?.[AI_DOCUMENT_DRAFT_STATE_KEY], draftContext, 'sales.drafts.create')
 
   const [recalled] = useState(() => recallDraftAttempt(binding))
   const [values, setValues] = useState<OrderDraftFormValues>(() =>
@@ -489,6 +496,22 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
           </Link>
         ) : null}
       </header>
+
+      {documentDraft === null ? null : <section aria-label={DOCUMENT.heading}>
+        <h2>{DOCUMENT.heading}</h2><p>{DOCUMENT.notice}</p>
+        <p>{DOCUMENT.source}: {documentDraft.source.sha256}</p>
+        <Button type="button" disabled={attempt.phase !== 'idle' || values.businessDate !== '' || verifiedDocumentDate(documentDraft) === null}
+          onClick={() => { if (attempt.phase === 'idle' && values.businessDate === '') setValues(current => ({ ...current, businessDate: verifiedDocumentDate(documentDraft) ?? '' })) }}>{DOCUMENT.date}</Button>
+        <Button type="button" disabled={attempt.phase !== 'idle' || sourceOptions === null}
+          onClick={() => {
+            if (attempt.phase !== 'idle' || sourceOptions === null) return
+            const prepared = prepareSalesDocumentLines(documentDraft, values, sourceOptions)
+            if (prepared === null) { setServerMessages([DOCUMENT.unavailable]); return }
+            setChosenProducts(sourceOptions.products.filter(product => prepared.lines.some(line => line.productId === product.productId))
+              .map(option => ({ effectiveOn: values.businessDate, option })))
+            setValues(prepared); setErrors({}); setServerMessages([])
+          }}>{DOCUMENT.lines}</Button>
+      </section>}
 
       {notice === null ? null : (
         <div

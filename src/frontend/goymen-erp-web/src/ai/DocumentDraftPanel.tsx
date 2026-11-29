@@ -89,6 +89,11 @@ async function toBase64(file: Blob): Promise<string> {
 }
 
 export function DocumentDraftPanel({ companyId }: { readonly companyId: string }) {
+  const shell = useShellState()
+  return <DocumentDraftBody key={JSON.stringify([companyId, shell.activeContext?.userId, shell.sessionEpoch, shell.sessionBinding])} companyId={companyId} />
+}
+
+function DocumentDraftBody({ companyId }: { readonly companyId: string }) {
   const boundary = useAuthBoundary()
   const [kind, setKind] = useState<DraftKind>('sales-order')
   const [mode, setMode] = useState<'file' | 'text'>('file')
@@ -215,19 +220,21 @@ function DraftResult({ view, companyId }: { readonly view: DraftView; readonly c
         </div>
       )
     case 'drafted':
-      return <><DraftView draft={view.draft} />
+      return <><DraftView draft={view.draft} companyId={companyId} />
         {view.draft.answerId !== undefined ? <AiFeedbackPanel key={view.draft.answerId} companyId={companyId} answerId={view.draft.answerId} /> : null}</>
     default:
       return null
   }
 }
 
-function DraftView({ draft }: { readonly draft: DocumentDraft }) {
+function DraftView({ draft, companyId }: { readonly draft: DocumentDraft; readonly companyId: string }) {
   const state = useShellState()
   const navigate = useNavigate()
   const capabilityKey = SCREEN_CAPABILITY[draft.openIn.screenCode]
   const capabilityId = CAPABILITY[capabilityKey]
-  const canOpen = hasCapability(state, capabilityId)
+  const context = state.activeContext?.scopeMode === 'single' && state.activeContext.companyId !== null && state.sessionBinding
+    ? { companyId: state.activeContext.companyId, actorId: state.activeContext.userId, sessionEpoch: state.sessionEpoch, sessionBinding: state.sessionBinding } : null
+  const canOpen = context !== null && context.companyId === companyId && hasCapability(state, capabilityId)
   const header: readonly DraftField[] = [
     draft.documentNumber,
     draft.documentDate,
@@ -264,7 +271,7 @@ function DraftView({ draft }: { readonly draft: DocumentDraft }) {
         <button
           type="button"
           className={styles.submitButton}
-          onClick={() => void navigate(CAPABILITY_ROUTE[capabilityId], { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: draft } })}
+          onClick={() => void navigate(CAPABILITY_ROUTE[capabilityId], { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, draft } } })}
         >
           {DRAFT_TEXT.openIn}
         </button>

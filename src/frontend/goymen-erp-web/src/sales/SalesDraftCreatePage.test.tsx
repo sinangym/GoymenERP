@@ -15,9 +15,13 @@ import { resetPendingDrafts } from './pendingDrafts'
 import { unavailableReferenceSource, type UseContactInformation, type UseCurrencyOptions, type UseReferenceOptions } from './referenceSource'
 import { SALES_CAPABILITY, SALES_PRICE_WRITE_CAPABILITY } from './capabilities'
 import { ORDER_FIELD } from './orderDraftForm'
+import { AI_DOCUMENT_DRAFT_STATE_KEY } from '../ai/documentDraftContract'
+import { DOCUMENT_DRAFT_OWNER_TEXT as DOCUMENT } from '../ai/documentDraftOwnerText'
+import { draftBody, draftField } from '../test/aiDocumentDraftFixture'
 import { HEADER_REVISION_TEXT as H, ORDER_DRAFT_TEXT as T, ORDER_TAX_TEXT } from './salesText'
 import {
   ACCOUNT,
+  HARNESS_USER_ID,
   ALL_SALES,
   ADDRESS,
   ADDRESS_TEXT,
@@ -1017,4 +1021,40 @@ describe('inline customer creation owner selection', () => {
     expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe('2026-09-13')
     expect((screen.getByLabelText(T.field.quantity) as HTMLInputElement).value).toBe('420')
   })
+})
+
+
+it('consumes a session-bound AI draft only through the native human form and never sends or substitutes the company account', async () => {
+  const native = installFetch({ capabilities: ALL_SALES })
+  const transport = globalThis.fetch
+  const sessionBinding = `v1.${'b1'.repeat(32)}`
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const answer = await transport(input, init)
+    return String(input).includes('/identity/me') ? json({ ...await answer.json(), authenticationSessionBinding: sessionBinding }) : answer
+  })
+  const app = renderSalesApp(PATH)
+  await formVisible()
+  const raw = draftBody({ draftKind: 'sales-order', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' } })
+  const source = { ...raw, counterparty: { ...raw.counterparty, matchedPartyId: PARTY }, lines: raw.lines.map(line => ({ ...line,
+    matchedProductId: PRODUCT, matchedProductVersion: OPTIONS_A.products[0].productVersion,
+    productCode: draftField('productCode', OPTIONS_A.products[0].code), unit: draftField('unit', OPTIONS_A.products[0].orderUnits[0].code),
+    wallThickness: draftField('wallThickness', null, 'unverified', 'missing'),
+  })) }
+  const context = { companyId: COMPANY_A, actorId: HARNESS_USER_ID, sessionEpoch: 0, sessionBinding }
+  await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, draft: source } } }))
+  await userEvent.click(await screen.findByRole('button', { name: DOCUMENT.date }))
+  expect(screen.getByLabelText(T.field.businessDate)).toHaveValue('2026-11-20')
+  expect(screen.getByLabelText(T.field.customer)).toHaveValue('')
+  await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+  await userEvent.selectOptions(screen.getByLabelText(T.field.currency), CURRENCY)
+  await userEvent.click(screen.getByRole('button', { name: DOCUMENT.lines }))
+  expect(screen.getByLabelText(T.field.product)).toHaveValue(PRODUCT)
+  expect(screen.getByLabelText(T.field.quantity)).toHaveValue('10')
+  expect(screen.getByLabelText(T.field.orderUnit)).toHaveValue(KG)
+  expect(screen.getByLabelText(T.field.customer)).toHaveValue(`${PARTY}|${ACCOUNT}`)
+  expect(native.salesCalls().filter(call => call.method === 'POST')).toHaveLength(0)
+  // Browser history can outlive a login; a handoff from another native session is never consumed.
+  await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, sessionBinding: 'other-session', draft: source } } }))
+  expect(screen.queryByRole('region', { name: DOCUMENT.heading })).toBeNull()
+  expect(native.salesCalls().filter(call => call.method === 'POST')).toHaveLength(0)
 })

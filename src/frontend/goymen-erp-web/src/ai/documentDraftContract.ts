@@ -278,3 +278,21 @@ export function mediaTypeOf(file: { readonly name: string; readonly type: string
   }
   return byExtension[extension] ?? null
 }
+
+
+/** Router state is a preparation hint, bound to the real authenticated session, never an owner command. */
+export interface DocumentDraftOwnerContext {
+  readonly companyId: string
+  readonly actorId: string
+  readonly sessionEpoch: number
+  readonly sessionBinding: string
+}
+export interface DocumentDraftHandoff extends DocumentDraftOwnerContext { readonly draft: DocumentDraft }
+export function decodeDocumentDraftHandoff(raw: unknown, context: DocumentDraftOwnerContext | null, screen: DraftScreenCode): DocumentDraft | null {
+  const value = exact(raw, ['companyId', 'actorId', 'sessionEpoch', 'sessionBinding', 'draft'])
+  if (value === null || context === null || !context.companyId || !context.actorId || !context.sessionBinding
+    || value.companyId !== context.companyId || value.actorId !== context.actorId
+    || value.sessionEpoch !== context.sessionEpoch || value.sessionBinding !== context.sessionBinding) return null
+  const draft = decodeDocumentDraft(value.draft)
+  return draft?.openIn.screenCode === screen ? draft : null
+}

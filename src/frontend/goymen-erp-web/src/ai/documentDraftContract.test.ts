@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeDocumentDraft, draftInvalidFields, draftUnreadableReasons, mediaTypeOf } from './documentDraftContract'
+import { decodeDocumentDraft, decodeDocumentDraftHandoff, draftInvalidFields, draftUnreadableReasons, mediaTypeOf } from './documentDraftContract'
 import { draftBody, draftField as field } from '../test/aiDocumentDraftFixture'
 
 describe('belgeden taslak sözleşmesi', () => {
@@ -57,5 +57,23 @@ describe('B3 durable answer identity', () => {
     const answerId = 'dddddddd-0000-4000-8000-000000000001'
     expect(decodeDocumentDraft({ ...draftBody(), answerId, receipt: {} })).toBeNull()
     expect(decodeDocumentDraft({ ...draftBody(), answerId, createsRecord: true })).toBeNull()
+  })
+})
+
+
+describe('document draft owner handoff remains a session-bound hint', () => {
+  const context = { companyId: 'SENTETIK-company', actorId: 'SENTETIK-actor', sessionEpoch: 2, sessionBinding: 'SENTETIK-auth-session' }
+  const body = draftBody({ draftKind: 'sales-order', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' } })
+  it('revalidates the actual typed draft under the same company, actor and native authentication session', () => {
+    expect(decodeDocumentDraftHandoff({ ...context, draft: body }, context, 'sales.drafts.create')).toEqual(decodeDocumentDraft(body))
+  })
+  it.each([{ companyId: 'other' }, { actorId: 'other' }, { sessionEpoch: 3 }, { sessionBinding: 'other' }, { unexpected: true }])('rejects stale or widened handoff: %j', delta => {
+    expect(decodeDocumentDraftHandoff({ ...context, ...delta, draft: body }, context, 'sales.drafts.create')).toBeNull()
+  })
+  it('rejects raw legacy navigation, another owner family, a missing native session and a fabricated command', () => {
+    expect(decodeDocumentDraftHandoff(body, context, 'sales.drafts.create')).toBeNull()
+    expect(decodeDocumentDraftHandoff({ ...context, draft: body }, context, 'purchasing.invoices.import')).toBeNull()
+    expect(decodeDocumentDraftHandoff({ ...context, draft: body }, { ...context, sessionBinding: '' }, 'sales.drafts.create')).toBeNull()
+    expect(decodeDocumentDraftHandoff({ ...context, draft: { ...body, createsRecord: true } }, context, 'sales.drafts.create')).toBeNull()
   })
 })
