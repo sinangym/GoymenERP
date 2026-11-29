@@ -64,7 +64,7 @@ public sealed class FinanceShellRegistrationTests
         // route and its record control; FIN-S9 (Finance 1.13) the opening-balance route and its propose/approve controls; WP12 (Finance 1.18) the bank-statement route and its import/match controls. A declaration still grants nothing: each route or control service measures its own
         // Finance permission afresh.
         // All current Finance declarations, including the independently staged bank purpose.
-        Assert.Equal(56, finance.Length);
+        Assert.Equal(69, finance.Length);
         Assert.All(finance, item => Assert.Equal(
             !FinanceShellCapabilityRegistryTests.TrainStagedCapabilities.Contains(item.Declaration.CapabilityId),
             item.Declaration.ImplementationAvailable));
@@ -80,6 +80,8 @@ public sealed class FinanceShellRegistrationTests
         Assert.Equal(
             [
                 // Sales 1.25 (UI-70b; SAT-D290): the S-10 customer return screens and the controls of the return detail.
+                (SalesShellCapabilityProvider.ContractDiscountWorkDecisionCapabilityId, null, SalesPermissionManifestV1.ContractsDiscountApprove),
+                (SalesShellCapabilityProvider.CustomerReturnWorkDecisionCapabilityId, null, $"{SalesPermissionManifestV1.ReturnsApprove}+{SalesPermissionManifestV1.OrdersPriceRead}"),
                 (SalesShellCapabilityProvider.CustomerReturnApproveCapabilityId, SalesShellCapabilityProvider.CustomerReturnDetailCapabilityId,
                     $"{SalesPermissionManifestV1.ReturnsRead}+{SalesPermissionManifestV1.OrdersPriceRead}+{SalesPermissionManifestV1.ReturnsApprove}"),
                 (SalesShellCapabilityProvider.CustomerReturnCreateCapabilityId, (string?)null, $"{SalesPermissionManifestV1.ReturnsWrite}+{SalesPermissionManifestV1.OrdersPriceRead}"),
@@ -89,12 +91,14 @@ public sealed class FinanceShellRegistrationTests
                 (SalesShellCapabilityProvider.CustomerReturnListCapabilityId, null, $"{SalesPermissionManifestV1.ReturnsRead}+{SalesPermissionManifestV1.OrdersPriceRead}"),
                 (SalesShellCapabilityProvider.CustomerReturnSubmitCapabilityId, SalesShellCapabilityProvider.CustomerReturnDetailCapabilityId,
                     $"{SalesPermissionManifestV1.ReturnsRead}+{SalesPermissionManifestV1.OrdersPriceRead}+{SalesPermissionManifestV1.ReturnsWrite}"),
+                (SalesShellCapabilityProvider.DiscountWorkDecisionCapabilityId, null, SalesPermissionManifestV1.OrdersDiscountExceptionApprove),
                 (SalesShellCapabilityProvider.DispatchListCapabilityId, null, SalesPermissionManifestV1.DraftsRead),
                 (SalesShellCapabilityProvider.CreateCapabilityId, null, SalesPermissionManifestV1.DraftsCreate),
                 (SalesShellCapabilityProvider.DetailCapabilityId, null, SalesPermissionManifestV1.DraftsRead),
                 (SalesShellCapabilityProvider.ListCapabilityId, null, SalesPermissionManifestV1.DraftsRead),
                 (SalesShellCapabilityProvider.InvoiceCandidateListCapabilityId, null, SalesPermissionManifestV1.InvoicesRead),
                 // Sales 1.27 (API-33 / API-36): the four invoice controls of the S-09 list (invoice read + price read + own name).
+                (SalesShellCapabilityProvider.InvoiceWorkDecisionCapabilityId, null, $"{SalesPermissionManifestV1.InvoicesApprove}+{SalesPermissionManifestV1.OrdersPriceRead}"),
                 (SalesShellCapabilityProvider.InvoiceApproveCapabilityId, SalesShellCapabilityProvider.InvoiceListCapabilityId,
                     $"{SalesPermissionManifestV1.InvoicesRead}+{SalesPermissionManifestV1.OrdersPriceRead}+{SalesPermissionManifestV1.InvoicesApprove}"),
                 (SalesShellCapabilityProvider.InvoiceFinalizeCapabilityId, SalesShellCapabilityProvider.InvoiceListCapabilityId,
@@ -106,6 +110,7 @@ public sealed class FinanceShellRegistrationTests
                 (SalesShellCapabilityProvider.OfficialCancellationCapabilityId, null, SalesPermissionManifestV1.InvoicesFinalize),
                 (SalesShellCapabilityProvider.InvoiceWriteCapabilityId, SalesShellCapabilityProvider.InvoiceListCapabilityId,
                     $"{SalesPermissionManifestV1.InvoicesRead}+{SalesPermissionManifestV1.OrdersPriceRead}+{SalesPermissionManifestV1.InvoicesWrite}"),
+                (SalesShellCapabilityProvider.OrderWorkDecisionCapabilityId, null, SalesPermissionManifestV1.OrdersApprove),
                 (SalesShellCapabilityProvider.ApproveCapabilityId, SalesShellCapabilityProvider.DetailCapabilityId,
                     $"{SalesPermissionManifestV1.DraftsRead}+{SalesPermissionManifestV1.OrdersApprove}"),
                 (SalesShellCapabilityProvider.CancelCapabilityId, SalesShellCapabilityProvider.DetailCapabilityId,
@@ -146,6 +151,9 @@ public sealed class FinanceShellRegistrationTests
                 (SalesShellCapabilityProvider.SourcePlanWriteCapabilityId, SalesShellCapabilityProvider.DetailCapabilityId,
                     $"{SalesPermissionManifestV1.DraftsRead}+{SalesPermissionManifestV1.OrdersSourcePlanWrite}"),
                 // Sales 1.8 (UI-20): the S-01 quote and request screens with their controls.
+                (SalesShellCapabilityProvider.OverDeliveryRequestWorkDecisionCapabilityId, null, SalesPermissionManifestV1.OrdersOverDeliveryApprove),
+                (SalesShellCapabilityProvider.PriceFloorWorkDecisionCapabilityId, null, SalesPermissionManifestV1.OrdersPriceFloorExceptionApprove),
+                (SalesShellCapabilityProvider.QuoteConversionWorkDecisionCapabilityId, null, SalesPermissionManifestV1.QuotesExpiredConversionApprove),
                 (SalesShellCapabilityProvider.QuoteConvertCapabilityId, SalesShellCapabilityProvider.QuoteDetailCapabilityId,
                     $"{SalesPermissionManifestV1.QuotesRead}+{SalesPermissionManifestV1.QuotesWrite}+{SalesPermissionManifestV1.DraftsCreate}"),
                 (SalesShellCapabilityProvider.QuoteCreateCapabilityId, null, SalesPermissionManifestV1.QuotesWrite),
@@ -157,12 +165,16 @@ public sealed class FinanceShellRegistrationTests
                 (SalesShellCapabilityProvider.QuoteWriteCapabilityId, SalesShellCapabilityProvider.QuoteDetailCapabilityId,
                     $"{SalesPermissionManifestV1.QuotesRead}+{SalesPermissionManifestV1.QuotesWrite}"),
                 // Sales 1.11 (UI-80): the reports screen on its own read name.
+                (SalesShellCapabilityProvider.RemainderChangeWorkDecisionCapabilityId, null, SalesPermissionManifestV1.OrdersApprove),
                 (SalesShellCapabilityProvider.ReportsCapabilityId, null, SalesPermissionManifestV1.ReportsRead),
+                (SalesShellCapabilityProvider.RequestWorkDecisionCapabilityId, null, SalesPermissionManifestV1.RequestsApprove),
                 (SalesShellCapabilityProvider.RequestApproveCapabilityId, SalesShellCapabilityProvider.RequestDetailCapabilityId,
                     $"{SalesPermissionManifestV1.RequestsRead}+{SalesPermissionManifestV1.RequestsApprove}"),
                 (SalesShellCapabilityProvider.RequestCreateCapabilityId, null, SalesPermissionManifestV1.RequestsWrite),
                 (SalesShellCapabilityProvider.RequestDetailCapabilityId, null, SalesPermissionManifestV1.RequestsRead),
                 (SalesShellCapabilityProvider.RequestListCapabilityId, null, SalesPermissionManifestV1.RequestsRead),
+                (SalesShellCapabilityProvider.RiskExceptionWorkDecisionCapabilityId, null, SalesPermissionManifestV1.OrdersRiskExceptionApprove),
+                (SalesShellCapabilityProvider.SubcontractInvoiceWorkDecisionCapabilityId, null, $"{SalesPermissionManifestV1.InvoicesApprove}+{SalesPermissionManifestV1.OrdersPriceRead}"),
             ],
             sales);
     }
