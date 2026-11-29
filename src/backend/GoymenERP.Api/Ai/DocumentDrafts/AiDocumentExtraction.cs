@@ -1,6 +1,5 @@
-using GoymenERP.BuildingBlocks.Ai;
-using System.Globalization;
 using System.Text.RegularExpressions;
+using GoymenERP.BuildingBlocks.Ai;
 
 namespace GoymenERP.Api.Ai.DocumentDrafts;
 

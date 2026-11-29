@@ -76,6 +76,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("\\b(?:doc\\s*\\.\\s*RootElement|link|root|callElement|element|source|scope|oldLine|line)\\s*\\.\\s*(?<api>GetProperty)\\s*\\(", 6),
             ]),
             // Microsoft.EntityFrameworkCore tracked EntityEntry.OriginalValues (PropertyValues), not reflection.
+            // +1 native OriginalValues State read admits owner soft-delete of overseer-closed entries; no reflection. K3 pending.
             ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkDbContext.AssistantMemory.cs"] = new("c1d33fa01cb5b7822267cf611149bf04b959a2b4b4c364f71360793a0f73062e",
             [
                 new("\\b(?:(?:entry|parent)\\s*\\.\\s*OriginalValues|original)\\s*\\.\\s*(?<api>GetValue)\\s*<|\\b(?:image|before|line|x)\\s*[!?]?\\s*\\[[^\\]]+\\]\\s*[!?]?\\s*\\.\\s*(?<api>GetValue)\\s*<", 21),

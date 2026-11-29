@@ -728,7 +728,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ["tools/relational_inventory/work.txt"] =
                 // Re-fingerprinted for tren-1 wave 1: +1 facts, ordinal-sorted (6e3a97bd… -> f745f376…).
                 // Source candidate cf039b3eb: measured 57b8c6be -> 62cc81e4; semantic K3 acceptance remains pending.
-                "31f805cbca974532df9ef53e5cf04652a9181b5fe15d6381cb3bb6b24c4bbcad",
+                "561ba4d06b0f647cb35321bca81605d5d9e853550191d31aaa8fadf9e7bce4d0",
         };
     private const string ContinuousIntegrationWorkflowPath = ".github/workflows/ci.yml";
     private const string BackendTestGroupVerifierPath = "tools/verify_backend_test_groups.py";
