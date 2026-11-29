@@ -49,6 +49,26 @@ public sealed partial class FinanceBankStatementSqlServerRelationalAcceptanceTes
     }
 
     [SqlServerFact]
+    public async Task Registered_iban_forward_fix_guard_keeps_legacy_TR26_and_currency_less_lines_representable()
+    {
+        await using var run = await Run.StartAsync();
+        await run.SeedBankAccountAsync();
+        var importId = Guid.NewGuid();
+        await using (var scope = run.Open())
+        {
+            await scope.ReserveAsync("SENTETIK-legacy-r", importId);
+            Assert.Equal(CommandOutcome.Succeeded, (await scope.ParseAsync("SENTETIK-legacy-p", importId, File)).Outcome);
+            var lines = await scope.Db.BankStatementLines.OrderBy(x => x.LineNumber).ToListAsync();
+            Assert.Equal("TR130006200000000000000002", lines[0].CounterpartyIban);
+            Assert.Null(lines[1].CounterpartyIban);
+            Assert.All(lines, line => Assert.Null(line.CurrencyText));
+        }
+        var guard = Assert.IsType<SqlOperation>(new AddBankStatementRegisteredCounterpartyIbans().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.BankStatementLines"));
+    }
+
+    [SqlServerFact]
     public async Task Historical_currency_mismatch_cannot_be_suggested_or_confirmed_after_SQL_reopen()
     {
         await using var run = await Run.StartAsync();
