@@ -14,6 +14,7 @@ using GoymenERP.Modules.Identity.Domain.Users;
 using GoymenERP.Modules.Identity.Infrastructure.Persistence;
 using GoymenERP.Modules.SecurityEvents.Infrastructure.Ai;
 using GoymenERP.Modules.SecurityEvents.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -64,6 +65,19 @@ public sealed partial class SecurityEventsSqlServerRelationalAcceptanceTests
                 ErpPermissions.AiPanelUse, ErpPermissions.PlatformSecurityEventsRead);
             // Company B's user may use the panel but holds no security event read.
             await GrantAiSecurityReaderAsync(factory, TestUsers.CompanyB, TestCompanyIds.CompanyB, ErpPermissions.AiPanelUse);
+            // Runtime readiness does not open the company gateway. Prepare its real versioned policy
+            // with a separate synthetic operator; the security reader's grants stay unchanged.
+            const string policySubject = "SENTETIK-security-summary-policy-operator";
+            await GrantAiSecurityReaderAsync(factory, policySubject, TestCompanyIds.CompanyA, SettingsAiGatewayPermissionsV1.Manage);
+            using (var policyClient = factory.CreateClientFor(policySubject, TestCompanyIds.CompanyA))
+            {
+                policyClient.DefaultRequestHeaders.Add("Idempotency-Key", "security-summary-policy");
+                using var recorded = await policyClient.PostAsJsonAsync("/api/v1/settings/company-policies/ai-gateway/versions",
+                    new RecordAiGatewayPolicyRequestV1("0", 1000, 100, ["Panel"],
+                        [new RecordAiModelRouteV1("Answer", "Confidential", "OnPremises", "SENTETIK-security-summary")],
+                        "SENTETIK fake-provider SQL fixture"));
+                Assert.Equal(HttpStatusCode.NoContent, recorded.StatusCode);
+            }
             var writer = factory.Services.GetRequiredService<ISecurityEventWriterV1>();
             Assert.True((await writer.WriteAsync(ActorDenial(TestCompanyIds.CompanyA, MaskedActorA, 0), CancellationToken.None)).Recorded);
             Assert.True((await writer.WriteAsync(ActorDenial(TestCompanyIds.CompanyA, MaskedActorA, 1), CancellationToken.None)).Recorded);

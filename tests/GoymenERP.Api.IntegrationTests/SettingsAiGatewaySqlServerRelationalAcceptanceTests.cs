@@ -144,7 +144,9 @@ public sealed partial class SettingsCompanyPolicySqlServerRelationalAcceptanceTe
             new RecordAiGatewayPolicyRequestV1("1", 1000, 300, ["Panel", "Summary"], routes, "SENTETIK bütçeli açılış"));
 
         var empty = await editor.GetFromJsonAsync<AiGatewayUsageResponseV1>(AiGatewayRoot + "/usage");
-        Assert.Equal((CompanyA, 0L, 0, false), (empty!.CompanyId, empty.CommittedUnits, empty.EntryCount, empty.AcceptanceMeasured));
+        // The normal host now registers the native C9 feedback owner: zero receipts is measured zero,
+        // whereas false is reserved for a standalone host without an acceptance source.
+        Assert.Equal((CompanyA, 0L, 0, true), (empty!.CompanyId, empty.CommittedUnits, empty.EntryCount, empty.AcceptanceMeasured));
         Assert.Empty(empty.Features);
         Assert.Empty(empty.Acceptance);
         using (var denied = await foreign.GetAsync(AiGatewayRoot + "/usage")) Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
@@ -163,7 +165,8 @@ public sealed partial class SettingsCompanyPolicySqlServerRelationalAcceptanceTe
         Assert.Equal(SettingsAiBudgetReservationOutcomeV1.Reserved, open.Outcome);
 
         var usage = await editor.GetFromJsonAsync<AiGatewayUsageResponseV1>(AiGatewayRoot + "/usage");
-        Assert.Equal((340L, 2, false), (usage!.CommittedUnits, usage.EntryCount, usage.AcceptanceMeasured));
+        Assert.Equal((340L, 2, true), (usage!.CommittedUnits, usage.EntryCount, usage.AcceptanceMeasured));
+        Assert.Empty(usage.Acceptance);
         Assert.Equal([("Panel", 1, 0, 40L), ("Summary", 1, 1, 300L)],
             usage.Features.Select(line => (line.Feature, line.EntryCount, line.OpenReservationCount, line.CommittedUnits)).ToArray());
         Assert.Equal(SettingsAiBudgetMonthV1.Of(DateTimeOffset.UtcNow), usage.BudgetMonth);

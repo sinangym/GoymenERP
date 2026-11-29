@@ -6,6 +6,7 @@ using GoymenERP.Api.Contracts;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
@@ -159,6 +160,7 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
         {
             probe.FailAudit = fault == "audit"; probe.FailOwner = fault == "owner-race";
             var saves = probe.OwnerSaves;
+            var auditFailures = probe.AuditFailures;
             await using (var run = harness.Scope())
             {
                 if (fault == "audit") await Assert.ThrowsAsync<InvalidOperationException>(() => run.CreateAsync("atomic-failure", "SENTETIK-audit"));
@@ -166,6 +168,8 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
                 run.AssertClean();
             }
             Assert.Equal(saves + 1, probe.OwnerSaves); // One mutation attempt, never a mutation retry after absent winner.
+            Assert.Equal(auditFailures + (fault == "audit" ? 1 : 0), probe.AuditFailures);
+            Assert.False(probe.FailAudit);
             Assert.Equal(before, await AtomicCreateFootprintAsync(test));
         }
         await using var retry = harness.Scope();
@@ -383,7 +387,7 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
     }
     private sealed class AtomicCreateProbe : SaveChangesInterceptor
     {
-        public Action? AfterSaved; public bool FailOwner, FailAudit; public int OwnerSaves;
+        public Action? AfterSaved; public bool FailOwner, FailAudit; public int OwnerSaves, AuditFailures;
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData data,
             InterceptionResult<int> result, CancellationToken token = default)
         {
@@ -393,8 +397,11 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
                 OwnerSaves++;
                 if (FailOwner) { FailOwner = false; throw new DbUpdateConcurrencyException("SENTETIK atomic create save race"); }
             }
-            if (data.Context is AuditDbContext && FailAudit)
-            { FailAudit = false; throw new InvalidOperationException("SENTETIK actual scoped Audit append failure"); }
+            // The normal host attaches the actual audit rows to the Counterparty owner before this
+            // interceptor. A separate AuditDbContext save is not required on that native path.
+            if (FailAudit && data.Context is { } owner && owner.ChangeTracker.Entries<AuditEvent>()
+                .Any(entry => entry.State == EntityState.Added))
+            { FailAudit = false; AuditFailures++; throw new InvalidOperationException("SENTETIK actual scoped Audit append failure"); }
             return ValueTask.FromResult(result);
         }
         public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData data, int result, CancellationToken token = default)
