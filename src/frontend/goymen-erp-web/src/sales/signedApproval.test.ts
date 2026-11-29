@@ -48,7 +48,7 @@ describe('WP13 single native command and proof binding', () => {
     expect(JSON.parse(call[0][1].body as string)).toEqual(snapshot().payload)
     expect(call[0][1].headers).toMatchObject({ 'X-Company-Id': COMPANY, 'Idempotency-Key': 'attempt-01', 'X-Correlation-Id': 'attempt-01' })
   })
-  it.each([{ 'Idempotency-Replayed': 'true' }, { 'Idempotency-Replayed': 'other' }])('refuses success without valid replay evidence %j', async headers => {
+  it.each<Record<string, string>>([{ 'Idempotency-Replayed': 'true' }, { 'Idempotency-Replayed': 'other' }])('refuses success without valid replay evidence %j', async headers => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 201, headers })))
     expect((await sendSignedApproval(ORDER, snapshot(), new AbortController().signal)).type).toBe('malformed')
   })
