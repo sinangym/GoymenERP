@@ -152,6 +152,13 @@ public static class AiRuntimeServiceCollectionExtensions
             provider.GetService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>(),
             provider.GetRequiredService<TimeProvider>()));
 
+        services.AddScoped<IAiOwnerToolV1>(provider => new Tools.FinanceReceiptSummaryAiToolV1(
+            provider.GetService<GoymenERP.Modules.Finance.Contracts.IManualReceiptService>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Security.ICurrentUser>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>(),
+            provider.GetRequiredService<TimeProvider>()));
+
         services.AddScoped<IAiOwnerToolV1>(provider => new Tools.AccountingJournalSummaryAiToolV1(
             provider.GetService<GoymenERP.Modules.Accounting.Application.IAccountingOwnerReadV1>(),
             provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),

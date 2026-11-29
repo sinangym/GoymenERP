@@ -47,6 +47,7 @@ export function CompanySetupPage() {
   return <CompanySetupWorkspace key={`${shell.sessionEpoch}:${shell.requestFenceGeneration}`} />
 }
 function CompanySetupWorkspace() {
+  const shell = useShellState()
   const boundary = useAuthBoundary()
   const [view, setView] = useState<RemoteViewState<SetupData>>({ kind: 'initial-loading' })
   const [reload, setReload] = useState(0)

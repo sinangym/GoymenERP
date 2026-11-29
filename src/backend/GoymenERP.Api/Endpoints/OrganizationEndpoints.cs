@@ -466,6 +466,7 @@ public static partial class OrganizationEndpoints
         MapWorkCenterCalendar(group);
         MapCompanyTaxId(group);
         MapCompanyOpening(group);
+        MapCompanySetupStatus(group);
     }
 
     /// <summary>

@@ -132,9 +132,9 @@ public sealed class AiPurchasingInvoiceStatusToolTests
         internal readonly InvoiceOwner Owner;
         internal readonly PurchasingInvoiceStatusAiToolV1 Tool;
         internal readonly string Actor = "SENTETIK-current-actor";
-        internal Fixture(PurchaseIncomingInvoiceStatus status = PurchaseIncomingInvoiceStatus.Matched)
+        internal Fixture(PurchaseIncomingInvoiceStatus status = PurchaseIncomingInvoiceStatus.Matched, Guid? companyId = null)
         {
-            Company.Set(TestCompanyIds.CompanyA); User = new(Company.CompanyId) { Actor = Actor };
+            Company.Set(companyId ?? TestCompanyIds.CompanyA); User = new(Company.CompanyId) { Actor = Actor };
             Service = DispatchProxy.Create<IPurchaseIncomingInvoiceWorkflowV1, InvoiceOwner>(); Owner = (InvoiceOwner)Service;
             Owner.Snapshot = Snapshot(Id, Company.CompanyId, status); Tool = new(Service, Company, User, Authority, TimeProvider.System);
         }

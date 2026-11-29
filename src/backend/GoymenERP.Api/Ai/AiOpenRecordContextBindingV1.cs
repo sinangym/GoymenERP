@@ -28,6 +28,8 @@ internal sealed record AiOpenRecordContextBindingV1(AiOpenRecordContextV1 Contex
         if (context.WorkApproval is not null) return false;
         binding = context.TargetKind switch
         {
+            FinanceReceiptSummaryAiToolV1.TargetKind => new(context, FinanceReceiptSummaryAiToolV1.ToolId,
+                FinanceReceiptSummaryAiToolV1.ToolVersion, FinanceReceiptSummaryAiToolV1.SourceIdField),
             AccountingJournalSummaryAiToolV1.TargetKind => new(context, AccountingJournalSummaryAiToolV1.ToolId,
                 AccountingJournalSummaryAiToolV1.ToolVersion, AccountingJournalSummaryAiToolV1.JournalIdField),
             ManufacturingRecordSummaryAiToolV1.PlanTargetKind => new(context, ManufacturingRecordSummaryAiToolV1.PlanToolId,

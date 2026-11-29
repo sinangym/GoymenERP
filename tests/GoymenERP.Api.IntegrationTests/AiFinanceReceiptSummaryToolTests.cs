@@ -102,9 +102,9 @@ public sealed class AiFinanceReceiptSummaryToolTests
         internal readonly IManualReceiptService Service;
         internal readonly ReceiptOwner Owner;
         internal readonly FinanceReceiptSummaryAiToolV1 Tool;
-        internal Fixture()
+        internal Fixture(Guid? companyId = null)
         {
-            Company.Set(TestCompanyIds.CompanyA); User = new(Company.CompanyId);
+            Company.Set(companyId ?? TestCompanyIds.CompanyA); User = new(Company.CompanyId);
             Service = DispatchProxy.Create<IManualReceiptService, ReceiptOwner>(); Owner = (ReceiptOwner)Service;
             Owner.Detail = new(new(Id, Company.CompanyId, "SENTETIK-PRIVATE-NUMBER", "9007199254740993", SourceStage.Recorded,
                 Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new(2026,11,29), null, new(AmountDisclosure.Redacted, null)),

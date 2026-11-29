@@ -853,7 +853,7 @@ describe('B4 native OTIF query fields', () => {
 
 it('blocks implicit broad ERP queries on an unsupported native record, while keeping explicit general chat separate', async () => {
   const fetch = installFetch([], { capabilities: () => json(READY) })
-  renderShell(`/finans/tahsilatlar/${TARGET_ID}`)
+  renderShell(`/finans/acik-kalemler/${TARGET_ID}`)
   const panel = await openPanel()
   expect(await within(panel).findByText(AI_TEXT.recordContextUnavailable)).toBeTruthy()
   expect(within(panel).queryByRole('textbox')).toBeNull()

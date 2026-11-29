@@ -50,7 +50,7 @@ public sealed partial class AiAskServiceTests
     private sealed class InvoiceContextRig
     {
         internal readonly Harness Common = new();
-        internal readonly AiPurchasingInvoiceStatusToolTests.Fixture Owner = new();
+        internal readonly AiPurchasingInvoiceStatusToolTests.Fixture Owner = new(companyId: Company);
         internal readonly MarginComposer Composer = new() { Text = "Kayıtlı fatura durumu Matched [1]" };
         internal InvoiceContextRig()
         {

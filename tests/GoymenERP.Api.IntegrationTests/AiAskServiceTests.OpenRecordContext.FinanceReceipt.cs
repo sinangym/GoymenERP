@@ -44,7 +44,7 @@ public sealed partial class AiAskServiceTests
     private sealed class ReceiptContextRig
     {
         internal readonly Harness Common = new();
-        internal readonly AiFinanceReceiptSummaryToolTests.Fixture Owner = new();
+        internal readonly AiFinanceReceiptSummaryToolTests.Fixture Owner = new(companyId: Company);
         internal readonly MarginComposer Composer = new() { Text = "Kayıtlı tahsilat durumu Recorded [1]" };
         internal ReceiptContextRig()
         {

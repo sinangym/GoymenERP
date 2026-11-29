@@ -567,6 +567,7 @@ builder.Services.AddLogisticsDefiniteShipmentOutbox();
 // SAT-S10 (LOJ-D19, SAT-D285): the Sales usage mirror is the inbox consumer of that source (registered after it, not enabled).
 builder.Services.AddSalesRiskExceptionUsageInbox();
 builder.Services.AddCompanySetupMessaging();
+builder.Services.AddScoped<CompanySetupStatusReaderV1>();
 builder.Services.AddTrainCompletionOwnerBindings();
 builder.Services.AddInventorySubcontractAllocationRelease();
 builder.Services.AddPurchaseInvoiceImportHost();
