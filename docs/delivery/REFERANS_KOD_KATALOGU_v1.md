@@ -104,3 +104,5 @@ REF-ORDER-01, karma alış atomik onay kaynağı sonrası `1c455df97` sürümün
 29 Kasım REF-UI-03 normal/Critical insan formu ve gerçek capability önkoşulu artımının 5728a35f2 kaynağına güncellendi. Önceki610 checkpointi ayrı korundu; kaynak/test sınıfı ve runtime NOT_RUN değişmedi. Yeni katalog maddesi yoktur.
 
 29 Kasım REF-UI-03 ve REF-WORK-03 gerçek C3 sınır ve C2 native Work owner genişletmesine kaynak/hash/blob/satırlarıyla yenilendi. Önceki kaynak kanıtları ayrı saklandı;50 referans korunur. Geçmiş CI eşliği21, kaynak/test sınıfı29; yeni kullanımın SQL/tarayıcı/tamCI/K3 kabulü NOT_RUN.
+
+29 Kasım kaynak yenilemesi: `14d441bbe13225320f0873e0605587dd42150c09` sürümünde mevcut 50 referansın 109 kaynak/test öğesi ham SHA-256, Git blob ve tekil tam sembol satırıyla karşılaştırıldı; değişen 9 referans bu sürüme bağlandı, önceki kanıtları JSON geçmişinde korundu. Geçmiş CI eşliği 21, kaynak/test sınıfı 29 olarak kaldı; yeni CI, SQL veya runtime kabulü ileri sürülmedi.
