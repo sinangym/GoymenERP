@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace GoymenERP.Modules.Work.Infrastructure.Persistence;
 
@@ -26,8 +27,8 @@ public sealed partial class WorkDbContext
         + " AND [RecordId] <> " + EmptyGuid + "))";
     internal const string TaskStateCheck =
         "([Status] = 1 AND [Version] = 1 AND [ClosedAtUtc] IS NULL AND [ClosedByUserId] IS NULL AND [CancelReason] IS NULL)"
-        + " OR ([Status] = 2 AND [Version] = 2 AND [ClosedAtUtc] IS NOT NULL AND [ClosedByUserId] = [AssigneeUserId] AND [CancelReason] IS NULL)"
-        + " OR ([Status] = 3 AND [Version] = 2 AND [ClosedAtUtc] IS NOT NULL AND [ClosedByUserId] = [AssignerUserId]"
+        + " OR ([Status] = 2 AND [Version] = 2 AND [ClosedAtUtc] IS NOT NULL AND [ClosedByUserId] IS NOT NULL AND [ClosedByUserId] = [AssigneeUserId] AND [CancelReason] IS NULL)"
+        + " OR ([Status] = 3 AND [Version] = 2 AND [ClosedAtUtc] IS NOT NULL AND [ClosedByUserId] IS NOT NULL AND [ClosedByUserId] = [AssignerUserId]"
         + " AND [CancelReason] IS NOT NULL AND LEN([CancelReason]) > 0)";
     internal const string InboxNotificationCheck =
         "[CompanyId] <> " + EmptyGuid + " AND [Id] <> " + EmptyGuid + " AND [RecipientUserId] <> " + EmptyGuid
@@ -96,6 +97,15 @@ public sealed partial class WorkDbContext
         + " AND DATALENGTH([IdempotencyKeySha256]) = 64 AND [IdempotencyKeySha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%'"
         + " AND DATALENGTH([RequestSha256]) = 64 AND [RequestSha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%'"
         + " AND (([Status] IN (200, 201) AND [RefusalCode] IS NULL) OR ([Status] = 409 AND [RefusalCode] IS NOT NULL AND LEN([RefusalCode]) > 0))";
+
+    private static void GuardTaskClosedActorWrite(EntityEntry<IWorkTenantRow> entry)
+    {
+        if (entry.Entity is WorkTaskRow task && entry.State is (EntityState.Added or EntityState.Modified)
+            && task.Status is (2 or 3)
+            && (task.ClosedByUserId is null || task.ClosedByUserId == Guid.Empty
+                || task.ClosedByUserId != (task.Status == 2 ? task.AssigneeUserId : task.AssignerUserId)))
+            throw new InvalidOperationException("A closed work task retains its actual assignee or assigner decision actor.");
+    }
 
     internal DbSet<WorkRecordNoteRow> RecordNotes => Set<WorkRecordNoteRow>();
     internal DbSet<WorkRecordNoteMentionRow> RecordNoteMentions => Set<WorkRecordNoteMentionRow>();

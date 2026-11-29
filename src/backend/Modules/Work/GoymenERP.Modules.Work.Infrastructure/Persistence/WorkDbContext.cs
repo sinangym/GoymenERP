@@ -245,6 +245,7 @@ public sealed partial class WorkDbContext(
             }
 
             GuardAssistantMemoryWrite(entry);
+            GuardTaskClosedActorWrite(entry);
             GuardDelegationWrite(entry);
 
             if (IsAppendOnlyCollaborationRow(entry.Entity) && entry.State != EntityState.Added)

@@ -12,7 +12,7 @@ public sealed partial class WorkDbContext
         + " AND [UpdatedAtUtc] >= [CreatedAtUtc] AND [ExpiresAtUtc] > [UpdatedAtUtc]";
     internal const string AssistantMemoryEntryStateCheck =
         "([State] = 1 AND [EndedAtUtc] IS NULL AND [EndedByUserId] IS NULL AND [CloseReason] IS NULL)"
-        + " OR ([State] = 2 AND [EndedAtUtc] IS NOT NULL AND [EndedByUserId] = [OwnerUserId] AND [CloseReason] IS NULL AND [Version] >= 2)"
+        + " OR ([State] = 2 AND [EndedAtUtc] IS NOT NULL AND [EndedByUserId] IS NOT NULL AND [EndedByUserId] = [OwnerUserId] AND [CloseReason] IS NULL AND [Version] >= 2)"
         + " OR ([State] = 3 AND [EndedAtUtc] IS NOT NULL AND [EndedByUserId] IS NOT NULL AND [EndedByUserId] <> " + EmptyGuid
         + " AND [CloseReason] IS NOT NULL AND LEN([CloseReason]) > 0 AND [Version] >= 2)";
     internal const string AssistantMemoryUserClosureCheck =
@@ -74,6 +74,11 @@ public sealed partial class WorkDbContext
     /// </summary>
     private static void GuardAssistantMemoryWrite(EntityEntry<IWorkTenantRow> entry)
     {
+        if (entry.Entity is WorkAssistantMemoryEntryRow deleted && entry.State is (EntityState.Added or EntityState.Modified)
+            && deleted.State == 2 && (deleted.EndedByUserId is null || deleted.EndedByUserId == Guid.Empty
+                || deleted.EndedByUserId != deleted.OwnerUserId))
+            throw new InvalidOperationException("An owner-deleted assistant memory entry retains its owner as the deletion actor.");
+
         if (entry.Entity is WorkAssistantMemoryOversightViewRow && entry.State != EntityState.Added)
         {
             throw new InvalidOperationException("Work assistant memory views are append-only.");
