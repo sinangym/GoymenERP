@@ -11,12 +11,19 @@ public sealed class ProductPurchaseEligibilityService(ICompanyContext company, I
     IProductPurchaseFamilyRequirementPolicyV1 familyPolicy, ProductUnitProfileAdapter units) : IProductPurchaseEligibilityV1
 {
     private readonly ProductPurchaseReadFence fence = new(company, user, authority);
+    private readonly ProductStockEligibilityService? unorderedBaseUnits;
+    private readonly IProductFamilyDefinitionSourceV2? unorderedDefinitions;
 
     internal ProductPurchaseEligibilityService(ICompanyContext company, ICurrentUser user,
         IErpAuthorityRevalidationService authority, IProductPurchaseRecordReader records,
         IProductPurchaseFamilyRequirementPolicyV1 familyPolicy, ProductUnitProfileAdapter units,
-        ProductPurchaseReadPurpose purpose) : this(company, user, authority, records, familyPolicy, units)
-        => fence = new(company, user, authority, purpose);
+        ProductPurchaseReadPurpose purpose, ProductStockEligibilityService? baseUnits = null,
+        IProductFamilyDefinitionSourceV2? definitions = null) : this(company, user, authority, records, familyPolicy, units)
+    {
+        fence = new(company, user, authority, purpose);
+        if (purpose == ProductPurchaseReadPurpose.UnorderedAcceptance)
+        { unorderedBaseUnits = baseUnits; unorderedDefinitions = definitions; }
+    }
 
     public async Task<ProductPurchaseEligibilityV1> EvaluateAsync(ProductPurchaseSelectionV1 selection,
         CancellationToken cancellationToken)
@@ -35,7 +42,7 @@ public sealed class ProductPurchaseEligibilityService(ICompanyContext company, I
         if (errors.Count > 0) return new(null, errors);
         var purchaseUnit = card.References.Units!.Purchase!.Value;
         if (selection.UnitId != purchaseUnit) return new(null, [new("unitId", "unsupported_purchase_unit")]);
-        var family = await fence.FencedAsync(() => familyPolicy.ValidateAsync(card, cancellationToken), scope, cancellationToken);
+        var family = await fence.FencedAsync(() => ValidateFamilyAsync(card, selection, cancellationToken), scope, cancellationToken);
         if (family is null) throw new ProductOperationException("product_family_policy_invalid", 503);
         if (family.Count > 0) return new(null, family);
         var unit = await fence.FencedAsync(() => units.ReadAsync(purchaseUnit, selection.EffectiveOn,
@@ -45,5 +52,35 @@ public sealed class ProductPurchaseEligibilityService(ICompanyContext company, I
         return new(new(card.Product.Id, card.Product.Version, card.Product.Code, card.Product.Name,
             new(profile.CompanyId, profile.UnitId, profile.UnitCode, profile.Profile.ProfileId,
                 profile.Profile.Version.ToString(CultureInfo.InvariantCulture)), selection.EffectiveOn), []);
+    }
+
+    private async Task<IReadOnlyList<ProductFieldError>> ValidateFamilyAsync(ProductCardView card,
+        ProductPurchaseSelectionV1 selection, CancellationToken token)
+    {
+        // Only the NOPO composition can use the existing non-steel owner. Ordered steel selection stays unchanged.
+        if (unorderedBaseUnits is not null && unorderedDefinitions is not null)
+        {
+            var definition = await unorderedDefinitions.GetAsync(token);
+            ProductFamilyDefinitionRulesV2.RequireWellFormed(definition);
+            if (definition.Families.SingleOrDefault(x => x.Id == card.Product.FamilyId)?.RuleSet
+                == ProductFamilyRuleSetsV2.StockableNonSteel)
+            {
+                var answer = await unorderedBaseUnits.EvaluateBaseUnitAsync(
+                    new(selection.ProductId, selection.ExpectedProductVersion, selection.EffectiveOn), token);
+                if (answer.Snapshot is null)
+                {
+                    if (answer.Errors.Count == 0)
+                        throw new ProductOperationException(ProductFamilyDefinitionRulesV2.InvalidDefinitionCode, 503);
+                    return answer.Errors;
+                }
+                var proof = answer.Snapshot;
+                if (answer.Errors.Count != 0 || proof.ProductId != card.Product.Id || proof.ProductVersion != card.Product.Version
+                    || proof.FamilyId != card.Product.FamilyId || proof.EffectiveOn != selection.EffectiveOn)
+                    throw new ProductOperationException(ProductFamilyDefinitionRulesV2.InvalidDefinitionCode, 503);
+                // No implicit stock/purchase conversion. CanPurchase, lifecycle and version were checked above.
+                return proof.UnitId == selection.UnitId ? [] : [new("unitId", "unsupported_purchase_unit")];
+            }
+        }
+        return await familyPolicy.ValidateAsync(card, token);
     }
 }

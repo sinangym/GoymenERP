@@ -100,6 +100,54 @@ public sealed class ProductBaseUnitStockEligibilityTests
         public Task<IReadOnlyList<ProductFieldError>> ValidateAsync(ProductCardView card, CancellationToken token) => throw new InvalidOperationException("No purchase-family substitute for the released stock proof.");
     }
 
+    [Theory]
+    [InlineData("valid")] [InlineData("not-purchasable")] [InlineData("stale")]
+    [InlineData("purchase-stock-mismatch")] [InlineData("grant")]
+    public async Task Native_NOPO_purchase_and_candidate_paths_use_released_nonsteel_proof_without_the_steel_family_policy(string fault)
+    {
+        var world = NonSteel();
+        var unit = fault == "purchase-stock-mismatch" ? Guid.NewGuid() : StockUnitId;
+        world.Records.Record = world.Records.Record! with
+        {
+            Purchasable = new(fault != "not-purchasable", 1),
+            ReferencesJson = JsonSerializer.Serialize(new ProductReferences(TemplateId, "1", null,
+                new(Stock: StockUnitId, Purchase: unit)), new JsonSerializerOptions(JsonSerializerDefaults.Web))
+        };
+        if (fault == "grant") world.Settings.During = () => world.Authorization.Granted = false;
+        var reads = new NativeNoPoPurchaseReads(world);
+        var owner = new ProductUnorderedAcceptanceSelectionServiceV1(world.Company, world.User, world.Authorization,
+            reads, reads, new UnusedPurchaseReads(), new(world.Settings, world.Company),
+            world.Records, world.Family, new DefinitionSource(Definition()));
+        var selection = new ProductPurchaseSelectionV1(ProductId,
+            fault == "stale" ? "1" : ProductSalesEligibilityServiceTests.Version, unit, On);
+        if (fault == "grant")
+            Assert.Equal(403, (await Assert.ThrowsAsync<ProductOperationException>(() => owner.EvaluateAsync(selection, default))).StatusCode);
+        else
+        {
+            var result = await owner.EvaluateAsync(selection, default);
+            if (fault == "valid")
+            {
+                Assert.Empty(result.Errors); Assert.Equal(StockUnitId, result.Snapshot!.PurchaseUnit.UnitId);
+                var candidate = Assert.Single((await owner.SearchAsync(new(null, On), default)).Items);
+                Assert.Equal((ProductId, StockUnitId), (candidate.ProductId, candidate.UnitId));
+            }
+            else
+            {
+                Assert.Null(result.Snapshot); Assert.NotEmpty(result.Errors);
+            }
+        }
+        Assert.All(world.Authorization.AskedPermissions, p => Assert.Equal(
+            GoymenERP.BuildingBlocks.Security.ErpPermissions.PurchasingGoodsReceiptsRecord, p));
+    }
+
+    private sealed class NativeNoPoPurchaseReads(World world) : IProductPurchaseRecordReader, IProductPurchaseCandidateReader
+    {
+        public Task<ProductStoredRecord?> ReadAsync(ProductPurchaseReadScope scope, Guid id, CancellationToken token) =>
+            Task.FromResult(world.Records.Record);
+        public Task<ProductPurchaseCandidateWindow> ReadAsync(ProductPurchaseReadScope scope, ProductPurchaseCandidateQueryV1 query,
+            CancellationToken token) => Task.FromResult(new ProductPurchaseCandidateWindow([world.Records.Record!], false));
+    }
+
     [Fact]
     public async Task Legacy_family_policy_keeps_nonsteel_out_of_steel_V1_paths_even_with_a_kg_binding()
     {

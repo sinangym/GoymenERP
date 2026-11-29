@@ -18,10 +18,11 @@ public sealed class ProductUnorderedAcceptanceSelectionServiceV1 : IProductUnord
         IProductSalesRecordReader? stockRecords = null, IProductFamilyRequirementPolicyV1? stockPolicy = null,
         IProductFamilyDefinitionSourceV2? stockDefinitions = null)
     {
-        eligibility = new(company, user, authority, records, familyPolicy, units, ProductPurchaseReadPurpose.UnorderedAcceptance);
-        candidates = new(company, user, authority, window, eligibility, ProductPurchaseReadPurpose.UnorderedAcceptance);
         if (stockRecords is not null && stockPolicy is not null && stockDefinitions is not null)
             baseEligibility = new(company, user, authority, stockRecords, stockPolicy, units, stockDefinitions, ProductPurchaseReadPurpose.UnorderedAcceptance);
+        eligibility = new(company, user, authority, records, familyPolicy, units, ProductPurchaseReadPurpose.UnorderedAcceptance,
+            baseEligibility, stockDefinitions);
+        candidates = new(company, user, authority, window, eligibility, ProductPurchaseReadPurpose.UnorderedAcceptance);
     }
     public Task<ProductStockEligibilityV2> EvaluateBaseUnitAsync(ProductStockSelectionV1 selection, CancellationToken token) =>
         baseEligibility?.EvaluateBaseUnitAsync(selection, token)
