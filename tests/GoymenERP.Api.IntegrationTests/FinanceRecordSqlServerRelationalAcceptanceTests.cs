@@ -241,6 +241,7 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
         var pos = new PosCollectionInput("25.50", PosCommissionBearer.Company);
 
         CommandResult saved;
@@ -1611,6 +1612,7 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
         public async Task<SavedDraft> SaveDraftAsync(Owners owners, string amount,
             DateOnly? occurredOn = null, DateOnly? valueOn = null)
         {
+            await SeedApprovedBankAccountAsync(owners);
             await using var a = Service(owners.Company, owners);
             var saved = await a.Service.DraftSaveAsync(a.Context, Key($"save-{Guid.NewGuid():N}"),
                 Save(owners, amount, occurredOn: occurredOn, valueOn: valueOn), CancellationToken.None);
@@ -1724,6 +1726,13 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
         public async Task SeedApprovedBankAccountAsync(Owners owners)
         {
             await using var dbContext = Context(owners.Company);
+            var existing = await dbContext.BankAccounts.SingleOrDefaultAsync(row => row.Id == owners.Bank);
+            if (existing is not null)
+            {
+                Assert.Equal((owners.Company, Currency, 2, true),
+                    (existing.CompanyId, existing.CurrencyId, existing.Status, existing.MoneyMovementEligible));
+                return;
+            }
             dbContext.BankAccounts.Add(new BankAccountRow
             {
                 Id = owners.Bank,

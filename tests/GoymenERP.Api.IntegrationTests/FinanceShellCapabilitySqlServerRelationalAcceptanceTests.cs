@@ -71,6 +71,7 @@ public sealed class FinanceShellCapabilitySqlServerRelationalAcceptanceTests
             await GrantAsync(factory, TestUsers.CompanyA, CompanyA, ErpPermissions.FinanceBankAccountPropose, AccessScopeType.Company, CompanyA);
             await GrantAsync(factory, TestUsers.CompanyA, CompanyA, ErpPermissions.FinanceBankAccountApprove, AccessScopeType.Company, CompanyA);
             await AssertFinanceAsync(factory, CompanyA,
+                "finance.bank-account-iban-change.work-decision", "finance.bank-account.work-decision",
                 "finance.bank-accounts.approve", "finance.bank-accounts.list", "finance.bank-accounts.propose",
                 "finance.receipts.detail", "finance.receipts.draft", "finance.receipts.list");
 
@@ -78,10 +79,12 @@ public sealed class FinanceShellCapabilitySqlServerRelationalAcceptanceTests
             // caller-scoped Accounting period read. Neither is inferred from draft access.
             await GrantAsync(factory, TestUsers.CompanyA, CompanyA, FinancePermissionNames.Record, AccessScopeType.Company, CompanyA);
             await AssertFinanceAsync(factory, CompanyA,
+                "finance.bank-account-iban-change.work-decision", "finance.bank-account.work-decision",
                 "finance.bank-accounts.approve", "finance.bank-accounts.list", "finance.bank-accounts.propose",
                 "finance.receipts.detail", "finance.receipts.draft", "finance.receipts.list");
             await GrantAsync(factory, TestUsers.CompanyA, CompanyA, ErpPermissions.AccountingPeriodsRead, AccessScopeType.Company, CompanyA);
             await AssertFinanceAsync(factory, CompanyA,
+                "finance.bank-account-iban-change.work-decision", "finance.bank-account.work-decision",
                 "finance.bank-accounts.approve", "finance.bank-accounts.list", "finance.bank-accounts.propose",
                 "finance.receipts.detail", "finance.receipts.draft", "finance.receipts.list", "finance.receipts.record");
 
@@ -89,13 +92,14 @@ public sealed class FinanceShellCapabilitySqlServerRelationalAcceptanceTests
             // Each case is ONE actor with exactly the grants it names. The context company differs between a
             // user's two cases, so an earlier grant of that user can never carry into the next case.
 
-            // The approval alone: it is a CONTROL of the F-04 list (its AND names the read too), so nothing opens
-            // — and the reads the shell did not offer are refused by the server, each under its own name.
+            // Bank approval alone opens its two narrow Work decisions, never the general account list
+            // or its list-bound approval control. Each broader read remains refused by its own permission.
             await GrantAsync(factory, TestUsers.CompanyAViewer, CompanyA, ErpPermissions.FinanceBankAccountApprove,
                 AccessScopeType.Company, CompanyA);
             using (var approveAlone = factory.CreateClientFor(TestUsers.CompanyAViewer, CompanyA))
             {
-                Assert.Empty(FinanceOnly(await ReadAsync(approveAlone)));
+                Assert.Equal(new[] { "finance.bank-account-iban-change.work-decision", "finance.bank-account.work-decision" },
+                    FinanceOnly(await ReadAsync(approveAlone)));
                 Assert.Equal(HttpStatusCode.Forbidden, (await approveAlone.GetAsync(FinanceEndpoints.BankAccountsPath)).StatusCode);
                 Assert.Equal(HttpStatusCode.Forbidden, (await approveAlone.GetAsync(FinanceEndpoints.ManualReceiptsPath)).StatusCode);
             }
@@ -104,7 +108,8 @@ public sealed class FinanceShellCapabilitySqlServerRelationalAcceptanceTests
                 FinanceOfficialInvoiceImportPermissionNamesV1.Approve, AccessScopeType.Company, CompanyA);
             using (var importApprove = factory.CreateClientFor(TestUsers.CompanyAViewer, CompanyA))
             {
-                Assert.Equal(new[] { "finance.official-invoice-import.approve" },
+                Assert.Equal(new[] { "finance.bank-account-iban-change.work-decision", "finance.bank-account.work-decision",
+                    "finance.official-invoice-import.approve", "finance.official-invoice-import.work-decision" },
                     FinanceOnly(await ReadAsync(importApprove)));
                 Assert.Equal(HttpStatusCode.Forbidden,
                     (await importApprove.GetAsync(FinanceEndpoints.ManualReceiptsPath)).StatusCode);

@@ -35,6 +35,7 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
 
         CustomerInstrumentCommandResult received;
         await using (var a = run.Instruments(CompanyA, owners))
@@ -157,6 +158,7 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
         var instrument = await run.ReceiveAsync(owners, Receive(owners));
 
         async Task<CustomerInstrumentCommandResult> CollectAsync(string key, string actor)
@@ -205,6 +207,7 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
         var answers = new List<string>();
         await using (var blind = run.Instruments(CompanyA, owners, permissions: new DenyAmount()))
         {
@@ -247,6 +250,7 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
         var other = owners with { Party = Guid.NewGuid(), Account = Guid.NewGuid() };
         var notDue = await run.ReceiveAsync(owners, Receive(owners) with { SerialNumber = "SENTETIK-RISK-1" });
         await run.ReceiveAsync(owners, Receive(owners) with
@@ -360,6 +364,7 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
         }
 
         var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
         await run.ReceiveAsync(owners, Receive(owners));
 
         await using (var context = run.Context(CompanyA))
@@ -476,6 +481,21 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
                 TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new Scope<ICustomerInstrumentService>(dbContext, service,
                 new FinanceContext(company, actor ?? Actor, correlation ?? Correlation, null));
+        }
+
+        public async Task SeedApprovedBankAccountAsync(Owners owners)
+        {
+            await using var db = Context(owners.Company);
+            db.BankAccounts.Add(new BankAccountRow
+            {
+                Id = owners.Bank, CompanyId = owners.Company, CurrencyId = Currency,
+                DisplayName = "SENTETIK banka", BankName = "SENTETIK", AccountType = "Vadesiz",
+                Iban = "TR330006100519786457841326", MoneyMovementEligible = true, Status = 2, Version = 2,
+                ProposedBy = "SENTETIK-bank-maker", ProposedAtUtc = DateTimeOffset.UtcNow,
+                ApprovedBy = "SENTETIK-bank-checker", ApprovedAtUtc = DateTimeOffset.UtcNow,
+                UpdatedAtUtc = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
         }
 
         public async Task<CustomerInstrumentView> ReceiveAsync(Owners owners, CustomerInstrumentReceiveRequest request)

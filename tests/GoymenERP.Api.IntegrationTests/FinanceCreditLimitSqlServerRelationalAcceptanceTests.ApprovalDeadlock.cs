@@ -88,6 +88,13 @@ public sealed partial class FinanceCreditLimitSqlServerRelationalAcceptanceTests
             Assert.Equal(1205, error.Number); Assert.Equal(2, boundaries.Count); repeated.AssertClean();
             await LimitSafetyDurable(run, repeatedId, 1, 1, 0, 0);
         }
+        // The repeated-deadlock case intentionally left this proposal pending. Close that actual
+        // proposal through its native different-person command before proposing another on the same account.
+        await using (var finishRepeated = new LimitSafetyScope(run))
+        {
+            Assert.Equal(CommandOutcome.Succeeded,
+                (await finishRepeated.Decide(repeatedId, false, "limit-deadlock-twice-cleanup")).Outcome);
+        }
         var cleanupId = await LimitSafetyPrepare(run); var rollback = new LimitSafetyRollbackFault();
         await using (var cleanup = new LimitSafetyScope(run, extra: rollback))
         {

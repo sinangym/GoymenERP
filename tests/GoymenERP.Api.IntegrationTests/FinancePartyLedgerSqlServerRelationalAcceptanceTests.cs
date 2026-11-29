@@ -40,6 +40,7 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
     private static readonly Guid Lira = Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b01");
     private static readonly Guid Dollar = Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b02");
     private static readonly Guid LiraBank = Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b03");
+    private static readonly Guid CompanyBLiraBank = Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b08");
     private static readonly Guid DollarBank = Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b04");
     private static readonly Guid ProfileId = Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b05");
     private static readonly Guid Party = Guid.Parse("7e1d2c3b-4a59-4687-9a0b-1c2d3e4f5b06");
@@ -343,19 +344,21 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
             await context.Database.MigrateAsync();
             // The receipt port below is synthetic, but reversal reads the real treasury owner.
             // Seed the actual account/currency identities; the recorded receipt facts supply its balance.
-            foreach (var (bank, currency) in new[] { (LiraBank, Lira), (DollarBank, Dollar) })
+            foreach (var (companyId, bank, currency) in new[]
+                { (CompanyA, LiraBank, Lira), (CompanyA, DollarBank, Dollar), (CompanyB, CompanyBLiraBank, Lira) })
             {
-                context.BankAccounts.Add(new BankAccountRow
+                await using var bankContext = run.Context(companyId, null);
+                bankContext.BankAccounts.Add(new BankAccountRow
                 {
-                    Id = bank, CompanyId = CompanyA, CurrencyId = currency,
+                    Id = bank, CompanyId = companyId, CurrencyId = currency,
                     DisplayName = "SENTETIK ekstre bankası", BankName = "SENTETIK", AccountType = "Vadesiz",
                     Iban = "TR330006100519786457841326", MoneyMovementEligible = true, Status = 2, Version = 2,
                     ProposedBy = "SENTETIK-bank-maker", ProposedAtUtc = DateTimeOffset.UtcNow,
                     ApprovedBy = "SENTETIK-bank-checker", ApprovedAtUtc = DateTimeOffset.UtcNow,
                     UpdatedAtUtc = DateTimeOffset.UtcNow,
                 });
+                await bankContext.SaveChangesAsync();
             }
-            await context.SaveChangesAsync();
             return run;
         }
 
@@ -382,7 +385,7 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
                 replay: true);
             await RecordReceiptAsync(CompanyA, Party, Account, DollarBank, Dollar, "75.50", new DateOnly(2026, 9, 12));
             await RecordReceiptAsync(CompanyA, Guid.NewGuid(), Guid.NewGuid(), LiraBank, Lira, "888.00", new DateOnly(2026, 9, 12));
-            await RecordReceiptAsync(CompanyB, Party, Account, LiraBank, Lira, "999.00", new DateOnly(2026, 9, 12));
+            await RecordReceiptAsync(CompanyB, Party, Account, CompanyBLiraBank, Lira, "999.00", new DateOnly(2026, 9, 12));
             await using (var clerk = Receipts(CompanyA, Party, Account, "SENTETIK-clerk"))
             {
                 Assert.Equal(CommandOutcome.Succeeded, (await clerk.Service.DraftSaveAsync(clerk.Context, Key("draft-only"),
@@ -712,9 +715,10 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
 
         public Task<ReadResult<BankAccountView>> GetAuthorizedAsync(FinanceContext context, Guid accountId,
             CancellationToken cancellationToken) =>
-            Task.FromResult((accountId == LiraBank || accountId == DollarBank) && context.CompanyId == company
+            Task.FromResult((company == CompanyA && (accountId == LiraBank || accountId == DollarBank)
+                || company == CompanyB && accountId == CompanyBLiraBank) && context.CompanyId == company
                 ? new ReadResult<BankAccountView>(ReadOutcome.Found, new BankAccountView(accountId, company,
-                    accountId == LiraBank ? Lira : Dollar, "SENTETIK ekstre bankası", true, true, "1"))
+                    accountId == DollarBank ? Dollar : Lira, "SENTETIK ekstre bankası", true, true, "1"))
                 : new ReadResult<BankAccountView>(ReadOutcome.NotFound, null));
     }
 

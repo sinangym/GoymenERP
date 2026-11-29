@@ -1,6 +1,7 @@
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Contracts;
@@ -10,6 +11,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -250,8 +252,11 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
 
         private ImportScope ImportService(string actor)
         {
-            var company = CompanyScope();
-            var collector = new AuditEventCollector();
+            var owner = Factory.Services.CreateScope();
+            var company = owner.ServiceProvider.GetRequiredService<ICompanyContext>();
+            company.Set(Company);
+            var collector = owner.ServiceProvider.GetRequiredService<AuditEventCollector>();
+            var writer = owner.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var db = Context(company, collector);
             var service = new FinanceOfficialInvoiceImportApprovalServiceV1(db, company, new User(actor),
                 new FinanceOfficialInvoiceImportParserV1(), new AllowImportAuthority(), new AllowSourceAuthority(),
@@ -261,8 +266,8 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
                         ["SENTETIK-FINANCE"], "Integration"),
                     new FinanceAuditEnvelope(FinanceOfficialInvoiceImportPermissionNamesV1.Approve,
                         ["SENTETIK-FINANCE"], "Integration")),
-                TimeProvider.System);
-            return new ImportScope(db, service, new FinanceContext(Company, actor, $"fin-s5-{Guid.NewGuid():N}", null));
+                TimeProvider.System, writer);
+            return new ImportScope(db, owner, service, new FinanceContext(Company, actor, $"fin-s5-{Guid.NewGuid():N}", null));
         }
 
         private static CompanyContext CompanyScope()
@@ -272,7 +277,7 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
             return company;
         }
 
-        private FinanceDbContext Context(CompanyContext company, AuditEventCollector? collector)
+        private FinanceDbContext Context(ICompanyContext company, AuditEventCollector? collector)
         {
             var options = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
@@ -287,12 +292,17 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
 
     private sealed class ImportScope(
         FinanceDbContext db,
+        IServiceScope owner,
         FinanceOfficialInvoiceImportApprovalServiceV1 service,
         FinanceContext context) : IAsyncDisposable
     {
         public FinanceOfficialInvoiceImportApprovalServiceV1 Service => service;
         public FinanceContext Context => context;
-        public ValueTask DisposeAsync() => db.DisposeAsync();
+        public async ValueTask DisposeAsync()
+        {
+            await db.DisposeAsync();
+            owner.Dispose();
+        }
     }
 
     private sealed class User(string actor) : ICurrentUser
