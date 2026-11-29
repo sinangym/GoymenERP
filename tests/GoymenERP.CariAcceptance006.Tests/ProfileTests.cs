@@ -95,7 +95,9 @@ public sealed class ProfileTests
         AcceptanceProfile.Configure(services, "Testing", new RunSettings());
         using var container = services.BuildServiceProvider();
         var catalog = container.GetRequiredService<ShellCapabilityAuthorityCatalog>();
-        Assert.False(catalog.Accepts(ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail));
+        var normalRevision = Assert.IsType<string>(nativeProducer.Invoke(null,
+            new object[] { new IShellCapabilityProvider[] { new CounterpartyShellCapabilityProvider() } }));
+        Assert.False(catalog.Accepts(normalRevision));
     }
 
     [Fact]
