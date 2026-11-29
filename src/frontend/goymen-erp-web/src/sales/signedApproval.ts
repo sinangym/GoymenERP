@@ -51,7 +51,7 @@ export function decodeSignedApprovals(v: unknown, orderId: string): SignedApprov
     const active = v.active
     if (!item(active, orderId) || active.state !== 'Active' || activeItems.length !== 1
       || Object.keys(active).some(key => (active as unknown as Record<string, unknown>)[key] !== (activeItems[0] as unknown as Record<string, unknown>)[key])
-      || v.signedApprovalReceived !== (active.orderRevision === v.orderRevision)) return null
+      || v.signedApprovalReceived && active.orderRevision !== v.orderRevision) return null
   }
   return v as unknown as SignedApprovals
 }
@@ -79,7 +79,7 @@ export async function sendSignedApproval(orderId: string, snapshot: OrderAttempt
     const successStatus = 'documentId' in snapshot.payload ? 201 : 200
     if (response.status !== successStatus) return { type: 'http', status: response.status, problem: decodeProblem(body, response.status) }
     const replay = response.headers.get(REPLAY_HEADER)
-    if (replay !== 'true' && replay !== 'false' || replay === 'true' && !text(response.headers.get(ORIGINAL_CORRELATION_HEADER))) return { type: 'malformed' }
+    if (replay !== null && replay !== 'true' && replay !== 'false' || replay === 'true' && !text(response.headers.get(ORIGINAL_CORRELATION_HEADER))) return { type: 'malformed' }
     const data = decodeSignedApprovals(body, orderId)
     if (data === null) return { type: 'malformed' }
     const payload = snapshot.payload

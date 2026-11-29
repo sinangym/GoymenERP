@@ -15,11 +15,17 @@ describe('WP13 signed native response', () => {
     (v: ReturnType<typeof fixture>) => ({ ...v, orderId: COMPANY }),
     (v: ReturnType<typeof fixture>) => ({ ...v, orderVersion: 9007199254740992 }),
     (v: ReturnType<typeof fixture>) => ({ ...v, active: null }),
-    (v: ReturnType<typeof fixture>) => ({ ...v, signedApprovalReceived: false }),
     (v: ReturnType<typeof fixture>) => ({ ...v, items: [...v.items, ...v.items] }),
     (v: ReturnType<typeof fixture>) => ({ ...v, extra: 'unknown' }),
     (v: ReturnType<typeof fixture>) => ({ ...v, active: { ...v.active, documentSha256: 'invalid' } }),
   ])('refuses mismatched or incomplete owner evidence', change => expect(decodeSignedApprovals(change(fixture()), ORDER)).toBeNull())
+  it('preserves the native false status with a current active document without deriving unavailable order approval', () => {
+    const value = { ...fixture(), signedApprovalReceived: false }
+    expect(decodeSignedApprovals(value, ORDER)).toEqual(value)
+  })
+  it('refuses a positive received flag for an old revision', () => {
+    expect(decodeSignedApprovals({ ...fixture(), orderRevision: 'Rev.1' }, ORDER)).toBeNull()
+  })
   it('keeps an old active revision distinct from current signed acceptance', () => {
     const old = { ...fixture(), orderRevision: 'Rev.1', signedApprovalReceived: false }
     expect(decodeSignedApprovals(old, ORDER)).toEqual(old)
@@ -33,7 +39,7 @@ describe('WP13 signed native response', () => {
 })
 describe('WP13 single native command and proof binding', () => {
   it('sends paired immutable document proof and exactly one command under frozen headers', async () => {
-    const fetcher = vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 201, headers: { 'Idempotency-Replayed': 'false' } }))
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 201 }))
     vi.stubGlobal('fetch', fetcher)
     expect((await sendSignedApproval(ORDER, snapshot(), new AbortController().signal)).type).toBe('succeeded')
     expect(fetcher).toHaveBeenCalledTimes(1)
@@ -42,13 +48,20 @@ describe('WP13 single native command and proof binding', () => {
     expect(JSON.parse(call[0][1].body as string)).toEqual(snapshot().payload)
     expect(call[0][1].headers).toMatchObject({ 'X-Company-Id': COMPANY, 'Idempotency-Key': 'attempt-01', 'X-Correlation-Id': 'attempt-01' })
   })
-  it.each([{}, { 'Idempotency-Replayed': 'true' }, { 'Idempotency-Replayed': 'other' }])('refuses success without valid replay evidence %j', async headers => {
+  it.each([{ 'Idempotency-Replayed': 'true' }, { 'Idempotency-Replayed': 'other' }])('refuses success without valid replay evidence %j', async headers => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 201, headers })))
     expect((await sendSignedApproval(ORDER, snapshot(), new AbortController().signal)).type).toBe('malformed')
   })
+  it.each([
+    { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'original-native-correlation' },
+    { 'Idempotency-Replayed': 'false' },
+  ])('accepts a valid replay proof or explicit legacy fresh marker %j', async headers => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 201, headers })))
+    expect((await sendSignedApproval(ORDER, snapshot(), new AbortController().signal)).type).toBe('succeeded')
+  })
   it('does not treat a different document version as the submitted signed proof', async () => {
     const value = fixture(); const other = { ...value.active!, documentVersionNo: 3 }
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...value, active: other, items: [other] }), { status: 201, headers: { 'Idempotency-Replayed': 'false' } })))
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...value, active: other, items: [other] }), { status: 201 })))
     expect((await sendSignedApproval(ORDER, snapshot(), new AbortController().signal)).type).toBe('malformed')
   })
   it('preserves a native 409 rather than retrying or accepting the customer separately', async () => {
