@@ -374870,7 +374870,14 @@
             "type": "string"
           },
           "totals": {
-            "$ref": "#/components/schemas/SalesInvoiceAmountsView"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesInvoiceAmountsView"
+              }
+            ]
           },
           "lines": {
             "type": "array",
@@ -374895,6 +374902,16 @@
               },
               {
                 "$ref": "#/components/schemas/SalesSubcontractInvoiceLifecycleViewV1"
+              }
+            ]
+          },
+          "amountDisclosure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesPriceDisclosure"
               }
             ]
           }
@@ -374947,10 +374964,16 @@
             "type": "string"
           },
           "netUnitPrice": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "vatPercent": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "withholdingShare": {
             "type": [
@@ -374959,7 +374982,14 @@
             ]
           },
           "amounts": {
-            "$ref": "#/components/schemas/SalesInvoiceAmountsView"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesInvoiceAmountsView"
+              }
+            ]
           }
         }
       },
