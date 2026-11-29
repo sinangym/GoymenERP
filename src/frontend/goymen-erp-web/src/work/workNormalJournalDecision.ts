@@ -45,4 +45,3 @@ export function validNormalJournalPreview(value: Record<string,unknown>, company
     && same(source.recordId,draft.sourceId) && source.link === null && currency.role === 'currency'
     && same(currency.recordId,draft.currencyId) && currency.link === null
 }
-

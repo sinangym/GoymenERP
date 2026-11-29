@@ -64,4 +64,3 @@ okunur; Gizli sınıftır ve ağ geçidi Gizli içeriği bulut modele yönlendir
 `POST /api/v1/ai/document-drafts`: satış siparişi, tedarikçi teyidi, gelen fatura TASLAĞI. Kademeler: yapılı dosya
 (UBL-TR, Satınalma'nın kendi okuyucusuyla; CSV/XLSX bilinen başlıkla) → yerel PDF metni → OCR portu (motor yok) → yerel
 model portu (OPEN-014'e kadar kapalı). Taslak kayıt oluşturmaz; `Ai:Enabled` ve `Ai:DocumentDrafts:Enabled` kapalıdır.
-
