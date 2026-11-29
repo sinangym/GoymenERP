@@ -105453,6 +105453,17 @@
               "x-erp-canonicalization": "trim",
               "x-erp-canonical-max-length": 128
             }
+          },
+          {
+            "name": "X-Counterparty-Merge-Seen-Impact",
+            "in": "header",
+            "description": "Required for a new merge: use the exact seenImpactDigest from a fresh purpose-preview for the same company, parties, versions and actor. Changed impact requires a new preview. May be omitted only when replaying an already retained command with its original key and payload; omitting it for a new command returns 400 without performing the merge.",
+            "schema": {
+              "maxLength": 64,
+              "minLength": 64,
+              "pattern": "^[0-9A-F]{64}$",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
