@@ -6,6 +6,7 @@ using GoymenERP.Modules.Reporting.Domain;
 using GoymenERP.Modules.Reporting.Infrastructure;
 using GoymenERP.Modules.Reporting.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace GoymenERP.Reporting.UnitTests;
 
@@ -23,6 +24,9 @@ internal sealed class ReportingHarness
     public FakeRecall Recall { get; } = new();
     public FakeTrialBalance TrialBalance { get; } = new();
     public FakePartyAging PartyAging { get; } = new();
+    public FakeIntercompany Intercompany { get; } = new();
+    public Action? SavingExport { get; set; }
+    public Action? SavedExport { get; set; }
     public ReportingNotConnectedSourcesV1 NotConnected { get; } = new();
     public FakeAuthority? LastAuthority { get; private set; }
 
@@ -33,11 +37,29 @@ internal sealed class ReportingHarness
         LastAuthority = authority;
         var company = new FixedCompany(companyId);
         return new ReportingServiceV1(Database(company), company, new FakeUser(actor, companyId), authority, StockAging, NotConnected, Recall,
-            NotConnected, TrialBalance, PartyAging, Audit, new FakeCorrelation(), new FixedTime());
+            Intercompany, TrialBalance, PartyAging, Audit, new FakeCorrelation(), new FixedTime());
     }
 
     public ReportingDbContext Database(ICompanyContext? company = null) => new(
-        new DbContextOptionsBuilder<ReportingDbContext>().UseInMemoryDatabase(name).Options, company ?? new FixedCompany(Company));
+        new DbContextOptionsBuilder<ReportingDbContext>().UseInMemoryDatabase(name)
+            .AddInterceptors(new ExportSaveObserver(() => SavingExport?.Invoke(), () => SavedExport?.Invoke())).Options, company ?? new FixedCompany(Company));
+}
+
+// These callbacks observe the real EF save boundary; the unit store does not prove SQL rollback.
+internal sealed class ExportSaveObserver(Action saving, Action saved) : SaveChangesInterceptor
+{
+    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
+        CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context!.ChangeTracker.Entries<ReportingExportRow>().Any(x => x.State == EntityState.Added)) saving();
+        return ValueTask.FromResult(result);
+    }
+    public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+        CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context!.ChangeTracker.Entries<ReportingExportRow>().Any()) saved();
+        return ValueTask.FromResult(result);
+    }
 }
 
 internal sealed class FixedCompany(Guid companyId) : ICompanyContext
@@ -60,11 +82,13 @@ internal sealed class FakeAuthority(params string[] granted) : IErpAuthorityReva
 {
     private readonly HashSet<string> permissions = new(granted, StringComparer.Ordinal);
     public int Calls { get; private set; }
+    public List<string> AskedPermissions { get; } = [];
+    public void Revoke(string permission) => permissions.Remove(permission);
     public int? RevokeAfter { get; set; }
 
     public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
     {
-        Calls++;
+        Calls++; AskedPermissions.Add(permission);
         if (RevokeAfter is { } limit && Calls > limit) return Task.FromResult(PermissionScope.Denied);
         return Task.FromResult(permissions.Contains(permission)
             ? new PermissionScope(true, true, new HashSet<string>(["ROLE-TEST"], StringComparer.Ordinal), new HashSet<Guid>(), new HashSet<Guid>(),
@@ -101,12 +125,14 @@ internal sealed class FakeStockAging : IReportingStockAgingSourceV1
     public Guid? AnswerAs { get; set; }
     public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.Found;
     public List<ReportingStockAgingSourceRowV1> Rows { get; } = [];
+    public Action? AfterRead { get; set; }
 
     public Task<ReportingStockAgingSourcePageV1> ReadAsync(Guid companyId, int page, int pageSize, Guid? productId, Guid? locationId,
         CancellationToken cancellationToken = default)
     {
         AskedCompanies.Add(companyId);
         var slice = Rows.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
+        AfterRead?.Invoke();
         return Task.FromResult(new ReportingStockAgingSourcePageV1(Outcome, AnswerAs ?? companyId, slice, Rows.Count > page * pageSize));
     }
 }
@@ -122,8 +148,9 @@ internal sealed class FakeRecall : IReportingRecallSourceV1
 
 internal sealed class FakeTrialBalance : IReportingTrialBalanceSourceV1
 {
+    public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.Found;
     public Task<ReportingTrialBalanceSourceV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ReportingTrialBalanceSourceV1(ReportingSourceOutcomeV1.Found, companyId,
+        Task.FromResult(new ReportingTrialBalanceSourceV1(Outcome, companyId,
             [new(Guid.Parse("a1000000-0000-4000-8000-000000000001"), Guid.Parse("e1000000-0000-4000-8000-000000000001"), "100", "40", "Debit", "60")],
             "sha256:test"));
 }
@@ -132,13 +159,22 @@ internal sealed class FakePartyAging : IReportingPartyAgingSourceV1
 {
     public List<(Guid Company, bool Receivable)> Asked { get; } = [];
     public bool WindowFull { get; set; }
+    public Action<bool>? AfterRead { get; set; }
     public List<ReportingPartyAgingItemV1> Receivables { get; } = [];
     public List<ReportingPartyAgingItemV1> Payables { get; } = [];
 
     public Task<ReportingPartyAgingSourceV1> ReadAsync(Guid companyId, bool receivable, CancellationToken cancellationToken = default)
     {
         Asked.Add((companyId, receivable));
+        AfterRead?.Invoke(receivable);
         return Task.FromResult(new ReportingPartyAgingSourceV1(ReportingSourceOutcomeV1.Found, companyId,
             receivable ? Receivables : Payables, WindowFull));
     }
+}
+
+internal sealed class FakeIntercompany : IReportingIntercompanySourceV1
+{
+    public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.NotConnected;
+    public Task<ReportingIntercompanySourcePageV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page, int pageSize,
+        CancellationToken cancellationToken = default) => Task.FromResult(new ReportingIntercompanySourcePageV1(Outcome, companyId, [], false));
 }

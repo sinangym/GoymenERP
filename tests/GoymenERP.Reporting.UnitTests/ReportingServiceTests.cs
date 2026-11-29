@@ -326,6 +326,60 @@ public sealed class ReportingServiceTests
         Assert.Contains(",0,40,0,0,0,0,40,1", payables);
     }
 
+    [Theory]
+    [InlineData("csv", ErpPermissions.InventoryLabelsRead, false)]
+    [InlineData("xlsx", ErpPermissions.ReportingExport, true)]
+    [InlineData("zip", ErpPermissions.AccountingJournalsRead, false)]
+    [InlineData("zip", ErpPermissions.ReportingAuditorPackageExport, true)]
+    public async Task Export_bytes_are_not_released_when_required_authority_is_revoked_during_native_save(string format, string revoked, bool afterSave)
+    {
+        var harness = WithStock();
+        var authority = new FakeAuthority([.. InventoryRead, ErpPermissions.ReportingExport,
+            ErpPermissions.ReportingAuditorPackageExport, ErpPermissions.AccountingJournalsRead]);
+        var saveObserved = false;
+        void Revoke() { saveObserved = true; authority.Revoke(revoked); }
+        if (afterSave) harness.SavedExport = Revoke; else harness.SavingExport = Revoke;
+        var service = harness.Service(Reader, ReportingHarness.Company, authority);
+        var error = format == "zip"
+            ? await Assert.ThrowsAsync<ReportingException>(() => service.BuildAuditorPackageAsync(new("2026-01-01", "2026-11-22")))
+            : await Assert.ThrowsAsync<ReportingException>(() => service.ExportAsync("stock-aging", new(format, AgingParameters(), 1, 100, null)));
+        Assert.True(saveObserved); Assert.Equal(403, error.StatusCode);
+        // This proves fail-closed release at the actual EF boundary, not transaction rollback in the unit provider.
+    }
+
+    [Theory]
+    [InlineData(ErpPermissions.AccountingJournalsRead)]
+    [InlineData(ErpPermissions.InventoryLabelsRead)]
+    [InlineData(ErpPermissions.InventoryBalancesRead)]
+    [InlineData(ErpPermissions.ReportingIntercompanyRead)]
+    [InlineData(ErpPermissions.FinanceOpenItemsRead)]
+    [InlineData(ErpPermissions.FinanceOpenItemsAmountRead)]
+    public async Task Auditor_package_revalidates_every_actually_included_owner_after_the_last_section(string revoked)
+    {
+        var harness = WithStock(); harness.Intercompany.Outcome = ReportingSourceOutcomeV1.Found;
+        var authority = new FakeAuthority([.. InventoryRead, ErpPermissions.ReportingAuditorPackageExport, ErpPermissions.AccountingJournalsRead,
+            ErpPermissions.ReportingIntercompanyRead, ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead]);
+        harness.PartyAging.AfterRead = receivable => { if (!receivable) authority.Revoke(revoked); };
+        var error = await Assert.ThrowsAsync<ReportingException>(() => harness.Service(Reader, ReportingHarness.Company, authority)
+            .BuildAuditorPackageAsync(new("2026-01-01", "2026-11-22")));
+        Assert.Equal(403, error.StatusCode);
+        await using var database = harness.Database(); Assert.Empty(await database.Exports.ToListAsync());
+        Assert.Empty(harness.Audit.Events);
+    }
+
+    [Fact]
+    public async Task Auditor_package_does_not_require_a_revoked_permission_for_a_section_that_was_not_connected_or_included()
+    {
+        var harness = WithStock(); harness.TrialBalance.Outcome = ReportingSourceOutcomeV1.NotConnected;
+        var authority = new FakeAuthority([.. InventoryRead, ErpPermissions.ReportingAuditorPackageExport, ErpPermissions.AccountingJournalsRead]);
+        harness.StockAging.AfterRead = () => authority.Revoke(ErpPermissions.AccountingJournalsRead);
+        var file = await harness.Service(Reader, ReportingHarness.Company, authority).BuildAuditorPackageAsync(new("2026-01-01", "2026-11-22"));
+        using var archive = new ZipArchive(new MemoryStream(file.Content));
+        Assert.Contains("sections/stock-positions.csv", archive.Entries.Select(x => x.FullName));
+        Assert.DoesNotContain("sections/trial-balance.csv", archive.Entries.Select(x => x.FullName));
+        Assert.Equal(1, authority.AskedPermissions.Count(x => x == ErpPermissions.AccountingJournalsRead));
+    }
+
     private static async Task<(int, string)> Code(Func<Task> action)
     {
         var exception = await Assert.ThrowsAsync<ReportingException>(action);

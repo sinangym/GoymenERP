@@ -1,10 +1,17 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Infrastructure.Persistence;
+using GoymenERP.Modules.Audit.Infrastructure.Services;
+using GoymenERP.Modules.Reporting.Domain;
+using GoymenERP.Modules.Reporting.Infrastructure;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Organization.Infrastructure.Persistence;
 using GoymenERP.Modules.Reporting.Infrastructure.Persistence;
 using GoymenERP.Modules.Reporting.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -72,6 +79,60 @@ public sealed class ReportingSqlServerRelationalAcceptanceTests
             var foreign = await port.ReadAsync(new InventoryStockAgingQueryV1(TestCompanyIds.CompanyB, 1, 50, null, null));
             Assert.Equal(InventoryStockAgingOutcomeV1.Denied, foreign.Outcome);
         });
+    }
+
+    [SqlServerFact]
+    public async Task Auditor_export_revoked_after_SQL_save_rolls_back_the_native_export_and_real_audit_before_releasing_any_bytes()
+    {
+        await WithDatabaseAsync(async (connectionString, _) =>
+        {
+            var company = new CompanyContext(); company.Set(TestCompanyIds.CompanyA);
+            var collector = new AuditEventCollector(); var authority = new ExportAuthority();
+            await using var db = new ReportingDbContext(new DbContextOptionsBuilder<ReportingDbContext>()
+                .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", ReportingDbContext.Schema))
+                .AddInterceptors(new AuditSaveChangesInterceptor(collector, company), new RevokeExportAfterSave(authority)).Options, company);
+            var sources = new ReportingNotConnectedSourcesV1();
+            var service = new ReportingServiceV1(db, company, new ExportUser(), authority, sources, sources, sources, sources, sources,
+                sources, collector, new ExportCorrelation(), TimeProvider.System);
+            var error = await Assert.ThrowsAsync<ReportingException>(() => service.BuildAuditorPackageAsync(new("2026-01-01", "2026-11-22")));
+            Assert.Equal(403, error.StatusCode); Assert.True(authority.Revoked);
+            Assert.Equal(0, await CountAsync(connectionString, "ExportRecords", TestCompanyIds.CompanyA));
+            Assert.Empty(await db.Set<GoymenERP.Modules.Audit.Domain.Events.AuditEvent>()
+                .Where(x => x.CorrelationId == "report-export-late-revoke").ToListAsync());
+        });
+    }
+
+    private sealed class ExportAuthority : IErpAuthorityRevalidationService
+    {
+        public bool Revoked { get; set; }
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(!Revoked && companyId == TestCompanyIds.CompanyA && permission == ErpPermissions.ReportingAuditorPackageExport
+                ? new PermissionScope(true, true, new HashSet<string> { "SENTETIK-REPORT-EXPORT" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
+    }
+    private sealed class RevokeExportAfterSave(ExportAuthority authority) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<ReportingExportRow>().Any()) authority.Revoked = true;
+            return ValueTask.FromResult(result);
+        }
+    }
+    private sealed class ExportUser : ICurrentUser
+    {
+        public bool IsAuthenticated => true;
+        public string? UserId => Owner.ToString("D");
+        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { TestCompanyIds.CompanyA };
+        public bool CanAccessCompany(Guid company) => AllowedCompanyIds.Contains(company);
+    }
+    private sealed class ExportCorrelation : ICorrelationContext
+    {
+        public bool IsResolved => true;
+        public string CorrelationId => "report-export-late-revoke";
+        public string? CausationId => null;
+        public string SourceChannel => "api";
+        public string? ClientIpAddress => null;
+        public string? UserAgent => null;
+        public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress, string? userAgent) { }
     }
 
     private static string Export(Guid company, Guid id, string format, int? page) => $"""

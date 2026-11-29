@@ -355,7 +355,8 @@ public sealed class ReportingServiceV1(
         var fileName = string.Create(CultureInfo.InvariantCulture,
             $"{report.Id}-{time.GetUtcNow():yyyyMMdd'T'HHmmss'Z'}-p{page}.{format}");
         var exportId = await RecordExportAsync(scope, ReportingExportKindsV1.ReportPage, report.Id, format, set.Canonical,
-            columns.Select(column => column.Id).ToArray(), page, size, rows.Length, content, cancellationToken);
+            columns.Select(column => column.Id).ToArray(), page, size, rows.Length, content, permissions, cancellationToken);
+        await RequireAllAgainAsync(scope, permissions, cancellationToken);
         return new ReportingFileV1(exportId, fileName, format == ReportingApiV1.FormatCsv
                 ? "text/csv; charset=utf-8"
                 : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -374,7 +375,7 @@ public sealed class ReportingServiceV1(
     }
 
     private async Task<Guid> RecordExportAsync(Scope scope, int kind, string reportId, string format, IReadOnlyDictionary<string, string> parameters,
-        IReadOnlyList<string> columns, int? page, int? pageSize, int rowCount, byte[] content, CancellationToken cancellationToken)
+        IReadOnlyList<string> columns, int? page, int? pageSize, int rowCount, byte[] content, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
     {
         var correlationId = correlation.IsResolved ? correlation.CorrelationId : Guid.NewGuid().ToString("N");
         var causationId = correlation.IsResolved ? correlation.CausationId : null;
@@ -392,27 +393,32 @@ public sealed class ReportingServiceV1(
         {
             reportId, format, parameters, columns, page, pageSize, rowCount, byteLength = content.Length, contentSha256 = row.ContentSha256,
         }, Json);
-        audit.Enqueue(new AuditEventDraft(scope.CompanyId, kind == ReportingExportKindsV1.AuditorPackage
+        var auditEvent = new AuditEventDraft(scope.CompanyId, kind == ReportingExportKindsV1.AuditorPackage
                 ? "reporting.auditor-package.exported.v1"
                 : "reporting.report.exported.v1", "Reporting.Export", row.Id.ToString("D"), "Export", null, 1, AuditActorTypes.User,
             scope.ActorId, scope.AuditPermission, scope.RoleCodes, "{}", after,
             kind == ReportingExportKindsV1.AuditorPackage ? "Denetçi paketi dışa aktarıldı." : "Rapor dışa aktarıldı.", null,
             AuditAiInvolvement.None, null, correlation.IsResolved ? correlation.SourceChannel : "api",
             correlation.IsResolved ? correlation.ClientIpAddress : null, correlation.IsResolved ? correlation.UserAgent : null,
-            correlationId, causationId, "reporting-export:" + row.Id.ToString("D")));
+            correlationId, causationId, "reporting-export:" + row.Id.ToString("D"));
         RequireStill(scope);
         try
         {
             if (database.Database.IsRelational())
             {
                 await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+                await RequireAllAgainAsync(scope, permissions, cancellationToken);
+                audit.Enqueue(auditEvent);
                 await database.SaveChangesAsync(cancellationToken);
-                RequireStill(scope);
+                await RequireAllAgainAsync(scope, permissions, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
             else
             {
+                await RequireAllAgainAsync(scope, permissions, cancellationToken);
+                audit.Enqueue(auditEvent);
                 await database.SaveChangesAsync(cancellationToken);
+                await RequireAllAgainAsync(scope, permissions, cancellationToken);
             }
         }
         catch (DbUpdateException)
@@ -442,6 +448,7 @@ public sealed class ReportingServiceV1(
         var to = period.Date("to");
         var sections = new List<Section>();
         var files = new List<(string Name, byte[] Content)>();
+        var includedPermissions = new HashSet<string>(StringComparer.Ordinal) { ReportingPermissionManifestV1.AuditorPackageExport };
 
         // Mizan: the Accounting owner's trial balance, under Accounting's own read authority as well.
         if (await HoldsAsync(actor, ErpPermissions.AccountingJournalsRead, cancellationToken))
@@ -456,6 +463,7 @@ public sealed class ReportingServiceV1(
                 var rows = answer.Rows.Select(row => (IReadOnlyList<string?>)[row.AccountId.ToString("D"), row.CurrencyId.ToString("D"),
                     row.Debit, row.Credit, row.BalanceSide, row.Balance]).ToArray();
                 AddSection(sections, files, "trial-balance", columns, rows, answer.SourceVersion, true);
+                includedPermissions.Add(ErpPermissions.AccountingJournalsRead);
             }
             else
             {
@@ -502,6 +510,7 @@ public sealed class ReportingServiceV1(
                     .Select(id => new ReportingSheetColumnV1(id, id == "physicalKg" ? ReportingColumnKindV1.Number : ReportingColumnKindV1.Text)).ToArray();
                 // A cut list is never presented as the whole stock: the manifest says complete=false.
                 AddSection(sections, files, "stock-positions", columns, rows, null, complete);
+                includedPermissions.UnionWith(ReportingCatalogV1.Find(ReportingCatalogV1.StockAging)!.RequiredPermissions);
             }
             else
             {
@@ -527,6 +536,7 @@ public sealed class ReportingServiceV1(
                 var rows = answer.Rows.Select(IntercompanyRow).ToArray();
                 AddSection(sections, files, "intercompany", report.Columns.Select(column => new ReportingSheetColumnV1(column.Id, column.Kind)).ToArray(),
                     rows, null, !answer.HasMore);
+                includedPermissions.UnionWith(report.RequiredPermissions);
             }
             else
             {
@@ -554,6 +564,7 @@ public sealed class ReportingServiceV1(
                 var rows = await PartyAgingRowsAsync(actor, to, receivable, cancellationToken);
                 AddSection(sections, files, id, party.Columns.Select(column => new ReportingSheetColumnV1(column.Id, column.Kind)).ToArray(), rows,
                     null, true);
+                includedPermissions.UnionWith(party.RequiredPermissions);
             }
             catch (ReportingException exception) when (exception.StatusCode is 403 or 503)
             {
@@ -566,7 +577,8 @@ public sealed class ReportingServiceV1(
         foreach (var pending in new[] { "cost", "document-trail" })
             sections.Add(new Section(pending, "not-connected", 0, null, null, null, false));
 
-        await RequireAllAgainAsync(scope, [ReportingPermissionManifestV1.AuditorPackageExport], cancellationToken);
+        var permissions = includedPermissions.Order(StringComparer.Ordinal).ToArray();
+        await RequireAllAgainAsync(scope, permissions, cancellationToken);
         var generatedAt = time.GetUtcNow();
         var manifest = JsonSerializer.Serialize(new
         {
@@ -587,7 +599,8 @@ public sealed class ReportingServiceV1(
         var fileName = string.Create(CultureInfo.InvariantCulture, $"denetci-paketi-{DateText(from)}-{DateText(to)}.zip");
         var exportId = await RecordExportAsync(scope, ReportingExportKindsV1.AuditorPackage, ReportingExportKindsV1.AuditorPackageReportId, "zip",
             period.Canonical, sections.Select(section => section.Id + ":" + section.Status).ToArray(), null, null,
-            sections.Sum(section => section.RowCount), content, cancellationToken);
+            sections.Sum(section => section.RowCount), content, permissions, cancellationToken);
+        await RequireAllAgainAsync(scope, permissions, cancellationToken);
         return new ReportingFileV1(exportId, fileName, "application/zip", content, ReportingFileWritersV1.Sha256(content),
             sections.Sum(section => section.RowCount));
     }
