@@ -50,7 +50,7 @@ public static partial class InventoryEndpoints
                 : LabelDetailProblem(503, InventoryStockScrapCodesV1.Unavailable); }
         }).WithName("GetInventoryLabelStockScrapsV2").WithTags("Inventory").WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
             .RequireCompanyContext().RequireAuthorization(ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead)
-            .Produces<InventoryLabelStockScrapsV2>().ProducesErpBadRequest().ProducesErpCodeLessNotFound()
+            .Produces<InventoryLabelStockScrapsV2>().ProducesErpBadRequest().AllowsCodeLessErpBadRequestBody().ProducesErpCodeLessNotFound()
             .ProducesErpServiceUnavailable(InventoryStockScrapCodesV1.Unavailable).ProducesErpAuthenticatedProblems();
         return endpoints;
     }
