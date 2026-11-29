@@ -45,7 +45,7 @@ function useExplanation<T>(context: OrderExplainContext, key: string,
   fetcher: (companyId: string, orderId: string, signal?: AbortSignal) => Promise<ViewOutcome<T>>) {
   const boundary = useAuthBoundary()
   const query = useQuery({
-    queryKey: [context.namespace, context.routeEntryGeneration, key, context.orderId, context.orderVersion],
+    queryKey: [context.namespace, context.routeEntryGeneration, key, context.companyId, context.orderId, context.orderVersion],
     queryFn: async ({ signal }) => {
       const snapshot = boundary.capture()
       const outcome = await fetcher(context.companyId, context.orderId, signal)
@@ -71,6 +71,9 @@ function ProductionCostExplanationBody({ context }: { readonly context: OrderExp
   const { state, retry } = useExplanation<ProductionCostExplanation>(context, 'manufacturing-production-cost-explanation',
     fetchProductionCostExplanation)
   if (state.kind !== 'ready') return <StateBlock state={state} subject={T.costSubject} onRetry={retry} />
+  if (state.data.orderVersion !== context.orderVersion) {
+    return <StateBlock state={{ kind: 'conflict' }} subject={T.costSubject} onRetry={retry} />
+  }
   const explanation = state.data
   if (explanation.status !== 'available') {
     return <p data-testid="order-cost-explain-reason">{`${T.reason}: ${orderCostCodeText(explanation.reasonCode ?? '')}`}</p>
@@ -165,6 +168,9 @@ function MassBalanceExplanationBody({ context, parentRollId }: {
   const { state, retry } = useExplanation<MassBalanceExplanation>(context, 'manufacturing-mass-balance-explanation',
     fetchMassBalanceExplanation)
   if (state.kind !== 'ready') return <StateBlock state={state} subject={T.balanceSubject} onRetry={retry} />
+  if (state.data.version !== context.orderVersion) {
+    return <StateBlock state={{ kind: 'conflict' }} subject={T.balanceSubject} onRetry={retry} />
+  }
   const roll = state.data.rolls.find((item) => item.parentRollId === parentRollId)
   if (roll === undefined) return <StateBlock state={{ kind: 'malformed-response' }} subject={T.balanceSubject} onRetry={retry} />
   const ids = (list: readonly string[]) => (list.length === 0 ? T.none : list.join(', '))

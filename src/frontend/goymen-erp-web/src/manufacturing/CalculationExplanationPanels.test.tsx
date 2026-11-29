@@ -63,12 +63,12 @@ function balanceExplanation() {
     rolls: [roll(ROLL_1), roll(ROLL_2)], ruleReferences: ['GDC-BAL/1 BAL-003 (master v3 §28.9)'] }
 }
 
-function stub(explanation: () => Response) {
+function stub(explanation: () => Response, balance = balanceExplanation()) {
   return installFetch({
     capabilities: COST_CAPABILITIES,
     respond: (url) => {
       if (!url.includes(`/manufacturing/orders/${ORDER}`)) return undefined
-      if (url.endsWith('/mass-balance/explanation')) return json(balanceExplanation())
+      if (url.endsWith('/mass-balance/explanation')) return json(balance)
       if (url.endsWith('/production-cost/explanation')) return explanation()
       if (url.endsWith('/mass-balance')) return json(massBalance({ rolls: [rollBalance(ROLL_1), rollBalance(ROLL_2)] }))
       if (url.endsWith('/cost-trace')) return json(costTrace())
@@ -83,6 +83,17 @@ afterEach(() => {
 })
 
 describe('WP11 production cost explanation', () => {
+  it.each([2, 4])('withholds cost steps from version %s when the displayed cost belongs to version 3', async (orderVersion) => {
+    stub(() => json(costExplanation({ orderVersion })))
+    renderAt(PATH)
+    const panel = await screen.findByRole('region', { name: 'Emir maliyeti' })
+    await within(panel).findByTestId('order-cost-per-kg')
+    fireEvent.click(within(panel).getByTestId('order-cost-explain-toggle'))
+    expect((await within(panel).findByRole('alert')).getAttribute('data-state')).toBe('conflict')
+    expect(within(panel).queryByTestId('order-cost-explain-steps')).toBeNull()
+    expect(within(panel).queryByTestId('order-cost-explain-issues')).toBeNull()
+  })
+
   it('reads nothing until opened, then shows the server steps ending on the figure on screen', async () => {
     const recorded = stub(() => json(costExplanation()))
     renderAt(PATH)
@@ -138,6 +149,15 @@ describe('WP11 explanation decoders', () => {
 })
 
 describe('WP11 mass balance explanation', () => {
+  it.each([0, 2])('withholds roll steps from version %s when the displayed balance belongs to version 1', async (version) => {
+    stub(() => json(costExplanation()), { ...balanceExplanation(), version })
+    renderAt(PATH)
+    const panel = await screen.findByRole('region', { name: 'Kütle dengesi (GDC-BAL/1)' })
+    fireEvent.click(await within(panel).findByTestId(`mass-balance-explain-${ROLL_1}-toggle`))
+    expect((await within(panel).findByRole('alert')).getAttribute('data-state')).toBe('conflict')
+    expect(within(panel).queryByTestId(`mass-balance-explain-${ROLL_1}-steps`)).toBeNull()
+  })
+
   it('opens beside a roll difference and ends on the difference shown', async () => {
     stub(() => json(costExplanation()))
     renderAt(PATH)

@@ -142,7 +142,7 @@ function AvailableCost({ cost, explain }: { readonly cost: OrderCostView; readon
         <dd>
           <span data-testid="order-cost-per-kg">{cost.costPerKgTl}</span>{' '}
           {/* WP11: the server's own steps behind this figure, read only when asked for. */}
-          <ProductionCostExplanationToggle context={explain} />
+          <ProductionCostExplanationToggle context={{ ...explain, orderVersion: cost.orderVersion }} />
         </dd>
         <dt>{ORDER_COST_TEXT.rawMaterialCostPerKg}</dt>
         <dd data-testid="order-raw-material-cost-per-kg">{cost.rawMaterialCostPerKgTl}</dd>

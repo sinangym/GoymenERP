@@ -411,7 +411,7 @@ function MassBalancePanel({
                       <span data-testid="mass-difference">{roll.difference.differenceKg}</span>{' '}
                       {/* WP11: the server's own BAL-003 steps behind this difference, read only when asked for. */}
                       <MassBalanceExplanationToggle parentRollId={roll.parentRollId}
-                        context={{ namespace, routeEntryGeneration, companyId, orderId, orderVersion }} />
+                        context={{ namespace, routeEntryGeneration, companyId, orderId, orderVersion: state.data.version }} />
                     </td>
                     <td>
                       <span
