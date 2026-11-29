@@ -22,7 +22,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Re-fingerprinted for tren-1 wave 3 (integration): the Counterparty outbox and the deactivation/merge slices combined; token counts checked by the guard (f8ae21fd… -> 55069c28…).
         // Re-fingerprinted for tren-1 W5 (integration): ALC-SC47 legal-name change requests; values from the guard output (55069c28… -> 6d51033c…).
         // W8 SQL repair: nvarchar revision digits use two-byte length; tenant/group scopes unchanged. K3 review pending.
-        "2337ec79630718f11fbc6e2d90ea3a8a8380da073df34eb021b5527d5c38999f";
+        // Train-2 source measured; independent K3 acceptance pending.
+        "acd0d1e82aeb87e15ddc5554cb017d85d12124cd2753daf8d4811f5955ac8619";
     private const string ReviewedCounterpartyPurchasingRecordPartyDisplaySourcePath =
         "src/backend/Modules/Counterparty/"
         + "GoymenERP.Modules.Counterparty.Infrastructure/Persistence/"
