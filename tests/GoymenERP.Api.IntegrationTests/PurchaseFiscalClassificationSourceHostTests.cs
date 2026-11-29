@@ -241,6 +241,19 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
         { Calls++; var result = Value; After?.Invoke(); return Task.FromResult(result); }
     }
 
+    [Fact]
+    public void Correction_HTTP_parser_reads_the_frontends_exact_numeric_text_and_keeps_strict_unknown_member_rejection()
+    {
+        var options = Assert.IsType<JsonSerializerOptions>(typeof(GoymenERP.Api.Endpoints.AccountingEndpoints)
+            .GetField("FiscalCorrectionJson",BindingFlags.NonPublic|BindingFlags.Static)!.GetValue(null));
+        Assert.True(options.NumberHandling.HasFlag(System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString));
+        var selection = JsonSerializer.Deserialize<AccountingFiscalCorrectionSelectionV1>(
+            "{\"sourceId\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"sourceLineId\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"expectedSourceVersion\":\"9007199254740995\",\"quantity\":\"1.2500000000000000000000000001\",\"targetPurpose\":\"resale\"}", options)!;
+        Assert.Equal(1.2500000000000000000000000001m,selection.Quantity);Assert.Equal("9007199254740995",selection.ExpectedSourceVersion);
+        var decision = JsonSerializer.Deserialize<DecideAccountingFiscalCorrectionV1>("{\"expectedVersion\":\"9007199254740995\",\"approve\":true,\"reason\":\"SENTETIK\"}",options)!;
+        Assert.Equal(9007199254740995L,decision.ExpectedVersion);
+        Assert.Throws<JsonException>(()=>JsonSerializer.Deserialize<DecideAccountingFiscalCorrectionV1>("{\"expectedVersion\":\"1\",\"approve\":true,\"reason\":\"SENTETIK\",\"amount\":\"99\"}",options));
+    }
     // The SQL correction test borrows this same native Purchasing invoice/profile/authority fixture rather than
     // simulating a version string. Its posting state and pending proposal identity are actual Accounting owner reads.
     internal static (PurchaseIncomingInvoice Invoice, PurchaseFiscalClassificationSourceV1 Host, Action AcknowledgeFinance) CorrectionNativeSource(
