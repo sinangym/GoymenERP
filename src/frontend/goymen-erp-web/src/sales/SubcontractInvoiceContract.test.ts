@@ -41,8 +41,25 @@ describe('F2 subcontract service invoice decoder', () => {
     expect(detail?.lines[0].quantity).toBe('1234.560')
     expect(detail?.lines[0].netUnitPrice).toBe('0.81')
     expect(detail?.lines[0].priceBasisRevision).toBe('Rev.2')
-    expect(detail?.totals.payableAmount).toBe('1180.40')
+    expect(detail?.totals?.payableAmount).toBe('1180.40')
     expect(detail?.state).toBe('Draft')
+  })
+
+  it('accepts a committed withheld receipt only when every monetary field and lifecycle are null', () => {
+    const visible = subcontractInvoiceDetail()
+    const hiddenLine = subcontractInvoiceLine({ netUnitPrice: null, vatPercent: null, withholdingShare: null, amounts: null })
+    const hidden = { ...visible, amountDisclosure: 'Withheld', totals: null, lifecycle: null, lines: [hiddenLine] }
+    const decoded = decodeSubcontractInvoiceDetail(hidden, SUBCONTRACT_INVOICE_ID)
+    expect(decoded?.amountDisclosure).toBe('Withheld')
+    expect(decoded?.id).toBe(visible.id)
+    expect(decoded?.totals).toBeNull()
+    expect(decoded?.lines[0].amounts).toBeNull()
+    for (const leaked of [
+      { ...hidden, totals: visible.totals }, { ...hidden, lifecycle: visible.lifecycle ?? {} },
+      { ...hidden, lines: [subcontractInvoiceLine()] }, { ...hidden, amountDisclosure: 'Visible' },
+      { ...hidden, amountDisclosure: undefined },
+      { ...hidden, lines: [{ ...hiddenLine, netUnitPrice: '0' }] },
+    ]) expect(decodeSubcontractInvoiceDetail(leaked, SUBCONTRACT_INVOICE_ID)).toBeNull()
   })
 
   it('pins the exact member lists of the detail and the line', () => {

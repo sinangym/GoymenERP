@@ -250,6 +250,29 @@ public sealed partial class SalesDraftServiceTests
         Assert.Equal((409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch), Status(otherContent));
     }
 
+    [Fact]
+    public async Task Subcontract_creation_replay_remeasures_price_after_reading_the_stored_receipt()
+    {
+        var invoicing = await SubcontractInvoicing.CreateAsync();
+        var stored = SalesSubcontractServiceInvoice.Create(Guid.NewGuid(), Company, "SFH-SENTETIK",
+            new(Party, Account, Currency, Guid.NewGuid(), "1", 2, Day),
+            new(invoicing.Order.Draft.Id, invoicing.InstructionId, invoicing.WeighingId, 2, 4, "10"),
+            [new(Guid.NewGuid(), invoicing.Order.Lines[0].LineId, 0, Product, KgUnit, 10m, "10",
+                new GoymenERP.Modules.Sales.Domain.Drafts.CommercialDraftFields("2.5", KgUnit, null), SubcontractTax())],
+            10m, "SENTETIK-preparer", DateTimeOffset.UnixEpoch);
+        const string key = "sc-create-replay-release";
+        invoicing.Invoices.Seed(key, SalesSubcontractServiceInvoiceRequestHash.Compute(invoicing.Request()), stored);
+        invoicing.Invoices.OnReplayRead = () => invoicing.World.Authority.Denied.Add(SalesPermissionManifestV1.OrdersPriceRead);
+        var body = await invoicing.Service().CreateSubcontractServiceInvoiceAsync(invoicing.Request(), Metadata(key));
+        AssertSubcontractWithheld(body); Assert.True(body.IsReplay);
+        Assert.Single(invoicing.Invoices.Stored); Assert.Single(invoicing.Invoices.Attempts);
+        Assert.Empty(invoicing.Weighings.Asked);
+        invoicing.Invoices.OnReplayRead = null; invoicing.World.Authority.Denied.Clear();
+        var replay = await invoicing.Service().CreateSubcontractServiceInvoiceAsync(invoicing.Request(), Metadata(key));
+        Assert.True(replay.IsReplay); Assert.Equal(stored.Id, replay.Invoice.Id);
+        Assert.Single(invoicing.Invoices.Stored); Assert.Single(invoicing.Invoices.Attempts);
+    }
+
     private static GoymenERP.Modules.Sales.Domain.Drafts.SalesLineTaxSnapshot SubcontractTax() =>
         new(Product, Day, "Normal", "Service", "Resolved", null, "Record", Guid.NewGuid(), 1, "Resolved", 20m, "NotRequired", null, null,
             "NotApplied", null, "NotRequired", null, null, null, 0, "Normal", false);
@@ -332,6 +355,7 @@ public sealed partial class SalesDraftServiceTests
 
     private sealed class FakeSubcontractInvoiceStore : ISalesSubcontractServiceInvoiceStore
     {
+        public Action? OnReplayRead { get; set; }
         public Dictionary<Guid, SalesSubcontractServiceInvoice> Stored { get; } = [];
         public Dictionary<string, (string Hash, string Actor, Guid Invoice, string Correlation)> Attempts { get; } = [];
 
@@ -364,7 +388,12 @@ public sealed partial class SalesDraftServiceTests
         }
 
         public Task<SalesSubcontractServiceInvoiceStoreResult?> FindSubcontractServiceInvoiceReplayAsync(SalesDraftWriteEnvelope envelope,
-            string requestHash, CancellationToken cancellationToken = default) => Task.FromResult(Replay(envelope, requestHash));
+            string requestHash, CancellationToken cancellationToken = default)
+        {
+            var replay = Replay(envelope, requestHash);
+            if (replay is not null) OnReplayRead?.Invoke();
+            return Task.FromResult(replay);
+        }
 
         public Task<SalesSubcontractServiceInvoice?> FindSubcontractServiceInvoiceAsync(Guid invoiceId,
             CancellationToken cancellationToken = default) => Task.FromResult(Stored.GetValueOrDefault(invoiceId));

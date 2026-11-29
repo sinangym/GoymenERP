@@ -47,7 +47,7 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractServiceInvoic
             cancellationToken);
         if (replay is not null)
         {
-            return SubcontractResult(replay, isReplay: true);
+            return SubcontractResult(replay, isReplay: true, await DiscloseSubcontractAsync(scope, WritePermission, cancellationToken));
         }
 
         // Another company's order is null under the tenant filter: 404, and no weighing is read for it.
@@ -201,7 +201,7 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractServiceInvoic
             // first leaves nothing under this key — 409 concurrent_change, and the retry names the weighing as already invoiced.
             var winner = await StoreAsync(scope, () => store.FindSubcontractServiceInvoiceReplayAsync(envelope, requestHash,
                 cancellationToken), cancellationToken);
-            return winner is not null ? SubcontractResult(winner, isReplay: true) : throw Store(exception);
+            return winner is not null ? SubcontractResult(winner, isReplay: true, await DiscloseSubcontractAsync(scope, WritePermission, cancellationToken)) : throw Store(exception);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -209,7 +209,8 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractServiceInvoic
         }
 
         // No fence after the commit (S03): the stored invoice is answered; the next request of the key meets the fence first.
-        return SubcontractResult(stored, stored.Outcome == SalesDraftWriteOutcome.Replayed);
+        return SubcontractResult(stored, stored.Outcome == SalesDraftWriteOutcome.Replayed,
+            await DiscloseSubcontractAsync(scope, WritePermission, cancellationToken));
     }
 
     public async Task<SalesSubcontractServiceInvoiceDetailView> GetSubcontractServiceInvoiceAsync(Guid invoiceId,
@@ -388,5 +389,27 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractServiceInvoic
                 item.FunctionalAmount is { } amount ? Text(amount, invoice.Rate!.FunctionalScale) : null, item.OpenItemId, item.InstallmentId))]);
 
     private static SalesSubcontractServiceInvoiceCommandResult SubcontractResult(SalesSubcontractServiceInvoiceStoreResult stored,
-        bool isReplay) => new(SubcontractView(stored.Invoice, isReplay), isReplay, stored.OriginalCorrelationId);
+        bool isReplay, SalesPriceDisclosure disclosure = SalesPriceDisclosure.Visible) =>
+        DiscloseSubcontractResult(new(SubcontractView(stored.Invoice, isReplay), isReplay, stored.OriginalCorrelationId), disclosure);
+
+    private async Task<SalesPriceDisclosure> DiscloseSubcontractAsync(Scope scope, string permission, CancellationToken token)
+    {
+        // S03: disclose the committed result, never turn it into a failed command or erase its idempotency key.
+        var operation = await authority.RevalidatePermissionScopeAsync(permission, scope.CompanyId, token);
+        var price = await DisclosePriceAsync(scope, token);
+        return operation.IsGranted && operation.IsCompanyWide && price == SalesPriceDisclosure.Visible
+            ? SalesPriceDisclosure.Visible : SalesPriceDisclosure.Withheld;
+    }
+
+    private static SalesSubcontractServiceInvoiceCommandResult DiscloseSubcontractResult(
+        SalesSubcontractServiceInvoiceCommandResult result, SalesPriceDisclosure disclosure) =>
+        disclosure == SalesPriceDisclosure.Visible ? result : result with
+        {
+            Invoice = result.Invoice with
+            {
+                Totals = null, Lifecycle = null, AmountDisclosure = SalesPriceDisclosure.Withheld,
+                Lines = [.. result.Invoice.Lines.Select(line => line with
+                { NetUnitPrice = null, VatPercent = null, WithholdingShare = null, Amounts = null })],
+            },
+        };
 }

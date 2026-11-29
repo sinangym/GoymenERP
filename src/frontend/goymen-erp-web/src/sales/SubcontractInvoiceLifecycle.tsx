@@ -1,3 +1,4 @@
+import { INVOICE_LIST_TEXT as PRICE_TEXT } from './invoiceListText'
 import { SalesOfficialInvoiceCancellationPanel } from './SalesOfficialInvoiceCancellationPage'
 import { useEffect, useId, useState } from 'react'
 import { commandSubcontractInvoice, fetchSubcontractInvoice, fetchSubcontractInvoiceList, type SubcontractAction, type SubcontractActionPayload } from './SubcontractInvoiceApi'
@@ -108,7 +109,7 @@ function LifecyclePanel({ invoiceId, salesOrderId, companyId }: {
   const notice = poolNotice(attempt.state, { noun: L.subject, onRecord: true, blockedChange: attempt.blockedChange })
   const detail = outcome.type === 'ok-single' ? outcome.data : null
   const can = (name: string) => hasCapability(shell, `sales.invoices.${name}`)
-  const offered: SubcontractAction[] = detail?.state === 'Draft' ? ['submit', 'cancel']
+  const offered: SubcontractAction[] = detail?.amountDisclosure === 'Withheld' ? [] : detail?.state === 'Draft' ? ['submit', 'cancel']
     : detail?.state === 'PendingApproval' ? ['approve', 'reject', 'cancel']
       : detail?.state === 'Approved' ? detail.lifecycle?.match == null ? ['match'] : ['finalize']
         : detail?.state === 'Finalized' && detail.lifecycle?.finalization?.financeStatus === 'waiting' ? ['resend-finance'] : []
@@ -129,6 +130,7 @@ function LifecyclePanel({ invoiceId, salesOrderId, companyId }: {
     <Button type="button" disabled={attempt.frozen} onClick={reload}>{L.refresh}</Button>
     {detail === null ? <StateBlock state={classifyOutcome(outcome)} subject={L.subject} onRetry={reload} /> : <>
       <h4>{detail.documentNo} — {INVOICE_STATE_TEXT[detail.state]}</h4>
+      {detail.amountDisclosure === 'Withheld' ? <p role="status">{PRICE_TEXT.withheldLabel}</p> : null}
       <InvoiceDecisionFacts decision={detail.lifecycle?.decision ?? null} />
       <SalesOfficialInvoiceCancellationPanel kind="Subcontract" invoiceId={invoiceId} companyId={companyId} version={detail.version} state={detail.state} onRecorded={reload} />
       {detail.lifecycle?.instalments.length ? <table><caption>{L.due}</caption><thead><tr><th scope="col">{L.due}</th><th scope="col">{L.amount}</th></tr></thead>

@@ -147,6 +147,108 @@ public sealed partial class SalesDraftServiceTests
         Assert.Equal(1, fixture.Lifecycle.Writes);
     }
 
+    [Theory]
+    [InlineData("permission")]
+    [InlineData("price")]
+    [InlineData("actor")]
+    [InlineData("company")]
+    public async Task Subcontract_postcommit_authority_loss_hides_prices_but_preserves_the_committed_receipt(string loss)
+    {
+        var fixture = new SubcontractLifecycleWorld(pending: true);
+        var originalActor = fixture.World.User.Id;
+        void Revoke()
+        {
+            if (loss == "permission") fixture.World.Authority.Denied.Add(SalesPermissionManifestV1.InvoicesApprove);
+            if (loss == "price") fixture.World.Authority.Denied.Add(SalesPermissionManifestV1.OrdersPriceRead);
+            if (loss == "actor") fixture.World.User.Id = "SENTETIK-other";
+            if (loss == "company") fixture.World.User.Company = Guid.NewGuid();
+        }
+        fixture.Lifecycle.OnCommitted = Revoke;
+        var command = new SalesDraftStateCommandRequest("2"); var metadata = Metadata("sc-postcommit-release");
+        var body = await fixture.Service().ApproveSubcontractInvoiceAsync(fixture.Invoice.Id, command, metadata);
+        AssertSubcontractWithheld(body);
+        Assert.False(body.IsReplay); Assert.Equal(metadata.CorrelationId, body.OriginalCorrelationId);
+        Assert.Equal(1, fixture.Lifecycle.Writes); Assert.Equal(0, fixture.Lifecycle.Refusals);
+        Assert.Equal(SalesSubcontractServiceInvoiceState.Approved, fixture.Reader.Stored[fixture.Invoice.Id].State);
+        Assert.Equal(3, fixture.Reader.Stored[fixture.Invoice.Id].Version);
+        await Assert.ThrowsAsync<SalesDraftServiceException>(() => fixture.Service().ApproveSubcontractInvoiceAsync(fixture.Invoice.Id, command, metadata));
+        Assert.Equal(1, fixture.Lifecycle.Writes);
+        fixture.Lifecycle.OnCommitted = null; fixture.World.Authority.Denied.Clear();
+        fixture.World.User.Id = originalActor; fixture.World.User.Company = Company;
+        var replay = await fixture.Service().ApproveSubcontractInvoiceAsync(fixture.Invoice.Id, command, metadata);
+        Assert.True(replay.IsReplay); Assert.Equal(metadata.CorrelationId, replay.OriginalCorrelationId);
+        Assert.Null(replay.Invoice.AmountDisclosure); Assert.NotNull(replay.Invoice.Totals);
+        Assert.False(System.Text.Json.JsonSerializer.SerializeToElement(replay.Invoice, SalesDraftJson.Options).TryGetProperty("amountDisclosure", out _));
+        Assert.Equal(1, fixture.Lifecycle.Writes);
+    }
+
+    [Theory]
+    [InlineData("permission", false)]
+    [InlineData("price", false)]
+    [InlineData("price", true)]
+    [InlineData("actor", false)]
+    [InlineData("company", false)]
+    public async Task Subcontract_automatic_finance_handoff_cannot_swallow_lost_authority_and_release_the_old_price_body(string loss, bool providerThrows)
+    {
+        var fixture = new SubcontractLifecycleWorld();
+        await fixture.Service().MatchSubcontractInvoiceAsync(fixture.Invoice.Id, fixture.Request, Metadata("sc-release-match"));
+        var originalActor = fixture.World.User.Id;
+        var finance = new SubcontractAfterAdmitFinance
+        {
+            Throws = providerThrows,
+            AfterAdmit = () =>
+            {
+                if (loss == "permission") fixture.World.Authority.Denied.Add(SalesPermissionManifestV1.InvoicesFinalize);
+                if (loss == "price") fixture.World.Authority.Denied.Add(SalesPermissionManifestV1.OrdersPriceRead);
+                if (loss == "actor") fixture.World.User.Id = "SENTETIK-other";
+                if (loss == "company") fixture.World.User.Company = Guid.NewGuid();
+            },
+        };
+        var metadata = Metadata("sc-release-final"); var command = new SalesDraftStateCommandRequest("4");
+        var body = await fixture.Service(finance).FinalizeSubcontractInvoiceAsync(fixture.Invoice.Id, command, metadata);
+        AssertSubcontractWithheld(body);
+        Assert.False(body.IsReplay); Assert.Equal(metadata.CorrelationId, body.OriginalCorrelationId);
+        Assert.Equal(2, fixture.Lifecycle.Writes); Assert.Equal(0, fixture.Lifecycle.Refusals);
+        var committed = fixture.Reader.Stored[fixture.Invoice.Id];
+        Assert.Equal(SalesSubcontractServiceInvoiceState.Finalized, committed.State);
+        Assert.Equal(SalesInvoiceFinanceStatus.Waiting, committed.Finalization!.FinanceStatus);
+        Assert.Equal(0, committed.Finalization.AttemptCount);
+        Assert.Equal(1, finance.Calls); // The external admission may have happened; no rollback is claimed.
+        await Assert.ThrowsAsync<SalesDraftServiceException>(() => fixture.Service(finance).FinalizeSubcontractInvoiceAsync(fixture.Invoice.Id, command, metadata));
+        Assert.Equal(1, finance.Calls); Assert.Equal(2, fixture.Lifecycle.Writes);
+        fixture.World.Authority.Denied.Clear(); fixture.World.User.Id = originalActor; fixture.World.User.Company = Company;
+        var replay = await fixture.Service(finance).FinalizeSubcontractInvoiceAsync(fixture.Invoice.Id, command, metadata);
+        Assert.True(replay.IsReplay); Assert.Equal(metadata.CorrelationId, replay.OriginalCorrelationId);
+        Assert.Null(replay.Invoice.AmountDisclosure); Assert.NotNull(replay.Invoice.Totals);
+        Assert.False(System.Text.Json.JsonSerializer.SerializeToElement(replay.Invoice, SalesDraftJson.Options).TryGetProperty("amountDisclosure", out _));
+        Assert.Equal(1, finance.Calls); Assert.Equal(2, fixture.Lifecycle.Writes);
+    }
+
+    private static void AssertSubcontractWithheld(SalesSubcontractServiceInvoiceCommandResult body)
+    {
+        Assert.Equal(SalesPriceDisclosure.Withheld, body.Invoice.AmountDisclosure);
+        Assert.Null(body.Invoice.Totals); Assert.Null(body.Invoice.Lifecycle);
+        Assert.All(body.Invoice.Lines, line =>
+        {
+            Assert.Null(line.NetUnitPrice); Assert.Null(line.VatPercent); Assert.Null(line.WithholdingShare); Assert.Null(line.Amounts);
+        });
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(body.Invoice, SalesDraftJson.Options);
+        Assert.Equal("Withheld", json.GetProperty("amountDisclosure").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, json.GetProperty("totals").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, json.GetProperty("lifecycle").ValueKind);
+    }
+
+    private sealed class SubcontractAfterAdmitFinance : ISalesFinanceAdmissionPortV1
+    {
+        internal Action? AfterAdmit; internal bool Throws; internal int Calls;
+        public Task<SalesFinanceAdmissionAnswerV1> AdmitAsync(SalesFinanceAdmissionRequestV1 request, CancellationToken cancellationToken)
+        {
+            Calls++; AfterAdmit?.Invoke();
+            if (Throws) throw new InvalidOperationException("SENTETIK after-admit failure");
+            return Task.FromResult(new SalesFinanceAdmissionAnswerV1(SalesFinanceAdmissionOutcomeV1.Admitted, "ok"));
+        }
+    }
+
     private sealed class SubcontractLifecycleWorld
     {
         public World World { get; } = new();
@@ -200,6 +302,7 @@ public sealed partial class SalesDraftServiceTests
         public int Writes { get; private set; }
         public bool ReplayConcurrentFinanceOffer { get; set; }
         public Action? OnSaved { get; set; }
+        public Action? OnCommitted { get; set; }
         public Action? OnReplayRead { get; set; }
         public int Refusals { get; private set; }
         public Task<SalesSubcontractInvoiceReplayV1?> FindLifecycleReplayAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
@@ -238,6 +341,7 @@ public sealed partial class SalesDraftServiceTests
             reader.Stored[invoiceId] = staged;
             Writes++;
             attempts[(commandName, envelope.IdempotencyKey)] = (requestHash, envelope.ActorId, new(staged, null, envelope.CorrelationId));
+            OnCommitted?.Invoke();
             return new(staged, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId);
         }
         public async Task<SalesSubcontractInvoiceReplayV1> RecordLifecycleRefusalWithFenceAsync(SalesDraftWriteEnvelope envelope, string requestHash,

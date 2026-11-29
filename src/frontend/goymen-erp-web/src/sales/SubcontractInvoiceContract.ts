@@ -83,10 +83,10 @@ export interface SubcontractInvoiceLine {
   readonly unitId: string
   /** The billed kilograms: the line's whole-kg share of the weighing's net kg (SAT-D376/D377), as the server wrote it. */
   readonly quantity: string
-  readonly netUnitPrice: string
-  readonly vatPercent: string
+  readonly netUnitPrice: string | null
+  readonly vatPercent: string | null
   readonly withholdingShare: string | null
-  readonly amounts: InvoiceAmounts
+  readonly amounts: InvoiceAmounts | null
 }
 
 export const SUBCONTRACT_INVOICE_LINE_FIELDS = [
@@ -94,18 +94,19 @@ export const SUBCONTRACT_INVOICE_LINE_FIELDS = [
   'vatPercent', 'withholdingShare', 'amounts',
 ] as const
 
-function decodeLine(value: unknown): SubcontractInvoiceLine | null {
+function decodeLine(value: unknown, withheld = false): SubcontractInvoiceLine | null {
   const o = exact(value, SUBCONTRACT_INVOICE_LINE_FIELDS)
   if (
     o === null || !isReferenceId(o.lineId) || !isPositiveCount(o.lineNo) || !isReferenceId(o.salesOrderLineId)
     || typeof o.priceBasisRevision !== 'string' || !REVISION_RE.test(o.priceBasisRevision) || !isReferenceId(o.productId)
-    || !isReferenceId(o.unitId) || !isPositiveDecimal(o.quantity) || !isDecimal(o.netUnitPrice) || !isDecimal(o.vatPercent)
-    || !(o.withholdingShare === null || isDecimal(o.withholdingShare))
+    || !isReferenceId(o.unitId) || !isPositiveDecimal(o.quantity)
+    || (withheld ? o.netUnitPrice !== null || o.vatPercent !== null || o.withholdingShare !== null || o.amounts !== null
+      : !isDecimal(o.netUnitPrice) || !isDecimal(o.vatPercent) || !(o.withholdingShare === null || isDecimal(o.withholdingShare)))
   ) {
     return null
   }
-  const amounts = decodeAmounts(o.amounts)
-  if (amounts === null) return null
+  const amounts = withheld ? null : decodeAmounts(o.amounts)
+  if (!withheld && amounts === null) return null
   return {
     lineId: o.lineId,
     lineNo: o.lineNo,
@@ -114,9 +115,9 @@ function decodeLine(value: unknown): SubcontractInvoiceLine | null {
     productId: o.productId,
     unitId: o.unitId,
     quantity: o.quantity,
-    netUnitPrice: o.netUnitPrice,
-    vatPercent: o.vatPercent,
-    withholdingShare: o.withholdingShare,
+    netUnitPrice: withheld ? null : o.netUnitPrice as string,
+    vatPercent: withheld ? null : o.vatPercent as string,
+    withholdingShare: withheld ? null : o.withholdingShare as string | null,
     amounts,
   }
 }
@@ -137,12 +138,13 @@ export interface SubcontractInvoiceDetail {
   readonly weighingRevision: number
   /** The delivery weighing's net kilograms (LOJ-D9: the fee kilograms; scrap is not billed), as the server wrote it. */
   readonly netKg: string
-  readonly totals: InvoiceAmounts
+  readonly totals: InvoiceAmounts | null
   readonly lines: readonly SubcontractInvoiceLine[]
   readonly createdBy: string
   readonly createdAtUtc: string
   readonly isReplay: boolean
   readonly lifecycle: SubcontractLifecycle | null
+  readonly amountDisclosure?: 'Withheld'
 }
 
 export const SUBCONTRACT_INVOICE_DETAIL_FIELDS = [
@@ -153,7 +155,9 @@ export const SUBCONTRACT_INVOICE_DETAIL_FIELDS = [
 
 /** The detail of `invoiceId` (or of the id the body names when `invoiceId` is null — a create answer); otherwise null. */
 export function decodeSubcontractInvoiceDetail(value: unknown, invoiceId: string | null): SubcontractInvoiceDetail | null {
-  const o = exact(value, SUBCONTRACT_INVOICE_DETAIL_FIELDS)
+  const raw = record(value)
+  const withheld = raw?.amountDisclosure === 'Withheld'
+  const o = exact(value, withheld ? [...SUBCONTRACT_INVOICE_DETAIL_FIELDS, 'amountDisclosure'] : SUBCONTRACT_INVOICE_DETAIL_FIELDS)
   if (
     o === null || !isReferenceId(o.id) || (invoiceId !== null && o.id.toLowerCase() !== invoiceId.toLowerCase())
     || !isText(o.documentNo) || !isState(o.state) || !isVersionString(o.version) || !isDateOnly(o.businessDate)
@@ -164,14 +168,15 @@ export function decodeSubcontractInvoiceDetail(value: unknown, invoiceId: string
   ) {
     return null
   }
-  const totals = decodeAmounts(o.totals)
+  const totals = withheld ? null : decodeAmounts(o.totals)
+  if (withheld && (o.totals !== null || o.lifecycle !== null)) return null
   const lifecycle = o.lifecycle === null ? null : decodeSubcontractLifecycle(o.lifecycle)
-  if (totals === null || (o.lifecycle !== null && lifecycle === null)
-    || (o.state !== 'Draft' && o.state !== 'Cancelled' && (lifecycle === null || lifecycle.instalments.length === 0))
-    || ((o.state === 'Finalized' || o.state === 'OfficiallyCancelled') !== (lifecycle?.finalization != null))) return null
+  if ((!withheld && totals === null) || (o.lifecycle !== null && lifecycle === null)
+    || (!withheld && o.state !== 'Draft' && o.state !== 'Cancelled' && (lifecycle === null || lifecycle.instalments.length === 0))
+    || (!withheld && ((o.state === 'Finalized' || o.state === 'OfficiallyCancelled') !== (lifecycle?.finalization != null)))) return null
   const lines: SubcontractInvoiceLine[] = []
   for (const entry of o.lines) {
-    const line = decodeLine(entry)
+    const line = decodeLine(entry, withheld)
     if (line === null) return null
     lines.push(line)
   }
@@ -196,6 +201,7 @@ export function decodeSubcontractInvoiceDetail(value: unknown, invoiceId: string
     createdAtUtc: o.createdAtUtc,
     isReplay: o.isReplay,
     lifecycle,
+    ...(withheld ? { amountDisclosure: 'Withheld' as const } : {}),
   }
 }
 

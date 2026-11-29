@@ -1,3 +1,4 @@
+import { INVOICE_LIST_TEXT as PRICE_TEXT } from './invoiceListText'
 /**
  * F2 (SATIS_RISK_SEVK_KAPISI_VE_FASON_FATURA_PLANI_v1 §F2): "Fason hizmet faturası taslağı hazırla" on a subcontract service
  * order. The person names the loading instruction and its delivery weighing; the body carries those two ids and the order only
@@ -165,19 +166,20 @@ function SubcontractInvoiceSummary({ detail }: { readonly detail: SubcontractInv
   return (
     <div className={styles.section} role="group" aria-labelledby={headingId} data-testid="sales-subcontract-invoice-created">
       <h4 id={headingId} className={styles.subtitle}>{S.newDraftHeading}</h4>
+      {detail.amountDisclosure === 'Withheld' ? <p role="status">{PRICE_TEXT.withheldLabel}</p> : null}
       <dl className={styles.facts}>
         <div><dt>{S.documentNo}</dt><dd data-testid="sales-subcontract-invoice-document-no">{detail.documentNo}</dd></div>
         <div><dt>{S.state}</dt><dd>{S.draftState}</dd></div>
         <div><dt>{S.businessDate}</dt><dd>{formatBusinessDate(detail.businessDate)}</dd></div>
         <div><dt>{S.netKg}</dt><dd className={styles.numeric} data-testid="sales-subcontract-invoice-net-kg">{detail.netKg}</dd></div>
         <div><dt>{S.weighingRevision}</dt><dd>{detail.weighingRevision}</dd></div>
-        <div><dt>{S.netAmount}</dt><dd className={styles.numeric}>{detail.totals.netAmount}</dd></div>
-        <div><dt>{S.vatAmount}</dt><dd className={styles.numeric}>{detail.totals.vatAmount}</dd></div>
-        <div><dt>{S.withheldVatAmount}</dt><dd className={styles.numeric}>{detail.totals.withheldVatAmount}</dd></div>
-        <div><dt>{S.grossAmount}</dt><dd className={styles.numeric}>{detail.totals.grossAmount}</dd></div>
+        <div><dt>{S.netAmount}</dt><dd className={styles.numeric}>{detail.totals?.netAmount ?? PRICE_TEXT.withheld}</dd></div>
+        <div><dt>{S.vatAmount}</dt><dd className={styles.numeric}>{detail.totals?.vatAmount ?? PRICE_TEXT.withheld}</dd></div>
+        <div><dt>{S.withheldVatAmount}</dt><dd className={styles.numeric}>{detail.totals?.withheldVatAmount ?? PRICE_TEXT.withheld}</dd></div>
+        <div><dt>{S.grossAmount}</dt><dd className={styles.numeric}>{detail.totals?.grossAmount ?? PRICE_TEXT.withheld}</dd></div>
         <div>
           <dt>{S.payableAmount}</dt>
-          <dd className={styles.numeric} data-testid="sales-subcontract-invoice-payable">{detail.totals.payableAmount}</dd>
+          <dd className={styles.numeric} data-testid="sales-subcontract-invoice-payable">{detail.totals?.payableAmount ?? PRICE_TEXT.withheld}</dd>
         </div>
       </dl>
       <div className={styles.scroll}>
@@ -198,10 +200,10 @@ function SubcontractInvoiceSummary({ detail }: { readonly detail: SubcontractInv
               <tr key={line.lineId} data-testid={`sales-subcontract-invoice-line-${line.lineNo}`}>
                 <td>{line.lineNo}</td>
                 <td className={styles.numeric}>{line.quantity}</td>
-                <td className={styles.numeric}>{line.netUnitPrice}</td>
-                <td className={styles.numeric}>{line.vatPercent}</td>
-                <td className={styles.numeric}>{line.amounts.netAmount}</td>
-                <td className={styles.numeric}>{line.amounts.payableAmount}</td>
+                <td className={styles.numeric}>{line.netUnitPrice ?? PRICE_TEXT.withheld}</td>
+                <td className={styles.numeric}>{line.vatPercent ?? PRICE_TEXT.withheld}</td>
+                <td className={styles.numeric}>{line.amounts?.netAmount ?? PRICE_TEXT.withheld}</td>
+                <td className={styles.numeric}>{line.amounts?.payableAmount ?? PRICE_TEXT.withheld}</td>
               </tr>
             ))}
           </tbody>
