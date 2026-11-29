@@ -275,6 +275,17 @@
         "actual_acceptance": "SQL/browser/fullCI/twoK3 NOT_RUN",
         "state": "C7 remains SOURCE_PARTIALLY_IMPLEMENTED_LOCAL; no live account,provider,grant or production activation"
       }
+    },
+    "integration_remediation_checkpoint_20261129": {
+      "source": "a5d02a124d84983d9169b66a91b7cf33d2a73f96",
+      "source_or_local_implemented": 30,
+      "source_partial": 1,
+      "other_statuses": 10,
+      "frozen_candidate": "PR1209 remains49bce while three SQL shards run; fixes accumulate on a separate local branch. Old-head acceptance is not transferred.",
+      "ci": "46271511650: build/architecture/OpenAPI/RCSI/recovery/release passed; API/modules/frontend2 failed. Broad SQL running. C01 browser46271511640 passed; C00646271511702 failed. No full acceptance.",
+      "local_evidence": "Separate narrow scopes:434AIAPI,26Reporting,68Finance plus corrected tail1,20memory,9OTIF/shell,92C006,23frontend,112Inventory,26Purchasing and34knowledge passed. SQL fixture compile errors corrected, integrated API test sources compiled0errors/0warnings before signed-authority integration; that final integration build still pending. Three measured guard drifts updated; final proof pending. Not broad SQL or full-head acceptance.",
+      "review": "Both full-scope K3 reviews incomplete. No APPROVE.",
+      "remaining_source_work": "C2 human approval policy plus current acceptance remediation; grants, external providers and activation stay closed."
     }
   },
   "packages": [
@@ -2902,7 +2913,8 @@
       ],
       "reuse_mode": "SMALL_EXTENSION",
       "source_findings": [
-        "Ticari kayıtlar ve resmi kimlikler mevcut; provider/sözleşme/gerçek Mikro sürümü ve dosyası doğrulanmadı."
+        "Ticari kayıtlar ve resmi kimlikler mevcut; provider/sözleşme/gerçek Mikro sürümü ve dosyası doğrulanmadı.",
+        "WP13 signed customer approval and contract-PDF backend routes exist; corresponding frontend consumers were not located in bounded exact-route source search. Do not claim user-flow completion; verify and complete existing WP13 scope without new provider/grant/retention assumptions."
       ],
       "decisions": [
         "YOL-D3",
@@ -7259,7 +7271,7 @@
       "backlog_parent": "W5-AIGATEWAY",
       "title": "İlk komut ailesi",
       "group": "TREN2",
-      "status": "SOURCE_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K3",
       "scope": "Önizleme/onay hattında sınırlı owner komutu; tool yoksa ekranı doldur.",
@@ -7288,7 +7300,9 @@
       "depends_on": [
         "T2/WP-C1-LEDGER"
       ],
-      "open_decisions": [],
+      "open_decisions": [
+        "Q-C2-THREE-WORK-APPROVAL"
+      ],
       "existing_tests": [
         "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
         "tests/GoymenERP.Api.IntegrationTests/CounterpartyCompanyScopedIdempotencySqlServerRelationalAcceptanceTests.cs"
@@ -7303,7 +7317,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Finish stable candidate pins and integrated SQL/browser/fullCI/two independent exact-head K3; no runtime activation.",
+      "next_action": "Answer the already submitted three-native-Work-command approval question; current different-human rule is unchanged. Complete native HTTP/UI execution only under the approved policy, then SQL/browser/fullCI/two K3. No activation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7314,8 +7328,8 @@
       ],
       "change_files": [],
       "closure_split": {
-        "category": "SOURCE_COMPLETE_ACCEPTANCE_PENDING",
-        "next_action": "Finish stable candidate pins and integrated SQL/browser/fullCI/two independent exact-head K3; no runtime activation.",
+        "category": "SOURCE_PARTIAL_DECISION_PENDING",
+        "next_action": "Answer the already submitted three-native-Work-command approval question; current different-human rule is unchanged. Complete native HTTP/UI execution only under the approved policy, then SQL/browser/fullCI/two K3. No activation.",
         "integrated_acceptance": "NOT_RUN"
       },
       "execution": {
@@ -7327,6 +7341,12 @@
           "browser": "NOT_RUN",
           "full_ci": "NOT_RUN",
           "independent_K3": "NOT_RUN"
+        },
+        "acceptance_findings_20261129": {
+          "head": "49bce6e1ac20ecdc887817fccd122ad7e185770a",
+          "gap": "Native personal-task owner preview is assignee-only; actual HTTP/UI has no second-human approval path. Direct fake-tool pipeline tests do not establish a usable native command.",
+          "pending_question": "Q-C2-THREE-WORK-APPROVAL",
+          "policy_changed": false
         }
       }
     },
@@ -9282,6 +9302,13 @@
       "blocks": "Business question answered; source integration and actual acceptance still required.",
       "kind": "ANSWERED_BY_USER",
       "answer": "ALS-D131: existing unordered acceptance permission admits only company-bound supplier/product/service/unit identity/name/version selection in the native form; no general list/price/cost/balance/report permission, grant or extra approval."
+    },
+    {
+      "id": "Q-C2-THREE-WORK-APPROVAL",
+      "question": "For only the three native Work commands, one authorized human concrete-preview approval, or retain a second person with separately approved narrow review access?",
+      "recommendation": "Already pending with the user; do not infer an exception. Other commands and closed list unchanged.",
+      "blocks": "T2/WP-C2 native execution only; independent corrections and CI continue.",
+      "kind": "WHEN_PACKAGE_REACHES_GATE"
     }
   ],
   "activation_gates": [
