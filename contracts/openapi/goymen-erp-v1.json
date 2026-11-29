@@ -46674,6 +46674,31 @@
               }
             }
           },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Server-resolved correlation identifier.",
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._:-]+$",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                }
+              }
+            },
+            "x-erp-problem-codes": [
+              "company_context_invalid",
+              "correlation_metadata_invalid"
+            ]
+          },
           "401": {
             "description": "Unauthorized",
             "headers": {
@@ -69635,7 +69660,8 @@
             },
             "x-erp-problem-codes": [
               "antiforgery_token_invalid",
-              "company_context_invalid"
+              "company_context_invalid",
+              "correlation_metadata_invalid"
             ]
           },
           "401": {
@@ -69657,7 +69683,10 @@
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
-            }
+            },
+            "x-erp-problem-codes": [
+              "authentication_required"
+            ]
           },
           "403": {
             "description": "Forbidden",
@@ -69678,7 +69707,34 @@
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
-            }
+            },
+            "x-erp-problem-codes": [
+              "forbidden"
+            ]
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Server-resolved correlation identifier.",
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._:-]+$",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                }
+              }
+            },
+            "x-erp-problem-codes": [
+              "internal_error"
+            ]
           },
           "422": {
             "description": "Unprocessable Entity",
@@ -70133,7 +70189,8 @@
             },
             "x-erp-problem-codes": [
               "antiforgery_token_invalid",
-              "company_context_invalid"
+              "company_context_invalid",
+              "correlation_metadata_invalid"
             ]
           },
           "401": {
@@ -70155,7 +70212,10 @@
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
-            }
+            },
+            "x-erp-problem-codes": [
+              "authentication_required"
+            ]
           },
           "403": {
             "description": "Forbidden",
@@ -70176,7 +70236,34 @@
                   "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
-            }
+            },
+            "x-erp-problem-codes": [
+              "forbidden"
+            ]
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Server-resolved correlation identifier.",
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._:-]+$",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                }
+              }
+            },
+            "x-erp-problem-codes": [
+              "internal_error"
+            ]
           },
           "415": {
             "description": "Unsupported Media Type",
@@ -125007,6 +125094,32 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Server-resolved correlation identifier.",
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._:-]+$",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErpProblemDetailsContract"
+                }
+              }
+            },
+            "x-erp-problem-codes": [
+              "antiforgery_token_invalid",
+              "company_context_invalid",
+              "correlation_metadata_invalid"
+            ]
           },
           "404": {
             "description": "Not Found",

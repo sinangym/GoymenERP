@@ -5416,6 +5416,14 @@ public sealed partial class OpenApiContractGenerationTests
         .. CompletionBusinessEmptyBodyPossible400Operations,
         .. CompletionOperationsEmptyBodyPossible400Operations,
 
+        "PrepareAiBankInstitutionFormV1",
+        "PrepareAiBankInstitutionFormFromTextV1",
+        "PrepareCriticalRoleRequestFromTextV1",
+        "PreviewCriticalRoleRequestHumanFormV1",
+        "PrepareRoleAssignmentHumanFormFromTextV1",
+        "PreviewRoleAssignmentHumanFormV1",
+        "ReadCriticalRequestCapabilityPrerequisitesV1",
+        "ReadRoleFormCapabilityPrerequisitesV1",
         "GetWorkAccountingCorrectionFollowUpsV1",
         "PreviewOwnAiWorkCommandV1",
         "ApproveOwnAiWorkCommandPreviewV1",
@@ -22217,8 +22225,8 @@ public sealed partial class OpenApiContractGenerationTests
         AssertRequestSchema(
             schemas.GetProperty("CreateCounterparty"),
             ["kind", "legalName"],
-            ["tradeName"],
-            ["kind", "legalName", "tradeName", "roles"]);
+            ["tradeName", "taxIdentityNumber"],
+            ["kind", "legalName", "tradeName", "roles", "taxIdentityNumber"]);
         AssertRequestSchema(
             schemas.GetProperty("CreateCompanyPartyAccount"),
             [],

@@ -752,7 +752,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // run and fail closed; only a cancelled run skips them, so a superseded run frees its runners at once.
     private const string ReviewedContinuousIntegrationWorkflowFingerprint =
         // Two-file source delta independently inspected at 7d1b8cbe0; byte-equivalent here. Full K3/CI acceptance pending.
-        "479eeb902a1fb49dcc13dc6cd8f4577fd2268b7c54bdaa197be36fcd0974c298";
+        // Consumed role-draft Markdown re-included in both triggers only; jobs unchanged. Exact-head K3 pending.
+        "01551d6e1e9fbe96bc763e6a23b6d72fe138149dec36c1527762454a23a074cf";
     // Re-fingerprinted for the ORG master edit: the seeder's three existing IgnoreQueryFilters projections also read
     // the row id, so a seeded record a user renamed is recognised by its deterministic id and never re-added under
     // its old code. No new bypass, query or write path; the IgnoreQueryFilters reads are the same three.

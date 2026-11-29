@@ -25,8 +25,10 @@ VERIFIER = importlib.util.module_from_spec(VERIFIER_SPEC)
 VERIFIER_SPEC.loader.exec_module(VERIFIER)
 # Re-fingerprinted for WP16: backend-build gained two offline preflight steps (AI knowledge base tests,
 # deterministic credential scan and action pin audit) and docs/decisions left the skipped-prose path filter.
+# Re-fingerprinted for the consumed role-draft Markdown trigger in both events only;
+# every job remains byte-identical. Exact-head independent K3 acceptance is pending.
 REVIEWED_CONTINUOUS_INTEGRATION_WORKFLOW_FINGERPRINT = (
-    "479eeb902a1fb49dcc13dc6cd8f4577fd2268b7c54bdaa197be36fcd0974c298"
+    "01551d6e1e9fbe96bc763e6a23b6d72fe138149dec36c1527762454a23a074cf"
 )
 REVIEWED_RECOVERY_SURFACE_INVENTORY_JOB_FINGERPRINT = (
     "d04b7794ab2a9a180539258568d3d810ec2437ee468657e27574a50db4c04459"
