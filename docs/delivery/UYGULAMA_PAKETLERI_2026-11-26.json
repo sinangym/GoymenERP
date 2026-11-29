@@ -277,13 +277,13 @@
       }
     },
     "integration_remediation_checkpoint_20261129": {
-      "source": "a5d02a124d84983d9169b66a91b7cf33d2a73f96",
+      "source": "cf0cf12c967e0c629bf78edee4ef5d87b2814740",
       "source_or_local_implemented": 30,
       "source_partial": 1,
       "other_statuses": 10,
       "frozen_candidate": "PR1209 remains49bce while three SQL shards run; fixes accumulate on a separate local branch. Old-head acceptance is not transferred.",
       "ci": "46271511650: build/architecture/OpenAPI/RCSI/recovery/release passed; API/modules/frontend2 failed. Broad SQL running. C01 browser46271511640 passed; C00646271511702 failed. No full acceptance.",
-      "local_evidence": "Separate narrow scopes:434AIAPI,26Reporting,68Finance plus corrected tail1,20memory,9OTIF/shell,92C006,23frontend,112Inventory,26Purchasing and34knowledge passed. SQL fixture compile errors corrected, integrated API test sources compiled0errors/0warnings before signed-authority integration; that final integration build still pending. Three measured guard drifts updated; final proof pending. Not broad SQL or full-head acceptance.",
+      "local_evidence": "Separate prior scopes remain historical narrow proof. New signed-proof scopes: unit41 and HTTP/OpenAPI35 PASS0skip at421729a11; frontend46 PASS0pending at46bc3a091; type-only fixture fixes then TSC0 and native scoped oxlint0errors/1pre-existing unchanged refs warning atcf0cf12c9. Native recovery producer at421729a11 PASS21contexts/415migrations/68stores. Architecture three repaired guards PASS. Not integrated SQL/fullCI/fullK3/business acceptance.",
       "review": "Both full-scope K3 reviews incomplete. No APPROVE.",
       "remaining_source_work": "C2 human approval policy plus current acceptance remediation; grants, external providers and activation stay closed."
     }
@@ -2914,7 +2914,7 @@
       "reuse_mode": "SMALL_EXTENSION",
       "source_findings": [
         "Ticari kayıtlar ve resmi kimlikler mevcut; provider/sözleşme/gerçek Mikro sürümü ve dosyası doğrulanmadı.",
-        "WP13 signed customer approval and contract-PDF backend routes exist; corresponding frontend consumers were not located in bounded exact-route source search. Do not claim user-flow completion; verify and complete existing WP13 scope without new provider/grant/retention assumptions."
+        "WP13 signed customer approval history, scoped clean vault selector, paired document-version/SHA write and reasoned withdrawal now connect to the native owner; contract-PDF reuses the existing PDF action. Legacy requests/hashes stay unchanged. Local unit/HTTP/frontend/type proof exists; browser/SQL/current-head CI/two full K3 and actual Mikro/provider inputs remain open."
       ],
       "decisions": [
         "YOL-D3",
@@ -2960,6 +2960,24 @@
         "category": "CODE_AND_EXTERNAL_CONTRACT_GAP",
         "next_action": "Existing Documents/UBL import/official record are reusable; Sales export is XLSX, not UBL-TR. Need actual Mikro version/format and selected official provider contract before adapter; no duplicate economic owner or fabricated official evidence.",
         "integrated_acceptance": "NOT_RUN"
+      },
+      "execution": {
+        "wp13_signed_document_checkpoint_20261129": {
+          "source": "cf0cf12c967e0c629bf78edee4ef5d87b2814740",
+          "backend_contract": "f8381ac45",
+          "native_openapi": "421729a11",
+          "new_permission_or_activation": false,
+          "tests": {
+            "backend_unit": "41 PASS 0skip at421729a11",
+            "http_and_openapi": "35 PASS 0skip at421729a11",
+            "frontend": "46 PASS 0pending at46bc3a091",
+            "typecheck": "exit0 atcf0cf12c9",
+            "lint": "native oxlint exit0;0errors;1 unchanged pre-existing refs warning"
+          },
+          "initial_failures": "TypeScript test fixture header union rejected undefined values; two type-only fixture changes retained behavior. Initial ESLint executable lookup was NOT_RUN: actual project lint is oxlint, and native oxlint was subsequently run. Initial frontend mock fresh replay marker was corrected to actual no-header native201 before final scoped runtime test.",
+          "reuse": "Documents scoped list/panel, native signed-approval/customer-acceptance command, existing order-attempt helper and PDF action; no second acceptance command or new engine.",
+          "remaining": "actual new UI browser scenario, final-head SQL/fullCI/two fullK3/business acceptance; Mikro/provider method still human setup; automatic export disabled."
+        }
       }
     },
     {
