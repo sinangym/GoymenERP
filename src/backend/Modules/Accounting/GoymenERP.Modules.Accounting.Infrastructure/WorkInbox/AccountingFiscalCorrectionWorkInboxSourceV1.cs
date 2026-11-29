@@ -22,7 +22,7 @@ internal sealed class AccountingFiscalCorrectionWorkInboxSourceV1(AccountingDbCo
                 try { record = AccountingFiscalCorrectionStoreV1.Restore(row); }
                 catch (AccountingStoreException) { return null; }
                 return new WorkInboxItemV1(Module, Kind, row.Id, AccountingWorkInboxFence.ShortReference(row.Id), record.PreparedAtUtc,
-                    "/muhasebe/mali-siniflandirma?duzeltme=" + row.Id.ToString("D"), record.PreparedBy,
+                    "/muhasebe/mali-duzeltme-onay?duzeltme=" + row.Id.ToString("D"), record.PreparedBy,
                     [new("accounting.fiscal-correction-maker-checker", null, null, null, null)],
                     [new("journal", AccountingWorkInboxFence.ShortReference(row.SourceJournalId), row.SourceJournalId, null)]);
             }), token);

@@ -78,6 +78,7 @@ public sealed class AccountingFiscalCorrectionServiceV1(IAccountingFiscalCorrect
     ICurrentUser user, IErpAuthorityRevalidationService authority, ICorrelationContext correlation)
 {
     private sealed class Denied : Exception { }
+    private sealed class Missing : Exception { }
     public Task<AccountingApiResult<AccountingFiscalCorrectionExternalFollowUpPageV1>> ExternalFollowUpsAsync(int offset, CancellationToken token = default) =>
         Read(AccountingFiscalCorrectionRulesV1.PreparePermission, fence => store.ExternalFollowUpsAsync(offset, fence, token), token);
     public Task<AccountingApiResult<AccountingFiscalCorrectionCandidatesV1>> CandidatesAsync(int offset, CancellationToken token = default) =>
@@ -85,7 +86,7 @@ public sealed class AccountingFiscalCorrectionServiceV1(IAccountingFiscalCorrect
     public Task<AccountingApiResult<AccountingFiscalCorrectionSourceV1>> PreviewAsync(AccountingFiscalCorrectionSelectionV1 request,
         CancellationToken token = default) => Read(AccountingFiscalCorrectionRulesV1.PreparePermission, fence => store.PreviewAsync(request, fence, token), token);
     public Task<AccountingApiResult<AccountingFiscalCorrectionViewV1>> ReadAsync(Guid id, CancellationToken token = default) =>
-        Read(AccountingFiscalCorrectionRulesV1.ApprovePermission, async fence => await store.ReadAsync(id, fence, token) ?? throw new AccountingStoreException("accounting_fiscal_correction_not_found", "Correction not found."), token);
+        Read(AccountingFiscalCorrectionRulesV1.ApprovePermission, async fence => await store.ReadAsync(id, fence, token) ?? throw new Missing(), token);
     public Task<AccountingApiResult<AccountingFiscalCorrectionPageV1>> PendingAsync(int offset = 0, CancellationToken token = default) =>
         Read(AccountingFiscalCorrectionRulesV1.ApprovePermission, fence => store.PendingAsync(offset, fence, token), token);
     public Task<AccountingApiResult<AccountingFiscalCorrectionWriteV1>> ProposeAsync(ProposeAccountingFiscalCorrectionV1 request,
@@ -103,6 +104,7 @@ public sealed class AccountingFiscalCorrectionServiceV1(IAccountingFiscalCorrect
                 || !user.CanAccessCompany(companyId) || scope is not { IsGranted: true, IsCompanyWide: true }) throw new Denied(); }
         try { await Fence(token); var result = await run(Fence); await Fence(token); return new(AccountingApiStatus.Ok, result, false, null); }
         catch (Denied) { return new(AccountingApiStatus.Denied, default, false, AccountingApiCodes.AuthorityDenied); }
+        catch (Missing) { return new(AccountingApiStatus.NotFound, default, false, null); }
         catch (AccountingStoreException error) { return new(AccountingApiStatus.Conflict, default, false, error.Code); }
         catch (ArgumentException) { return new(AccountingApiStatus.Invalid, default, false, AccountingApiCodes.RequestInvalid); }
         catch (GoymenERP.Modules.Accounting.Domain.AccountingDomainException error) { return new(AccountingApiStatus.Unprocessable, default, false, error.Code); }

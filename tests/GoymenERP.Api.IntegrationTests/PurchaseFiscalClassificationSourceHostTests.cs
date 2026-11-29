@@ -241,9 +241,19 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
         { Calls++; var result = Value; After?.Invoke(); return Task.FromResult(result); }
     }
 
-    private static PurchaseIncomingInvoice Invoice(bool finalize = true)
+    // The SQL correction test borrows this same native Purchasing invoice/profile/authority fixture rather than
+    // simulating a version string. Its posting state and pending proposal identity are actual Accounting owner reads.
+    internal static (PurchaseIncomingInvoice Invoice, PurchaseFiscalClassificationSourceV1 Host, Action AcknowledgeFinance) CorrectionNativeSource(
+        AccountingDbContext db, GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext company, Guid currency)
     {
-        var currency = Guid.NewGuid();
+        var f = new Fixture(currency);
+        var host = new PurchaseFiscalClassificationSourceV1(f.Store,f.Settings,f.Company,f.User,f.Authority,
+            new AccountingFiscalClassificationPostingStateReaderV1(db,company),new AccountingFiscalCorrectionPendingSourceReadV1(db,company));
+        return (f.Invoice,host,()=>{f.Invoice.AcknowledgeFinance(f.Invoice.Version,f.Invoice.AdmissionId!.Value,DateTimeOffset.UtcNow);f.Owner.Snapshot=PurchaseIncomingInvoiceSnapshot.Capture(f.Invoice);});
+    }
+    private static PurchaseIncomingInvoice Invoice(bool finalize = true, Guid? currencyId = null)
+    {
+        var currency = currencyId ?? Guid.NewGuid();
         var lineId = Guid.NewGuid(); var product = Guid.NewGuid(); var unit = Guid.NewGuid();
         var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var proof = new PurchaseInvoiceImportProof(Guid.NewGuid(), "purchase-invoice-file-reader.v1", "{}",
@@ -267,7 +277,7 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
     }
     private sealed class Fixture
     {
-        public PurchaseIncomingInvoice Invoice { get; } = PurchaseFiscalClassificationSourceHostTests.Invoice();
+        public PurchaseIncomingInvoice Invoice { get; }
         public AiReportingOtifToolTests.TestCompany Company { get; } = new();
         public AiReportingOtifToolTests.TestUser User { get; } = new();
         public ReadAuthority Authority { get; } = new();
@@ -276,8 +286,9 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
         public UnitReader Settings { get; }
         public PostingReader Posting { get; } = new();
         public PurchaseFiscalClassificationSourceV1 Host { get; }
-        public Fixture()
+        public Fixture(Guid? currency = null)
         {
+            Invoice = PurchaseFiscalClassificationSourceHostTests.Invoice(currencyId: currency);
             Owner.Snapshot = PurchaseIncomingInvoiceSnapshot.Capture(Invoice);
             Settings = new(new(Invoice.CompanyId, Invoice.Lines[0].UnitId, "kg", "mass", true, new(ImportProfile, 7),
                 3, true, Invoice.Source.InvoiceDate.AddDays(-1), null));

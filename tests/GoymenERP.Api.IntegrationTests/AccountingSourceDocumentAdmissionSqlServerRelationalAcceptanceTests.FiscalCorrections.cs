@@ -11,7 +11,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     [SqlServerFact]
     public async Task Fiscal_partial_correction_posts_one_linked_native_journal_replays_and_preserves_tax_payable_and_source()
     {
-        await using var run = await Run.StartAsync(false); await run.ConfigureMappingAsync(purchase: true, fiscalResale: true);
+        await using var run = await Run.StartAsync(false); await run.ConfigureMappingAsync(purchase: true, fiscalResale: true, resaleAccount: Expense770);
         var request = FiscalSqlPurchase(); var admission = await run.AdmitAsync(CompanyA, request); await OpenVoucherPeriod(run);
         var posted = await ApproveVoucher(run, admission.VoucherDraftId!.Value, _ => Task.CompletedTask);
         var period = await run.ScalarAsync<Guid>("SELECT PeriodId FROM accounting.Journals WHERE CompanyId=@c AND Id=@id", ("@c", CompanyA), ("@id", posted.JournalId!.Value));
@@ -22,7 +22,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var source = await owner.PreviewAsync(selection, _ => Task.CompletedTask);
         Assert.Equal(200m, source.SelectedValue); Assert.Equal(1000m, source.SourceNet);
         var propose = new ProposeAccountingFiscalCorrectionV1(Guid.NewGuid(), selection, source.PreparationVersion, period, DocumentDate, "SENTETIK 2/10 miktar düzeltmesi");
-        var maker = Request(CompanyA).SourceActorId;
+        var maker = Guid.Parse("f0420000-0000-4000-8000-000000000001");
         var proposal = await owner.ProposeAsync(propose, CorrectionMetadata(maker, "prepare-one", false), _ => Task.CompletedTask);
         Assert.Equal("Pending", proposal.Proposal.Status);
         await Assert.ThrowsAsync<AccountingStoreException>(() => owner.DecideAsync(propose.ProposalId, new(1, true, "SENTETIK"), CorrectionMetadata(maker, "self", true), _ => Task.CompletedTask));
@@ -43,7 +43,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     [SqlServerFact]
     public async Task Fiscal_correction_audit_failure_rolls_back_proposal_command_and_audit_and_retains_original_retry()
     {
-        await using var run = await Run.StartAsync(false); await run.ConfigureMappingAsync(purchase: true, fiscalResale: true);
+        await using var run = await Run.StartAsync(false); await run.ConfigureMappingAsync(purchase: true, fiscalResale: true, resaleAccount: Expense770);
         var request = FiscalSqlPurchase(); var admission = await run.AdmitAsync(CompanyA, request); await OpenVoucherPeriod(run);
         var posted = await ApproveVoucher(run, admission.VoucherDraftId!.Value, _ => Task.CompletedTask);
         var period = await run.ScalarAsync<Guid>("SELECT PeriodId FROM accounting.Journals WHERE CompanyId=@c AND Id=@id", ("@c", CompanyA), ("@id", posted.JournalId!.Value));
@@ -53,7 +53,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, "5", 2m, "resale");
         var source = await healthy.PreviewAsync(selection, _ => Task.CompletedTask);
         var command = new ProposeAccountingFiscalCorrectionV1(Guid.NewGuid(), selection, source.PreparationVersion, period, DocumentDate, "SENTETIK rollback");
-        var metadata = CorrectionMetadata(Request(CompanyA).SourceActorId, "rollback", false);
+        var metadata = CorrectionMetadata(Guid.Parse("f0420000-0000-4000-8000-000000000001"), "rollback", false);
         var failed = FiscalCorrectionOwner(services, company, request, failAudit: true);
         await Assert.ThrowsAsync<IOException>(() => failed.ProposeAsync(command, metadata, _ => Task.CompletedTask));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalCorrections WHERE CompanyId=@c", ("@c", CompanyA)));
@@ -63,7 +63,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     [SqlServerFact]
     public async Task Fiscal_correction_workspace_pages_more_than_twenty_five_retained_proposals_without_hiding_the_next_page()
     {
-        await using var run = await Run.StartAsync(false); await run.ConfigureMappingAsync(purchase: true, fiscalResale: true);
+        await using var run = await Run.StartAsync(false); await run.ConfigureMappingAsync(purchase: true, fiscalResale: true, resaleAccount: Expense770);
         var request = FiscalSqlPurchase(); var admission = await run.AdmitAsync(CompanyA, request); await OpenVoucherPeriod(run);
         var posted = await ApproveVoucher(run, admission.VoucherDraftId!.Value, _ => Task.CompletedTask);
         var period = await run.ScalarAsync<Guid>("SELECT PeriodId FROM accounting.Journals WHERE CompanyId=@c AND Id=@id", ("@c", CompanyA), ("@id", posted.JournalId!.Value));
@@ -74,7 +74,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var source = await owner.PreviewAsync(selection, _ => Task.CompletedTask);
         for (var i = 0; i < 26; i++)
             await owner.ProposeAsync(new(Guid.NewGuid(),selection,source.PreparationVersion,period,DocumentDate,"SENTETIK bounded paging"),
-                CorrectionMetadata(Request(CompanyA).SourceActorId,"page-"+i,false), _=>Task.CompletedTask);
+                CorrectionMetadata(Guid.Parse("f0420000-0000-4000-8000-000000000001"),"page-"+i,false), _=>Task.CompletedTask);
         var first = await owner.PendingAsync(0,_=>Task.CompletedTask);
         var second = await owner.PendingAsync(first.NextOffset!.Value,_=>Task.CompletedTask);
         Assert.Equal(20,first.Items.Count); Assert.Equal(6,second.Items.Count); Assert.Null(second.NextOffset);
@@ -83,7 +83,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     [SqlServerFact]
     public async Task Fiscal_correction_uses_actual_retained_whole_line_classification_purpose_after_posting()
     {
-        await using var run = await Run.StartAsync(false); await run.ConfigureMappingAsync(purchase: true, fiscalResale: true);
+        await using var run = await Run.StartAsync(false);
         var request = FiscalSqlPurchase(); var admission = await run.AdmitAsync(CompanyA,request);
         await using (var preparation = run.Factory.Services.CreateAsyncScope())
         {
@@ -97,11 +97,39 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 [new("resale",10m)],admission.VoucherDraftId is null ? null : 1),
                 new(VoucherChecker.ToString("D"),AccountingFiscalClassificationPermissionNamesV1.Manage,["SENTETIK"],"whole-purpose",null,"whole-purpose","Integration"),_=>Task.CompletedTask);
         }
+        await run.ConfigureMappingAsync(purchase: true, fiscalResale: true, resaleAccount: Expense770);
+        admission = await run.AdmitAsync(CompanyA,request);
         await OpenVoucherPeriod(run); await ApproveVoucher(run,admission.VoucherDraftId!.Value,_=>Task.CompletedTask);
         await using var scope = run.Factory.Services.CreateAsyncScope(); var currentCompany=scope.ServiceProvider.GetRequiredService<ICompanyContext>(); currentCompany.Set(CompanyA);
         var correction = await FiscalCorrectionOwner(scope.ServiceProvider,currentCompany,request).PreviewAsync(
             new(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,"5",2m,"production-input"),_=>Task.CompletedTask);
         Assert.Equal("resale",correction.CurrentPurpose); Assert.Equal("production-input",correction.TargetPurpose); Assert.Equal(200m,correction.SelectedValue);
+    }
+    [SqlServerFact]
+    public async Task Native_finance_ack_between_partial_corrections_keeps_frozen_value_but_requires_the_new_source_CAS()
+    {
+        await using var run=await Run.StartAsync(false);await run.ConfigureMappingAsync(purchase:true,fiscalResale:true,resaleAccount:Expense770);await OpenVoucherPeriod(run);
+        await using var scope=run.Factory.Services.CreateAsyncScope();var services=scope.ServiceProvider;
+        var company=services.GetRequiredService<ICompanyContext>();company.Set(CompanyA);var db=services.GetRequiredService<AccountingDbContext>();
+        var native=PurchaseFiscalClassificationSourceHostTests.CorrectionNativeSource(db,company,Request(CompanyA).CurrencyId);
+        var invoice=native.Invoice;var line=invoice.Lines[0];
+        var proof=GoymenERP.Modules.Purchasing.Application.Contracts.PurchaseIncomingInvoiceFinalizationV1.FiscalQuantityProof(invoice,line.Id)!;
+        var request=FiscalSqlPurchase() with {InvoiceId=invoice.Id,SourceDocumentId=invoice.AdmissionId!.Value,FinalizedVersion=invoice.FinalizedVersion!.Value,
+            IdempotencyKey=AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(invoice.Id,invoice.FinalizedVersion.Value),PartyId=invoice.SupplierPartyId,DocumentDate=invoice.Source.InvoiceDate,
+            DocumentTotals=new("100","20","0","120"),FunctionalTotals=new("100","20","0","120"),
+            Lines=[new(1,"material","resale",false,"20","100","20","0",QuantityProof:new(proof.SourceLineId,proof.ProductId,proof.UnitId,proof.Quantity,proof.UnitProfileId,proof.UnitProfileVersion,proof.QuantityScale))]};
+        var admission=await run.AdmitAsync(CompanyA,request);var posted=await ApproveVoucher(run,admission.VoucherDraftId!.Value,_=>Task.CompletedTask);
+        var period=await run.ScalarAsync<Guid>("SELECT PeriodId FROM accounting.Journals WHERE CompanyId=@c AND Id=@id",("@c",CompanyA),("@id",posted.JournalId!.Value));
+        var owner=new AccountingFiscalCorrectionStoreV1(db,company,native.Host,services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(),
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),services.GetRequiredService<AccountingStore>(),
+            services.GetRequiredService<IAuditEventCollector>(),services.GetRequiredService<IAuditTransactionWriterV1>(),TimeProvider.System);
+        var selection=new AccountingFiscalCorrectionSelectionV1(invoice.Id,line.Id,"3",2m,"production-input");var first=await owner.PreviewAsync(selection,_=>Task.CompletedTask);
+        var proposal=await owner.ProposeAsync(new(Guid.NewGuid(),selection,first.PreparationVersion,period,invoice.Source.InvoiceDate,"SENTETIK first partial"),CorrectionMetadata(Guid.Parse("f0420000-0000-4000-8000-000000000001"),"ack-first",false),_=>Task.CompletedTask);
+        await owner.DecideAsync(proposal.Proposal.ProposalId,new(1,true,"SENTETIK first approval"),CorrectionMetadata(VoucherChecker,"ack-first-approve",true),_=>Task.CompletedTask);
+        native.AcknowledgeFinance();
+        await Assert.ThrowsAsync<AccountingStoreException>(()=>owner.PreviewAsync(selection with {Quantity=8m},_=>Task.CompletedTask));
+        var second=await owner.PreviewAsync(selection with {ExpectedSourceVersion="4",Quantity=8m},_=>Task.CompletedTask);
+        Assert.Equal(first.FinalizedVersion,second.FinalizedVersion);Assert.Equal(2m,second.PreviouslyCorrectedQuantity);Assert.Equal(20m,second.PreviouslyCorrectedValue);Assert.Equal(80m,second.SelectedValue);
     }
     /// <summary>Only the Purchasing boundary is synthetic. Pending proposal identity is read from the real Accounting row.</summary>
     private sealed class CorrectionSqlSource(AccountingDbContext db, ICompanyContext company, AccountingSourceDocumentAdmissionRequestV1 request)

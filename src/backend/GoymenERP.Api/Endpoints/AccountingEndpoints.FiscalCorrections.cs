@@ -3,6 +3,8 @@ using System.Text.Json;
 using GoymenERP.Api.Multitenancy;
 using GoymenERP.Api.OpenApi;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Domain;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.Endpoints;
 public sealed record AccountingFiscalCorrectionSourceWireV1(Guid CompanyId, Guid SourceId, Guid SourceLineId, string SourceVersion,
@@ -25,27 +27,27 @@ public static partial class AccountingEndpoints
             if (http.Request.Query.Keys.Any(x => x != "offset") || http.Request.Query["offset"].Count > 1) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
             return ToHttpResult(http, await service.CandidatesAsync(offset ?? 0, token), null);
         }).RequireAuthorization(AccountingFiscalCorrectionRulesV1.PreparePermission).WithName("ListAccountingFiscalCorrectionSourcesV1")
-            .Produces<AccountingFiscalCorrectionCandidatesV1>().WithReadProblems(notFound: false);
+            .Produces<AccountingFiscalCorrectionCandidatesV1>().WithFiscalCorrectionProblems();
         group.MapPost("/preview", async (HttpContext http, AccountingFiscalCorrectionServiceV1 service, CancellationToken token) => {
             SetPrivateNoStore(http.Response.Headers);
             var input = await CorrectionBody<AccountingFiscalCorrectionSelectionV1>(http, token);
             if (input is null) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
             return ToHttpResult(http, CorrectionMap(await service.PreviewAsync(input, token), CorrectionWire), null);
         }).RequireAuthorization(AccountingFiscalCorrectionRulesV1.PreparePermission).WithName("PreviewAccountingFiscalCorrectionV1")
-            .Accepts<AccountingFiscalCorrectionSelectionV1>("application/json").Produces<AccountingFiscalCorrectionSourceWireV1>().WithReadProblems(notFound: false);
+            .Accepts<AccountingFiscalCorrectionSelectionV1>("application/json").Produces<AccountingFiscalCorrectionSourceWireV1>().WithFiscalCorrectionProblems(sourceProof: true);
         group.MapPost("/", async (HttpContext http, AccountingFiscalCorrectionServiceV1 service, CancellationToken token) => {
             SetPrivateNoStore(http.Response.Headers);
             var input = await CorrectionBody<ProposeAccountingFiscalCorrectionV1>(http, token);
             if (input is null) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
             return await WriteAsync(http, async key => CorrectionMap(await service.ProposeAsync(input, key, token), CorrectionWire));
         }).RequireAuthorization(AccountingFiscalCorrectionRulesV1.PreparePermission).WithName("ProposeAccountingFiscalCorrectionV1")
-            .Accepts<ProposeAccountingFiscalCorrectionV1>("application/json").Produces<AccountingFiscalCorrectionWriteWireV1>().WithIdempotencyContract(200, 409).WithReadProblems(notFound: false);
+            .Accepts<ProposeAccountingFiscalCorrectionV1>("application/json").Produces<AccountingFiscalCorrectionWriteWireV1>().WithIdempotencyContract(200, 409).WithFiscalCorrectionProblems(sourceProof: true);
         group.MapGet("/pending", async (int? offset, HttpContext http, AccountingFiscalCorrectionServiceV1 service, CancellationToken token) => {
             SetPrivateNoStore(http.Response.Headers);
             if (http.Request.Query.Keys.Any(x => x != "offset") || http.Request.Query["offset"].Count > 1) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
             return ToHttpResult(http, CorrectionMap(await service.PendingAsync(offset ?? 0, token), page => new AccountingFiscalCorrectionPageWireV1(page.Items.Select(CorrectionWire).ToArray(), page.NextOffset)), null);
         }).RequireAuthorization(AccountingFiscalCorrectionRulesV1.ApprovePermission).WithName("ListAccountingFiscalCorrectionsV1")
-            .Produces<AccountingFiscalCorrectionPageWireV1>().WithReadProblems(notFound: false);
+            .Produces<AccountingFiscalCorrectionPageWireV1>().WithFiscalCorrectionProblems();
         group.MapGet("/{id:guid}", async (Guid id, HttpContext http, AccountingFiscalCorrectionServiceV1 service, CancellationToken token) => {
             SetPrivateNoStore(http.Response.Headers);
             if (http.Request.Query.Count != 0) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
@@ -53,15 +55,32 @@ public static partial class AccountingEndpoints
             if (result.Status == AccountingApiStatus.Ok && result.Resource is null) return Results.NotFound();
             return ToHttpResult(http, CorrectionMap(result, row => CorrectionWire(row!)), null);
         }).RequireAuthorization(AccountingFiscalCorrectionRulesV1.ApprovePermission).WithName("GetAccountingFiscalCorrectionV1")
-            .Produces<AccountingFiscalCorrectionWireV1>().WithReadProblems(notFound: true);
+            .Produces<AccountingFiscalCorrectionWireV1>().WithFiscalCorrectionProblems(notFound: true);
         group.MapPost("/{id:guid}/decision", async (Guid id, HttpContext http, AccountingFiscalCorrectionServiceV1 service, CancellationToken token) => {
             SetPrivateNoStore(http.Response.Headers);
             var input = await CorrectionBody<DecideAccountingFiscalCorrectionV1>(http, token);
             if (input is null) return Problem(400, AccountingApiCodes.RequestInvalid, "request");
             return await WriteAsync(http, async key => CorrectionMap(await service.DecideAsync(id, input, key, token), CorrectionWire));
         }).RequireAuthorization(AccountingFiscalCorrectionRulesV1.ApprovePermission).WithName("DecideAccountingFiscalCorrectionV1")
-            .Accepts<DecideAccountingFiscalCorrectionV1>("application/json").Produces<AccountingFiscalCorrectionWriteWireV1>().WithIdempotencyContract(200, 409).WithReadProblems(notFound: false);
+            .Accepts<DecideAccountingFiscalCorrectionV1>("application/json").Produces<AccountingFiscalCorrectionWriteWireV1>().WithIdempotencyContract(200, 409).WithFiscalCorrectionProblems(sourceProof: true, decision: true);
         return endpoints;
+    }
+    private static RouteHandlerBuilder WithFiscalCorrectionProblems(this RouteHandlerBuilder builder, bool sourceProof = false, bool decision = false, bool notFound = false)
+    {
+        builder.ProducesErpBadRequest(BadRequestCodes).AllowsCodeLessErpBadRequestBody().ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable()
+            .ProducesErpConflict(decision ? [AccountingStoreCodes.ConcurrentChange, AccountingStoreCodes.PeriodNotFound, AccountingStoreCodes.ValueDoesNotFit]
+                : [AccountingStoreCodes.ConcurrentChange]);
+        if (sourceProof)
+        {
+            string[] monetary = [AccountingAmountScaleCodes.ProfileCompanyMismatch,AccountingAmountScaleCodes.ProfileInvalid,
+                AccountingAmountScaleCodes.ProfileNotInEffect,AccountingAmountScaleCodes.ScaleExceeded,
+                SettingsPrerequisiteCodesV1.MoneyProfileNotFound,"settings_access_denied","settings_provider_unavailable","settings_profile_invalid"];
+            builder.ProducesErpUnprocessableEntity(decision ? [.. monetary,AccountingErrorCodes.InvalidReference,AccountingErrorCodes.CompanyMismatch,
+                AccountingErrorCodes.JournalTooFewLines,AccountingErrorCodes.JournalLineInvalid,AccountingErrorCodes.JournalUnbalanced,
+                AccountingErrorCodes.InvalidDates,AccountingErrorCodes.PeriodClosed,AccountingErrorCodes.PeriodDoesNotCover,
+                AccountingErrorCodes.PeriodInvalid,AccountingErrorCodes.JournalNotFound,AccountingErrorCodes.CorrectionIdentityConflict,AccountingErrorCodes.CorrectionContentConflict] : monetary);
+        }
+        return notFound ? builder.ProducesErpCodeLessNotFound() : builder;
     }
     private static async Task<T?> CorrectionBody<T>(HttpContext http, CancellationToken token) where T : class
     {
