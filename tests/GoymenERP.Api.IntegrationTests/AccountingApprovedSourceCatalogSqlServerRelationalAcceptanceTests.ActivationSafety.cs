@@ -186,16 +186,39 @@ public sealed partial class AccountingApprovedSourceCatalogSqlServerRelationalAc
         await using var run = await Run.StartAsync(); var package = Package(Guid.NewGuid(), "SENTETIK-terminal-catalog");
         await CatalogSafetyPrepare(run, package); var before = await run.CountsAsync(package.Id);
         var save = new CatalogActivationSave(package.Id) { ObserveTerminalCommand = true };
+        var commandName = ApprovedAccountingSourceCatalogCommandNamesV1.Activate;
+        var keyHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("terminal-catalog")));
         await using var scope = new CatalogActivationScope(run, save);
         scope.Authority.Read = () => !save.Saved;
         var denied = await scope.Service.ActivateAsync(package.Id, new(9, 0), "terminal-catalog");
         Assert.Equal(AccountingApiStatus.Denied, denied.Status); Assert.True(save.Saved); scope.AssertClean();
         Assert.Equal(before, await run.CountsAsync(package.Id)); Assert.Equal(1L, (await run.CatalogAsync(package.Id)).Version);
+        Assert.Equal(0, await scope.Db.Commands.AsNoTracking().CountAsync(row => row.CompanyId == CompanyA
+            && row.CommandName == commandName && row.IdempotencyKeyHash == keyHash));
         scope.Authority.Read = null;
         var conflict = await scope.Service.ActivateAsync(package.Id, new(9, 0), "terminal-catalog");
         var replay = await scope.Service.ActivateAsync(package.Id, new(9, 0), "terminal-catalog");
         Assert.Equal(AccountingApiCodes.VersionConflict, conflict.Code); Assert.True(replay.IsReplay); Assert.Equal(conflict.Code, replay.Code);
-        Assert.Equal(new Counts(1, before.Commands + 1, before.Audits), await run.CountsAsync(package.Id)); scope.AssertClean();
+        // A terminal conflict has no Resource/package id in ResultJson. The package-content
+        // counter must stay unchanged; prove its separate native command identity exactly.
+        Assert.Equal(before, await run.CountsAsync(package.Id));
+        var rows = await scope.Db.Commands.AsNoTracking().Where(row => row.CompanyId == CompanyA
+            && row.CommandName == commandName && row.IdempotencyKeyHash == keyHash).ToArrayAsync();
+        var retained = Assert.Single(rows);
+        Assert.Equal(CatalogSafetyActor.ToString("D"), retained.ActorId);
+        Assert.Equal(scope.CorrelationId, retained.CorrelationId);
+        Assert.Equal(scope.CorrelationId, replay.OriginalCorrelationId);
+        Assert.Equal(JsonSerializer.Serialize(conflict with { IsReplay = false, OriginalCorrelationId = null },
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)), retained.ResultJson);
+        var canonicalRequest = JsonSerializer.Serialize(new { packageId = package.Id, expectedPackageVersion = 9L, expectedActiveCatalogVersion = 0L },
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(commandName + "|" + canonicalRequest))), retained.PayloadHash);
+        var changedPayload = await scope.Service.ActivateAsync(package.Id, new(8, 0), "terminal-catalog");
+        Assert.Equal(AccountingApiCodes.IdempotencyConflict, changedPayload.Code);
+        Assert.False(changedPayload.IsReplay);
+        Assert.Equal(1, await scope.Db.Commands.AsNoTracking().CountAsync(row => row.CompanyId == CompanyA
+            && row.CommandName == commandName && row.IdempotencyKeyHash == keyHash));
+        Assert.Equal(before, await run.CountsAsync(package.Id)); scope.AssertClean();
     }
 
     private static readonly Guid CatalogSafetyActor = Guid.Parse("61e738a6-730b-49bf-ae9c-d294da999340");
