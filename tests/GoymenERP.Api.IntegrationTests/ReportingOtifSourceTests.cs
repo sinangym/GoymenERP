@@ -54,6 +54,122 @@ public sealed class ReportingOtifSourceTests
             (await noLogistics.ReadAsync(Company, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), 1, 50)).Outcome);
     }
 
+    [Fact]
+    public async Task Promise_date_pages_cover_the_complete_newest_first_owner_window_without_duplicates_or_omissions()
+    {
+        var newer = Enumerable.Range(0, 100).Select(index => Promise(index, new(2026, 11, 30))).ToArray();
+        var older = Enumerable.Range(100, 100).Select(index => Promise(index, new(2026, 11, 1))).ToArray();
+        var promises = new PagedPromises(newer, older);
+        var shipments = new FakeShipments();
+        var source = Source(promises, shipments);
+        var pages = new List<ReportingOtifSourcePageV1>();
+        for (var pageNumber = 1; pageNumber <= 4; pageNumber++)
+            pages.Add(await source.ReadAsync(Company, new(2026, 11, 1), new(2026, 11, 30), pageNumber, 50));
+
+        Assert.All(pages, page => Assert.Equal(ReportingSourceOutcomeV1.Found, page.Outcome));
+        Assert.All(pages, page => Assert.Equal(50, page.Lines.Count));
+        Assert.Equal(new[] { true, true, true, false }, pages.Select(page => page.HasMore).ToArray());
+        var expected = older.Concat(newer).Select(line => line.OrderId).ToArray();
+        var actual = pages.SelectMany(page => page.Lines).Select(line => line.OrderId).ToArray();
+        Assert.Equal(expected, actual);
+        Assert.Equal(200, actual.Distinct().Count());
+        Assert.Equal(new string?[] { null, "1", null, "1", null, "1", null, "1" }, promises.Cursors);
+        Assert.Equal(expected, shipments.Queries.SelectMany(query => query.OrderIds!).ToArray());
+    }
+
+    [Fact]
+    public async Task Equal_promise_document_and_line_sort_keys_use_stable_owner_identity_across_owner_pages()
+    {
+        var lines = Enumerable.Range(0, 4).Select(index => Promise(index, Promised) with { DocumentNo = "SIP-TIE", LineNo = 1 }).ToArray();
+        var promises = new PagedPromises([lines[3], lines[1]], [lines[2], lines[0]]);
+        var source = Source(promises, new FakeShipments());
+        var first = await source.ReadAsync(Company, Promised, Promised, 1, 2);
+        var second = await source.ReadAsync(Company, Promised, Promised, 2, 2);
+        Assert.Equal(lines.Select(line => line.OrderId), first.Lines.Concat(second.Lines).Select(line => line.OrderId));
+        Assert.True(first.HasMore);
+        Assert.False(second.HasMore);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Repeated_owner_cursor_or_line_refuses_an_incomplete_window_instead_of_publishing_a_partial_page(bool repeatedCursor)
+    {
+        var line = Promise();
+        var promises = new PagedPromises([line], [repeatedCursor ? Promise(1, Promised) : line])
+        {
+            RepeatedCursor = repeatedCursor,
+        };
+        var shipments = new FakeShipments();
+        var result = await Source(promises, shipments).ReadAsync(Company, Promised, Promised, 1, 1);
+        Assert.Equal(ReportingSourceOutcomeV1.Unavailable, result.Outcome);
+        Assert.Empty(result.Lines);
+        Assert.Empty(shipments.Queries);
+    }
+
+    [Fact]
+    public async Task Current_company_loss_during_owner_traversal_releases_no_partial_lines_or_shipment_query()
+    {
+        var company = new MutableCompany();
+        var promises = new PagedPromises([Promise()], [Promise(1, Promised)])
+        {
+            AfterRead = call => {if (call == 2) company.CompanyId = Guid.NewGuid();},
+        };
+        var shipments = new FakeShipments();
+        var source = new ReportingSalesLogisticsOtifSourceV1(promises,
+            new ServiceCollection().AddSingleton<ISalesInvoiceableShipmentReadPortV1>(shipments).BuildServiceProvider(), company);
+        var result = await source.ReadAsync(Company, Promised, Promised, 1, 1);
+        Assert.Equal(ReportingSourceOutcomeV1.Denied, result.Outcome);
+        Assert.Empty(result.Lines);
+        Assert.Equal(2, promises.Cursors.Count);
+        Assert.Empty(shipments.Queries);
+    }
+
+    [Fact]
+    public async Task Existing_technical_window_exhaustion_never_releases_a_locally_sorted_prefix_as_a_complete_page()
+    {
+        var ownerPages = Enumerable.Range(0, ReportingSalesLogisticsOtifSourceV1.MaximumDraftPages + 1)
+            .Select(index => new[] { Promise(index, Promised) }).ToArray();
+        var promises = new PagedPromises(ownerPages);
+        var shipments = new FakeShipments();
+        var result = await Source(promises, shipments).ReadAsync(Company, Promised, Promised, 1, 1);
+        Assert.Equal(ReportingSourceOutcomeV1.Unavailable, result.Outcome);
+        Assert.Empty(result.Lines);
+        Assert.Equal(ReportingSalesLogisticsOtifSourceV1.MaximumDraftPages, promises.Cursors.Count);
+        Assert.Empty(shipments.Queries);
+    }
+
+    private static SalesOrderPromisedLineV1 Promise(int index, DateOnly promised) => Promise() with
+    {
+        OrderId = Guid.Parse($"50000000-0000-4000-8000-{index + 1:000000000000}"),
+        LineId = Guid.Parse($"51000000-0000-4000-8000-{index + 1:000000000000}"),
+        DocumentNo = $"SIP-{index:000}", PromisedOn = promised,
+    };
+
+    private sealed class MutableCompany : ICompanyContext
+    {
+        public bool IsResolved => true;
+        public Guid CompanyId { get; set; } = Company;
+    }
+
+    private sealed class PagedPromises(params SalesOrderPromisedLineV1[][] pages) : ISalesOrderPromiseReadPortV1
+    {
+        public bool RepeatedCursor { get; init; }
+        public Action<int>? AfterRead { get; init; }
+        public List<string?> Cursors { get; } = [];
+        public Task<SalesOrderPromisePageV1> ListPromisedLinesAsync(DateOnly from, DateOnly to, int pageSize, string? cursor,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Assert.Equal(ISalesOrderPromiseReadPortV1.MaximumPageSize, pageSize);
+            var index = cursor is null ? 0 : int.Parse(cursor, System.Globalization.CultureInfo.InvariantCulture);
+            Cursors.Add(cursor);
+            AfterRead?.Invoke(Cursors.Count);
+            return Task.FromResult(new SalesOrderPromisePageV1(Company, pages[index], 0,
+                RepeatedCursor ? "1" : index + 1 < pages.Length ? (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null));
+        }
+    }
+
     private static SalesOrderPromisedLineV1 Promise() => new(Company, Order, "SIP-1", Line, 1, Party, Guid.NewGuid(), Unit, "KG", Promised, "100");
 
     private static SalesInvoiceableShipmentV1 Share(DateTimeOffset shippedAt, decimal quantity, Guid unit) => new(Guid.NewGuid(), "IRS-1", null,

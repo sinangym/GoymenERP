@@ -168,8 +168,10 @@ internal sealed class ReportingSalesLogisticsOtifSourceV1(ISalesOrderPromiseRead
         if (!TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Istanbul", out var zone))
             return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
 
-        var wanted = (long)page * pageSize + 1;
+        if (page < 1 || pageSize < 1) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
         var lines = new List<SalesOrderPromisedLineV1>();
+        var seenLines = new HashSet<Guid>();
+        var seenCursors = new HashSet<string>(StringComparer.Ordinal);
         var unmeasured = 0;
         string? cursor = null;
         var pages = 0;
@@ -177,21 +179,34 @@ internal sealed class ReportingSalesLogisticsOtifSourceV1(ISalesOrderPromiseRead
         {
             if (++pages > MaximumDraftPages) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
             var answer = await promises.ListPromisedLinesAsync(from, to, ISalesOrderPromiseReadPortV1.MaximumPageSize, cursor, cancellationToken);
-            if (answer.CompanyId != companyId || answer.Lines.Any(line => line.CompanyId != companyId))
+            if (!company.IsResolved || company.CompanyId != companyId)
+                return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+            if (answer.CompanyId != companyId || answer.Lines.Any(line => line.CompanyId != companyId
+                    || line.LineId == Guid.Empty || !seenLines.Add(line.LineId)))
                 return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
             lines.AddRange(answer.Lines);
+            if (answer.UnmeasuredLines < 0 || unmeasured > int.MaxValue - answer.UnmeasuredLines)
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
             unmeasured += answer.UnmeasuredLines;
             cursor = answer.NextCursor;
+            if (cursor is not null && !seenCursors.Add(cursor))
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
         }
-        while (cursor is not null && lines.Count < wanted);
+        while (cursor is not null);
 
-        var ordered = lines.OrderBy(line => line.PromisedOn).ThenBy(line => line.DocumentNo, StringComparer.Ordinal).ThenBy(line => line.LineNo).ToArray();
-        var slice = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
-        var hasMore = ordered.Length > (long)page * pageSize || cursor is not null;
+        // Sales pages drafts newest first, not by promise day. Only a complete owner traversal
+        // can be globally sorted before selecting an OTIF page; a prefix would repeat/omit rows.
+        var ordered = lines.OrderBy(line => line.PromisedOn).ThenBy(line => line.DocumentNo, StringComparer.Ordinal)
+            .ThenBy(line => line.LineNo).ThenBy(line => line.OrderId).ThenBy(line => line.LineId).ToArray();
+        var offset = ((long)page - 1) * pageSize;
+        SalesOrderPromisedLineV1[] slice = offset >= ordered.Length ? [] : ordered.Skip((int)offset).Take(pageSize).ToArray();
+        var hasMore = ordered.Length > offset + pageSize;
         var byLine = new Dictionary<Guid, List<ReportingOtifShipmentV1>>();
         foreach (var chunk in slice.Select(line => line.OrderId).Distinct().Chunk(SalesInvoiceableShipmentQueryV1.MaximumOrderIds))
         {
             var answer = await shipments.ReadInvoiceableShipmentsAsync(new SalesInvoiceableShipmentQueryV1(null, ShipmentLimit, chunk), cancellationToken);
+            if (!company.IsResolved || company.CompanyId != companyId)
+                return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
             if (answer.Outcome == SalesDispatchReadOutcomeV1.Denied) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
             if (answer.Outcome != SalesDispatchReadOutcomeV1.Found || answer.CompanyId != companyId || answer.HasMore)
                 return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
@@ -221,7 +236,7 @@ internal sealed class ReportingSalesLogisticsOtifSourceV1(ISalesOrderPromiseRead
 }
 
 /// <summary>
-/// YOL-D31 intercompany: Counterparty names the linked parties (party ↔ group company on the card, never a tax-number match);
+/// YOL-D31 intercompany: Counterparty names the linked parties (party â†” group company on the card, never a tax-number match);
 /// Finance answers its sub-ledger items (any status) through its own authorized read. A link to the active company itself is not
 /// an intercompany leg. The list is newest first; the read stops at the first item admitted before the period; more than the
 /// technical bound sets WindowFull (the centre then refuses rather than show a cut dump).
@@ -291,7 +306,7 @@ public static class ReportingRuntimeServiceCollectionExtensions
 {
     /// <summary>
     /// WP14: the report centre with its connected owner sources: stock aging and recall (Inventory), mizan (Accounting),
-    /// receivable/payable aging (Finance), OTIF (Sales × Logistics) and the intercompany dump (Counterparty links × Finance).
+    /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics) and the intercompany dump (Counterparty links Ã— Finance).
     /// </summary>
     public static IServiceCollection AddReportingRuntimeV1(this IServiceCollection services)
     {
