@@ -1011,7 +1011,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["RecordSalesOrderSignedApprovalRequest"] = ObjectSchema(["documentId", "expectedOrderVersion"],
                 ("documentId", "type:string;format:uuid"),
                 ("expectedDocumentSha256", "type:null|string"),
-                ("expectedDocumentVersionNo", "type:integer|null|string;format:int32"),
+                ("expectedDocumentVersionNo", "type:integer|null;format:int32"),
                 ("expectedOrderVersion", "type:string")),
             ["ReportingAuditorPackageRequestV1"] = ObjectSchema(["from", "to"],
                 ("from", "type:null|string"),
