@@ -19,4 +19,8 @@ export const BASE_TRANSFER_TEXT = {
   bucketSequence: 'Gerçek pay', explicitBuckets: 'Miktarın hangi mevcut sevk paylarından alındığını açıkça girin. Toplam ve pay koruması sunucuda doğrulanır; kg dönüşümü yapılmaz.',
   receiptAlreadyAccepted: 'Bu belge satırı stokta kabul edilmiş.', receiptInvalid: 'Güncel sevk satırını, gerçek payları, temel miktarı, zamanı ve gerekçeyi kontrol edin.',
   otherReceiptPending: 'Başka transferin kabul işlemi henüz doğrulanmadı. Aynı transferde özgün isteği yeniden deneyin.',
+  reverseHeading: 'Gerçek kabulden ters transfer planla', reverseNote: 'Tek bir gerçek kabul payını seçin. Bu işlem yalnız ters yönde plan oluşturur; normal sevk ve kabul ayrı yürür.',
+  originalAcceptance: 'Kaynak gerçek kabul payı', currentReverseLabel: 'Güncel ters transfer etiketi', reverseQuantity: 'Ters plan temel miktarı', reverseAt: 'Ters transfer plan zamanı (yerel saat)', reverseReason: 'Ters transfer gerekçesi',
+  reverseInvalid: 'Gerçek kabul payını, güncel kaynak etiketini, temel miktarı, zamanı ve gerekçeyi doğrulayın.',
+  reverseLabelMissing: 'Bu pencerede ilgili etiketin güncel hedef konum kanıtı bulunamadı. Gerçek etiket koduyla aramayı daraltın; geçmiş kabul sürümü güncel sayılmaz.',
 } as const

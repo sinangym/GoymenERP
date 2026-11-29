@@ -67,7 +67,7 @@ function TransferView({ namespace }: { readonly namespace: string | null }) {
         <td>{item.sourceLocationCode} — {item.sourceLocationName}</td><td>{item.destinationLocationCode} — {item.destinationLocationName}</td>
         <td>{T.statuses[item.transfer.status]}</td><td><Button type="button" onClick={() => { setSelectedBase(item.transfer.quantityKind === 'BaseUnit'); setSelected(item.transfer.transferId) }}>{T.inspect}</Button></td>
       </tr>)}</tbody></table>}</>}
-    {selected !== null && selectedBase ? <BaseUnitTransferWorkspace transferId={selected} /> : null}
+    {selected !== null && selectedBase ? <BaseUnitTransferWorkspace transferId={selected} onPlanned={transfer => { if (canRead) void list.refetch(); setSelectedBase(true); setSelected(transfer.transferId) }} /> : null}
     {selected === null || !canRead || selectedBase ? null : <section aria-labelledby="transfer-detail"><h2 id="transfer-detail">{T.detail}</h2>
       {detailState.kind !== 'ready' ? <StateBlock state={detailState} subject={T.detail} onRetry={canRead ? () => void detail.refetch() : undefined} /> : <><table>
         <caption>{T.detail}</caption><thead><tr><th scope="col">{T.line}</th><th scope="col">{T.plannedKg}</th><th scope="col">{T.shippedKg}</th><th scope="col">{T.differenceKg}</th><th scope="col">{T.status}</th><th scope="col">{T.label}</th></tr></thead>

@@ -4,20 +4,22 @@ import { contextKey, contextKeyString, hasCapability } from '../shell/shellState
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome } from '../shell/uiState'
+import type { BaseTransfer } from './transferBaseV2Contract'
+import { BaseUnitTransferReversePanel } from './BaseUnitTransferReversePanel'
 import { BaseUnitTransferReceiptPanel } from './BaseUnitTransferReceiptPanel'
 import { BaseUnitTransferDispatchPanel } from './BaseUnitTransferDispatchPanel'
 import { fetchBaseTransfer } from './transferBaseV2Api'
 import { TRANSFER_PLAN_CAPABILITY } from './transferPlanApi'
 import { BASE_TRANSFER_TEXT as T } from './transferBaseV2Text'
 
-export function BaseUnitTransferWorkspace({ transferId }: { readonly transferId: string }) {
+export function BaseUnitTransferWorkspace({ transferId, onPlanned }: { readonly transferId: string; readonly onPlanned: (transfer: BaseTransfer) => void }) {
   const shell = useShellState(), boundary = useAuthBoundary(), context = contextKey(shell)
   if (context === null || shell.activeContext?.scopeMode !== 'single' || !shell.activeContext.companyId || !hasCapability(shell, TRANSFER_PLAN_CAPABILITY))
     return <StateBlock subject={T.detail} state={{ kind: 'forbidden' }} />
   const namespace = `${contextKeyString(context)}:${JSON.stringify(boundary.capture())}`
-  return <Detail key={`${namespace}:${shell.routeEntryGeneration}:${transferId}`} companyId={shell.activeContext.companyId} namespace={namespace} transferId={transferId} />
+  return <Detail key={`${namespace}:${shell.routeEntryGeneration}:${transferId}`} companyId={shell.activeContext.companyId} namespace={namespace} transferId={transferId} onPlanned={onPlanned} />
 }
-function Detail({ companyId, namespace, transferId }: { readonly companyId: string; readonly namespace: string; readonly transferId: string }) {
+function Detail({ companyId, namespace, transferId, onPlanned }: { readonly companyId: string; readonly namespace: string; readonly transferId: string; readonly onPlanned: (transfer: BaseTransfer) => void }) {
   const boundary = useAuthBoundary()
   const query = useQuery({ queryKey: [namespace, 'base-transfer', transferId], retry: false, queryFn: async ({ signal }) => {
     const capture = boundary.capture(), result = await fetchBaseTransfer(companyId, transferId, signal)
@@ -37,6 +39,7 @@ function Detail({ companyId, namespace, transferId }: { readonly companyId: stri
               </li>)}</ul> : null}</td></tr>)}</tbody>
         </table>
         {transfer.dispatchedAtUtc !== null && transfer.status !== 'DispatchCancelled' ? <BaseUnitTransferReceiptPanel key={`${namespace}:receipt:${transfer.transferId}`} transfer={transfer} namespace={namespace} onChanged={() => void query.refetch()} /> : null}
+        <BaseUnitTransferReversePanel key={`${namespace}:reverse:${transfer.transferId}`} transfer={transfer} namespace={namespace} onPlanned={onPlanned} />
         <BaseUnitTransferDispatchPanel key={`${namespace}:${transfer.transferId}`} transfer={transfer} namespace={namespace} onChanged={() => void query.refetch()} />
       </>}
   </section>
