@@ -24,7 +24,7 @@ MAX_XML_DEPTH = 256
 MAX_DIAGNOSTIC_SCAN_CHARS = 16 * 1024
 MAX_DIAGNOSTIC_CODE_CHARS = 64
 STREAM_CHUNK_BYTES = 1024 * 1024
-DEFAULT_FAILURE_GROUP_LIMIT = 50
+DEFAULT_FAILURE_GROUP_LIMIT = 200
 HEAD_PATTERN = re.compile(r"^[0-9a-fA-F]{40}$")
 LABEL_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 CLASS_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_.+`]*$")
@@ -79,6 +79,12 @@ DIAGNOSTIC_CODES = frozenset(
         "mfg_customer_output",
         "mfg_customer_replay",
         "mfg_customer_assert",
+        "inventory_return_stock_arrange",
+        "inventory_return_stock_stage",
+        "inventory_return_stock_replay",
+        "work_delegation_arrange",
+        "work_delegation_create",
+        "work_delegation_revoke",
         "acc_nj_sql_receipt_record_replay",
         "acc_nj_sql_startup_bankseed",
         "acc_nj_sql_receipt_prepare",
@@ -164,7 +170,161 @@ EXCEPTION_HEADER = re.compile(
 )
 XUNIT_CAUSE_HEADER = re.compile(r"^([A-Za-z_][A-Za-z0-9_.+`]{0,255}) : ")
 MAX_CAUSE_CHAIN_LENGTH = 8
-FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None, str | None]
+HTTP_STATUS_CODES = {
+    "Continue": 100, "SwitchingProtocols": 101,
+    "OK": 200, "Created": 201, "Accepted": 202, "NonAuthoritativeInformation": 203,
+    "NoContent": 204, "ResetContent": 205, "PartialContent": 206,
+    "MultipleChoices": 300, "MovedPermanently": 301, "Found": 302, "SeeOther": 303,
+    "NotModified": 304, "UseProxy": 305, "TemporaryRedirect": 307, "PermanentRedirect": 308,
+    "BadRequest": 400, "Unauthorized": 401, "PaymentRequired": 402, "Forbidden": 403,
+    "NotFound": 404, "MethodNotAllowed": 405, "NotAcceptable": 406,
+    "ProxyAuthenticationRequired": 407, "RequestTimeout": 408, "Conflict": 409,
+    "Gone": 410, "LengthRequired": 411, "PreconditionFailed": 412,
+    "RequestEntityTooLarge": 413, "RequestUriTooLong": 414, "UnsupportedMediaType": 415,
+    "RequestedRangeNotSatisfiable": 416, "ExpectationFailed": 417,
+    "UnprocessableEntity": 422, "UpgradeRequired": 426, "TooManyRequests": 429,
+    "InternalServerError": 500, "NotImplemented": 501, "BadGateway": 502,
+    "ServiceUnavailable": 503, "GatewayTimeout": 504, "HttpVersionNotSupported": 505,
+}
+HTTP_EQUAL_MESSAGE = re.compile(
+    r"\AAssert\.Equal\(\) Failure: Values differ\r?\n"
+    r"Expected: ([A-Za-z]+)\r?\nActual:   ([A-Za-z]+)(?:\r?\n)?\Z"
+)
+MAX_HTTP_SOURCE_LOOKUPS = 256
+MAX_HTTP_SOURCE_LINES = 4
+CSHARP_LITERAL_OPENING = re.compile(r'(?:\$@|@\$|@|\$)?"|\x27')
+FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None, str | None, int | None, int | None]
+
+
+def closed_http_status_names(message: str) -> tuple[str, str] | None:
+    match = HTTP_EQUAL_MESSAGE.fullmatch(message)
+    if match is None:
+        return None
+    expected, actual = match.groups()
+    if expected not in HTTP_STATUS_CODES or actual not in HTTP_STATUS_CODES:
+        return None
+    if HTTP_STATUS_CODES[expected] == HTTP_STATUS_CODES[actual]:
+        return None
+    return expected, actual
+
+
+def csharp_code_mask(source: str) -> str | None:
+    """Keep code positions, masking comments/literals; incomplete or exotic literals deny proof.
+
+    This is only a conservative source check, not a C# parser. Interpolated raw strings
+    and preprocessor directives are deliberately unsupported rather than guessed.
+    """
+    masked = list(source)
+
+    def blank(start: int, end: int) -> None:
+        for index in range(start, end):
+            if source[index] not in "\r\n":
+                masked[index] = " "
+
+    def literal(start: int, depth: int = 0) -> int | None:
+        if depth > 8:
+            return None
+        prefix = CSHARP_LITERAL_OPENING.match(source, start)
+        if prefix is None:
+            return None
+        opening = prefix.group()
+        quote = opening[-1]
+        cursor = start + len(opening)
+        verbatim = "@" in opening
+        interpolated = "$" in opening
+        if quote == '"' and source.startswith('"""', cursor - 1):
+            if interpolated or verbatim:
+                return None
+            count = len(re.match(r'"+', source[cursor - 1:]).group())
+            end = source.find('"' * count, cursor - 1 + count)
+            return None if end < 0 else end + count
+        while cursor < len(source):
+            char = source[cursor]
+            if char == quote:
+                if verbatim and source.startswith('""', cursor):
+                    cursor += 2
+                    continue
+                return cursor + 1
+            if char == "\\" and not verbatim:
+                cursor += 2
+                continue
+            if char in "\r\n" and not verbatim:
+                return None
+            if interpolated and char == "{":
+                if source.startswith("{{", cursor):
+                    cursor += 2
+                    continue
+                braces = 1
+                cursor += 1
+                while cursor < len(source) and braces:
+                    if source.startswith("//", cursor) or source.startswith("/*", cursor):
+                        return None
+                    if CSHARP_LITERAL_OPENING.match(source, cursor):
+                        cursor = literal(cursor, depth + 1)
+                        if cursor is None:
+                            return None
+                        continue
+                    braces += (source[cursor] == "{") - (source[cursor] == "}")
+                    cursor += 1
+                if braces:
+                    return None
+                continue
+            cursor += 1
+        return None
+
+    cursor = 0
+    while cursor < len(source):
+        start = cursor
+        if source.startswith("//", cursor):
+            end = source.find("\n", cursor)
+            cursor = len(source) if end < 0 else end
+        elif source.startswith("/*", cursor):
+            end = source.find("*/", cursor + 2)
+            if end < 0:
+                return None
+            cursor = end + 2
+        elif CSHARP_LITERAL_OPENING.match(source, cursor):
+            cursor = literal(cursor)
+            if cursor is None:
+                return None
+        else:
+            # A conditional compilation region cannot establish an actual assertion.
+            if source[cursor] == "#":
+                return None
+            cursor += 1
+            continue
+        blank(start, cursor)
+    return "".join(masked)
+
+
+def static_http_expected(code: str) -> str | None:
+    candidates = list(re.finditer(r"(?<![A-Za-z0-9_.])Assert\s*\.\s*Equal\s*\(", code))
+    if len(candidates) != 1 or not re.fullmatch(r"[ \t]*", code[:candidates[0].start()]):
+        return None
+    begin = candidates[0].end()
+    depth = 0
+    commas: list[int] = []
+    for index in range(begin, len(code)):
+        char = code[index]
+        if char == ")" and depth == 0:
+            if len(commas) != 1 or not re.match(r"\s*;", code[index + 1:]):
+                return None
+            expected = re.fullmatch(r"\s*HttpStatusCode\.([A-Za-z]+)\s*", code[begin:commas[0]])
+            actual = code[commas[0] + 1:index].strip()
+            if expected is None or expected[1] not in HTTP_STATUS_CODES or not re.fullmatch(r"[\s\S]+\.StatusCode", actual):
+                return None
+            return expected[1]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif char == "," and depth == 0:
+            commas.append(index)
+        elif char == ";" and depth == 0:
+            return None
+    return None
 
 
 def closed_cause_kind(message: str) -> str | None:
@@ -272,6 +432,7 @@ class RepositorySourceResolver:
     def __init__(self) -> None:
         self.root = REPOSITORY_ROOT.resolve()
         self.line_counts: dict[str, int | None] = {}
+        self.http_expected: dict[tuple[str, int], str | None] = {}
         self.lookup_seconds = 0.0
 
     def _line_count(self, relative: str) -> int | None:
@@ -337,6 +498,51 @@ class RepositorySourceResolver:
             if line_count is not None and 1 <= line <= line_count:
                 return relative, line
         return None
+
+    def http_expected_at(self, relative: str, line: int) -> str | None:
+        """Only the already validated first frame's four source lines can prove an HTTP assertion."""
+        key = relative, line
+        if key in self.http_expected:
+            return self.http_expected[key]
+        if len(self.http_expected) >= MAX_HTTP_SOURCE_LOOKUPS or self.lookup_seconds >= 5.0:
+            return None
+        self.http_expected[key] = None
+        if not SOURCE_PATH_PATTERN.fullmatch(relative) or self._line_count(relative) is None or line < 1:
+            return None
+        started = time.monotonic()
+        try:
+            candidate = self.root / relative
+            resolved = candidate.resolve(strict=True)
+            if not resolved.is_relative_to(self.root) or not resolved.is_file():
+                return None
+            before = resolved.stat()
+            if before.st_size > MAX_SOURCE_FILE_BYTES:
+                return None
+            prefix: list[str] = []
+            size = 0
+            with resolved.open("rb") as source:
+                for number, raw in enumerate(source, 1):
+                    size += len(raw)
+                    if size > MAX_SOURCE_FILE_BYTES:
+                        return None
+                    prefix.append(raw.decode("utf-8"))
+                    if number >= line + MAX_HTTP_SOURCE_LINES - 1:
+                        break
+            after = resolved.stat()
+            if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns) or candidate.resolve(strict=True) != resolved:
+                return None
+            # Mask from the start of the file so a comment/string opened above the frame
+            # cannot turn its contents into a source-backed assertion.
+            code = csharp_code_mask("".join(prefix))
+            if code is None:
+                return None
+            snippet = "".join(code.splitlines(keepends=True)[line - 1:line + MAX_HTTP_SOURCE_LINES - 1])
+            self.http_expected[key] = static_http_expected(snippet)
+            return self.http_expected[key]
+        except (OSError, UnicodeError, ValueError, RuntimeError):
+            return None
+        finally:
+            self.lookup_seconds += time.monotonic() - started
 
 
 def closed_sql_error_code(message: str) -> str | None:
@@ -544,6 +750,7 @@ class ResultCollector:
         self.exception_kind: str | None = None
         self.cause_kind: str | None = None
         self.assertion_kind: str | None = None
+        self.http_status_names: tuple[str, str] | None = None
         self.stack_depth: int | None = None
         self.stack_parts: list[str] = []
         self.stack_chars = 0
@@ -584,6 +791,7 @@ class ResultCollector:
             self.exception_kind = None
             self.cause_kind = None
             self.assertion_kind = None
+            self.http_status_names = None
             self.stack_depth = None
             self.stack_parts = []
             self.stack_chars = 0
@@ -711,6 +919,7 @@ class ResultCollector:
                 kind = closed_assertion_kind(message)
                 exception = closed_exception_kind(message)
                 self.cause_kind = closed_cause_kind(message) if self.message_count == 1 else None
+                self.http_status_names = closed_http_status_names(message) if self.message_count == 1 else None
                 if exception is not None:
                     self.exception_kind = exception if self.exception_kind is None else "unknown"
             if kind is not None:
@@ -722,6 +931,7 @@ class ResultCollector:
             if self.message_count != 1 or self.message_overflow or self.message_has_unexpected_child:
                 self.message_source_frame = None
                 self.cause_kind = None
+                self.http_status_names = None
             self.message_parts = []
             self.message_has_unexpected_child = False
             self.message_depth = None
@@ -748,7 +958,12 @@ class ResultCollector:
                 elif self.stack_source_frame is not None:
                     self.source_path, self.source_line = self.stack_source_frame
                     self.source_frame_scope = "repository_source"
-                self.failures[(test_fqn, category, diagnostic, self.sql_error_code, self.assertion_kind, self.source_line, self.exception_kind, self.source_frame_scope, self.source_path, self.cause_kind)] += 1
+                http_expected = http_actual = None
+                if self.http_status_names is not None and self.source_path is not None and self.source_line is not None:
+                    expected_name, actual_name = self.http_status_names
+                    if self.repository_sources.http_expected_at(self.source_path, self.source_line) == expected_name:
+                        http_expected, http_actual = HTTP_STATUS_CODES[expected_name], HTTP_STATUS_CODES[actual_name]
+                self.failures[(test_fqn, category, diagnostic, self.sql_error_code, self.assertion_kind, self.source_line, self.exception_kind, self.source_frame_scope, self.source_path, self.cause_kind, http_expected, http_actual)] += 1
             self.result_depth = None
             self.failure_identity = None
             self.output_depth = None
@@ -870,8 +1085,8 @@ def build_summary(
     for label, value in (("job", job), ("phase", phase)):
         if not LABEL_PATTERN.fullmatch(value):
             raise RuntimeError(f"{label} must be a canonical lower-case label.")
-    if not 1 <= failure_group_limit <= 100:
-        raise RuntimeError("Failure group limit must be between 1 and 100.")
+    if not 1 <= failure_group_limit <= 200:
+        raise RuntimeError("Failure group limit must be between 1 and 200.")
     if not trx_paths or len(trx_paths) > MAX_TRX_FILES:
         raise SummaryInputFailure("input_count", len(trx_paths), None)
 
@@ -903,7 +1118,7 @@ def build_summary(
         failures.update(file_failures)
 
     unresolved_failure_count = sum(
-        count for (test_fqn, _, _, _, _, _, _, _, _, _), count in failures.items() if test_fqn is None
+        count for (test_fqn, _, _, _, _, _, _, _, _, _, _, _), count in failures.items() if test_fqn is None
     )
     safe_groups = sorted(
         (
@@ -917,12 +1132,13 @@ def build_summary(
                 **({"sourceLine": source_line} if source_line is not None else {}),
                 **({"sourceFrameScope": source_frame_scope} if source_frame_scope is not None else {}),
                 **({"sourcePath": source_path} if source_path is not None else {}),
+                **({"httpExpectedStatus": http_expected, "httpActualStatus": http_actual} if http_expected is not None and http_actual is not None else {}),
             }
-            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path, cause_kind), count in failures.items()
+            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path, cause_kind, http_expected, http_actual), count in failures.items()
             if test_fqn is not None
         ),
         key=lambda item: (
-            str(item["testFqn"]), str(item["category"]), str(item.get("diagnosticCode", "")), str(item.get("sqlErrorCode", "")), str(item.get("assertionKind", "")), int(item.get("sourceLine", 0)), str(item.get("exceptionKind", "")), str(item.get("sourceFrameScope", "")), str(item.get("sourcePath", "")), str(item.get("causeKind", ""))
+            str(item["testFqn"]), str(item["category"]), str(item.get("diagnosticCode", "")), str(item.get("sqlErrorCode", "")), str(item.get("assertionKind", "")), int(item.get("sourceLine", 0)), str(item.get("exceptionKind", "")), str(item.get("sourceFrameScope", "")), str(item.get("sourcePath", "")), str(item.get("causeKind", "")), int(item.get("httpExpectedStatus", 0)), int(item.get("httpActualStatus", 0))
         ),
     )
     reported_groups = safe_groups[:failure_group_limit]

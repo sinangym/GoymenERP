@@ -223,7 +223,7 @@ class ClosedAssertionDiagnosticsTests(unittest.TestCase):
             collector.end("Message", 4); collector.end("ErrorInfo", 3)
             collector.end("Output", 2); collector.end("UnitTestResult", 1)
         self.assertEqual(2, len(collector.failures))
-        self.assertEqual({"timeout": 2, "format": 1}, {key[-1]: count for key, count in collector.failures.items()})
+        self.assertEqual({"timeout": 2, "format": 1}, {key[9]: count for key, count in collector.failures.items()})
         self.assertTrue(all(key[6] == "unknown" for key in collector.failures))
 
     def test_unique_same_class_helper_emits_scope_and_line_but_never_helper_name(self):
@@ -260,7 +260,9 @@ class ClosedAssertionDiagnosticsTests(unittest.TestCase):
         self.assertEqual(123, self.group(stack=eight)["sourceLine"])
 
     def test_finance_setup_markers_are_closed_and_unknown_suffix_is_ignored(self):
-        codes = ("finance_command_startup_health", "finance_command_startup_migrate", "finance_command_startup_document_numbers")
+        codes = ("finance_command_startup_health", "finance_command_startup_migrate", "finance_command_startup_document_numbers",
+                 "inventory_return_stock_arrange", "inventory_return_stock_stage", "inventory_return_stock_replay",
+                 "work_delegation_arrange", "work_delegation_create", "work_delegation_revoke")
         for code in codes:
             self.assertEqual(code, self.group("CI_SAFE_DIAGNOSTIC:" + code, stack="")["diagnosticCode"])
             self.assertNotIn("diagnosticCode", self.group("CI_SAFE_DIAGNOSTIC:" + code + "_private", stack=""))
@@ -382,6 +384,145 @@ class ClosedAssertionDiagnosticsTests(unittest.TestCase):
         self.assertEqual("sql_error_468", group["sqlErrorCode"])
         self.assertEqual("Single", group["assertionKind"])
         self.assertEqual(123, group["sourceLine"])
+
+
+class SourceBackedHttpStatusTests(unittest.TestCase):
+    MESSAGE = "Assert.Equal() Failure: Values differ\nExpected: Created\nActual:   Forbidden"
+    SOURCE = "Assert.Equal(HttpStatusCode.Created, response.StatusCode);\n"
+
+    def summarize(self, messages=None, *, source=SOURCE, line=1, stack=None, raw=False, chunk=1, limit=200):
+        messages = messages if messages is not None else [self.MESSAGE]
+        frame = stack if stack is not None else " at Private.Owner() in /private-path/tests/Public.cs:line " + str(line)
+        results = "".join(
+            '<UnitTestResult testId="one" outcome="Failed"><Output><ErrorInfo><Message>'
+            + (message if raw else escape(message)) + '</Message><StackTrace>'
+            + escape(frame) + '</StackTrace></ErrorInfo></Output></UnitTestResult>' for message in messages
+        )
+        xml = ('<TestRun><Results>' + results + '</Results><TestDefinitions><UnitTest id="one">'
+               '<TestMethod className="GoymenERP.Tests.HttpTests" name="Records" />'
+               '</UnitTest></TestDefinitions></TestRun>')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "tests").mkdir()
+            (root / "tests/Public.cs").write_text(source, encoding="utf-8")
+            trx = root / "result.trx"
+            # Preserve intentional CRLF test bytes; Windows text translation would
+            # turn an existing CRLF into CRCRLF before XML newline normalization.
+            trx.write_bytes(xml.encode("utf-8"))
+            with mock.patch.object(SUMMARY, "REPOSITORY_ROOT", root), \
+                 mock.patch.object(SUMMARY, "STREAM_CHUNK_BYTES", chunk), \
+                 mock.patch.object(SUMMARY.subprocess, "run", return_value=mock.Mock(returncode=0)):
+                summary = SUMMARY.build_summary([trx], "a" * 40, "b" * 40, "sql-a", "test-suite", limit)
+        encoded = json.dumps(summary)
+        for private in ("Private.Owner", "private-path", "private-data", "12345678901234567890"):
+            self.assertNotIn(private, encoded)
+        self.assertEqual(2, summary["schemaVersion"])
+        self.assertEqual("unknown", summary["groupCompleteness"])
+        self.assertEqual("not_evaluated", summary["jobAcceptance"])
+        return summary
+
+    def assert_closed(self, *args, **kwargs):
+        for group in self.summarize(*args, **kwargs)["failureGroups"]:
+            self.assertNotIn("httpExpectedStatus", group)
+            self.assertNotIn("httpActualStatus", group)
+
+    def test_static_http_assertion_and_exact_enum_message_emit_only_closed_integer_pair(self):
+        for ending in ("", "\n", "\r\n"):
+            group = self.summarize([self.MESSAGE.replace("\n", "\r\n") + ending])["failureGroups"][0]
+            self.assertEqual((201, 403), (group["httpExpectedStatus"], group["httpActualStatus"]))
+            self.assertEqual("Equal", group["assertionKind"])
+            self.assertEqual(("tests/Public.cs", 1, "repository_source"),
+                             (group["sourcePath"], group["sourceLine"], group["sourceFrameScope"]))
+        self.assertTrue(all(100 <= value <= 599 for value in SUMMARY.HTTP_STATUS_CODES.values()))
+
+    def test_four_line_assertion_can_contain_await_and_nested_call_arguments(self):
+        source = ('Assert.Equal(\n    HttpStatusCode.Created,\n'
+                  '    (await client.SendAsync(Request("private-data", item))).StatusCode\n);\n')
+        group = self.summarize(source=source)["failureGroups"][0]
+        self.assertEqual(403, group["httpActualStatus"])
+        self.assert_closed(source=source.replace(');\n', '\n);\n'))
+
+    def test_financial_numeric_unknown_or_unproved_expected_values_are_never_projected(self):
+        for message in (
+            self.MESSAGE.replace("Created", "201"), self.MESSAGE.replace("Forbidden", "403"),
+            self.MESSAGE.replace("Created", "12345678901234567890"),
+            self.MESSAGE.replace("Forbidden", "PrivateStatus"), self.MESSAGE.replace("Created", "OK"),
+            self.MESSAGE.replace("Forbidden", "Created"), self.MESSAGE + "\nprivate-data",
+            self.MESSAGE + "\n" + self.MESSAGE, "private-data\n" + self.MESSAGE,
+            self.MESSAGE.replace("Actual:   ", "Actual: "),
+        ):
+            with self.subTest(message_shape=message[:30]):
+                self.assert_closed([message])
+        for source in (
+            "Assert.Equal(201, amount.StatusCode);\n", "Assert.Equal(HttpStatusCode.OK, response.StatusCode);\n",
+            "Assert.Equal(HttpStatusCode.Created, invoice.Amount);\n", "Assert.Equal(expected, response.StatusCode);\n",
+            "Other.Assert.Equal(HttpStatusCode.Created, response.StatusCode);\n",
+            self.SOURCE + self.SOURCE, "Assert.True(condition);\n" + self.SOURCE,
+            self.SOURCE.replace("response.StatusCode", "response.StatusCode, comparer"),
+            self.SOURCE.replace("response.StatusCode", "response.StatusCode + 0"),
+        ):
+            with self.subTest(source_shape=source[:40]):
+                self.assert_closed(source=source)
+
+    def test_comments_literals_preprocessor_and_unfinished_source_cannot_supply_proof(self):
+        for source, line in (
+            ("// " + self.SOURCE, 1), ("/*\n" + self.SOURCE + "*/\n", 2),
+            ('var value = """\n' + self.SOURCE + '""";\n', 2),
+            ('var value = @"\n' + self.SOURCE + '";\n', 2),
+            ('var value = $"""\n' + self.SOURCE + '""";\n', 2),
+            ('#if PRIVATE\n' + self.SOURCE + '#endif\n', 2),
+            ("/* private-data\n" + self.SOURCE, 2),
+        ):
+            with self.subTest(line=line, prefix=source[:10]):
+                self.assert_closed(source=source, line=line)
+        # Ordinary/interpolated literals above a genuine assertion are masked, not searched.
+        prefix = 'var a = $"{Request("private-data", 1)}"; // fake Assert.Equal(1, 2)\n'
+        group = self.summarize(source=prefix + self.SOURCE, line=2)["failureGroups"][0]
+        self.assertEqual(201, group["httpExpectedStatus"])
+
+    def test_first_valid_source_frame_is_required_and_later_http_assertion_is_not_substituted(self):
+        first = " at Private.First() in /private-path/tests/Public.cs:line 1"
+        second = " at Private.Second() in /private-path/tests/Public.cs:line 2"
+        self.assert_closed(source="Assert.True(condition);\n" + self.SOURCE, stack=first + "\n" + second)
+        self.assert_closed(stack=FRAME)
+        self.assert_closed(stack=first.replace("tests/Public.cs", "tests/UntrackedPrivate.cs"))
+
+    def test_nested_duplicate_overflow_or_repeated_stack_xml_denies_http_values(self):
+        for message in (
+            self.MESSAGE.replace("Forbidden", "<Private>Forbidden</Private>"),
+            self.MESSAGE + '</Message><Message>' + self.MESSAGE,
+            self.MESSAGE + '</Message><StackTrace>private-data</StackTrace><Message>' + self.MESSAGE,
+        ):
+            self.assert_closed([message], raw=True)
+        self.assert_closed([self.MESSAGE + " " * SUMMARY.MAX_DIAGNOSTIC_SCAN_CHARS])
+        with mock.patch.object(SUMMARY, "MAX_DIAGNOSTIC_SCAN_CHARS", len(self.MESSAGE) - 1):
+            self.assert_closed()
+        with mock.patch.object(SUMMARY, "MAX_HTTP_SOURCE_LOOKUPS", 0):
+            self.assert_closed()
+
+    def test_http_status_pairs_participate_in_grouping_and_sorting(self):
+        messages = [self.MESSAGE, self.MESSAGE.replace("Forbidden", "Conflict"), self.MESSAGE]
+        groups = self.summarize(messages)["failureGroups"]
+        self.assertEqual([(403, 2), (409, 1)], [(group["httpActualStatus"], group["count"]) for group in groups])
+
+    def test_default_cap_200_preserves_explicit_50_and_never_changes_scope(self):
+        self.assertEqual(200, SUMMARY.DEFAULT_FAILURE_GROUP_LIMIT)
+        with mock.patch("sys.argv", ["summarize_trx", "--trx-directory", ".", "--output", "unused",
+                                     "--source-head", "a" * 40, "--tested-commit", "b" * 40, "--job", "sql-a", "--phase", "test-suite"]):
+            self.assertEqual(200, SUMMARY.parse_args().failure_group_limit)
+        names = list(SUMMARY.HTTP_STATUS_CODES)
+        # Distinct fixed assertion categories supply >50 groups without arbitrary value fields.
+        messages = ["Assert." + kind + "() Failure" for kind in sorted(SUMMARY.ASSERTION_KINDS)]
+        messages += [self.MESSAGE.replace("Forbidden", name) for name in names if name != "Created"]
+        full = self.summarize(messages)
+        limited = self.summarize(messages, limit=50)
+        self.assertGreater(len(full["failureGroups"]), 50)
+        self.assertEqual(0, full["truncatedFailureGroupCount"])
+        self.assertEqual(50, len(limited["failureGroups"]))
+        self.assertEqual(len(full["failureGroups"]) - 50, limited["truncatedFailureGroupCount"])
+        self.assertEqual(full["totals"], limited["totals"])
+        with self.assertRaisesRegex(RuntimeError, "between 1 and 200"):
+            self.summarize(limit=201)
 
 
 if __name__ == "__main__":
