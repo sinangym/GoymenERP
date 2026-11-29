@@ -185,18 +185,7 @@ def extract_csharp_method(text: str, signature: str) -> str:
 
 
 def accounting_writer_in_disabled_region(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n#if false\n"
-        + call
-        + "\n#endif\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text, "#if false\n        {expression};\n#endif")
 
 
 def accounting_writer_in_unknown_preprocessor_region(text: str) -> str:
@@ -206,60 +195,22 @@ def accounting_writer_in_unknown_preprocessor_region(text: str) -> str:
 
 
 def accounting_writer_in_string_only(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    token = "dbContext.Commands.Add(new AccountingCommandRow"
-    replacement = (
-        signature.removesuffix(" =>")
-        + f'\n    {{\n        _ = "{token}";\n    }}'
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text, '        _ = "dbContext.Commands.Add(new AccountingCommandRow";')
 
 
 def accounting_writer_in_deferred_lambda(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        Action deferredWrite = () =>\n        {\n"
-        + call
-        + "\n        };\n        GC.KeepAlive(deferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        "        Action deferredWrite = () =>\n        {{{expression};\n        }};\n        GC.KeepAlive(deferredWrite);")
 
 
 def accounting_writer_in_anonymous_delegate(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        Action deferredWrite = delegate\n        {\n"
-        + call
-        + "\n        };\n        GC.KeepAlive(deferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        "        Action deferredWrite = delegate\n        {{{expression};\n        }};\n        GC.KeepAlive(deferredWrite);")
 
 
 def accounting_writer_in_local_function(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        void DeferredWrite()\n        {\n"
-        + call
-        + "\n        }\n        GC.KeepAlive((Action)DeferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        "        void DeferredWrite()\n        {{{expression};\n        }}\n        GC.KeepAlive((Action)DeferredWrite);")
 
 
 def accounting_writer_in_attributed_local_function(text: str) -> str:
@@ -279,19 +230,8 @@ def accounting_writer_in_escaped_local_function(text: str) -> str:
 
 
 def accounting_writer_in_tuple_local_function(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        (string Proof, int Count) DeferredWrite()\n        {\n"
-        + call
-        + '\n            return ("deferred", 1);\n'
-        + "        }\n        GC.KeepAlive(DeferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        '        (string Proof, int Count) DeferredWrite()\n        {{{expression};\n            return ("deferred", 1);\n        }}\n        GC.KeepAlive(DeferredWrite);')
 
 
 def accounting_writer_in_same_line_local_function(text: str) -> str:
@@ -303,18 +243,8 @@ def accounting_writer_in_same_line_local_function(text: str) -> str:
 
 
 def accounting_writer_in_expression_lambda_with_initializer(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        Action deferredWrite = () =>\n"
-        + call
-        + "\n        GC.KeepAlive(deferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        "        Action deferredWrite = () =>\n        {expression};\n        GC.KeepAlive(deferredWrite);")
 
 
 def accounting_writer_in_global_return_local_function(text: str) -> str:
@@ -362,18 +292,23 @@ def accounting_writer_in_literal_unicode_local_function(text: str) -> str:
 
 
 def _accounting_writer_expression(text: str) -> tuple[int, int, str, str]:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
+    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record)"
+    method = extract_csharp_method(text, signature)
     start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    return start, end, signature.removesuffix(" =>"), call.strip().removesuffix(";")
+    call_start = method.index("dbContext.Commands.Add(new AccountingCommandRow")
+    call_end = method.index("        });", call_start) + len("        });")
+    expression = method[call_start:call_end].strip().removesuffix(";")
+    if method.count(expression + ";") != 1:
+        raise AssertionError("The actual Accounting writer must contain one append statement.")
+    return start, start + len(method), signature, expression
 
 
 def _accounting_writer_in_block(text: str, statements: str, return_type: str = "void") -> str:
     start, end, signature, expression = _accounting_writer_expression(text)
-    signature = signature.replace("private void AddCommand", f"private {return_type} AddCommand", 1)
-    replacement = signature + "\n    {\n" + statements.format(expression=expression) + "\n    }"
+    method = text[start:end]
+    # Preserve the real owned-approval checks; change only the operative write statement.
+    replacement = method.replace(expression + ";", statements.format(expression=expression).strip(), 1)
+    replacement = replacement.replace(signature, signature.replace("private void AddCommand", f"private {return_type} AddCommand", 1), 1)
     return text[:start] + replacement + text[end:]
 
 
@@ -481,20 +416,13 @@ def accounting_writer_call_sites_removed(text: str) -> str:
 
 
 def accounting_writer_in_unused_method(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        GC.KeepAlive(record);\n    }\n\n"
-        + "    private void UnusedRecoveryWriter(Guid companyId, AccountingCommandRecord record)\n"
-        + "    {\n"
-        + call
-        + "\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    _, _, signature, expression = _accounting_writer_expression(text)
+    changed = _accounting_writer_in_block(text, "        GC.KeepAlive(record);")
+    method = extract_csharp_method(changed, signature)
+    end = changed.index(signature) + len(method)
+    unused = ("\n\n    private void UnusedRecoveryWriter(Guid companyId, AccountingCommandRecord record)\n"
+        "    {\n        " + expression + ";\n    }")
+    return changed[:end] + unused + changed[end:]
 
 
 class RecoverySurfaceInventoryTests(unittest.TestCase):
@@ -555,6 +483,16 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
                 self.assertIn("database.CompanySetupOutboxMessages.Add(new OrganizationCompanySetupOutboxMessage(", tokens)
                 self.assertIn("database.CompanySetupOutboxMessages.AsNoTracking()", tokens)
                 self.assertEqual(("organization", "CompanySetupOutboxMessages"), (record["schema"], record["table"]))
+            elif record["id"] in ("sales.quote-attempts", "sales.request-attempts"):
+                family = "Quote" if record["id"] == "sales.quote-attempts" else "Request"
+                writer = next(item for item in spec.evidence if item.live_code)
+                helper = f"Add{family}Attempt"
+                self.assertEqual((helper + "(", "await SaveAsync(cancellationToken)"), writer.required_tokens)
+                self.assertEqual(f"Store{family}Async", generator.WRITER_METHOD_SCOPES[(spec.identifier, writer.path)])
+                content = generator._read_csharp(self.snapshot, writer.path)
+                generator._require_method_tokens(content, writer.path, f"Store{family}Async", writer.required_tokens)
+                generator._require_method_tokens(content, writer.path, helper,
+                    (f"dbContext.{family}Attempts.Add(new {family}AttemptRow",))
             else:
                 self.assertTrue(
                     any(re.search(r"\.(?:Add|AddAsync|AddRange|AddRangeAsync|InsertAsync)\s*\(", token)
@@ -812,10 +750,12 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
                 generator._require_reviewed_live_source(self.snapshot, writer.path)
                 generator._require_reviewed_method_fingerprint(content, writer.path, method)
                 generator._require_method_tokens(content, writer.path, method, writer.required_tokens)
-                body = generator._csharp_method_body(content, method, writer.path)
-                self.assertIn(writer.required_tokens[0], body)
-                changed_body = body.replace(writer.required_tokens[0], "UnrelatedAttemptWriter(", 1)
-                altered = content.replace(body, changed_body, 1)
+                signature = f"    public async Task {method}("
+                operative = extract_csharp_method(content, signature)
+                self.assertEqual(1, content.count(operative))
+                self.assertIn(writer.required_tokens[0], operative)
+                changed_operative = operative.replace(writer.required_tokens[0], "UnrelatedAttemptWriter(", 1)
+                altered = content.replace(operative, changed_operative, 1)
                 self.assertNotEqual(content, altered)
                 with self.assertRaisesRegex(generator.InventoryError, "fingerprint drifted"):
                     generator._require_reviewed_method_fingerprint(altered, writer.path, method)
