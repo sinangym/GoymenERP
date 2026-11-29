@@ -58,7 +58,8 @@ public sealed class InventoryMovementPieceCountPersistenceModelTests
 
     private static string ExpectedCheck(string name) => name switch
     {
-        "CK_TransferBuckets_PieceCount" => InventoryDbContext.TransferBucketPieceCountCheck,
+        "CK_TransferBuckets_PieceCount" => "([QuantityKind]=1 AND (" + InventoryDbContext.TransferBucketPieceCountCheck
+            + ")) OR ([QuantityKind]=2 AND [PieceCount] IS NULL)",
         "CK_TransferReceipts_PieceCount" => InventoryDbContext.TransferReceiptPieceCountCheck,
         "CK_TransferOverageRenewals_PieceCount" => InventoryDbContext.TransferOverageRenewalPieceCountCheck,
         _ => InventoryDbContext.StockScrapPieceCountCheck,
