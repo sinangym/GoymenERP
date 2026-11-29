@@ -58,7 +58,7 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # Native review-fix measurement: +1 generated statement IBAN migration; SQL/full K3 remain pending.
 EXPECTED_MIGRATION_COUNT = 417
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '2005466e90ed7ba5b8c632c690b048b2e7013aac0be7ed9e3370896b2bc8a75b'
+    'c5559e44c16e5b2aecd23bc42c631e9b5ecffee313b12d809eb81fa51a75580f'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -103,13 +103,13 @@ EXPECTED_DURABLE_STORE_COUNT = 68
 # The full src/backend byte digest is still computed and emitted as `sourceSurface` in the
 # inventory (and copied into the release manifest).  The manifest sourceSurface is post-hoc
 # evidence, not a merge block: it is never compared with a pinned constant.
-# Native helper measured 1986 risky inputs and 415 migrations after retained fiscal-share and authority repairs; full K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1986
+# Native helper measured 1991 risky inputs and 417 migrations after immutable-origin and NULL-evidence repairs; full K3 pending.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1991
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'a8f9eb9440f12dbea686d3df218babd9502afe3576c1b1bf159e6785d9b68f27'
+    '1478f77e256e74d30cf3ddbb16785a1670884d6df0b0ce6d3d6328c02c3a45a6'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
