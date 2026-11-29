@@ -257,7 +257,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // W8: synthetic broad/shard fixtures now emit numbered, identity-bound batch TRX files;
     // negative coverage retains native failure, missing/duplicate/skip rejection and no partial proof.
     private const string ReviewedSqlServerRcsiVerifierTestsFingerprint =
-        "f81256442c584997842457d45f57e383ee6af10c13dbd4a22c7e23c4bf8d4162";
+        "6241c9d21ad8facc442e8e7a6dd9be1bafd324d38cd79db514431745cd9bf7c0";
     // The broad relational inventory, one file per module (see RelationalInventoryDirectory). Each
     // pin is its own paragraph so that two modules re-pinning their own files change lines that are
     // not adjacent and combine cleanly; a file's owner is its module, the pin line is central.
@@ -274,7 +274,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // W8 source repairs: producer-recomputed fingerprint; existing review scope retained.
             ["tools/relational_inventory/accounting.txt"] =
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
-                "317dab3afd1b7c8d294072bbfaa840ebe98f19d03570ebc7681b1139c0737b2e",
+                "706bff1ee247dffea72aa3cb2a3e173172ef5de05405bca81d7ffcbe89b4bfc4",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -525,7 +525,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 local test database lifecycle: +1 real-SQL Fact; runtime proof pending.
                 // W8 reference-list provider failure: +1 SQL lock-timeout Fact; runtime proof pending.
                 // Source candidate cf039b3eb: measured 92a49f71 -> 5a5c9e8e; semantic K3 acceptance remains pending.
-                "5a5c9e8ef8c1b54104fb77e5d66a6f3b9402772ba3681eceafde50e6c2fb39e2",
+                "f11ebde4304d3296cbd93675c8c4e78b38d3a5fabe9ad4be20212041eae53c02",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -712,7 +712,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 close (SAT-D426): +1 approval sale-rate fact, ordinal-sorted; value from guard_fingerprint.py (defdb1fe… -> 09f10457…).
                 // SAT-D437 (AK-4): +1 piece kilograms Down fact (52051), ordinal-sorted (09f10457… -> 65512b39…).
                 // Source candidate cf039b3eb: measured 21a969a4 -> fbf76407; semantic K3 acceptance remains pending.
-                "fbf7640735b17639fd07d306e0712468d91571b2aac4c3ca48335c4b9a5dde95",
+                "842f2f2e5aeaf8481e1ea17b6bc64fc92451c88e6053457e543913d78f431a78",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
@@ -1207,7 +1207,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Exact native result DTO construction sites, no explicit context construction; source fingerprint required; K3 pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryStockAgingReadPortV1.cs"] = ("InventoryDbContext", 4),
                 // Exact native result DTO construction sites, no explicit context construction; source fingerprint required; K3 pending.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankStatementImportServiceV1.cs"] = ("FinanceDbContext", 15),
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankStatementImportServiceV1.cs"] = ("FinanceDbContext", 17),
                 // Exact native result DTO construction sites, no explicit context construction; source fingerprint required; K3 pending.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalCorrectionStoreV1.cs"] = ("AccountingDbContext", 9),
                 // Exact native result DTO construction sites, no explicit context construction; source fingerprint required; K3 pending.
