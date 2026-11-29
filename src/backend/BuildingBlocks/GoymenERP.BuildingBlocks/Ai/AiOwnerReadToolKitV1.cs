@@ -200,8 +200,27 @@ public static class AiExactDecimalV1
     public static bool TryParse(string? text, out decimal value)
     {
         value = 0m;
-        return !string.IsNullOrWhiteSpace(text) && text.Length <= 64
-            && decimal.TryParse(text, Style, CultureInfo.InvariantCulture, out value);
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 64
+            || !decimal.TryParse(text, Style, CultureInfo.InvariantCulture, out value))
+        {
+            value = 0m;
+            return false;
+        }
+
+        // Decimal.TryParse can succeed after rounding excess significant digits. Evidence must survive
+        // an exact lexical round trip; harmless leading/trailing zeros and a leading plus are equivalent.
+        var unsigned = text.AsSpan();
+        var negative = unsigned[0] == '-';
+        if (unsigned[0] is '-' or '+') unsigned = unsigned[1..];
+        var separator = unsigned.IndexOf('.');
+        var whole = (separator < 0 ? unsigned : unsigned[..separator]).TrimStart('0');
+        var fraction = separator < 0 ? ReadOnlySpan<char>.Empty : unsigned[(separator + 1)..].TrimEnd('0');
+        var normalized = (negative && (whole.Length > 0 || fraction.Length > 0) ? "-" : "")
+            + (whole.Length == 0 ? "0" : whole.ToString())
+            + (fraction.Length == 0 ? "" : "." + fraction.ToString());
+        if (string.Equals(normalized, Format(value), StringComparison.Ordinal)) return true;
+        value = 0m;
+        return false;
     }
 
     /// <summary>Exact invariant text without trailing zeros ("12.500" → "12.5", "0.000" → "0").</summary>

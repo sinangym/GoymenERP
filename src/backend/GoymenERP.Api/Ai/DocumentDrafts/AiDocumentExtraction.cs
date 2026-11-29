@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Ai;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -153,8 +154,7 @@ public static partial class AiDocumentTextParser
     {
         if (extracted is { Canonical: true })
         {
-            return decimal.TryParse(extracted.Value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
-                CultureInfo.InvariantCulture, out var canonical)
+            return AiExactDecimalV1.TryParse(extracted.Value, out var canonical)
                 ? new(AiNumberReadStateV1.Read, canonical)
                 : new(AiNumberReadStateV1.Invalid, null);
         }
@@ -175,7 +175,7 @@ public static partial class AiDocumentTextParser
             value = value.Replace(',', '.');
         }
 
-        return decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
+        return AiExactDecimalV1.TryParse(value, out var number)
             ? new(AiNumberReadStateV1.Read, number)
             : new(AiNumberReadStateV1.Invalid, null);
     }

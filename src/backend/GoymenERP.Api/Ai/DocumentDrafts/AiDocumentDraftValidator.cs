@@ -358,8 +358,8 @@ public static partial class AiDocumentDraftValidator
         a = w; b = h; return true;
     }
 
-    private static bool TryParse(string value, out decimal result) => decimal.TryParse(value.Replace(',', '.'),
-        NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+    private static bool TryParse(string value, out decimal result) =>
+        AiExactDecimalV1.TryParse(value.Replace(',', '.'), out result);
 
     private static bool TryMultiply(decimal left, decimal right, out decimal result)
     {

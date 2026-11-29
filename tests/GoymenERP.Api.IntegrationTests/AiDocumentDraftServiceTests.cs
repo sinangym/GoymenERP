@@ -281,6 +281,56 @@ public sealed partial class AiDocumentDraftServiceTests
         Assert.Empty(harness.LocalModel.Requests);
     }
 
+    [Theory]
+    [InlineData("10.0000000000000000000000000001")]
+    [InlineData("0.00000000000000000000000000001")]
+    [InlineData("79228162514264337593543950335.1")]
+    public void Document_numbers_requiring_decimal_rounding_are_invalid_in_both_reading_modes(string text)
+    {
+        foreach (var canonical in new[] { false, true })
+        {
+            var result = AiDocumentTextParser.ReadNumber(new(text, AiDocumentReadingTiersV1.StructuredFile, canonical));
+            Assert.Equal(AiNumberReadStateV1.Invalid, result.State);
+            Assert.Null(result.Value);
+        }
+        Assert.False(AiExactDecimalV1.TryParse(text, out var value));
+        Assert.Equal(0m, value);
+        Assert.False(AiExactDecimalV1.TrySum(new[] { "1", text }, out _));
+    }
+
+    [Theory]
+    [InlineData("+00010.5000000000000000000000000000", "10.5")]
+    [InlineData("-000.0000000000000000000000000000", "0")]
+    [InlineData("0.0000000000000000000000000001", "0.0000000000000000000000000001")]
+    [InlineData("79228162514264337593543950335", "79228162514264337593543950335")]
+    public void Exact_decimal_text_keeps_its_value_without_rejecting_equivalent_zero_padding(string text, string expected)
+    {
+        Assert.True(AiExactDecimalV1.TryParse(text, out var value));
+        Assert.Equal(expected, AiExactDecimalV1.Format(value));
+        var result = AiDocumentTextParser.ReadNumber(new(text, AiDocumentReadingTiersV1.StructuredFile, true));
+        Assert.Equal(AiNumberReadStateV1.Read, result.State);
+        Assert.Equal(value, result.Value);
+    }
+
+    [Theory]
+    [InlineData("10.0000000000000000000000000001", "1", "10", "quantity")]
+    [InlineData("1", "10.0000000000000000000000000001", "10", "price")]
+    [InlineData("1", "10", "10.0000000000000000000000000001", "amount")]
+    public async Task Document_drafts_preserve_inexact_raw_numbers_as_invalid_instead_of_verifying_rounded_amounts(
+        string quantity, string price, string amount, string field)
+    {
+        var harness = new Harness();
+        var csv = "urun_kodu;miktar;birim;birim_fiyat;tutar;para_birimi\n"
+            + $"PR01;{quantity};ADET;{price};{amount};TRY\n";
+        var result = await harness.Service().DraftAsync(File(AiDocumentDraftKindsV1.SalesOrder,
+            AiDocumentMediaTypesV1.Csv, Encoding.UTF8.GetBytes(csv)));
+        var line = Assert.Single(Assert.IsType<AiDocumentDraftResponseV1>(result.Draft).Lines);
+        var invalid = field == "quantity" ? line.Quantity : field == "price" ? line.UnitPrice : line.LineAmount;
+        AssertField(invalid, AiDraftFieldStatusesV1.Invalid,
+            field == "quantity" ? quantity : field == "price" ? price : amount, AiDraftReasonCodesV1.NumberInvalid);
+        Assert.Empty(harness.LocalModel.Requests);
+    }
+
     [Fact]
     public async Task A_currency_that_differs_from_the_header_is_invalid()
     {
