@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
+public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const string Source = "sales";
     private const string Event = "sales.invoice.finalized.v1";

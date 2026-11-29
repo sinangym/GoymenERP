@@ -69,74 +69,105 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task Racing_overlapping_delegations_leave_one_record_one_attempt_and_one_owned_audit_then_restart_replays_it()
     {
-        await WithDatabaseAsync(async (connection, factory) =>
+        var phase = "CI_SAFE_DIAGNOSTIC:work_delegation_arrange";
+        try
         {
-            await using var left = DelegationScope(factory, connection);
-            await using var right = DelegationScope(factory, connection);
-            async Task<WorkDelegationCommandResultV1?> Try(WorkDelegationServiceV1 service, string key)
+            await WithDatabaseAsync(async (connection, factory) =>
             {
-                try { return await service.CreateAsync(DelegationInput(), new(key, key, null)); }
-                catch (WorkDelegationException error)
+                await using var left = DelegationScope(factory, connection);
+                await using var right = DelegationScope(factory, connection);
+                async Task<WorkDelegationCommandResultV1?> Try(WorkDelegationServiceV1 service, string key)
                 {
-                    Assert.Equal(409, error.Status);
-                    Assert.Contains(error.Code, new[] { WorkDelegationCodesV1.Chain, WorkDelegationCodesV1.Concurrent });
-                    return null;
+                    try { return await service.CreateAsync(DelegationInput(), new(key, key, null)); }
+                    catch (WorkDelegationException error)
+                    {
+                        Assert.Equal(409, error.Status);
+                        Assert.Contains(error.Code, new[] { WorkDelegationCodesV1.Chain, WorkDelegationCodesV1.Concurrent });
+                        return null;
+                    }
                 }
-            }
-            var answers = await Task.WhenAll(Try(left.Service, "delegate-left"), Try(right.Service, "delegate-right"));
-            var winner = Assert.Single(answers, answer => answer is not null)!;
-            Assert.Equal(1, await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA));
-            Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [EntityType] = 'Work.ApprovalDelegation'"));
-            // The losing overlap may keep a terminal refusal, but exactly one successful receipt exists.
-            Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM [work].[CollaborationAttempts] WHERE [Command] = 'work.delegation.create.v1' AND [Status] = 201"));
-            await using var restarted = DelegationScope(factory, connection);
-            var replay = await restarted.Service.CreateAsync(DelegationInput(), new(winner.OriginalCorrelationId, "retry", null));
-            Assert.True(replay.Replayed);
-            Assert.Equal(winner.Delegation.Id, replay.Delegation.Id);
-            Assert.Equal(winner.OriginalCorrelationId, replay.OriginalCorrelationId);
-            await using var other = Db(connection, TestCompanyIds.CompanyB);
-            Assert.Empty(await other.Delegations.ToArrayAsync());
-        });
+                phase = "CI_SAFE_DIAGNOSTIC:work_delegation_create";
+                var answers = await Task.WhenAll(Try(left.Service, "delegate-left"), Try(right.Service, "delegate-right"));
+                var winner = Assert.Single(answers, answer => answer is not null)!;
+                Assert.Equal(1, await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA));
+                Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [EntityType] = 'Work.ApprovalDelegation'"));
+                // The losing overlap may keep a terminal refusal, but exactly one successful receipt exists.
+                Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM [work].[CollaborationAttempts] WHERE [Command] = 'work.delegation.create.v1' AND [Status] = 201"));
+                await using var restarted = DelegationScope(factory, connection);
+                var replay = await restarted.Service.CreateAsync(DelegationInput(), new(winner.OriginalCorrelationId, "retry", null));
+                Assert.True(replay.Replayed);
+                Assert.Equal(winner.Delegation.Id, replay.Delegation.Id);
+                Assert.Equal(winner.OriginalCorrelationId, replay.OriginalCorrelationId);
+                await using var other = Db(connection, TestCompanyIds.CompanyB);
+                Assert.Empty(await other.Delegations.ToArrayAsync());
+            });
+        }
+        catch
+        {
+            output.WriteLine(phase);
+            throw;
+        }
     }
 
     [SqlServerFact]
     public async Task Late_delegation_authority_loss_rolls_back_the_record_receipt_and_the_real_Audit_owner_batch()
     {
-        await WithDatabaseAsync(async (connection, factory) =>
+        var phase = "CI_SAFE_DIAGNOSTIC:work_delegation_arrange";
+        try
         {
-            // First authorization succeeds, pre-save revalidation succeeds, post-save revalidation loses authority.
-            await using var scope = DelegationScope(factory, connection, revokeAtCall: 3);
-            Assert.Equal(403, (await Assert.ThrowsAsync<WorkDelegationException>(() =>
-                scope.Service.CreateAsync(DelegationInput(), new("late", "late", null)))).Status);
-            Assert.Equal(0, await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA));
-            Assert.Equal(0, await CountAsync(connection, "CollaborationAttempts", TestCompanyIds.CompanyA));
-            Assert.Equal("0", await ScalarAsync(connection, "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [EntityType] = 'Work.ApprovalDelegation'"));
-            Assert.False(scope.Audit.HasPendingDrafts);
-        });
+            await WithDatabaseAsync(async (connection, factory) =>
+            {
+                // First authorization succeeds, pre-save revalidation succeeds, post-save revalidation loses authority.
+                await using var scope = DelegationScope(factory, connection, revokeAtCall: 3);
+                phase = "CI_SAFE_DIAGNOSTIC:work_delegation_create";
+                Assert.Equal(403, (await Assert.ThrowsAsync<WorkDelegationException>(() =>
+                    scope.Service.CreateAsync(DelegationInput(), new("late", "late", null)))).Status);
+                Assert.Equal(0, await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA));
+                Assert.Equal(0, await CountAsync(connection, "CollaborationAttempts", TestCompanyIds.CompanyA));
+                Assert.Equal("0", await ScalarAsync(connection, "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [EntityType] = 'Work.ApprovalDelegation'"));
+                Assert.False(scope.Audit.HasPendingDrafts);
+            });
+        }
+        catch
+        {
+            output.WriteLine(phase);
+            throw;
+        }
     }
 
     [SqlServerFact]
     public async Task Delegation_SQL_checks_refuse_self_and_invalid_periods_and_Down_refuses_52120_without_losing_history()
     {
-        await WithDatabaseAsync(async (connection, factory) =>
+        var phase = "CI_SAFE_DIAGNOSTIC:work_delegation_arrange";
+        try
         {
-            var guard = Assert.IsType<SqlOperation>(new AddWorkApprovalDelegations().DownOperations[0]).Sql;
-            await ExecAsync(connection, guard);
-            await using var scope = DelegationScope(factory, connection);
-            var created = await scope.Service.CreateAsync(DelegationInput(), new("one", "one", null));
-            foreach (var change in new[] { "[DelegateUserId] = [DelegatorUserId]", "[EndsAtUtc] = [StartsAtUtc]",
-                         "[Version] = 2, [RevokedAtUtc] = SYSUTCDATETIME(), [RevokedByUserId] = [RecordedByUserId], [RevocationReason] = NULL" })
+            await WithDatabaseAsync(async (connection, factory) =>
             {
-                var failure = await Assert.ThrowsAsync<SqlException>(() => ExecAsync(connection,
-                    $"UPDATE [work].[ApprovalDelegations] SET {change} WHERE [Id] = '{created.Delegation.Id}'"));
-                Assert.Equal(547, failure.Number);
-            }
-            var revoked = await scope.Service.RevokeAsync(created.Delegation.Id, new("1", "SENTETIK return"), new("revoke", "revoke", null));
-            Assert.Equal("2", revoked.Delegation.Version);
-            Assert.Equal(52120, (await Assert.ThrowsAsync<SqlException>(() => ExecAsync(connection, guard))).Number);
-            Assert.Equal(1, await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA));
-            Assert.Equal("2", await ScalarAsync(connection, "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [EntityType] = 'Work.ApprovalDelegation'"));
-        });
+                var guard = Assert.IsType<SqlOperation>(new AddWorkApprovalDelegations().DownOperations[0]).Sql;
+                await ExecAsync(connection, guard);
+                await using var scope = DelegationScope(factory, connection);
+                phase = "CI_SAFE_DIAGNOSTIC:work_delegation_create";
+                var created = await scope.Service.CreateAsync(DelegationInput(), new("one", "one", null));
+                foreach (var change in new[] { "[DelegateUserId] = [DelegatorUserId]", "[EndsAtUtc] = [StartsAtUtc]",
+                             "[Version] = 2, [RevokedAtUtc] = SYSUTCDATETIME(), [RevokedByUserId] = [RecordedByUserId], [RevocationReason] = NULL" })
+                {
+                    var failure = await Assert.ThrowsAsync<SqlException>(() => ExecAsync(connection,
+                        $"UPDATE [work].[ApprovalDelegations] SET {change} WHERE [Id] = '{created.Delegation.Id}'"));
+                    Assert.Equal(547, failure.Number);
+                }
+                phase = "CI_SAFE_DIAGNOSTIC:work_delegation_revoke";
+                var revoked = await scope.Service.RevokeAsync(created.Delegation.Id, new("1", "SENTETIK return"), new("revoke", "revoke", null));
+                Assert.Equal("2", revoked.Delegation.Version);
+                Assert.Equal(52120, (await Assert.ThrowsAsync<SqlException>(() => ExecAsync(connection, guard))).Number);
+                Assert.Equal(1, await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA));
+                Assert.Equal("2", await ScalarAsync(connection, "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [EntityType] = 'Work.ApprovalDelegation'"));
+            });
+        }
+        catch
+        {
+            output.WriteLine(phase);
+            throw;
+        }
     }
 
     private static DelegationSqlScope DelegationScope(SqlServerRelationalApiFactory factory, string connection, int revokeAtCall = int.MaxValue)
