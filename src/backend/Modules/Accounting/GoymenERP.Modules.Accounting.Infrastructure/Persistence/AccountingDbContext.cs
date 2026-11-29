@@ -141,6 +141,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
         ConfigurePostingAccountMappingRows(modelBuilder);
         ConfigureSourceDocumentAdmissions(modelBuilder);
         ConfigureFiscalClassifications(modelBuilder);
+        ConfigureFiscalCorrections(modelBuilder);
         ConfigureSourceDocumentVoucherDrafts(modelBuilder);
         ConfigureSourceDocumentVoucherDraftLines(modelBuilder);
         ConfigureSourceInvoiceCancellations(modelBuilder);
@@ -717,6 +718,7 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
     private void ApplyWriteGuards()
     {
         AccountingAuditEventTenantGuard.Validate(this, companyContext);
+        ValidateFiscalCorrections();
         foreach (var revision in ChangeTracker.Entries<AccountingFiscalClassificationRevisionRow>().Where(x => x.State == EntityState.Added))
             _ = AccountingFiscalClassificationSharesStoreV1.Restore(revision.Entity);
 
@@ -768,6 +770,8 @@ public sealed partial class AccountingDbContext(DbContextOptions<AccountingDbCon
                     NormalJournalDraftRow => [nameof(NormalJournalDraftRow.Status), nameof(NormalJournalDraftRow.ApprovedByUserId),
                         nameof(NormalJournalDraftRow.ApprovedAtUtc), nameof(NormalJournalDraftRow.PeriodId),
                         nameof(NormalJournalDraftRow.PostedJournalId), nameof(NormalJournalDraftRow.UpdatedAtUtc)],
+                    AccountingFiscalCorrectionRow => [nameof(AccountingFiscalCorrectionRow.Status), nameof(AccountingFiscalCorrectionRow.DecidedBy),
+                        nameof(AccountingFiscalCorrectionRow.DecidedAtUtc), nameof(AccountingFiscalCorrectionRow.DecisionReason), nameof(AccountingFiscalCorrectionRow.CorrectionJournalId)],
                     AccountingJournalReversalProposalRow => [nameof(AccountingJournalReversalProposalRow.Status),
                         nameof(AccountingJournalReversalProposalRow.ReversalJournalId),
                         nameof(AccountingJournalReversalProposalRow.DecidedByUserId),
