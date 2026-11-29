@@ -466,8 +466,8 @@ public sealed partial class OpenApiContractGenerationTests
             ["RecordAccountingFiscalClassificationSharesV1:503"] = "#/components/schemas/ProblemDetails",
         };
 
-    private static IReadOnlyDictionary<string, IReadOnlyList<string>> CompletionBusinessAdditionalProblemCodes =>
-        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+    private static IReadOnlyDictionary<string, string[]> CompletionBusinessAdditionalProblemCodes =>
+        new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["BindPurchaseOrderServicesV1:400"] = ["command_metadata_invalid", "validation_failed"],
             ["BindPurchaseOrderServicesV1:409"] = ["concurrent_change", "purchasing_supplier_revision_blocked", "purchasing_supplier_revision_no_change", "purchasing_supplier_revision_not_draft", "purchasing_supplier_revision_price_required", "same_key_payload_mismatch", "version_conflict"],

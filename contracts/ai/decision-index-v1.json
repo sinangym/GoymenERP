@@ -3,12 +3,12 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "97dc88072507605ef78711678ece77fdd0609a7d7d61f78deaf597cd54ce03ab",
+ "source_set_sha256": "df1485255e1c2a9da4c729ed33339811b644cf759aac803e31890003fa6c0781",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
    "kind": "sicil",
-   "sha256": "848d0e8c46f8b6db1022877c6f723482afc789095c0e199993d1cdf8fc38ad06"
+   "sha256": "323a06462980ab7ad119c15ea28e9f40ab65f4bb6895c413a772fd4f26186ee7"
   },
   {
    "path": "docs/decisions/KARAR_SICILI.csv",
@@ -853,7 +853,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-11-27_AI_GERI_BILDIRIM.md",
    "kind": "sinan_kararlari",
-   "sha256": "15c1b0aaca78ee29104e29a09fa6bf521498a145a95ddd8f9d276dd21790d8b4"
+   "sha256": "413d9fd178f61895b4e39e4532a3f0ffe8234a8cdcd8f941b3dcedcdf6837d56"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-11-27_IBAN_ONAY_ONIZLEMESI.md",
@@ -883,7 +883,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-11-28_FORM_BANKA_ZAMANLI_AI.md",
    "kind": "sinan_kararlari",
-   "sha256": "2b8eb8b7c75a71b4541ccc567d1740c74eed0243e36e5b5727fe41e346c70eba"
+   "sha256": "101b849018ded5752e64aaf1b797c905ae86cc62388a8486a34ec38554ef1d98"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-11-28_GAYRINAKDI_TAZMIN.md",
@@ -898,12 +898,12 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-11-29_EPOSTA.md",
    "kind": "sinan_kararlari",
-   "sha256": "928e1fcbbba887cfd3bc6f738b061ef33c80e133e25243b6d4b9f66e0b6de12a"
+   "sha256": "2ce397c424112601694081791a5ad91b0f1948b41a909b3a9bada22671b6271b"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md",
    "kind": "sinan_kararlari",
-   "sha256": "d711ce0300ca051ffe6bb20fa9fdc8713e25da0a5a927e8b618758a5d389e8c9"
+   "sha256": "e08b4b3f8ccbc05577550bc25c90e4fbab7df10a48e49c6bab402d8b083604c9"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-11-29_ZAMANLI_AI_YONETIMI.md",
@@ -48056,7 +48056,7 @@
    "id": "ALS-D135",
    "kind": "sinan_karari",
    "title": "Mali düzeltmede Mikro dış mutabakatı",
-   "text": "ERP’de ayrı onaylı düzeltme oluşabilir; ilgili Mikro düzeltme fişi kanıtı doğrulanana kadar dış mutabakat açık kalır ve Work üzerinden izlenir. Eski kayıtlar korunur; aynı düzeltme ikinci kez aktarılmaz, mükerrer muhasebe kaydı oluşmaz. Gerçek Mikro aktarım yöntemi belirlenene kadar otomatik aktarım kapalıdır. Mevcut Belge Kasası, muhasebe ve mutabakat altyapısı kullanılır. Kanıt veya aktarım durumu bilinmiyorsa tamamlanmış sayılmaz.",
+   "text": "ERP’de ayrı onaylı düzeltme oluşabilir; ilgili Mikro düzeltme fişinin kimliği ve tutarı doğrulanana kadar dış mutabakat açık kalır ve Work üzerinden izlenir. Eski kayıtlar korunur; aynı düzeltme ikinci kez aktarılmaz, mükerrer muhasebe kaydı oluşmaz. Gerçek Mikro aktarım yöntemi belirlenene kadar otomatik aktarım kapalıdır. Mevcut Belge Kasası, muhasebe ve mutabakat altyapısı kullanılır. Kanıt veya aktarım durumu bilinmiyorsa tamamlanmış sayılmaz.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI kullanıcı kararı tablosu",
    "effective_date": "2026-11-29",

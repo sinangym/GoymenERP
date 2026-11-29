@@ -34,6 +34,10 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly IReadOnlyList<OperationExpectation> ExpectedOperations =
     [
+        .. CompletionWorkAiOperations,
+        .. CompletionBusinessOperations,
+        .. CompletionOperationsOperations,
+
         new("get", "/api/v1/work/accounting-correction-follow-ups", "GetWorkAccountingCorrectionFollowUpsV1",
             AuthenticatedResponses("200:application/json", "400:application/problem+json", "409:application/problem+json", "503:application/problem+json"),
             ParameterValues: ["query:offset:false:type:integer|string;format:int32;pattern:^-?(?:0|[1-9]\\d*)$"]),
@@ -2792,6 +2796,7 @@ public sealed partial class OpenApiContractGenerationTests
     ];
 
     private static readonly IReadOnlyDictionary<string, string> ExpectedSuccessSchemas =
+        MergeCompletionExpectedMaps(
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["GetWorkAccountingCorrectionFollowUpsV1"] = "ref:AccountingCorrectionFollowUpsWorkV1",
@@ -3651,10 +3656,17 @@ public sealed partial class OpenApiContractGenerationTests
             ["WithdrawSettingsTaxCodeListV1"] = "none",
             ["WithdrawSettingsTaxRateListV1"] = "none",
             ["WithdrawSettingsWithholdingThresholdV1"] = "none",
-        };
+        },
+            CompletionWorkAiSuccessSchemas,
+            CompletionBusinessSuccessSchemas,
+            CompletionOperationsSuccessSchemas);
 
     private static readonly HashSet<string> RequiredCompanyOperations =
     [
+        .. CompletionWorkAiRequiredCompanyOperations,
+        .. CompletionBusinessRequiredCompanyOperations,
+        .. CompletionOperationsRequiredCompanyOperations,
+
         "GetWorkAccountingCorrectionFollowUpsV1",
         "ListAccountingFiscalCorrectionSourcesV1",
         "PreviewAccountingFiscalCorrectionV1",
@@ -4500,6 +4512,10 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> OptionalCompanyOperations =
     [
+        .. CompletionWorkAiOptionalCompanyOperations,
+        .. CompletionBusinessOptionalCompanyOperations,
+        .. CompletionOperationsOptionalCompanyOperations,
+
         "GetCounterpartiesV1",
         "GetCounterpartyV1",
         "GetShellCapabilitiesV1",
@@ -4507,6 +4523,10 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> IdempotentOperations =
     [
+        .. CompletionWorkAiIdempotentOperations,
+        .. CompletionBusinessIdempotentOperations,
+        .. CompletionOperationsIdempotentOperations,
+
         "ProposeAccountingFiscalCorrectionV1",
         "DecideAccountingFiscalCorrectionV1",
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
@@ -4946,6 +4966,7 @@ public sealed partial class OpenApiContractGenerationTests
     ];
 
     private static readonly IReadOnlyDictionary<string, HashSet<int>> ReplayableResponseStatuses =
+        MergeCompletionExpectedMaps(
         new Dictionary<string, HashSet<int>>(StringComparer.Ordinal)
         {
             ["ProposeAccountingFiscalCorrectionV1"] = [200, 409],
@@ -5384,10 +5405,17 @@ public sealed partial class OpenApiContractGenerationTests
             ["WithdrawSettingsTaxCodeListV1"] = [204, 404, 409],
             ["WithdrawSettingsTaxRateListV1"] = [204, 404, 409],
             ["WithdrawSettingsWithholdingThresholdV1"] = [204, 404, 409],
-        };
+        },
+            CompletionWorkAiReplayableResponseStatuses,
+            CompletionBusinessReplayableResponseStatuses,
+            CompletionOperationsReplayableResponseStatuses);
 
     private static readonly HashSet<string> EmptyBodyPossible400Operations =
     [
+        .. CompletionWorkAiEmptyBodyPossible400Operations,
+        .. CompletionBusinessEmptyBodyPossible400Operations,
+        .. CompletionOperationsEmptyBodyPossible400Operations,
+
         "GetWorkAccountingCorrectionFollowUpsV1",
         "PreviewOwnAiWorkCommandV1",
         "ApproveOwnAiWorkCommandPreviewV1",
@@ -5936,6 +5964,10 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> CodeLessProblemResponses =
     [
+        .. CompletionWorkAiCodeLessProblemResponses,
+        .. CompletionBusinessCodeLessProblemResponses,
+        .. CompletionOperationsCodeLessProblemResponses,
+
         "GetAccountingFiscalCorrectionV1:404",
         "ReviewOwnAiWorkCommandV1:404",
         "ApproveOwnAiWorkCommandPreviewV1:404",
@@ -6365,6 +6397,10 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> MixedProblemResponses =
     [
+        .. CompletionWorkAiMixedProblemResponses,
+        .. CompletionBusinessMixedProblemResponses,
+        .. CompletionOperationsMixedProblemResponses,
+
         "ListAccountingFiscalCorrectionSourcesV1:400",
         "PreviewAccountingFiscalCorrectionV1:400",
         "ProposeAccountingFiscalCorrectionV1:400",
@@ -6777,6 +6813,7 @@ public sealed partial class OpenApiContractGenerationTests
     ];
 
     private static readonly IReadOnlyDictionary<string, string[]> AdditionalProblemCodes =
+        MergeCompletionExpectedMaps(
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["GetWorkAccountingCorrectionFollowUpsV1:400"] = ["accounting_request_invalid"],
@@ -8289,9 +8326,13 @@ public sealed partial class OpenApiContractGenerationTests
             ["WithdrawSettingsWithholdingThresholdV1:400"] = ["settings_tax_master_command_metadata_invalid", "settings_tax_master_reason_required", "settings_tax_master_reason_too_long", "settings_tax_master_request_invalid"],
             ["WithdrawSettingsWithholdingThresholdV1:409"] = ["settings_tax_master_idempotency_conflict", "settings_tax_master_record_in_effect", "settings_tax_master_record_withdrawn", "settings_tax_master_version_conflict"],
             ["WithdrawSettingsWithholdingThresholdV1:503"] = ["settings_provider_unavailable"],
-        };
+        },
+            CompletionWorkAiAdditionalProblemCodes,
+            CompletionBusinessAdditionalProblemCodes,
+            CompletionOperationsAdditionalProblemCodes);
 
     private static readonly IReadOnlyDictionary<string, ComponentSchemaExpectation> ExpectedSuccessComponentSchemas =
+        MergeCompletionExpectedMaps(
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
             ["AccountingCorrectionFollowUpsWorkV1"] = ObjectSchema(["companyId", "items", "nextOffset"],
@@ -8487,15 +8528,40 @@ public sealed partial class OpenApiContractGenerationTests
             ["WorkInboxNotificationReadResponseV1"] = ObjectSchema(["id", "readAtUtc"],
                 ("id", "type:string;format:uuid"), ("readAtUtc", "type:string;format:date-time")),
             ["WorkInboxNotificationViewV1"] = ObjectSchema(["id", "companyId", "kind", "class", "sourceId", "recordType", "recordId", "actorUserId", "recordedAtUtc", "visibleAtUtc", "readAtUtc"],
-                ("id", "type:string;format:uuid"), ("companyId", "type:string;format:uuid"), ("kind", "type:string"), ("class", "type:string"), ("sourceId", "type:string;format:uuid"), ("recordType", "type:null|string"), ("recordId", "type:null|string;format:uuid"), ("actorUserId", "type:null|string;format:uuid"), ("recordedAtUtc", "type:string;format:date-time"), ("visibleAtUtc", "type:string;format:date-time"), ("readAtUtc", "type:null|string;format:date-time")),
+    ("actorUserId", "type:null|string;format:uuid"),
+    ("approval", "oneOf:ref:WorkInboxApprovalRefV1|type:null"),
+    ("class", "type:string"),
+    ("companyId", "type:string;format:uuid"),
+    ("event", "oneOf:ref:WorkInboxEventRefV1|type:null"),
+    ("id", "type:string;format:uuid"),
+    ("kind", "type:string"),
+    ("readAtUtc", "type:null|string;format:date-time"),
+    ("recordId", "type:null|string;format:uuid"),
+    ("recordType", "type:null|string"),
+    ("recordedAtUtc", "type:string;format:date-time"),
+    ("sourceId", "type:string;format:uuid"),
+    ("visibleAtUtc", "type:string;format:date-time")),
             ["WorkNotePageV1"] = ObjectSchema(["companyId", "recordType", "recordId", "items", "hasMore"],
                 ("companyId", "type:string;format:uuid"), ("recordType", "type:string"), ("recordId", "type:string;format:uuid"), ("items", "type:array;items:ref:WorkNoteViewV1"), ("hasMore", "type:boolean")),
-            ["WorkNoteViewV1"] = ObjectSchema(["id", "companyId", "recordType", "recordId", "authorUserId", "authorDisplayName", "body", "correctsNoteId", "mentionedUserIds", "createdAtUtc", "passivatedAtUtc", "passivationReason"],
-                ("id", "type:string;format:uuid"), ("companyId", "type:string;format:uuid"), ("recordType", "type:string"), ("recordId", "type:string;format:uuid"), ("authorUserId", "type:string;format:uuid"), ("authorDisplayName", "type:string"), ("body", "type:string"), ("correctsNoteId", "type:null|string;format:uuid"), ("mentionedUserIds", "type:array;items:type:string;format:uuid"), ("createdAtUtc", "type:string;format:date-time"), ("passivatedAtUtc", "type:null|string;format:date-time"), ("passivationReason", "type:null|string")),
+            ["WorkNoteViewV1"] = ObjectSchema(["id", "companyId", "recordType", "recordId", "authorUserId", "authorDisplayName", "body", "correctsNoteId", "mentionedUserIds", "createdAtUtc", "passivatedAtUtc", "passivationReason", "readByMeAtUtc", "reads"],
+    ("authorDisplayName", "type:string"),
+    ("authorUserId", "type:string;format:uuid"),
+    ("body", "type:string"),
+    ("companyId", "type:string;format:uuid"),
+    ("correctsNoteId", "type:null|string;format:uuid"),
+    ("createdAtUtc", "type:string;format:date-time"),
+    ("id", "type:string;format:uuid"),
+    ("mentionedUserIds", "type:array;items:type:string;format:uuid"),
+    ("passivatedAtUtc", "type:null|string;format:date-time"),
+    ("passivationReason", "type:null|string"),
+    ("readByMeAtUtc", "type:null|string;format:date-time"),
+    ("reads", "type:array;items:ref:WorkNoteReadV1"),
+    ("recordId", "type:string;format:uuid"),
+    ("recordType", "type:string")),
             ["WorkPeoplePageV1"] = ObjectSchema(["companyId", "people", "hasMore"],
-                ("companyId", "type:string;format:uuid"), ("people", "type:array;items:ref:WorkPersonV1"), ("hasMore", "type:boolean")),
-            ["WorkPersonV1"] = ObjectSchema(["userId", "displayName", "isActiveInCompany"],
-                ("userId", "type:string;format:uuid"), ("displayName", "type:string"), ("isActiveInCompany", "type:boolean")),
+    ("companyId", "type:string;format:uuid"),
+    ("hasMore", "type:boolean"),
+    ("people", "type:array;items:ref:WorkPersonSummaryV1")),
             ["WorkTaskPageV1"] = ObjectSchema(["companyId", "items", "hasMore"],
                 ("companyId", "type:string;format:uuid"), ("items", "type:array;items:ref:WorkTaskViewV1"), ("hasMore", "type:boolean")),
             ["WorkTaskViewV1"] = ObjectSchema(["id", "companyId", "recordType", "recordId", "title", "details", "assignerUserId", "assignerDisplayName", "assigneeUserId", "assigneeDisplayName", "dueAtUtc", "status", "version", "createdAtUtc", "closedAtUtc", "closedByUserId", "cancelReason"],
@@ -8584,8 +8650,10 @@ public sealed partial class OpenApiContractGenerationTests
                 ("officialInvoiceNumber", "type:null|string"),
                 ("preparation", "oneOf:ref:AccountingInventoryCostPreparationV1|type:null"),
                 ("proposalId", "type:string;format:uuid"),
+                ("renewedFrom", "oneOf:ref:AccountingCostProposalRenewalV1|type:null"),
                 ("reversalProposal", "oneOf:ref:AccountingJournalReversalProposalViewV1|type:null"),
                 ("sourceOccurredAtUtc", "type:string;format:date-time"),
+                ("staleClosure", "oneOf:ref:AccountingCostProposalStaleClosureV1|type:null"),
                 ("status", "type:string"),
                 ("unpostedTlAmountText", "type:null|string"),
                 ("version", "type:integer|string;format:int64")),
@@ -8735,9 +8803,11 @@ public sealed partial class OpenApiContractGenerationTests
                 ("sourceDocumentId", "type:string;format:uuid"),
                 ("status", "type:string"),
                 ("version", "type:integer|string;format:int64")),
-            ["AiAskResponseV1"] = ObjectSchema(["outcome", "toolResults"],
-                ("outcome", "type:string"),
-                ("toolResults", "type:array;items:ref:AiToolResultV1")),
+            ["AiAskResponseV1"] = ObjectSchema(["outcome", "toolResults", "answer"],
+    ("answer", "oneOf:ref:AiAnswerV1|type:null"),
+    ("mode", "type:null|string"),
+    ("outcome", "type:string"),
+    ("toolResults", "type:array;items:ref:AiToolResultV1")),
             ["AiCapabilitiesV1"] = ObjectSchema(["availability", "panelAvailable", "tools"],
                 ("availability", "type:string"),
                 ("panelAvailable", "type:boolean"),
@@ -9610,19 +9680,25 @@ public sealed partial class OpenApiContractGenerationTests
                 ("sourceReference", "type:string")),
             ["CreditCashKindV1"] = ScalarSchema("type:integer"),
             ["CreditCashProfileV1"] = ObjectSchema(["kind", "maturityDate"],
+                ("exportCommitmentReference", "type:null|string"),
+                ("indexCurrencyId", "type:null|string;format:uuid"),
                 ("kind", "ref:CreditCashKindV1"),
                 ("maturityDate", "type:null|string;format:date")),
             ["CreditChargeTreatmentV1"] = ScalarSchema("type:integer"),
             ["CreditInstrumentKindV1"] = ScalarSchema("type:integer"),
             ["CreditInstrumentProfileV1"] = ObjectSchema(["kind", "withRecourse", "instrumentIds", "receivableDocumentReferences"],
+                ("deductions", "oneOf:ref:CreditInstrumentDeductionsV1|type:null"),
                 ("instrumentIds", "type:array;items:type:string;format:uuid"),
                 ("kind", "ref:CreditInstrumentKindV1"),
+                ("maturityDate", "type:null|string;format:date"),
                 ("receivableDocumentReferences", "type:array;items:type:string"),
                 ("withRecourse", "type:boolean|null")),
             ["CreditLeasingProfileV1"] = ObjectSchema(["assetReference", "leaseStartDate", "leaseEndDate"],
                 ("assetReference", "type:string"),
+                ("contractDate", "type:null|string;format:date"),
                 ("leaseEndDate", "type:string;format:date"),
-                ("leaseStartDate", "type:string;format:date")),
+                ("leaseStartDate", "type:string;format:date"),
+                ("purchaseOptionAmount", "type:null|string")),
             ["CreditLimitAssessmentV1"] = ObjectSchema(["recordedPrincipalNet", "exceedsLimit", "proposedMovements"],
                 ("exceedsLimit", "type:boolean|null"),
                 ("proposedMovements", "type:array;items:ref:CreditLimitMovementAssessmentV1"),
@@ -9670,7 +9746,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("amount", "type:string"),
                 ("functionalAmount", "type:null|string"),
                 ("kind", "type:string")),
-            ["CreditMovementKindV1"] = ScalarSchema("enum:Drawdown|Repayment|InterestAccrual|OpeningBalance"),
+            ["CreditMovementKindV1"] = ScalarSchema("enum:Drawdown|Repayment|InterestAccrual|OpeningBalance|NonCashCompensation|NonCashRepayment"),
             ["CreditMovementPageV1"] = ObjectSchema(["companyId", "items"],
                 ("companyId", "type:string;format:uuid"),
                 ("items", "type:array;items:ref:CreditMovementViewV1")),
@@ -9694,6 +9770,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("expectedCreditVersion", "type:string"),
                 ("expectedOpeningMovementVersion", "type:null|string"),
                 ("kind", "ref:CreditMovementKindV1"),
+                ("nonCashActual", "oneOf:ref:CreditNonCashActualV1|type:null"),
                 ("reason", "type:string"),
                 ("replacesOpeningMovementId", "type:null|string;format:uuid"),
                 ("sourceDocument", "ref:CreditSourceDocumentV1"),
@@ -9727,6 +9804,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("eventId", "type:string;format:uuid"),
                 ("kind", "type:string"),
                 ("movementId", "type:string;format:uuid"),
+                ("nonCashActual", "oneOf:ref:CreditMovementSourceNonCashActualV1|type:null"),
                 ("reason", "type:string"),
                 ("reversesMovementId", "type:null|string;format:uuid"),
                 ("sourceDocument", "ref:CreditMovementSourceDocumentV1"),
@@ -9749,9 +9827,13 @@ public sealed partial class OpenApiContractGenerationTests
             ["CreditNonCashKindV1"] = ScalarSchema("type:integer"),
             ["CreditNonCashProfileV1"] = ObjectSchema(["kind", "beneficiaryReference", "isIndefinite", "expiryDate"],
                 ("beneficiaryReference", "type:string"),
+                ("commission", "oneOf:ref:CreditNonCashCommissionV1|type:null"),
                 ("expiryDate", "type:null|string;format:date"),
                 ("isIndefinite", "type:boolean"),
-                ("kind", "ref:CreditNonCashKindV1")),
+                ("kind", "ref:CreditNonCashKindV1"),
+                ("relatedCommercialDocumentReference", "type:null|string"),
+                ("returnEvidence", "oneOf:ref:CreditNonCashReturnV1|type:null"),
+                ("riskAmount", "type:null|string")),
             ["CreditPlanChargeInputV1"] = ObjectSchema(["description", "amount", "treatment", "sourceDocumentReference"],
                 ("amount", "type:string"),
                 ("description", "type:string"),
@@ -9768,7 +9850,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("interest", "type:string"),
                 ("kkdf", "type:string"),
                 ("principal", "type:string"),
-                ("sequence", "type:integer|string;format:int32")),
+                ("sequence", "type:integer|string;format:int32"),
+                ("vat", "type:null|string")),
             ["CreditPlanNatureV1"] = ScalarSchema("type:integer"),
             ["CreditPlanToleranceSnapshotV1"] = ObjectSchema(["profileId", "profileVersion", "currencyScale", "smallestCurrencyUnit"],
                 ("currencyScale", "type:integer|string;format:int32"),
@@ -9781,7 +9864,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("installment", "type:string"),
                 ("interest", "type:string"),
                 ("kkdf", "type:string"),
-                ("principal", "type:string")),
+                ("principal", "type:string"),
+                ("vat", "type:null|string")),
             ["CreditPlanValidationView"] = ObjectSchema(["companyId", "isValid", "totals", "issues"],
                 ("companyId", "type:string;format:uuid"),
                 ("isValid", "type:boolean"),
@@ -9894,7 +9978,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("sourceShipmentId", "type:string;format:uuid"),
                 ("status", "type:string"),
                 ("unitId", "type:string;format:uuid"),
-                ("version", "type:string")),
+                ("version", "type:string"),
+                ("weighing", "oneOf:ref:CustomerReturnWeighingViewV1|type:null")),
             ["CutToLengthLineViewV1"] = ObjectSchema(["lineId", "sequence", "lengthMm", "count"],
                 ("count", "type:integer|string;format:int32"),
                 ("lengthMm", "type:string"),
@@ -10218,6 +10303,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("items", "type:array;items:ref:ExpenseItemView")),
             ["ExpenseItemView"] = ObjectSchema(["id", "code"],
                 ("code", "type:string"),
+                ("displayName", "type:null|string"),
                 ("id", "type:string;format:uuid")),
             ["ExpensePaymentCommandResult"] = ObjectSchema(["outcome", "resource", "isReplay", "originalCorrelationId", "issues"],
                 ("isReplay", "type:boolean"),
@@ -11496,7 +11582,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("sourceLocationId", "type:string;format:uuid"),
                 ("status", "type:string"),
                 ("transferId", "type:string;format:uuid"),
-                ("version", "type:string")),
+                ("version", "type:string"),
+                ("quantityKind", "type:null|string")),
             ["InventoryTransferLossViewV1"] = ObjectSchema(["lineId", "requestNumber", "explanation", "requestedAtUtc", "requestedBy", "status", "decisionReason", "decidedAtUtc", "decidedBy", "movementId"],
                 ("decidedAtUtc", "type:null|string;format:date-time"),
                 ("decidedBy", "type:null|string"),
@@ -17386,20 +17473,21 @@ public sealed partial class OpenApiContractGenerationTests
                 ("locationId", "type:string;format:uuid"),
                 ("name", "type:string")),
             ["WorkNotificationItemV1"] = ObjectSchema(["id", "companyId", "kind", "salesOrderId", "salesOrderLineId", "sourceEntityId", "sourceVersion", "reasonCode", "reasonText", "occurredAtUtc", "recordedAtUtc", "passivatedAtUtc"],
-                ("companyId", "type:string;format:uuid"),
-                ("id", "type:string;format:uuid"),
-                ("kind", "type:string"),
-                ("occurredAtUtc", "type:string;format:date-time"),
-                ("passivatedAtUtc", "type:null|string;format:date-time"),
-                ("purchaseOrderId", "type:null|string;format:uuid"),
-                ("purchaseOrderLineId", "type:null|string;format:uuid"),
-                ("reasonCode", "type:string"),
-                ("reasonText", "type:string"),
-                ("recordedAtUtc", "type:string;format:date-time"),
-                ("salesOrderId", "type:null|string;format:uuid"),
-                ("salesOrderLineId", "type:null|string;format:uuid"),
-                ("sourceEntityId", "type:string;format:uuid"),
-                ("sourceVersion", "type:string")),
+    ("companyId", "type:string;format:uuid"),
+    ("costKind", "type:integer|null|string;format:int32"),
+    ("id", "type:string;format:uuid"),
+    ("kind", "type:string"),
+    ("occurredAtUtc", "type:string;format:date-time"),
+    ("passivatedAtUtc", "type:null|string;format:date-time"),
+    ("purchaseOrderId", "type:null|string;format:uuid"),
+    ("purchaseOrderLineId", "type:null|string;format:uuid"),
+    ("reasonCode", "type:string"),
+    ("reasonText", "type:string"),
+    ("recordedAtUtc", "type:string;format:date-time"),
+    ("salesOrderId", "type:null|string;format:uuid"),
+    ("salesOrderLineId", "type:null|string;format:uuid"),
+    ("sourceEntityId", "type:string;format:uuid"),
+    ("sourceVersion", "type:string")),
             ["WorkApprovalDurationClassViewV1"] = ObjectSchema(["value", "version", "versions"],
                 ("value", "type:integer|null|string;format:int32"),
                 ("version", "type:string"),
@@ -17471,7 +17559,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["WorkInboxExplanationV1"] = ObjectSchema(["rules", "references"],
                 ("references", "type:array;items:ref:WorkApprovalReferenceV1"),
                 ("rules", "type:array;items:ref:WorkApprovalRuleResultV1")),
-            ["WorkInboxPageItemV1"] = ObjectSchema(["module", "kind", "itemId", "documentLabel", "link", "waitingSinceUtc", "awaitingPermission", "duration", "explanation"],
+            ["WorkInboxPageItemV1"] = ObjectSchema(["module", "kind", "itemId", "documentLabel", "link", "waitingSinceUtc", "awaitingPermission", "duration", "explanation", "ruleVersion"],
                 ("awaitingPermission", "type:string"),
                 ("documentLabel", "type:string"),
                 ("duration", "ref:WorkInboxDurationV1"),
@@ -17480,28 +17568,34 @@ public sealed partial class OpenApiContractGenerationTests
                 ("kind", "type:string"),
                 ("link", "type:string"),
                 ("module", "type:string"),
-                ("waitingSinceUtc", "type:string;format:date-time")),
+                ("waitingSinceUtc", "type:string;format:date-time"),
+                ("ruleVersion", "type:string")),
             ["WorkInboxPageV1"] = ObjectSchema(["companyId", "view", "generatedAtUtc", "items", "sources"],
                 ("companyId", "type:string;format:uuid"),
                 ("generatedAtUtc", "type:string;format:date-time"),
                 ("items", "type:array;items:ref:WorkInboxPageItemV1"),
                 ("sources", "type:array;items:ref:WorkInboxSourceStateV1"),
                 ("view", "type:string")),
-            ["WorkInboxSourceStateV1"] = ObjectSchema(["module", "kind", "awaitingPermission", "durationClass", "state", "hasMore"],
+            ["WorkInboxSourceStateV1"] = ObjectSchema(["module", "kind", "awaitingPermission", "durationClass", "state", "hasMore", "ruleVersion"],
                 ("awaitingPermission", "type:string"),
                 ("durationClass", "type:string"),
                 ("hasMore", "type:boolean"),
                 ("kind", "type:string"),
                 ("module", "type:string"),
-                ("state", "type:string")),
+                ("state", "type:string"),
+                ("ruleVersion", "type:string")),
             ["WorkNotificationPageV1"] = ObjectSchema(["companyId", "items", "hasMore", "nextCursor"],
                 ("companyId", "type:string;format:uuid"),
                 ("hasMore", "type:boolean"),
                 ("items", "type:array;items:ref:WorkNotificationItemV1"),
                 ("nextCursor", "type:null|string;format:uuid")),
-        };
+        },
+            CompletionWorkAiSuccessComponentSchemas,
+            CompletionBusinessSuccessComponentSchemas,
+            CompletionOperationsSuccessComponentSchemas);
 
     private static readonly IReadOnlyDictionary<string, ComponentSchemaExpectation> ExpectedRequestComponentSchemas =
+        MergeCompletionExpectedMaps(
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
             ["AccountingFiscalCorrectionSelectionV1"] = ObjectSchema(["sourceId", "sourceLineId", "expectedSourceVersion", "quantity", "targetPurpose"],
@@ -17591,10 +17685,12 @@ public sealed partial class OpenApiContractGenerationTests
             ["ActivateProductRequest"] = ObjectSchema(["expectedVersion"],
                 ("expectedVersion", "type:string")),
             ["AiAskRequestV1"] = ObjectSchema(["question", "toolId", "toolVersion", "arguments"],
-                ("arguments", "oneOf:ref:JsonElement|type:null"),
-                ("question", "type:null|string"),
-                ("toolId", "type:null|string"),
-                ("toolVersion", "type:null|string")),
+    ("arguments", "oneOf:ref:JsonElement|type:null"),
+    ("mode", "type:null|string"),
+    ("openRecordContext", "oneOf:ref:AiOpenRecordContextV1|type:null"),
+    ("question", "type:null|string"),
+    ("toolId", "type:null|string"),
+    ("toolVersion", "type:null|string")),
             ["ApplyCompanyTaxIdCorrection"] = ObjectSchema(["expectedVersion"],
                 ("expectedVersion", "type:integer|string;format:int64")),
             ["ApplyProductPaintMembershipImportV1"] = ObjectSchema(["expectedVersion", "fileName", "contentBase64", "productCodeColumn", "fileSha256", "previewToken", "sourceLabel", "reason"],
@@ -17656,7 +17752,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("effectiveFrom", "type:null|string"),
                 ("reason", "type:null|string")),
             ["ApprovePurchaseOrderRequest"] = ObjectSchema(["expectedVersion"],
-                ("expectedVersion", "type:string")),
+                ("expectedVersion", "type:string"),
+                ("mixedServices", "type:array|null;items:ref:PurchaseMixedOrderApprovalSelectionV1")),
             ["ApprovePurchaseRequestRequest"] = ObjectSchema(["expectedVersion"],
                 ("expectedVersion", "type:string")),
             ["ApprovePurchaseServiceOrderV1"] = ObjectSchema(["expectedVersion", "reason"],
@@ -17894,6 +17991,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("kind", "ref:PartyKind"),
                 ("legalName", "type:string"),
                 ("roles", "ref:PartyRole"),
+                ("taxIdentityNumber", "type:null|string"),
                 ("tradeName", "type:null|string")),
             ["CreateCounterpartyCustomerGroup"] = ObjectSchema(["id", "name"],
                 ("id", "type:string;format:uuid;non-empty-uuid:true"),
@@ -18170,19 +18268,25 @@ public sealed partial class OpenApiContractGenerationTests
                 ("sourceReference", "type:string")),
             ["CreditCashKindV1"] = ScalarSchema("type:integer"),
             ["CreditCashProfileV1"] = ObjectSchema(["kind", "maturityDate"],
+                ("exportCommitmentReference", "type:null|string"),
+                ("indexCurrencyId", "type:null|string;format:uuid"),
                 ("kind", "ref:CreditCashKindV1"),
                 ("maturityDate", "type:null|string;format:date")),
             ["CreditChargeTreatmentV1"] = ScalarSchema("type:integer"),
             ["CreditInstrumentKindV1"] = ScalarSchema("type:integer"),
             ["CreditInstrumentProfileV1"] = ObjectSchema(["kind", "withRecourse", "instrumentIds", "receivableDocumentReferences"],
+                ("deductions", "oneOf:ref:CreditInstrumentDeductionsV1|type:null"),
                 ("instrumentIds", "type:array;items:type:string;format:uuid"),
                 ("kind", "ref:CreditInstrumentKindV1"),
+                ("maturityDate", "type:null|string;format:date"),
                 ("receivableDocumentReferences", "type:array;items:type:string"),
                 ("withRecourse", "type:boolean|null")),
             ["CreditLeasingProfileV1"] = ObjectSchema(["assetReference", "leaseStartDate", "leaseEndDate"],
                 ("assetReference", "type:string"),
+                ("contractDate", "type:null|string;format:date"),
                 ("leaseEndDate", "type:string;format:date"),
-                ("leaseStartDate", "type:string;format:date")),
+                ("leaseStartDate", "type:string;format:date"),
+                ("purchaseOptionAmount", "type:null|string")),
             ["CreditLimitDecisionBodyV1"] = ObjectSchema(["expectedVersion", "approve", "reason"],
                 ("approve", "type:boolean"),
                 ("expectedVersion", "type:string"),
@@ -18203,7 +18307,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("approve", "type:boolean"),
                 ("expectedVersion", "type:string"),
                 ("reason", "type:null|string")),
-            ["CreditMovementKindV1"] = ScalarSchema("enum:Drawdown|Repayment|InterestAccrual|OpeningBalance"),
+            ["CreditMovementKindV1"] = ScalarSchema("enum:Drawdown|Repayment|InterestAccrual|OpeningBalance|NonCashCompensation|NonCashRepayment"),
             ["CreditMovementProposeV1"] = ObjectSchema(["creditAccountId", "expectedCreditVersion", "kind", "sourceDocument", "transactionDate", "accountingDate", "components", "bankEffect", "replacesOpeningMovementId", "expectedOpeningMovementVersion", "reason"],
                 ("accountingDate", "type:string;format:date"),
                 ("bankEffect", "oneOf:ref:CreditBankEffectV1|type:null"),
@@ -18212,6 +18316,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("expectedCreditVersion", "type:string"),
                 ("expectedOpeningMovementVersion", "type:null|string"),
                 ("kind", "ref:CreditMovementKindV1"),
+                ("nonCashActual", "oneOf:ref:CreditNonCashActualV1|type:null"),
                 ("reason", "type:string"),
                 ("replacesOpeningMovementId", "type:null|string;format:uuid"),
                 ("sourceDocument", "ref:CreditSourceDocumentV1"),
@@ -18219,9 +18324,13 @@ public sealed partial class OpenApiContractGenerationTests
             ["CreditNonCashKindV1"] = ScalarSchema("type:integer"),
             ["CreditNonCashProfileV1"] = ObjectSchema(["kind", "beneficiaryReference", "isIndefinite", "expiryDate"],
                 ("beneficiaryReference", "type:string"),
+                ("commission", "oneOf:ref:CreditNonCashCommissionV1|type:null"),
                 ("expiryDate", "type:null|string;format:date"),
                 ("isIndefinite", "type:boolean"),
-                ("kind", "ref:CreditNonCashKindV1")),
+                ("kind", "ref:CreditNonCashKindV1"),
+                ("relatedCommercialDocumentReference", "type:null|string"),
+                ("returnEvidence", "oneOf:ref:CreditNonCashReturnV1|type:null"),
+                ("riskAmount", "type:null|string")),
             ["CreditPlanChargeInputV1"] = ObjectSchema(["description", "amount", "treatment", "sourceDocumentReference"],
                 ("amount", "type:string"),
                 ("description", "type:string"),
@@ -18235,7 +18344,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("interest", "type:string"),
                 ("kkdf", "type:string"),
                 ("principal", "type:string"),
-                ("sequence", "type:integer|string;format:int32")),
+                ("sequence", "type:integer|string;format:int32"),
+                ("vat", "type:null|string")),
             ["CreditPlanNatureV1"] = ScalarSchema("type:integer"),
             ["CreditPlanValidationRequest"] = ObjectSchema(["principalAmount", "installments"],
                 ("currencyId", "type:null|string;format:uuid"),
@@ -18517,7 +18627,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("kg", "type:null|string"),
                 ("movementId", "type:string;format:uuid"),
                 ("occurredAtUtc", "type:null|string;format:date-time"),
-                ("parentRollId", "type:string;format:uuid")),
+                ("parentRollId", "type:string;format:uuid"),
+                ("pieceCount", "type:integer|null|string;format:int32")),
             ["IssueLoadingInstructionRequest"] = ObjectSchema(["expectedVersion"],
                 ("expectedVersion", "type:string")),
             ["JsonElement"] = ScalarSchema("any"),
@@ -19077,6 +19188,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["PurchaseInvoiceImportAdmissionRequestV1"] = ObjectSchema(["source", "expectedInvoiceVersion", "supplierPartyId", "companyAccountId", "expectedPartyVersion", "expectedAccountVersion", "currencyId", "lines", "installments"],
                 ("companyAccountId", "type:string;format:uuid"),
                 ("currencyId", "type:string;format:uuid"),
+                ("duplicateReason", "type:null|string"),
                 ("expectedAccountVersion", "type:string"),
                 ("expectedInvoiceVersion", "type:string"),
                 ("expectedPartyVersion", "type:string"),
@@ -19662,7 +19774,8 @@ public sealed partial class OpenApiContractGenerationTests
                 ("occurredAtUtc", "type:null|string;format:date-time"),
                 ("parentRollId", "type:string;format:uuid"),
                 ("returnId", "type:string;format:uuid"),
-                ("sourceIssueMovementId", "type:null|string;format:uuid")),
+                ("sourceIssueMovementId", "type:null|string;format:uuid"),
+                ("pieceCount", "type:integer|null|string;format:int32")),
             ["ReverifyExchangeRateDayRequestV1"] = ObjectSchema(["expectedVersion", "reason"],
                 ("expectedVersion", "type:null|string"),
                 ("reason", "type:null|string")),
@@ -19720,6 +19833,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["RevisePurchaseOrderSupplierRequest"] = ObjectSchema(["expectedVersion", "supplierPartyId", "companyAccountId", "reason"],
                 ("companyAccountId", "type:string;format:uuid"),
                 ("expectedVersion", "type:string"),
+                ("mixedServices", "type:array|null;items:ref:PurchaseMixedOrderApprovalSelectionV1"),
                 ("reason", "type:string"),
                 ("seenAllocations", "type:array|null;items:ref:PurchaseFutureAllocationSeenRequest"),
                 ("supplierPartyId", "type:string;format:uuid")),
@@ -20198,9 +20312,13 @@ public sealed partial class OpenApiContractGenerationTests
                 ("day", "type:string"),
                 ("end", "type:string"),
                 ("start", "type:string")),
-        };
+        },
+            CompletionWorkAiRequestComponentSchemas,
+            CompletionBusinessRequestComponentSchemas,
+            CompletionOperationsRequestComponentSchemas);
 
     private static readonly IReadOnlyDictionary<string, ComponentSchemaExpectation> ExpectedProblemComponentSchemas =
+        MergeCompletionExpectedMaps(
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
             ["ErpCodeLessProblemDetailsContract"] = ObjectSchema(["type", "title", "status", "detail"],
@@ -20272,7 +20390,10 @@ public sealed partial class OpenApiContractGenerationTests
                 ("status", "type:integer;format:int32"),
                 ("title", "type:string"),
                 ("type", "type:string")),
-        };
+        },
+            CompletionWorkAiProblemComponentSchemas,
+            CompletionBusinessProblemComponentSchemas,
+            CompletionOperationsProblemComponentSchemas);
 
     [Fact]
     public async Task BuildTimeContract_IsDeterministicSecretFreeAndDoesNotContactConfiguredDependencies()
@@ -21429,7 +21550,13 @@ public sealed partial class OpenApiContractGenerationTests
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         Assert.NotEmpty(snapshots);
-        return Assert.Single(snapshots);
+        if (snapshots.Length == 1) return snapshots[0];
+        // Some native reads distinguish a present record (200) from no record (204).
+        // Preserve that exact status/body assignment instead of treating an empty body as interchangeable.
+        return "status:" + string.Join(';', operation.GetProperty("responses").EnumerateObject()
+            .Where(response => response.Name.StartsWith('2'))
+            .OrderBy(response => response.Name, StringComparer.Ordinal)
+            .Select(response => response.Name + "=" + SnapshotSuccessBody(response.Value)));
     }
 
     private static string SnapshotSuccessBody(JsonElement success)
@@ -22320,6 +22447,16 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static IEnumerable<string> SuccessSchemaReferences(string value)
     {
+        if (value.StartsWith("status:", StringComparison.Ordinal))
+        {
+            foreach (var branch in value["status:".Length..].Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var separator = branch.IndexOf('=');
+                Assert.True(separator > 0);
+                foreach (var reference in SuccessSchemaReferences(branch[(separator + 1)..])) yield return reference;
+            }
+            yield break;
+        }
         if (value.StartsWith("ref:", StringComparison.Ordinal)
             || value.StartsWith("array:", StringComparison.Ordinal))
         {
@@ -22477,7 +22614,7 @@ public sealed partial class OpenApiContractGenerationTests
         var expectedReference = statusCode == StatusCodes.Status409Conflict
             && operationId is ("ApproveManufacturingPlanV1" or "ReapproveManufacturingPlanV1")
             ? "#/components/schemas/ManufacturingPlanAllocationConflictProblemContract"
-            : EndpointProblemResponses.TryGetValue(responseKey, out var endpointReference)
+            : CombinedEndpointProblemResponses.TryGetValue(responseKey, out var endpointReference)
             ? endpointReference
             : CodeLessProblemResponses.Contains(responseKey)
                 ? "#/components/schemas/ErpCodeLessProblemDetailsContract"
