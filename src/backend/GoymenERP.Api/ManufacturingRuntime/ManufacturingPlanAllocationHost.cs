@@ -265,79 +265,87 @@ internal sealed class ManufacturingPlanAllocationHost(
                 throw new ManufacturingStoreException(ManufacturingStoreCodes.AuthorityDenied, "Company changed.");
         }
 
-        await using var transaction = await manufacturing.Database.BeginTransactionAsync(
-            isolation, cancellationToken);
-        var committed = false;
-        try
-        {
-            await Fence();
-            var answer = await write(cancellationToken);
-            await Fence();
-            var plan = await plans.FindPlanAsync(planId, cancellationToken)
-                ?? throw new ManufacturingPlanAllocationHostException(ManufacturingPlanAllocationCodesV1.Incomplete);
-            await Fence();
-            var inventoryMetadata = new InventoryCommandMetadata(
-                metadata.ActorId,
-                metadata.PermissionCode,
-                metadata.RoleCodes,
-                metadata.CorrelationId,
-                metadata.CausationId,
-                // The Inventory command follows the plan's version, not one HTTP attempt.
-                $"manufacturing-plan-allocation:{companyId:N}:{planId:N}:{plan.Version.ToString(CultureInfo.InvariantCulture)}",
-                metadata.SourceChannel,
-                metadata.ClientIpAddress,
-                metadata.UserAgent);
-            // TAKIP-U3a (#1004): only an argument fault raised by Inventory's own enlistment is this host's contract
-            // fault (503); the stage delegate wraps just its Inventory calls (InventoryFaultAsync), so Manufacturing's
-            // own write keeps its ArgumentException (400).
-            await using var inventory = await InventoryFaultAsync(() =>
-                InventoryManufacturingRealizationParticipant.EnlistAsync(
-                    manufacturing.Database.GetDbConnection(), transaction.GetDbTransaction(), companyId,
-                    settings, cancellationToken));
-            await Fence();
-            await stage(companyId, plan, inventory, inventoryMetadata, cancellationToken);
+        var completed = await RunCoreAsync();
+        // The participant, transaction and cleanup have all completed before a retained result is released.
+        await Fence();
+        return completed;
 
-            await Fence(); // Inventory participant Save and Manufacturing allocation-proof Save both completed.
-            if (freshDecisionFence is not null && decisionAuditWriter!.HasPendingDrafts)
+        async Task<T> RunCoreAsync()
+        {
+            await using var transaction = await manufacturing.Database.BeginTransactionAsync(
+                isolation, cancellationToken);
+            var committed = false;
+            try
             {
-                await decisionAuditWriter.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
                 await Fence();
+                var answer = await write(cancellationToken);
+                await Fence();
+                var plan = await plans.FindPlanAsync(planId, cancellationToken)
+                    ?? throw new ManufacturingPlanAllocationHostException(ManufacturingPlanAllocationCodesV1.Incomplete);
+                await Fence();
+                var inventoryMetadata = new InventoryCommandMetadata(
+                    metadata.ActorId,
+                    metadata.PermissionCode,
+                    metadata.RoleCodes,
+                    metadata.CorrelationId,
+                    metadata.CausationId,
+                    // The Inventory command follows the plan's version, not one HTTP attempt.
+                    $"manufacturing-plan-allocation:{companyId:N}:{planId:N}:{plan.Version.ToString(CultureInfo.InvariantCulture)}",
+                    metadata.SourceChannel,
+                    metadata.ClientIpAddress,
+                    metadata.UserAgent);
+                // TAKIP-U3a (#1004): only an argument fault raised by Inventory's own enlistment is this host's contract
+                // fault (503); the stage delegate wraps just its Inventory calls (InventoryFaultAsync), so Manufacturing's
+                // own write keeps its ArgumentException (400).
+                await using var inventory = await InventoryFaultAsync(() =>
+                    InventoryManufacturingRealizationParticipant.EnlistAsync(
+                        manufacturing.Database.GetDbConnection(), transaction.GetDbTransaction(), companyId,
+                        settings, cancellationToken));
+                await Fence();
+                await stage(companyId, plan, inventory, inventoryMetadata, cancellationToken);
+
+                await Fence(); // Inventory participant Save and Manufacturing allocation-proof Save both completed.
+                if (freshDecisionFence is not null && decisionAuditWriter!.HasPendingDrafts)
+                {
+                    await decisionAuditWriter.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
+                    await Fence();
+                }
+                if (freshDecisionFence is not null && decisionAuditWriter!.HasPendingDrafts)
+                    throw new InvalidOperationException("Plan approval cannot commit pending audit drafts.");
+                await Fence();
+                await transaction.CommitAsync(cancellationToken);
+                committed = true;
+                return answer;
             }
-            if (freshDecisionFence is not null && decisionAuditWriter!.HasPendingDrafts)
-                throw new InvalidOperationException("Plan approval cannot commit pending audit drafts.");
-            await Fence();
-            await transaction.CommitAsync(cancellationToken);
-            committed = true;
-            return answer;
-        }
-        catch (InventoryManufacturingRealizationException exception)
-        {
-            await RollbackAsync(transaction, committed, exception);
-            throw new ManufacturingInventoryRealizationPortException(exception.Status switch
+            catch (InventoryManufacturingRealizationException exception)
             {
-                400 => ManufacturingApiStatus.Invalid,
-                404 => ManufacturingApiStatus.Conflict,
-                409 => ManufacturingApiStatus.Conflict,
-                _ => ManufacturingApiStatus.Unavailable,
-            }, exception.Status == 404
-                ? ManufacturingPlanAllocationCodesV1.LabelNotFound
-                : exception.Code, planAllocationShortfall: MapPlanAllocationShortfall(companyId, planId, exception));
-        }
-        catch (ManufacturingPlanAllocationHostException exception)
-        {
-            await RollbackAsync(transaction, committed, exception);
-            throw new ManufacturingInventoryRealizationPortException(ManufacturingApiStatus.Unavailable,
-                exception.Code);
-        }
-        catch (Exception exception)
-        {
-            await RollbackAsync(transaction, committed, exception);
-            throw;
-        }
-        finally
-        {
-            manufacturing.ChangeTracker.Clear();
-            if (freshDecisionFence is not null) decisionAuditWriter!.DiscardPending();
+                await RollbackAsync(transaction, committed, exception);
+                throw new ManufacturingInventoryRealizationPortException(exception.Status switch
+                {
+                    400 => ManufacturingApiStatus.Invalid,
+                    404 => ManufacturingApiStatus.Conflict,
+                    409 => ManufacturingApiStatus.Conflict,
+                    _ => ManufacturingApiStatus.Unavailable,
+                }, exception.Status == 404
+                    ? ManufacturingPlanAllocationCodesV1.LabelNotFound
+                    : exception.Code, planAllocationShortfall: MapPlanAllocationShortfall(companyId, planId, exception));
+            }
+            catch (ManufacturingPlanAllocationHostException exception)
+            {
+                await RollbackAsync(transaction, committed, exception);
+                throw new ManufacturingInventoryRealizationPortException(ManufacturingApiStatus.Unavailable,
+                    exception.Code);
+            }
+            catch (Exception exception)
+            {
+                await RollbackAsync(transaction, committed, exception);
+                throw;
+            }
+            finally
+            {
+                manufacturing.ChangeTracker.Clear();
+                if (freshDecisionFence is not null) decisionAuditWriter!.DiscardPending();
+            }
         }
     }
 
