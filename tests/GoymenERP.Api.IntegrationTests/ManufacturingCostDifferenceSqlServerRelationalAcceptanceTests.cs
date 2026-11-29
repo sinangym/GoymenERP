@@ -236,7 +236,9 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
         public async ValueTask DisposeAsync()
         {
             await factory.DisposeAsync();
-            SqlConnection.ClearAllPools();
+            // This fixture owns only its synthetic database; parallel tests retain their pools.
+            using var poolKey = new SqlConnection(factory.DatabaseConnectionString);
+            SqlConnection.ClearPool(poolKey);
             await using var connection = new SqlConnection(baseline);
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();

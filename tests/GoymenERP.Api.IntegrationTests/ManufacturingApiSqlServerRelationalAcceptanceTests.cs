@@ -1962,7 +1962,9 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
             }
 
             await Factory.DisposeAsync();
-            SqlConnection.ClearAllPools();
+            // This fixture owns only its synthetic database; parallel tests retain their pools.
+            using var poolKey = new SqlConnection(Factory.DatabaseConnectionString);
+            SqlConnection.ClearPool(poolKey);
             await using var connection = new SqlConnection(baseConnectionString);
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
