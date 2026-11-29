@@ -35,12 +35,15 @@ public sealed partial class SecurityEventsSqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task The_ai_security_event_summary_reads_only_own_company_rows_masks_actors_and_refuses_without_the_grant_on_real_sql()
     {
+        const string policySubject = "SENTETIK-security-summary-policy-operator";
         var baseConnection = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
         await using var factory = new SqlServerRelationalApiFactory(
             baseConnection,
             databaseName: $"GoymenERP_SecurityEventsAiSummary_{Guid.NewGuid():N}",
             configurationOverrides: new Dictionary<string, string?>
             {
+                ["BootstrapIdentity:Users:7:UserId"] = policySubject,
+                ["BootstrapIdentity:Users:7:DisplayName"] = "SENTETIK security summary policy operator",
                 ["Ai:Enabled"] = "true",
                 ["Ai:Provider"] = AiProviderKindsV1.Fake,
                 ["Ai:PolicyRef"] = "TEST-AI-POLICY",
@@ -67,10 +70,10 @@ public sealed partial class SecurityEventsSqlServerRelationalAcceptanceTests
             await GrantAiSecurityReaderAsync(factory, TestUsers.CompanyB, TestCompanyIds.CompanyB, ErpPermissions.AiPanelUse);
             // Runtime readiness does not open the company gateway. Prepare its real versioned policy
             // with a separate synthetic operator; the security reader's grants stay unchanged.
-            const string policySubject = "SENTETIK-security-summary-policy-operator";
             await GrantAiSecurityReaderAsync(factory, policySubject, TestCompanyIds.CompanyA, SettingsAiGatewayPermissionsV1.Manage);
             using (var policyClient = factory.CreateClientFor(policySubject, TestCompanyIds.CompanyA))
             {
+                policyClient.DefaultRequestHeaders.Remove("Idempotency-Key");
                 policyClient.DefaultRequestHeaders.Add("Idempotency-Key", "security-summary-policy");
                 using var recorded = await policyClient.PostAsJsonAsync("/api/v1/settings/company-policies/ai-gateway/versions",
                     new RecordAiGatewayPolicyRequestV1("0", 1000, 100, ["Panel"],
