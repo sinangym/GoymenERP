@@ -138,19 +138,34 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         // saves must still roll back the request, receipt and audit. No borrowed/ambient transaction.
         if (dbContext.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null)
             throw new InvalidOperationException("Talep kararı kendi işlemini tamamlar; başka bir transaction'a katılmaz.");
-        await beforeWrite(cancellationToken);
-        await using var owned = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        try
+        var companyId = RequireResolvedCompany();
+        async Task Fence(CancellationToken token)
         {
-            var result = await MutateRequestCoreAsync(envelope, requestHash, commandName, requestId, mutate, audit, beforeWrite, cancellationToken);
-            await beforeWrite(cancellationToken);
-            await owned.CommitAsync(cancellationToken);
-            return result;
+            if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Company context changed.");
+            await beforeWrite(token);
+            if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Company context changed.");
         }
-        catch
+        await Fence(cancellationToken);
+        var completed = await RunCoreAsync();
+        // Release is outside both transaction disposal and rollback/cleanup handlers.
+        await Fence(cancellationToken);
+        return completed;
+
+        async Task<PurchasingRequestStoreResult?> RunCoreAsync()
         {
-            dbContext.ChangeTracker.Clear();
-            throw;
+            await using var owned = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                var result = await MutateRequestCoreAsync(envelope, requestHash, commandName, requestId, mutate, audit, Fence, cancellationToken);
+                await Fence(cancellationToken);
+                await owned.CommitAsync(cancellationToken);
+                return result;
+            }
+            catch
+            {
+                dbContext.ChangeTracker.Clear();
+                throw;
+            }
         }
     }
 
@@ -456,98 +471,107 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             // A token-ignoring authority may have returned with caller-owned work. Never adopt or clear it.
             if (!CleanMixedPreviewEntry()) throw new PurchasingServiceException(503, "service_unavailable");
         }
-        try
+        var completed = await RunCoreAsync();
+        // Mixed owners already perform their own final release fence after this core.
+        // The native normal approval path must also fence after transaction disposal.
+        if (boundary is null) await Fence(cancellationToken);
+        return completed;
+
+        async Task<PurchasingOrderStoreResult?> RunCoreAsync()
         {
-            if (boundary is null) await Fence(cancellationToken);
-            await using var owned = boundary is null
-                ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
-                : await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             try
             {
-                boundary?.Enter(owned);
-                if (admission is not null && await admission.ReplayAsync(cancellationToken))
+                if (boundary is null) await Fence(cancellationToken);
+                await using var owned = boundary is null
+                    ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+                    : await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+                try
                 {
-                    await Fence(cancellationToken); boundary!.CommitStarted = true;
-                    await owned.CommitAsync(cancellationToken); boundary.Committed = true;
-                    await Fence(cancellationToken); return null;
-                }
-                if (revision is not null && await revision.ReplayAsync(cancellationToken))
-                {
-                    await Fence(cancellationToken); boundary!.CommitStarted = true;
-                    await owned.CommitAsync(cancellationToken); boundary.Committed = true;
-                    await Fence(cancellationToken); return null;
-                }
-                if (servicePrices is not null && await servicePrices.ReplayAsync(cancellationToken))
-                {
-                    await Fence(cancellationToken); boundary!.CommitStarted = true;
-                    await owned.CommitAsync(cancellationToken); boundary.Committed = true;
-                    await Fence(cancellationToken); return null;
-                }
-                if (mixed is not null)
-                {
-                    mixed.Answer = await ReadMixedOriginalAsync(orderId, mixed.Request, envelope, requestHash, mixed.Fence, cancellationToken);
-                    if (mixed.Answer is not null)
+                    boundary?.Enter(owned);
+                    if (admission is not null && await admission.ReplayAsync(cancellationToken))
                     {
-                        await mixed.Fence(cancellationToken);
-                        mixed.CommitStarted = true;
-                        await owned.CommitAsync(cancellationToken);
-                        mixed.Committed = true;
-                        await mixed.Fence(cancellationToken);
-                        return null;
+                        await Fence(cancellationToken); boundary!.CommitStarted = true;
+                        await owned.CommitAsync(cancellationToken); boundary.Committed = true;
+                        await Fence(cancellationToken); return null;
                     }
+                    if (revision is not null && await revision.ReplayAsync(cancellationToken))
+                    {
+                        await Fence(cancellationToken); boundary!.CommitStarted = true;
+                        await owned.CommitAsync(cancellationToken); boundary.Committed = true;
+                        await Fence(cancellationToken); return null;
+                    }
+                    if (servicePrices is not null && await servicePrices.ReplayAsync(cancellationToken))
+                    {
+                        await Fence(cancellationToken); boundary!.CommitStarted = true;
+                        await owned.CommitAsync(cancellationToken); boundary.Committed = true;
+                        await Fence(cancellationToken); return null;
+                    }
+                    if (mixed is not null)
+                    {
+                        mixed.Answer = await ReadMixedOriginalAsync(orderId, mixed.Request, envelope, requestHash, mixed.Fence, cancellationToken);
+                        if (mixed.Answer is not null)
+                        {
+                            await mixed.Fence(cancellationToken);
+                            mixed.CommitStarted = true;
+                            await owned.CommitAsync(cancellationToken);
+                            mixed.Committed = true;
+                            await mixed.Fence(cancellationToken);
+                            return null;
+                        }
+                    }
+                    var result = await MutateOrderCoreAsync(envelope, requestHash, commandName, orderId, mutate, participant: revision?.AllocationGuard,
+                        audit, cancellationToken, revisedCompanyAccountId: revision?.TargetAccount, freshDecisionFence: Fence, mixed: mixed, admission: admission, revision: revision, servicePrices: servicePrices);
+                    if (mixed is not null)
+                    {
+                        if (result is null) throw new PurchasingServiceException(404, "not_found");
+                        mixed.Answer = await ReadMixedOriginalAsync(orderId, mixed.Request, envelope, requestHash, mixed.Fence, cancellationToken)
+                            ?? throw new PurchasingServiceException(503, "service_unavailable");
+                        mixed.Answer = mixed.Answer with { IsReplay = false };
+                        await mixed.Fence(cancellationToken);
+                        if (decisionAuditWriter!.HasPendingDrafts || dbContext.ChangeTracker.HasChanges())
+                            throw new InvalidOperationException("Mixed approval did not flush its owned work.");
+                    }
+                    if (admission is not null) await admission.VerifySavedAsync(cancellationToken);
+                    if (revision is not null && result is null) throw new PurchasingServiceException(404, "not_found");
+                    if (revision is not null) await revision.VerifySavedAsync(cancellationToken);
+                    if (servicePrices is not null && result is null) throw new PurchasingServiceException(404, "not_found");
+                    if (servicePrices is not null) await servicePrices.VerifySavedAsync(cancellationToken);
+                    await Fence(cancellationToken);
+                    if (boundary is not null) boundary.CommitStarted = true;
+                    await owned.CommitAsync(cancellationToken);
+                    if (boundary is not null) { boundary.Committed = true; await boundary.Fence(cancellationToken); }
+                    return result;
                 }
-                var result = await MutateOrderCoreAsync(envelope, requestHash, commandName, orderId, mutate, participant: revision?.AllocationGuard,
-                    audit, cancellationToken, revisedCompanyAccountId: revision?.TargetAccount, freshDecisionFence: Fence, mixed: mixed, admission: admission, revision: revision, servicePrices: servicePrices);
-                if (mixed is not null)
+                catch (Exception failure)
                 {
-                    if (result is null) throw new PurchasingServiceException(404, "not_found");
-                    mixed.Answer = await ReadMixedOriginalAsync(orderId, mixed.Request, envelope, requestHash, mixed.Fence, cancellationToken)
-                        ?? throw new PurchasingServiceException(503, "service_unavailable");
-                    mixed.Answer = mixed.Answer with { IsReplay = false };
-                    await mixed.Fence(cancellationToken);
-                    if (decisionAuditWriter!.HasPendingDrafts || dbContext.ChangeTracker.HasChanges())
-                        throw new InvalidOperationException("Mixed approval did not flush its owned work.");
+                    if (boundary is not null && !boundary.Committed)
+                    {
+                        boundary.OriginalFailure = failure;
+                        // A real SQL deadlock victim may already have been rolled back by the server.
+                        if (!(MixedDeadlock(failure) && owned.GetDbTransaction() is SqlTransaction { Connection: null }))
+                            await owned.RollbackAsync(CancellationToken.None);
+                        boundary.Aborted = true;
+                    }
+                    throw;
                 }
-                if (admission is not null) await admission.VerifySavedAsync(cancellationToken);
-                if (revision is not null && result is null) throw new PurchasingServiceException(404, "not_found");
-                if (revision is not null) await revision.VerifySavedAsync(cancellationToken);
-                if (servicePrices is not null && result is null) throw new PurchasingServiceException(404, "not_found");
-                if (servicePrices is not null) await servicePrices.VerifySavedAsync(cancellationToken);
-                await Fence(cancellationToken);
-                if (boundary is not null) boundary.CommitStarted = true;
-                await owned.CommitAsync(cancellationToken);
-                if (boundary is not null) { boundary.Committed = true; await boundary.Fence(cancellationToken); }
-                return result;
             }
             catch (Exception failure)
             {
-                if (boundary is not null && !boundary.Committed)
-                {
-                    boundary.OriginalFailure = failure;
-                    // A real SQL deadlock victim may already have been rolled back by the server.
-                    if (!(MixedDeadlock(failure) && owned.GetDbTransaction() is SqlTransaction { Connection: null }))
-                        await owned.RollbackAsync(CancellationToken.None);
-                    boundary.Aborted = true;
-                }
+                if (boundary is null) { dbContext.ChangeTracker.Clear(); throw; }
+                var original = boundary.OriginalFailure is { } first && !ReferenceEquals(first, failure)
+                    ? new AggregateException(first, failure) : failure;
+                try { dbContext.ChangeTracker.Clear(); decisionAuditWriter?.DiscardPending(); }
+                catch (Exception cleanup) { throw new AggregateException(original, cleanup); }
+                boundary.CleanupComplete = ReferenceEquals(boundary.OriginalFailure, failure);
+                if (!ReferenceEquals(original, failure)) throw original;
+                // Rollback/disposal can complete after authority or cancellation changes. Cleanup faults keep priority;
+                // races already perform their one fresh readonly pass, while other owned refusals need a release fence here.
+                if (boundary.Aborted && !boundary.Committed && boundary.CleanupComplete && !MixedWinnerFailure(failure))
+                { await boundary.Fence(cancellationToken); cancellationToken.ThrowIfCancellationRequested(); }
                 throw;
             }
+            finally { if (boundary is null) decisionAuditWriter?.DiscardPending(); } // Only this attempt's drafts: caller-pending state was refused above.
         }
-        catch (Exception failure)
-        {
-            if (boundary is null) { dbContext.ChangeTracker.Clear(); throw; }
-            var original = boundary.OriginalFailure is { } first && !ReferenceEquals(first, failure)
-                ? new AggregateException(first, failure) : failure;
-            try { dbContext.ChangeTracker.Clear(); decisionAuditWriter?.DiscardPending(); }
-            catch (Exception cleanup) { throw new AggregateException(original, cleanup); }
-            boundary.CleanupComplete = ReferenceEquals(boundary.OriginalFailure, failure);
-            if (!ReferenceEquals(original, failure)) throw original;
-            // Rollback/disposal can complete after authority or cancellation changes. Cleanup faults keep priority;
-            // races already perform their one fresh readonly pass, while other owned refusals need a release fence here.
-            if (boundary.Aborted && !boundary.Committed && boundary.CleanupComplete && !MixedWinnerFailure(failure))
-            { await boundary.Fence(cancellationToken); cancellationToken.ThrowIfCancellationRequested(); }
-            throw;
-        }
-        finally { if (boundary is null) decisionAuditWriter?.DiscardPending(); } // Only this attempt's drafts: caller-pending state was refused above.
     }
 
     public Task<PurchasingOrderStoreResult?> MutateOrderAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,

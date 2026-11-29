@@ -524,6 +524,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             {
                 builder.AddInterceptors(extra);
             }
+            if (extra is PurchasingGuardedFinalReleaseProbe release)
+                builder.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
 
             PurchasingDbContext dbContext = new PurchasingDbContext(builder.Options, companyContext);
             numberAuthority ??= new NumberTestAuthority();

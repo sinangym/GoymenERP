@@ -80,7 +80,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             (_, _) => throw new InvalidOperationException("Replay must not mutate"), Approved,
             token => { checks++; return Fence(token); });
         Assert.Equal((PurchasingWriteOutcome.Replayed, run.Correlation), (answer!.Outcome, answer.OriginalCorrelationId));
-        Assert.Equal(3, checks);
+        Assert.Equal(4, checks); // Includes the final post-disposal release fence.
         allowed = false;
         await Assert.ThrowsAsync<PurchasingServiceException>(() => replay.Store.MutateOrderGuardedAsync(
             run.Envelope("order-fence-save", actor: OrderApprover), Hash("order-fence-save"), PurchasingCommands.OrderApproveV1,
