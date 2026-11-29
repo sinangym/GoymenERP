@@ -1852,11 +1852,13 @@
       ],
       "reuse_mode": "SMALL_EXTENSION",
       "source_findings": [
-        "Mevcut fiş ve ters kayıt lifecycle kullanılabilir; yeni mali sınıflama kaynak türü henüz bağlanmadı."
+        "Native source-share correction, retained journal history, distinct human approval and Work external-proof follow-up are connected. ALS-D135 requires verified Mikro correction identity and amount; actual external method/proof remains human input, automatic export off."
       ],
       "decisions": [
         "ROL-D26",
-        "ROL-D12"
+        "ROL-D12",
+        "ALS-D134",
+        "ALS-D135"
       ],
       "depends_on": [
         "W4-MUHASEBE/CLASSIFY-MIN"
@@ -8975,6 +8977,16 @@
           "actual_sql": "NOT_RUN",
           "hosted_ci": "NOT_RUN",
           "new_setup_sql_sources": "1d68bd176 adds2 native organization read-only group scope/pagination/version/no-grant SQL cases; compiled, NOT_RUN. Current13module declarations2833: A972/B1038/C823. This is inventory grammar/ownership, not SQL PASS."
+        },
+        "contract_pin_checkpoint_20261129": {
+          "source_commit": "5f880398e",
+          "scope": "Integrated1010native operation expectations with all141missing operations restored;2318literal schema source comparison and status-bound200/204success bodies; explicit native idempotency/query/error metadata; strict reviewed typed-call guard inventories.",
+          "local_evidence": "API and integration-test source builds0warnings0errors. Actual endpoint-contract comparison and exact-status-body regression2PASS0skip. Architecture tenant-bypass guard358PASS0skip. Reference/plan verifier50references41packages0errors; backlog validatorPASS. OpenAPI native bytes7f09d7ac909b3373475eb9fdafaaff7284ab5d53cd33367d0188cdf16209bb76. Cohorts are scoped local checks, not full exact-head acceptance.",
+          "recovery": "Native producer measured1980risky files; typed constructor changes require6290b5d43fff5c517b1880cc66641493158b940f3f908fad035bba4c36b4c1cc. Pin updated, final production pending. Prior mismatched attempt retained.",
+          "sql": "NOT_RUN",
+          "browser": "NOT_RUN",
+          "full_ci": "NOT_RUN",
+          "independent_K3": "NOT_RUN"
         }
       }
     },
