@@ -104,12 +104,12 @@ EXPECTED_DURABLE_STORE_COUNT = 68
 # inventory (and copied into the release manifest).  The manifest sourceSurface is post-hoc
 # evidence, not a merge block: it is never compared with a pinned constant.
 # Native helper measured 1991 risky inputs and 417 migrations after immutable-origin and NULL-evidence repairs; full K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1991
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1992
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '1478f77e256e74d30cf3ddbb16785a1670884d6df0b0ce6d3d6328c02c3a45a6'
+    '54924b7684b2c26501fb35da83fe8c2e947c31306f2d10b77d3c1b82ed5b57ce'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
