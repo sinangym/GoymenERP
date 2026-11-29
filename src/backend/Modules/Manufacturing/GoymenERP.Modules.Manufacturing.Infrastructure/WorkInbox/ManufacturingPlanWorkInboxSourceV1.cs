@@ -106,8 +106,7 @@ internal sealed class ManufacturingPlanWorkInboxSourceV1 : IWorkApprovalDecision
             if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null) return null;
             var maker = revisions.FirstOrDefault()?.RevisedBy ?? row.CreatedBy;
             item = new(ModuleName, KindName, itemId, ManufacturingWorkInboxFence.Id(itemId), row.CreatedAtUtc.ToUniversalTime(),
-                PurposeLink(itemId), string.IsNullOrWhiteSpace(maker) ? null : maker.Trim(), [], [],
-                Scope: new WorkInboxItemScopeV1(null, null, row.WorkCenterId));
+                PurposeLink(itemId), string.IsNullOrWhiteSpace(maker) ? null : maker.Trim(), [], []);
         }
         WorkManufacturingPlanReapprovalOptionsV1? reapproval = null;
         if (pending is [{ Reapproval: true }])
@@ -325,8 +324,7 @@ internal sealed class ManufacturingPlanWorkInboxSourceV1 : IWorkApprovalDecision
             : [];
         return new WorkInboxItemV1(ModuleName, KindName, candidate.PlanId, ManufacturingWorkInboxFence.Id(candidate.PlanId),
             candidate.WaitingSinceUtc.ToUniversalTime(), PurposeLink(candidate.PlanId),
-            string.IsNullOrWhiteSpace(candidate.PreparedBy) ? null : candidate.PreparedBy.Trim(), rules, references,
-            Scope: new WorkInboxItemScopeV1(null, null, candidate.WorkCenterId));
+            string.IsNullOrWhiteSpace(candidate.PreparedBy) ? null : candidate.PreparedBy.Trim(), rules, references);
     }
 
     private static string PurposeLink(Guid planId) => "/onaylarim/" + KindName + "/" + planId.ToString("D");

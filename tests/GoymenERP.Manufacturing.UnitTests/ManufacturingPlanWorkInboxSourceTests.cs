@@ -60,6 +60,7 @@ public sealed partial class ManufacturingPlanWorkInboxSourceTests
 
         AssertContractShape(result);
         Assert.Equal([Id(1), Id(2)], result.Items!.Select(item => item.ItemId));
+        Assert.All(result.Items!, item => Assert.Null(item.Scope));
         var revised = result.Items![1];
         Assert.Equal((T0.AddMinutes(40).ToUniversalTime(), Reviser, "/onaylarim/manufacturing.plan.v1/" + Id(2).ToString("D"), Id(2).ToString("D")),
             (revised.WaitingSinceUtc, revised.PreparedBy, revised.Link, revised.DocumentLabel));
@@ -91,6 +92,7 @@ public sealed partial class ManufacturingPlanWorkInboxSourceTests
         Assert.Equal((Id(1), T0.AddMinutes(50).ToUniversalTime(), Maker), (item.ItemId, item.WaitingSinceUtc, item.PreparedBy));
         Assert.Equal([new WorkApprovalRuleResultV1("manufacturing.plan-reapproval-after-order-cancel", null, null, null, null)], item.Rules);
         var reference = Assert.Single(item.References);
+        Assert.Null(item.Scope);
         Assert.Equal(("manufacturing-order", Id(91), "/uretim/emir/" + Id(91).ToString("D")),
             (reference.Role, reference.RecordId, reference.Link));
     }

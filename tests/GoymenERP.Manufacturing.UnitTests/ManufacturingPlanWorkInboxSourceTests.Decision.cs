@@ -21,9 +21,10 @@ public sealed partial class ManufacturingPlanWorkInboxSourceTests
         Assert.Equal(maker, snapshot.Item.PreparedBy);
         Assert.Null(snapshot.ManufacturingPlanReapproval);
         Assert.Equal("/onaylarim/manufacturing.plan.v1/" + Id(1).ToString("D"), snapshot.Item.Link);
-        Assert.Equal(new WorkInboxItemScopeV1(null, null, Id(8001)), snapshot.Item.Scope);
+        Assert.Null(snapshot.Item.Scope); // YOL-D23: plan approval is company-wide, not a work-center grant.
         Assert.All(authority.Calls, call => Assert.Equal((ManufacturingPermissionManifestV1.PlansApprove, CompanyA), call));
         var listed = Assert.Single((await Source().ListPendingAsync(Context(), 10, default)).Items!);
+        Assert.Null(listed.Scope);
         Assert.Equal("/onaylarim/manufacturing.plan.v1/" + Id(1).ToString("D"), listed.Link);
     }
 
