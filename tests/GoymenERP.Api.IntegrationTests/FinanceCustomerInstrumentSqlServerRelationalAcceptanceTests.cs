@@ -154,6 +154,59 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task Collected_cheque_and_note_settle_sales_invoice_only_after_native_collection_and_allocation()
+    {
+        await using var run = await Run.StartAsync();
+        var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
+        foreach (var kind in new[] { CustomerInstrumentKind.Cheque, CustomerInstrumentKind.PromissoryNote })
+        {
+            var invoice = new FinanceInvoiceOpenItemAdmissionV1(Guid.NewGuid(), FinanceInvoiceProducerV1.Sales,
+                Guid.NewGuid(), "invoice:v4", owners.Party, owners.Account, Currency, null,
+                [new(Guid.NewGuid(), Guid.NewGuid(), 1, new(2026, 10, 15), "1000.00", null)]);
+            await run.AdmitSalesInvoiceAsync(owners, invoice);
+            var instrument = await run.ReceiveAsync(owners, Receive(owners) with
+            {
+                Kind = kind, SerialNumber = $"SENTETIK-settlement-{kind}",
+                BankName = kind == CustomerInstrumentKind.Cheque ? "SENTETIK Banka" : null, BranchName = null,
+            });
+            Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Open, (await run.SettlementAsync(invoice.InvoiceId)).Status);
+            var request = new CustomerInstrumentCollectRequest(instrument.Id, "1", owners.Bank, new(2026, 10, 16), null);
+            var key = Key($"settlement-collect-{kind}");
+            Guid sourceId;
+            await using (var scope = run.Instruments(CompanyA, owners))
+            {
+                var collected = await scope.Service.CollectAsync(scope.Context, key, request, CancellationToken.None);
+                Assert.Equal(CommandOutcome.Succeeded, collected.Outcome);
+                sourceId = collected.Resource!.CollectionSourceId!.Value;
+            }
+            Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Open, (await run.SettlementAsync(invoice.InvoiceId)).Status);
+            await using (var allocation = run.Allocations(CompanyA))
+            {
+                var result = await allocation.Service.CreateAsync(allocation.Context, Key($"settlement-allocate-{kind}"),
+                    new(Guid.NewGuid(), sourceId, "1", invoice.Installments[0].OpenItemId, "1", "1000.00", "SENTETIK"),
+                    CancellationToken.None);
+                Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
+            }
+            var settled = await run.SettlementAsync(invoice.InvoiceId);
+            Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Settled, settled.Status);
+            Assert.Equal(invoice.AdmissionId, settled.ScopeId);
+            Assert.Equal(invoice.InvoiceVersion, settled.SourceVersion);
+            await using (var retry = run.Instruments(CompanyA, owners))
+            {
+                var replay = await retry.Service.CollectAsync(retry.Context, key, request, CancellationToken.None);
+                Assert.Equal(CommandOutcome.Succeeded, replay.Outcome);
+                Assert.True(replay.IsReplay);
+                Assert.Equal(sourceId, replay.Resource!.CollectionSourceId);
+            }
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents WHERE SourceId = @s", ("@s", sourceId)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ReceiptDrafts WHERE Id = @s", ("@s", sourceId)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.BankTransactionClaims WHERE SourceKind = 5 AND SourceId = @i", ("@i", instrument.Id)));
+            Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Settled, (await run.SettlementAsync(invoice.InvoiceId)).Status);
+        }
+    }
+
+    [SqlServerFact]
     public async Task Two_collections_of_one_instrument_at_once_make_one_money_event()
     {
         await using var run = await Run.StartAsync();
@@ -532,6 +585,29 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
                 new FinanceContext(company, Actor, $"dec-fin-016-t06-{Guid.NewGuid():N}", null));
         }
 
+        public async Task AdmitSalesInvoiceAsync(Owners owners, FinanceInvoiceOpenItemAdmissionV1 invoice)
+        {
+            var (db, company, collector) = Tracked(owners.Company);
+            await using var ownedDb = db;
+            var context = new FinanceContext(owners.Company, Actor, Correlation, null);
+            var service = new FinanceInvoiceOpenItemAdmissionService(db, company, new FixedCurrentUser(Actor, owners.Company),
+                new SyntheticParty(owners, partyActive: true), new SyntheticAdmissionAuthority(), collector,
+                new("SENTETIK-admit", ["SENTETIK-FINANCE"], "Web"), TimeProvider.System);
+            var result = await service.AdmitAsync(context, Key($"admit-{invoice.InvoiceId:N}"), invoice, CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
+        }
+
+        public async Task<FinanceSalesInvoiceSettlementV1> SettlementAsync(Guid invoiceId)
+        {
+            await using var db = Context(CompanyA);
+            var company = new CompanyContext(); company.Set(CompanyA);
+            var reader = new FinanceSalesInvoiceSettlementReaderV1(db, company, new FixedCurrentUser(Actor, CompanyA));
+            var result = await reader.ReadAsync(new(CompanyA, Actor, Correlation, null), [invoiceId], _ => Task.CompletedTask);
+            Assert.Equal(ReadOutcome.Found, result.Outcome);
+            Assert.False(db.ChangeTracker.HasChanges());
+            return Assert.Single(result.Resource!.Invoices);
+        }
+
         public async Task<SavedOpenItem> SeedOpenItemAsync(Guid company, Guid companyAccountId, string amount)
         {
             await using var dbContext = Context(company);
@@ -660,14 +736,20 @@ public sealed class FinanceCustomerInstrumentSqlServerRelationalAcceptanceTests
     }
 
     /// <summary>SENTETIK: one active party account of the company.</summary>
-    private sealed class SyntheticParty(Owners owners) : IFinancePartyAccountPort
+    private sealed class SyntheticParty(Owners owners, bool partyActive = false) : IFinancePartyAccountPort
     {
         public Task<ReadResult<PartyAccountEligibility>> GetAuthorizedAsync(FinanceContext context, Guid partyId,
             Guid companyAccountId, CancellationToken cancellationToken) =>
             Task.FromResult(partyId == owners.Party && companyAccountId == owners.Account && context.CompanyId == owners.Company
                 ? new ReadResult<PartyAccountEligibility>(ReadOutcome.Found,
-                    new PartyAccountEligibility(owners.Party, owners.Account, owners.Company, true))
+                    new PartyAccountEligibility(owners.Party, owners.Account, owners.Company, true, IsPartyActive: partyActive))
                 : new ReadResult<PartyAccountEligibility>(ReadOutcome.NotFound, null));
+    }
+
+    private sealed class SyntheticAdmissionAuthority : IFinanceInvoiceOpenItemAdmissionAuthorityV1
+    {
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceInvoiceProducerV1 producer,
+            Guid invoiceId, CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);
     }
 
     /// <summary>SENTETIK: a money profile of scale 2 for the test currency — a test input, not a production scale.</summary>

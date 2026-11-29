@@ -82,6 +82,15 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                 && sourceIds.Contains(x.Id)).OrderBy(x => x.Id));
             var events = await Rows(db.MoneyEvents.AsNoTracking().Where(x => x.CompanyId == companyId
                 && sourceIds.Contains(x.SourceId)).OrderBy(x => x.Id));
+            var instruments = await Rows(db.CustomerInstruments.AsNoTracking().Where(x => x.CompanyId == companyId
+                && sourceIds.Contains(x.CollectionSourceId ?? Guid.Empty)).OrderBy(x => x.Id));
+            var instrumentIds = instruments.Select(x => x.Id).ToArray();
+            var movements = await Rows(db.CustomerInstrumentMovements.AsNoTracking().Where(x => x.CompanyId == companyId
+                && instrumentIds.Contains(x.InstrumentId) && x.ToStatus == (int)CustomerInstrumentStatus.Collected)
+                .OrderBy(x => x.Id));
+            var bankClaims = await Rows(db.BankTransactionClaims.AsNoTracking().Where(x => x.CompanyId == companyId
+                && x.SourceKind == (int)FinanceBankSourceV1.InstrumentCollection && instrumentIds.Contains(x.SourceId))
+                .OrderBy(x => x.SourceId).ThenBy(x => x.BankAccountId));
             var reversals = await Rows(db.ReversalProposals.AsNoTracking().Where(x => x.CompanyId == companyId
                 && (sourceIds.Contains(x.OriginalSourceId) || sourceIds.Contains(x.ReversalSourceId ?? Guid.Empty)))
                 .OrderBy(x => x.Id));
@@ -98,7 +107,7 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                 && (cancellationIds.Contains(x.CancellationId) || itemIds.Contains(x.OpenItemId)))
                 .OrderBy(x => x.CancellationId).ThenBy(x => x.OpenItemId));
             return new(items, admissions, allocations, sources, events, reversals, credits, reductions, cancellations,
-                states, assignments, cancellationItems);
+                states, assignments, cancellationItems, instruments, movements, bankClaims);
         }
     }
 
@@ -111,7 +120,9 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
         ReversalProposalRow[] Reversals, FinanceCustomerReturnCreditRow[] Credits,
         FinanceCustomerReturnCreditItemRow[] Reductions, FinanceInvoiceCancellationRow[] Cancellations,
         FinanceSourceAllocationStateRow[] States, FinancePartyBalanceAssignmentRow[] Assignments,
-        FinanceInvoiceCancellationItemRow[]? CancellationItems = null);
+        FinanceInvoiceCancellationItemRow[]? CancellationItems = null,
+        CustomerInstrumentRow[]? Instruments = null, CustomerInstrumentMovementRow[]? InstrumentMovements = null,
+        FinanceBankTransactionClaimRow[]? BankClaims = null);
 
     internal static FinanceSalesInvoiceSettlementV1 Project(Guid companyId, Guid invoiceId, Snapshot proof)
     {
@@ -220,7 +231,7 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                         || source.RecordedAtUtc is null || string.IsNullOrWhiteSpace(source.RecordedBy)
                         || source.CurrencyId != item.CurrencyId || allocation.ReleasedAtUtc is not null
                         || allocation.ReleasedBy is not null || allocation.ReleaseReason is not null
-                        || money.CompanyId != companyId || money.Kind != MoneyEventKinds.ManualBankReceiptRecorded
+                        || money.CompanyId != companyId || !RecordedCollection(companyId, source, money, proof)
                         || money.CurrencyId != source.CurrencyId || money.CompanyAccountId != source.CompanyAccountId
                         || money.PartyId != source.PartyId || money.RecordedAtUtc != source.RecordedAtUtc
                         || money.RecordedBy != source.RecordedBy || money.TreasuryAccountId != source.TreasuryAccountId
@@ -239,5 +250,40 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException
             or FormatException or FinanceAllocationPolicyException)
         { return unknown; }
+    }
+
+    private static bool RecordedCollection(Guid companyId, ReceiptDraftRow source, MoneyEventRow money, Snapshot proof)
+    {
+        if (money.Kind == MoneyEventKinds.ManualBankReceiptRecorded) return true;
+        if (money.Kind != MoneyEventKinds.CustomerInstrumentCollected) return false;
+        // DEC-FIN-016: portfolio admission is not a collection. The native Collect command atomically creates
+        // this source, its money event, the final instrument movement and the verified bank identity claim.
+        var instrument = (proof.Instruments ?? []).Single(x => x.CollectionSourceId == source.Id);
+        var movement = (proof.InstrumentMovements ?? []).Single(x => x.InstrumentId == instrument.Id);
+        var claim = (proof.BankClaims ?? []).Single(x => x.SourceId == instrument.Id);
+        return instrument.Id != Guid.Empty && instrument.CompanyId == companyId && instrument.Version >= 2
+            && instrument.Kind is (int)CustomerInstrumentKind.Cheque or (int)CustomerInstrumentKind.PromissoryNote
+            && instrument.Status == (int)CustomerInstrumentStatus.Collected
+            && instrument.PartyId == source.PartyId && instrument.CompanyAccountId == source.CompanyAccountId
+            && instrument.CurrencyId == source.CurrencyId && FinanceExactDecimalText.Equal(instrument.AmountText, source.AmountText)
+            && instrument.TreasuryAccountId == source.TreasuryAccountId && source.TreasuryAccountId != Guid.Empty
+            && instrument.StatusChangedOn == source.OccurredOn && source.OccurredOn != default
+            && instrument.UpdatedAtUtc == source.RecordedAtUtc && instrument.UpdatedBy == source.RecordedBy
+            && movement.Id != Guid.Empty && movement.CompanyId == companyId && movement.Version == instrument.Version
+            && movement.FromStatus is { } from && CustomerInstrumentRules.CanCollect((CustomerInstrumentStatus)from)
+            && movement.ToStatus == (int)CustomerInstrumentStatus.Collected && movement.CollectionSourceId == source.Id
+            && movement.TreasuryAccountId == source.TreasuryAccountId && movement.OccurredOn == source.OccurredOn
+            && movement.RecordedAtUtc == source.RecordedAtUtc && movement.RecordedBy == source.RecordedBy
+            && movement.CorrelationId == money.CorrelationId
+            && money.OccurredOn == source.OccurredOn && money.ValueOn == source.ValueOn
+            && !string.IsNullOrWhiteSpace(source.ProfileId) && !string.IsNullOrWhiteSpace(source.ProfileVersion)
+            && money.ProfileId == source.ProfileId && money.ProfileVersion == source.ProfileVersion
+            && claim.CompanyId == companyId && claim.SourceKind == (int)FinanceBankSourceV1.InstrumentCollection
+            && claim.BankAccountId == source.TreasuryAccountId && claim.CurrencyId == source.CurrencyId
+            && FinanceExactDecimalText.Equal(claim.AmountText, source.AmountText)
+            && claim.TransactionOn == source.OccurredOn && claim.Direction == (int)FinanceBankDirectionV1.Incoming
+            && claim.EvidenceId != Guid.Empty && !string.IsNullOrWhiteSpace(claim.EvidenceVersion)
+            && claim.EvidenceVersion.Length <= 128 && claim.IdentityHash.Length == 64
+            && claim.IdentityHash.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F');
     }
 }

@@ -164,6 +164,124 @@ public sealed partial class FinanceSalesInvoiceSettlementTests
             row.EnumerateObject().Select(x => x.Name));
     }
 
+    [Theory]
+    [InlineData(CustomerInstrumentKind.Cheque)]
+    [InlineData(CustomerInstrumentKind.PromissoryNote)]
+    public void Native_collected_instrument_and_its_bank_claim_settle_the_allocated_invoice(CustomerInstrumentKind kind)
+    {
+        var proof = CollectedInstrument(kind);
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Settled, Project(proof).Status);
+        // Collection uses the profile current on collection day, not necessarily the earlier portfolio profile.
+        proof.Instruments![0].ProfileVersion = "earlier-profile";
+        proof.InstrumentMovements![0].FromStatus = (int)CustomerInstrumentStatus.AtBankForCollection;
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Settled, Project(proof).Status);
+    }
+
+    [Theory]
+    [InlineData("instrument")]
+    [InlineData("movement")]
+    [InlineData("claim")]
+    [InlineData("duplicate-instrument")]
+    [InlineData("duplicate-movement")]
+    [InlineData("duplicate-claim")]
+    [InlineData("company")]
+    [InlineData("portfolio")]
+    [InlineData("instrument-kind")]
+    [InlineData("amount")]
+    [InlineData("currency")]
+    [InlineData("bank")]
+    [InlineData("date")]
+    [InlineData("actor")]
+    [InlineData("version")]
+    [InlineData("from-status")]
+    [InlineData("source")]
+    [InlineData("event-date")]
+    [InlineData("event-profile")]
+    [InlineData("claim-company")]
+    [InlineData("claim-kind")]
+    [InlineData("claim-direction")]
+    [InlineData("claim-bank")]
+    [InlineData("claim-amount")]
+    [InlineData("claim-currency")]
+    [InlineData("claim-date")]
+    [InlineData("claim-evidence")]
+    [InlineData("claim-identity")]
+    public void Kind_three_without_matching_native_collection_evidence_remains_unknown(string fault)
+    {
+        var proof = CollectedInstrument(CustomerInstrumentKind.Cheque);
+        var instrument = proof.Instruments![0];
+        var movement = proof.InstrumentMovements![0];
+        var claim = proof.BankClaims![0];
+        switch (fault)
+        {
+            case "instrument": proof = proof with { Instruments = [] }; break;
+            case "movement": proof = proof with { InstrumentMovements = [] }; break;
+            case "claim": proof = proof with { BankClaims = [] }; break;
+            case "duplicate-instrument": proof = proof with { Instruments = [instrument, instrument] }; break;
+            case "duplicate-movement": proof = proof with { InstrumentMovements = [movement, movement] }; break;
+            case "duplicate-claim": proof = proof with { BankClaims = [claim, claim] }; break;
+            case "company": instrument.CompanyId = Guid.NewGuid(); break;
+            case "portfolio": instrument.Status = (int)CustomerInstrumentStatus.InPortfolio; break;
+            case "instrument-kind": instrument.Kind = 99; break;
+            case "amount": instrument.AmountText = "11"; break;
+            case "currency": instrument.CurrencyId = Guid.NewGuid(); break;
+            case "bank": instrument.TreasuryAccountId = Guid.NewGuid(); break;
+            case "date": instrument.StatusChangedOn = instrument.StatusChangedOn.AddDays(1); break;
+            case "actor": movement.RecordedBy = "other"; break;
+            case "version": movement.Version++; break;
+            case "from-status": movement.FromStatus = (int)CustomerInstrumentStatus.Bounced; break;
+            case "source": movement.CollectionSourceId = Guid.NewGuid(); break;
+            case "event-date": proof.Events[0].OccurredOn = default; break;
+            case "event-profile": proof.Events[0].ProfileVersion = "other"; break;
+            case "claim-company": claim.CompanyId = Guid.NewGuid(); break;
+            case "claim-kind": claim.SourceKind = (int)FinanceBankSourceV1.Receipt; break;
+            case "claim-direction": claim.Direction = (int)FinanceBankDirectionV1.Outgoing; break;
+            case "claim-bank": claim.BankAccountId = Guid.NewGuid(); break;
+            case "claim-amount": claim.AmountText = "11"; break;
+            case "claim-currency": claim.CurrencyId = Guid.NewGuid(); break;
+            case "claim-date": claim.TransactionOn = claim.TransactionOn.AddDays(1); break;
+            case "claim-evidence": claim.EvidenceId = Guid.Empty; break;
+            case "claim-identity": claim.IdentityHash = "unverified"; break;
+        }
+        var result = Project(proof);
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Unknown, result.Status);
+        Assert.Null(result.ScopeId);
+    }
+
+    private static FinanceSalesInvoiceSettlementReaderV1.Snapshot CollectedInstrument(CustomerInstrumentKind kind)
+    {
+        var proof = Proof("0");
+        var source = proof.Sources[0];
+        var money = proof.Events[0];
+        var bank = Guid.NewGuid();
+        source.TreasuryAccountId = money.TreasuryAccountId = bank;
+        source.OccurredOn = money.OccurredOn = new(2026, 11, 27);
+        source.ProfileId = money.ProfileId = "SENTETIK-profile";
+        source.ProfileVersion = money.ProfileVersion = "v2";
+        money.Kind = MoneyEventKinds.CustomerInstrumentCollected;
+        money.CorrelationId = "SENTETIK-collect";
+        var instrument = new CustomerInstrumentRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, Version = 2, Kind = (int)kind,
+            Status = (int)CustomerInstrumentStatus.Collected, PartyId = Party, CompanyAccountId = Account,
+            CurrencyId = Currency, AmountText = "10", TreasuryAccountId = bank, CollectionSourceId = source.Id,
+            StatusChangedOn = source.OccurredOn, UpdatedAtUtc = Now, UpdatedBy = "SENTETIK",
+        };
+        return proof with
+        {
+            Instruments = [instrument],
+            InstrumentMovements = [new() { Id = Guid.NewGuid(), CompanyId = Company, InstrumentId = instrument.Id,
+                Version = 2, FromStatus = (int)CustomerInstrumentStatus.InPortfolio,
+                ToStatus = (int)CustomerInstrumentStatus.Collected, CollectionSourceId = source.Id,
+                TreasuryAccountId = bank, OccurredOn = source.OccurredOn, RecordedAtUtc = Now,
+                RecordedBy = "SENTETIK", CorrelationId = money.CorrelationId }],
+            BankClaims = [new() { CompanyId = Company, BankAccountId = bank, SourceId = instrument.Id,
+                SourceKind = (int)FinanceBankSourceV1.InstrumentCollection, CurrencyId = Currency, AmountText = "10",
+                TransactionOn = source.OccurredOn, Direction = (int)FinanceBankDirectionV1.Incoming,
+                IdentityHash = new string('A', 64), EvidenceId = Guid.NewGuid(), EvidenceVersion = "v1" }],
+        };
+    }
+
     private static FinanceSalesInvoiceSettlementV1 Project(FinanceSalesInvoiceSettlementReaderV1.Snapshot proof) =>
         FinanceSalesInvoiceSettlementReaderV1.Project(Company, Invoice, proof);
 
