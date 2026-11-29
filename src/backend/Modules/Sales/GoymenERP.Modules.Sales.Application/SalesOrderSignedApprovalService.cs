@@ -121,13 +121,13 @@ public sealed class SalesOrderSignedApprovalService(
             return await RecordWithAcceptanceAsync(scope, envelope, requestHash, orderId, request, metadata, approval, cancellationToken);
         }
 
-        // The last fence that can still prevent the write; none after the commit.
+        // The same current authority is also revalidated inside the native owner transaction before save and commit.
         await RequireStillAsync(scope, RecordPermission, cancellationToken);
         SalesOrderSignedApprovalStoreResult stored;
         try
         {
             stored = await store.StoreSignedApprovalAsync(envelope, requestHash, expectedOrderVersion, approval, RecordedAudit,
-                SupersededAudit, cancellationToken);
+                SupersededAudit, cancellationToken, token => RequireStillAsync(scope, RecordPermission, token));
         }
         catch (SalesVersionConflictException exception)
         {
@@ -220,7 +220,8 @@ public sealed class SalesOrderSignedApprovalService(
         try
         {
             stored = await store.DeactivateSignedApprovalAsync(envelope, requestHash, orderId, approvalId,
-                (approval, now) => approval.Withdraw(expectedVersion, scope.ActorId, request.Reason, now), WithdrawnAudit, cancellationToken);
+                (approval, now) => approval.Withdraw(expectedVersion, scope.ActorId, request.Reason, now), WithdrawnAudit, cancellationToken,
+                token => RequireStillAsync(scope, RecordPermission, token));
         }
         catch (SalesVersionConflictException exception)
         {

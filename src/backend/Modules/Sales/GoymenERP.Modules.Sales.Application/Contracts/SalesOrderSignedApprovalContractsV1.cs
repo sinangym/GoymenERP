@@ -134,10 +134,11 @@ public interface ISalesOrderSignedApprovalStore
     /// <summary>
     /// Records <paramref name="approval"/> after re-reading the order: its version must still be <paramref name="expectedOrderVersion"/>
     /// and its revision the approval's (else <see cref="Domain.SalesVersionConflictException"/>); the active record is superseded.
+    /// The human service supplies its current authority fence; the owner invokes it after reads and before transaction commit.
     /// </summary>
     Task<SalesOrderSignedApprovalStoreResult> StoreSignedApprovalAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         long expectedOrderVersion, SalesOrderSignedApproval approval, SalesDraftStateAudit audit, SalesDraftStateAudit supersededAudit,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, Func<CancellationToken, Task>? freshDecisionFence = null);
 
     /// <summary>
     /// SAT-D471: stages (does NOT save) the record, the supersession of the active record, the attempt and the audit events into the
@@ -148,10 +149,11 @@ public interface ISalesOrderSignedApprovalStore
         SalesOrderSignedApproval approval, SalesDraftStateAudit audit, SalesDraftStateAudit supersededAudit, DateTimeOffset now,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Withdraws the order's record <paramref name="approvalId"/>; null when no such record of the order exists.</summary>
+    /// <summary>Withdraws the order's record <paramref name="approvalId"/>; null when no such record of the order exists.
+    /// A supplied human authority fence protects both the pending save and the native transaction commit.</summary>
     Task<SalesOrderSignedApprovalStoreResult?> DeactivateSignedApprovalAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         Guid orderId, Guid approvalId, Action<SalesOrderSignedApproval, DateTimeOffset> mutate, SalesDraftStateAudit audit,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, Func<CancellationToken, Task>? freshDecisionFence = null);
 
     Task RecordSignedApprovalRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName, Guid orderId,
         SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default);

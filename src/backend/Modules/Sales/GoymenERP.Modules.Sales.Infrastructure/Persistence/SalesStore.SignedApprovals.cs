@@ -70,7 +70,7 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
 
     public async Task<SalesOrderSignedApprovalStoreResult> StoreSignedApprovalAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         long expectedOrderVersion, SalesOrderSignedApproval approval, SalesDraftStateAudit audit, SalesDraftStateAudit supersededAudit,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Func<CancellationToken, Task>? freshDecisionFence = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(approval);
@@ -89,7 +89,7 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
 
         var command = SalesOrderSignedApprovalCommands.RecordV1;
         var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
-        return await InSignedApprovalTransactionAsync(async () =>
+        return await InSignedApprovalDecisionAsync(companyId, freshDecisionFence, async () =>
         {
             var attempt = await FindSignedApprovalAttemptAsync(command, keyHash, cancellationToken);
             if (attempt is not null)
@@ -107,6 +107,7 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
                 })
                 .SingleOrDefaultAsync(cancellationToken)
                 ?? throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Sipariş okunamadı; hiçbir şey kaydedilmedi.");
+            await SignedApprovalDecisionFenceAsync(companyId, freshDecisionFence, cancellationToken);
             // SAT-D471: an order still awaiting the customer's acceptance is recorded only together with that acceptance
             // (StageSignedApprovalAsync inside the acceptance command), never here.
             if (order.State != (int)SalesDraftState.Draft || order.ApprovalState != (int)InternalApprovalState.Approved
@@ -122,7 +123,7 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
 
             var now = timeProvider.GetUtcNow();
             await StageSignedApprovalRowsAsync(envelope, requestHash, companyId, actorId, keyHash, approval, audit, supersededAudit, now,
-                cancellationToken);
+                cancellationToken, freshDecisionFence);
             await SaveAsync(cancellationToken);
             return new SalesOrderSignedApprovalStoreResult(approval.OrderId, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
         }, cancellationToken);
@@ -162,11 +163,12 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
     /// <summary>The supersession of the order's active record, the new record, its attempt and the audit events — not saved here.</summary>
     private async Task StageSignedApprovalRowsAsync(SalesDraftWriteEnvelope envelope, string requestHash, Guid companyId, string actorId,
         string keyHash, SalesOrderSignedApproval approval, SalesDraftStateAudit audit, SalesDraftStateAudit supersededAudit,
-        DateTimeOffset now, CancellationToken cancellationToken)
+        DateTimeOffset now, CancellationToken cancellationToken, Func<CancellationToken, Task>? freshDecisionFence = null)
     {
         var activeRow = await dbContext.OrderSignedApprovals
             .SingleOrDefaultAsync(row => row.OrderId == approval.OrderId && row.State == (int)SalesOrderSignedApprovalState.Active,
                 cancellationToken);
+        await SignedApprovalDecisionFenceAsync(companyId, freshDecisionFence, cancellationToken);
         if (activeRow is not null)
         {
             var previous = SalesSignedApprovalRows.Restore(activeRow);
@@ -184,7 +186,7 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
 
     public async Task<SalesOrderSignedApprovalStoreResult?> DeactivateSignedApprovalAsync(SalesDraftWriteEnvelope envelope,
         string requestHash, Guid orderId, Guid approvalId, Action<SalesOrderSignedApproval, DateTimeOffset> mutate,
-        SalesDraftStateAudit audit, CancellationToken cancellationToken = default)
+        SalesDraftStateAudit audit, CancellationToken cancellationToken = default, Func<CancellationToken, Task>? freshDecisionFence = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
@@ -195,43 +197,65 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
         var command = SalesOrderSignedApprovalCommands.DeactivateV1;
         var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
         var actorId = envelope.ActorId.Trim();
-        var attempt = await FindSignedApprovalAttemptAsync(command, keyHash, cancellationToken);
-        if (attempt is not null)
+        return await InSignedApprovalDecisionAsync<SalesOrderSignedApprovalStoreResult?>(companyId, freshDecisionFence, async () =>
         {
-            return ReplaySignedApprovalAttempt(attempt, actorId, requestHash);
-        }
+            var attempt = await FindSignedApprovalAttemptAsync(command, keyHash, cancellationToken);
+            if (attempt is not null)
+            {
+                return ReplaySignedApprovalAttempt(attempt, actorId, requestHash);
+            }
 
-        if (orderId == Guid.Empty || approvalId == Guid.Empty)
-        {
-            return null;
-        }
+            if (orderId == Guid.Empty || approvalId == Guid.Empty)
+            {
+                return null;
+            }
 
-        var row = await dbContext.OrderSignedApprovals
-            .SingleOrDefaultAsync(candidate => candidate.Id == approvalId && candidate.OrderId == orderId, cancellationToken);
-        if (row is null)
-        {
-            return null;
-        }
+            var row = await dbContext.OrderSignedApprovals
+                .SingleOrDefaultAsync(candidate => candidate.Id == approvalId && candidate.OrderId == orderId, cancellationToken);
+            await SignedApprovalDecisionFenceAsync(companyId, freshDecisionFence, cancellationToken);
+            if (row is null)
+            {
+                return null;
+            }
 
-        var item = SalesSignedApprovalRows.Restore(row);
-        var before = SignedApprovalAuditState(item);
-        var versionBefore = item.Version;
-        var now = timeProvider.GetUtcNow();
-        mutate(item, now);
-        if (item.Version != versionBefore + 1 || item.Id != row.Id || item.CompanyId != companyId
-            || item.State != SalesOrderSignedApprovalState.Passive
-            || item.Deactivation?.Kind != SalesOrderSignedApprovalDeactivationKind.Withdrawn
-            || !string.Equals(item.Deactivation.DeactivatedBy, actorId, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("İmzalı onayın pasifleştirilmesi tam olarak bir sürüm ilerletir ve aktörün adına yapılır.");
-        }
+            var item = SalesSignedApprovalRows.Restore(row);
+            var before = SignedApprovalAuditState(item);
+            var versionBefore = item.Version;
+            var now = timeProvider.GetUtcNow();
+            mutate(item, now);
+            if (item.Version != versionBefore + 1 || item.Id != row.Id || item.CompanyId != companyId
+                || item.State != SalesOrderSignedApprovalState.Passive
+                || item.Deactivation?.Kind != SalesOrderSignedApprovalDeactivationKind.Withdrawn
+                || !string.Equals(item.Deactivation.DeactivatedBy, actorId, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("İmzalı onayın pasifleştirilmesi tam olarak bir sürüm ilerletir ve aktörün adına yapılır.");
+            }
 
-        SalesSignedApprovalRows.ApplyDeactivation(row, item);
-        dbContext.OrderSignedApprovalAttempts.Add(NewSignedApprovalAttempt(companyId, command, keyHash, requestHash, actorId,
-            AttemptOutcomeRecorded, orderId, null, envelope.CorrelationId, now));
-        EnqueueSignedApprovalAudit(envelope, companyId, audit, item, versionBefore, before);
-        await SaveAsync(cancellationToken);
-        return new SalesOrderSignedApprovalStoreResult(orderId, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
+            SalesSignedApprovalRows.ApplyDeactivation(row, item);
+            dbContext.OrderSignedApprovalAttempts.Add(NewSignedApprovalAttempt(companyId, command, keyHash, requestHash, actorId,
+                AttemptOutcomeRecorded, orderId, null, envelope.CorrelationId, now));
+            EnqueueSignedApprovalAudit(envelope, companyId, audit, item, versionBefore, before);
+            await SaveAsync(cancellationToken);
+            return new SalesOrderSignedApprovalStoreResult(orderId, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
+        }, cancellationToken);
+    }
+
+    private Task<T> InSignedApprovalDecisionAsync<T>(Guid companyId, Func<CancellationToken, Task>? freshDecisionFence,
+        Func<Task<T>> action, CancellationToken token) => InSignedApprovalTransactionAsync(async () =>
+    {
+        await SignedApprovalDecisionFenceAsync(companyId, freshDecisionFence, token);
+        var answer = await action();
+        // SaveAsync has completed inside the existing transaction; a revoked grant still rolls back every row and audit.
+        await SignedApprovalDecisionFenceAsync(companyId, freshDecisionFence, token);
+        return answer;
+    }, token);
+
+    private async Task SignedApprovalDecisionFenceAsync(Guid companyId, Func<CancellationToken, Task>? freshDecisionFence,
+        CancellationToken token)
+    {
+        RequireCompany(companyId);
+        if (freshDecisionFence is not null) await freshDecisionFence(token);
+        RequireCompany(companyId);
     }
 
     public async Task RecordSignedApprovalRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,

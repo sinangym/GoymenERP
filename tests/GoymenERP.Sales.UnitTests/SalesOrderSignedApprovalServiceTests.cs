@@ -54,6 +54,34 @@ public sealed class SalesOrderSignedApprovalServiceTests
     private static async Task<SalesDraftServiceException> Refused(Func<Task> act) =>
         await Assert.ThrowsAsync<SalesDraftServiceException>(act);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Authority_revoked_inside_the_native_write_owner_await_refuses_record_or_withdrawal_before_effects_and_preserves_the_key(bool withdraw)
+    {
+        var (service, store, _, authority) = Build();
+        Guid approvalId = Guid.Empty;
+        if (withdraw)
+        {
+            await service.RecordAsync(Order, Request(), Metadata);
+            approvalId = Assert.Single(store.Records).Id;
+        }
+        var write = Metadata with { IdempotencyKey = "SENTETIK-in-owner-revocation" };
+        store.AfterWriteOwnerRead = () => authority.Denied.Add(SalesPermissionManifestV1.OrdersCustomerAcceptanceRecord);
+        Task<SalesOrderSignedApprovalCommandResultV1> Send() => withdraw
+            ? service.DeactivateAsync(Order, approvalId, new("1", "SENTETIK geri çekme"), write)
+            : service.RecordAsync(Order, Request(), write);
+        var refused = await Refused(async () => { await Send(); });
+        Assert.Equal((403, "forbidden"), (refused.Status, refused.Code));
+        Assert.Empty(store.Refusals);
+        if (withdraw) Assert.Equal(SalesOrderSignedApprovalState.Active, Assert.Single(store.Records).State);
+        else Assert.Empty(store.Records);
+        authority.Denied.Clear(); store.AfterWriteOwnerRead = null;
+        Assert.False((await Send()).IsReplay);
+        Assert.True((await Send()).IsReplay);
+        Assert.Single(store.Records);
+    }
+
     [Fact]
     public async Task Record_without_its_own_permission_is_403_before_any_replay_or_vault_read()
     {
@@ -508,6 +536,7 @@ public sealed class SalesOrderSignedApprovalServiceTests
         public bool StageFromAcceptance { get; set; }
         public SalesOrderSignedApprovalOrderFactsV1 Order { get; set; } = new(SalesOrderSignedApprovalServiceTests.Order, 7, 3, true, true);
         public bool OrderVisible { get; set; } = true;
+        public Action? AfterWriteOwnerRead { get; set; }
 
         public Task<SalesOrderSignedApprovalReplay?> FindSignedApprovalReplayAsync(SalesDraftWriteEnvelope envelope, string requestHash,
             string commandName, CancellationToken cancellationToken = default)
@@ -532,11 +561,15 @@ public sealed class SalesOrderSignedApprovalServiceTests
             return Task.FromResult(OrderVisible && orderId == Order.OrderId ? Order : null);
         }
 
-        public Task<SalesOrderSignedApprovalStoreResult> StoreSignedApprovalAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        public async Task<SalesOrderSignedApprovalStoreResult> StoreSignedApprovalAsync(SalesDraftWriteEnvelope envelope, string requestHash,
             long expectedOrderVersion, SalesOrderSignedApproval approval, SalesDraftStateAudit audit, SalesDraftStateAudit supersededAudit,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, Func<CancellationToken, Task>? freshDecisionFence = null)
         {
             Calls.Add("store");
+            await Task.Yield();
+            AfterWriteOwnerRead?.Invoke();
+            Assert.NotNull(freshDecisionFence);
+            await freshDecisionFence(cancellationToken);
             if (expectedOrderVersion != Order.Version)
             {
                 throw new SalesVersionConflictException(expectedOrderVersion, Order.Version);
@@ -550,25 +583,28 @@ public sealed class SalesOrderSignedApprovalServiceTests
             Records.Add(approval);
             attempts[(SalesOrderSignedApprovalCommands.RecordV1, envelope.IdempotencyKey)] =
                 (envelope.ActorId, requestHash, approval.OrderId, null, envelope.CorrelationId);
-            return Task.FromResult(new SalesOrderSignedApprovalStoreResult(approval.OrderId, SalesDraftWriteOutcome.Recorded,
-                envelope.CorrelationId));
+            return new SalesOrderSignedApprovalStoreResult(approval.OrderId, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId);
         }
 
-        public Task<SalesOrderSignedApprovalStoreResult?> DeactivateSignedApprovalAsync(SalesDraftWriteEnvelope envelope,
+        public async Task<SalesOrderSignedApprovalStoreResult?> DeactivateSignedApprovalAsync(SalesDraftWriteEnvelope envelope,
             string requestHash, Guid orderId, Guid approvalId, Action<SalesOrderSignedApproval, DateTimeOffset> mutate,
-            SalesDraftStateAudit audit, CancellationToken cancellationToken = default)
+            SalesDraftStateAudit audit, CancellationToken cancellationToken = default, Func<CancellationToken, Task>? freshDecisionFence = null)
         {
             Calls.Add("deactivate");
+            await Task.Yield();
+            AfterWriteOwnerRead?.Invoke();
+            Assert.NotNull(freshDecisionFence);
+            await freshDecisionFence(cancellationToken);
             var item = Records.SingleOrDefault(candidate => candidate.Id == approvalId && candidate.OrderId == orderId);
             if (item is null)
             {
-                return Task.FromResult<SalesOrderSignedApprovalStoreResult?>(null);
+                return null;
             }
 
             mutate(item, Now);
             attempts[(SalesOrderSignedApprovalCommands.DeactivateV1, envelope.IdempotencyKey)] =
                 (envelope.ActorId, requestHash, orderId, null, envelope.CorrelationId);
-            return Task.FromResult<SalesOrderSignedApprovalStoreResult?>(new(orderId, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId));
+            return new(orderId, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId);
         }
 
         public Task RecordSignedApprovalRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName, Guid orderId,

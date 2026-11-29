@@ -1,3 +1,8 @@
+using System.Data.Common;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Sales.Application;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
@@ -43,6 +48,122 @@ public sealed class SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests
     private static readonly SalesDraftStateAudit Recorded = new("sales.order-signed-approval.recorded.v1", "RecordSignedApproval", "SENTETIK bağlandı");
     private static readonly SalesDraftStateAudit Accepted = new("sales.order-draft.customer-acceptance-recorded.v1", "RecordCustomerAcceptance", "SENTETIK imzalı sözleşmeyle kabul");
     private static readonly SalesDraftStateAudit Superseded = new("sales.order-signed-approval.superseded.v1", "SupersedeSignedApproval", "SENTETIK yenilendi");
+
+    [SqlServerFact]
+    public Task Signed_approval_record_and_withdrawal_recheck_native_authority_after_transaction_owner_reads_without_consuming_the_key()
+        => SignedApprovalFreshAuthoritySqlAsync(false);
+
+    [SqlServerFact]
+    public Task Signed_approval_record_and_withdrawal_roll_back_rows_supersession_attempt_and_audit_when_authority_is_revoked_after_SQL_save()
+        => SignedApprovalFreshAuthoritySqlAsync(true);
+
+    private static async Task SignedApprovalFreshAuthoritySqlAsync(bool afterSave)
+    {
+        await using var run = await Run.StartAsync();
+        foreach (var withdraw in new[] { false, true })
+        {
+            var order = await run.ApprovedOrderAsync(CompanyA, "fresh-signed-" + withdraw, customerAcceptanceRequired: true);
+            var original = Approval(order, 1);
+            await using (var seed = run.SalesStore(CompanyA))
+            {
+                var accepted = await seed.Store.UpdateDraftStateStagedAsync(run.Envelope("fresh-seed-" + withdraw), Hash("fresh-accept-" + withdraw),
+                    SalesDraftCommands.RecordCustomerAcceptanceV1, order.Id,
+                    (draft, now) => draft.RecordCustomerAcceptance(order.Version, Recorder, now), Accepted, null,
+                    (draft, now, token) => seed.Store.StageSignedApprovalAsync(run.Envelope("fresh-seed-" + withdraw), Hash("fresh-seed-" + withdraw),
+                        draft, original, Recorded, Superseded, now, token));
+                order = accepted!.Draft;
+            }
+            var beforeAudits = await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents");
+            var beforeAttempts = await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovalAttempts");
+            var authority = new SignedWriteAuthority(); var interceptor = new RevokeSignedWriteAuthority(authority, afterSave);
+            var metadata = new SalesCommandMetadata("fresh-write-" + withdraw, "fresh-original-correlation", null, T0.AddHours(1));
+            async Task<SalesOrderSignedApprovalCommandResultV1> Send(SalesStore store)
+            {
+                var context = new CompanyContext(); context.Set(CompanyA);
+                // Real Sales transaction/audit/order history; grants and clean PDF answer are explicit controlled owner-port inputs.
+                var service = new SalesOrderSignedApprovalService(context, new SignedWriteUser(), authority,
+                    new SignedWriteCorrelation(), store, TimeProvider.System, new SignedWriteDocumentPort());
+                return withdraw
+                    ? await service.DeactivateAsync(order.Id, original.Id, new("1", "SENTETIK yanlış belge geri çekildi"), metadata)
+                    : await service.RecordAsync(order.Id, new(original.Document.DocumentId, order.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), metadata);
+            }
+            await using (var denied = run.SalesStore(CompanyA, interceptor))
+            {
+                var refusal = await Assert.ThrowsAsync<SalesDraftServiceException>(() => Send(denied.Store));
+                Assert.Equal((403, "forbidden"), (refusal.Status, refusal.Code));
+                Assert.True(interceptor.Fired); Assert.True(authority.DeniedChecks > 0);
+            }
+            Assert.Equal(beforeAudits, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents"));
+            Assert.Equal(beforeAttempts, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovalAttempts"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovals WHERE OrderId=@id", ("@id", order.Id)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT State FROM sales.OrderSignedApprovals WHERE Id=@id", ("@id", original.Id)));
+            Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM sales.OrderSignedApprovals WHERE Id=@id", ("@id", original.Id)));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovals WHERE Id=@id AND SupersededById IS NOT NULL", ("@id", original.Id)));
+            authority.Revoked = false;
+            await using (var retry = run.SalesStore(CompanyA)) Assert.False((await Send(retry.Store)).IsReplay);
+            await using (var replay = run.SalesStore(CompanyA))
+            {
+                var result = await Send(replay.Store);
+                Assert.True(result.IsReplay); Assert.Equal(metadata.CorrelationId, result.OriginalCorrelationId);
+            }
+            Assert.Equal(beforeAttempts + 1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovalAttempts"));
+            Assert.Equal(beforeAudits + (withdraw ? 1 : 2), await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents"));
+            Assert.Equal(withdraw ? 1 : 2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovals WHERE OrderId=@id", ("@id", order.Id)));
+        }
+    }
+
+    private sealed class SignedWriteAuthority : IErpAuthorityRevalidationService
+    {
+        public bool Revoked { get; set; }
+        public int DeniedChecks { get; private set; }
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            if (Revoked) { DeniedChecks++; return Task.FromResult(PermissionScope.Denied); }
+            return Task.FromResult(new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+        }
+    }
+    private sealed class SignedWriteUser : ICurrentUser
+    {
+        public bool IsAuthenticated => true;
+        public string? UserId => Recorder;
+        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { CompanyA };
+        public bool CanAccessCompany(Guid companyId) => companyId == CompanyA;
+    }
+    private sealed class SignedWriteCorrelation : ICorrelationContext
+    {
+        public bool IsResolved => true;
+        public string CorrelationId => "fresh-original-correlation";
+        public string? CausationId => null;
+        public string SourceChannel => "Web";
+        public string? ClientIpAddress => null;
+        public string? UserAgent => null;
+        public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress = null, string? userAgent = null)
+            => throw new NotSupportedException();
+    }
+    private sealed class SignedWriteDocumentPort : ISalesOrderSignedApprovalDocumentPortV1
+    {
+        public Task<SalesSignedApprovalDocumentCheckV1> CheckAsync(Guid companyId, Guid orderId, Guid documentId, CancellationToken token = default)
+            => Task.FromResult(new SalesSignedApprovalDocumentCheckV1(SalesSignedApprovalDocumentOutcomeV1.Accepted, 2, Sha));
+    }
+    private sealed class RevokeSignedWriteAuthority(SignedWriteAuthority authority, bool afterSave) : SaveChangesInterceptor, IDbCommandInterceptor
+    {
+        public bool Fired { get; private set; }
+        public ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+            CancellationToken token = default)
+        {
+            if (!afterSave && !Fired && eventData.Context?.Database.CurrentTransaction is not null
+                && command.CommandText.Contains("[sales].[OrderSignedApprovals]", StringComparison.Ordinal))
+            { Fired = true; authority.Revoked = true; }
+            return ValueTask.FromResult(result);
+        }
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken token = default)
+        {
+            if (afterSave && !Fired && eventData.Context?.Database.CurrentTransaction is not null)
+            { Fired = true; authority.Revoked = true; }
+            return ValueTask.FromResult(result);
+        }
+    }
 
     [SqlServerFact]
     public async Task A_signed_approval_is_recorded_in_one_save_superseded_by_a_newer_one_and_the_database_keeps_one_active_record_and_every_fact()
@@ -280,15 +401,16 @@ public sealed class SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests
             new(actor, SalesPermissionManifestV1.OrdersCustomerAcceptanceRecord, ["SENTETIK-SALES"], Correlation, null, key, "Web", "127.0.0.1",
                 "SENTETIK-agent");
 
-        public SalesScope SalesStore(Guid company)
+        public SalesScope SalesStore(Guid company, IInterceptor? extra = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             var collector = new AuditEventCollector();
-            var dbContext = new SalesDbContext(new DbContextOptionsBuilder<SalesDbContext>()
+            var options = new DbContextOptionsBuilder<SalesDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", SalesDbContext.Schema))
-                .AddInterceptors(new GoymenERP.Modules.Audit.Infrastructure.Persistence.AuditSaveChangesInterceptor(collector, companyContext)).Options,
-                companyContext);
+                .AddInterceptors(new GoymenERP.Modules.Audit.Infrastructure.Persistence.AuditSaveChangesInterceptor(collector, companyContext));
+            if (extra is not null) options.AddInterceptors(extra);
+            var dbContext = new SalesDbContext(options.Options, companyContext);
             return new SalesScope(dbContext, new SalesStore(dbContext, companyContext, collector, TimeProvider.System));
         }
 
