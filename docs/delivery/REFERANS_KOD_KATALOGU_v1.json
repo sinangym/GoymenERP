@@ -1211,19 +1211,19 @@
         {
           "path": "tests/GoymenERP.Api.IntegrationTests/FinancePartyBalanceTransferSqlServerRelationalAcceptanceTests.cs",
           "anchor": "public async Task Full_balance_and_allocation_positions_survive_reopen_replay_and_other_company_reads()",
-          "sha256": "fffdcee839713fd0da5183232c5efad00fd58951e6636f9441dab1b0767d3df8",
-          "git_blob": "6f36003d4b0457a566221a66316fb4ef123e949a",
-          "line": 28
+          "sha256": "72471a15c0dceb1eeaad3801645959bd4a3aacfbc6a20290d4f6e15745b85ce4",
+          "git_blob": "4d2d7120833cf54f4ee21cd95e5066e721cba902",
+          "line": 82
         },
         {
           "path": "tests/GoymenERP.Finance.UnitTests/FinancePartyBalanceTransferServiceTests.cs",
           "anchor": "public async Task Legacy_receipt_without_correlation_is_replayed_without_inventing_a_retry_correlation()",
-          "sha256": "25df4b5eadcc1ee939767988e64b9f8dae14fba6419e491061a11c4805ede855",
-          "git_blob": "cd94e4f16f78eabdec8be40b3268d2e9b7ffc28a",
-          "line": 79
+          "sha256": "37c3830f5701daa40a3f5f6d100bdf6a6fd8502cde9bb69a03c16daee5418738",
+          "git_blob": "54890e8d5d7456ad4429e17f32b27eeafc05a9d7",
+          "line": 140
         }
       ],
-      "source_commit": "57672e15ae308942c859f0168256f849e5ac08c9",
+      "source_commit": "4c3a2bb9cdde5abe0a240fac7f30d36524b28a6b",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -1277,9 +1277,39 @@
               "line": 47
             }
           ]
+        },
+        {
+          "source_commit": "57672e15ae308942c859f0168256f849e5ac08c9",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs",
+              "line": 13,
+              "anchor": "public sealed class FinancePartyBalanceTransferServiceV1(FinanceDbContext database, ICompanyContext company,",
+              "sha256": "13532be00ce87355d6f780fa8ae8919be1a98bc646eb2126856d26e317963bce",
+              "git_blob": "07c294d1ab6d752cc3eb766ffee904f4c87c5666"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/FinancePartyBalanceTransferSqlServerRelationalAcceptanceTests.cs",
+              "anchor": "public async Task Full_balance_and_allocation_positions_survive_reopen_replay_and_other_company_reads()",
+              "sha256": "fffdcee839713fd0da5183232c5efad00fd58951e6636f9441dab1b0767d3df8",
+              "git_blob": "6f36003d4b0457a566221a66316fb4ef123e949a",
+              "line": 28
+            },
+            {
+              "path": "tests/GoymenERP.Finance.UnitTests/FinancePartyBalanceTransferServiceTests.cs",
+              "anchor": "public async Task Legacy_receipt_without_correlation_is_replayed_without_inventing_a_retry_correlation()",
+              "sha256": "25df4b5eadcc1ee939767988e64b9f8dae14fba6419e491061a11c4805ede855",
+              "git_blob": "cd94e4f16f78eabdec8be40b3268d2e9b7ffc28a",
+              "line": 79
+            }
+          ]
         }
       ],
-      "local_verification": "Current committed bytes and unique native anchors verified after economic-date and transfer proof source changes. Earlier source/CI preserved; no new SQL/CI/runtime acceptance claimed."
+      "local_verification": "Existing anchors and committed bytes refreshed after untouched economic-date transfer-chain expansion. Finance bounded78PASS0skip is local unit evidence; real SQL and current whole-candidate CI not accepted. Earlier source and CI evidence retained."
     },
     {
       "id": "REF-BANK-01",
