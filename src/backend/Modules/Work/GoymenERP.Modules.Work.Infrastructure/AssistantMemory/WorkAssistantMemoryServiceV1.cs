@@ -9,7 +9,9 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Work.Domain;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Modules.Work.Infrastructure.AssistantMemory;
@@ -105,28 +107,45 @@ public sealed class WorkAssistantMemoryServiceV1(
         var settings = RequireWritable();
         var now = time.GetUtcNow();
         var entryId = Guid.NewGuid();
-        if (await IsClosedForUserAsync(scope.CompanyId, scope.ActorUserId, cancellationToken))
-            throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.ClosedForUser, cancellationToken);
-        var active = await database.AssistantMemoryEntries.AsNoTracking().CountAsync(row => row.CompanyId == scope.CompanyId
-            && row.OwnerUserId == scope.ActorUserId && row.State == (int)WorkAssistantMemoryStateV1.Active && row.ExpiresAtUtc > now,
-            cancellationToken);
-        if (active >= settings.MaxEntries)
-            throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.LimitReached, cancellationToken);
-
-        await RequireStillPermissionAsync(scope, cancellationToken);
-        var row = new WorkAssistantMemoryEntryRow
+        await using var transaction = database.Database.IsRelational()
+            ? await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken) : null;
+        try
         {
-            CompanyId = scope.CompanyId, Id = entryId, OwnerUserId = scope.ActorUserId, Kind = (int)kind, Body = request.Body,
-            State = (int)WorkAssistantMemoryStateV1.Active, Version = 1, CreatedAtUtc = now, UpdatedAtUtc = now,
-            ExpiresAtUtc = now.AddDays(settings.RetentionDays), CorrelationId = metadata.CorrelationId, CausationId = metadata.CausationId,
-        };
-        database.AssistantMemoryEntries.Add(row);
-        AddAttempt(scope, metadata, command, requestHash, entryId, 201, null, now);
-        Audit(scope, metadata, "work.assistant-memory.entry.created.v1", EntryEntityType, entryId, "CreateAssistantMemoryEntry",
-            null, 1, "{}", EntryAudit(row), "Kişisel asistan hafızasına kayıt eklendi.");
-        var saved = await SaveAsync(scope, metadata, command, requestHash, cancellationToken);
-        if (saved is not null) return new(await EntryViewAsync(scope, saved.TargetId, cancellationToken), true, saved.CorrelationId);
-        return new(await EntryViewAsync(scope, entryId, cancellationToken), false, metadata.CorrelationId);
+            if (await IsClosedForUserAsync(scope.CompanyId, scope.ActorUserId, cancellationToken))
+                throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.ClosedForUser, cancellationToken, transaction);
+            var active = await CountActiveForWriteAsync(scope, now, cancellationToken);
+            // Another request with this key may have committed while the owner range was locked.
+            replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
+            if (replay is not null) return new(await EntryViewAsync(scope, replay.TargetId, cancellationToken), true, replay.CorrelationId);
+            if (active >= settings.MaxEntries)
+                throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.LimitReached, cancellationToken, transaction);
+
+            await RequireStillPermissionAsync(scope, cancellationToken);
+            var row = new WorkAssistantMemoryEntryRow
+            {
+                CompanyId = scope.CompanyId, Id = entryId, OwnerUserId = scope.ActorUserId, Kind = (int)kind, Body = request.Body,
+                State = (int)WorkAssistantMemoryStateV1.Active, Version = 1, CreatedAtUtc = now, UpdatedAtUtc = now,
+                ExpiresAtUtc = now.AddDays(settings.RetentionDays), CorrelationId = metadata.CorrelationId, CausationId = metadata.CausationId,
+            };
+            database.AssistantMemoryEntries.Add(row);
+            AddAttempt(scope, metadata, command, requestHash, entryId, 201, null, now);
+            Audit(scope, metadata, "work.assistant-memory.entry.created.v1", EntryEntityType, entryId, "CreateAssistantMemoryEntry",
+                null, 1, "{}", EntryAudit(row), "Kişisel asistan hafızasına kayıt eklendi.");
+            var saved = await SaveAsync(scope, metadata, command, requestHash, cancellationToken, transaction);
+            if (saved is not null) return new(await EntryViewAsync(scope, saved.TargetId, cancellationToken), true, saved.CorrelationId);
+            return new(await EntryViewAsync(scope, entryId, cancellationToken), false, metadata.CorrelationId);
+        }
+        catch (SqlException)
+        {
+            // Deadlocks during the locked count happen before SaveChanges, too. Release the
+            // failed transaction before looking for the winner's durable idempotency receipt.
+            if (transaction is not null) await transaction.DisposeAsync();
+            database.ChangeTracker.Clear();
+            replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
+            if (replay is not null) return new(await EntryViewAsync(scope, replay.TargetId, cancellationToken), true, replay.CorrelationId);
+            throw new WorkCollaborationException(409, WorkCollaborationProblemCodesV1.ConcurrentChange);
+        }
+        finally { database.ChangeTracker.Clear(); }
     }
 
     public async Task<WorkAssistantMemoryEntryResponseV1> ReviseEntryAsync(Guid entryId, ReviseWorkAssistantMemoryEntryRequestV1 request,
@@ -144,29 +163,48 @@ public sealed class WorkAssistantMemoryServiceV1(
         if (entryId == Guid.Empty) throw new WorkCollaborationException(404, "not_found");
         if (!WorkAssistantMemoryKindsV1.TryParse(request.Kind, out var kind) || !WorkAssistantMemoryTextV1.IsValidBody(request.Body))
             throw new WorkCollaborationException(422, WorkCollaborationProblemCodesV1.ValidationFailed);
-        var row = await OwnEntryAsync(scope, entryId, cancellationToken);
-        var settings = RequireWritable();
-        if (await IsClosedForUserAsync(scope.CompanyId, scope.ActorUserId, cancellationToken))
-            throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.ClosedForUser, cancellationToken);
-        if (row.State != (int)WorkAssistantMemoryStateV1.Active)
-            throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.EntryNotActive, cancellationToken);
-        if (row.Version != version)
-            throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkCollaborationProblemCodesV1.VersionConflict, cancellationToken);
+        await using var transaction = database.Database.IsRelational()
+            ? await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken) : null;
+        try
+        {
+            var now = time.GetUtcNow();
+            var active = await CountActiveForWriteAsync(scope, now, cancellationToken);
+            replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
+            if (replay is not null) return new(await EntryViewAsync(scope, replay.TargetId, cancellationToken), true, replay.CorrelationId);
+            var row = await OwnEntryAsync(scope, entryId, cancellationToken);
+            var settings = RequireWritable();
+            if (await IsClosedForUserAsync(scope.CompanyId, scope.ActorUserId, cancellationToken))
+                throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.ClosedForUser, cancellationToken, transaction);
+            if (row.State != (int)WorkAssistantMemoryStateV1.Active)
+                throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.EntryNotActive, cancellationToken, transaction);
+            if (row.Version != version)
+                throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkCollaborationProblemCodesV1.VersionConflict, cancellationToken, transaction);
+            if (row.ExpiresAtUtc <= now && active >= settings.MaxEntries)
+                throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.LimitReached, cancellationToken, transaction);
 
-        await RequireStillPermissionAsync(scope, cancellationToken);
-        var before = EntryAudit(row);
-        var now = time.GetUtcNow();
-        row.Kind = (int)kind;
-        row.Body = request.Body;
-        row.UpdatedAtUtc = now;
-        row.ExpiresAtUtc = now.AddDays(settings.RetentionDays);
-        row.Version = version + 1;
-        AddAttempt(scope, metadata, command, requestHash, entryId, 200, null, now);
-        Audit(scope, metadata, "work.assistant-memory.entry.revised.v1", EntryEntityType, entryId, "ReviseAssistantMemoryEntry",
-            version, row.Version, before, EntryAudit(row), "Kişisel asistan hafızası kaydı düzeltildi.");
-        var saved = await SaveAsync(scope, metadata, command, requestHash, cancellationToken);
-        if (saved is not null) return new(await EntryViewAsync(scope, saved.TargetId, cancellationToken), true, saved.CorrelationId);
-        return new(await EntryViewAsync(scope, entryId, cancellationToken), false, metadata.CorrelationId);
+            await RequireStillPermissionAsync(scope, cancellationToken);
+            var before = EntryAudit(row);
+            row.Kind = (int)kind;
+            row.Body = request.Body;
+            row.UpdatedAtUtc = now;
+            row.ExpiresAtUtc = now.AddDays(settings.RetentionDays);
+            row.Version = version + 1;
+            AddAttempt(scope, metadata, command, requestHash, entryId, 200, null, now);
+            Audit(scope, metadata, "work.assistant-memory.entry.revised.v1", EntryEntityType, entryId, "ReviseAssistantMemoryEntry",
+                version, row.Version, before, EntryAudit(row), "Kişisel asistan hafızası kaydı düzeltildi.");
+            var saved = await SaveAsync(scope, metadata, command, requestHash, cancellationToken, transaction);
+            if (saved is not null) return new(await EntryViewAsync(scope, saved.TargetId, cancellationToken), true, saved.CorrelationId);
+            return new(await EntryViewAsync(scope, entryId, cancellationToken), false, metadata.CorrelationId);
+        }
+        catch (SqlException)
+        {
+            if (transaction is not null) await transaction.DisposeAsync();
+            database.ChangeTracker.Clear();
+            replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
+            if (replay is not null) return new(await EntryViewAsync(scope, replay.TargetId, cancellationToken), true, replay.CorrelationId);
+            throw new WorkCollaborationException(409, WorkCollaborationProblemCodesV1.ConcurrentChange);
+        }
+        finally { database.ChangeTracker.Clear(); }
     }
 
     public async Task<WorkAssistantMemoryDeletionResponseV1> DeleteEntryAsync(Guid entryId, DeleteWorkAssistantMemoryEntryRequestV1 request,
@@ -422,6 +460,19 @@ public sealed class WorkAssistantMemoryServiceV1(
         return new WritableSettings(settings!.RetentionDays!.Value, settings.MaxEntriesPerUser!.Value);
     }
 
+    private Task<int> CountActiveForWriteAsync(Scope scope, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // Match the existing AI store's UPDLOCK/HOLDLOCK pattern: the company/owner
+        // range (including an empty range) stays locked through create or reactivation.
+        // Update locks avoid two creators both acquiring shared locks then upgrading.
+        var entries = database.Database.IsSqlServer()
+            ? database.AssistantMemoryEntries.FromSqlInterpolated($"SELECT * FROM [work].[AssistantMemoryEntries] WITH (UPDLOCK, HOLDLOCK) WHERE [CompanyId] = {scope.CompanyId} AND [OwnerUserId] = {scope.ActorUserId}")
+            : database.AssistantMemoryEntries;
+        return entries.AsNoTracking().CountAsync(row => row.CompanyId == scope.CompanyId
+            && row.OwnerUserId == scope.ActorUserId && row.State == (int)WorkAssistantMemoryStateV1.Active && row.ExpiresAtUtc > now,
+            cancellationToken);
+    }
+
     private Task<bool> IsClosedForUserAsync(Guid companyId, Guid subjectUserId, CancellationToken cancellationToken) =>
         database.AssistantMemoryUserClosures.AsNoTracking()
             .AnyAsync(row => row.CompanyId == companyId && row.SubjectUserId == subjectUserId && row.IsClosed, cancellationToken);
@@ -526,26 +577,27 @@ public sealed class WorkAssistantMemoryServiceV1(
         });
 
     private async Task<WorkCollaborationException> TerminalAsync(Scope scope, WorkCommandMetadataV1 metadata, string command,
-        string requestHash, Guid targetId, string code, CancellationToken cancellationToken)
+        string requestHash, Guid targetId, string code, CancellationToken cancellationToken, IDbContextTransaction? transaction = null)
     {
         RequireStill(scope);
         database.ChangeTracker.Clear();
         AddAttempt(scope, metadata, command, requestHash, targetId, 409, code, time.GetUtcNow());
-        var saved = await SaveAsync(scope, metadata, command, requestHash, cancellationToken);
+        var saved = await SaveAsync(scope, metadata, command, requestHash, cancellationToken, transaction);
         return saved is null ? new WorkCollaborationException(409, code)
             : new WorkCollaborationException(409, WorkCollaborationProblemCodesV1.ConcurrentChange);
     }
 
     private async Task<Replay?> SaveAsync(Scope scope, WorkCommandMetadataV1 metadata, string command, string requestHash,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IDbContextTransaction? transaction = null)
     {
         try
         {
-            await SaveOnceAsync(scope, cancellationToken);
+            await SaveOnceAsync(scope, cancellationToken, transaction);
             return null;
         }
         catch (DbUpdateException)
         {
+            if (transaction is not null) await transaction.DisposeAsync();
             database.ChangeTracker.Clear();
             var replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
             return replay ?? throw new WorkCollaborationException(409, WorkCollaborationProblemCodesV1.ConcurrentChange);
@@ -553,17 +605,18 @@ public sealed class WorkAssistantMemoryServiceV1(
     }
 
     /// <summary>One SaveChanges in one transaction; the tracker is always cleared afterwards.</summary>
-    private async Task SaveOnceAsync(Scope scope, CancellationToken cancellationToken)
+    private async Task SaveOnceAsync(Scope scope, CancellationToken cancellationToken, IDbContextTransaction? transaction = null)
     {
         RequireStill(scope);
         try
         {
             if (database.Database.IsRelational())
             {
-                await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+                await using var ownedTransaction = transaction is null
+                    ? await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken) : null;
                 await database.SaveChangesAsync(cancellationToken);
                 RequireStill(scope);
-                await transaction.CommitAsync(cancellationToken);
+                await (transaction ?? ownedTransaction!).CommitAsync(cancellationToken);
             }
             else
             {
@@ -609,6 +662,9 @@ public sealed class WorkAssistantMemoryServiceV1(
                 && item.Id == entryId && (anyOwner || item.OwnerUserId == scope.ActorUserId), cancellationToken);
         // A replay of an entry its owner deleted since then has nothing to show: the text is not served again.
         if (row is null || row.State == (int)WorkAssistantMemoryStateV1.DeletedByOwner) throw new WorkCollaborationException(404, "not_found");
+        // Every oversight response (normal save, initial replay and save-race replay) crosses
+        // the current permission fence after its final database await and before releasing Body.
+        if (anyOwner) await RequireStillPermissionAsync(scope, cancellationToken);
         return View(row, time.GetUtcNow(), showCloseReason: anyOwner);
     }
 

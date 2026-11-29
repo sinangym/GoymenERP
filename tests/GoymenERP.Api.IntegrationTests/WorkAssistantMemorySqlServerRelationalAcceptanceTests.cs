@@ -8,6 +8,7 @@ using GoymenERP.Modules.Work.Infrastructure.Persistence;
 using GoymenERP.Modules.Work.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Options;
 
@@ -72,16 +73,166 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         });
     }
 
+    [SqlServerFact]
+    public Task AssistantMemory_distinct_key_concurrent_creates_cannot_exceed_200_active_entries_in_real_SQL() =>
+        MemoryQuotaRaceAsync(reactivateExpired: false);
+
+    [SqlServerFact]
+    public Task AssistantMemory_expired_revision_and_concurrent_create_share_the_200_entry_limit_in_real_SQL() =>
+        MemoryQuotaRaceAsync(reactivateExpired: true);
+
+    [SqlServerFact]
+    public async Task AssistantMemory_failed_save_rolls_back_the_quota_reservation_and_receipt_in_real_SQL()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            await using (var seed = Db(connectionString, TestCompanyIds.CompanyA))
+            {
+                seed.AssistantMemoryEntries.AddRange(Enumerable.Range(1, 199)
+                    .Select(_ => MemoryQuotaRow(MemoryOwner, DateTimeOffset.UtcNow.AddMinutes(-1))));
+                await seed.SaveChangesAsync();
+            }
+            var company = new CompanyContext(); company.Set(TestCompanyIds.CompanyA);
+            await using var failedDb = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>()
+                .UseSqlServer(connectionString).AddInterceptors(new MemoryQuotaSaveFailure()).Options, company);
+            var metadata = new WorkCommandMetadataV1("quota-rollback", "corr-quota-rollback", null);
+            var failed = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                MemoryService(failedDb, MemoryOwner, ErpPermissions.AiPanelUse, 200)
+                    .CreateEntryAsync(new("note", "SENTETIK rolled back"), metadata));
+            Assert.Equal("SENTETIK save failure", failed.Message);
+            Assert.Empty(failedDb.ChangeTracker.Entries());
+            await using var retryDb = Db(connectionString, TestCompanyIds.CompanyA);
+            var retry = await MemoryService(retryDb, MemoryOwner, ErpPermissions.AiPanelUse, 200)
+                .CreateEntryAsync(new("note", "SENTETIK rolled back"), metadata);
+            Assert.False(retry.IsReplay);
+            Assert.Equal(200, await retryDb.AssistantMemoryEntries.CountAsync(row => row.OwnerUserId == MemoryOwner));
+            Assert.Single(await retryDb.CollaborationAttempts.ToArrayAsync());
+        });
+    }
+
+    private static async Task MemoryQuotaRaceAsync(bool reactivateExpired)
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            var now = DateTimeOffset.UtcNow.AddMinutes(-1);
+            var expiredId = Guid.NewGuid();
+            await using (var seed = Db(connectionString, TestCompanyIds.CompanyA))
+            {
+                seed.AssistantMemoryEntries.AddRange(Enumerable.Range(1, 199).Select(_ => MemoryQuotaRow(MemoryOwner, now)));
+                // Another owner at capacity must not consume this owner's quota.
+                seed.AssistantMemoryEntries.AddRange(Enumerable.Range(1, 200).Select(_ => MemoryQuotaRow(MemoryColleague, now)));
+                if (reactivateExpired)
+                {
+                    var expired = MemoryQuotaRow(MemoryOwner, now.AddDays(-60));
+                    expired.Id = expiredId;
+                    seed.AssistantMemoryEntries.Add(expired);
+                }
+                await seed.SaveChangesAsync();
+            }
+            await using (var otherCompany = Db(connectionString, TestCompanyIds.CompanyB))
+            {
+                var rows = Enumerable.Range(1, 200).Select(_ => MemoryQuotaRow(MemoryOwner, now)).ToArray();
+                foreach (var row in rows) row.CompanyId = TestCompanyIds.CompanyB;
+                otherCompany.AssistantMemoryEntries.AddRange(rows);
+                await otherCompany.SaveChangesAsync();
+            }
+
+            var pause = new MemoryQuotaSavePause();
+            var company = new CompanyContext(); company.Set(TestCompanyIds.CompanyA);
+            await using var firstDb = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>()
+                .UseSqlServer(connectionString).AddInterceptors(pause).Options, company);
+            await using var secondDb = Db(connectionString, TestCompanyIds.CompanyA);
+            await secondDb.Database.OpenConnectionAsync();
+            // A deterministic overlap: the first creator holds its quota reservation before
+            // inserting. The second must block at that same owner range, never count 199 and insert.
+            await secondDb.Database.ExecuteSqlRawAsync("SET LOCK_TIMEOUT 1000;");
+            var firstService = MemoryService(firstDb, MemoryOwner, ErpPermissions.AiPanelUse, 200);
+            var secondService = MemoryService(secondDb, MemoryOwner, ErpPermissions.AiPanelUse, 200);
+            var firstTask = firstService.CreateEntryAsync(new("note", "SENTETIK contender one"), new("quota-first", "corr-quota-first", null));
+            var secondMetadata = new WorkCommandMetadataV1("quota-second", "corr-quota-second", null);
+            Task<WorkAssistantMemoryEntryResponseV1> SecondAsync(WorkCommandMetadataV1 metadata) => reactivateExpired
+                ? secondService.ReviseEntryAsync(expiredId, new("1", "note", "SENTETIK reactivated"), metadata)
+                : secondService.CreateEntryAsync(new("note", "SENTETIK contender two"), metadata);
+            try
+            {
+                await pause.Ready.Task.WaitAsync(TimeSpan.FromSeconds(20));
+                var blocked = await Assert.ThrowsAsync<WorkCollaborationException>(() => SecondAsync(secondMetadata));
+                Assert.Equal((409, WorkCollaborationProblemCodesV1.ConcurrentChange), (blocked.Status, blocked.Code));
+            }
+            finally { pause.Release.TrySetResult(); }
+            var first = await firstTask;
+            Assert.False(first.IsReplay);
+            var limit = await Assert.ThrowsAsync<WorkCollaborationException>(() => SecondAsync(secondMetadata));
+            Assert.Equal((409, WorkAssistantMemoryProblemCodesV1.LimitReached, false), (limit.Status, limit.Code, limit.IsReplay));
+            var replay = await Assert.ThrowsAsync<WorkCollaborationException>(() => SecondAsync(secondMetadata));
+            Assert.Equal((WorkAssistantMemoryProblemCodesV1.LimitReached, true, "corr-quota-second"),
+                (replay.Code, replay.IsReplay, replay.OriginalCorrelationId));
+            Assert.Equal(200, (await secondService.GetMyStatusAsync()).ActiveEntryCount);
+            Assert.Equal(2, await secondDb.CollaborationAttempts.CountAsync());
+            // The first successful key replays rather than being rejected by the full quota.
+            var firstReplay = await MemoryService(secondDb, MemoryOwner, ErpPermissions.AiPanelUse, 200)
+                .CreateEntryAsync(new("note", "SENTETIK contender one"), new("quota-first", "corr-retry", null));
+            Assert.Equal((true, first.Entry.Id), (firstReplay.IsReplay, firstReplay.Entry.Id));
+            if (reactivateExpired)
+            {
+                var expired = await secondDb.AssistantMemoryEntries.AsNoTracking().SingleAsync(row => row.Id == expiredId);
+                Assert.Equal((1L, "SENTETIK quota seed"), (expired.Version, expired.Body));
+                Assert.True(expired.ExpiresAtUtc < now);
+                // Revising an already counted entry still works at capacity. Deleting it
+                // frees one slot; the expired entry can then be reactivated with a fresh key.
+                var active = await secondService.ReviseEntryAsync(first.Entry.Id, new("1", "note", "SENTETIK updated"),
+                    new("quota-active-revise", "corr-quota-active-revise", null));
+                await secondService.DeleteEntryAsync(active.Entry.Id, new(active.Entry.Version), new("quota-delete", "corr-quota-delete", null));
+                var revived = await SecondAsync(new("quota-revive-fresh", "corr-quota-revive-fresh", null));
+                Assert.Equal(("active", "2"), (revived.Entry.State, revived.Entry.Version));
+                Assert.Equal(200, (await secondService.GetMyStatusAsync()).ActiveEntryCount);
+            }
+        });
+    }
+
+    private static WorkAssistantMemoryEntryRow MemoryQuotaRow(Guid owner, DateTimeOffset now) => new()
+    {
+        CompanyId = TestCompanyIds.CompanyA, Id = Guid.NewGuid(), OwnerUserId = owner, Kind = (int)WorkAssistantMemoryKindV1.Note,
+        Body = "SENTETIK quota seed", State = (int)WorkAssistantMemoryStateV1.Active, Version = 1,
+        CreatedAtUtc = now, UpdatedAtUtc = now, ExpiresAtUtc = now.AddDays(30), CorrelationId = "corr-quota-seed",
+    };
+
+    private sealed class MemoryQuotaSaveFailure : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("SENTETIK save failure");
+    }
+
+    private sealed class MemoryQuotaSavePause : SaveChangesInterceptor
+    {
+        public TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Ready.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            return result;
+        }
+    }
+
     private static WorkAssistantMemoryServiceV1 MemoryService(string connectionString, Guid actor, string? permission = null)
     {
         var company = new CompanyContext();
         company.Set(TestCompanyIds.CompanyA);
         var database = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>()
             .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", WorkDbContext.Schema)).Options, company);
+        return MemoryService(database, actor, permission, 5);
+    }
+
+    private static WorkAssistantMemoryServiceV1 MemoryService(WorkDbContext database, Guid actor, string? permission, int limit)
+    {
+        var company = new CompanyContext(); company.Set(TestCompanyIds.CompanyA);
         return new WorkAssistantMemoryServiceV1(database, company, new MemoryUser(actor), new MemoryAuthority(permission), new MemoryPeople(),
             new CollaborationAudit(), new CollaborationCorrelation(), Options.Create(new WorkAssistantMemoryOptions
             {
-                PilotEnabled = true, RetentionDays = 30, MaxEntriesPerUser = 5, InformationNoticeVersion = "SENTETIK-NOTICE-1",
+                PilotEnabled = true, RetentionDays = 30, MaxEntriesPerUser = limit, InformationNoticeVersion = "SENTETIK-NOTICE-1",
             }), TimeProvider.System);
     }
 

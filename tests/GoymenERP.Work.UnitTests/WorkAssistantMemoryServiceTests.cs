@@ -202,6 +202,53 @@ public sealed class WorkAssistantMemoryServiceTests
     }
 
     [Fact]
+    public async Task Closing_memory_never_releases_the_body_if_the_grant_is_revoked_during_save()
+    {
+        var harness = new Harness(OpenPilot());
+        var created = await harness.Service(Owner, ErpPermissions.AiPanelUse)
+            .CreateEntryAsync(new("note", "SENTETIK private close body"), Meta("close-release-create"));
+        var authority = new FakeAuthority(WorkPermissionManifestV1.AssistantMemoryOversee);
+        harness.AfterSave = () => authority.Revoked = true;
+        WorkAssistantMemoryEntryResponseV1? released = null;
+        var error = await Assert.ThrowsAsync<WorkCollaborationException>(async () => released =
+            await harness.Service(Overseer, authorityOverride: authority)
+                .CloseEntryAsync(created.Entry.Id, new("1", "SENTETIK close reason"), Meta("close-release")));
+        Assert.Equal((403, "forbidden"), (error.Status, error.Code));
+        Assert.Null(released);
+        await using var database = harness.Database();
+        var closed = await database.AssistantMemoryEntries.SingleAsync();
+        Assert.Equal(((int)WorkAssistantMemoryStateV1.ClosedByOverseer, 2L), (closed.State, closed.Version));
+        Assert.Equal(2, await database.CollaborationAttempts.CountAsync());
+        Assert.Equal(2, harness.Audit.Events.Count);
+    }
+
+    [Fact]
+    public async Task Closing_memory_replay_revalidates_after_the_initial_grant_without_repeating_the_mutation()
+    {
+        var harness = new Harness(OpenPilot());
+        var created = await harness.Service(Owner, ErpPermissions.AiPanelUse)
+            .CreateEntryAsync(new("note", "SENTETIK private replay body"), Meta("close-replay-create"));
+        var request = new CloseWorkAssistantMemoryEntryRequestV1("1", "SENTETIK close reason");
+        var metadata = Meta("close-replay");
+        await harness.Service(Overseer, WorkPermissionManifestV1.AssistantMemoryOversee)
+            .CloseEntryAsync(created.Entry.Id, request, metadata);
+        var authority = new FakeAuthority(WorkPermissionManifestV1.AssistantMemoryOversee) { RevokeAfterGrant = true };
+        WorkAssistantMemoryEntryResponseV1? released = null;
+        var error = await Assert.ThrowsAsync<WorkCollaborationException>(async () => released =
+            await harness.Service(Overseer, authorityOverride: authority).CloseEntryAsync(created.Entry.Id, request, metadata));
+        Assert.Equal((403, "forbidden"), (error.Status, error.Code));
+        Assert.Null(released);
+        Assert.Equal(2, harness.Audit.Events.Count);
+        await using var database = harness.Database();
+        Assert.Equal(2, await database.CollaborationAttempts.CountAsync());
+        Assert.Equal(2L, (await database.AssistantMemoryEntries.SingleAsync()).Version);
+        var replay = await harness.Service(Overseer, WorkPermissionManifestV1.AssistantMemoryOversee)
+            .CloseEntryAsync(created.Entry.Id, request, metadata);
+        Assert.True(replay.IsReplay);
+        Assert.Equal(created.Entry.Body, replay.Entry.Body);
+    }
+
+    [Fact]
     public async Task A_view_that_cannot_be_recorded_is_not_served()
     {
         var harness = new Harness(OpenPilot());
@@ -444,10 +491,18 @@ public sealed class WorkAssistantMemoryServiceTests
     private sealed class FakeAuthority(string? granted) : IErpAuthorityRevalidationService
     {
         public bool Revoked { get; set; }
+        public bool RevokeAfterGrant { get; init; }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(!Revoked && permission == granted && companyId == Company
+            Grant(permission, companyId);
+
+        private Task<PermissionScope> Grant(string permission, Guid companyId)
+        {
+            var result = !Revoked && permission == granted && companyId == Company
                 ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
-                : PermissionScope.Denied);
+                : PermissionScope.Denied;
+            if (RevokeAfterGrant) Revoked = true;
+            return Task.FromResult(result);
+        }
     }
 
     private sealed class FakeUser(Guid? actor, Guid allowed) : ICurrentUser
