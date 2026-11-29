@@ -1815,10 +1815,15 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UX_BankStatementMatches_ActiveLine")
                         .HasFilter("[ReversalId] IS NULL");
 
+                    b.HasIndex("CompanyId", "BankAccountId", "RecordId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_BankStatementMatches_ActiveTransferLeg")
+                        .HasFilter("[ReversalId] IS NULL AND [CandidateKind] = 4");
+
                     b.HasIndex("CompanyId", "CandidateKind", "RecordId")
                         .IsUnique()
                         .HasDatabaseName("UX_BankStatementMatches_ActiveRecord")
-                        .HasFilter("[ReversalId] IS NULL");
+                        .HasFilter("[ReversalId] IS NULL AND [CandidateKind] <> 4");
 
                     b.ToTable("BankStatementMatches", "finance", t =>
                         {

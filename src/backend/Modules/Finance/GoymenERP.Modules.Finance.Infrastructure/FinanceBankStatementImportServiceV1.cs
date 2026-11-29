@@ -381,7 +381,8 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
             return MatchRefused(CommandOutcome.VersionConflict);
         var kind = (int)request.Kind;
         if (await database.BankStatementMatches.AsNoTracking().AnyAsync(x => x.ReversalId == null
-                && (x.LineId == line.Id || (x.CandidateKind == kind && x.RecordId == request.RecordId)), cancellationToken))
+                && (x.LineId == line.Id || (x.CandidateKind == kind && x.RecordId == request.RecordId
+                    && (kind != (int)FinanceBankStatementCandidateKindV1.Transfer || x.BankAccountId == line.BankAccountId))), cancellationToken))
             return MatchRefused(CommandOutcome.VersionConflict, FinanceBankStatementCodesV1.AlreadyMatched);
 
         if (await CurrencyFenceAsync(context, line.BankAccountId, [line.CurrencyText],

@@ -71,7 +71,11 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
         Assert.Equal(["CompanyId", "LineId"], active["UX_BankStatementMatches_ActiveLine"].Properties.Select(x => x.Name).ToArray());
         Assert.Equal(["CompanyId", "CandidateKind", "RecordId"],
             active["UX_BankStatementMatches_ActiveRecord"].Properties.Select(x => x.Name).ToArray());
-        Assert.All(active.Values, x => Assert.Equal("[ReversalId] IS NULL", x.GetFilter()));
+        Assert.Equal("[ReversalId] IS NULL", active["UX_BankStatementMatches_ActiveLine"].GetFilter());
+        Assert.Equal("[ReversalId] IS NULL AND [CandidateKind] <> 4", active["UX_BankStatementMatches_ActiveRecord"].GetFilter());
+        Assert.Equal(["CompanyId", "BankAccountId", "RecordId"],
+            active["UX_BankStatementMatches_ActiveTransferLeg"].Properties.Select(x => x.Name).ToArray());
+        Assert.Equal("[ReversalId] IS NULL AND [CandidateKind] = 4", active["UX_BankStatementMatches_ActiveTransferLeg"].GetFilter());
         Assert.Equal(["CompanyId", "MatchId"], Assert.Single(reversal.GetIndexes(), x => x.IsUnique).Properties.Select(x => x.Name).ToArray());
 
         var migration = new AddBankStatementMatches();
@@ -85,7 +89,14 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(new[] { "20261122220335_AddBankStatementMatches", "20261126181654_AddLeasingInstallmentVat",
                 "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts", "20261128150123_AddNonCashCreditActuals",
-                "20261128175517_AddVerifiedBankTransactionClaims", "20261129132840_AddBankStatementRegisteredCounterpartyIbans" },
-            db.Database.GetMigrations().TakeLast(6));
+                "20261128175517_AddVerifiedBankTransactionClaims", "20261129132840_AddBankStatementRegisteredCounterpartyIbans",
+                "20261129143902_ScopeBankStatementTransferMatchesToAccountLegs" },
+            db.Database.GetMigrations().TakeLast(7));
+        var legMigration = new ScopeBankStatementTransferMatchesToAccountLegs();
+        Assert.Empty(legMigration.UpOperations.OfType<SqlOperation>());
+        var legGuard = Assert.IsType<SqlOperation>(legMigration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52491", legGuard);
+        Assert.Contains("HAVING COUNT_BIG(*) > 1", legGuard);
+        Assert.Single(legMigration.DownOperations.OfType<SqlOperation>());
     }
 }

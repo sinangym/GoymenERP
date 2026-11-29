@@ -350,7 +350,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W7: source facts kept ordinal-sorted; SQL execution NOT_RUN.
                 // Source candidate cf039b3eb: measured c340aab3 -> ad2ca9e7; semantic K3 acceptance remains pending.
                 // Statement integrity: +3 native SQL facts, ordinal-sorted (ad2ca9e7 -> daaaadfd); actual SQL/K3 pending.
-                "daaaadfdedc3868eda1da86dafbc930243cf8ee2bf748a92e5d4879ce3873b25",
+                "fbe674cc1f5e56585bdbf1e0b41f7817ad1fc870df296737da28c0006122d051",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1658,7 +1658,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/GoymenERP.Api/Ai/Pilot/AiExternalReadPilotAdmissionAuditV1.cs"] = new("1e2b3478457eacb0e3cc7ce7fc2b3d56dae9dcbdc3cbef55b29574a4bb3bef2e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Seven in-memory ReportingCatalogV1.Find calls, never DbSet.Find; K3 pending.
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("09e37e7a1fedaa194514ce648a522c82fcd38e84a933e9ef2311d57b9009ea63", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 7 }),
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("f4ae6fb4a063ee3f98682f2d7a80c9be9c478070fddc4c002154cd49ce1e4300", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 7 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = new("f1b26d92284fce9a3a536170ea5ad7dbf98a57a6aae02f1e0622e4ed5069e7c1", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 2, ["System.Data.Common"] = 1 }),
@@ -6803,6 +6803,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122201621_AddBankStatementImports.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 5de15a20; semantic K3 acceptance remains pending.
                     new("5de15a20c27036842c77656658165a08eff01641ca63d0eeb8b2bd4c5f7c1772", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // Native bank-leg reconciliation; Down refuses loss of both confirmed transfer legs (52491). K3/SQL pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129143902_ScopeBankStatementTransferMatchesToAccountLegs.cs"] =
+                    new("79c456e75011da1f491d526f775bd34dd7198442588a0f3161077b634d6941c7", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.

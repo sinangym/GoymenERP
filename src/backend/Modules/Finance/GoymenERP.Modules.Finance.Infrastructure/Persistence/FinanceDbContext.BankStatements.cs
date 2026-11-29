@@ -100,8 +100,12 @@ public sealed partial class FinanceDbContext
         match.Property(x => x.ConfirmedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         match.HasIndex(x => new { x.CompanyId, x.LineId }).IsUnique().HasFilter("[ReversalId] IS NULL")
             .HasDatabaseName("UX_BankStatementMatches_ActiveLine");
-        match.HasIndex(x => new { x.CompanyId, x.CandidateKind, x.RecordId }).IsUnique().HasFilter("[ReversalId] IS NULL")
+        match.HasIndex(x => new { x.CompanyId, x.CandidateKind, x.RecordId }).IsUnique().HasFilter("[ReversalId] IS NULL AND [CandidateKind] <> 4")
             .HasDatabaseName("UX_BankStatementMatches_ActiveRecord");
+        // A transfer has one native bank-account leg on each side. Other movements still have one active match globally.
+        match.HasIndex(x => new { x.CompanyId, x.BankAccountId, x.RecordId }).IsUnique()
+            .HasFilter("[ReversalId] IS NULL AND [CandidateKind] = 4")
+            .HasDatabaseName("UX_BankStatementMatches_ActiveTransferLeg");
         match.HasIndex(x => new { x.CompanyId, x.ImportId });
         match.HasOne<FinanceBankStatementLineRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LineId })
             .OnDelete(DeleteBehavior.Restrict);

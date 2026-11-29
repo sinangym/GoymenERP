@@ -116,8 +116,9 @@ public sealed class FinanceOfficialInvoiceIdentityClaimPersistenceModelTests
         using var context = Context();
         Assert.Equal(new[] { "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts",
                 "20261128150123_AddNonCashCreditActuals", "20261128175517_AddVerifiedBankTransactionClaims",
-                "20261129132840_AddBankStatementRegisteredCounterpartyIbans" },
-            context.Database.GetMigrations().TakeLast(4));
+                "20261129132840_AddBankStatementRegisteredCounterpartyIbans",
+                "20261129143902_ScopeBankStatementTransferMatchesToAccountLegs" },
+            context.Database.GetMigrations().TakeLast(5));
         Assert.False(context.Database.HasPendingModelChanges());
         var migration = new BindOfficialInvoiceClaimsToAdmissionReceipts();
         var up = Assert.IsType<SqlOperation>(migration.UpOperations[0]).Sql;

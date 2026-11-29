@@ -965,3 +965,8 @@ CSV/XLSX satırlarının mevcut onaylı hesap bağlamı korunur.
 satırına taşır; sütun üst sınırı aynı sicilin 34 karakteridir. Eski migration ve kayıtlar değiştirilmez. Down'ın ilk
 işlemi, eski 26 karakter kuralına sığmayan kayıt varken `THROW 52421` ile durur (forward fix). SQL, tam CI ve bağımsız
 K3 kabulü ayrıca zorunludur.
+
+## İki banka hesaplı virman mutabakatı
+
+Mevcut Transfer sözleşmesindeki her hesap bacağı aynı kaynak virman kimliğiyle ayrı eşlenir. Diğer hareketlerde şirket/işlem tekilliği korunur; aynı hesap bacağı tekrar eşlenemez. Yeni para hareketi oluşturulmaz.
+20261129143902_ScopeBankStatementTransferMatchesToAccountLegs EF üretimidir. Down, iki bacağın aktif eşlemelerini eski tek kayıt kısıtına sığdıramıyorsa ilk işlemde THROW 52491 ile durur; geçmiş eşlemeler değiştirilmez. Gerçek SQL ve bağımsız K3 kabulü bekler.

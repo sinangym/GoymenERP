@@ -383,6 +383,41 @@ public sealed partial class FinanceBankStatementImportServiceTests
         Assert.Equal(0, run.MappingProvider.Calls);
     }
 
+    [Fact]
+    public async Task The_two_bank_account_legs_of_one_transfer_can_be_matched_once_each_without_another_money_fact()
+    {
+        await using var run = new Run();
+        var transfer = await run.SeedTransferInAsync("100.00", new DateOnly(2026, 11, 17), ownIsSource: true);
+        await run.ReserveAsync("SENTETIK-source-reserve");
+        await run.ParseAsync("SENTETIK-source-parse", Csv.Replace(";100,00;;V-1", ";-100,00;;V-1"));
+        var sourceLine = await run.LineAsync("V-1");
+        var sourceRequest = new ConfirmFinanceBankStatementMatchV1(Guid.NewGuid(), sourceLine,
+            FinanceBankStatementCandidateKindV1.Transfer, transfer);
+        Assert.Equal(CommandOutcome.Succeeded, (await run.Service.ConfirmMatchAsync(run.Context,
+            new("SENTETIK-source-match"), run.ImportId, sourceRequest, default)).Outcome);
+
+        var targetImport = Guid.NewGuid();
+        Assert.Equal(CommandOutcome.Succeeded, (await run.Service.ReserveAsync(run.Context, new("SENTETIK-target-reserve"),
+            new(targetImport, run.OtherBankAccount, FinanceBankStatementFormatV1.Csv, run.Mapping.BankKey), default)).Outcome);
+        await run.ParseAsync("SENTETIK-target-parse", Csv.Replace("V-1", "V-2")
+            .Replace("TR13 0006 2000 0000 0000 0000 02", "TR42 0001 0000 0000 0000 0000 01"), targetImport);
+        var targetLine = await run.LineAsync("V-2");
+        var targetRequest = new ConfirmFinanceBankStatementMatchV1(Guid.NewGuid(), targetLine,
+            FinanceBankStatementCandidateKindV1.Transfer, transfer);
+        Assert.Equal(CommandOutcome.Succeeded, (await run.Service.ConfirmMatchAsync(run.Context,
+            new("SENTETIK-target-match"), targetImport, targetRequest, default)).Outcome);
+        Assert.True((await run.Service.ConfirmMatchAsync(run.Context,
+            new("SENTETIK-target-match"), targetImport, targetRequest, default)).Replayed);
+        var duplicate = await run.Service.ConfirmMatchAsync(run.Context, new("SENTETIK-target-again"), targetImport,
+            targetRequest with { MatchId = Guid.NewGuid() }, default);
+        Assert.Equal((CommandOutcome.VersionConflict, FinanceBankStatementCodesV1.AlreadyMatched),
+            (duplicate.Outcome, duplicate.Code));
+        Assert.Equal(2, await run.Db.BankStatementMatches.CountAsync());
+        Assert.Single(await run.Db.CashTransfers.ToListAsync());
+        Assert.Empty(await run.Db.MoneyEvents.ToListAsync());
+        Assert.Empty(await run.Db.OutgoingMoneyEvents.ToListAsync());
+    }
+
     private sealed class Run : IAsyncDisposable
     {
         public Guid Company { get; } = Guid.NewGuid();

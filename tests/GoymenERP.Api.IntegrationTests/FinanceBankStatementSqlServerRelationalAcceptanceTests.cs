@@ -153,6 +153,70 @@ public sealed partial class FinanceBankStatementSqlServerRelationalAcceptanceTes
         Assert.Equal(52251, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
     }
 
+    [SqlServerFact]
+    public async Task Both_native_transfer_bank_legs_match_once_and_the_forward_fix_Down_preserves_both_reconciliations()
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new ScopeBankStatementTransferMatchesToAccountLegs().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        await run.SeedBankAccountAsync();
+        var targetAccount = Guid.NewGuid();
+        await run.SeedBankAccountAsync(targetAccount, "TR130006200000000000000002");
+        var transfer = Guid.NewGuid();
+        await using (var seed = run.Open())
+        {
+            seed.Db.CashTransfers.Add(new CashTransferRow
+            {
+                Id = transfer, CompanyId = Company, Version = 1, Kind = CashTransferKinds.SameCurrency,
+                SourceKind = CashTransferAccountKinds.Bank, SourceAccountId = BankAccount, SourceCurrencyId = StatementCurrency,
+                SourceAmountText = "100.00", SourceProfileId = "SENTETIK", SourceProfileVersion = "1",
+                TargetKind = CashTransferAccountKinds.Bank, TargetAccountId = targetAccount, TargetCurrencyId = StatementCurrency,
+                TargetAmountText = "100.00", TargetProfileId = "SENTETIK", TargetProfileVersion = "1",
+                OccurredOn = new DateOnly(2026, 11, 17), TransferConfirmed = true, RecordedBy = Actor,
+                RecordedAtUtc = DateTimeOffset.UtcNow,
+            });
+            await seed.Db.SaveChangesAsync();
+        }
+
+        var sourceImport = Guid.NewGuid();
+        var targetImport = Guid.NewGuid();
+        foreach (var (account, import, content, suffix) in new[]
+        {
+            (BankAccount, sourceImport, File.Replace(";100,00;;V-1", ";-100,00;;V-1"), "source"),
+            (targetAccount, targetImport, File.Replace("V-1", "V-2")
+                .Replace("TR13 0006 2000 0000 0000 0000 02", "TR42 0001 0000 0000 0000 0000 01"), "target"),
+        })
+        {
+            await using var scope = run.Open();
+            Assert.Equal(CommandOutcome.Succeeded, (await scope.ReserveAsync("SENTETIK-r-" + suffix, import, account)).Outcome);
+            Assert.Equal(CommandOutcome.Succeeded, (await scope.ParseAsync("SENTETIK-p-" + suffix, import, content)).Outcome);
+            var reference = suffix == "source" ? "V-1" : "V-2";
+            var line = await scope.Db.BankStatementLines.AsNoTracking().SingleAsync(x => x.ImportId == import && x.Reference == reference);
+            var request = new ConfirmFinanceBankStatementMatchV1(Guid.NewGuid(), line.Id,
+                FinanceBankStatementCandidateKindV1.Transfer, transfer);
+            var key = new CommandMetadata("SENTETIK-c-" + suffix);
+            Assert.Equal(CommandOutcome.Succeeded, (await scope.Service.ConfirmMatchAsync(scope.Context, key, import, request, default)).Outcome);
+            Assert.True((await scope.Service.ConfirmMatchAsync(scope.Context, key, import, request, default)).Replayed);
+            Assert.Equal(FinanceBankStatementCodesV1.AlreadyMatched, (await scope.Service.ConfirmMatchAsync(scope.Context,
+                new("SENTETIK-duplicate-" + suffix), import, request with { MatchId = Guid.NewGuid() }, default)).Code);
+            if (account == BankAccount) await run.ExecuteAsync(guard);
+        }
+
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.BankStatementMatches"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashTransfers"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutgoingMoneyEvents"));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType = N'finance.bank-statement-match.confirmed.v1'"));
+        var collision = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "INSERT INTO finance.BankStatementMatches (CompanyId, Id, Version, ImportId, LineId, BankAccountId, CandidateKind, RecordId, "
+            + "CounterpartyCheck, ConfirmedBy, ConfirmedAtUtc) SELECT TOP(1) m.CompanyId, NEWID(), 1, m.ImportId, l.Id, m.BankAccountId, "
+            + "m.CandidateKind, m.RecordId, m.CounterpartyCheck, m.ConfirmedBy, m.ConfirmedAtUtc FROM finance.BankStatementMatches m "
+            + "JOIN finance.BankStatementLines l ON l.CompanyId = m.CompanyId AND l.ImportId = m.ImportId AND l.Id <> m.LineId"));
+        Assert.Contains(collision.Number, new[] { 2601, 2627 });
+        Assert.Equal(52491, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.BankStatementMatches"));
+    }
+
     private sealed class Run(string baseConnection, SqlServerRelationalApiFactory factory) : IAsyncDisposable
     {
         public static async Task<Run> StartAsync()
@@ -186,15 +250,15 @@ public sealed partial class FinanceBankStatementSqlServerRelationalAcceptanceTes
             return new Scope(db, context, service, documents);
         }
 
-        public async Task SeedBankAccountAsync()
+        public async Task SeedBankAccountAsync(Guid? bankAccountId = null, string iban = "TR420001000000000000000001")
         {
             await using var scope = Open();
             var now = DateTimeOffset.UtcNow;
             scope.Db.BankAccounts.Add(new BankAccountRow
             {
-                Id = BankAccount, CompanyId = Company, CurrencyId = StatementCurrency, DisplayName = "SENTETIK hesap", Status = 2,
+                Id = bankAccountId ?? BankAccount, CompanyId = Company, CurrencyId = StatementCurrency, DisplayName = "SENTETIK hesap", Status = 2,
                 Version = 1, ProposedBy = "SENTETIK-proposer", ProposedAtUtc = now, ApprovedBy = "SENTETIK-approver",
-                ApprovedAtUtc = now, UpdatedAtUtc = now, Iban = "TR420001000000000000000001",
+                ApprovedAtUtc = now, UpdatedAtUtc = now, Iban = iban,
             });
             await scope.Db.SaveChangesAsync();
         }
@@ -250,8 +314,8 @@ public sealed partial class FinanceBankStatementSqlServerRelationalAcceptanceTes
     private sealed record Scope(FinanceDbContext Db, FinanceContext Context, FinanceBankStatementImportServiceV1 Service,
         Documents Documents) : IAsyncDisposable
     {
-        public Task<FinanceBankStatementCommandResultV1> ReserveAsync(string key, Guid importId) =>
-            Service.ReserveAsync(Context, new(key), new(importId, BankAccount, FinanceBankStatementFormatV1.Csv, "SENTETIK-BANKA"), default);
+        public Task<FinanceBankStatementCommandResultV1> ReserveAsync(string key, Guid importId, Guid? bankAccountId = null) =>
+            Service.ReserveAsync(Context, new(key), new(importId, bankAccountId ?? BankAccount, FinanceBankStatementFormatV1.Csv, "SENTETIK-BANKA"), default);
 
         public Task<FinanceBankStatementCommandResultV1> ParseAsync(string key, Guid importId, string content)
         {
