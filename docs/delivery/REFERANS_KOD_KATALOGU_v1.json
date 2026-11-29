@@ -930,8 +930,8 @@
           "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceAllocationService.cs",
           "line": 16,
           "anchor": "public sealed class FinanceAllocationService(",
-          "sha256": "38a75b25f2435bd7fefa4fa45225f656205f7662bec7904f5d080c578bdcbb52",
-          "git_blob": "3ae8bc5aa6c6d1186411dfd647d3310d3056f5a4"
+          "sha256": "5ff015ae9714510a6a9527cf39a382c2eb892273b37a82cc8f7689a176d9861a",
+          "git_blob": "f8cb1d0a298d4bca7b4e5c9fe0ac6b38db16022d"
         }
       ],
       "tests": [
@@ -939,14 +939,14 @@
           "path": "tests/GoymenERP.Finance.UnitTests/FinanceAllocationServicePriorityTests.cs",
           "line": 19,
           "anchor": "public async Task Global_balance_codes_and_transferred_capacity_refuse_without_business_changes_and_replay_once(",
-          "sha256": "ff9fb3fa8e5a4d7e5952db87de06315414808f415802100aeba7c73a2f8da7c6",
-          "git_blob": "59de7a6b29b9c067a3293b76352053c9b2ee9e26"
+          "sha256": "b5bbe066caed3ad4bd2e08630e91b7063913489c10ac7f37e8c2429c64c4c6eb",
+          "git_blob": "4cf86d43bcb1ba8c3992075b72c4b9aeec66f53a"
         }
       ],
-      "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
-      "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+      "source_commit": "aee5f788d57e02f909996c7d4f68f067f72507c1",
+      "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+      "historical_ci_url": null,
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -963,7 +963,32 @@
       "decision_refs": [
         "AGENTS.md: Mimari değişmezler; owner iş kararını ayrıca seç"
       ],
-      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı."
+      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
+      "source_refresh_history": [
+        {
+          "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+          "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+          "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+          "sources": [
+            {
+              "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceAllocationService.cs",
+              "line": 16,
+              "anchor": "public sealed class FinanceAllocationService(",
+              "sha256": "38a75b25f2435bd7fefa4fa45225f656205f7662bec7904f5d080c578bdcbb52",
+              "git_blob": "3ae8bc5aa6c6d1186411dfd647d3310d3056f5a4"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Finance.UnitTests/FinanceAllocationServicePriorityTests.cs",
+              "line": 19,
+              "anchor": "public async Task Global_balance_codes_and_transferred_capacity_refuse_without_business_changes_and_replay_once(",
+              "sha256": "ff9fb3fa8e5a4d7e5952db87de06315414808f415802100aeba7c73a2f8da7c6",
+              "git_blob": "59de7a6b29b9c067a3293b76352053c9b2ee9e26"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "REF-EXPENSE-01",
@@ -3623,29 +3648,46 @@
     "runtime_acceptance": "NOT_RUN"
   },
   "source_evidence_refresh": {
-    "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
+    "source_commit": "aee5f788d57e02f909996c7d4f68f067f72507c1",
     "checked_items": 109,
     "updated_references": [
-      "REF-CARD-01",
-      "REF-INVOICE-01",
-      "REF-OPENITEM-01",
-      "REF-WORK-01",
-      "REF-WORK-03",
-      "REF-AI-02",
-      "REF-AI-03",
-      "REF-AI-04",
-      "REF-REPORT-01",
-      "REF-MIGRATION-01",
-      "REF-AUTHORITY-01",
-      "REF-FIXTURE-01"
+      "REF-ALLOCATE-01"
     ],
     "historical_ci_downgraded": [
-      "REF-AUTHORITY-01"
+      "REF-ALLOCATE-01"
     ],
     "historical_evidence_counts": {
-      "SOURCE_AND_TEST_ONLY": 30,
-      "HISTORICAL_CI_TREE_MATCH": 20
+      "SOURCE_AND_TEST_ONLY": 31,
+      "HISTORICAL_CI_TREE_MATCH": 19
     },
     "runtime_acceptance": "NOT_RUN"
-  }
+  },
+  "source_evidence_refresh_history": [
+    {
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
+      "checked_items": 109,
+      "updated_references": [
+        "REF-CARD-01",
+        "REF-INVOICE-01",
+        "REF-OPENITEM-01",
+        "REF-WORK-01",
+        "REF-WORK-03",
+        "REF-AI-02",
+        "REF-AI-03",
+        "REF-AI-04",
+        "REF-REPORT-01",
+        "REF-MIGRATION-01",
+        "REF-AUTHORITY-01",
+        "REF-FIXTURE-01"
+      ],
+      "historical_ci_downgraded": [
+        "REF-AUTHORITY-01"
+      ],
+      "historical_evidence_counts": {
+        "SOURCE_AND_TEST_ONLY": 30,
+        "HISTORICAL_CI_TREE_MATCH": 20
+      },
+      "runtime_acceptance": "NOT_RUN"
+    }
+  ]
 }

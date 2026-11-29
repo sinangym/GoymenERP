@@ -3032,7 +3032,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "YOL-D45 answered: economic date determines inclusion, due date determines aging, ERP record time remains audit; no backfill or closed-period/report snapshot mutation. Native invoice economic dates and immutable dated customer-return reductions are connected in db64ee417/f88f40c7a source. Native EF migration20261129213530/first locked Down52450 committed af1278915;50 targeted Finance ordinary/model tests passed0skip. Actual SQL pending; allocation/payment-allocation creation/release and invoice cancellation still lack verified economic-effect dates and remain explicitly unavailable. Historical aging is not functionally complete, and current balances must never substitute for historical evidence. Existing report/export/auditor and saved-view source is reused.",
+      "next_action": "YOL-D45 recorded. Native invoice, dated return, receipt/payment allocation create and release dates are connected, including nullable EF history-safe schema and blank date UI inputs. Finance68PASS0skip, focused merged UI100PASS, TSC0. Unknown legacy dates, invoice cancellation/automatic releases and beneficiary transfers still fail closed; historical aging is not yet fully complete. Real SQL/fullCI/browser/two exact-head K3 remain mandatory.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -9355,7 +9355,7 @@
     "not_promised": "%42 veya başka tasarruf oranı ölçülmüş sonuç değildir."
   },
   "integration_acceptance_checkpoint_20261130": {
-    "source_candidate": "af1278915",
+    "source_candidate": "aee5f788d57e02f909996c7d4f68f067f72507c1",
     "frozen_source": "cc5a23e17025d2a831acff2692def9479a5c6b54",
     "tested_merge": "0ace4eead5c41f4e6b3680c243af10d0d4c73c5d",
     "ci_run": 46296323025,
@@ -9386,7 +9386,7 @@
       }
     },
     "evidence_boundary": "All three jobs terminal failure; observed TRX results only, incomplete groups are not accepted. No result transferred to newer local candidate;267 failed observations are not267 independent root causes. Earlier49bce receipts remain valid history. No new push/retry/cancel.",
-    "current_bounded_evidence": "YOL-D45 decision478910b2f; native invoice/dated return source db64ee417/f88f40c7a and migration af1278915. API source build0warnings0errors before migration; targeted Finance50PASS0skip includes migration operation guards, not real SQL. Product82PASS0skip; Purchasing36PASS0skip. Prior API105PASS2FAIL0skip retained; fixture corrections e45c084f9 not yet rerun.",
-    "remaining": "Verified allocation/payment-allocation creation/release and cancellation economic dates, final candidate pins, full exact-head SQL/CI/browser and two full independent K3. Frozen review incomplete, no APPROVE. Real providers/grants/activation remain closed."
+    "current_bounded_evidence": "Native allocation economic-date source cda913d76, EF migration9b7db0dee protected Down52453, UIa779da737. Finance68PASS0skip; merged date/reporting/margin UI100PASS; correction replay/native revision UI53PASS; current TSC exit0; native ArchitectureGuard1PASS after exact hash refresh (initial stale pins failure retained). AI native receipt regression1PASS after harness writer injection. These are bounded local proofs, not real SQL or full candidate acceptance.",
+    "remaining": "Invoice cancellation/automatic-release and beneficiary transfer economic-date completeness, B3 owner form handoff, recovery missing four native replay stores, final candidate pins, full exact-head SQL/CI/browser and two full independent K3. Frozen reviews incomplete, no APPROVE. Providers/grants/activation remain closed."
   }
 }
