@@ -5,9 +5,11 @@ using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -159,6 +161,8 @@ public sealed partial class FinanceInvoiceOpenItemCancellationSqlServerRelationa
     public async Task A_confirmed_cancellation_releases_the_allocation_and_the_advance_stays_without_a_cash_movement()
     {
         await using var run = await Run.StartAsync();
+        var economicDateRollbackGuard = Assert.IsType<SqlOperation>(new RetainCancellationEconomicDates().DownOperations[0]).Sql;
+        Assert.Equal(1, await run.ScalarAsync<int>(economicDateRollbackGuard + "\nSELECT 1;"));
         var invoice = Invoice(FinanceInvoiceProducerV1.Sales, Installment(1, "300.00"), Installment(2, "200.00")) with { EconomicDate = new(2026, 11, 1) };
         Assert.Equal(CommandOutcome.Succeeded, (await run.AdmitAsync("confirm-1", invoice)).Outcome);
         var allocationId = await run.AllocateAsync(invoice.Installments[1].OpenItemId, new(2026, 11, 10));
@@ -167,6 +171,8 @@ public sealed partial class FinanceInvoiceOpenItemCancellationSqlServerRelationa
         var confirmed = await run.CancelAsync("confirm-cancel", confirmation);
         Assert.Equal(CommandOutcome.Succeeded, confirmed.Outcome);
         Assert.Equal(2, confirmed.OpenItemIds.Count);
+        var refusedDateRollback = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(economicDateRollbackGuard + "\nSELECT 1;"));
+        Assert.Equal(52454, refusedDateRollback.Number);
 
         Assert.Equal(2, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.OpenItems WHERE SourceId = @id AND Status = 3 AND OutstandingAmountText = N'0'",

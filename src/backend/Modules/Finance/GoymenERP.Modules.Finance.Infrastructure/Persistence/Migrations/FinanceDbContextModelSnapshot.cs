@@ -1479,6 +1479,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<Guid?>("ReleaseCancellationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly?>("ReleaseEconomicDate")
                         .HasColumnType("date");
 
@@ -1506,6 +1509,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId", "OpenItemId", "ReleaseCancellationId");
+
                     b.HasIndex("CompanyId", "OpenItemId", "Status");
 
                     b.HasIndex("CompanyId", "SourceId", "Status");
@@ -1514,7 +1519,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Allocations_Beneficiary", "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR ([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')");
 
-                            t.HasCheckConstraint("CK_Allocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2))");
+                            t.HasCheckConstraint("CK_Allocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2)) AND ([ReleaseCancellationId] IS NULL OR ([ReleaseCancellationId] <> '00000000-0000-0000-0000-000000000000' AND [Status] = 2))");
 
                             t.HasCheckConstraint("CK_Allocations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
 
@@ -2461,6 +2466,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(128)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<DateOnly?>("EconomicDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("IdempotencyKeyHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -2509,6 +2517,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("InvoiceCancellations", "finance", t =>
                         {
+                            t.HasCheckConstraint("CK_InvoiceCancellations_EconomicDate", "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'");
+
                             t.HasCheckConstraint("CK_InvoiceCancellations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_InvoiceCancellations_Text", "LEN([SourceKind]) > 0 AND LEN([InvoiceVersion]) > 0 AND LEN([Reason]) > 0 AND LEN([IdempotencyKeyHash]) = 64 AND LEN([PayloadHash]) = 64 AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0 AND ISJSON([ResultJson]) = 1");
@@ -3580,6 +3590,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<Guid?>("ReleaseCancellationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly?>("ReleaseEconomicDate")
                         .HasColumnType("date");
 
@@ -3606,6 +3619,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("CompanyId", "Id");
 
+                    b.HasIndex("CompanyId", "OpenItemId", "ReleaseCancellationId");
+
                     b.HasIndex("CompanyId", "OpenItemId", "Status");
 
                     b.HasIndex("CompanyId", "PaymentId", "Status");
@@ -3614,7 +3629,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_PaymentAllocations_Beneficiary", "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR ([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')");
 
-                            t.HasCheckConstraint("CK_PaymentAllocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2))");
+                            t.HasCheckConstraint("CK_PaymentAllocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2)) AND ([ReleaseCancellationId] IS NULL OR ([ReleaseCancellationId] <> '00000000-0000-0000-0000-000000000000' AND [Status] = 2))");
 
                             t.HasCheckConstraint("CK_PaymentAllocations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PaymentId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
 
@@ -5320,6 +5335,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceInvoiceCancellationItemRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OpenItemId", "ReleaseCancellationId")
+                        .HasPrincipalKey("CompanyId", "OpenItemId", "CancellationId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementImportRow", b =>
@@ -5667,6 +5688,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceInvoiceCancellationItemRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OpenItemId", "ReleaseCancellationId")
+                        .HasPrincipalKey("CompanyId", "OpenItemId", "CancellationId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinancePaymentAllocationStateRow", b =>
