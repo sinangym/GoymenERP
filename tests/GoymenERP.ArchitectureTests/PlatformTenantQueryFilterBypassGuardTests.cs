@@ -405,7 +405,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
-                "f0de75db28c5df25c8d555ae17dd39bd15432d90041d52f9a8811224591e0727",
+                "af934cea8c166020ae86169981faa23d7759de3b9c956c92dfa851a2e370a0f5",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -728,7 +728,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ["tools/relational_inventory/work.txt"] =
                 // Re-fingerprinted for tren-1 wave 1: +1 facts, ordinal-sorted (6e3a97bd… -> f745f376…).
                 // Source candidate cf039b3eb: measured 57b8c6be -> 62cc81e4; semantic K3 acceptance remains pending.
-                "05a2f65e514dea1040d7f35c21394de9a8065ca14c43d5e0ed4762fa08ad53c0",
+                "31f805cbca974532df9ef53e5cf04652a9181b5fe15d6381cb3bb6b24c4bbcad",
         };
     private const string ContinuousIntegrationWorkflowPath = ".github/workflows/ci.yml";
     private const string BackendTestGroupVerifierPath = "tools/verify_backend_test_groups.py";
@@ -1559,9 +1559,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs"] = new("e71a20ea9f3a996cbb55b5e856c741edeac21da5d9f4c944a55132d054bdfb2b", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // Native company/owner quota range lock and narrow SQL race classification only; K3 and real SQL pending.
-                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/AssistantMemory/WorkAssistantMemoryServiceV1.cs"] = new("82ecf16c57ecc8459a2d47a3574913d5c9923865af9453b6d69c7b4943c52b77", new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["FromSqlInterpolated"] = 1 }),
+                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/AssistantMemory/WorkAssistantMemoryServiceV1.cs"] = new("0850dffb1b644e646dc69eff99547367aae73c465a727bba7610dca82f29bb3d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["FromSqlInterpolated"] = 1 }),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/ApprovalRules/WorkApprovalRuleServiceV1.cs"] = new("aaac32f4061fbadacc111b06d121bf985492842a31bd8065d7c716c5ce3bde07", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/ApprovalRules/WorkApprovalRuleServiceV1.cs"] = new("6fe7051f93db259d9dba282439b5a725c4b8caf6baf68db110b9bb83e3a6a7bb", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/ApprovalFollowUp/WorkApprovalFollowUpMaintenanceV1.cs"] = new("83bdc1d61340a32a6922b96e34b3cf07a9878cd8f66022a7163e2f0ac2ec4f1f", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -1792,7 +1792,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryGoodsReceiptParticipant.Unordered.cs"] =
-                    new("e3f28ad6577e54c08a2983003ba12de6b286698fb356722c734a2e2b3e0026ff",
+                    new("fe45b669a94af270d90fc09934266d9f4242b17912011dc06f79b08c8fbfbfad",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Native same-company borrowed transaction and participant/lock port only; no owned connection or general SQL.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryPhysicalAllocationDemandCapWriter.BaseUnitV2.cs"] =
