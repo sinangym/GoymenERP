@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed class AiBankInstitutionPreparationTests
+public sealed partial class AiBankInstitutionPreparationTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid Bank = Guid.Parse("22222222-2222-4222-8222-222222222222");

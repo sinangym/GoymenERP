@@ -1,5 +1,6 @@
 export const BANK_PREPARATION_TEXT = {
-  tab: 'Ayar taslağı', title: 'Banka kurumu değişikliği hazırla', intro: 'Bu sınırlı yapılandırılmış hazırlama alanıdır; doğal dil komutu yürütmez. Gerçek mevcut katalog korunur; yalnız seçtiğiniz banka kaydı değişir veya yeni kayıt önerilir.',
+  tab: 'Ayar taslağı', title: 'Banka kurumu değişikliği hazırla', intro: 'Seçtiğiniz banka kurumu için değişikliği anlatın veya alanları kendiniz doldurun. Gerçek mevcut katalog korunur; yapay zekâ yalnız önizleme ve form önerisi hazırlar, işlem yürütmez.',
+  question: 'İstenen değişiklik', fromText: 'Metinden taslak hazırla',
   choose: 'Yeni banka kurumu', name: 'Kurum adı', eft: 'EFT kodu', active: 'Etkin', from: 'Geçerlilik başlangıcı', through: 'Geçerlilik sonu', reason: 'Değişiklik gerekçesi',
   preview: 'Kaynak ve alan farklarını göster', open: 'İnsan hazırlama formuna aktar', unavailable: 'Hazırlama kaynağı kullanılamıyor veya değişti. Yeniden okuyun.',
   unknown: 'Görev ayrılığı ve etkilenen işlemler değerlendirilmedi. Bu önizleme güvenlik onayı değildir.',

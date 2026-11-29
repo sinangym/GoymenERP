@@ -97,3 +97,20 @@ it('discards the panel proposal result when the same actor starts a new session 
   await act(async () => { release?.(json(preparation())); await pending })
   expect(screen.queryByRole('button', { name: BANK_PREPARATION_TEXT.open })).toBeNull()
 })
+
+it('language preparation consumes the native gateway schema result and reuses the existing form handoff', async () => {
+  const requests: unknown[] = [], question = 'Kurum adını Yeni sentetik yap, etkinliği kapat. Gerekçe Açık gerekçe.'
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') { expect(url).toContain('/from-text'); requests.push(JSON.parse(String(init.body))); return json({ proposal, preparation: preparation() }) }
+    return json(workspace())
+  }))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  render(<MemoryRouter><QueryClientProvider client={client}><BankInstitutionPreparationPanel companyId={identity.company} /></QueryClientProvider></MemoryRouter>)
+  await screen.findByLabelText(BANK_PREPARATION_TEXT.choose)
+  fireEvent.change(screen.getByLabelText(BANK_PREPARATION_TEXT.choose), { target: { value: bank } })
+  fireEvent.change(screen.getByLabelText(BANK_PREPARATION_TEXT.question), { target: { value: question } })
+  fireEvent.click(screen.getByRole('button', { name: BANK_PREPARATION_TEXT.fromText }))
+  await screen.findByRole('button', { name: BANK_PREPARATION_TEXT.open })
+  expect(requests).toEqual([{ question, expectedVersion: '1', bankInstitutionId: bank }])
+  expect(screen.getByText(BANK_PREPARATION_TEXT.unknown)).not.toBeNull()
+})

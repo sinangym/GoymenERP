@@ -97,5 +97,44 @@ public sealed class AiBankInstitutionPreparationServiceV1(ISettingsBankInstituti
                 || !company.IsResolved || companyId == Guid.Empty || company.CompanyId != companyId || !user.CanAccessCompany(companyId)) throw new Denied();
         }
     }
+    /// <summary>Actual owner context for language preparation. No fabricated write request is used to obtain a read.</summary>
+    internal async Task<AiBankInstitutionPreparationSourceV1?> ReadSourceAsync(string expectedVersion, Guid? bankId, CancellationToken token)
+    {
+        var actor = user.UserId; var companyId = company.CompanyId;
+        async Task Fence()
+        {
+            token.ThrowIfCancellationRequested();
+            if (!runtime.Value.Enabled || !user.IsAuthenticated || string.IsNullOrWhiteSpace(actor) || user.UserId != actor
+                || !company.IsResolved || companyId == Guid.Empty || company.CompanyId != companyId || !user.CanAccessCompany(companyId)) throw new Denied();
+            foreach (var permission in new[] { ErpPermissions.AiPanelUse, SettingsFinancePolicyPermissionsV1.Prepare })
+            {
+                var scope = await authority.RevalidatePermissionScopeAsync(permission, companyId, token);
+                token.ThrowIfCancellationRequested();
+                if (scope is not { IsGranted: true, IsCompanyWide: true } || !user.IsAuthenticated || user.UserId != actor
+                    || !company.IsResolved || company.CompanyId != companyId || !user.CanAccessCompany(companyId) || !runtime.Value.Enabled) throw new Denied();
+            }
+        }
+        try
+        {
+            if (!FinancePolicyRulesV1.TryVersion(expectedVersion, out var expected) || bankId == Guid.Empty) return null;
+            await Fence(); var first = await owner.GetBankInstitutionsAsync(token); await Fence();
+            var firstJson = JsonSerializer.Serialize(first);
+            var second = await owner.GetBankInstitutionsAsync(token); await Fence();
+            if (first.CompanyId != companyId || second.CompanyId != companyId || firstJson != JsonSerializer.Serialize(second)
+                || second.Versions.Any(x => x.CompanyId != companyId || x.Version < 1)
+                || second.Versions.Select(x => x.Version).Distinct().Count() != second.Versions.Count) return null;
+            var latest = second.Versions.OrderByDescending(x => x.Version).FirstOrDefault();
+            if ((latest?.Version ?? 0) != expected) return null;
+            var selected = bankId is { } id ? latest?.Entries.SingleOrDefault(x => x.BankInstitutionId == id) : null;
+            if (bankId is not null && selected is null) return null;
+            return new(companyId, actor!, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(firstJson))),
+                expectedVersion, second.BusinessDate, latest?.ValidFrom, latest?.ValidThrough, selected);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception) { return null; }
+    }
     private sealed class Denied : Exception;
 }
+
+internal sealed record AiBankInstitutionPreparationSourceV1(Guid CompanyId, string ActorId, string SourceSha256,
+    string ExpectedVersion, DateOnly BusinessDate, DateOnly? ValidFrom, DateOnly? ValidThrough, SettingsBankInstitutionSnapshotV1? Selected);
