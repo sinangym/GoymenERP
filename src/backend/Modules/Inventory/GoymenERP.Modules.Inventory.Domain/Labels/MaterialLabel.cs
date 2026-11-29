@@ -102,11 +102,13 @@ public sealed class MaterialLabel
     [System.Text.Json.Serialization.JsonIgnore]
     public StockBaseUnitBindingV1? BaseUnitBinding { get; private init; }
     public static MaterialLabel InBaseUnit(Guid id, Guid companyId, string code, Guid productId, Guid lotId,
-        string productVersion, StockBaseUnitBindingV1 binding, IEnumerable<string>? requiredDocuments = null)
+        string productVersion, StockBaseUnitBindingV1 binding, IEnumerable<string>? requiredDocuments = null,
+        string? heatNumber = null, string? coilNumber = null)
     {
         ArgumentNullException.ThrowIfNull(binding);
         if (binding.CompanyId != companyId) throw new ArgumentException("A physical label and its unit belong to one company.");
-        return new MaterialLabel(id, companyId, code, productId, lotId, productVersion, requiredDocuments) { BaseUnitBinding = binding };
+        return new MaterialLabel(id, companyId, code, productId, lotId, productVersion, requiredDocuments,
+            heatNumber, coilNumber) { BaseUnitBinding = binding };
     }
 
     /// <summary>The physical identity. It never changes, whatever is printed.</summary>

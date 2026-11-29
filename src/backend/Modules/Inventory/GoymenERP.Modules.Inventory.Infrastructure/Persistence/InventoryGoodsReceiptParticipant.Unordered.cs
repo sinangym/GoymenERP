@@ -62,7 +62,8 @@ public sealed partial class InventoryGoodsReceiptParticipant
                     source.ExpectedProductVersion, request.RequiredDocuments, request.HeatNumber, request.CoilNumber)
                 : MaterialLabel.InBaseUnit(request.LabelId, companyId, request.LabelCode, source.ProductId, request.LotId,
                     source.ExpectedProductVersion, new StockBaseUnitBindingV1(companyId, source.UnitId,
-                        source.UnitProfileId, source.UnitProfileVersion, profile.Scale), request.RequiredDocuments);
+                        source.UnitProfileId, source.UnitProfileVersion, profile.Scale), request.RequiredDocuments,
+                    request.HeatNumber, request.CoilNumber);
             var position = new StockPosition(companyId, new StockOwner(request.OwnerKind, request.OwnerId),
                 new StockCustodian(request.CustodianKind, request.CustodianId), request.LocationId, label, request.InitialBlock);
             var line = request.BaseQuantity is { } quantity

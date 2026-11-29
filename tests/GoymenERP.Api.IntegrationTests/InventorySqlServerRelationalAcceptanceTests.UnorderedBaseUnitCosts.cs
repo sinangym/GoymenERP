@@ -24,7 +24,23 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task Whole_native_unordered_base_receipt_initial_cost_updates_current_pool_once_without_rewriting_physical_or_stamp_history()
     {
-        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "FIRST");
+        await using var run = await Run.StartAsync();
+        var receipt = await NativeBaseReceiptAsync(run, "FIRST", heatNumber: "SENTETIK-HEAT", coilNumber: "SENTETIK-COIL");
+        Assert.Equal(receipt.Request.HeatNumber, await run.ScalarAsync<string>("SELECT HeatNumber FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(receipt.Request.CoilNumber, await run.ScalarAsync<string>("SELECT CoilNumber FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
+        await using (var connection = new SqlConnection(run.Factory.DatabaseConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var transaction = (DbTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
+            var settings = GoodsReceiptSettings(run);
+            var profile = await settings.GetUnitProfileAsync(receipt.Request.Source.UnitId, receipt.Request.Source.BusinessDate);
+            await using var participant = await InventoryGoodsReceiptParticipant.EnlistAsync(connection, transaction, CompanyA,
+                settings, baseUnitProducts: new SyntheticBaseReceiptProduct(profile));
+            var replay = await participant.StageAsync(receipt.Request, ReceiptMetadata(run, "base-cost-FIRST", "SENTETIK-retry"));
+            Assert.True(replay.IsReplay); Assert.Equal(receipt.Result.OriginalCorrelationId, replay.OriginalCorrelationId);
+            Assert.Equal(receipt.Result.LabelId, replay.LabelId); Assert.Equal(receipt.Result.LabelVersion, replay.LabelVersion);
+            await transaction.CommitAsync();
+        }
         var source = BaseReceiptCostEvent(receipt.Request, receipt.Result);
         var stamp = await run.ScalarAsync<string>("SELECT EvidenceJson FROM inventory.MovementCostStamps WHERE MovementId=@id AND CurrencyId=@currency", ("@id", receipt.Request.MovementId), ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira));
         var hash = await run.ScalarAsync<string>("SELECT PayloadHash FROM inventory.Movements WHERE Id=@id", ("@id", receipt.Request.MovementId));
@@ -136,7 +152,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements"));
     }
 
-    private static async Task<(InventoryUnorderedGoodsReceiptRequestV2 Request, InventoryUnorderedGoodsReceiptResultV2 Result)> NativeBaseReceiptAsync(Run run, string suffix, decimal quantity = 3m)
+    private static async Task<(InventoryUnorderedGoodsReceiptRequestV2 Request, InventoryUnorderedGoodsReceiptResultV2 Result)> NativeBaseReceiptAsync(
+        Run run, string suffix, decimal quantity = 3m, string? heatNumber = null, string? coilNumber = null)
     {
         var settings = GoodsReceiptSettings(run); var day = DateOnly.FromDateTime(BaseReceiptTime.UtcDateTime);
         var profile = await settings.GetUnitProfileAsync(SettingsUnitIdentitiesV1.Piece, day);
@@ -144,7 +161,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var request = new InventoryUnorderedGoodsReceiptRequestV2(Guid.NewGuid(),
             new(CompanyA, Guid.NewGuid(), Guid.NewGuid(), "1", Product, "1", profile.UnitId, profile.Profile.ProfileId,
                 profile.Profile.Version, quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), BaseReceiptTime, day), Guid.NewGuid(), Guid.NewGuid(), "SYN-BASE-COST-" + suffix,
-            null, null, [], StockPartyKind.Company, CompanyA, StockPartyKind.Company, CompanyA,
+            heatNumber, coilNumber, [], StockPartyKind.Company, CompanyA, StockPartyKind.Company, CompanyA,
             await run.LocationOfAsync(CompanyA), BlockState.Free, Guid.NewGuid(), null, BaseQuantity: quantity);
         await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString); await connection.OpenAsync();
         await using var transaction = (DbTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
