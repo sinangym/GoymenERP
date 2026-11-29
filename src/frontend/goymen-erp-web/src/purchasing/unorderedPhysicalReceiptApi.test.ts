@@ -1,3 +1,5 @@
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { useCommandAttempt } from '../settings/useCommandAttempt'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { UnorderedAcceptanceRecord } from './unorderedAcceptanceContract'
 import { fetchUnorderedPhysicalOptionsById, decodeUnorderedPhysicalOptions, decodeUnorderedPhysicalReceipt, isUnorderedPhysicalRequest,
@@ -15,14 +17,14 @@ const source: UnorderedAcceptanceRecord = {
 const scope = { companyId: id(1), actorId: 'SENTETIK-physical', sessionBinding: 'SENTETIK-session', contextRevision: 1 }
 const request: UnorderedPhysicalRequest = { receiptId: id(10), expectedAcceptanceVersion: '1', lotId: id(11), labelId: id(12),
   movementId: id(13), locationId: id(14), labelCode: 'SENTETIK-label', heatNumber: null, coilNumber: null, measuredQuantityKg: '2', pieceCount: null }
-function receipt() {
-  return { record: { occurrence: source, physical: request, recordedBy: scope.actorId, recordedAtUtc: '2026-11-28T08:00:00+00:00',
-    stock: { companyId: id(1), receiptId: id(10), acceptanceId: id(2), acceptanceLineId: id(3), acceptanceVersion: '1', productId: id(6), productVersion: '9',
+function receipt(physical = request) {
+  return { record: { occurrence: source, physical, recordedBy: scope.actorId, recordedAtUtc: '2026-11-28T08:00:00+00:00',
+    stock: { companyId: id(1), receiptId: physical.receiptId, acceptanceId: id(2), acceptanceLineId: id(3), acceptanceVersion: '1', productId: id(6), productVersion: '9',
       unitId: id(7), unitProfileId: id(9), unitProfileVersion: 5, acceptedQuantity: '2', businessDate: '2026-11-28', occurredAtUtc: source.source.occurredAtUtc,
-      lotId: id(11), labelId: id(12), labelVersion: '1', movementId: id(13), quantityKg: '2', pieceCount: null, originalCorrelationId: 'SENTETIK-original' } },
+      lotId: physical.lotId, labelId: physical.labelId, labelVersion: '1', movementId: physical.movementId, quantityKg: '2', pieceCount: null, originalCorrelationId: 'SENTETIK-original' } },
     isReplay: false, originalCorrelationId: 'SENTETIK-original' }
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {cleanup();sessionStorage.clear();vi.unstubAllGlobals()})
 it('binds actual owner read and receipt to the entire immutable source, actors and physical identities', () => {
   const options = { occurrence: source, locations: [{ locationId: id(14), locationCode: 'SENTETIK', locationName: 'SENTETIK location', siteName: 'SENTETIK site' }], searchWindowFull: false }
   expect(decodeUnorderedPhysicalOptions(options, source)).not.toBeNull()
@@ -96,4 +98,25 @@ it('never releases a retained receipt after current receipt authority is refused
     return Promise.resolve(new Response(JSON.stringify(options), { status: 200 }))
   }))
   expect(await fetchUnorderedPhysicalOptionsById(scope, id(2), id(3), () => live)).toEqual({ type: 'fence-stale' })
+})
+
+
+it.each([[409,'concurrent_change'],[422,'validation_failed']] as const)('releases a native pre-commit %s refusal for an edited physical attempt without reusing its key',async(status,code)=>{
+ const edited={...request,receiptId:id(21),lotId:id(22),labelId:id(23),movementId:id(24),labelCode:'SENTETIK-corrected-label'}
+ const fetcher=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({code}),{status}))
+  .mockResolvedValueOnce(new Response(JSON.stringify(receipt(edited)),{status:201}))
+ vi.stubGlobal('fetch',fetcher)
+ const execute=(body:unknown,key:string)=>recordUnorderedPhysicalReceipt(scope,source,body as UnorderedPhysicalRequest,key,()=>scope)
+ const view=renderHook(()=>useCommandAttempt({storeKey:'SENTETIK-unordered-physical',execute,accepts:isUnorderedPhysicalRequest}))
+ await act(async()=>{await view.result.current.run(request,key=>execute(request,key))})
+ expect(view.result.current.status).toMatchObject({kind:'refused',status,code})
+ expect(view.result.current.hasPendingRetry).toBe(false)
+ await act(async()=>{await view.result.current.run(edited,key=>execute(edited,key))})
+ expect(view.result.current.status.kind).toBe('applied')
+ expect(fetcher.mock.calls[1][1].headers['Idempotency-Key']).not.toBe(fetcher.mock.calls[0][1].headers['Idempotency-Key'])
+ expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual(edited)
+})
+it.each([[409,'same_key_payload_mismatch'],[409,'unknown-conflict'],[422,'unknown-validation']] as const)('does not settle an unproven refusal %s/%s',async(status,code)=>{
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({code}),{status})))
+ expect((await recordUnorderedPhysicalReceipt(scope,source,request,'SENTETIK',()=>scope)).type).toBe('unknown')
 })

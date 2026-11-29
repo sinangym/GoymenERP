@@ -149,6 +149,12 @@ export async function recordUnorderedPhysicalReceipt(scope: UnorderedAcceptanceS
     }
     // A late response authority fence can follow a committed transaction. Keep the original key and body.
     if ([401, 403].includes(response.status)) return { type: 'unknown', reason: 'unexpected' }
+    // These native host refusals precede commit and leave no physical receipt. A known refusal
+    // must release the form so a duplicate label or invalid quantity can be corrected.
+    // Same-key payload mismatch and unrecognized conflicts cannot settle an unknown attempt.
+    if (object(body) && (response.status === 409 && body.code === 'concurrent_change'
+      || response.status === 422 && body.code === 'validation_failed'))
+      return { type: 'refused', status: response.status, code: body.code as string, companyId: null, groupCode: null, replayed: false }
     if ([409, 422].includes(response.status)) return { type: 'unknown', reason: 'unexpected' }
     if ([400, 404, 415].includes(response.status))
       return { type: 'refused', status: response.status, code: null, companyId: null, groupCode: null, replayed: false }
