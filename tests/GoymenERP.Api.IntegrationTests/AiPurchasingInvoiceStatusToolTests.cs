@@ -160,7 +160,7 @@ public sealed class AiPurchasingInvoiceStatusToolTests
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested(); OnProbe?.Invoke(permission, ++Probes);
-            return Task.FromResult(denied.Contains(permission) ? PermissionScope.Denied : new PermissionScope(true, true, new HashSet<string> { "SENTETIK" }, [], [], []));
+            return Task.FromResult(denied.Contains(permission) ? PermissionScope.Denied : new PermissionScope(true, true, new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
         }
     }
     private static PurchaseIncomingInvoiceSnapshot Snapshot(Guid id, Guid company, PurchaseIncomingInvoiceStatus status)
