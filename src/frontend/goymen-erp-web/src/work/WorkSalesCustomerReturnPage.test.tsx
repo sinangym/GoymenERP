@@ -1,10 +1,13 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
+import {useEffect} from 'react'
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {createMemoryRouter, RouterProvider} from 'react-router'
 import {QueryClient} from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import {AppShell} from '../shell/AppShell'
 import {ShellProvider} from '../shell/ShellProvider'
+import {useShellState} from '../shell/shellContext'
+import {capabilityFailClosed, hasCapability, type ShellState} from '../shell/shellState'
 import {COMPANY_A, COMPANY_B, IDENTITY, installFetch, json, problem} from '../settings/testHarness'
 import {workRoutes} from './workRoutes'
 import {WORK_DECISION_TEXT as W} from './workDecisionText'
@@ -16,10 +19,16 @@ import {salesCustomerReturnFixture as fixture, salesCustomerReturnHuman as human
 import {decodeWorkDecisionPreview, exactNativeClrAmount as amount, isWorkPackageEffectiveDate as date, sendWorkDecision} from './workDecisionApi'
 const originalActor = IDENTITY.userId, ownerPath = `/work/decisions/${kind}/${id}`
 afterEach(() => {cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.assign(IDENTITY, {authenticationSessionBinding: null, userId: originalActor})})
-function mount(client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0, staleTime: 0}}})) {
+function mount(client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0, staleTime: 0}}}),
+  observeShell?: (state: ShellState) => void) {
   // Integration source expects root's exact common codec/Page/purpose route composition; no test-only UI engine.
   const router = createMemoryRouter([{path: '/', element: <AppShell/>, children: workRoutes}], {initialEntries: [`/onaylarim/${kind}/${id}`]})
-  render(<ShellProvider queryClient={client}><RouterProvider router={router}/></ShellProvider>); return client
+  render(<ShellProvider queryClient={client}>{observeShell ? <ObserveShell onChange={observeShell}/> : null}<RouterProvider router={router}/></ShellProvider>); return client
+}
+function ObserveShell({onChange}: {readonly onChange: (state: ShellState) => void}) {
+  const state = useShellState()
+  useEffect(() => onChange(state), [onChange, state])
+  return null
 }
 function result(approve = true, replayed = false, state = approve ? 'Approved' : 'Rejected') {
   return json({companyId: COMPANY_A, kind, itemId: id, state, replayed, originalCorrelationId: 'SENTETIK-original-return'}, 200,
@@ -110,8 +119,26 @@ describe('Sales return complete readonly human and actual common Work protocol (
     await waitFor(() => expect(document.querySelector('[data-state="not-found"]')).not.toBeNull())
     expect(screen.queryByRole('region', {name: T.title})).toBeNull(); expect(screen.queryByRole('button', {name: W.retry})).toBeNull()
     expect(calls.filter(c => c.url.includes(ownerPath) && c.method === 'GET')).toHaveLength(1)
-    cleanup(); capabilities.push(cap); mount(); await screen.findByRole('button', {name: W.retry})
-    fireEvent.click(screen.getByRole('button', {name: W.retry})); await screen.findByText(W.done)
+    cleanup(); capabilities.push(cap)
+    let currentShell: ShellState | null = null
+    mount(undefined, state => {currentShell = state})
+    // A restored retry button alone is not evidence that this route's fresh authority
+    // and its scope effects have settled. Observe the actual shell, never a mock grant.
+    await waitFor(() => {
+      expect(currentShell).not.toBeNull()
+      const state = currentShell!
+      expect(state.phase).toBe('idle')
+      expect(state.activeContext?.companyId).toBe(COMPANY_A)
+      expect(state.activeContext?.userId).toBe(IDENTITY.userId)
+      expect(state.sessionBinding).toBe(IDENTITY.authenticationSessionBinding)
+      expect(state.routeEntryKey).toBe(`/onaylarim/${kind}/${id}`)
+      expect(state.verifiedEntryGeneration).toBe(state.routeEntryGeneration)
+      expect(capabilityFailClosed(state)).toBe(false)
+      expect(hasCapability(state, cap)).toBe(true)
+    })
+    expect(calls.filter(c => c.url.includes(ownerPath) && c.method === 'GET')).toHaveLength(1)
+    await userEvent.setup().click(await screen.findByRole('button', {name: W.retry}))
+    await screen.findByText(W.done)
     const writes = calls.filter(c => c.method === 'POST'); expect(writes).toHaveLength(2)
     expect(writes[0].headers['Idempotency-Key']).toBe(writes[1].headers['Idempotency-Key']); expect(writes[1].body).toEqual(writes[0].body)
     expect(writes[1].body).toEqual({expectedVersion: '9007199254740993', approve: false, reason: raw, delegationId: null})
