@@ -97,6 +97,36 @@ public sealed class AiCriticalRoleRequestPreparationTests
         Assert.Equal(0, fresh.Handoff!.Source.OtherEffectiveRoleHolderCount); Assert.Null(fresh.Handoff.Source.Impact.HasSegregationOfDutiesConflict);
     }
 
+    [Fact]
+    public async Task Ordinary_mode_prepares_only_a_human_form_and_Critical_mode_stays_request_only()
+    {
+        var rig = new Rig(); rig.Reads.Critical = false;
+        var service = new AiRoleAssignmentFormPreparationServiceV1(rig.Service);
+        var result = await service.FromTextAsync(Request);
+        Assert.Equal(200, result.StatusCode);
+        Assert.False(result.Handoff!.Source.Impact.RoleHasCriticalPermissions);
+        Assert.Null(result.Handoff.Source.Impact.HasSegregationOfDutiesConflict);
+        Assert.Equal("9007199254740993", Assert.Single(result.Handoff.Source.TargetAssignments).Version);
+        Assert.Equal(200, (await service.PreviewAsync(new(result.Handoff.Proposal, result.Handoff.Source.SourceSha256))).StatusCode);
+        Assert.DoesNotContain(typeof(AiRoleAssignmentFormPreparationServiceV1).GetConstructors().SelectMany(x => x.GetParameters()), x => x.ParameterType == typeof(IIdentityAccessAssignmentService));
+        rig.Reads.Critical = true;
+        Assert.NotEqual(200, (await service.PreviewAsync(new(result.Handoff.Proposal, result.Handoff.Source.SourceSha256))).StatusCode);
+        Assert.NotEqual(200, (await service.FromTextAsync(Request)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("version")]
+    [InlineData("authority")]
+    [InlineData("classification")]
+    public async Task Ordinary_form_handoff_refuses_late_owner_or_grant_changes(string change)
+    {
+        var rig = new Rig(); rig.Reads.Critical = false;
+        rig.Composer.AfterCall = () => { if (change == "version") rig.Reads.Version = "9007199254740994";
+            if (change == "authority") rig.Authority.Allowed = false;
+            if (change == "classification") rig.Reads.Critical = true; };
+        Assert.NotEqual(200, (await new AiRoleAssignmentFormPreparationServiceV1(rig.Service).FromTextAsync(Request)).StatusCode);
+    }
+
     private sealed class Rig
     {
         public Reads Reads { get; } = new(); public ActorContext User { get; } = new(); public Authority Authority { get; } = new(); public Composer Composer { get; } = new();
@@ -108,7 +138,7 @@ public sealed class AiCriticalRoleRequestPreparationTests
                 Store.Policy = Store.Policy with { Routes = [new SettingsAiModelRouteV1(AiTaskKindV1.Draft, AiDataClassV1.Confidential, AiModelPlacementV1.OnPremises, InMemoryAiGatewayStore.LocalDeployment)] };
                 var runtime = AiGatewayTests.ReadyOptions(); runtime.MaxQuestionLength = 2000; runtime.MaxArgumentBytes = 16384;
                 var correlation = new CorrelationContext(); correlation.Set("SENTETIK-C3-ROLE", null, SourceChannels.AiAssisted, null, null);
-                return new(Reads, new Impacts(), AiGatewayTestDoubles.Gateway(runtime, Store, [Composer]), new Context(), User, Authority,
+                return new(Reads, new Impacts(Reads), AiGatewayTestDoubles.Gateway(runtime, Store, [Composer]), new Context(), User, Authority,
                     correlation, new Security(), Options.Create(runtime), TimeProvider.System);
             }
         }
@@ -125,11 +155,11 @@ public sealed class AiCriticalRoleRequestPreparationTests
         public Task<IReadOnlyList<IdentityAccessUserSummary>> GetUsersAsync(CancellationToken token = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<IdentityAccessRoleSummary>> GetRolesAsync(CancellationToken token = default) => throw new NotSupportedException();
     }
-    private sealed class Impacts : IIdentityAccessRequestImpactReadV1
+    private sealed class Impacts(Reads reads) : IIdentityAccessRequestImpactReadV1
     {
         public Task<IdentityAccessRequestImpactAnswerV1> ReadAsync(IdentityRoleRequestImpactQueryV1 query, CancellationToken token = default) => Task.FromResult(new IdentityAccessRequestImpactAnswerV1(IdentityAccessRequestImpactOutcomeV1.Available,
-            new(Company, Target, Role, [new(ErpPermissions.SalesDraftsRead, false)], [new(IdentityPermissionManifestV1.AssignmentsRead, true)],
-                [IdentityPermissionManifestV1.AssignmentsRead], [], true, null, true)));
+            new(Company, Target, Role, [new(ErpPermissions.SalesDraftsRead, false)], reads.Critical ? [new(IdentityPermissionManifestV1.AssignmentsRead, true)] : [new(ErpPermissions.SalesDraftsRead, false)],
+                reads.Critical ? [IdentityPermissionManifestV1.AssignmentsRead] : [], reads.Critical ? [] : [ErpPermissions.SalesDraftsRead], reads.Critical, null, true)));
     }
     private sealed class ActorContext : ICurrentUser
     { public string Actor { get; set; } = "SyntheticActor"; public bool IsAuthenticated => true; public string UserId => Actor; public IReadOnlySet<Guid> AllowedCompanyIds => new HashSet<Guid>([Company]); public bool CanAccessCompany(Guid companyId) => companyId == Company; }

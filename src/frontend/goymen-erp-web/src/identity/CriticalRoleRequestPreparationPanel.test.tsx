@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { CriticalRoleRequestPreparationPanel } from './CriticalRoleRequestPreparationPanel'
 import { AssignmentForm } from './AccessGrantPanel'
 import { decodeCriticalRequestHandoff, type CriticalRequestHandoff } from './criticalRoleRequestPreparation'
-import { CRITICAL_REQUEST_PREPARATION_TEXT as T } from './criticalRoleRequestPreparationText'
+import { CRITICAL_REQUEST_PREPARATION_TEXT as T, ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT as O } from './criticalRoleRequestPreparationText'
 import { ACCESS_GRANT_TEXT as G } from './identityText'
 const context = vi.hoisted(() => ({ company: '11111111-1111-4111-8111-111111111111', actor: '22222222-2222-4222-8222-222222222222', epoch: 0 }))
 vi.mock('../shell/shellContext', () => ({ useShellState: () => ({ phase: 'idle', sessionEpoch: context.epoch, routeEntryGeneration: 1, committedContextRevision: 1, requestFenceGeneration: 1,
@@ -20,14 +20,15 @@ const handoff = (): CriticalRequestHandoff => ({ proposal: { userId: target, rol
   impact: { companyId: context.company, userId: target, roleId: role, currentPermissionCodes: [], requestedRolePermissionCodes: [{ code: 'identity.assignments.read', isCritical: true }], addedPermissionCodes: ['identity.assignments.read'], alreadyHeldCodes: [], roleHasCriticalPermissions: true, hasSegregationOfDutiesConflict: null, expandsScope: true } } })
 const json = (raw: unknown, status = 200) => new Response(JSON.stringify(raw), { status, headers: { 'Content-Type': 'application/json' } })
 const finish = vi.fn()
-function Flow() {
+function Flow({ ordinary = false }: { readonly ordinary?: boolean }) {
+  const currentRoles = ordinary ? roles.map(x => ({ ...x, isCritical: false })) : roles
   const [draft, setDraft] = useState<CriticalRequestHandoff | null>(null)
-  return <><CriticalRoleRequestPreparationPanel company={context.company} userId={target} roles={roles} disabled={draft !== null} prepared={setDraft} />
-    {draft && <AssignmentForm company={context.company} user={{ userId: target, displayName: 'SENTETIK target' }} roles={roles} initialRoleId={role} preparedRequest={draft} finish={finish} />}</>
+  return <><CriticalRoleRequestPreparationPanel ordinaryForm={ordinary} company={context.company} userId={target} roles={currentRoles} disabled={draft !== null} prepared={setDraft} />
+    {draft && <AssignmentForm company={context.company} user={{ userId: target, displayName: 'SENTETIK target' }} roles={currentRoles} initialRoleId={role} preparedRequest={ordinary ? undefined : draft} preparedAssignmentForm={ordinary ? draft : undefined} finish={finish} />}</>
 }
-function show() {
+function show(ordinary = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  const page = () => <QueryClientProvider client={client}><Flow /></QueryClientProvider>
+  const page = () => <QueryClientProvider client={client}><Flow ordinary={ordinary} /></QueryClientProvider>
   const view = render(page()); return { ...view, refresh: () => view.rerender(page()) }
 }
 async function generateAndOpen() {
@@ -82,4 +83,36 @@ it.each(['ordinary', 'foreign', 'lossy-version', 'extra'])('does not accept a %s
     : change === 'lossy-version' ? { ...raw, source: { ...raw.source, targetAssignments: [{ assignmentId: target, version: 9007199254740992 }] } }
     : { ...raw, assign: true }
   expect(decodeCriticalRequestHandoff(value, context.company, context.actor, target, role)).toBeNull()
+})
+
+it('prepares an ordinary human form without any native write until the human submits the existing assign command', async () => {
+  const raw = handoff(); const ordinary = { ...raw, source: { ...raw.source, impact: { ...raw.source.impact, roleHasCriticalPermissions: false, requestedRolePermissionCodes: [{ code: 'sales.drafts.read', isCritical: false }], addedPermissionCodes: ['sales.drafts.read'] } } }
+  const writes: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/ai/capabilities')) return json({ availability: 'ready', panelAvailable: true, tools: [] })
+    if (url.endsWith('/from-text') || url.endsWith('/preview')) { expect(url).toContain('/role-assignment-forms/'); return json(ordinary) }
+    writes.push(url); expect(url).toContain('/identity/access/assignments'); expect(url).not.toContain('/grant-requests'); return json({}, 503)
+  }))
+  show(true); await screen.findByLabelText(O.role)
+  fireEvent.change(screen.getByLabelText(O.role), { target: { value: role } })
+  fireEvent.change(screen.getByLabelText(O.question), { target: { value: 'SENTETIK normal form 2099-12-01T09:00:00.1234567+00:00' } })
+  fireEvent.click(screen.getByRole('button', { name: O.prepare })); await screen.findByRole('button', { name: O.open })
+  fireEvent.click(screen.getByRole('button', { name: O.open })); await screen.findByText(O.handoff)
+  expect(writes).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: G.assign })); await screen.findByText(G.unknown)
+  expect(writes).toHaveLength(1)
+})
+it('ordinary decoder refuses a Critical source and accepts only the actual non-Critical impact', () => {
+  expect(decodeCriticalRequestHandoff(handoff(), context.company, context.actor, target, role, false)).toBeNull()
+  const raw = handoff(); const ordinary = { ...raw, source: { ...raw.source, impact: { ...raw.source.impact, roleHasCriticalPermissions: false, requestedRolePermissionCodes: [{ code: 'sales.drafts.read', isCritical: false }], addedPermissionCodes: ['sales.drafts.read'] } } }
+  expect(decodeCriticalRequestHandoff(ordinary, context.company, context.actor, target, role, false)).not.toBeNull()
+})
+
+it('never converts a prepared ordinary form into a Critical direct assignment or a request after role classification changes', () => {
+  const raw = handoff(); const ordinary: CriticalRequestHandoff = { ...raw, source: { ...raw.source, impact: { ...raw.source.impact, roleHasCriticalPermissions: false, requestedRolePermissionCodes: [{ code: 'sales.drafts.read', isCritical: false }], addedPermissionCodes: ['sales.drafts.read'] } } }
+  const native = vi.fn(); vi.stubGlobal('fetch', native)
+  render(<AssignmentForm company={context.company} user={{ userId: target, displayName: 'SENTETIK target' }} roles={roles} preparedAssignmentForm={ordinary} finish={finish} />)
+  const submit = screen.getByRole('button', { name: G.request })
+  expect(submit).toHaveProperty('disabled', true)
+  fireEvent.click(submit); expect(native).not.toHaveBeenCalled()
 })

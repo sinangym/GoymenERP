@@ -5,3 +5,10 @@ export const CRITICAL_REQUEST_PREPARATION_TEXT = {
   unavailable: 'Talep kaynağı veya yetki değişti; taslak aktarılmadı.', holders: 'Aynı rolün diğer etkin kullanıcı sayısı', versions: 'Hedef atama sürümleri',
   handoff: 'Güncel kaynaktan doğrulanan talep önerisi. Aşağıdaki normal talep düğmesine siz basmadıkça kayıt oluşmaz; rol atanmaz.',
 } as const
+
+export const ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT = { ...CRITICAL_REQUEST_PREPARATION_TEXT,
+  title: 'Normal rol atama formunu hazırla', role: 'İnsan formunda atanacak normal rol', question: 'Atama gerekçesi ve varsa açık geçerlilik tarihleri',
+  intro: 'Bu alan yalnız mevcut insan atama formunu doldurmak için öneri hazırlar. Kalıcı yetki talebi oluşturmaz ve rol atamaz. Göreli tarihler hesaplanmaz.',
+  prepare: 'Metinden form önerisi hazırla', open: 'İnsan atama formuna aktar', unavailable: 'Form kaynağı veya yetki değişti; öneri aktarılmadı.',
+  handoff: 'Bu bir form önerisidir, bekleyen yetki talebi değildir. Gerçek rol ataması yalnız aşağıdaki normal atama düğmesine yetkili insan bastığında native komutla gerçekleşir.',
+} as const

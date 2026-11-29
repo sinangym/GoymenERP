@@ -1,6 +1,6 @@
 import { CriticalRoleRequestPreparationPanel } from './CriticalRoleRequestPreparationPanel'
-import { previewCriticalRoleRequest, type CriticalRequestHandoff, type CriticalRequestProposal } from './criticalRoleRequestPreparation'
-import { CRITICAL_REQUEST_PREPARATION_TEXT } from './criticalRoleRequestPreparationText'
+import { previewCriticalRoleRequest, previewRoleAssignmentForm, type CriticalRequestHandoff, type CriticalRequestProposal } from './criticalRoleRequestPreparation'
+import { CRITICAL_REQUEST_PREPARATION_TEXT, ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT } from './criticalRoleRequestPreparationText'
 import { EditedAttemptNotice } from '../settings/EditedAttemptNotice'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '../ui/Button'
@@ -24,20 +24,23 @@ export function AccessGrantPanel({ company, user, roles, changed }: { readonly c
   const [editing, setEditing] = useState<'assign' | AccessAssignment | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [preparedRole, setPreparedRole] = useState<string | null>(null)
+  const [preparedOrdinary, setPreparedOrdinary] = useState(false)
   const [preparedRequest, setPreparedRequest] = useState<CriticalRequestHandoff | null>(null)
   const [recordedRoles, setRecordedRoles] = useState<readonly string[]>([])
   const finish: Finish = (message, applied) => {
     if (applied && preparedRole !== null) setRecordedRoles(previous => [...new Set([...previous, preparedRole])])
-    setEditing(null); setPreparedRole(null); setPreparedRequest(null); setNotice(message); if (message !== null) changed()
+    setEditing(null); setPreparedRole(null); setPreparedRequest(null); setPreparedOrdinary(false); setNotice(message); if (message !== null) changed()
   }
   if (!hasCapability(shell, IDENTITY_ACCESS_CONTROL.manage)) return null
   return <section className={styles.panel}><h3>{T.title}</h3><p role="status">{notice}</p>
     <CriticalRoleRequestPreparationPanel company={company} userId={user.userId} roles={roles} disabled={editing !== null || !user.isActive}
-      prepared={value => { setPreparedRole(value.proposal.roleId); setPreparedRequest(value); setEditing('assign') }} />
+      prepared={value => { setPreparedOrdinary(false); setPreparedRole(value.proposal.roleId); setPreparedRequest(value); setEditing('assign') }} />
+    <CriticalRoleRequestPreparationPanel ordinaryForm company={company} userId={user.userId} roles={roles} disabled={editing !== null || !user.isActive}
+      prepared={value => { setPreparedOrdinary(true); setPreparedRole(value.proposal.roleId); setPreparedRequest(value); setEditing('assign') }} />
     <RoleSelectionPreview company={company} user={user} roles={roles} disabled={editing !== null || !user.isActive}
-      recordedRoles={recordedRoles} prepare={roleId => { setPreparedRequest(null); setPreparedRole(roleId); setEditing('assign') }} />
-    {editing === 'assign' ? <AssignmentForm key={`${shell.sessionEpoch}:${company}:${user.userId}:${preparedRequest?.source.sourceSha256 ?? preparedRole ?? 'manual'}`} preparedRequest={preparedRequest ?? undefined} company={company} user={user} roles={roles} initialRoleId={preparedRole ?? undefined} finish={finish} />
-      : <Button type="button" disabled={editing !== null || !user.isActive || !roles.some((role) => role.isActive)} onClick={() => { setPreparedRequest(null); setPreparedRole(null); setEditing('assign') }}>{T.assign}</Button>}
+      recordedRoles={recordedRoles} prepare={roleId => { setPreparedOrdinary(false); setPreparedRequest(null); setPreparedRole(roleId); setEditing('assign') }} />
+    {editing === 'assign' ? <AssignmentForm key={`${shell.sessionEpoch}:${company}:${user.userId}:${preparedRequest?.source.sourceSha256 ?? preparedRole ?? 'manual'}`} preparedRequest={preparedOrdinary ? undefined : preparedRequest ?? undefined} preparedAssignmentForm={preparedOrdinary ? preparedRequest ?? undefined : undefined} company={company} user={user} roles={roles} initialRoleId={preparedRole ?? undefined} finish={finish} />
+      : <Button type="button" disabled={editing !== null || !user.isActive || !roles.some((role) => role.isActive)} onClick={() => { setPreparedOrdinary(false); setPreparedRequest(null); setPreparedRole(null); setEditing('assign') }}>{T.assign}</Button>}
     {user.assignments.filter((assignment) => assignment.status === 'Active').map((assignment) => <section key={assignment.assignmentId}>
       <p>{assignment.roleName}</p>{editing !== null && editing !== 'assign' && editing.assignmentId === assignment.assignmentId
         ? <><p>{T.lastAdmin}</p>{user.assignments.filter((item) => item.validity === 'effective').length <= 1 && <p role="note">{T.lastAssignment}</p>}
@@ -47,33 +50,36 @@ export function AccessGrantPanel({ company, user, roles, changed }: { readonly c
   </section>
 }
 
-export function AssignmentForm({ company, user, roles, initialRoleId, preparedRequest, finish }: { readonly preparedRequest?: CriticalRequestHandoff; readonly company: string; readonly user: Pick<AccessUserDetail, 'userId' | 'displayName'>; readonly roles: readonly AccessRoleSummary[]; readonly initialRoleId?: string; readonly finish: Finish }) {
-  const [roleId, setRole] = useState(preparedRequest?.proposal.roleId ?? initialRoleId ?? '')
+export function AssignmentForm({ company, user, roles, initialRoleId, preparedRequest, preparedAssignmentForm, finish }: { readonly preparedRequest?: CriticalRequestHandoff; readonly preparedAssignmentForm?: CriticalRequestHandoff; readonly company: string; readonly user: Pick<AccessUserDetail, 'userId' | 'displayName'>; readonly roles: readonly AccessRoleSummary[]; readonly initialRoleId?: string; readonly finish: Finish }) {
+  const preparedForm = preparedRequest ?? preparedAssignmentForm
+  const [roleId, setRole] = useState(preparedForm?.proposal.roleId ?? initialRoleId ?? '')
   const localInput = (value: string | null | undefined) => {
     if (!value) return ''
     const date = new Date(value), pad = (n: number, width = 2) => String(n).padStart(width, '0')
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`
   }
-  const initialFrom = localInput(preparedRequest?.proposal.validFromUtc), initialUntil = localInput(preparedRequest?.proposal.validUntilUtc)
+  const initialFrom = localInput(preparedForm?.proposal.validFromUtc), initialUntil = localInput(preparedForm?.proposal.validUntilUtc)
   const [from, setFrom] = useState(initialFrom)
   const [until, setUntil] = useState(initialUntil)
   const shell = useShellState(), boundary = useAuthBoundary()
   const requestOnly = preparedRequest !== undefined
+  const formOnly = preparedForm !== undefined
+  const ordinaryOnly = preparedAssignmentForm !== undefined
   const selected = roles.find((role) => role.roleId === roleId && role.isActive)
   const instant = (value: string) => value === '' || !Number.isFinite(Date.parse(value)) ? null : new Date(value).toISOString()
-  const start = requestOnly && from === initialFrom ? preparedRequest.proposal.validFromUtc : instant(from), end = requestOnly && until === initialUntil ? preparedRequest.proposal.validUntilUtc : instant(until)
-  const valid = selected !== undefined && (!requestOnly || selected.isCritical && selected.roleId === preparedRequest.proposal.roleId && user.userId === preparedRequest.proposal.userId && company === preparedRequest.source.companyId && shell.activeContext?.userId === preparedRequest.source.actorId) && (from === '' || start !== null) && (until === '' || (start !== null && end !== null && end > start))
+  const start = formOnly && from === initialFrom ? preparedForm!.proposal.validFromUtc : instant(from), end = formOnly && until === initialUntil ? preparedForm!.proposal.validUntilUtc : instant(until)
+  const valid = selected !== undefined && (!formOnly || selected.isCritical === requestOnly && selected.roleId === preparedForm!.proposal.roleId && user.userId === preparedForm!.proposal.userId && company === preparedForm!.source.companyId && shell.activeContext?.userId === preparedForm!.source.actorId) && (from === '' || start !== null) && (until === '' || (start !== null && end !== null && end > start))
   const body: AssignAccessBody = { userId: user.userId, roleId, validFromUtc: start, validUntilUtc: end, reason: null }
-  const validatePrepared = requestOnly ? async (payload: object) => {
+  const validatePrepared = formOnly ? async (payload: object) => {
     const snapshot = boundary.capture()
-    const answer = await previewCriticalRoleRequest(payload as CriticalRequestProposal, preparedRequest.source.sourceSha256, company, shell.activeContext?.userId ?? '')
+    const answer = await (ordinaryOnly ? previewRoleAssignmentForm : previewCriticalRoleRequest)(payload as CriticalRequestProposal, preparedForm!.source.sourceSha256, company, shell.activeContext?.userId ?? '')
     if (answer.type === 'http') boundary.report(answer.status, snapshot)
-    return answer.type === 'ok-single' && answer.data.source.sourceSha256 === preparedRequest.source.sourceSha256
+    return answer.type === 'ok-single' && answer.data.source.sourceSha256 === preparedForm!.source.sourceSha256
   } : undefined
-  return <CommandForm initialReason={preparedRequest?.proposal.reason} validateBeforeSend={validatePrepared} company={company} action={requestOnly || selected?.isCritical ? 'request' : 'assign'} id={null} body={body} finish={finish} valid={valid} submitLabel={requestOnly || selected?.isCritical ? T.request : T.assign}>
-    <Field label={T.role}>{(control) => <select {...control} required disabled={requestOnly || initialRoleId !== undefined} value={roleId} onChange={(event) => setRole(event.target.value)}><option value="">{T.chooseRole}</option>{roles.filter((role) => role.isActive).map((role) => <option key={role.roleId} value={role.roleId}>{role.name}</option>)}</select>}</Field>
+  return <CommandForm initialReason={preparedForm?.proposal.reason} validateBeforeSend={validatePrepared} company={company} action={requestOnly ? 'request' : ordinaryOnly ? 'assign' : selected?.isCritical ? 'request' : 'assign'} id={null} body={body} finish={finish} valid={valid} submitLabel={requestOnly || selected?.isCritical ? T.request : T.assign}>
+    <Field label={T.role}>{(control) => <select {...control} required disabled={formOnly || initialRoleId !== undefined} value={roleId} onChange={(event) => setRole(event.target.value)}><option value="">{T.chooseRole}</option>{roles.filter((role) => role.isActive).map((role) => <option key={role.roleId} value={role.roleId}>{role.name}</option>)}</select>}</Field>
     {selected?.isCritical && <p role="note">{T.critical}</p>}
-    {requestOnly && <><p role="note">{CRITICAL_REQUEST_PREPARATION_TEXT.handoff}</p><p>{preparedRequest.proposal.validFromUtc ?? '—'} — {preparedRequest.proposal.validUntilUtc ?? '—'}</p></>}
+    {formOnly && <><p role="note">{(ordinaryOnly ? ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT : CRITICAL_REQUEST_PREPARATION_TEXT).handoff}</p><p>{preparedForm!.proposal.validFromUtc ?? '—'} — {preparedForm!.proposal.validUntilUtc ?? '—'}</p></>}
     <Field label={T.from}>{(control) => <input {...control} type="datetime-local" step="any" value={from} onChange={(event) => setFrom(event.target.value)} />}</Field>
     <Field label={T.until}>{(control) => <input {...control} type="datetime-local" step="any" min={from} value={until} onChange={(event) => setUntil(event.target.value)} />}</Field>
     <section aria-label={T.preview}><h4>{T.preview}</h4><p>{T.target}: {user.displayName} · {selected?.name}</p><p>{from || T.from} — {until || T.until}</p></section>
