@@ -49,6 +49,27 @@ public sealed class SalesFinanceCancellationAdapterTests
         Assert.Equal(source.Cancellation.EconomicDate, f.Cancel.Request!.EconomicDate);
     }
 
+    [Theory]
+    [InlineData(false)][InlineData(true)]
+    public async Task Original_admission_for_cancellation_forwards_only_its_own_retained_invoice_economic_date(bool known)
+    {
+        var f = new Fixture();
+        var original = f.Source.Admission with { EconomicDate = known ? new DateOnly(2026,11,1) : null };
+        var source = f.Source with { Admission = original, Cancellation = f.Source.Cancellation with { EconomicDate = new(2026,11,15) } };
+        var store = new SourceStore(source); var company = new CompanyContext(); company.Set(f.Company);
+        var adapter = new SalesFinanceCancellationAdapterV1(f.Admission, f.Cancel, store,
+            new(f.Authority, company, new User(f.Actor, f.Company), store));
+        var request = f.Request with { Admission = original, EconomicDate = source.Cancellation.EconomicDate };
+        Assert.Equal("Cancelled", (await adapter.CancelAsync(request)).Status);
+        Assert.Equal(original.EconomicDate, f.Admission.Request!.EconomicDate);
+        Assert.Equal(source.Cancellation.EconomicDate, f.Cancel.Request!.EconomicDate);
+        Assert.Equal(original.AdmissionId, f.Admission.Request.AdmissionId);
+        Assert.Equal(original.Instalments, f.Admission.Request.Instalments);
+        f.Calls.Clear();
+        Assert.Equal("Pending", (await adapter.CancelAsync(request with { Admission = original with { EconomicDate = new(2026,11,2) } })).Status);
+        Assert.Empty(f.Calls);
+    }
+
     private sealed class Fixture
     {
         public Guid Company{get;}=Guid.NewGuid();public string Actor{get;}=Guid.NewGuid().ToString("D");public List<string> Calls{get;}=[];

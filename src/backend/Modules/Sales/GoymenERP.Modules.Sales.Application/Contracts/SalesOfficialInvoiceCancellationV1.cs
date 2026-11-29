@@ -50,7 +50,8 @@ public sealed record SalesOfficialInvoiceCancellationResultV1(SalesOfficialInvoi
 /// it never asks current Sales prices, quantities, profiles or exchange rates to reconstruct a past event.</summary>
 public sealed record SalesOfficialCancellationAdmissionV1(Guid AdmissionId, Guid InvoiceId, string InvoiceVersion,
     Guid PartyId, Guid CompanyAccountId, Guid CurrencyId, decimal? ExchangeRate,
-    IReadOnlyList<SalesFinanceInstalmentV1> Instalments, bool WasAdmitted, string OfficialInvoiceNo, string Ettn);
+    IReadOnlyList<SalesFinanceInstalmentV1> Instalments, bool WasAdmitted, string OfficialInvoiceNo, string Ettn,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 
 public sealed record SalesOfficialCancellationTargetV1(Guid CompanyId, Guid InvoiceId, SalesOfficialInvoiceKindV1 Kind,
     long Version, string OfficialInvoiceNo, string Ettn, SalesOfficialCancellationAdmissionV1 Admission);

@@ -62,7 +62,7 @@ public sealed class SalesFinanceCancellationAdapterV1(ISalesFinanceAdmissionPort
                 request.CausationId, Key("admit", request), original.AdmissionId, original.InvoiceId, original.InvoiceVersion,
                 original.PartyId, original.CompanyAccountId, original.CurrencyId,
                 original.ExchangeRate?.ToString("0.############################", CultureInfo.InvariantCulture), original.Instalments,
-                original.OfficialInvoiceNo, original.Ettn), cancellationToken);
+                original.OfficialInvoiceNo, original.Ettn, original.EconomicDate), cancellationToken);
             await Fence(cancellationToken);
             if (answer.Outcome != SalesFinanceAdmissionOutcomeV1.Admitted) return new SalesFinanceCancellationAnswerV1("Pending", "original_admission_pending");
         }

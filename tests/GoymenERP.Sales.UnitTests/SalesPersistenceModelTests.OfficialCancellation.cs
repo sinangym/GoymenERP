@@ -6,6 +6,27 @@ namespace GoymenERP.Sales.UnitTests;
 public sealed partial class SalesPersistenceModelTests
 {
     [Fact]
+    public void Original_cancellation_admission_keeps_a_verified_source_date_but_never_backfills_or_rehashes_an_unknown_retained_offer()
+    {
+        var retained = new GoymenERP.Modules.Sales.Application.Contracts.SalesOfficialCancellationAdmissionV1(
+            Guid.NewGuid(), Guid.NewGuid(), "4", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), null,
+            [new(Guid.NewGuid(), Guid.NewGuid(), 1, new(2026,12,1), "10.00", null)], false, "SENTETIK", Guid.NewGuid().ToString("D"));
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var legacyJson = System.Text.Json.JsonSerializer.Serialize(retained, json);
+        Assert.DoesNotContain("economicDate", legacyJson, StringComparison.Ordinal);
+        var current = retained with { EconomicDate = new(2026,11,1) };
+        Assert.True(SalesStore.MatchesRetainedOfficialAdmission(current, retained, legacyJson));
+        Assert.False(SalesStore.MatchesRetainedOfficialAdmission(current with { CurrencyId = Guid.NewGuid() }, retained, legacyJson));
+        Assert.False(SalesStore.MatchesRetainedOfficialAdmission(current with { InvoiceVersion = "5" }, retained, legacyJson));
+        Assert.False(SalesStore.MatchesRetainedOfficialAdmission(current with { Instalments = [] }, retained, legacyJson));
+        var datedJson = System.Text.Json.JsonSerializer.Serialize(current, json);
+        Assert.True(SalesStore.MatchesRetainedOfficialAdmission(current, current, datedJson));
+        Assert.False(SalesStore.MatchesRetainedOfficialAdmission(current with { EconomicDate = new(2026,11,2) }, current, datedJson));
+        Assert.False(SalesStore.MatchesRetainedOfficialAdmission(current with { EconomicDate = null }, current, datedJson));
+        Assert.Equal(legacyJson, System.Text.Json.JsonSerializer.Serialize(retained, json));
+    }
+
+    [Fact]
     public void Official_cancellation_migration_guards_all_history_before_drop_and_keeps_original_finalization_immutable()
     {
         var migration = new GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.AddSalesOfficialInvoiceCancellation();
