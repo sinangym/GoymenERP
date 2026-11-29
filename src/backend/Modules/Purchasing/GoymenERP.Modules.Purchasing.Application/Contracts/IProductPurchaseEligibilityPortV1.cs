@@ -1,7 +1,16 @@
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
 /// <summary>ALS-D131: distinct consumer binding prevents ordinary Product read authority from leaking into the NOPO form/save path.</summary>
-public interface IPurchaseUnorderedProductEligibilityPortV1 : IProductPurchaseEligibilityPortV1 { }
+public interface IPurchaseUnorderedProductEligibilityPortV1 : IProductPurchaseEligibilityPortV1
+{
+    // NOPO-only, approved Product base-stock owner. Existing implementations stay explicitly unavailable.
+    Task<PurchaseUnorderedBaseUnitEligibilityV1> EvaluateBaseUnitAsync(ProductPurchaseSelectionV1 selection, CancellationToken token = default) =>
+        Task.FromResult(new PurchaseUnorderedBaseUnitEligibilityV1(ProductPurchaseEligibilityOutcomeV1.Unavailable, null, []));
+}
+public sealed record PurchaseUnorderedBaseUnitProductProofV1(Guid CompanyId, Guid ProductId, string ProductVersion,
+    Guid UnitId, Guid UnitProfileId, long UnitProfileVersion, int QuantityScale, bool IsKilogram, DateOnly EffectiveOn);
+public sealed record PurchaseUnorderedBaseUnitEligibilityV1(ProductPurchaseEligibilityOutcomeV1 Outcome,
+    PurchaseUnorderedBaseUnitProductProofV1? Proof, IReadOnlyList<PurchasingFieldError> Errors);
 
 /// <summary>
 /// The Product owner's answer about a line's product at command time (PUR-4a): may this product be bought

@@ -100,9 +100,43 @@ public sealed class PurchaseUnorderedAcceptancePrerequisitesV1(ICompanyContext c
             _ = PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(frozen.AcceptedQuantity, false, out var quantity);
             // Keep the existing goods kg/piece policy and scale; never reinterpret another unit as kg.
             var verified = await Read(() => units.VerifyAsync(companyId, frozen.UnitId, quantity, day, token));
-            if (verified?.Unit is not { } unit) throw Failure(verified?.Code == "settings_access_denied" ? 403
+            if (verified?.Unit is { } unit)
+            {
+                if (unit.ProfileId != frozen.UnitProfile.ProfileId || unit.ProfileVersion != Text(frozen.UnitProfile.Version)) throw Failure(409);
+            }
+            else if (declaredBusinessDate is not null && verified?.Code == PurchaseUnitCodes.UnitUnsupported
+                && frozen.UnitId != SettingsUnitIdentitiesV1.Kilogram && frozen.UnitId != SettingsUnitIdentitiesV1.Piece)
+            {
+                // URN-D27: only this declared NOPO occurrence may use Product's approved stockable base-unit proof.
+                // The ordered steel verifier and its QuantityUnit/KG semantics are unchanged.
+                var baseAnswer = await Read(() => products.EvaluateBaseUnitAsync(new(goods.ProductId, goods.ProductVersion, frozen.UnitId, day), token),
+                    answer => answer is null ? null! : answer with { Errors = answer.Errors is null ? null! : Array.AsReadOnly(answer.Errors.ToArray()) });
+                if (baseAnswer is null || !Enum.IsDefined(baseAnswer.Outcome) || baseAnswer.Errors is null) throw Failure(503);
+                if (baseAnswer.Outcome == ProductPurchaseEligibilityOutcomeV1.Denied) throw Failure(403);
+                if (baseAnswer.Outcome == ProductPurchaseEligibilityOutcomeV1.Unavailable) throw Failure(503);
+                if (baseAnswer.Outcome == ProductPurchaseEligibilityOutcomeV1.Refused)
+                {
+                    if (baseAnswer.Proof is not null || baseAnswer.Errors.Count == 0 || baseAnswer.Errors.Any(x => x is null
+                        || string.IsNullOrWhiteSpace(x.Field) || string.IsNullOrWhiteSpace(x.Code))) throw Failure(503);
+                    throw Failure(baseAnswer.Errors.Any(x => x.Code == "version_conflict") ? 409 : 422);
+                }
+                if (baseAnswer.Proof is not { } proof || baseAnswer.Errors.Count != 0 || proof.CompanyId != companyId
+                    || proof.ProductId != goods.ProductId || proof.ProductVersion != goods.ProductVersion || proof.UnitId != frozen.UnitId
+                    || proof.EffectiveOn != day || proof.IsKilogram || proof.QuantityScale is < 0 or > UnitProfileInputLimitsV1.MaximumScale)
+                    throw Failure(503);
+                if (proof.UnitProfileId != frozen.UnitProfile.ProfileId || proof.UnitProfileVersion != frozen.UnitProfile.Version) throw Failure(409);
+                var actual = await Read(() => profiles.GetUnitProfileAsync(frozen.UnitId, day, token));
+                if (actual is null || actual.CompanyId != companyId || actual.UnitId != frozen.UnitId || actual.Profile is null
+                    || actual.Profile.ProfileId == Guid.Empty || actual.Profile.Version < 1 || actual.IsKilogram
+                    || actual.Scale is < 0 or > UnitProfileInputLimitsV1.MaximumScale || string.IsNullOrWhiteSpace(actual.UnitCode)
+                    || string.IsNullOrWhiteSpace(actual.DimensionCode)) throw Failure(503);
+                if (!actual.IsActive || actual.EffectiveFrom > day || actual.EffectiveThrough is { } until && until < day) throw Failure(422);
+                if (actual.Profile != frozen.UnitProfile) throw Failure(409);
+                if (actual.Scale != proof.QuantityScale) throw Failure(503);
+                if (decimal.Round(quantity, actual.Scale) != quantity) throw Failure(422);
+            }
+            else throw Failure(verified?.Code == "settings_access_denied" ? 403
                 : verified?.Code is "settings_provider_unavailable" or "settings_profile_invalid" ? 503 : 422);
-            if (unit.ProfileId != frozen.UnitProfile.ProfileId || unit.ProfileVersion != Text(frozen.UnitProfile.Version)) throw Failure(409);
         }
         else if (frozen.Subject is PurchaseUnorderedServiceSubjectV1 service)
         {
