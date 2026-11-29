@@ -1,4 +1,5 @@
 import { ServiceOwnerFollowUps } from './ServiceOwnerFollowUps'
+import { CorrectionOwnerFollowUps } from './CorrectionOwnerFollowUps'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -21,7 +22,9 @@ export function OwnerFollowUpsSection() {
   return <><OwnerFollowUps key={`${namespace}:${shell.routeEntryGeneration}`} namespace={namespace}
     generation={shell.routeEntryGeneration} companyId={shell.activeContext.companyId!} />
     <ServiceOwnerFollowUps key={`service:${namespace}:${shell.routeEntryGeneration}`} namespace={namespace}
-      generation={shell.routeEntryGeneration} companyId={shell.activeContext.companyId!} /></>
+      generation={shell.routeEntryGeneration} companyId={shell.activeContext.companyId!} />
+    <CorrectionOwnerFollowUps namespace={namespace} generation={shell.routeEntryGeneration}
+      companyId={shell.activeContext.companyId!} /></>
 }
 function OwnerFollowUps({ namespace, generation, companyId }: {
   readonly namespace: string; readonly generation: number; readonly companyId: string
