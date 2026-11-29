@@ -239,9 +239,9 @@ class ReleaseManifestTests(unittest.TestCase):
 
     def test_feature_list_is_the_exact_backend_module_source_surface(self) -> None:
         expected = [
-            "Accounting", "Audit", "Counterparty", "Documents", "Finance",
+            "Accounting", "AiKnowledge", "Audit", "Counterparty", "Documents", "Finance",
             "Idempotency", "Identity", "Inventory", "Logistics", "Manufacturing",
-            "Organization", "Product", "Purchasing", "Sales", "SecurityEvents", "Settings", "Work",
+            "Organization", "Product", "Purchasing", "Reporting", "Sales", "SecurityEvents", "Settings", "Work",
         ]
         self.assertEqual(expected, [item["id"] for item in self.manifest["features"]])
         for feature in self.manifest["features"]:

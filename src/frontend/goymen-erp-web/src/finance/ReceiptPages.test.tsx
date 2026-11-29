@@ -44,14 +44,20 @@ function page(items: readonly CounterpartyListItem[] = [offer], nextCursor: stri
   return { type: 'ok-single' as const, data: { items, nextCursor, hasMore: nextCursor !== null, totalCount: null, countScope: null } }
 }
 function mount(search = '', contextFailure?: 403 | 503) {
+  const contextReleases: (() => void)[] = []
   const recorder = recordingPort((method, scope, request) => {
     if (method === 'listBankAccounts') return found(bankPage(scope.companyId))
-    if (method === 'draftContext' && contextFailure !== undefined) return contextStatus(contextFailure)
+    if (method === 'draftContext' && contextFailure !== undefined)
+      return new Promise<ReturnType<typeof contextStatus>>(resolve => {
+        contextReleases.push(() => resolve(contextStatus(contextFailure)))
+      })
     if (method === 'draftContext') return contextOk(draftContextBody(scope.companyId, request as DraftContextRequest))
     return NO_REPLY
   })
   const view = renderFinance(<MemoryRouter initialEntries={[`/finans/tahsilatlar/yeni${search}`]}><ReceiptDraftPage /></MemoryRouter>, { port: recorder.port })
-  return { ...recorder, ...view }
+  return { ...recorder, ...view, releaseContext: () => act(async () => {
+    for (const release of contextReleases.splice(0)) release()
+  }) }
 }
 async function selectCreated() {
   fireEvent.click(screen.getByRole('button', { name: 'SENTETIK quick create' }))
@@ -94,12 +100,13 @@ describe('independent receipt entry shared quick Cari', () => {
       expect(screen.queryByRole('button', { name: SAVE_DRAFT })).toBeNull(); expect(commands).toHaveLength(0)
     })
   it.each([403, 503] as const)('keeps native saving closed when the receipt owner rejects the current context: %s', async status => {
-    const { commands, reads } = mount('', status); await selectCreated()
+    const { commands, reads, releaseContext } = mount('', status); await selectCreated()
     const form = screen.getByRole('button', { name: SAVE_DRAFT }).closest('form')
     if (form === null) throw new Error('missing native receipt form')
     fireEvent.change(await screen.findByLabelText(FIELD_LABEL.treasuryAccountId), { target: { value: EXAMPLE_BANK } })
     fireEvent.change(screen.getByLabelText(FIELD_LABEL.occurredOn), { target: { value: '2026-09-13' } })
     await waitFor(() => expect(reads.some(read => read.method === 'draftContext')).toBe(true))
+    await releaseContext()
     if (status === 403) {
       // Auth-boundary invalidation removes the whole form, including its old event handlers.
       await waitFor(() => expect(screen.queryByRole('button', { name: SAVE_DRAFT })).toBeNull())

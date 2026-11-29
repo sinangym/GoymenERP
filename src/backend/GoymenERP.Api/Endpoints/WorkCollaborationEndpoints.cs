@@ -54,6 +54,7 @@ public static class WorkCollaborationEndpoints
                 ICorrelationContext correlation, CancellationToken token) =>
             ReadAsync(http, correlation, () => service.MarkNoteReadAsync(noteId, token)))
             .WithName("MarkWorkNoteReadV1").Produces<WorkNoteReadResponseV1>()
+            .ProducesErpBadRequest()
             .ProducesErpConflict(WorkCollaborationProblemCodesV1.NoteOwnRead)
             .ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
 
