@@ -70,6 +70,8 @@ public static class AiRuntimeServiceCollectionExtensions
         services.AddScoped<Preparation.AiBankInstitutionPreparationServiceV1>();
         services.AddScoped<Preparation.AiBankInstitutionNaturalPreparationServiceV1>();
         services.AddScoped<Preparation.AiCriticalRoleRequestPreparationServiceV1>();
+        services.AddScoped<Preparation.AiRoleAssignmentFormPreparationServiceV1>();
+        services.AddScoped<Preparation.AiRolePreparationCapabilityImpactServiceV1>();
         services.AddScoped<IAiOwnerToolV1>(provider => new WorkRuntime.Ai.WorkApprovalEvidenceAiToolV1(
             provider.GetService<WorkRuntime.WorkDecisionHostV1>(),
             provider.GetService<WorkRuntime.WorkInboxReadQueryV1>(),
@@ -140,6 +142,21 @@ public static class AiRuntimeServiceCollectionExtensions
 
         services.AddScoped<IAiOwnerToolV1>(provider => new Tools.PurchasingInvoiceStatusAiToolV1(
             provider.GetService<GoymenERP.Modules.Purchasing.Application.Contracts.IPurchaseIncomingInvoiceWorkflowV1>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Security.ICurrentUser>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>(),
+            provider.GetRequiredService<TimeProvider>()));
+
+        foreach (var serviceOrder in new[] { false, true })
+            services.AddScoped<IAiOwnerToolV1>(provider => new Tools.PurchasingNeedAndServiceSummaryAiToolV1(serviceOrder,
+                serviceOrder ? null : provider.GetService<GoymenERP.Modules.Purchasing.Application.Contracts.IPurchasingService>(),
+                serviceOrder ? provider.GetService<GoymenERP.Modules.Purchasing.Application.Contracts.IPurchaseServiceOrderServiceV1>() : null,
+                provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+                provider.GetService<GoymenERP.BuildingBlocks.Security.ICurrentUser>(),
+                provider.GetService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>(),
+                provider.GetRequiredService<TimeProvider>()));
+        services.AddScoped<IAiOwnerToolV1>(provider => new Tools.SalesCustomerReturnSummaryAiToolV1(
+            provider.GetService<GoymenERP.Modules.Sales.Application.Contracts.ISalesCustomerReturnService>(),
             provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
             provider.GetService<GoymenERP.BuildingBlocks.Security.ICurrentUser>(),
             provider.GetService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>(),

@@ -667,6 +667,8 @@ app.MapSecurityEventsEndpoints();
 app.MapAiEndpoints();
 app.MapAiBankInstitutionPreparationEndpoints();
 app.MapAiCriticalRoleRequestPreparationEndpoints();
+app.MapAiRoleAssignmentFormPreparationEndpoints();
+app.MapAiRolePreparationCapabilityImpactEndpoints();
 app.MapAiExternalReadPilotEndpoints();
 app.MapAiRecordEmailEndpoints();
 app.MapAiKnowledgeEndpoints();
