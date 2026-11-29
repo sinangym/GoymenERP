@@ -105,8 +105,11 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
                 "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts", "20261128150123_AddNonCashCreditActuals",
                 "20261128175517_AddVerifiedBankTransactionClaims", "20261129132840_AddBankStatementRegisteredCounterpartyIbans",
                 "20261129143902_ScopeBankStatementTransferMatchesToAccountLegs",
-                "20261129170457_RequireParsedBankStatementEvidence" },
-            db.Database.GetMigrations().TakeLast(8));
+                "20261129170457_RequireParsedBankStatementEvidence",
+            "20261129213530_RetainInvoiceEconomicDates",
+            "20261129220448_RetainAllocationEconomicDates",
+            "20261129224042_RetainCancellationEconomicDates" },
+            db.Database.GetMigrations().TakeLast(11));
         var legMigration = new ScopeBankStatementTransferMatchesToAccountLegs();
         Assert.Empty(legMigration.UpOperations.OfType<SqlOperation>());
         var legGuard = Assert.IsType<SqlOperation>(legMigration.DownOperations[0]).Sql;
