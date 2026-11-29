@@ -19,7 +19,7 @@ public static class WorkExceptionHomeEndpoints
             catch (WorkExceptionHomeExceptionV1 exception) { return Results.Problem(statusCode: exception.Status); }
         }).WithName("GetWorkExceptionHomeV1").WithTags("Work").RequireAuthorization().RequireCompanyContext()
             .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
-            .Produces<WorkExceptionHomePageV1>().ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();
+            .Produces<WorkExceptionHomePageV1>().ProducesErpBadRequest().ProducesErpAuthenticatedProblems().ProducesErpServiceUnavailable();
         return endpoints;
     }
 }
