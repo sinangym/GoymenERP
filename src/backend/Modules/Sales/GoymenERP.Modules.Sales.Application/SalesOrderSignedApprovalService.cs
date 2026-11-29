@@ -62,6 +62,9 @@ public sealed class SalesOrderSignedApprovalService(
             throw new SalesDraftServiceException(400, "validation_failed", [new("documentId", "validation_failed")]);
         }
 
+        if (!SalesOrderSignedApprovalJson.HasValidExpectedDocumentProof(request))
+            throw new SalesDraftServiceException(400, "validation_failed", [new("expectedDocumentVersionNo", "validation_failed")]);
+
         var command = SalesOrderSignedApprovalCommands.RecordV1;
         var requestHash = SalesOrderSignedApprovalHash.Compute(orderId, request);
         var envelope = Envelope(scope, RecordPermission, metadata);
@@ -93,6 +96,10 @@ public sealed class SalesOrderSignedApprovalService(
         }
 
         var document = await CheckDocumentAsync(scope, orderId, request.DocumentId, cancellationToken);
+        if (request.ExpectedDocumentVersionNo is { } selectedVersion
+            && (document.VersionNo != selectedVersion || !string.Equals(document.Sha256, request.ExpectedDocumentSha256, StringComparison.Ordinal)))
+            throw new SalesDraftServiceException(409, SalesDraftProblemCodesV1.VersionConflict,
+                [new(document.VersionNo != selectedVersion ? "expectedDocumentVersionNo" : "expectedDocumentSha256", SalesRuleCodes.VersionConflict)]);
         var history = await StoreAsync(scope, RecordPermission,
             () => store.ListSignedApprovalsAsync(orderId, SalesOrderSignedApprovalApiV1.MaximumListed, cancellationToken), cancellationToken);
         if (history.Any(item => item.State == SalesOrderSignedApprovalState.Active

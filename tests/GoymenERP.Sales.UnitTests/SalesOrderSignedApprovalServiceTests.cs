@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
@@ -53,6 +54,63 @@ public sealed class SalesOrderSignedApprovalServiceTests
 
     private static async Task<SalesDraftServiceException> Refused(Func<Task> act) =>
         await Assert.ThrowsAsync<SalesDraftServiceException>(act);
+
+    [Fact]
+    public void Optional_document_proof_preserves_the_exact_legacy_body_and_hash_but_binds_both_provided_fields()
+    {
+        var legacy = Request();
+        Assert.Equal("b1714c6c1bd7a3815ae7b1b16eb5795c3f9a40c7faa86ae165a869797a34d1e2",
+            SalesOrderSignedApprovalHash.Compute(Order, legacy));
+        Assert.Equal($"{{\"documentId\":\"{Document:D}\",\"expectedOrderVersion\":\"7\"}}",
+            JsonSerializer.Serialize(legacy, SalesDraftJson.Options));
+        Assert.Equal(SalesOrderSignedApprovalHash.Compute(Order, legacy),
+            SalesOrderSignedApprovalHash.Compute(Order, legacy with { ExpectedDocumentVersionNo = null, ExpectedDocumentSha256 = null }));
+        var selected = legacy with { ExpectedDocumentVersionNo = 2, ExpectedDocumentSha256 = Sha };
+        var selectedHash = SalesOrderSignedApprovalHash.Compute(Order, selected);
+        Assert.NotEqual(SalesOrderSignedApprovalHash.Compute(Order, legacy), selectedHash);
+        Assert.NotEqual(selectedHash, SalesOrderSignedApprovalHash.Compute(Order, selected with { ExpectedDocumentVersionNo = 3 }));
+        Assert.NotEqual(selectedHash, SalesOrderSignedApprovalHash.Compute(Order, selected with { ExpectedDocumentSha256 = new string('a', 64) }));
+    }
+
+    [Theory]
+    [InlineData(null, Sha)]
+    [InlineData(1, null)]
+    [InlineData(0, Sha)]
+    [InlineData(-1, Sha)]
+    [InlineData(1, "bad")]
+    [InlineData(1, "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF")]
+    public async Task Partial_or_noncanonical_document_proof_is_400_in_the_native_service_before_replay_or_owner_reads(int? version, string? sha)
+    {
+        var (service, store, vault, _) = Build();
+        var request = Request() with { ExpectedDocumentVersionNo = version, ExpectedDocumentSha256 = sha };
+        var refused = await Refused(() => service.RecordAsync(Order, request, Metadata));
+        Assert.Equal((400, "validation_failed"), (refused.Status, refused.Code));
+        Assert.Empty(store.Calls); Assert.Empty(store.Records); Assert.Empty(store.Refusals); Assert.Equal(0, vault.Calls);
+    }
+
+    [Theory]
+    [InlineData(false, false)] [InlineData(false, true)]
+    [InlineData(true, false)] [InlineData(true, true)]
+    public async Task Changed_selected_document_proof_refuses_without_consuming_record_or_acceptance_and_the_same_key_can_retry(bool awaitingAcceptance, bool changedSha)
+    {
+        var (service, store, _, _, acceptance) = BuildWithAcceptance();
+        if (awaitingAcceptance) store.Order = store.Order with { CustomerAcceptanceRequired = true, CustomerAcceptedRevision = 2 };
+        var request = Request() with { ExpectedDocumentVersionNo = changedSha ? 2 : 1,
+            ExpectedDocumentSha256 = changedSha ? new string('a', 64) : Sha };
+        var refused = await Refused(() => service.RecordAsync(Order, request, Metadata));
+        Assert.Equal((409, SalesDraftProblemCodesV1.VersionConflict), (refused.Status, refused.Code));
+        Assert.Empty(store.Records); Assert.Empty(store.Staged); Assert.Empty(store.Refusals); Assert.Empty(acceptance.Calls);
+        Assert.DoesNotContain("store", store.Calls); Assert.DoesNotContain("stage", store.Calls);
+        var selected = request with { ExpectedDocumentVersionNo = 2, ExpectedDocumentSha256 = Sha };
+        Assert.False((await service.RecordAsync(Order, selected, Metadata)).IsReplay);
+        Assert.True((await service.RecordAsync(Order, selected, Metadata)).IsReplay);
+        Assert.Single(store.Records);
+        var changedReplay = await Refused(() => service.RecordAsync(Order, selected with { ExpectedDocumentVersionNo = 3 }, Metadata));
+        Assert.Equal((409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch), (changedReplay.Status, changedReplay.Code));
+        var changedHashReplay = await Refused(() => service.RecordAsync(Order, selected with { ExpectedDocumentSha256 = new string('a', 64) }, Metadata));
+        Assert.Equal((409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch), (changedHashReplay.Status, changedHashReplay.Code));
+        Assert.Single(store.Records);
+    }
 
     [Theory]
     [InlineData(false)]

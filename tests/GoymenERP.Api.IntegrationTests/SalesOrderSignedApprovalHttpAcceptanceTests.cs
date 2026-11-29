@@ -52,6 +52,34 @@ public sealed class SalesOrderSignedApprovalHttpAcceptanceTests(GoymenErpApiFact
         Assert.Equal(1, service.Recorded);
     }
 
+    [Fact]
+    public async Task The_record_boundary_passes_the_exact_paired_reviewed_document_version_and_hash_to_the_native_service()
+    {
+        var service = new StubService(); using var host = CreateHost(service); using var client = CreateClient(host);
+        var sha = new string('a', 64);
+        var body = $"{{\"documentId\":\"{DocumentId:D}\",\"expectedOrderVersion\":\"7\",\"expectedDocumentVersionNo\":2,\"expectedDocumentSha256\":\"{sha}\"}}";
+        using var response = await client.SendAsync(Post(Guid.NewGuid(), body, "SENTETIK-reviewed-proof"));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var request = Assert.Single(service.RecordRequests);
+        Assert.Equal((DocumentId, "7", 2, sha), (request.DocumentId, request.ExpectedOrderVersion, request.ExpectedDocumentVersionNo, request.ExpectedDocumentSha256));
+    }
+
+    [Theory]
+    [InlineData("\"expectedDocumentVersionNo\":1")]
+    [InlineData("\"expectedDocumentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"")]
+    [InlineData("\"expectedDocumentVersionNo\":0,\"expectedDocumentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"")]
+    [InlineData("\"expectedDocumentVersionNo\":1,\"expectedDocumentSha256\":\"bad\"")]
+    [InlineData("\"expectedDocumentVersionNo\":1,\"expectedDocumentSha256\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"")]
+    [InlineData("\"expectedDocumentVersionNo\":\"1\",\"expectedDocumentSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"")]
+    public async Task Partial_or_malformed_reviewed_document_proof_is_400_before_the_service(string fields)
+    {
+        var service = new StubService(); using var host = CreateHost(service); using var client = CreateClient(host);
+        var body = $"{{\"documentId\":\"{DocumentId:D}\",\"expectedOrderVersion\":\"7\",{fields}}}";
+        using var response = await client.SendAsync(Post(Guid.NewGuid(), body, "SENTETIK-malformed-proof"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(service.Calls); Assert.Empty(service.RecordRequests);
+    }
+
     [Theory]
     [InlineData("{\"documentId\":\"d0c0d0c0-d0c0-4d0c-8d0c-d0c0d0c0d0c0\"}")]
     [InlineData("{\"expectedOrderVersion\":\"7\"}")]
@@ -241,12 +269,14 @@ public sealed class SalesOrderSignedApprovalHttpAcceptanceTests(GoymenErpApiFact
         private readonly HashSet<string> keys = new(StringComparer.Ordinal);
 
         public List<string> Calls { get; } = [];
+        public List<RecordSalesOrderSignedApprovalRequest> RecordRequests { get; } = [];
         public int Recorded { get; private set; }
         public SalesDraftServiceException? Refusal { get; set; }
 
         public Task<SalesOrderSignedApprovalCommandResultV1> RecordAsync(Guid orderId, RecordSalesOrderSignedApprovalRequest request,
             SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
         {
+            RecordRequests.Add(request);
             Calls.Add($"record:{orderId:D}:{request.DocumentId:D}:{request.ExpectedOrderVersion}:{metadata.IdempotencyKey}");
             if (Refusal is not null)
             {

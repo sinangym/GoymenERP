@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using GoymenERP.Modules.Sales.Domain.Drafts;
 using GoymenERP.Modules.Sales.Domain.SignedApprovals;
 
@@ -49,8 +50,12 @@ public static class SalesOrderSignedApprovalProblemCodesV1
 /// <summary>
 /// Records a vault document as the order's signed approval. <see cref="ExpectedOrderVersion"/> is the order version the person saw
 /// (a changed order is a 409 version conflict: the signature may not cover the revision on screen).
+/// When provided, the paired document version/hash are the exact immutable file the person reviewed.
+/// Omitting both retains the original request contract and canonical replay hash.
 /// </summary>
-public sealed record RecordSalesOrderSignedApprovalRequest(Guid DocumentId, string ExpectedOrderVersion);
+public sealed record RecordSalesOrderSignedApprovalRequest(Guid DocumentId, string ExpectedOrderVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ExpectedDocumentVersionNo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpectedDocumentSha256 = null);
 
 /// <summary>Withdraws the active signed approval record (its expected version, a reason ≤ 4000); the record and the file stay.</summary>
 public sealed record DeactivateSalesOrderSignedApprovalRequest(string ExpectedVersion, string Reason);
@@ -194,6 +199,17 @@ public static class SalesOrderSignedApprovalHash
     public static string Compute(Guid orderId, RecordSalesOrderSignedApprovalRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.ExpectedDocumentVersionNo is not null || request.ExpectedDocumentSha256 is not null)
+            return Hash(JsonSerializer.Serialize(new
+            {
+                command = SalesOrderSignedApprovalCommands.RecordV1,
+                orderId,
+                request.DocumentId,
+                request.ExpectedOrderVersion,
+                request.ExpectedDocumentVersionNo,
+                request.ExpectedDocumentSha256,
+            }, SalesDraftJson.Options));
+        // Preserve the exact original canonical body and hash for every previously recorded legacy request.
         return Hash(JsonSerializer.Serialize(new
         {
             command = SalesOrderSignedApprovalCommands.RecordV1,
@@ -229,7 +245,7 @@ public static class SalesOrderSignedApprovalJson
     {
         var request = JsonSerializer.Deserialize<RecordSalesOrderSignedApprovalRequest>(json, SalesDraftJson.Options)
             ?? throw new JsonException("Request body is required.");
-        if (request.DocumentId == Guid.Empty || !CanonicalVersion(request.ExpectedOrderVersion))
+        if (request.DocumentId == Guid.Empty || !CanonicalVersion(request.ExpectedOrderVersion) || !HasValidExpectedDocumentProof(request))
         {
             throw new JsonException("Invalid signed approval record.");
         }
@@ -248,6 +264,11 @@ public static class SalesOrderSignedApprovalJson
 
         return request;
     }
+
+    public static bool HasValidExpectedDocumentProof(RecordSalesOrderSignedApprovalRequest request) =>
+        request.ExpectedDocumentVersionNo is null && request.ExpectedDocumentSha256 is null
+        || request.ExpectedDocumentVersionNo is > 0 && request.ExpectedDocumentSha256 is { Length: 64 } sha
+            && sha.All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     private static bool CanonicalVersion(string? text) =>
         !string.IsNullOrEmpty(text) && text.Length <= MaximumVersionLength && text[0] is >= '1' and <= '9'
