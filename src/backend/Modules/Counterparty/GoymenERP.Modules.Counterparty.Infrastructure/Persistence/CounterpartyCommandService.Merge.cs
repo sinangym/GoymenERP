@@ -160,7 +160,7 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyPartyMer
         if (replayOnly)
         {
             await fullBeforeSave(cancellationToken);
-            throw new ArgumentException("Birleştirme için güncel etki önizlemesi gereklidir.");
+            throw new ArgumentException(CounterpartyPartyMergeTextsV1.PreviewRequired);
         }
 
         if (!visible || survivor is null || merged is null)

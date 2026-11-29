@@ -8,6 +8,7 @@ using GoymenERP.Modules.Documents.Domain;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.FinanceRuntime;
@@ -40,7 +41,8 @@ public static class FinanceBankStatementHostV1
                 provider.GetRequiredService<TimeProvider>(), provider.GetService<IAuditTransactionWriterV1>(),
                 new FinanceAuditEnvelope(FinanceBankStatementPermissionsV1.Match,
                     permissions.RoleCodesOf(FinanceAction.MatchBankStatement),
-                    correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent));
+                    correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent),
+                currencies: provider.GetRequiredService<ISettingsMoneyCandidateReader>());
         });
         return services;
     }

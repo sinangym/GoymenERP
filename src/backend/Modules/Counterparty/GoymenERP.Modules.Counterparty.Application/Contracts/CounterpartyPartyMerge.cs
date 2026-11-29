@@ -40,7 +40,7 @@ public interface ICounterpartyPartyMergeService
     Task<CounterpartyCommandExecution> ReplayMergeAsync(
         Guid survivorPartyId, ApproveCounterpartyPartyMerge command,
         CounterpartyCommandMetadata metadata, CancellationToken cancellationToken) =>
-        throw new ArgumentException("Birleştirme için güncel etki önizlemesi gereklidir.");
+        throw new ArgumentException(CounterpartyPartyMergeTextsV1.PreviewRequired);
 
     /// <summary>Merges <see cref="ApproveCounterpartyPartyMerge.MergedPartyId"/> into the route's surviving party.</summary>
     Task<CounterpartyCommandExecution> ApproveMergeAsync(
