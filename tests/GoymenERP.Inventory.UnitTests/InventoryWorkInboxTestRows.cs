@@ -200,7 +200,8 @@ internal sealed class InventoryWorkInboxTestFixture
             Assert.All(item.Rules, rule => Assert.True(WorkInboxRulesV1.IsValidRule("inventory", rule), rule.RuleCode));
             Assert.InRange(item.References.Count, 0, WorkInboxRulesV1.MaxReferencesPerItem);
             Assert.All(item.References, reference => Assert.True(WorkInboxRulesV1.IsValidReference(reference), reference.Role));
-            Assert.Equal(new WorkInboxItemScopeV1(null, DestinationLocation, null), item.Scope);
+            // These owners require a company-wide grant; locations are record references, not a scoped grant.
+            Assert.Null(item.Scope);
         }
     }
 }

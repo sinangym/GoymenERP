@@ -113,7 +113,7 @@ internal sealed class InventoryOpeningCostWorkInboxSourceV1 : IWorkApprovalDecis
                     new WorkApprovalReferenceV1("product", InventoryWorkInboxFence.Id(row.ProductId)[..8], row.ProductId, null),
                 ],
                 null,
-                new WorkInboxItemScopeV1(null, row.LocationId, null)));
+                null));
         }
 
         return WorkInboxSourceResultV1.Found(companyId, items, pending.Count > maxCount);
@@ -142,7 +142,7 @@ internal sealed class InventoryOpeningCostWorkInboxSourceV1 : IWorkApprovalDecis
             rules,
             [new("location", InventoryWorkInboxFence.Id(value.LocationId)[..8], value.LocationId, null),
              new("product", InventoryWorkInboxFence.Id(value.ProductId)[..8], value.ProductId, null)],
-            null, new(null, value.LocationId, null));
+            null, null);
         // Owner submissions are append-only; the exact submission ID is already the decision's immutable CAS key.
         return new(context.CompanyId, item, "submission/" + value.Id.ToString("D"), value.Pending);
     }

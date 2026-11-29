@@ -261,7 +261,7 @@ internal sealed partial class InventoryTransferOverageWorkInboxSourceV1 : IWorkA
                     InventoryWorkInboxFence.TransferOverageApprovalPath),
             ],
             excluded,
-            new WorkInboxItemScopeV1(null, row.DestinationLocationId, null));
+            null);
         return true;
     }
 

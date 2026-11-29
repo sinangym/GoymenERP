@@ -172,7 +172,7 @@ internal sealed partial class InventoryTransferLossWorkInboxSourceV1 : IWorkAppr
                     InventoryWorkInboxFence.TransferLossApprovalPath),
             ],
             null,
-            new WorkInboxItemScopeV1(null, row.DestinationLocationId, null));
+            null);
         return true;
     }
 

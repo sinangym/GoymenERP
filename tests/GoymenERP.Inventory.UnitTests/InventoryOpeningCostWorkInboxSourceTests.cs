@@ -66,7 +66,8 @@ public sealed class InventoryOpeningCostWorkInboxSourceTests
             first.Rules);
         Assert.Equal(["location", "product"], first.References.Select(reference => reference.Role));
         Assert.DoesNotContain(first.References, reference => reference.Label.Contains("12.5", StringComparison.Ordinal));
-        Assert.Equal(older.LocationId, first.Scope!.LocationId);
+        Assert.Null(first.Scope);
+        Assert.Equal(older.LocationId, Assert.Single(first.References, reference => reference.Role == "location").RecordId);
     }
 
     [Fact]
@@ -138,7 +139,7 @@ public sealed class InventoryOpeningCostWorkInboxSourceTests
         fixture.Authority.Answer = (permission, _) => permission == ErpPermissions.InventoryAverageCostRead
             ? PermissionScope.Denied : InventoryWorkInboxTestAuthority.CompanyWide;
         var hidden = await source.ReadDecisionAsync(fixture.Context(), row.Id, default);
-        Assert.NotNull(hidden); Assert.True(hidden.Pending);
+        Assert.NotNull(hidden); Assert.True(hidden.Pending); Assert.Null(hidden.Item.Scope);
         Assert.Equal("submission/" + row.Id.ToString("D"), hidden.SourceVersion);
         Assert.DoesNotContain(hidden.Item.Rules, rule => rule.RuleCode == "inventory.opening-cost-unit-cost");
         fixture.Authority.Answer = (_, _) => InventoryWorkInboxTestAuthority.CompanyWide;
