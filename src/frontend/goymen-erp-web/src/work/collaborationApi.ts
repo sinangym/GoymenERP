@@ -7,6 +7,7 @@
 
 import { readJson } from '../settings/discountLimitApi'
 import type { ViewOutcome } from '../shell/uiState'
+import { developmentIdentityHeaderEnabled } from '../shell/authMode'
 import {
   WORK_INBOX_PATH, WORK_LIMITS, WORK_MY_TASKS_PATH, WORK_PEOPLE_PATH, WORK_TASKS_PATH,
   decodeWorkInboxPage, decodeWorkInboxRead, decodeWorkNote, decodeWorkNotePage, decodeWorkNoteReadReceipt, workNoteReadPath, decodeWorkPeoplePage, decodeWorkTask, decodeWorkTaskPage,
@@ -17,7 +18,6 @@ import {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1'
 const DEV_USER = (import.meta.env.VITE_DEV_USER as string | undefined) ?? 'company-a-user'
-const DEV_IDENTITY_ENABLED = import.meta.env.DEV || import.meta.env.VITE_BOOTSTRAP_IDENTITY_ENABLED === 'true'
 
 export const fetchRecordNotes = (companyId: string, type: WorkRecordType, recordId: string, includePassive: boolean, signal?: AbortSignal): Promise<ViewOutcome<WorkNotePage>> =>
   readJson(`${workRecordNotesPath(type, recordId)}?includePassive=${includePassive}`, companyId, (raw) => decodeWorkNotePage(raw, companyId, type, recordId), signal)
@@ -53,7 +53,7 @@ export async function postWorkCommand<T>(path: string, companyId: string, idempo
     response = await fetch(`${API_BASE}${path}`, {
       method: 'POST',
       headers: {
-        ...(DEV_IDENTITY_ENABLED ? { 'X-Development-User': DEV_USER } : {}),
+        ...(developmentIdentityHeaderEnabled() ? { 'X-Development-User': DEV_USER } : {}),
         'X-Company-Id': companyId,
         ...(body === null ? {} : { 'Content-Type': 'application/json' }),
         ...(idempotencyKey === null ? {} : { 'Idempotency-Key': idempotencyKey }),

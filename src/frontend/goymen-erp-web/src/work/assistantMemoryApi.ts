@@ -7,6 +7,7 @@
 
 import { readJson } from '../settings/discountLimitApi'
 import type { ViewOutcome } from '../shell/uiState'
+import { developmentIdentityHeaderEnabled } from '../shell/authMode'
 import type { WorkCommandOutcome } from './collaborationApi'
 import { problemCode } from './collaborationContract'
 import {
@@ -17,7 +18,6 @@ import {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1'
 const DEV_USER = (import.meta.env.VITE_DEV_USER as string | undefined) ?? 'company-a-user'
-const DEV_IDENTITY_ENABLED = import.meta.env.DEV || import.meta.env.VITE_BOOTSTRAP_IDENTITY_ENABLED === 'true'
 
 export const fetchAssistantMemoryStatus = (companyId: string, userId: string, signal?: AbortSignal): Promise<ViewOutcome<AssistantMemoryStatus>> =>
   readJson(ASSISTANT_MEMORY_STATUS_PATH, companyId, (raw) => decodeAssistantMemoryStatus(raw, companyId, userId), signal)
@@ -32,7 +32,7 @@ async function post<T>(path: string, companyId: string, idempotencyKey: string, 
     response = await fetch(`${API_BASE}${path}`, {
       method: 'POST',
       headers: {
-        ...(DEV_IDENTITY_ENABLED ? { 'X-Development-User': DEV_USER } : {}),
+        ...(developmentIdentityHeaderEnabled() ? { 'X-Development-User': DEV_USER } : {}),
         'X-Company-Id': companyId, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey,
       },
       body: JSON.stringify(body),

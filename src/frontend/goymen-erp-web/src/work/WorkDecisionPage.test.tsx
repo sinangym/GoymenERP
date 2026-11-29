@@ -11,6 +11,7 @@ import { PRICE_LIST_TEXT as PRICE } from '../product/priceLists/priceListText'
 import { AI_PANEL_CAPABILITY } from '../ai/aiCapabilities'
 import { AI_FEEDBACK_TEXT as FEEDBACK } from '../ai/aiFeedbackText'
 import { WORK_SALES_SUMMARY_TEXT as SUMMARY, WORK_PURCHASING_SUMMARY_TEXT as PURCHASE_SUMMARY } from './workSalesSummaryText'
+import { WORK_APPROVAL_EVIDENCE_TEXT as EVIDENCE } from './workApprovalEvidenceText'
 import { customerReturnText as CUSTOMER_RETURN } from '../logistics/customerReturnText'
 import { CUSTOMER_RETURN_WORK_DECISION_CAPABILITY } from './workDecisionApi'
 import { DISPATCH_NOTE_WORK_DECISION_CAPABILITY } from './workDecisionApi'
@@ -1751,11 +1752,16 @@ it.each([summaryVersion,'7'])('mounts the existing optional source-bound compone
  expect(request[0]!.body).toMatchObject({openRecordContext:{targetKind:'sales.order.draft-summary',targetId:id}})
  expect((approve as HTMLButtonElement).disabled).toBe(false);expect(calls.some(call=>call.url.includes(summaryPath)&&call.method==='POST')).toBe(false)
 })
-it.each(['finance.cash-account.v1','sales.invoice.v1','sales.subcontract-invoice.v1'])('does not mount the draft summary in another decision kind %s',async otherKind=>{
+it.each(['finance.cash-account.v1','sales.invoice.v1','sales.subcontract-invoice.v1'])('uses only native approval evidence, without a sales draft summary, for decision kind %s',async otherKind=>{
  const otherPath=`/work/decisions/${otherKind}/${id}`,otherCap=otherKind.replace('.v1','.work-decision')
  const calls=installFetch({capabilities:[otherCap,AI_PANEL_CAPABILITY,'sales.drafts.detail'],respond:url=>url.includes(otherPath)?json({...preview,kind:otherKind}):undefined})
  mount(`/onaylarim/${otherKind}/${id}`);await screen.findByRole('button',{name:T.approve})
- expect(screen.queryByRole('region',{name:SUMMARY.heading})).toBeNull();expect(calls.some(call=>call.url.includes('/ai/'))).toBe(false)
+ await screen.findByRole('region',{name:EVIDENCE.heading})
+ expect(screen.queryByRole('region',{name:SUMMARY.heading})).toBeNull()
+ await waitFor(()=>expect(calls.filter(call=>call.url.endsWith('/ai/capabilities'))).toHaveLength(1))
+ expect(calls.filter(call=>call.url.includes('/ai/')).every(call=>call.url.endsWith('/ai/capabilities')&&call.method==='GET')).toBe(true)
+ expect(calls.some(call=>call.url.endsWith('/ai/ask')||call.url.includes('/sales/'))).toBe(false)
+ expect((screen.getByRole('button',{name:T.approve}) as HTMLButtonElement).disabled).toBe(false)
 })
 it('does not mount the summary or read AI for a foreign-company Work preview',async()=>{
  const calls=installFetch({capabilities:[summaryCap,AI_PANEL_CAPABILITY,'sales.drafts.detail'],respond:url=>url.includes(summaryPath)?json({...summaryPreview,companyId:COMPANY_B}):undefined})

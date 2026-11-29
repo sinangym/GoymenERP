@@ -6,15 +6,15 @@
  */
 
 import type { ViewOutcome } from '../shell/uiState'
+import { developmentIdentityHeaderEnabled } from '../shell/authMode'
 import { WORK_QUEUE_PATH, belongsToCompany, decodeWorkQueue, type WorkQueue } from './workQueueContract'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1'
 const DEV_USER = (import.meta.env.VITE_DEV_USER as string | undefined) ?? 'company-a-user'
-const DEV_IDENTITY_ENABLED = import.meta.env.DEV || import.meta.env.VITE_BOOTSTRAP_IDENTITY_ENABLED === 'true'
 
 function headers(companyId: string): Record<string, string> {
   return {
-    ...(DEV_IDENTITY_ENABLED ? { 'X-Development-User': DEV_USER } : {}),
+    ...(developmentIdentityHeaderEnabled() ? { 'X-Development-User': DEV_USER } : {}),
     'X-Company-Id': companyId,
   }
 }

@@ -12,6 +12,12 @@ import { ShellProvider } from './ShellProvider'
 import { shellRoutes } from './router'
 import { SHELL_CAPABILITY_CONTRACT_VERSION } from './api'
 import { LOCAL_ACCOUNT_AUTH_MODE } from './authMode'
+import { fetchWorkQueue } from '../work/workQueueApi'
+import { fetchWorkInbox } from '../work/workInboxApi'
+import { fetchApprovalPage } from '../work/approvalInboxApi'
+import { postWorkCommand } from '../work/collaborationApi'
+import { createAssistantMemoryEntry } from '../work/assistantMemoryApi'
+import { readJson } from '../settings/discountLimitApi'
 import { LOGIN_TEXT, LOGOUT_TEXT } from '../identity/identityText'
 
 const COMPANY_ID = 'aaaaaaaa-0000-0000-0000-000000000001'
@@ -129,8 +135,34 @@ describe('AppShell in local-account mode — ID-1F', () => {
     await screen.findByText('Ortak kabuk hazır')
     for (const call of fetchMock.mock.calls) {
       const headers = (call[1]?.headers ?? {}) as Record<string, string>
-      expect(Object.keys(headers).map((key) => key.toLowerCase())).not.toContain('x-development-user')
+      expect(Object.keys(headers).map((key) => key.toLowerCase()), String(call[0])).not.toContain('x-development-user')
     }
+  })
+
+  it('keeps every Work transport in cookie mode even when development bootstrap is enabled', async () => {
+    vi.stubEnv('VITE_BOOTSTRAP_IDENTITY_ENABLED', 'true')
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => json({}, 400))
+    vi.stubGlobal('fetch', fetchMock)
+    await Promise.all([
+      fetchWorkQueue(COMPANY_ID),
+      fetchWorkInbox(COMPANY_ID),
+      fetchApprovalPage('finance.official-invoice-import.v1', null, COMPANY_ID),
+      postWorkCommand('/work/tasks', COMPANY_ID, 'SENTETIK-key', {}, 201, () => null),
+      createAssistantMemoryEntry(COMPANY_ID, USER_ID, 'SENTETIK-memory-key', 'note', 'SENTETIK'),
+      readJson('/work/exception-home', COMPANY_ID, () => null),
+    ])
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+    for (const call of fetchMock.mock.calls) {
+      const headers = new Headers(call[1]?.headers)
+      expect(headers.has('X-Development-User')).toBe(false)
+      expect(headers.get('X-Company-Id')).toBe(COMPANY_ID)
+    }
+    expect(new Headers(fetchMock.mock.calls[3]?.[1]?.headers).get('Idempotency-Key')).toBe('SENTETIK-key')
+    expect(new Headers(fetchMock.mock.calls[4]?.[1]?.headers).get('Idempotency-Key')).toBe('SENTETIK-memory-key')
+    // Re-read the mode at call time; preserve the explicitly enabled development path.
+    vi.stubEnv('VITE_AUTH_MODE', '')
+    await fetchWorkQueue(COMPANY_ID)
+    expect(new Headers(fetchMock.mock.calls[6]?.[1]?.headers).has('X-Development-User')).toBe(true)
   })
 
   it('sign-out ends the session, shows the signed-out notice and stops talking to the server', async () => {
