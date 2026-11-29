@@ -15,8 +15,8 @@ describe('selected quote owner contract and exact frozen target',()=>{
   expect(decodeQuoteDetail(h.quote,null)).toEqual(h.quote);expect(decodeWorkDecisionPreview(fixture(COMPANY_A,status),COMPANY_A,kind,id)).not.toBeNull()
   expect(h.quote.lines[0]!.quantity).toBe('0001.2500');expect(h.request.requestedAtUtc).toBe('2026-11-28T09:00:00.0000001Z')
  })
- it('retains native general decoder defaults and accepts actual Rev0 only in Work selected request',()=>{
-  const h=human(COMPANY_A);expect(decodeApprovalRequest(h.request)).toBeNull();expect(decode(h)).not.toBeNull()
+ it('uses the actual native revision shape in both general and Work selected requests',()=>{
+  const h=human(COMPANY_A);expect(decodeApprovalRequest(h.request)).toEqual(h.request);expect(decode(h)).not.toBeNull()
   expect(decodeWorkSalesQuoteConversionPreview(h,COMPANY_A.toUpperCase(),id.toUpperCase(),isWorkPackageEffectiveDate)).toEqual(h)
  })
  it.each(['1','9007199254740993','9223372036854775807'])('retains Int64 text in both axes %s',version=>{

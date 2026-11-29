@@ -59,8 +59,8 @@ export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockS
     {detail.baseUnitGenealogy === undefined ? null : <section aria-label={T.genealogyHeading}>
       <h2>{T.genealogyHeading}</h2>
       {detail.baseUnitGenealogy.edges.length === 0 ? <p>{T.genealogyEmpty}</p>
-        : <div className={styles.tableWrap}><table>
-          <thead><tr><th>{T.genealogyKind}</th><th>{T.genealogySource}</th><th>{T.genealogyOutput}</th></tr></thead>
+        : <div className={styles.tableWrap}><table aria-label={T.genealogyHeading}>
+          <thead><tr><th scope="col">{T.genealogyKind}</th><th scope="col">{T.genealogySource}</th><th scope="col">{T.genealogyOutput}</th></tr></thead>
           <tbody>{detail.baseUnitGenealogy.edges.map(edge => <tr key={`${edge.transformationId}:${edge.sourceLabelId}:${edge.outputLabelId}`}>
             <td>{edge.kind === 'Split' ? T.genealogySplit : T.genealogyMerge}</td>
             <td><Link to={inventoryLabelDetailPath(edge.sourceLabelId)}>{edge.sourceCode}</Link><br />

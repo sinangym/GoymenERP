@@ -39,9 +39,9 @@ describe('numbered over-delivery strict native human/Work transport',()=>{
   const v=fixture(COMPANY_A);const h=v.salesOverDeliveryRequest!;const changed={...h,order:{...h.order,revision:0,state:'Closed' as const,line:null}}
   expect(human(changed,COMPANY_A,id,isWorkPackageEffectiveDate,exactNativeClrAmount)).not.toBeNull()
  })
- it('keeps the older native numeric-revision decoder unchanged while Work accepts the actual Rev.N owner shape',()=>{
-  const h=salesOverDeliveryRequestHuman();expect(decodeApprovalRequest(h.request)).toBeNull()
-  expect(decodeApprovalRequest({...h.request,subjectRevision:'2'})).not.toBeNull()
+ it('uses the actual native Rev.N owner shape and rejects bare numeric revisions',()=>{
+  const h=salesOverDeliveryRequestHuman();expect(decodeApprovalRequest(h.request)).toEqual(h.request)
+  expect(decodeApprovalRequest({...h.request,subjectRevision:'2'})).toBeNull()
   expect(human(h,COMPANY_A,id,isWorkPackageEffectiveDate,exactNativeClrAmount)).not.toBeNull()
  })
  it('freezes native expected REQUEST version and literal rejection reason in exactly four fields',()=>{
