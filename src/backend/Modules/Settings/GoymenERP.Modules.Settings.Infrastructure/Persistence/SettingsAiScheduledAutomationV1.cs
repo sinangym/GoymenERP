@@ -43,5 +43,5 @@ public sealed class SettingsAiScheduledAutomationV1(SettingsDbContext database, 
             return store.SettleAsync(companyId, entryId, usedUnits, token);
         }
     }
-    private static SettingsPrerequisiteException Denied() => new(CompanyPolicyProblemCodesV1.AccessDenied);
+    private static SettingsPrerequisiteException Denied() => new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.AccessDenied);
 }

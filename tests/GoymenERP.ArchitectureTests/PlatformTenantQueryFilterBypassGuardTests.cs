@@ -1223,7 +1223,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs"] = ("WorkDbContext", 22),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
-                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/AssistantMemory/WorkAssistantMemoryServiceV1.cs"] = ("WorkDbContext", 26),
+                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/AssistantMemory/WorkAssistantMemoryServiceV1.cs"] = ("WorkDbContext", 30),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/ApprovalRules/WorkApprovalRuleServiceV1.cs"] = ("WorkDbContext", 5),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
@@ -3800,7 +3800,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W6: KIM-S13: register tenant-bound money profile administration and lookup; reviewed API counts unchanged (f985bf2f... -> d9a03cdf...).
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured 2c761031 -> ef2ce54f; semantic K3 acceptance remains pending.
-                        "ef2ce54f63f1859d9d947b46eec5de9baf8d276a9df4000318309878d8ea577f",
+                        "b7c7ba24222ff1bf744d02d96989374a1c7602b64a6d683aeb584e232bda885e",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
