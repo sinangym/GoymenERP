@@ -454,6 +454,8 @@ public sealed partial class OpenApiContractGenerationTests
             ["PreviewAccountingFiscalClassificationV1:409"] = "#/components/schemas/ProblemDetails",
             ["PreviewAccountingFiscalClassificationV1:422"] = "#/components/schemas/ProblemDetails",
             ["PreviewAccountingFiscalClassificationV1:503"] = "#/components/schemas/ProblemDetails",
+            // The native purpose-aware merge returns bare 503 for missing/unproven owner results (Merge.cs).
+            ["ApproveCounterpartyPartyMergeV1:503"] = "#/components/schemas/ProblemDetails",
             ["PreviewCounterpartyPartyMergePurposeV1:409"] = "#/components/schemas/ProblemDetails",
             ["PreviewCounterpartyPartyMergePurposeV1:503"] = "#/components/schemas/ProblemDetails",
             ["PreviewCounterpartyPartyMergeV1:409"] = "#/components/schemas/ProblemDetails",
