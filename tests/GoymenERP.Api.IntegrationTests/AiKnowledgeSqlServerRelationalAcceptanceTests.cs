@@ -76,8 +76,10 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             var duplicate = Sql(await Assert.ThrowsAnyAsync<Exception>(() =>
                 ExecAsync(connectionString, Insert(TestCompanyIds.CompanyB, Guid.NewGuid(), 1, PackageSha, 1, 1, "NULL", "NULL", "NULL"))));
             Assert.Contains(duplicate.Number, new[] { 2601, 2627 });
+            // Keep this invalid uppercase digest distinct from the retained lowercase 'a' digest even
+            // under a case-insensitive unique index, so uniqueness cannot preempt the CHECK assertion.
             var badDigest = Sql(await Assert.ThrowsAnyAsync<Exception>(() =>
-                ExecAsync(connectionString, Insert(company, Guid.NewGuid(), 1, new string('A', 64), 1, 1, "NULL", "NULL", "NULL"))));
+                ExecAsync(connectionString, Insert(company, Guid.NewGuid(), 1, new string('B', 64), 1, 1, "NULL", "NULL", "NULL"))));
             Assert.Equal(547, badDigest.Number);
             var noReason = Sql(await Assert.ThrowsAnyAsync<Exception>(() =>
                 ExecAsync(connectionString, Insert(company, Guid.NewGuid(), 2, PackageSha, 2, 2, $"'{Approver}'", "SYSUTCDATETIME()", "NULL"))));

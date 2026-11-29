@@ -366,7 +366,7 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             if (observer is not null) options.AddInterceptors(observer);
             Database = new(options.Options, company);
             Persistence = new AiScheduledTaskPersistenceV1(Database, company, Collector, Writer);
-            Service = new(company, User, TimeProvider.System, Persistence, ports, ports, ports);
+            Service = new(company, User, TimeProvider.System, Persistence, ports, ports, ports, summaries);
         }
         public async ValueTask DisposeAsync() { await Database.DisposeAsync(); await scope.DisposeAsync(); }
     }

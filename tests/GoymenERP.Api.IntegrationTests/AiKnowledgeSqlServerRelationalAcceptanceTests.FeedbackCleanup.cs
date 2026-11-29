@@ -102,7 +102,16 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
     }
     private static ServiceProvider FeedbackAuditServices(string connection, ICompanyContext company)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DB_CONNECTION_STRING"] = connection }).Build();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DB_CONNECTION_STRING"] = connection,
+            // The real audit module validates these inputs before registering any services.
+            // Match the existing scheduled-task SQL fixture; no production retention policy is changed.
+            ["Audit:RefusedAttempts:Retention:Period"] = "P2Y",
+            ["Audit:RefusedAttempts:Retention:PolicyRef"] = "policy-ref-1",
+            ["Audit:RefusedAttempts:Retention:AutoDisposalEnabled"] = "false",
+            ["Audit:RefusedAttempts:StandaloneWrite:Timeout"] = "00:00:02",
+        }).Build();
         var services = new ServiceCollection(); services.AddScoped<ICompanyContext>(_ => company); services.AddAuditModule(configuration);
         return services.BuildServiceProvider();
     }
