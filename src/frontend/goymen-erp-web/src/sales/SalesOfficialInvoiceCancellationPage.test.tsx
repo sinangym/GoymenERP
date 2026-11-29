@@ -18,12 +18,15 @@ describe('SAT-SC34 finalizer-purpose workflow',()=>{
   expect(screen.queryByRole('textbox')).toBeNull();fireEvent.change(screen.getByRole('combobox',{name:T.invoice}),{target:{value:invoice}})
   await screen.findByRole('textbox',{name:T.reason});expect(urls).toHaveLength(1);expect(urls[0]).toContain('/official-cancellations/candidates?kind=Normal')
  })
- it('keeps unknown provider outcome and resends exactly the same key and body',async()=>{
+ it.each([undefined,'2026-11-17'])('keeps unknown provider outcome and economic date %s with the same key and body',async economicDate=>{
   const posts:RequestInit[]=[];vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit={})=>{if(init.method!=='POST')return response(cancellationCandidatesFixture());posts.push(init);return response({status:503,code:'official_cancellation_evidence_unavailable'},503)}))
   const first=render(<SalesOfficialInvoiceCancellationPage/>);await screen.findByRole('option',{name:/SF-SENTETIK-1/});fireEvent.change(screen.getByRole('combobox',{name:T.invoice}),{target:{value:invoice}})
+  const date=await screen.findByLabelText(T.economicDate);expect((date as HTMLInputElement).value).toBe('');if(economicDate!==undefined)fireEvent.change(date,{target:{value:economicDate}})
   fireEvent.change(await screen.findByRole('textbox',{name:T.reason}),{target:{value:'SENTETIK'}});fireEvent.click(screen.getByRole('button',{name:T.record}));await screen.findByText(T.proofUnavailable)
   first.unmount();render(<SalesOfficialInvoiceCancellationPage/>);await screen.findByRole('option',{name:/SF-SENTETIK-1/});fireEvent.change(screen.getByRole('combobox',{name:T.invoice}),{target:{value:invoice}})
   expect((await screen.findByRole('textbox',{name:T.reason}) as HTMLTextAreaElement).value).toBe('SENTETIK');
+  expect((screen.getByLabelText(T.economicDate) as HTMLInputElement).value).toBe(economicDate??'');expect(screen.getByLabelText(T.economicDate).matches(':disabled')).toBe(true)
+  const sent=JSON.parse(posts[0].body as string);expect(sent.economicDate).toBe(economicDate);expect(Object.hasOwn(sent,'economicDate')).toBe(economicDate!==undefined)
   fireEvent.click(await screen.findByRole('button',{name:T.retrySame}));await waitFor(()=>expect(posts).toHaveLength(2));expect(posts[1].body).toBe(posts[0].body);expect(new Headers(posts[1].headers).get('Idempotency-Key')).toBe(new Headers(posts[0].headers).get('Idempotency-Key'))
  })
  it('does not show controls or read candidates when finalize capability is absent',()=>{

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { isDateOnly } from './wirePrimitives'
 import { fetchOfficialCancellation, fetchOfficialCancellationCandidates, officialCancellationPath, sendOfficialCancellation,
   type OfficialCancellation, type OfficialCancellationCommand, type OfficialInvoiceKind, type CancellationCandidates } from './officialInvoiceCancellationApi'
 import { OFFICIAL_CANCELLATION_TEXT as T } from './officialInvoiceCancellationText'
@@ -45,7 +46,7 @@ function CandidateSelector({companyId}:{readonly companyId:string}) {
   </>
 }
 export function SalesOfficialInvoiceCancellationPanel({kind,invoiceId,companyId,version,state,onRecorded}:{readonly kind:OfficialInvoiceKind;readonly invoiceId:string;readonly companyId:string;readonly version:string;readonly state:string;readonly onRecorded?:()=>void}) {
-  const shell = useShellState(); const boundary = useAuthBoundary(); const prefix = useId(); const [reason,setReason] = useState(''); const [release,setRelease] = useState(false)
+  const shell = useShellState(); const boundary = useAuthBoundary(); const prefix = useId(); const [reason,setReason] = useState(''); const [economicDate,setEconomicDate] = useState(''); const [release,setRelease] = useState(false)
   const [read,setRead] = useState<ViewOutcome<OfficialCancellation>>({type:'loading'}); const [refresh,setRefresh] = useState(0); const [specific,setSpecific] = useState('')
   const allowed = hasCapability(shell,'sales.invoices.finalize')
   useEffect(()=>{ if (!allowed || state !== 'OfficiallyCancelled') return; const controller = new AbortController(); const security = boundary.capture()
@@ -57,22 +58,25 @@ export function SalesOfficialInvoiceCancellationPanel({kind,invoiceId,companyId,
     if(answer.type==='http'){boundary.report(answer.status,security);if(answer.status===503&&answer.problem?.code==='official_cancellation_evidence_unavailable')setSpecific(T.proofUnavailable)
       else if(answer.status===409&&answer.problem?.code==='official_cancellation_not_confirmed')setSpecific(T.notConfirmed)}
     return answer
-  },next=>{if(next.phase==='completed'){setRead({type:'ok-single',data:next.result});setRelease(false);onRecorded?.()}}, {values:{reason}})
+  },next=>{if(next.phase==='completed'){setRead({type:'ok-single',data:next.result});setRelease(false);onRecorded?.()}}, {values:{reason,economicDate}})
   const notice=poolNotice(attempt.state,{noun:T.subject,onRecord:true,blockedChange:attempt.blockedChange,completed:()=>T.recorded})
   const recorded=read.type==='ok-single'?read.data:null
   const held=attempt.frozen&&attempt.state.phase!=='idle'?attempt.state.snapshot.payload:null
   const shownReason=held?.action==='record'?held.reason:reason
+  const shownEconomicDate=held?.action==='record'?held.economicDate??'':economicDate
+  const validEconomicDate=economicDate===''||isDateOnly(economicDate)&&economicDate!=='0001-01-01'
   const shownRelease=held?.action==='finance-retry'?held.releaseActiveAllocations:release
   if(!allowed)return null
   if(state!=='Finalized'&&state!=='OfficiallyCancelled'&&recorded===null)return null
   function send(payload:OfficialCancellationCommand){if(attempt.frozen)return;if(attempt.state.phase==='completed'||attempt.state.phase==='failed')attempt.reset();setSpecific('');attempt.submit(payload.action==='record'?officialCancellationPath(kind,invoiceId):`/sales/official-cancellations/${payload.cancellationId}/finance-retry`,payload)}
   return <section className={styles.section} data-testid="sales-official-cancellation"><h3>{T.heading}</h3><p>{T.description}</p>
-    {recorded!==null?<><p role="status">{T.recorded}</p><p role="status">{recorded.financeStatus==='Cancelled'?T.cancelled:recorded.financeStatus==='AllocationConfirmationRequired'?T.confirmation:T.pending}</p>
+    {recorded!==null?<><p role="status">{T.recorded}</p><p>{T.economicDate}: {recorded.economicDate??T.economicDateUnknown}</p><p role="status">{recorded.financeStatus==='Cancelled'?T.cancelled:recorded.financeStatus==='AllocationConfirmationRequired'?T.confirmation:T.pending}</p>
       {recorded.financeStatus==='Cancelled'?null:<fieldset disabled={attempt.frozen}>{(recorded.financeStatus==='AllocationConfirmationRequired'||held?.action==='finance-retry'&&held.releaseActiveAllocations)?<label><input type="checkbox" checked={shownRelease} onChange={event=>setRelease(event.target.checked)} />{T.release}</label>:null}
         <Button type="button" disabled={recorded.financeStatus==='AllocationConfirmationRequired'&&!release} onClick={()=>send({action:'finance-retry',cancellationId:recorded.cancellationId,expectedDeliveryVersion:recorded.deliveryVersion,releaseActiveAllocations:release})}>{T.retryFinance}</Button></fieldset>}
     </>:state==='OfficiallyCancelled'?<StateBlock state={classifyOutcome(read)} subject={T.subject} onRetry={()=>{setRead({type:'loading'});setRefresh(x=>x+1)}} />
       :<fieldset disabled={attempt.frozen}><label htmlFor={`${prefix}-reason`}>{T.reason}</label><textarea id={`${prefix}-reason`} value={shownReason} maxLength={1000} onChange={event=>setReason(event.target.value)} />
-        <Button type="button" disabled={!reason.trim()} onClick={()=>send({action:'record',kind,invoiceId,expectedVersion:version,reason:reason.trim()})}>{T.record}</Button></fieldset>}
+        <label htmlFor={`${prefix}-economic-date`}>{T.economicDate}</label><input id={`${prefix}-economic-date`} type="date" value={shownEconomicDate} onChange={event=>setEconomicDate(event.target.value)} /><p>{T.economicDateHint}</p>
+        <Button type="button" disabled={!reason.trim()||!validEconomicDate} onClick={()=>send({action:'record',kind,invoiceId,expectedVersion:version,reason:reason.trim(),...(economicDate===''?{}:{economicDate})})}>{T.record}</Button></fieldset>}
     {specific===''?null:<p role="alert">{specific}</p>}{notice===null?null:<p role={notice.role}>{notice.message}</p>}
     {notice?.offerRetry?<><Button type="button" onClick={attempt.retry}>{T.retrySame}</Button><Button type="button" onClick={attempt.leave}>{T.leave}</Button></>:null}
   </section>

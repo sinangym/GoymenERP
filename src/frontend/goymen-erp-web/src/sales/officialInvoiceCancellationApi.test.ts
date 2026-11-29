@@ -24,3 +24,30 @@ describe('SAT-SC34 official cancellation source binding',()=>{
   expect(JSON.parse(seen[0].body as string)).toEqual({expectedDeliveryVersion:0,releaseActiveAllocations:false})
  })
 })
+
+
+it('retains an explicit economic date only when the immutable native reply matches it',async()=>{
+ const economicDate='2026-11-17', body={...officialCancellationFixture(),economicDate}
+ const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify(body),{status:200}));vi.stubGlobal('fetch',fetcher)
+ const payload={action:'record' as const,kind:'Normal' as const,invoiceId:invoice,expectedVersion:'4',reason:'SENTETIK',economicDate}
+ expect((await sendOfficialCancellation(payload,{companyId:company,idempotencyKey:'SENTETIK-dated'})).type).toBe('succeeded')
+ expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({expectedVersion:'4',reason:'SENTETIK',economicDate})
+ for(const changed of [undefined,'2026-11-18']){
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({...body,economicDate:changed}),{status:200}))
+  expect((await sendOfficialCancellation(payload,{companyId:company,idempotencyKey:'SENTETIK-dated'})).type).toBe('malformed')
+ }
+})
+it.each(['0001-01-01','2026-02-29','2026-11-17T00:00:00Z','',17])('refuses malformed economic date %j without posting a changed command',async economicDate=>{
+ expect(decodeOfficialCancellation({...officialCancellationFixture(),economicDate},company,invoice)).toBeNull()
+ const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher)
+ expect((await sendOfficialCancellation({action:'record',kind:'Normal',invoiceId:invoice,expectedVersion:'4',reason:'SENTETIK',economicDate:economicDate as string},{companyId:company,idempotencyKey:'SENTETIK'})).type).toBe('malformed')
+ expect(fetcher).not.toHaveBeenCalled()
+})
+it('keeps legacy omitted/null economic dates unknown and never puts a replacement date into finance retry',async()=>{
+ expect(decodeOfficialCancellation(officialCancellationFixture(),company,invoice)?.economicDate).toBeUndefined()
+ expect(decodeOfficialCancellation({...officialCancellationFixture(),economicDate:null},company,invoice)?.economicDate).toBeNull()
+ const body={...officialCancellationFixture(),economicDate:'2026-11-17',deliveryVersion:1}
+ const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify(body),{status:200}));vi.stubGlobal('fetch',fetcher)
+ expect((await sendOfficialCancellation({action:'finance-retry',cancellationId:body.cancellationId,expectedDeliveryVersion:0,releaseActiveAllocations:false},{companyId:company,idempotencyKey:'SENTETIK-retry'})).type).toBe('succeeded')
+ expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({expectedDeliveryVersion:0,releaseActiveAllocations:false})
+})
