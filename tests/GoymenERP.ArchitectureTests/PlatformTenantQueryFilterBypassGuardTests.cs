@@ -525,7 +525,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 local test database lifecycle: +1 real-SQL Fact; runtime proof pending.
                 // W8 reference-list provider failure: +1 SQL lock-timeout Fact; runtime proof pending.
                 // Source candidate cf039b3eb: measured 92a49f71 -> 5a5c9e8e; semantic K3 acceptance remains pending.
-                "f11ebde4304d3296cbd93675c8c4e78b38d3a5fabe9ad4be20212041eae53c02",
+                "3dea20e96d8ff87e4977cb75d0dfb8ee617938ce3b36527f4819885aa06d8464",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
