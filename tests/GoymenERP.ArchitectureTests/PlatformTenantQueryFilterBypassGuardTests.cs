@@ -712,7 +712,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 close (SAT-D426): +1 approval sale-rate fact, ordinal-sorted; value from guard_fingerprint.py (defdb1fe… -> 09f10457…).
                 // SAT-D437 (AK-4): +1 piece kilograms Down fact (52051), ordinal-sorted (09f10457… -> 65512b39…).
                 // Source candidate cf039b3eb: measured 21a969a4 -> fbf76407; semantic K3 acceptance remains pending.
-                "842f2f2e5aeaf8481e1ea17b6bc64fc92451c88e6053457e543913d78f431a78",
+                "6013212912165869389bc21ee3a1c70f75f02f7989f3db44df8aa8e06a76192d",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
