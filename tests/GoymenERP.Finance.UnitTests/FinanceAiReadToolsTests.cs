@@ -381,6 +381,28 @@ public sealed class FinanceAiReadToolsTests
         }
     }
 
+    [Theory]
+    [InlineData(ReadOutcome.Denied, AiToolOutcomeV1.Denied)]
+    [InlineData(ReadOutcome.Unavailable, AiToolOutcomeV1.Succeeded)]
+    public async Task Historical_statement_balance_denial_and_unavailability_remain_distinct(ReadOutcome historical, AiToolOutcomeV1 expected)
+    {
+        var banks = new Banks();
+        var id = banks.Add("SENTETIK historical", SettingsCurrencyIdentitiesV1.TurkishLira, true);
+        var balances = new Balances { HistoricalOutcome = historical }; balances.Set(id, "1");
+        var statements = new Statements(); statements.Add(id, new DateOnly(2026, 11, 20), "1");
+        var result = await Treasury(banks, new CashAccounts(), balances, statements)
+            .ReadAsync(new AiToolInputV1("{\"kind\":\"Bank\"}"), Context());
+        Assert.Equal(expected, result.Outcome);
+        if (expected == AiToolOutcomeV1.Denied) Assert.Null(result.ContentJson);
+        else
+        {
+            using var content = JsonDocument.Parse(result.ContentJson!);
+            var statement = content.RootElement.GetProperty("items")[0].GetProperty("statement");
+            Assert.Equal(FinanceTreasuryAccountsAiTool.StatementUnavailable, statement.GetProperty("state").GetString());
+            Assert.Equal(JsonValueKind.Null, statement.GetProperty("difference").ValueKind);
+        }
+    }
+
     [Fact]
     public async Task Without_the_balance_grant_the_answer_is_denied_and_another_company_releases_nothing()
     {
@@ -634,6 +656,7 @@ public sealed class FinanceAiReadToolsTests
     /// <summary>A SENTETIK AI-D43 ledger balance read: answers only the balances it was given, per (account, through date).</summary>
     private sealed class Balances : IFinanceTreasuryBalanceReadV1
     {
+        public ReadOutcome? HistoricalOutcome { get; init; }
         private readonly Dictionary<(Guid, DateOnly?), string> answers = [];
 
         public ReadOutcome Outcome { get; init; } = ReadOutcome.Found;
@@ -646,6 +669,8 @@ public sealed class FinanceAiReadToolsTests
             Guid accountId, DateOnly? throughDate, CancellationToken cancellationToken)
         {
             Asked.Add((accountId, throughDate));
+            if (throughDate is not null && HistoricalOutcome is { } historical)
+                return Task.FromResult(new ReadResult<FinanceTreasuryBalanceViewV1>(historical, null));
             if (Outcome != ReadOutcome.Found)
             {
                 return Task.FromResult(new ReadResult<FinanceTreasuryBalanceViewV1>(Outcome, null));
