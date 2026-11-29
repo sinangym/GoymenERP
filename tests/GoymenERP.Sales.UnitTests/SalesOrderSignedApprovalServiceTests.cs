@@ -93,23 +93,44 @@ public sealed class SalesOrderSignedApprovalServiceTests
     [InlineData(true, false)] [InlineData(true, true)]
     public async Task Changed_selected_document_proof_refuses_without_consuming_record_or_acceptance_and_the_same_key_can_retry(bool awaitingAcceptance, bool changedSha)
     {
-        var (service, store, _, _, acceptance) = BuildWithAcceptance();
+        var (service, store, vault, _, acceptance) = BuildWithAcceptance();
         if (awaitingAcceptance) store.Order = store.Order with { CustomerAcceptanceRequired = true, CustomerAcceptedRevision = 2 };
-        var request = Request() with { ExpectedDocumentVersionNo = changedSha ? 2 : 1,
+        var request = Request() with { ExpectedDocumentVersionNo = changedSha ? 2 : 3,
             ExpectedDocumentSha256 = changedSha ? new string('a', 64) : Sha };
         var refused = await Refused(() => service.RecordAsync(Order, request, Metadata));
-        Assert.Equal((409, SalesDraftProblemCodesV1.VersionConflict), (refused.Status, refused.Code));
-        Assert.Empty(store.Records); Assert.Empty(store.Staged); Assert.Empty(store.Refusals); Assert.Empty(acceptance.Calls);
+        Assert.Equal((409, SalesDraftProblemCodesV1.VersionConflict, false), (refused.Status, refused.Code, refused.IsReplay));
+        var terminal = Assert.Single(store.Refusals);
+        Assert.Equal((refused.Status, refused.Code), (terminal.Status, terminal.Code));
+        Assert.Empty(store.Records); Assert.Empty(store.Staged); Assert.Empty(acceptance.Calls);
         Assert.DoesNotContain("store", store.Calls); Assert.DoesNotContain("stage", store.Calls);
-        var selected = request with { ExpectedDocumentVersionNo = 2, ExpectedDocumentSha256 = Sha };
-        Assert.False((await service.RecordAsync(Order, selected, Metadata)).IsReplay);
-        Assert.True((await service.RecordAsync(Order, selected, Metadata)).IsReplay);
-        Assert.Single(store.Records);
-        var changedReplay = await Refused(() => service.RecordAsync(Order, selected with { ExpectedDocumentVersionNo = 3 }, Metadata));
-        Assert.Equal((409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch), (changedReplay.Status, changedReplay.Code));
-        var changedHashReplay = await Refused(() => service.RecordAsync(Order, selected with { ExpectedDocumentSha256 = new string('a', 64) }, Metadata));
-        Assert.Equal((409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch), (changedHashReplay.Status, changedHashReplay.Code));
-        Assert.Single(store.Records);
+
+        // The vault later reaches EXACTLY the selected version/hash. That does not erase the original key's refusal.
+        vault.Answer = new(SalesSignedApprovalDocumentOutcomeV1.Accepted, request.ExpectedDocumentVersionNo, request.ExpectedDocumentSha256);
+        var documentReads = vault.Calls;
+        store.Calls.Clear(); store.OrderVisible = false;
+        var replay = await Refused(() => service.RecordAsync(Order, request, Metadata));
+        Assert.Equal((409, SalesDraftProblemCodesV1.VersionConflict, true), (replay.Status, replay.Code, replay.IsReplay));
+        Assert.Equal(Metadata.CorrelationId, replay.OriginalCorrelationId);
+        Assert.Equal(["replay"], store.Calls); Assert.Equal(documentReads, vault.Calls);
+        Assert.Single(store.Refusals); Assert.Empty(store.Records); Assert.Empty(store.Staged); Assert.Empty(acceptance.Calls);
+
+        // Changing either immutable proof component cannot turn that same refused key into a fresh operation.
+        foreach (var changed in new[] { request with { ExpectedDocumentVersionNo = 4 }, request with { ExpectedDocumentSha256 = new string('b', 64) } })
+        {
+            store.Calls.Clear();
+            var mismatch = await Refused(() => service.RecordAsync(Order, changed, Metadata));
+            Assert.Equal((409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch), (mismatch.Status, mismatch.Code));
+            Assert.Equal(["replay"], store.Calls); Assert.Equal(documentReads, vault.Calls);
+        }
+        store.OrderVisible = true;
+        var newAttempt = Metadata with { IdempotencyKey = "SENTETIK-selected-proof-new-key" };
+        Assert.False((await service.RecordAsync(Order, request, newAttempt)).IsReplay);
+        Assert.True((await service.RecordAsync(Order, request, newAttempt)).IsReplay);
+        var stored = Assert.Single(store.Records);
+        Assert.Equal((request.ExpectedDocumentVersionNo, request.ExpectedDocumentSha256), ((int?)stored.Document.VersionNo, stored.Document.Sha256));
+        Assert.Single(store.Refusals);
+        Assert.Equal(awaitingAcceptance ? 1 : 0, acceptance.Calls.Count);
+        Assert.Equal(awaitingAcceptance ? 1 : 0, store.Staged.Count);
     }
 
     [Theory]

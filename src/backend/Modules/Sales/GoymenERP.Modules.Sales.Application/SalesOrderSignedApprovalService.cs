@@ -98,8 +98,9 @@ public sealed class SalesOrderSignedApprovalService(
         var document = await CheckDocumentAsync(scope, orderId, request.DocumentId, cancellationToken);
         if (request.ExpectedDocumentVersionNo is { } selectedVersion
             && (document.VersionNo != selectedVersion || !string.Equals(document.Sha256, request.ExpectedDocumentSha256, StringComparison.Ordinal)))
-            throw new SalesDraftServiceException(409, SalesDraftProblemCodesV1.VersionConflict,
-                [new(document.VersionNo != selectedVersion ? "expectedDocumentVersionNo" : "expectedDocumentSha256", SalesRuleCodes.VersionConflict)]);
+            return await TerminalAsync(scope, envelope, requestHash, command, orderId,
+                new SalesDraftTerminalRefusal(409, SalesDraftProblemCodesV1.VersionConflict,
+                    [new(document.VersionNo != selectedVersion ? "expectedDocumentVersionNo" : "expectedDocumentSha256", SalesRuleCodes.VersionConflict)]), cancellationToken);
         var history = await StoreAsync(scope, RecordPermission,
             () => store.ListSignedApprovalsAsync(orderId, SalesOrderSignedApprovalApiV1.MaximumListed, cancellationToken), cancellationToken);
         if (history.Any(item => item.State == SalesOrderSignedApprovalState.Active
