@@ -303,8 +303,7 @@ public sealed partial class SalesInvoiceService(
             result = await invoices.DecideInvoiceGuardedAsync(envelope, requestHash, commandName, invoiceId,
                 (target, now) => decide(target, scope.ActorId, expectedVersion, now), audit, async token =>
                 {
-                    await RequireStillAsync(scope, permission, token);
-                    await RequirePriceReadAsync(scope, token);
+                    await RequireDecisionReleaseAsync(scope, permission, token);
                 }, cancellationToken);
         }
         catch (SalesVersionConflictException exception)
@@ -365,13 +364,11 @@ public sealed partial class SalesInvoiceService(
         }
         catch (SalesDraftStoreException exception)
         {
-            await RequireStillAsync(scope, permission, cancellationToken);
-            await RequirePriceReadAsync(scope, cancellationToken);
+            await RequireDecisionReleaseAsync(scope, permission, cancellationToken);
             throw Store(exception);
         }
 
-        await RequireStillAsync(scope, permission, cancellationToken);
-        await RequirePriceReadAsync(scope, cancellationToken);
+        await RequireDecisionReleaseAsync(scope, permission, cancellationToken);
         return replay;
     }
 
@@ -909,6 +906,24 @@ public sealed partial class SalesInvoiceService(
         {
             throw new SalesDraftServiceException(403, "forbidden");
         }
+    }
+
+    // Invoice decisions require BOTH the operation grant and PriceRead. They are not a
+    // redacted read path: measure the pair together after every owned decision/replay await.
+    private async Task RequireDecisionReleaseAsync(Scope scope, string permission, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var batch = await authority.RevalidatePermissionScopesAsync([permission, PriceReadPermission], scope.CompanyId, token);
+        token.ThrowIfCancellationRequested();
+        if (!Matches(scope.CompanyId, scope.ActorId)) throw new SalesDraftServiceException(403, "forbidden");
+        if (batch is { IsDenied: true } && batch.CompanyId == scope.CompanyId) throw new SalesDraftServiceException(403, "forbidden");
+        if (batch is null || batch.IsDenied || batch.Snapshot is null || batch.CompanyId != scope.CompanyId || batch.ActorId != scope.ActorId
+            || batch.Snapshot.PermissionScopes.Count != 2
+            || !batch.Snapshot.PermissionScopes.TryGetValue(permission, out var operation)
+            || !batch.Snapshot.PermissionScopes.TryGetValue(PriceReadPermission, out var price))
+            throw new SalesDraftServiceException(503, "service_unavailable");
+        if (!operation.IsGranted || !operation.IsCompanyWide || !price.IsGranted || !price.IsCompanyWide)
+            throw new SalesDraftServiceException(403, "forbidden");
     }
 
     /// <summary>

@@ -22,11 +22,15 @@ public sealed partial class SalesStore
         }
         await Fence(cancellationToken);
         // Reuse the existing clean, serializable Sales owner transaction and its rollback/concurrency handling.
-        return await InSubcontractTransactionAsync(async () =>
+        var completed = await InSubcontractTransactionAsync(async () =>
         {
             var result = await DecideInvoiceCoreAsync(envelope, requestHash, commandName, invoiceId, mutate, audit, Fence, cancellationToken);
             await Fence(cancellationToken);
             return result;
         }, cancellationToken);
+        // The shared owner has now committed, disposed and completed cleanup. A release
+        // refusal is outside its rollback handlers and cannot replace the stored command.
+        await Fence(cancellationToken);
+        return completed;
     }
 }

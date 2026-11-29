@@ -1,3 +1,4 @@
+using System.Data.Common;
 using GoymenERP.Api.WorkRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
@@ -74,15 +75,66 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         Assert.Equal(before, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.InvoiceAttempts WHERE InvoiceId = @id", ("@id", invoiceId)));
     }
 
+    [SqlServerFact]
+    public async Task Native_invoice_commit_and_dispose_release_refusals_preserve_one_approved_invoice_attempt_and_original_replay()
+    {
+        foreach (var phase in new[] { "commit", "dispose" })
+        {
+            await using var run = await Run.StartAsync(); var invoiceId = Guid.NewGuid();
+            await using (var preparer = run.Store(CompanyA))
+            {
+                await preparer.Invoices.StoreInvoiceAsync(run.Envelope("release-create"), Hash('a'),
+                    number => Invoice(invoiceId, number, run.Actor, Guid.NewGuid(), Guid.NewGuid()));
+                await preparer.Invoices.DecideInvoiceAsync(run.Envelope("release-submit"), Hash('b'), SalesInvoiceCommands.SubmitV1,
+                    invoiceId, (invoice, now) => invoice.Submit(1, run.Actor, now), new("sales.invoice.submitted.v1", "Submit", "SENTETIK"));
+            }
+            const string checker = "SENTETIK independent-release-checker";
+            var probe = new InvoiceFinalReleaseProbe(phase);
+            await using var writer = run.InvoiceDecisionStore(probe);
+            var envelope = run.Envelope("release-approve", actor: checker, permission: SalesPermissionManifestV1.InvoicesApprove);
+            var audit = new SalesDraftStateAudit("sales.invoice.approved.v1", "Approve", "SENTETIK");
+            Task Fence(CancellationToken _)
+            {
+                if (probe.Lost) { Assert.Null(writer.Context.Database.CurrentTransaction); throw new SalesDraftServiceException(403, "forbidden"); }
+                return Task.CompletedTask;
+            }
+            Assert.Equal(403, (await Assert.ThrowsAsync<SalesDraftServiceException>(() => writer.Invoices.DecideInvoiceGuardedAsync(
+                envelope, Hash('c'), SalesInvoiceCommands.ApproveV1, invoiceId, (invoice, now) => invoice.Approve(2, checker, now), audit, Fence))).Status);
+            Assert.True(probe.Lost); Assert.Null(writer.Context.Database.CurrentTransaction);
+            Assert.Equal(3L, await run.ScalarAsync<long>("SELECT Version FROM sales.Invoices WHERE Id=@id", ("@id", invoiceId)));
+            probe.Lost = false;
+            Assert.Equal(403, (await Assert.ThrowsAsync<SalesDraftServiceException>(() => writer.Invoices.DecideInvoiceGuardedAsync(
+                envelope, Hash('c'), SalesInvoiceCommands.ApproveV1, invoiceId, (_, _) => throw new InvalidOperationException("Replay cannot mutate"), audit, Fence))).Status);
+            probe.Armed = false; probe.Lost = false;
+            var replay = await writer.Invoices.DecideInvoiceGuardedAsync(envelope with { CorrelationId = "SENTETIK later" }, Hash('c'),
+                SalesInvoiceCommands.ApproveV1, invoiceId, (_, _) => throw new InvalidOperationException("Replay cannot mutate"), audit, Fence);
+            Assert.Equal((SalesDraftWriteOutcome.Replayed, run.Correlation), (replay!.Outcome, replay.OriginalCorrelationId));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.InvoiceAttempts WHERE InvoiceId=@id AND CommandName=@command",
+                ("@id", invoiceId), ("@command", SalesInvoiceCommands.ApproveV1)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityId=@id AND EventType=N'sales.invoice.approved.v1'",
+                ("@id", invoiceId.ToString("D"))));
+        }
+    }
+
+    private sealed class InvoiceFinalReleaseProbe(string phase) : DbTransactionInterceptor
+    {
+        public bool Armed = true, Lost;
+        public void Disposed() { if (Armed && phase == "dispose") Lost = true; }
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken token = default)
+        { if (Armed && phase == "commit") Lost = true; return Task.CompletedTask; }
+    }
+
     private sealed partial class Run
     {
         public StoreScope InvoiceDecisionStore(IInterceptor interceptor)
         {
             var company = new CompanyContext(); company.Set(CompanyA);
             var audit = new AuditEventCollector();
-            var db = new SalesDbContext(new DbContextOptionsBuilder<SalesDbContext>()
+            var options = new DbContextOptionsBuilder<SalesDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", SalesDbContext.Schema))
-                .AddInterceptors(new AuditSaveChangesInterceptor(audit, company), interceptor).Options, company);
+                .AddInterceptors(new AuditSaveChangesInterceptor(audit, company), interceptor);
+            if (interceptor is InvoiceFinalReleaseProbe release) options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
+            var db = new SalesDbContext(options.Options, company);
             return new(db, new SalesStore(db, company, audit, TimeProvider.System));
         }
     }

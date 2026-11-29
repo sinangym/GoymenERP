@@ -422,6 +422,42 @@ public sealed partial class SalesDraftServiceTests
 
     private const string InvoiceApprove = SalesPermissionManifestV1.InvoicesApprove;
 
+    [Theory]
+    [InlineData("approval")] [InlineData("price")] [InlineData("actor")] [InlineData("company")]
+    public async Task Invoice_final_owner_release_requires_the_same_current_operation_and_price_pair_without_replacing_committed_receipt(string fault)
+    {
+        var invoicing = await InvoiceWorld.CreateAsync();
+        var created = (await invoicing.Service().CreateInvoiceAsync(invoicing.Request(), Metadata("k-inv-release-create"))).Invoice;
+        await invoicing.Service().SubmitInvoiceAsync(created.Id, Command("1"), Metadata("k-inv-release-submit"));
+        const string checker = "SENTETIK invoice-release-checker";
+        invoicing.World.User.Id = checker;
+        invoicing.Invoices.AfterGuardedDecisionCommit = () =>
+        {
+            if (fault == "approval") invoicing.World.Authority.Denied.Add(InvoiceApprove);
+            if (fault == "price") invoicing.World.Authority.Denied.Add(InvoicePriceRead);
+            if (fault == "actor") invoicing.World.User.Id = "SENTETIK different-checker";
+            if (fault == "company") invoicing.World.User.Company = Guid.NewGuid();
+        };
+        var before = invoicing.Invoices.DecideCalls;
+        Assert.Equal(403, (await Assert.ThrowsAsync<SalesDraftServiceException>(() => invoicing.Service().ApproveInvoiceAsync(
+            created.Id, Command("2"), Metadata("k-inv-release-approve")))).Status);
+        Assert.Equal(before + 1, invoicing.Invoices.DecideCalls);
+        var retained = invoicing.Invoices.StateAttempts["k-inv-release-approve"];
+        Assert.Null(retained.Refusal); Assert.Equal("Approved", invoicing.Invoices.Stored[created.Id].State.ToString());
+        invoicing.Invoices.AfterGuardedDecisionCommit = null;
+        invoicing.World.Authority.Denied.Clear(); invoicing.World.User.Id = checker; invoicing.World.User.Company = Company;
+        // A second read loses the required price permission: even an immutable success replay is withheld.
+        invoicing.Invoices.AfterStateReplayRead = () => invoicing.World.Authority.Denied.Add(InvoicePriceRead);
+        Assert.Equal(403, (await Assert.ThrowsAsync<SalesDraftServiceException>(() => invoicing.Service().ApproveInvoiceAsync(
+            created.Id, Command("2"), Metadata("k-inv-release-approve")))).Status);
+        Assert.Equal(retained, invoicing.Invoices.StateAttempts["k-inv-release-approve"]);
+        invoicing.Invoices.AfterStateReplayRead = null; invoicing.World.Authority.Denied.Clear();
+        var replay = await invoicing.Service().ApproveInvoiceAsync(created.Id, Command("2"), Metadata("k-inv-release-approve", "SENTETIK later"));
+        Assert.True(replay.IsReplay); Assert.Equal(retained.Correlation, replay.OriginalCorrelationId);
+        Assert.Equal("3", replay.Invoice.Version); Assert.Equal(before + 1, invoicing.Invoices.DecideCalls);
+        Assert.Equal(retained, invoicing.Invoices.StateAttempts["k-inv-release-approve"]);
+    }
+
     [Fact]
     public async Task An_invoice_is_submitted_then_approved_by_another_actor_and_each_step_replays_under_its_key()
     {
@@ -834,6 +870,7 @@ public sealed partial class SalesDraftServiceTests
         public Dictionary<string, (string Hash, string Actor, Guid Invoice, string Correlation, SalesDraftTerminalRefusal? Refusal)> StateAttempts { get; } = [];
         public int DecideCalls { get; private set; }
         public Action? BeforeGuardedDecisionRead { get; set; }
+        public Action? AfterGuardedDecisionCommit { get; set; }
         public Action? AfterStateReplayRead { get; set; }
 
         public async Task<SalesInvoiceStoreResult?> DecideInvoiceGuardedAsync(SalesDraftWriteEnvelope envelope,
@@ -843,6 +880,7 @@ public sealed partial class SalesDraftServiceTests
             BeforeGuardedDecisionRead?.Invoke();
             await freshFence(cancellationToken);
             var result = await DecideInvoiceAsync(envelope, requestHash, commandName, invoiceId, mutate, audit, cancellationToken);
+            AfterGuardedDecisionCommit?.Invoke(); // Synthetic completed native-owner boundary, not SQL rollback evidence.
             await freshFence(cancellationToken);
             return result;
         }

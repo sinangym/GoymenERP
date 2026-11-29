@@ -1868,7 +1868,8 @@ public sealed partial class SalesDraftServiceTests
             {
                 Calls++; LastPermission = permission; Measured.Add(permission); OnRead?.Invoke(permission, Calls);
             }
-            var scopes = permissions.ToDictionary(p => p, p => new PermissionScope(Granted && !Denied.Contains(p), CompanyWide,
+            var scopes = permissions.ToDictionary(p => p, p => new PermissionScope(Granted && !Denied.Contains(p)
+                && !(LostLater is { } lost && lost.Permission == p && Calls > lost.AfterCall), CompanyWide,
                 new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
             return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, actor!, new AuthorizationSnapshot("SENTETIK-batch",
                 new HashSet<Guid>([companyId]), scopes)));
