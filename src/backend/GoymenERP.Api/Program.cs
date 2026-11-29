@@ -216,9 +216,12 @@ builder.Services.AddWorkApprovalInboxMeasurementsV1();
 builder.Services.AddWorkApprovalRulesV1();
 builder.Services.AddWorkDelegationsV1(builder.Configuration);
 builder.Services.AddScoped<IWorkInboxSourceV1>(provider => new NativeApprovalWorkInboxSourceV1(
-    ActivatorUtilities.CreateInstance<FinanceInvoiceImportPendingApprovalAdapterV1>(provider)));
+    new FinanceInvoiceImportPendingApprovalAdapterV1(
+        provider.GetRequiredService<IFinanceOfficialInvoiceImportPendingApprovalReadServiceV1>())));
 builder.Services.AddScoped<IWorkInboxSourceV1>(provider => new NativeApprovalWorkInboxSourceV1(
-    ActivatorUtilities.CreateInstance<SalesOrderDraftPendingApprovalAdapterV1>(provider)));
+    new SalesOrderDraftPendingApprovalAdapterV1(
+        provider.GetRequiredService<ISalesOrderDraftPendingApprovalReadServiceV1>(),
+        provider.GetService<GoymenERP.Modules.Sales.Infrastructure.WorkInbox.SalesOrderWorkDecisionReadV1>())));
 builder.Services.AddScoped<WorkInboxReadQueryV1>();
 builder.Services.Configure<WorkExceptionHomeOptionsV1>(builder.Configuration.GetSection(WorkExceptionHomeOptionsV1.SectionName));
 builder.Services.AddScoped<IWorkExceptionHomeSourcesV1, WorkExceptionHomeSourcesV1>();

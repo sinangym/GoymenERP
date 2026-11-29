@@ -157,8 +157,8 @@ internal sealed class WorkInboxReadQueryV1
                 || !WorkInboxRulesV1.IsValidPermission(source.ApproverPermission))
             {
                 logger.LogError(
-                    "Work inbox source registration is invalid and is left out of the inbox. SourceType={SourceType}",
-                    source.GetType().FullName);
+                    "Work inbox source registration is invalid and is left out of the inbox. Kind={Kind}",
+                    source.Kind);
                 continue;
             }
 

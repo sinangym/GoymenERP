@@ -1,6 +1,9 @@
+using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.OpenApi;
+using GoymenERP.BuildingBlocks.Security.Events;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.SqlServer;
+using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Identity.Application.Contracts;
 using GoymenERP.Modules.Identity.Infrastructure.Bootstrap;
 using GoymenERP.Modules.Identity.Infrastructure.LocalAccount;
@@ -10,9 +13,11 @@ using GoymenERP.Modules.Identity.Infrastructure.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Modules.Identity.Infrastructure;
 
@@ -83,7 +88,23 @@ public static class IdentityModuleExtensions
         services.AddScoped<IIdentityAccessReadService, IdentityAccessReadService>();
         // ID-3 role assignment, revocation and the Critical role request (KIM-D1/D5/D15/D17). It grants nothing by
         // itself: who holds identity.roles.manage and identity.access.approve stays a human gate.
-        services.AddScoped(sp => ActivatorUtilities.CreateInstance<IdentityAccessAssignmentService>(sp)
+        services.AddScoped(sp => new IdentityAccessAssignmentService(
+            sp.GetRequiredService<IdentityDbContext>(),
+            sp.GetRequiredService<ICompanyContext>(),
+            sp.GetRequiredService<ICurrentUser>(),
+            sp.GetRequiredService<IErpAuthorizationService>(),
+            sp.GetRequiredService<IErpAuthorityRevalidationService>(),
+            sp.GetRequiredService<IAuditEventCollector>(),
+            sp.GetRequiredService<IAuditTransactionWriterV1>(),
+            sp.GetRequiredService<IRefusedAttemptRecorderV1>(),
+            sp.GetRequiredService<ISecurityEventWriterV1>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IOptions<IdentityBootstrapOptions>>(),
+            sp.GetRequiredService<ILogger<IdentityAccessAssignmentService>>(),
+            sp.GetService<ILocalPasswordHasher>(),
+            sp.GetService<ILocalPasswordContextTermSource>(),
+            sp.GetService<IOptions<LocalAccountOptions>>(),
+            sp.GetService<IIdentityAccessDecisionAuditReadV1>())
             .RequireAccessGrantApprovalSafety());
         services.AddScoped<IIdentityAccessAssignmentService>(sp =>
             sp.GetRequiredService<IdentityAccessAssignmentService>().WithAccessGrantApprovalSafety());
