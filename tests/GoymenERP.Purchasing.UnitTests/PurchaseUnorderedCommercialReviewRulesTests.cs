@@ -166,19 +166,60 @@ public sealed partial class PurchaseUnorderedCommercialReviewRulesTests
         }
         PurchaseUnorderedCommercialReviewWriteV1? released = null;
         var refusal = await Assert.ThrowsAsync<PurchasingServiceException>(async () => released =
-            await PurchaseUnorderedCommercialReviewServiceV1.ReleaseCommittedAsync(PersistAsync, FenceAsync, CancellationToken.None));
+            await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(PersistAsync, FenceAsync, CancellationToken.None));
         Assert.Equal((403, "forbidden"), (refusal.Status, refusal.Code));
         Assert.Null(released);
         Assert.Same(retained, stored);
         Assert.Equal((1, 1), (reviewWrites, auditWrites));
         Assert.Equal(json, stored!.RecordJson);
         granted = true; revokeOnce = false;
-        var retry = await PurchaseUnorderedCommercialReviewServiceV1.ReleaseCommittedAsync(PersistAsync, FenceAsync, CancellationToken.None);
+        var retry = await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(PersistAsync, FenceAsync, CancellationToken.None);
         Assert.True(retry.IsReplay);
         Assert.Equal("first-correlation", retry.OriginalCorrelationId);
         Assert.Equal(world.Request.ReviewId, retry.Record.Request.ReviewId);
         Assert.Equal(json, JsonSerializer.Serialize(retry.Record, PurchasingJson.Options));
         Assert.Equal((1, 1), (reviewWrites, auditWrites));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Commercial_preview_and_candidates_withhold_facts_if_disposal_await_loses_the_grant(bool candidates)
+    {
+        var world = World();
+        var facts = PurchaseUnorderedCommercialReviewRulesV1.ReadFacts(world.Invoice, world.Receipt,
+            PurchaseUnorderedCommercialReviewContractV1.Subject(world.Request));
+        object retained = candidates
+            ? new PurchaseUnorderedCommercialCandidatesV1(facts.CompanyId, facts.InvoiceId, facts.InvoiceLineId, "1", 0, false, [facts])
+            : facts;
+        var disposed = false; var granted = true; var revoke = true;
+        // Unit fault seam for the production shared release boundary, not native SQL/query
+        // coverage: the core already committed its read but its asynchronous disposal yields.
+        async Task<object> ReadCoreAsync()
+        {
+            disposed = false;
+            try { return retained; }
+            finally
+            {
+                await Task.Yield();
+                disposed = true;
+                if (revoke) granted = false;
+            }
+        }
+        Task FenceAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.True(disposed);
+            return granted ? Task.CompletedTask : Task.FromException(new PurchasingServiceException(403, "forbidden"));
+        }
+        object? released = null;
+        var denied = await Assert.ThrowsAsync<PurchasingServiceException>(async () => released =
+            await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(ReadCoreAsync, FenceAsync, CancellationToken.None));
+        Assert.Equal((403, "forbidden"), (denied.Status, denied.Code));
+        Assert.Null(released);
+        granted = true; revoke = false;
+        var current = await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(ReadCoreAsync, FenceAsync, CancellationToken.None);
+        Assert.Same(retained, current);
     }
 
     private static (PurchaseIncomingInvoiceSnapshot Invoice, PurchaseUnorderedPhysicalReceiptRecordV1 Receipt,

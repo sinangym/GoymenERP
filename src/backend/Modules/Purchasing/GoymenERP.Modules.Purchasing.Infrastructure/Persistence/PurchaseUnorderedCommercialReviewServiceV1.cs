@@ -25,15 +25,15 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
-        return await ReleaseCommittedAsync(() => RecordCoreAsync(scope, request, metadata, cancellationToken),
+        return await ReleaseAfterTransactionAsync(() => RecordCoreAsync(scope, request, metadata, cancellationToken),
             token => Fence(scope, token), cancellationToken);
     }
 
-    // RecordCore owns the transaction, including its asynchronous disposal and cleanup.
-    // ADR-011: a retained success is not a current grant to disclose its invoice facts.
-    // A denied response leaves that exact receipt intact for an authorized same-key replay.
-    internal static async Task<PurchaseUnorderedCommercialReviewWriteV1> ReleaseCommittedAsync(
-        Func<Task<PurchaseUnorderedCommercialReviewWriteV1>> persist,
+    // Every core owns its transaction, including asynchronous disposal and cleanup.
+    // Only a current grant after its last await releases invoice facts. For writes,
+    // ADR-011 keeps the exact retained receipt for an authorized same-key replay.
+    internal static async Task<T> ReleaseAfterTransactionAsync<T>(
+        Func<Task<T>> persist,
         Func<CancellationToken, Task> requireStillAuthorized, CancellationToken cancellationToken)
     {
         var retained = await persist();
@@ -109,6 +109,13 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        return await ReleaseAfterTransactionAsync(() => ReadCandidatesCoreAsync(scope, request, cancellationToken),
+            token => Fence(scope, token), cancellationToken);
+    }
+
+    private async Task<PurchaseUnorderedCommercialCandidatesV1> ReadCandidatesCoreAsync(Scope scope,
+        PurchaseUnorderedCommercialCandidateRequestV1 request, CancellationToken cancellationToken)
+    {
         if (request is null) throw Failure(400);
         if (!PurchaseUnorderedCommercialReviewContractV1.Valid(request)) throw Failure(400);
         if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
@@ -157,6 +164,13 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        return await ReleaseAfterTransactionAsync(() => ReadPreviewCoreAsync(scope, subject, cancellationToken),
+            token => Fence(scope, token), cancellationToken);
+    }
+
+    private async Task<PurchaseUnorderedCommercialFactsV1> ReadPreviewCoreAsync(Scope scope,
+        PurchaseUnorderedCommercialReviewSubjectV1 subject, CancellationToken cancellationToken)
+    {
         if (!PurchaseUnorderedCommercialReviewContractV1.Valid(subject)) throw Failure(400);
         if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
             || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Failure(503);
