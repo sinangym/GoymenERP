@@ -47,7 +47,8 @@ public static class AiExternalReadPilotEndpoints
         }).WithName("ReadExternalAiPilotToolV1").WithTags("Ai").RequireAuthorization(ErpPermissions.AiPanelUse).RequireCompanyContext()
             .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
             .Accepts<AiExternalReadPilotRequestV1>("application/json").Produces<AiExternalReadPilotResponseV1>()
-            .ProducesErpBadRequest("ai_external_read_invalid").AllowsEmptyErpBadRequestBody().ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest("ai_external_read_invalid").AllowsEmptyErpBadRequestBody().ProducesErpUnsupportedMediaType()
+            .ProducesErpNotFound("not_found").ProducesErpAuthenticatedProblems()
             .ProducesErpServiceUnavailable();
         return endpoints;
     }

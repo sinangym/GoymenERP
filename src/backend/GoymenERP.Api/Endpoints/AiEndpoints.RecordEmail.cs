@@ -36,7 +36,7 @@ public static partial class AiEndpoints
                 : Results.Json(new AiRecordEmailRecipientApiV1(context.CompanyId, ErpPermissions.AiEmailSend, actual));
         }).WithName("GetOwnAiRecordEmailRecipientV1").Produces<AiRecordEmailRecipientApiV1>()
             .ProducesErpBadRequest("email_invalid").AllowsEmptyErpBadRequestBody().ProducesErpAuthenticatedProblems()
-            .ProducesErpServiceUnavailable();
+            .ProducesErpNotFound("not_found").ProducesErpServiceUnavailable();
 
         group.MapPost("/classify-reply", async (HttpContext http, [FromServices] AiEmailNativeAuthorityV1 identity,
             [FromServices] AiIncomingEmailArchiveV1 incoming, CancellationToken token) =>
@@ -59,8 +59,8 @@ public static partial class AiEndpoints
             catch (DocumentServiceException error) { return EmailProblem(error.Status, error.Code); }
         }).WithName("ClassifyOwnArchivedEmailReplyV1").Accepts<AiRecordEmailClassificationRequestV1>("application/json")
             .Produces<AiArchivedEmailClassificationV1>().ProducesErpBadRequest("email_invalid").AllowsEmptyErpBadRequestBody()
-            .ProducesErpAuthenticatedProblems().ProducesErpConflict("email_not_incoming", "email_source_changed")
-            .ProducesErpServiceUnavailable();
+            .ProducesErpUnsupportedMediaType().ProducesErpAuthenticatedProblems().ProducesErpConflict("email_not_incoming", "email_source_changed")
+            .ProducesErpNotFound("not_found").ProducesErpServiceUnavailable();
 
         group.MapPost("/preview", async (HttpContext http, [FromServices] AiEmailNativeAuthorityV1 identity,
             [FromServices] AiDurableEmailOwnerV1 owner, CancellationToken token) =>
@@ -83,8 +83,8 @@ public static partial class AiEndpoints
             catch (DocumentServiceException error) { return EmailProblem(error.Status, error.Code); }
         }).WithName("PreviewAiRecordEmailV1").Accepts<AiEmailNativePrepareV1>("application/json")
             .Produces<AiRecordEmailPreviewApiV1>().ProducesErpBadRequest("email_invalid").AllowsEmptyErpBadRequestBody()
-            .ProducesErpAuthenticatedProblems().ProducesErpConflict("email_content_changed", "email_recipient_changed")
-            .ProducesErpServiceUnavailable();
+            .ProducesErpUnsupportedMediaType().ProducesErpAuthenticatedProblems().ProducesErpConflict("email_content_changed", "email_recipient_changed")
+            .ProducesErpNotFound("not_found").ProducesErpServiceUnavailable();
 
         group.MapGet("/{operationId:guid}", async (Guid operationId, HttpContext http,
             [FromServices] AiEmailNativeAuthorityV1 identity, [FromServices] AiDurableEmailOwnerV1 owner, CancellationToken token) =>
@@ -101,7 +101,7 @@ public static partial class AiEndpoints
             catch (DocumentServiceException error) { return EmailProblem(error.Status, error.Code); }
         }).WithName("GetOwnAiRecordEmailV1").Produces<AiRecordEmailPreviewApiV1>()
             .ProducesErpBadRequest("email_invalid").AllowsEmptyErpBadRequestBody().ProducesErpAuthenticatedProblems()
-            .ProducesErpServiceUnavailable();
+            .ProducesErpNotFound("not_found").ProducesErpServiceUnavailable();
 
         group.MapPost("/{operationId:guid}/approve", async (Guid operationId, HttpContext http,
             [FromServices] AiEmailNativeAuthorityV1 identity, [FromServices] AiDurableEmailOwnerV1 owner,
@@ -131,8 +131,8 @@ public static partial class AiEndpoints
             catch (DocumentServiceException error) { return EmailProblem(error.Status, error.Code); }
         }).WithName("ApproveOwnAiRecordEmailV1").Accepts<AiEmailNativeApprovalRequestV1>("application/json")
             .Produces<AiEmailReceiptV1>().ProducesErpBadRequest("email_invalid").AllowsEmptyErpBadRequestBody()
-            .ProducesErpAuthenticatedProblems().ProducesErpConflict("email_preview_changed", "email_preview_stale", "email_concurrent_change")
-            .ProducesErpServiceUnavailable();
+            .ProducesErpUnsupportedMediaType().ProducesErpAuthenticatedProblems().ProducesErpConflict("email_preview_changed", "email_preview_stale", "email_concurrent_change")
+            .ProducesErpNotFound("not_found").ProducesErpServiceUnavailable();
         return endpoints;
     }
 
