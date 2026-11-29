@@ -45,18 +45,19 @@ REPOSITORY_BUILD_CONTROL_PATHS = (
     "src/global.json",
 )
 
-EXPECTED_DB_CONTEXT_COUNT = 19
+# Tren-2 / cf039b3eb: exact source measurements only; runtime acceptance and K3 remain separate.
+EXPECTED_DB_CONTEXT_COUNT = 21
 EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
-    "3d62237456b4c9d291ced56872b2748d1ce53eed7f6d6164f8cc63e406eca09c"
+    '353d8f88ac9b375ca6db15ff5e32a5e621cee85d20db98044227ac0bcfa72b8d'
 )
 # W8 approval-mode repair (7e2c50a0b): exact producer measurements; K3 review remains pending.
 # AK-2 (KLN-D119): +1 migration AddInventoryLabelPieceCounts; producer re-measured, K3 review pending.
 # AK-2b (KLN-D119): +1 migration AddInventoryMovementPieceCounts; producer re-measured, K3 review pending.
 # AK-7 (URT-D112): +1 migration AddManufacturingOutputPieces; producer re-measured, K3 review pending.
 # AK-4/AK-5/AK-6: Sales/Logistics piece-line migrations; producer re-measured, K3 review pending.
-EXPECTED_MIGRATION_COUNT = 360
+EXPECTED_MIGRATION_COUNT = 412
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '83aef5879f329561a3f52b648d0f37c36d41d904f727daf22b3711aaf0cd0976'
+    'ee3a28f6cfa56a717c2eb902d193d6b132c4b00bb78fdaa3982707fb1610b409'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -101,12 +102,12 @@ EXPECTED_DURABLE_STORE_COUNT = 66
 # The full src/backend byte digest is still computed and emitted as `sourceSurface` in the
 # inventory (and copied into the release manifest).  The manifest sourceSurface is post-hoc
 # evidence, not a merge block: it is never compared with a pinned constant.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1516
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 1980
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '7b1b544802e0a674e36b8f67e55ed7d0b08646e613b5ba3d80f584f0add866f0'
+    '13a8f29bab0b647cc8c0858b23705792497ae30a2ecc9146a4e318f42649426c'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -257,9 +258,9 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
 METADATA_ONLY_IDEMPOTENCY_KEY_TABLES = (("audit", "AuditEvents"),)
 AUDIT_SOURCE_ROOT = "src/backend/Modules/Audit/"
 AUDIT_LIVE_SOURCE_EXCLUDED_SUFFIXES = (".designer.cs", ".g.cs", ".generated.cs")
-EXPECTED_AUDIT_LIVE_SOURCE_FILE_COUNT = 45
+EXPECTED_AUDIT_LIVE_SOURCE_FILE_COUNT = 49
 EXPECTED_AUDIT_LIVE_SOURCE_FINGERPRINT = (
-    '67a9aa84b81e43d124167d24d0a918a825079a4761110bdde731febf036b0d62'
+    '8ef166745cb2cb06f2a0443b06b5a0c8f9bfc95848b0a576eaa24cf189b7f951'
 )
 EXPECTED_MESSAGE_DELIVERY_TABLES = (
     ('accounting', 'Deliveries'),
@@ -1340,13 +1341,13 @@ WRITER_METHOD_SCOPES = {
 # These declaration-and-body fingerprints bind recovery evidence to the reviewed live
 # methods.  Any semantic or execution-shape change must be deliberately re-inventoried.
 REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
-    ('src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceDocumentAdmissionStoreV1.cs', 'WriteCoreAsync'): 'b4781a7fd74dd11073a13aa3ab346fffd1fbdb78c7fadee56704b295c48737ee',
+    ('src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceDocumentAdmissionStoreV1.cs', 'WriteCoreAsync'): 'da845ae472da854a457f91ccd0b1aec3380aab4fcf4ed2868ff63e3d3f2f1016',
     ('src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Persistence/DocumentsStore.cs', 'StoreUploadCoreAsync'): '470d2d084382d6a1319d76b6cbe08398511d3b25ae05e4ddcce17c302fdb876a',
     ('src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsStore.cs', 'StoreInstructionCoreAsync'): '66e35b6879cad00bf22e5404c6e1074a659a8899974e9b276ea084af5a71a74a',
     ('src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsTransferOutgoingDocumentStore.cs', 'StoreDraftCoreAsync'): 'edbc84f0399134fd2ee78a19076e4b5b224b2f26aa9c4608cbefa3273e507690',
     ('src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractServiceInvoices.cs', 'StoreSubcontractServiceInvoiceCoreAsync'): 'b7b636bb56046042192d2b34272a4e447a91df79a94023cac639cd40bb77308c',
     ('src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs', 'RecordDeliveryCoreAsync'): '024cd86456d4718b6469d63f95bc264be03a889249e5ec008265d4f7f65b457c',
-    ('src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs', 'DeliverAsync'): 'b0f10bdc40d55343e0525796bedddab7d76648652897338ea54cfc4e1297d7fc',
+    ('src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs', 'DeliverAsync'): 'ed60252dc393dd477a0008eb5405ee2b775c6bc41ce931677b2951a2b153b61b',
     ('src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Persistence/DocumentBrandingService.cs', 'ExecuteAsync'): 'ee292cd2d23aa6a77986894d07c85db975806cbeb3f2b88ed10c4da473a166ff',
     ('src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsTransferDepartureOwner.cs', 'OwnedAsync'): 'b92e422368b12054d1fd377dd7c8be7c7f0457cb355eaa845bf783f0b6dcc660',
     ('src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanyOpeningV1.cs', 'OpenAsync'): '2b4527a0cac43e4954487a14a064769ccb1cf12680833c408ebc4d522dd0ae6f',
@@ -1356,7 +1357,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     ('src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractLifecycle.cs', 'UpdateLifecycleCoreAsync'): '9bedc0f9e118c8e62453d6703b868c0c328d2b685cfe591d2f5e0d465bccd21e',
     # W8 actual Finance outbox append methods; technical inventory, K3 review pending.
     ('src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceFinancialMovementOutboxV1.cs', 'Add'): 'e35043ca26982c951966869d91767e06323933e59494ca0e0fc3a9525a44fb7e',
-    ('src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.cs', 'AddEvent'): 'd0e632763959df43cb31e6dba815b5cd6a66e758579584805e9b5344aaa48e47',
+    ('src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.cs', 'AddEvent'): 'e87e5b2aa021e06399b9f852848f538f853cd542702af435d331a9990108373c',
     ("src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityCompanySetupService.cs", "HandleAsync"): '9b8c9fe980c21eb53405edfc5e0660390f470a5c5c15fa4941b6e89a3d776a25',
     ("src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityCompanySetupService.cs", "StageAssignmentAsync"): '660cf4f8c4cc265af88fc128c243621cbb8f66c6f8a93e462731b3ebc87bc378',
     ("src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanySetupInboxConsumer.cs", "HandleAsync"): '8836d36b350affefcb927a3f30b609e6f3e9f5b8b95b0b148cf503eba628ef93',
@@ -1391,21 +1392,21 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs",
         "MutateOrderCoreAsync",
-    ): "a0a8604ea1d00d3e299d1fa673385d28c619c8c1befec1e1170d21b5d4a380e3",
+    ): '33cf57de6dc237c4f9591f22c468b7ee9ca336644bfa69ac9a96b6d142cb79ea',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Contracts.cs",
         "StoreContractAsync",
-    ): "a724dd8fc5e1ae23917cbbd5ed69a0be510994366de724bd5827de47548d6545",
+    ): 'b9300926b659f2a4647c59b411a5c7c74ba0814cdad42383daf4fbc71520bb43',
     ("src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Outbox/WorkOutboxDispatcher.cs", "DeliverAsync"): "c87dadf8e2278a266cd8966a30e3842e686d207cc6511f09a6b098b9cd7af0f6",
     ("src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Outbox/WorkOutboxDispatcher.cs", "DispatchSourceAsync"): "6d25cc932f10b7d65152d654c7c6ae6263d74f7f5fa8b0f24d36e08cb3de93a6",
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.InvoiceFinalization.cs",
         "FinalizeInvoiceAsync",
-    ): "2eaf24a1922b322c203825a80973b4140f737c66cf9e7e41588537329ba0f522",
-    (ACCOUNTING_STORE, "AddCommand"): "db718449f8e13e277eb0aa197b20d7210130ab1c0d2091dd6011e43e781e47a1",
+    ): 'b8eefb147d87380e3c275d31029781f9e3d084cc2b5ccfd91cce40c221077030',
+    (ACCOUNTING_STORE, "AddCommand"): 'c4ec4a183b292ca2c02868a9070876d758e12961ae45c9f999c18331b1b44946',
     (ACCOUNTING_SOURCE_DOCUMENT_ADMISSION_STORE, "WriteAsync"): "ea967eede118d2aa92c19ab27dc04e838446f9197c91195812c452d86a02e42d",
     (ACCOUNTING_STORE, "AddDelivery"): "b24889ce6551605bb62723f3bce1a2baa59c3680894167c71b3fd51ce0be1cb0",
-    (DOCUMENT_MODULE_PATH, "AddDocumentsModule"): "954a4d8f7f4526be680e0c22202ced238b864ca992fe8b6a12a3e7a2933dea3d",
+    (DOCUMENT_MODULE_PATH, "AddDocumentsModule"): '9f079a1638fb536880d06da31bd8ef2f80190357319e0b9f3c6d2969e6c10b95',
     (DOCUMENT_MODULE_PATH, "RegisterProductionStorageAndScanner"): "bfea0db0f27c66dcdab7d411b5e5e6d2b986a25d157d0693fc70cbd3d5d0b19b",
     (DOCUMENTS_STORE, "StoreUploadAsync"): "674169860f5d2f572bdbc0c9764afd8cf0075e19232196cef7832d87d9b7a6f4",
     (DOCUMENT_SCANNER_PATH, "ScanAsync"): "2d21059fce81195b63a8fd1f7a64787a787c0146283254b41676564a586fa60f",
@@ -1518,7 +1519,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPriceListStore.cs",
         "RecordRefusalAsync",
-    ): "e7244c5871505ce3c02b5b4d0cfec9a476dadcdcd94e0870e408b741b5b3b117",
+    ): '11b87bf10a0a055a5ca7c57b8eaaf68c109f1133ae14a2cf666d1040a2c3ec08',
     (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductItemTypeService.cs",
         "AddAttempt",
@@ -1526,7 +1527,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs",
         "StageAsync",
-    ): "b32ed3ac9cf6be9fd0cd2b179f7a6d6d50e9412d0817af7dd709ff1146c9f8d5",
+    ): '85c0eecc5dd9c77315a4d1ff3b14baf5c72d7cfee4366b0595607380fe41bd6b',
     (
         "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs",
         "StoreRequestAsync",
@@ -1534,27 +1535,27 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs",
         "StoreDraftAsync",
-    ): "6706dc3ddcb2dd03fbfd7ac47fa64b3a8db2964451e7741bf8ef722a4c769a68",
+    ): '31220609cb3895c415f3bba9718bfc0eb2f3dad94d0f90876800f650af341d17',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs",
         "StoreInvoiceAsync",
-    ): "06d71d88e034eb14859e26587d15f6a2a0df4a207402ab4ab309208929899471",
+    ): 'b143bb1ac7ad6f709ea3300c3d3a11e3bfca6aa0e152954d87a1f0beb75ed55d',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs",
         "RecordQuoteRefusalAsync",
-    ): "c2b6bef89eb2e4f24001ffdff375b3b67f1c292dc1252cf07edfda8e218a0e0a",
+    ): '1b480cd99333802ba4ecb0bfa561961c65a417aee76ce457b015d222037d4fc5',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Requests.cs",
         "RecordRequestRefusalAsync",
-    ): "81c17b68bf692f4cbecb7bf7220776ff1f623add0d868829cca4484fbc0a0bb0",
+    ): '09a086d80988bd3133e3bf2ba16d3f6fc288b724555d29d202d5df38124c516a',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.RiskExceptions.cs",
         "RecordRiskExceptionRefusalAsync",
-    ): "ade77a294e3c768b7f939b445fca42e6ade3f12060ebc87f8830c2f436743328",
+    ): '8ceff44ed3c2cefe096809e9bdaa9d35554e601e2f423bc49e659464f66a37fd',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.CustomerReturns.cs",
         "RecordCustomerReturnRefusalAsync",
-    ): "028e5839e5cdf22c05ae85b6501e603e9cac1986c173951dfdb88dfe379c1f98",
+    ): '34207e7e56bf6c2d01e7cc87a355a3463a1cb367c63f365ebae5adfc356ced2d',
     (
         "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkDesiredStateStoreV2.cs",
         "ReconcileAsync",
@@ -1595,7 +1596,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsWeighingDifferenceStore.cs",
         "StoreAsync",
-    ): "92446538d12b5866cff2c7712096350fea79414c6b734ebd0dc48f60faaed901",
+    ): '8e0bbe2e82edd1957d354858724c5fda12a7179bffe8980591fcba74a1ea45ff',
     (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPackageStandardService.cs",
         "AddAttempt",
@@ -1614,76 +1615,76 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
 # The full blobs retain reachability evidence around the pinned methods (for example,
 # private writer call sites) and bind every emitted source record to reviewed bytes.
 REVIEWED_LIVE_SOURCE_SHA256 = {
-    'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs': '8dfbf6c7a82632a1a41fd33e1e03618379075c9c9013a64ee1c1292137b60262',
-    'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs': '4f5a41d4ba313431a301ec32d4c9c8ce7f6630f1f6ef09259ad8919eb26cdb6d',
+    'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs': '979bebbe7be230f38c92a3c0e818757a338713080f1d41be61c0408c3a5e8810',
+    'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs': '9430b2874213e89c2db57b4a1c982350e438dac8226a677156513476a1241025',
     'src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Persistence/DocumentBrandingService.cs': 'f1f98dac6ef80c409ab8b165a65066c229f5264e7ab28c23180dfb759fc75e4e',
     'src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsTransferDepartureOwner.cs': '5f4b17b228d7cb9211c38fd4e1d99dfcd07afaae983f5c773ec6a6a55f698e4c',
-    'src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanyOpeningV1.cs': '8285a3f8f15c725640f5fb8ae1cd83def595dc1880f30529c36428d0a1b8abe1',
+    'src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanyOpeningV1.cs': 'ca610ba6233dbea7440c294f76c53bc3718a0e6b5c834bbe308fcca284ef0ac9',
     'src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPaintMembershipService.cs': 'f92ce179bcb00200f361a6ff41ea5e1eb27840db9ff54f22966c8192d9b35355',
-    'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.IncomingInvoices.cs': 'ef173cdadec220477cf37fa635dd3b42a75b8bebfe726134f9687d280c1977d4',
+    'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.IncomingInvoices.cs': 'e3d493173a7ce42ed42b2457b98dab545dd6716487fedeac0a00701423900933',
     'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.InvoiceImports.cs': '087ef79936d91f86345379055410440d9d398fac469ee49452c11da0e5e24249',
-    'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractLifecycle.cs': 'e8963efeab8cd457656250f758c9d6c0cc12ceb07351a97471796d34253bcbd5',
+    'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractLifecycle.cs': '583995aaf2ce4411664bda8e31e726079d86a6176a3e0b3baf3a35b8e976a789',
     # W8 actual Finance outbox owner sources; technical inventory, K3 review pending.
     'src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceFinancialMovementOutboxV1.cs': 'c0483f7503aea2b2c09f161b95fe6521941e7b62f37f1617b5aff9ee51727f6e',
-    'src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.cs': '2eae72eaab44e0091b86c5963c700cbbf6cf88ef38509d9ebd23862946660ec5',
+    'src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditMovementServiceV1.cs': '9cf1c1d146cf191cac33ac90796d17acd0d6d23ceaef634b7af90886cdceac7b',
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityCompanySetupService.cs": 'a3fa5e5ff32fcf0f46eadef3b29e999f1688905219ee94998fc0dd93a5a7e406',
     "src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanySetupInboxConsumer.cs": '189e07903bbbc13b01140f5c435ad55c873ed6eec72330245ffd9a18949a5c52',
     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Deactivation.cs": "6f44d4f0d467bf3f80f95e84f4d63eb662cbec25a18282fbbf050d211314d827",
-    "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Merge.cs": "188e991b0262c6fd7b6c111f4fb6cfca8143ef951da7e319b68f275e98884428",
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs": "fbf58bbbeb0048eec3a67b37ab09287879970e773884fa4ec2708c2e9d17d393",
+    "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.Merge.cs": '8c595106c914462992f2e79563b3e4778c32794f039e4aa48723c66beafc0edb',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashTransferService.cs": '74a355d274940c7d71bdaa51d2ed9a93a1f55cfcc744a85bcd7353d135b73d88',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCollateralService.cs": 'ff97f2ec411a72cc3ae7ca57038d0e94447db856da2423dbd09cee8de08629bb',
     "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Bootstrap/FounderBootstrapService.cs": "4c377e3caa4740adbc809ddbb3b5e09dff96f11f623e5088908a70a426db5be0",
-    "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityAccessAssignmentService.Plumbing.cs": "82eb36758d680c273a84a0fd68e8f4b02f3353d42008e38c2d138adb83130d5b",
-    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseGoodsReceiptBatchStore.cs": "b0ae0179cf2b7711c7110437ba623d23fac57b499289fb27c0086c5dd008b81d",
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Contracts.cs": "f4014c66f561b649148f36f594c4076dfa02f26a4831c41d0401ea0573e79e2d",
+    "src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityAccessAssignmentService.Plumbing.cs": '9e4f99bc9c1f85f4bd576015d88a1b73b3665b6c1f2e753f4fa3e3b097aba1fb',
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseGoodsReceiptBatchStore.cs": 'c3da4d3f5f18c246346ec14703506449088a59fd96ccccdc64402ee93e92aa54',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Contracts.cs": 'ca95fc5d93cbb93ab11cdee9c52d89d559b8496eee20c01075ab271e1a42df4e',
     "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Outbox/WorkOutboxDispatcher.cs": "298f6a269c2eab1827bc5bf6afdea08e2dda08d7f02a06234c4ad1e44b18aec5",
-    ACCOUNTING_SOURCE_DOCUMENT_ADMISSION_STORE: "8ca65bf50efebdeb14e2b4f53cb21e2bbed63fda725d5eaf80818cafe0da4076",
-    ACCOUNTING_STORE: 'f1bf12e1a6e1232127b67202e6b0b882f34ab139b7d5ce95ae011630f8517fc3',
-    DOCUMENT_MODULE_PATH: "daf96c1173fd67e0374d6c2b33a15df758aaae54fd9ee527e13e2849b0d5c8a6",
+    ACCOUNTING_SOURCE_DOCUMENT_ADMISSION_STORE: '59b5a83eded2f6777bf8ddfda25ec07f28104d63463e8251577793703bd2a9b1',
+    ACCOUNTING_STORE: 'c39bd567508e77e2fa2a7c1e82f20c7766750399b39d85c88f2cf6321b4f3a5b',
+    DOCUMENT_MODULE_PATH: '55a0badb6371615dd5f23f013ebca8e33b4c6c4626bab8c88494131a7b152043',
     DOCUMENTS_STORE: "5650ad7c0588f9b054964b578ab26fdc7d6d10a8a6ba646e9ecf4c5ff4714217",
     DOCUMENT_SCANNER_PATH: "9167fbe708a345df931bc8b55160818fdfdbff281a3c4c6c36039535884caf73",
     "src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Storage/FileSystemDocumentObjectStore.cs": "8c7a2eed1888d36d0b61c60b1296d904adaf0338c34f361236befc8e1c1d6274",
     "src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Storage/ServerDirectoryDocumentObjectStore.cs": "0f79216993cdbbc20d7c92d830ad1c08f3ff2ab5b0ab9084aaae03f765784c1a",
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialInvoiceImportApprovalServiceV1.cs": "de37298e34d85118fae273b5d0039e74254c5c1273e2f2a4c3f74fc04fba3d59",
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCashAccountService.cs": '5fbfbf8b72c881fa3751dcc1b055da81052cb3dcf787d82e3f9cce164d276334',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs": 'c399f24befdd07edfcca0947fd4bde624016765567e9dc8003d9be0dbe8693d0',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceServiceV1.cs": '666cc401ffcd69c6f107950c6a091ffe85a73f3c5c65b9588b3fb5ae1e0bd8f4',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs": 'de1afdfe2c221e5bb9fe9eaa49f9ae1763aaf8b5ec127f3de6f8b9f6b79f8c62',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs": '60f18042fcef1d300340fdfdc6c4bd34c689cbb5a11f8eec14a046ae9e62f7ff',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialInvoiceImportApprovalServiceV1.cs": '5baf0b9b911b99a8e4a2281076ee5ef3a5275ded6005747716bffddbfc3742ce',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCashAccountService.cs": '040ae3c01b721882abf9dfcda84797ec501a525b1071f55635526cb284f4a1af',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs": 'ea4aff5632eb71f244024e0e28edb1a9cf008c0f9856bca35a078bde241051a8',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceServiceV1.cs": '45eb13f2ed5f7203578cc8a34b50bcde02cae945259093710f58600921d5e229',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs": 'd24b482d8d9cc5bfa2ff927efefdbc581c1c964b2e4f9d0582724f152e3613ea',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs": 'fbc693bdc5e3b51052489193c39f85125cfc0155d9f542e2fd63ee3b73a28b10',
     "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs": "5ecf927a5505ff79b5d2f3d79e436dc674d1b98aa05db28c8ae6e6669ac9b301",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs": "fd384d4cdc34ec642db71049b1dbd0180f2d317f38acfd3a6758d943d571bebb",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryCustomerReturnParticipant.cs": "ea94f274a36a2705794833b55b97d6003a9bbdcc09101e3670192ac350af852b",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryDefiniteShipmentParticipant.cs": 'f73f2cb767ee6c3350bcdb1c0362219a57ddb465cc8a52905f16a4fa6a9d4706',
-    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsCustomerReturnStore.cs": "06808d6fe56293d16cf04d41fdff20505dcc0ed1862471ceae600e48a30c91df",
-    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsStore.cs": "0ecbf165d11097bf527b90ce613475c524b92b633f6532fb111b037c97d416bd",
+    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsCustomerReturnStore.cs": '3cd703a89275f7e70e6f883602eb2354141161f0bc097eca49bb44e98532ea7a',
+    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsStore.cs": '90f77e476073fde9d5e8763e669d05dec7a09e8ff0aae70f4338416cc68a79b6',
     "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsTransferOutgoingDocumentStore.cs": '9cad954953c033049b2b879ba47a16a6c9cde69fd0449673e1f6b4228ea2b918',
-    "src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/Persistence/ManufacturingStore.cs": "890d2df33070eb34f21cb427afbdfc96b96da51dbd668b809f7bd5d66dacb3a5",
+    "src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/Persistence/ManufacturingStore.cs": '72c161c1818271eab78e72a985049c90288299becf42148a322c4b7f04bcbd38',
     "src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationService.cs": "c8225e56247f665a1aed783aca150d4f8d8a06ff33fa22eebf0b7812cc6c8389",
-    "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPriceListStore.cs": "0ec797ef39bd37ee97ffb8a945de0c7fd515a38d2ee6891914e6dac6e3e2362d",
+    "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPriceListStore.cs": 'ab9f608a13670d953aab3d2f10ebb683a2049294ce8d6750a0ae3985e98e39b1',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductItemTypeService.cs": "3f7ba4e6a381dfc4d6c94655c866e027153f6a7e669a4ffc20bde33d7829d6bd",
-    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs": 'df56f751f729ad56ca1091bf1a208c248c7752a4ee8a955673b356fe45edf8a8',
-    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": 'fa69f642a0a49bcf4f77265aa823906976daf95aa72d62fd2fc33f77166eaf6f',
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": '1c406892fb5182f33e558a19efd8ebb4cc5e8510e03a20b80c01e794dd235e00',
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs": "71c50971d757c3410b329f4accf4b3a8ff0edf852c63047fe69d6e847a35efe9",
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.InvoiceFinalization.cs": "279acce00504aed41446fc373a7c1f050a6b74d7913dc3f44852069ba5728041",
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs": "b250ecebc925f96e25389d8d9adb17f43825974325a2d4130459785ec9ad4112",
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Requests.cs": "de60ec41c77f850799aa125e2a61c8e24b5c7de26068851e474790df86a38d91",
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.RiskExceptions.cs": "1a30f5ef3b3d0c13833f98920ca74fa6900472b13c85d74cd06a263e346868ba",
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.CustomerReturns.cs": "a238cb434ea935fbdd0a10e83366f1442560b4a30e33783f254ec43f8bd1044d",
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseAcceptanceParticipant.cs": 'f95c6c7d0d80208bbbe25c8c720740f48123fd5618641eee01d5d440419505c3',
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.cs": 'a41e7897030c1a096f20c2c912b33078abb897b710bb5025c09feba9ae09b2e7',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs": 'be5d0a409ba6bb0077c3701c44e642e59130b9cb1230abace190991659f65cc4',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs": 'f32961df3af009057c710ee343d924363f498bab0cd03ddda7d0698b0dd6f7cd',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.InvoiceFinalization.cs": '606383383dadd15c8ce61866d9e95d8b0dc916913604e054599eec15735b135f',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs": 'cfc495cb4791125737e101493b706493c3b6aa443e7e4ac81cbe00bfa048b9c0',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Requests.cs": '4bb3f0887e4636c354afc1fceb9e621ef2f050a5de919554e03c118dedee166f',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.RiskExceptions.cs": '863bca56f552c17181523142e8fda01a058bea8a09cbe4f5b6ac16a3c45db3fe',
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.CustomerReturns.cs": 'f513bf3ea08f171158ffb503fda98cde20e76d420311526097c73264456af503',
     "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkDesiredStateStoreV2.cs": "c8b78e13e5a6b5d2075730346a718dbf48672ca47356de212271240a7f76b472",
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceAcceptanceService.cs": "f58cbd4f72a68b91df38f64cafbf47dcccae5b3751c62a970fec1597c082cd5d",
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs": "ecc74c3309d07a7ccfebf43080f17a6eee0fba64f1f7a3f004767dfbd921cc32",
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCreditLimitService.cs": "e31360adde051e12f46f433cb831f044338a085dbd64368f18098ddcc3f4cb04",
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ExpensePaymentService.cs": '241069ec558beddd8a3af4735fdbdf05af814fa0508ef21b11ae5b090b065d68',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyCreditLimitService.cs": 'ebc421d59b5cc45578957f12ad1fa54a3cd56148e8dbcaf3fabedaea54bcc1a7',
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductDimensionService.cs": "ad01dff80e83d56e1f715f2890f0af357d8343d377669cb65f4226edc98d8eb3",
     # tren-1 wave 3 (stok_lojistik): new live writers; K3 review pending (stok).
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductProfileWeightTableService.cs": "4efec6204bb9a49dc72b1379bb8d044ae09446ba5dc059e97bfb51caf0556aad",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventorySupplierReturnExitParticipant.cs": '90c070e8a5178e6bbfbe180a279e8187fde126731121e2b8db7ec1e1f46b90b6',
     # tren-1 wave 5 integration: values from print_recovery_actuals.py; K3 review pending.
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditAccountService.cs": '8c3cd1d3609ee51f45ce933e387e199e5e27a10da084b8982a3ef3864b072d21',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpeningBalanceService.cs": "b264220af4b1147e09e305d325aa3ae1fc3d62fca63d580b4c585664a4c0801c",
-    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsWeighingDifferenceStore.cs": "5dc219882e2a283c76452609299465a208b0dfc8486709bf99d16c3371bd64c4",
-    "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPackageStandardService.cs": "b44f4ff760e074b6a6f7ebf1a5c1f1186e16cc269e7eba7bc0a299b035cdd573",
-    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnStore.cs": '922748b200339f46faf2ea474565c518801fffbda744c052c4162bd920eb053f',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditAccountService.cs": '9098e79434a64bcecb5be90ba12c280bddc88b90d3c085077d46f0d04664a4cd',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpeningBalanceService.cs": '52961bc99bb58503ee9f19cf7ee004b49f4b7a7baab80f02f939453ab4111387',
+    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsWeighingDifferenceStore.cs": 'b991bca60e662fda502cd850afe0c16a9cf7803fdf09857033431b2f0d0d723a',
+    "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPackageStandardService.cs": '76ee17103c5f7387c4c9a525b40f26fa7c9d0bdd95ac3a3d309aac1cf54e7731',
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnStore.cs": '81f0ac6181c9a4d8cba4c93efbb97ed7d4f1379a569fe175ca79c7d9bb5dc5f4',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractServiceInvoices.cs": "ca6451e77c725c5f23e3110045adef1041bd96f846e152c9228954ff170f1b02",
 }
 

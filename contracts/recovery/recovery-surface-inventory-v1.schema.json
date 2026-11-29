@@ -38,10 +38,10 @@
       ],
       "properties": {
         "dbContexts": {
-          "const": 19
+          "const": 21
         },
         "migrations": {
-          "const": 360
+          "const": 412
         },
         "durableStores": {
           "const": 66
@@ -50,8 +50,8 @@
     },
     "dbContexts": {
       "type": "array",
-      "minItems": 19,
-      "maxItems": 19,
+      "minItems": 21,
+      "maxItems": 21,
       "uniqueItems": true,
       "items": {
         "type": "object",
@@ -79,8 +79,8 @@
     },
     "migrations": {
       "type": "array",
-      "minItems": 360,
-      "maxItems": 360,
+      "minItems": 412,
+      "maxItems": 412,
       "uniqueItems": true,
       "items": {
         "type": "object",
