@@ -1,6 +1,7 @@
 import { StateBlock } from '../shell/StateBlock'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString } from '../shell/shellState'
+import { FiscalCorrectionPanel } from './FiscalCorrectionPanel'
 import { FiscalClassificationPanel } from './FiscalClassificationPanel'
 import { FISCAL_CLASSIFICATION_TEXT as T } from './fiscalClassificationText'
 import styles from './Accounting.module.css'
@@ -13,6 +14,6 @@ export function FiscalClassificationPage() {
   return <section className={styles.page} aria-labelledby="fiscal-classification-page-title">
     <h1 id="fiscal-classification-page-title">{T.pageTitle}</h1>
     {!single || namespace === null ? <StateBlock state={{ kind: 'no-authorized-company' }} subject={T.subject} />
-      : <FiscalClassificationPanel key={`${namespace}:${shell.routeEntryGeneration}`} namespace={namespace} />}
+      : <><FiscalClassificationPanel key={`${namespace}:${shell.routeEntryGeneration}`} namespace={namespace} /><FiscalCorrectionPanel /></>}
   </section>
 }
