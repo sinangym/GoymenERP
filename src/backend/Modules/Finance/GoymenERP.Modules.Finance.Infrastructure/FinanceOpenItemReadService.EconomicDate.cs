@@ -26,9 +26,10 @@ public sealed partial class FinanceOpenItemReadService
             || !FinanceExactDecimalText.TryParsePositive(row.OriginalAmountText, out var original)) return false;
         var partyId = row.PartyId;
         var accountId = row.CompanyAccountId;
+        var transferCount = 0;
         if (evidence.Transfers.Count != 0 && (evidence.Credits.Count != 0 || evidence.ReceiptAllocations.Count != 0
             || evidence.PaymentAllocations.Count != 0 || evidence.Cancellations.Count != 0
-            || !TryHistoricalFirstTransfer(evidence, asOf, out partyId, out accountId))) return false;
+            || !TryHistoricalTransfers(evidence, asOf, out partyId, out accountId, out transferCount))) return false;
         FinanceExactDecimalText.TryParseNonNegative("0", out var all);
         FinanceExactDecimalText.TryParseNonNegative("0", out var throughDate);
         foreach (var credit in evidence.Credits)
@@ -81,7 +82,7 @@ public sealed partial class FinanceOpenItemReadService
             all = all.Add(amount);
             if (allocation.EconomicDate <= asOf) throughDate = throughDate.Add(amount);
         }
-        if (row.Version != 1L + evidence.Credits.Count + allocations.Length + releasedCount + evidence.Cancellations.Count + evidence.Transfers.Count
+        if (row.Version != 1L + evidence.Credits.Count + allocations.Length + releasedCount + evidence.Cancellations.Count + transferCount
             || restored.CompareTo(all) > 0 || restoredThroughDate.CompareTo(throughDate) > 0) return false;
         var effectiveNow = all.Subtract(restored);
         var effectiveThen = throughDate.Subtract(restoredThroughDate);

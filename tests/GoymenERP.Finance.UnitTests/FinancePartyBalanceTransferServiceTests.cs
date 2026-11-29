@@ -11,6 +11,67 @@ namespace GoymenERP.Finance.UnitTests;
 /// <summary>SENTETIK / NOT_ENV service evidence; does not replace SQL isolation, atomic audit or migration acceptance.</summary>
 public sealed class FinancePartyBalanceTransferServiceTests
 {
+    [Theory]
+    [InlineData(false, "none", false)]
+    [InlineData(false, "none", true)]
+    [InlineData(true, "none", true)]
+    [InlineData(true, "none", false)]
+    [InlineData(false, "nonmonotonic-economic-date", false)]
+    [InlineData(true, "nonmonotonic-economic-date", false)]
+    [InlineData(false, "unexplained-source-version", false)]
+    public async Task Untouched_native_transfer_chain_preserves_each_economic_beneficiary_and_can_return_to_the_original(bool returnToOriginal, string fault, bool multipleSources)
+    {
+        await using var run = new Run();
+        var id = await run.SeedAsync("100.0100", economicDate: new(2026, 11, 1));
+        var ids = new List<Guid> { id };
+        if (multipleSources) ids.Add(await run.SeedAsync("100.0100", economicDate: new(2026, 11, 1)));
+        var firstRequest = run.Request(await run.PreviewAsync());
+        Assert.Equal(CommandOutcome.Succeeded, (await run.Service.RecordAsync(run.Context, new("chain-first"), firstRequest, default)).Outcome);
+        var lastParty = returnToOriginal ? run.Party : Guid.NewGuid();
+        var lastAccount = returnToOriginal ? run.Account : Guid.NewGuid();
+        run.Owner.Proof = run.Owner.Proof with { PredecessorPartyId = run.Successor, PredecessorAccountId = run.SuccessorAccount,
+            SuccessorPartyId = lastParty, SuccessorAccountId = lastAccount };
+        var selection = new FinancePartyBalanceTransferSelectionV1(run.Successor, run.SuccessorAccount, lastParty, lastAccount);
+        var preview = await run.Service.PreviewAuthorizedAsync(run.Context, selection, default);
+        Assert.Equal(ReadOutcome.Found, preview.Outcome);
+        var secondRequest = firstRequest with { TransferId = Guid.NewGuid(), Selection = selection,
+            ExpectedSnapshotVersion = preview.Preview!.SnapshotVersion,
+            OccurredOn = fault == "nonmonotonic-economic-date" ? new(2026, 11, 16) : new(2026, 11, 20) };
+        Assert.Equal(CommandOutcome.Succeeded, (await run.Service.RecordAsync(run.Context, new("chain-second"), secondRequest, default)).Outcome);
+        run.Db.ChangeTracker.Clear();
+        if (fault == "unexplained-source-version")
+        {
+            var changed = await run.Db.OpenItems.SingleAsync(); changed.Version++;
+            await run.Db.SaveChangesAsync(); run.Db.ChangeTracker.Clear();
+        }
+        if (fault != "none")
+        {
+            var company = new CompanyContext(); company.Set(run.Company);
+            var refused = await new FinanceOpenItemReadService(run.Db, company, new User(run.Company), new AllowAll())
+                .ListAsOfAuthorizedAsync(run.Context, new(2026,11,30), FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), default);
+            Assert.Equal(ReadOutcome.Unavailable, refused.Outcome); Assert.Null(refused.Resource);
+            return;
+        }
+        foreach (var (date, party, account) in new[]
+        {
+            (new DateOnly(2026,11,16), run.Party, run.Account),
+            (new DateOnly(2026,11,18), run.Successor, run.SuccessorAccount),
+            (new DateOnly(2026,11,20), lastParty, lastAccount),
+        })
+        {
+            var company = new CompanyContext(); company.Set(run.Company);
+            var result = await new FinanceOpenItemReadService(run.Db, company, new User(run.Company), new AllowAll())
+                .ListAsOfAuthorizedAsync(run.Context, date, FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), default);
+            Assert.Equal(ReadOutcome.Found, result.Outcome);
+            Assert.Equal(ids.Order(), result.Resource!.Items.Select(item => item.Id).Order());
+            Assert.All(result.Resource.Items, item => Assert.Equal((party, account, "100.0100"),
+                (item.PartyId, item.CompanyAccountId, item.OutstandingAmount.Money!.Amount)));
+        }
+        Assert.True((await run.Service.RecordAsync(run.Context, new("chain-second"), secondRequest, default)).Replayed);
+        Assert.Equal(2, await run.Db.PartyBalanceTransfers.CountAsync());
+        Assert.All(await run.Db.OpenItems.ToArrayAsync(), item => Assert.Equal(3L, item.Version));
+    }
+
     [Fact]
     public async Task First_full_native_transfer_uses_its_explicit_OccurredOn_for_historical_beneficiary_without_rewriting_invoice_or_receipt()
     {
@@ -218,10 +279,11 @@ public sealed class FinancePartyBalanceTransferServiceTests
     private sealed class OwnerPort(FinancePartyBalanceTransferOwnerProofV1 proof) : IFinancePartyBalanceTransferOwnerPortV1
     {
         public bool ChangeDuringRecord { get; set; }
+        public FinancePartyBalanceTransferOwnerProofV1 Proof { get; set; } = proof;
         private int changingReads;
         public Task<FinancePartyBalanceTransferOwnerAnswerV1> ReadAsync(FinanceContext context, Guid a, Guid b, Guid c, Guid d, CancellationToken token) =>
             Task.FromResult(new FinancePartyBalanceTransferOwnerAnswerV1(FinancePartyBalanceTransferOwnerOutcomeV1.Available,
-                ChangeDuringRecord && ++changingReads > 1 ? proof with { SuccessorAccountVersion = "2" } : proof));
+                ChangeDuringRecord && ++changingReads > 1 ? Proof with { SuccessorAccountVersion = "2" } : Proof));
     }
     private sealed class EvidencePort : IFinancePartyBalanceTransferEvidencePortV1
     {

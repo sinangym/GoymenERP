@@ -124,10 +124,12 @@ public sealed partial class FinanceOpenItemReadService(
                  where reversal.CompanyId == context.CompanyId && reversal.OpenItemId == row.Id
                  select new HistoricalCancellation(cancellation, reversal.OpenItemId, reversal.ReversedAmountText)).ToList(),
                 (from assignment in dbContext.PartyBalanceAssignments.AsNoTracking()
-                 join transfer in dbContext.PartyBalanceTransfers.AsNoTracking()
-                     on new { assignment.CompanyId, Id = assignment.LastTransferId } equals new { transfer.CompanyId, transfer.Id }
+                 from transfer in dbContext.PartyBalanceTransfers.AsNoTracking()
                  where assignment.CompanyId == context.CompanyId && assignment.Kind == FinanceBalanceAssignmentKinds.OpenItem
-                     && assignment.SourceId == row.Id
+                     && assignment.SourceId == row.Id && transfer.CompanyId == assignment.CompanyId
+                     && (transfer.Id == assignment.LastTransferId
+                         || transfer.PredecessorAccountId == assignment.CurrentAccountId && transfer.PredecessorPartyId == assignment.CurrentPartyId
+                         || transfer.SuccessorAccountId == assignment.CurrentAccountId && transfer.SuccessorPartyId == assignment.CurrentPartyId)
                  select new HistoricalTransfer(assignment, transfer)).ToList()))
                 .ToListAsync(cancellationToken);
             rows = history.Select(item => item.Row).ToList();
