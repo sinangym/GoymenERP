@@ -13,7 +13,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// The shipped state has no calendar version: every obligation is "undefined" with no counter (fail closed). Numbers used for
 /// a defined calendar are SENTETIK, not confirmed legal deadlines.
 /// </summary>
-public sealed class WorkDeadlineReadQueryV1Tests
+public sealed partial class WorkDeadlineReadQueryV1Tests
 {
     private static readonly Guid Company = Guid.Parse("15000000-0000-0000-0000-0000000000d1");
     private static readonly Guid OtherCompany = Guid.Parse("15000000-0000-0000-0000-0000000000d2");
@@ -130,7 +130,7 @@ public sealed class WorkDeadlineReadQueryV1Tests
                 new StubSource("zeta", "zeta.deadline.v1", WorkDeadlineSourceResultV1.Unavailable()),
                 world.Source(),
                 new StubSource("alpha", "alpha.deadline.v1", WorkDeadlineSourceResultV1.Denied())],
-            world.CompanyContext, world, world);
+            world.CompanyContext, world, world, world);
         var result = await query.ListAsync();
         Assert.Equal(WorkDeadlineReadOutcomeV1.Found, result.Outcome);
         Assert.Equal([("settings", "found"), ("zeta", "unavailable")],
@@ -149,10 +149,10 @@ public sealed class WorkDeadlineReadQueryV1Tests
         var notMoved = new WorkDeadlineItemV1("finance", "finance.deadline.v1", "finance.y", WorkDeadlineStatesV1.Defined,
             null, null, new DateOnly(2026, 12, 1), 9, "v1", "/finans", new DateOnly(2026, 12, 1), WorkDeadlineAdjustmentsV1.MovedToBusinessDay);
         var otherQuery = new WorkDeadlineReadQueryV1([new StubSource("finance", "finance.deadline.v1",
-            WorkDeadlineSourceResultV1.Found([notMoved], false))], world.CompanyContext, world, world);
+            WorkDeadlineSourceResultV1.Found([notMoved], false))], world.CompanyContext, world, world, world);
         Assert.Equal("unavailable", Assert.Single((await otherQuery.ListAsync()).Resource!.Sources).Outcome);
         var query = new WorkDeadlineReadQueryV1([new StubSource("finance", "finance.deadline.v1",
-            WorkDeadlineSourceResultV1.Found([bad], false))], world.CompanyContext, world, world);
+            WorkDeadlineSourceResultV1.Found([bad], false))], world.CompanyContext, world, world, world);
         var result = await query.ListAsync();
         Assert.Empty(result.Resource!.Items);
         Assert.Equal("unavailable", Assert.Single(result.Resource.Sources).Outcome);
@@ -163,10 +163,10 @@ public sealed class WorkDeadlineReadQueryV1Tests
     {
         var anonymous = new World { Authenticated = false };
         Assert.Equal(WorkDeadlineReadOutcomeV1.Denied,
-            (await new WorkDeadlineReadQueryV1([], anonymous.CompanyContext, anonymous, anonymous).ListAsync()).Outcome);
+            (await new WorkDeadlineReadQueryV1([], anonymous.CompanyContext, anonymous, anonymous, anonymous).ListAsync()).Outcome);
         var uncorrelated = new World { CorrelationResolved = false };
         Assert.Equal(WorkDeadlineReadOutcomeV1.Unavailable,
-            (await new WorkDeadlineReadQueryV1([], uncorrelated.CompanyContext, uncorrelated, uncorrelated).ListAsync()).Outcome);
+            (await new WorkDeadlineReadQueryV1([], uncorrelated.CompanyContext, uncorrelated, uncorrelated, uncorrelated).ListAsync()).Outcome);
     }
 
     [Theory]
@@ -183,8 +183,16 @@ public sealed class WorkDeadlineReadQueryV1Tests
     {
         public string Module => module;
         public string Kind => kind;
+        public string ReadPermission { get; set; } = SettingsLegalDeadlinePermissionsV1.DeadlinesRead;
+        public Action? DuringRead { get; set; }
+        public int Calls { get; private set; }
         public Task<WorkDeadlineSourceResultV1> ListUpcomingAsync(WorkDeadlineSourceContextV1 context, int maxCount,
-            CancellationToken cancellationToken = default) => Task.FromResult(result);
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            DuringRead?.Invoke();
+            return Task.FromResult(result);
+        }
     }
 
     private sealed class World : ICurrentUser, IErpAuthorityRevalidationService, ISettingsLegalDeadlineCalendarProviderV1, ICorrelationContext,
@@ -207,6 +215,15 @@ public sealed class WorkDeadlineReadQueryV1Tests
 
         public CompanyContext CompanyContext { get; } = new();
         public bool Authenticated { get; set; } = true;
+        public string Actor { get; set; } = "SENTETIK-user";
+        public bool HasCompanyAccess { get; set; } = true;
+        public string Correlation { get; set; } = "SENTETIK-correlation";
+        public string? Causation { get; set; }
+        public bool BatchUnavailable { get; set; }
+        public int BatchReads { get; private set; }
+        public Func<AuthorityRevalidationBatch, AuthorityRevalidationBatch>? BatchTransform { get; set; }
+        public Action? DuringFinalBatch { get; set; }
+        public Dictionary<string, PermissionScope> Scopes { get; } = new(StringComparer.Ordinal);
         public bool Granted { get; set; } = true;
         public bool FailAuthority { get; set; }
         public bool FailCalendar { get; set; }
@@ -221,9 +238,9 @@ public sealed class WorkDeadlineReadQueryV1Tests
         public WorkDeadlineSourceContextV1 Context() => new(Company, "SENTETIK-user", "SENTETIK-correlation");
 
         public bool IsAuthenticated => Authenticated;
-        public string? UserId => Authenticated ? "SENTETIK-user" : null;
+        public string? UserId => Authenticated ? Actor : null;
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { Company };
-        public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
+        public bool CanAccessCompany(Guid companyId) => HasCompanyAccess && AllowedCompanyIds.Contains(companyId);
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,
             CancellationToken cancellationToken = default)
@@ -232,6 +249,28 @@ public sealed class WorkDeadlineReadQueryV1Tests
             Assert.Equal(SettingsLegalDeadlinePermissionsV1.DeadlinesRead, permission);
             return Task.FromResult(new PermissionScope(Granted, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(),
                 new HashSet<Guid>()));
+        }
+
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            BatchReads++;
+            if (BatchReads == 2) DuringFinalBatch?.Invoke();
+            if (FailAuthority) throw new InvalidOperationException("SENTETIK authority failure");
+            if (BatchUnavailable) return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var scopes = new Dictionary<string, PermissionScope>(Scopes, StringComparer.Ordinal)
+            {
+                [SettingsLegalDeadlinePermissionsV1.DeadlinesRead] = Scopes.GetValueOrDefault(SettingsLegalDeadlinePermissionsV1.DeadlinesRead)
+                    ?? new PermissionScope(Granted, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()),
+            };
+            var revision = string.Join(";", scopes.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair =>
+                $"{pair.Key}:{pair.Value.IsGranted}:{pair.Value.IsCompanyWide}:{string.Join(',', pair.Value.RoleCodes.Order())}:"
+                + $"{string.Join(',', pair.Value.SiteIds.Order())}:{string.Join(',', pair.Value.LocationIds.Order())}:{string.Join(',', pair.Value.WorkCenterIds.Order())}"));
+            var batch = new AuthorityRevalidationBatch(companyId, Actor, new AuthorizationSnapshot(revision,
+                HasCompanyAccess ? new HashSet<Guid> { Company } : new HashSet<Guid>(),
+                permissions.ToDictionary(permission => permission, permission => scopes.GetValueOrDefault(permission) ?? PermissionScope.Denied,
+                    StringComparer.Ordinal)));
+            return Task.FromResult<AuthorityRevalidationBatch?>(BatchTransform?.Invoke(batch) ?? batch);
         }
 
         public Task<SettingsLegalDeadlineCalendarV1> GetLegalDeadlineCalendarAsync(Guid companyId, CancellationToken cancellationToken = default)
@@ -243,8 +282,8 @@ public sealed class WorkDeadlineReadQueryV1Tests
         }
 
         public bool IsResolved => CorrelationResolved;
-        public string CorrelationId => "SENTETIK-correlation";
-        public string? CausationId => null;
+        public string CorrelationId => Correlation;
+        public string? CausationId => Causation;
         public string SourceChannel => "Test";
         public string? ClientIpAddress => null;
         public string? UserAgent => null;

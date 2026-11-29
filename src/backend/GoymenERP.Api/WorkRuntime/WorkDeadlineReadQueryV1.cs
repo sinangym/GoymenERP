@@ -30,7 +30,8 @@ public sealed class WorkDeadlineReadQueryV1(
     IEnumerable<IWorkDeadlineSourceV1> sources,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
-    ICorrelationContext correlationContext)
+    ICorrelationContext correlationContext,
+    IErpAuthorityRevalidationService authority)
 {
     /// <summary>Page bound per source (a page size, not a policy).</summary>
     public const int MaximumItemsPerSource = 50;
@@ -46,10 +47,22 @@ public sealed class WorkDeadlineReadQueryV1(
         if (!correlationContext.IsResolved || string.IsNullOrWhiteSpace(correlationContext.CorrelationId))
             return new(WorkDeadlineReadOutcomeV1.Unavailable, null);
         var context = new WorkDeadlineSourceContextV1(companyContext.CompanyId, currentUser.UserId, correlationContext.CorrelationId);
+        var causationId = correlationContext.CausationId;
+        var selected = sources.OrderBy(source => source.Module, StringComparer.Ordinal).ThenBy(source => source.Kind, StringComparer.Ordinal)
+            .Select(source => new Source(source, source.Module, source.Kind, source.ReadPermission)).ToArray();
+        if (selected.Any(source => string.IsNullOrWhiteSpace(source.Permission) || !ErpPermissions.IsKnown(source.Permission))
+            || selected.Select(source => source.Kind).Distinct(StringComparer.Ordinal).Count() != selected.Length)
+            return new(WorkDeadlineReadOutcomeV1.Unavailable, null);
+        var permissions = selected.Select(source => source.Permission).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var initial = await ReadAuthorityAsync(context, causationId, permissions, cancellationToken);
+        if (initial.Refusal is { } initialRefusal) return new(initialRefusal, null);
         var items = new List<WorkDeadlineItemV1>();
         var states = new List<WorkDeadlineSourceStateV1>();
-        foreach (var source in sources.OrderBy(source => source.Module, StringComparer.Ordinal).ThenBy(source => source.Kind, StringComparer.Ordinal))
+        foreach (var selectedSource in selected)
         {
+            if (!SameContext(context, causationId)) return new(WorkDeadlineReadOutcomeV1.Denied, null);
+            if (!initial.Image!.Snapshot.PermissionScopes[selectedSource.Permission].IsGranted) continue;
+            var source = selectedSource.Owner;
             WorkDeadlineSourceResultV1 result;
             try { result = await source.ListUpcomingAsync(context, MaximumItemsPerSource, cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -69,10 +82,55 @@ public sealed class WorkDeadlineReadQueryV1(
             }
         }
 
-        if (companyContext.CompanyId != context.CompanyId || currentUser.UserId != context.UserId)
-            return new(WorkDeadlineReadOutcomeV1.Denied, null);
+        var release = await ReadAuthorityAsync(context, causationId, permissions, cancellationToken);
+        if (release.Refusal is { } releaseRefusal) return new(releaseRefusal, null);
+        if (selected.Any(source => source.Owner.Module != source.Module || source.Owner.Kind != source.Kind
+                || source.Owner.ReadPermission != source.Permission))
+            return new(WorkDeadlineReadOutcomeV1.Unavailable, null);
+        if (permissions.Length != 0 && (initial.Image is null || release.Image is null
+                || initial.Image.Snapshot.Revision != release.Image.Snapshot.Revision
+                || permissions.Any(permission => !SameScope(initial.Image.Snapshot.PermissionScopes[permission],
+                    release.Image.Snapshot.PermissionScopes[permission]))))
+            return new(WorkDeadlineReadOutcomeV1.Unavailable, null);
+        if (!SameContext(context, causationId)) return new(WorkDeadlineReadOutcomeV1.Denied, null);
+        // No awaited owner or metadata operation follows the final native authority image.
         return new(WorkDeadlineReadOutcomeV1.Found, new(context.CompanyId, items, states));
     }
+
+    private sealed record Source(IWorkDeadlineSourceV1 Owner, string Module, string Kind, string Permission);
+
+    private bool SameContext(WorkDeadlineSourceContextV1 context, string? causationId) =>
+        companyContext.IsResolved && companyContext.CompanyId == context.CompanyId && currentUser.IsAuthenticated
+        && currentUser.UserId == context.UserId && currentUser.CanAccessCompany(context.CompanyId)
+        && correlationContext.IsResolved && correlationContext.CorrelationId == context.CorrelationId
+        && correlationContext.CausationId == causationId;
+
+    private async Task<(AuthorityRevalidationBatch? Image, WorkDeadlineReadOutcomeV1? Refusal)> ReadAuthorityAsync(
+        WorkDeadlineSourceContextV1 context, string? causationId, IReadOnlyCollection<string> permissions, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!SameContext(context, causationId)) return (null, WorkDeadlineReadOutcomeV1.Denied);
+        if (permissions.Count == 0) return (null, null);
+        AuthorityRevalidationBatch? batch;
+        try { batch = await authority.RevalidatePermissionScopesAsync(permissions, context.CompanyId, token); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return (null, SameContext(context, causationId) ? WorkDeadlineReadOutcomeV1.Unavailable : WorkDeadlineReadOutcomeV1.Denied);
+        }
+        token.ThrowIfCancellationRequested();
+        if (!SameContext(context, causationId) || batch is { IsDenied: true }) return (null, WorkDeadlineReadOutcomeV1.Denied);
+        if (batch is null || batch.CompanyId != context.CompanyId || batch.ActorId != context.UserId
+            || batch.Snapshot is not { } snapshot || snapshot.PermissionScopes.Count != permissions.Count
+            || permissions.Any(permission => !snapshot.PermissionScopes.ContainsKey(permission)))
+            return (null, WorkDeadlineReadOutcomeV1.Unavailable);
+        if (!snapshot.AllowedCompanyIds.Contains(context.CompanyId)) return (null, WorkDeadlineReadOutcomeV1.Denied);
+        return (batch, null);
+    }
+
+    private static bool SameScope(PermissionScope before, PermissionScope after) =>
+        before.IsGranted == after.IsGranted && before.IsCompanyWide == after.IsCompanyWide
+        && before.RoleCodes.SetEquals(after.RoleCodes) && before.SiteIds.SetEquals(after.SiteIds)
+        && before.LocationIds.SetEquals(after.LocationIds) && before.WorkCenterIds.SetEquals(after.WorkCenterIds);
 
     /// <summary>An item must be the source's own and internally consistent; otherwise the whole source is unavailable.</summary>
     private static bool Valid(WorkDeadlineItemV1 item, IWorkDeadlineSourceV1 source) =>

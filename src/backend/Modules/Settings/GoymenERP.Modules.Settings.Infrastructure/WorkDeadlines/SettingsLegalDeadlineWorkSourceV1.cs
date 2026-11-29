@@ -50,6 +50,7 @@ internal sealed class SettingsLegalDeadlineWorkSourceV1(
     public string Module => ModuleName;
 
     public string Kind => KindName;
+    public string ReadPermission => SettingsLegalDeadlinePermissionsV1.DeadlinesRead;
 
     public async Task<WorkDeadlineSourceResultV1> ListUpcomingAsync(WorkDeadlineSourceContextV1 context, int maxCount,
         CancellationToken cancellationToken = default)

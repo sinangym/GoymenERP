@@ -78,6 +78,9 @@ public interface IWorkDeadlineSourceV1
 
     string Kind { get; }
 
+    /// <summary>The existing owner read permission; used to fence the aggregate against a changed native authority image.</summary>
+    string ReadPermission { get; }
+
     Task<WorkDeadlineSourceResultV1> ListUpcomingAsync(WorkDeadlineSourceContextV1 context, int maxCount,
         CancellationToken cancellationToken = default);
 }
