@@ -89,7 +89,8 @@ public sealed class AiBankInstitutionPreparationTests
         public Task<SettingsFinancePolicyCommandResultV1> PublishBankInstitutionsAsync(Guid policyId, PublishSettingsFinancePolicyV1 request, SettingsCommandMetadataV1 metadata, CancellationToken cancellationToken = default) => NoWrite();
         public Task<SettingsFinancePolicyCommandResultV1> RetireBankInstitutionsAsync(Guid policyId, RetireSettingsFinancePolicyV1 request, SettingsCommandMetadataV1 metadata, CancellationToken cancellationToken = default) => NoWrite();
     }
-    private sealed class CompanyContext : ICompanyContext { public bool IsResolved => true; public Guid CompanyId => Company; }
+    private sealed class CompanyContext : ICompanyContext
+    { public bool IsResolved => true; public Guid CompanyId { get; private set; } = Company; public void Set(Guid companyId) => CompanyId = companyId; }
     private sealed class User : ICurrentUser
     { public bool Member { get; set; } = true; public bool IsAuthenticated => true; public string UserId => "SyntheticActor"; public IReadOnlySet<Guid> AllowedCompanyIds => new HashSet<Guid>([Company]); public bool CanAccessCompany(Guid companyId) => Member && companyId == Company; }
     private sealed class Authority : IErpAuthorityRevalidationService
