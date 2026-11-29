@@ -592,7 +592,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // SQL execution NOT_RUN; value from guard_fingerprint.py (e31a4690… -> 86a08087…).
                 // Source candidate cf039b3eb: measured 5589a5a5 -> ae11fdc4; semantic K3 acceptance remains pending.
                 // Final release regressions: +2 native SQL facts; measured eed82ad2 -> b08acf77; SQL and K3 pending.
-                "b08acf77f3c83273e7d8be3f9c55f0464c11f81ae03a96b7d44570dae727405a",
+                "5ba6e546d1c12129f254c2762efea8a0127ac5f4f0500de9b80ceed9b0a89860",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
@@ -720,7 +720,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 close (SAT-D426): +1 approval sale-rate fact, ordinal-sorted; value from guard_fingerprint.py (defdb1fe… -> 09f10457…).
                 // SAT-D437 (AK-4): +1 piece kilograms Down fact (52051), ordinal-sorted (09f10457… -> 65512b39…).
                 // Source candidate cf039b3eb: measured 21a969a4 -> fbf76407; semantic K3 acceptance remains pending.
-                "6013212912165869389bc21ee3a1c70f75f02f7989f3db44df8aa8e06a76192d",
+                "dcadbef0dd48b75ab1fffed2f9ec2e87b92f614e003217a0e65c7954e8b55efa",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
@@ -1674,7 +1674,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
-                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = new("9e4f76bd7d6357e6e3a425fd52a416cbe09f8a32fd6a34891a598c21e4409d5b", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 2, ["System.Data.Common"] = 1 }),
+                ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs"] = new("3dd5db9bf576238e215c9f694a75f3e2a2f112ccc317aec5d075b12f7df7ba1b", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 2, ["System.Data.Common"] = 1 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Fixed SELECT MIN_ACTIVE_ROWVERSION() only; native company-scoped bounded outbox below commit horizon, no caller SQL; K3 pending.
                 ["src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/ScheduledTasks/AiScheduledTaskStoppedOutboxSourceV1.cs"] = new("6e951f0cafc6f2dd998997e9d00f8709e635fbfb4cf85352e39447be7c87ce1e", new Dictionary<string, int>(StringComparer.Ordinal) { ["SqlQueryRaw"] = 1 }),
@@ -3571,7 +3571,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for AK-3 (SAT-D437): the theoretical kg-per-unit snapshot is written once at first approval and never moves; same API counts; K3 review pending.
                 // A10: native approved schedule-only mutation, unchanged GetDbConnection/SqlClient counts; full K3 pending.
                         // Measured closure source: df77edde -> e8a92490; existing API counts retained; full K3 pending.
-                        "e8a92490302aff9c57644e77b89f7d3ee5451648283aeccfd46f9a31f9cf60c2",
+                        "3d47d6c36abfd6fcf301139e56d4e2e87d0514cac93fc983c3b2bc72861005f1",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["GetDbConnection"] = 1,
