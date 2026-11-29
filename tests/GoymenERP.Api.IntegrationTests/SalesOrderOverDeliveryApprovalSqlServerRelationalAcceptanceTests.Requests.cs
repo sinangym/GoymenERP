@@ -7,6 +7,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.ApprovalRequests;
 using GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations;
+using GoymenERP.Modules.Sales.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +33,10 @@ public sealed partial class SalesOrderOverDeliveryApprovalSqlServerRelationalAcc
         var line = Assert.Single(draft.Lines);
 
         // Within (100 + 0.5 = 0.5 % over) passes; the block band (103.5 = 3.5 %) is blocked; neither writes a request.
+        // Binding the caller is not a policy-read bypass: without company membership the real Settings owner still refuses.
+        Assert.Equal(SalesOverDeliveryGateResultV1.Unavailable,
+            (await GateAsync(run, draft.Id, line.Id, 100m, 2.5m, member: false)).Result);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM [sales].[ApprovalRequests]"));
         Assert.Equal(SalesOverDeliveryGateResultV1.Pass, (await GateAsync(run, draft.Id, line.Id, 100m, 0.5m)).Result);
         Assert.Equal(SalesOverDeliveryGateResultV1.Blocked, (await GateAsync(run, draft.Id, line.Id, 100m, 3.5m)).Result);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM [sales].[ApprovalRequests] WHERE [SubjectId] = @id", ("@id", draft.Id)));
@@ -142,12 +147,15 @@ public sealed partial class SalesOrderOverDeliveryApprovalSqlServerRelationalAcc
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM [sales].[ApprovalRequests]"));
     }
 
-    /// <summary>The real host's Sales over-delivery gate port, as the Logistics shipment calls it, in the shipper's name.</summary>
-    private static async Task<SalesOverDeliveryGateReadV1> GateAsync(Run run, Guid orderId, Guid lineId, decimal shippedBefore, decimal quantity)
+    /// <summary>The native gate and real Settings owner share the shipper's explicit SENTETIK caller/company frame.
+    /// A bare host service scope has no HTTP principal and therefore cannot read Settings policies.</summary>
+    private static async Task<SalesOverDeliveryGateReadV1> GateAsync(Run run, Guid orderId, Guid lineId, decimal shippedBefore,
+        decimal quantity, bool member = true)
     {
-        await using var scope = run.Factory.Services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
-        var port = scope.ServiceProvider.GetRequiredService<ISalesOverDeliveryGatePortV1>();
+        await using var frame = OverRequestScope(run);
+        frame.User.Actor = Shipper;
+        frame.User.Member = member;
+        var port = new SalesOverDeliveryGatePort(frame.Service);
         return await port.EvaluateAsync(new SalesOverDeliveryGateRequestV1(orderId, lineId, Guid.NewGuid(), Guid.NewGuid(), shippedBefore,
             quantity, run.SalesEnvelope("k-gate-" + Guid.NewGuid().ToString("N"), Shipper)));
     }

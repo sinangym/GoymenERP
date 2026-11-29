@@ -10,6 +10,7 @@ using GoymenERP.Modules.Sales.Application;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using GoymenERP.Modules.Settings.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -312,7 +313,9 @@ public sealed partial class SalesOrderOverDeliveryApprovalSqlServerRelationalAcc
         var authority = new OverRequestAuthority(); var user = new OverRequestUser();
         var service = new SalesDraftService(company, user, authority, new OverRequestNoRoles(), new OverRequestCorrelation(),
             p.GetRequiredService<ISalesPartyAccountPortV1>(), p.GetRequiredService<ISettingsPrerequisiteProvider>(), p.GetService<IProductSalesEligibilityV1>(),
-            store, new SalesDraftServiceBindings(), TimeProvider.System, requests: store).WithOverDeliveryRequestApprovalSafety();
+            store, new SalesDraftServiceBindings(), TimeProvider.System,
+            salesPolicies: new SettingsSalesPolicyProviderV1(p.GetRequiredService<SettingsDbContext>(), company, user),
+            requests: store).WithOverDeliveryRequestApprovalSafety();
         return new(scope, db, service, authority, user, writer, collector);
     }
     private sealed class OverRequestScopeState(AsyncServiceScope scope, SalesDbContext db, SalesDraftService service, OverRequestAuthority authority, OverRequestUser user, IAuditTransactionWriterV1 writer, AuditEventCollector collector) : IAsyncDisposable
