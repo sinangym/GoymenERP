@@ -135,7 +135,7 @@ public sealed class WorkAssistantMemoryServiceV1(
             if (saved is not null) return new(await EntryViewAsync(scope, saved.TargetId, cancellationToken), true, saved.CorrelationId);
             return new(await EntryViewAsync(scope, entryId, cancellationToken), false, metadata.CorrelationId);
         }
-        catch (SqlException)
+        catch (SqlException error) when (SqlNumber(error) is 1205 or 1222 or 2601 or 2627)
         {
             // Deadlocks during the locked count happen before SaveChanges, too. Release the
             // failed transaction before looking for the winner's durable idempotency receipt.
@@ -196,7 +196,7 @@ public sealed class WorkAssistantMemoryServiceV1(
             if (saved is not null) return new(await EntryViewAsync(scope, saved.TargetId, cancellationToken), true, saved.CorrelationId);
             return new(await EntryViewAsync(scope, entryId, cancellationToken), false, metadata.CorrelationId);
         }
-        catch (SqlException)
+        catch (SqlException error) when (SqlNumber(error) is 1205 or 1222 or 2601 or 2627)
         {
             if (transaction is not null) await transaction.DisposeAsync();
             database.ChangeTracker.Clear();
@@ -595,13 +595,20 @@ public sealed class WorkAssistantMemoryServiceV1(
             await SaveOnceAsync(scope, cancellationToken, transaction);
             return null;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException error) when (error is DbUpdateConcurrencyException || SqlNumber(error) is 1205 or 1222 or 2601 or 2627)
         {
             if (transaction is not null) await transaction.DisposeAsync();
             database.ChangeTracker.Clear();
             var replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
             return replay ?? throw new WorkCollaborationException(409, WorkCollaborationProblemCodesV1.ConcurrentChange);
         }
+    }
+
+    private static int? SqlNumber(Exception error)
+    {
+        for (Exception? next = error; next is not null; next = next.InnerException)
+            if (next is SqlException sql) return sql.Number;
+        return null;
     }
 
     /// <summary>One SaveChanges in one transaction; the tracker is always cleared afterwards.</summary>
@@ -615,7 +622,9 @@ public sealed class WorkAssistantMemoryServiceV1(
                 await using var ownedTransaction = transaction is null
                     ? await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken) : null;
                 await database.SaveChangesAsync(cancellationToken);
-                RequireStill(scope);
+                // Save/audit may await external work. Revalidate the live grant before
+                // committing; late revocation aborts the native transaction and receipt.
+                await RequireStillPermissionAsync(scope, cancellationToken);
                 await (transaction ?? ownedTransaction!).CommitAsync(cancellationToken);
             }
             else

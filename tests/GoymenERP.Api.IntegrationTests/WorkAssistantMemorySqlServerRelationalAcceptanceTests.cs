@@ -110,6 +110,37 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         });
     }
 
+    [SqlServerFact]
+    public async Task AssistantMemory_late_permission_revocation_rolls_back_close_and_receipt_before_native_commit()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            var entry = MemoryQuotaRow(MemoryOwner, DateTimeOffset.UtcNow.AddMinutes(-1));
+            await using (var seed = Db(connectionString, TestCompanyIds.CompanyA))
+            {
+                seed.AssistantMemoryEntries.Add(entry);
+                await seed.SaveChangesAsync();
+            }
+            var authority = new MemoryAuthority(WorkPermissionManifestV1.AssistantMemoryOversee);
+            var company = new CompanyContext(); company.Set(TestCompanyIds.CompanyA);
+            await using var closingDb = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>()
+                .UseSqlServer(connectionString).AddInterceptors(new MemoryAfterSaveRevoke(() => authority.Revoked = true)).Options, company);
+            WorkAssistantMemoryEntryResponseV1? released = null;
+            var error = await Assert.ThrowsAsync<WorkCollaborationException>(async () => released =
+                await MemoryService(closingDb, MemoryOverseer, WorkPermissionManifestV1.AssistantMemoryOversee, 200, authority)
+                    .CloseEntryAsync(entry.Id, new("1", "SENTETIK late revoke"), new("close-native-revoke", "corr-native-revoke", null)));
+            Assert.Equal((403, "forbidden"), (error.Status, error.Code));
+            Assert.Null(released);
+            Assert.Empty(closingDb.ChangeTracker.Entries());
+            await using var verify = Db(connectionString, TestCompanyIds.CompanyA);
+            var unchanged = await verify.AssistantMemoryEntries.SingleAsync();
+            Assert.Equal(((int)WorkAssistantMemoryStateV1.Active, 1L, entry.Body), (unchanged.State, unchanged.Version, unchanged.Body));
+            Assert.Null(unchanged.EndedAtUtc);
+            Assert.Null(unchanged.CloseReason);
+            Assert.Empty(await verify.CollaborationAttempts.ToArrayAsync());
+        });
+    }
+
     private static async Task MemoryQuotaRaceAsync(bool reactivateExpired)
     {
         await WithDatabaseAsync(async connectionString =>
@@ -197,6 +228,16 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         CreatedAtUtc = now, UpdatedAtUtc = now, ExpiresAtUtc = now.AddDays(30), CorrelationId = "corr-quota-seed",
     };
 
+    private sealed class MemoryAfterSaveRevoke(Action revoke) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            revoke();
+            return ValueTask.FromResult(result);
+        }
+    }
+
     private sealed class MemoryQuotaSaveFailure : SaveChangesInterceptor
     {
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
@@ -226,10 +267,11 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         return MemoryService(database, actor, permission, 5);
     }
 
-    private static WorkAssistantMemoryServiceV1 MemoryService(WorkDbContext database, Guid actor, string? permission, int limit)
+    private static WorkAssistantMemoryServiceV1 MemoryService(WorkDbContext database, Guid actor, string? permission, int limit,
+        IErpAuthorityRevalidationService? authority = null)
     {
         var company = new CompanyContext(); company.Set(TestCompanyIds.CompanyA);
-        return new WorkAssistantMemoryServiceV1(database, company, new MemoryUser(actor), new MemoryAuthority(permission), new MemoryPeople(),
+        return new WorkAssistantMemoryServiceV1(database, company, new MemoryUser(actor), authority ?? new MemoryAuthority(permission), new MemoryPeople(),
             new CollaborationAudit(), new CollaborationCorrelation(), Options.Create(new WorkAssistantMemoryOptions
             {
                 PilotEnabled = true, RetentionDays = 30, MaxEntriesPerUser = limit, InformationNoticeVersion = "SENTETIK-NOTICE-1",
@@ -246,8 +288,9 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
 
     private sealed class MemoryAuthority(string? granted) : IErpAuthorityRevalidationService
     {
+        public bool Revoked { get; set; }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(permission == granted && companyId == TestCompanyIds.CompanyA
+            Task.FromResult(!Revoked && permission == granted && companyId == TestCompanyIds.CompanyA
                 ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
     }
