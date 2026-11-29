@@ -58,7 +58,9 @@ public sealed class AiScheduledTaskStoppedOutboxSourceV1(AiKnowledgeDbContext da
             || row.Version is not >= 2 || row.OutboxPosition == 0 || row.RecordedAtUtc == default || row.RecordedAtUtc.Offset != TimeSpan.Zero
             || string.IsNullOrWhiteSpace(row.CorrelationId) || row.CorrelationId.Length > 128 || owner is null
             || owner.CompanyId != row.CompanyId || owner.TaskId != row.TaskId || owner.Version < row.Version
-            || owner.Purpose != AiScheduledTaskPurposesV1.MorningSummary || owner.Effect != (int)AiScheduledTaskEffectV1.Read
+            || owner.Purpose != AiScheduledTaskPurposesV1.MorningSummary
+            || (owner.Effect != (int)AiScheduledTaskEffectV1.Read
+                && owner.Effect != (int)AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification)
             || !Guid.TryParse(owner.OwnerActorId, out var ownerId) || ownerId == Guid.Empty)
             throw new InvalidOperationException("Scheduled-task stopped event owner evidence is unavailable.");
         var payload = new AiScheduledTaskStoppedPayloadV1(row.CompanyId, row.TaskId, row.Version.Value, ownerId,

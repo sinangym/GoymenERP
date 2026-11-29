@@ -49,6 +49,7 @@ public sealed class AiScheduledTaskStoppedOutboxSourceTests
     [Theory]
     [InlineData("missing-owner")] [InlineData("foreign-owner")] [InlineData("missing-owner-id")]
     [InlineData("future-version")] [InlineData("other-event")] [InlineData("no-position")]
+    [InlineData("unsupported-effect")]
     public void Missing_or_wrong_native_owner_evidence_cannot_become_a_dispatchable_notice(string fault)
     {
         var owner = Owner(); var row = Event(owner);
@@ -57,13 +58,18 @@ public sealed class AiScheduledTaskStoppedOutboxSourceTests
         if (fault == "future-version") row.Version = 3;
         if (fault == "other-event") row.Kind = "read";
         if (fault == "no-position") row.OutboxPosition = 0;
+        if (fault == "unsupported-effect") owner.Effect = (int)AiScheduledTaskEffectV1.ChangeBusinessRecord;
         Assert.Throws<InvalidOperationException>(() => AiScheduledTaskStoppedOutboxSourceV1.ToEvent(row, fault == "missing-owner" ? null : owner));
     }
 
-    [Fact]
-    public void Old_stop_keeps_its_event_identity_when_task_has_later_been_resumed_without_resurrecting_any_state()
+    [Theory]
+    [InlineData(AiScheduledTaskEffectV1.Read)]
+    [InlineData(AiScheduledTaskEffectV1.ProduceSummaryDraftOrNotification)]
+    public void Old_stop_keeps_its_event_identity_when_task_has_later_been_resumed_without_resurrecting_any_state(
+        AiScheduledTaskEffectV1 effect)
     {
-        var owner = Owner(); var row = Event(owner); owner.State = (int)AiScheduledTaskStateV1.Active; owner.Version = 3;
+        var owner = Owner(); owner.Effect = (int)effect;
+        var row = Event(owner); owner.State = (int)AiScheduledTaskStateV1.Active; owner.Version = 3;
         var first = AiScheduledTaskStoppedOutboxSourceV1.ToEvent(row, owner);
         Assert.Equal(first, AiScheduledTaskStoppedOutboxSourceV1.ToEvent(row, owner));
         Assert.Equal(row.EventId, first.EventId); Assert.Equal("00000000000000000007", first.Position);
