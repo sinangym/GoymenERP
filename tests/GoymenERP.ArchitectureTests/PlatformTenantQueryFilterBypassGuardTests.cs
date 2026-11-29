@@ -728,7 +728,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ["tools/relational_inventory/work.txt"] =
                 // Re-fingerprinted for tren-1 wave 1: +1 facts, ordinal-sorted (6e3a97bd… -> f745f376…).
                 // Source candidate cf039b3eb: measured 57b8c6be -> 62cc81e4; semantic K3 acceptance remains pending.
-                "561ba4d06b0f647cb35321bca81605d5d9e853550191d31aaa8fadf9e7bce4d0",
+                "f721c7c0fd5c30ef096ba2b8b3ce272c1947770ffb3594efb58a19dac39aeb8e",
         };
     private const string ContinuousIntegrationWorkflowPath = ".github/workflows/ci.yml";
     private const string BackendTestGroupVerifierPath = "tools/verify_backend_test_groups.py";
@@ -1130,7 +1130,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             [ReviewedWorkDbContextPath] =
                 // Re-fingerprinted for tren-1 wave 1: the seven team slices combined; reviewed tokens unchanged.
                 // Source candidate cf039b3eb: measured 53238c58 -> c422d67a; semantic K3 acceptance remains pending.
-                "c422d67aa175092868950142cb4d4c5c8fe4a91f73857ac2de20a3b9f071b561",
+                // Closed-state actor guard added; native command/tenant surfaces unchanged; SQL/K3 pending.
+                "749632381fab84e837b497cf0ce0f12e703ef181f5dbcbd72984ba13d1a38862",
             ["src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/"
              // Re-measured for DEC-CAR-003: the terminal command-name check admits the Product deactivate/reactivate
              // commands beside activate; no query filter, key or table change.
@@ -6839,6 +6840,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Parsed evidence NULL guard: Up refuses invalid history (52493); Down refuses weakening parsed rows (52494). SQL/K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129170457_RequireParsedBankStatementEvidence.cs"] =
                     new("c35116e6218ce9f06805d52ac15ea16d4e54011787f12eec060fee4de95b4769", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // Closed-state actors: Up rejects invalid history (52451); Down protects existing closure history (52452). SQL/K3 pending.
+                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261129214535_RequireWorkClosedStateActors.cs"] =
+                    new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
                 // YOL-D45: additive economic date; Down refuses verified history loss (52450). SQL/K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129213530_RetainInvoiceEconomicDates.cs"] =
                     new("211122add8d6be511c2ea9ea583294429f67cb4a4a463890cf54e05cefaaf0b3", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
