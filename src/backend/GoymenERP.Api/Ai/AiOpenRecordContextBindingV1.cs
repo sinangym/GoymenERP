@@ -38,6 +38,8 @@ internal sealed record AiOpenRecordContextBindingV1(AiOpenRecordContextV1 Contex
                 InventoryLabelSummaryAiToolV1.ToolVersion, InventoryLabelSummaryAiToolV1.LabelIdField),
             PurchasingOrderSummaryAiToolV1.TargetKind => new(context, PurchasingOrderSummaryAiToolV1.ToolId,
                 PurchasingOrderSummaryAiToolV1.ToolVersion, PurchasingOrderSummaryAiToolV1.OrderIdField),
+            PurchasingInvoiceStatusAiToolV1.TargetKind => new(context, PurchasingInvoiceStatusAiToolV1.ToolId,
+                PurchasingInvoiceStatusAiToolV1.ToolVersion, PurchasingInvoiceStatusAiToolV1.InvoiceIdField),
             SalesDraftSummaryAiToolV1.TargetKind => new(context, SalesDraftSummaryAiToolV1.ToolId,
                 SalesDraftSummaryAiToolV1.ToolVersion, SalesDraftSummaryAiToolV1.DraftIdField),
             CounterpartyPartySummaryAiTool.TargetKind => new(context, CounterpartyPartySummaryAiTool.ToolId,

@@ -68,6 +68,7 @@ public static class AiRuntimeServiceCollectionExtensions
         services.AddScoped<IAiGatewayV1, AiGateway>();
         services.AddScoped<AiAskService>();
         services.AddScoped<Preparation.AiBankInstitutionPreparationServiceV1>();
+        services.AddScoped<Preparation.AiBankInstitutionNaturalPreparationServiceV1>();
         services.AddScoped<IAiOwnerToolV1>(provider => new WorkRuntime.Ai.WorkApprovalEvidenceAiToolV1(
             provider.GetService<WorkRuntime.WorkDecisionHostV1>(),
             provider.GetService<WorkRuntime.WorkInboxReadQueryV1>(),
@@ -131,6 +132,13 @@ public static class AiRuntimeServiceCollectionExtensions
         // Exact native order identity for B1; aggregate Purchasing tools retain their existing company source.
         services.AddScoped<IAiOwnerToolV1>(provider => new Tools.PurchasingOrderSummaryAiToolV1(
             provider.GetService<GoymenERP.Modules.Purchasing.Application.Contracts.IPurchasingOrderRecordReadSourceV1>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Security.ICurrentUser>(),
+            provider.GetService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>(),
+            provider.GetRequiredService<TimeProvider>()));
+
+        services.AddScoped<IAiOwnerToolV1>(provider => new Tools.PurchasingInvoiceStatusAiToolV1(
+            provider.GetService<GoymenERP.Modules.Purchasing.Application.Contracts.IPurchaseIncomingInvoiceWorkflowV1>(),
             provider.GetService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>(),
             provider.GetService<GoymenERP.BuildingBlocks.Security.ICurrentUser>(),
             provider.GetService<GoymenERP.BuildingBlocks.Security.IErpAuthorityRevalidationService>(),

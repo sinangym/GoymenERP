@@ -37,7 +37,7 @@ import {
   type AiToolCapability,
   type AiToolResult,
 } from './aiContract'
-import { hasOpenRecordTool, type AiOpenRecordScreen } from './aiOpenRecordContext'
+import { hasOpenRecordTool, unsupportedOpenRecordScreen, type AiOpenRecordScreen } from './aiOpenRecordContext'
 import { AI_DATA_CLASS_LABEL, AI_TEXT } from './aiText'
 import { DocumentDraftPanel } from './DocumentDraftPanel'
 import { DRAFT_TEXT } from './documentDraftText'
@@ -175,7 +175,7 @@ function AiPanelBody({ namespace, companyId, ...recordProps }: { readonly namesp
   return <PanelSections key={`${recordProps.routeKey}:${recordProps.recordAllowed}`} companyId={companyId} tools={outcome.data.tools} {...recordProps} />
 }
 
-function PanelSections({ companyId, tools, recordScreen, recordAllowed }: { readonly companyId: string; readonly tools: readonly AiToolCapability[] } & RecordProps) {
+function PanelSections({ companyId, tools, routeKey, recordScreen, recordAllowed }: { readonly companyId: string; readonly tools: readonly AiToolCapability[] } & RecordProps) {
   const [section, setSection] = useState<'ask' | 'draft' | 'settings'>('ask')
   const [mode, setMode] = useState<AiAskMode>(AI_ASK_MODE.erp)
   return (
@@ -196,7 +196,8 @@ function PanelSections({ companyId, tools, recordScreen, recordAllowed }: { read
           <button type="button" aria-pressed={mode === AI_ASK_MODE.erp} onClick={() => setMode(AI_ASK_MODE.erp)}>{AI_TEXT.erpMode}</button>
           <button type="button" aria-pressed={mode === AI_ASK_MODE.generalChat} onClick={() => setMode(AI_ASK_MODE.generalChat)}>{AI_TEXT.generalMode}</button>
         </div>
-        {mode === AI_ASK_MODE.erp && recordScreen !== null && (!recordAllowed || !hasOpenRecordTool(recordScreen, tools))
+        {mode === AI_ASK_MODE.erp && (unsupportedOpenRecordScreen(routeKey) !== null
+          || (recordScreen !== null && (!recordAllowed || !hasOpenRecordTool(recordScreen, tools))))
           ? <p role="status" className={styles.state}>{AI_TEXT.recordContextUnavailable}</p>
           : mode === AI_ASK_MODE.erp && tools.length === 0 ? <PanelNotice kind="no-tools" />
           : <AskForm key={mode} mode={mode} companyId={companyId} tools={tools} recordScreen={recordScreen} />}

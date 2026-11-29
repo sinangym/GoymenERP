@@ -65,7 +65,7 @@ function BankInstitutionPreparationBody({ companyId, lifetime }: { readonly comp
   return <section><h3>{T.title}</h3><p>{T.intro}</p><p role="note">{T.unknown}</p>
     {!data ? <p role="status">{source.isFetching ? T.busy : T.unavailable}</p> : <form onSubmit={e => void preview(e)}><fieldset disabled={busy}>
       <Field label={T.choose}>{props => <select {...props} value={bankId} onChange={e => { setBankId(e.target.value); const entry = latest?.entries.find(x => x.bankInstitutionId === e.target.value); setName(entry?.name ?? ''); setEft(entry?.eftCode ?? ''); setActive(entry?.active ?? true) }}><option value="">{T.choose}</option>{latest?.entries.map(x => <option key={x.bankInstitutionId} value={x.bankInstitutionId}>{x.name}</option>)}</select>}</Field>
-      <Field label={T.question}>{props => <textarea {...props} value={question} onChange={e => setQuestion(e.target.value)} /></Field>
+      <Field label={T.question}>{props => <textarea {...props} value={question} onChange={e => setQuestion(e.target.value)} />}</Field>
       <Button type="button" disabled={!question.trim()} onClick={() => void previewNatural()}>{T.fromText}</Button>
       <Field label={T.name}>{props => <input {...props} required maxLength={200} value={name} onChange={e => setName(e.target.value)} />}</Field>
       <Field label={T.eft}>{props => <input {...props} required maxLength={32} value={eft} onChange={e => setEft(e.target.value)} />}</Field>
