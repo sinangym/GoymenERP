@@ -37,6 +37,8 @@ Kaynak: Sinan'ın bu oturumdaki ikinci mali düzeltme sorusuna doğrudan cevabı
 
 | No | Konu | Karar | Etkilenen yer |
 |---|---|---|---|
-| ALS-D135 | Mali düzeltmede Mikro dış mutabakatı | ERP’de ayrı onaylı düzeltme oluşabilir; ilgili Mikro düzeltme fişi kanıtı doğrulanana kadar dış mutabakat açık kalır ve Work üzerinden izlenir. Eski kayıtlar korunur; aynı düzeltme ikinci kez aktarılmaz, mükerrer muhasebe kaydı oluşmaz. Gerçek Mikro aktarım yöntemi belirlenene kadar otomatik aktarım kapalıdır. Mevcut Belge Kasası, muhasebe ve mutabakat altyapısı kullanılır. Kanıt veya aktarım durumu bilinmiyorsa tamamlanmış sayılmaz. | CORRECTION-MIN, Mikro mutabakatı ve Work sahip modül okuması |
+| ALS-D135 | Mali düzeltmede Mikro dış mutabakatı | ERP’de ayrı onaylı düzeltme oluşabilir; ilgili Mikro düzeltme fişinin kimliği ve tutarı doğrulanana kadar dış mutabakat açık kalır ve Work üzerinden izlenir. Eski kayıtlar korunur; aynı düzeltme ikinci kez aktarılmaz, mükerrer muhasebe kaydı oluşmaz. Gerçek Mikro aktarım yöntemi belirlenene kadar otomatik aktarım kapalıdır. Mevcut Belge Kasası, muhasebe ve mutabakat altyapısı kullanılır. Kanıt veya aktarım durumu bilinmiyorsa tamamlanmış sayılmaz. | CORRECTION-MIN, Mikro mutabakatı ve Work sahip modül okuması |
 
 ALS-D135, ERP iç düzeltmesinin onaylı kaynak payı üzerinden yürütülmesine izin verir; dış sistemde işlem yapılmış veya dış mutabakat kapanmış olduğu iddiasını üretmez. Belge yüklemek tek başına Mikro doğrulama kanıtı değildir; doğrulanmış kaynak bulunana kadar dış kapanış güvenli kapalıdır.
+
+Son kullanıcı teyidi: ALS-D135 kapsamında dış kapanış için yalnız belge yüklenmiş olması yeterli değildir; ilgili Mikro düzeltme fişinin kimliği ve tutarı doğrulanır. Bu teyit yeni aktarım veya otomatik işlem yetkisi vermez.
