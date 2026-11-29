@@ -127,12 +127,17 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         // Only kg lines (no kg information) and no pinned figure: the guard passes and the migration rolls back and forward again.
         await run.ExecuteAsync(guard);
         string[] applied;
+        string beforePiece;
         await using (var scope = run.Store(CompanyA))
         {
             applied = [.. await scope.Context.Database.GetAppliedMigrationsAsync()];
             var index = Array.FindIndex(applied, id => id.EndsWith("_AddSalesPieceLineKilograms", StringComparison.Ordinal));
-            Assert.Equal(applied.Length - 1, index);
-            await scope.Context.GetService<IMigrator>().MigrateAsync(applied[index - 1]);
+            Assert.True(index > 0);
+            // Later reviewed empty migrations are rolled down too; the target remains immediately BEFORE the piece migration.
+            Assert.Equal(new[] { "20261122101114_AddSalesPieceLineKilograms", "20261122201322_AddSalesOrderSignedApprovals",
+                "20261123075846_AddSalesApprovalRequests" }, applied[index..]);
+            beforePiece = applied[index - 1];
+            await scope.Context.GetService<IMigrator>().MigrateAsync(beforePiece);
         }
 
         Assert.Equal(0, await run.ScalarAsync<int>(
@@ -160,7 +165,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         await using (var scope = run.Store(CompanyA))
         {
             var rollback = await Assert.ThrowsAsync<SqlException>(() =>
-                scope.Context.GetService<IMigrator>().MigrateAsync(applied[^2]));
+                scope.Context.GetService<IMigrator>().MigrateAsync(beforePiece));
             Assert.Equal(52051, rollback.Number);
             Assert.Equal(applied, await scope.Context.Database.GetAppliedMigrationsAsync());
         }
