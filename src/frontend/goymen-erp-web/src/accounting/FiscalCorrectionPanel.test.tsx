@@ -22,3 +22,13 @@ describe('source-bound correction human workspace',()=>{
  it.each(['company','actor','route','session','revoked'])('drops a late preview after %s boundary change',async fault=>{let release!:(value:unknown)=>void;f.preview.mockImplementationOnce(()=>new Promise(resolve=>{release=resolve}));const view=mount();fireEvent.click(await screen.findByRole('button',{name:'Düzeltme hazırla'}));fireEvent.change(screen.getByLabelText('Düzeltilecek gerçek miktar'),{target:{value:'2'}});fireEvent.click(screen.getByRole('button',{name:'Kaynak payını önizle'}));await waitFor(()=>expect(f.preview).toHaveBeenCalledTimes(1));if(fault==='company')f.company='bbbbbbbb-0000-4000-8000-000000000001';if(fault==='actor')f.actor=other;if(fault==='route')f.generation++;if(fault==='session')f.sessionEpoch++;if(fault==='revoked')f.prepare=false;view.rerender(<QueryClientProvider client={view.client}><FiscalCorrectionPanel/></QueryClientProvider>);await act(async()=>release({type:'ok-single',data:source()}));expect(screen.queryByText('200')).toBeNull();expect(f.write).not.toHaveBeenCalled()})
  it('approval-only does not read prepare candidates or request a general account/amount list',async()=>{f.prepare=false;f.approve=true;mount();await waitFor(()=>expect(f.pending).toHaveBeenCalledTimes(1));expect(f.candidates).not.toHaveBeenCalled();expect(f.preview).not.toHaveBeenCalled();expect(screen.queryByRole('button',{name:'Düzeltme hazırla'})).toBeNull()})
 })
+
+it('chooses the actual origin when two candidates share the same invoice line',async()=>{
+ const production={classificationVersion:'2',purpose:'production-input',proofDigest:'b'.repeat(64)}
+ const resale={classificationVersion:'2',purpose:'resale',proofDigest:'c'.repeat(64)}
+ f.candidates.mockResolvedValue({type:'ok-single',data:{items:[{...row,sourceQuantity:'7',origin:production},{...row,currentPurpose:'resale',sourceQuantity:'3',origin:resale}],nextOffset:null}})
+ f.preview.mockResolvedValue({type:'ok-single',data:{...source(),currentPurpose:'resale',targetPurpose:'production-input',origin:{selection:resale,quantity:'3',net:'300',previouslyCorrectedQuantity:'0',previouslyCorrectedValue:'0'}}})
+ mount();const buttons=await screen.findAllByRole('button',{name:'Düzeltme hazırla'});fireEvent.click(buttons[1]);fireEvent.change(screen.getByLabelText('Düzeltilecek gerçek miktar'),{target:{value:'2'}});fireEvent.click(screen.getByRole('button',{name:'Kaynak payını önizle'}))
+ await waitFor(()=>expect(f.preview).toHaveBeenCalledTimes(1));expect(f.preview.mock.calls[0][1]).toMatchObject({targetPurpose:'production-input',origin:resale})
+ await screen.findByText('Özgün mali kaynak payı (miktar / değer)');expect(f.write).not.toHaveBeenCalled()
+})

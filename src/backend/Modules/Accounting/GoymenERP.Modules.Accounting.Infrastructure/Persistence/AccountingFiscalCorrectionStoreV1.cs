@@ -72,8 +72,11 @@ public sealed partial class AccountingFiscalCorrectionStoreV1(AccountingDbContex
             if (request.Approve)
             {
                 var source = before.Source;
-                var selection = new AccountingFiscalCorrectionSelectionV1(source.SourceId, source.SourceLineId, source.SourceVersion, source.SelectedQuantity, source.TargetPurpose);
-                var current = await Source(selection, token, id); await fence(token);
+                var selection = new AccountingFiscalCorrectionSelectionV1(source.SourceId, source.SourceLineId, source.SourceVersion, source.SelectedQuantity, source.TargetPurpose, source.Origin?.Selection);
+                AccountingFiscalCorrectionSourceV1 current;
+                try { current = await Source(selection, token, id); }
+                catch (ArgumentException) { throw Conflict(); } // A once-valid frozen proposal lost its current source budget; this is not a new malformed request.
+                await fence(token);
                 if (current != source) throw Conflict();
                 correction = Guid.NewGuid();
                 var result = await postings.CorrectAsync(AccountingFiscalCorrectionRulesV1.DecideCommand, id.ToString("D"), id,
@@ -153,6 +156,12 @@ public sealed partial class AccountingFiscalCorrectionStoreV1(AccountingDbContex
             || frozen.Source.SelectedQuantity + frozen.Source.PreviouslyCorrectedQuantity > frozen.Source.SourceQuantity
             || frozen.Source.SelectedValue + frozen.Source.PreviouslyCorrectedValue > frozen.Source.SourceNet
             || frozen.Source.PreviouslyCorrectedQuantity < 0 || frozen.Source.PreviouslyCorrectedValue < 0
+            || frozen.Source.Origin is { } origin && (!AccountingFiscalCorrectionRulesV1.ValidOrigin(origin.Selection)
+                || origin.Selection.Purpose != frozen.Source.CurrentPurpose || origin.Quantity <= 0 || origin.Net <= 0
+                || origin.Quantity > frozen.Source.SourceQuantity || origin.Net > frozen.Source.SourceNet
+                || origin.PreviouslyCorrectedQuantity < 0 || origin.PreviouslyCorrectedValue < 0
+                || frozen.Source.SelectedQuantity + origin.PreviouslyCorrectedQuantity > origin.Quantity
+                || frozen.Source.SelectedValue + origin.PreviouslyCorrectedValue > origin.Net)
             || frozen.Source.PreparationVersion is not { Length: 64 } || frozen.Source.UnitId == Guid.Empty
             || frozen.Source.UnitProfileId == Guid.Empty || frozen.Source.UnitProfileVersion < 1 || frozen.Source.CurrencyId == Guid.Empty
             || frozen.Source.SourceDocumentId == Guid.Empty || frozen.Source.FinalizedVersion < 1 || frozen.Source.SourceLineNumber < 1

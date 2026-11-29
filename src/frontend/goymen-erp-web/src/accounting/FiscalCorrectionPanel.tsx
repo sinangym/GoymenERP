@@ -10,7 +10,7 @@ import { useScopedCommandAttempt } from '../settings/useCommandAttempt'
 import { financePolicyShape as S } from '../settings/financePolicyContract'
 import { ACCOUNTING_CAPABILITY as C } from './capabilities'
 import { NormalJournalApprovalPeriod } from './NormalJournalApprovalPeriod'
-import { acceptsCorrectionCommand, correctionSelection, fetchCorrectionCandidates, fetchCorrectionPage, fetchCorrection, previewCorrection, sendCorrection, type CorrectionCommand, type CorrectionSelection, type CorrectionSource, type FiscalCorrection } from './fiscalCorrectionApi'
+import { acceptsCorrectionCommand, correctionCandidateKey, correctionSelection, fetchCorrectionCandidates, fetchCorrectionPage, fetchCorrection, previewCorrection, sendCorrection, type CorrectionCommand, type CorrectionSelection, type CorrectionSource, type FiscalCorrection } from './fiscalCorrectionApi'
 import { FISCAL_CORRECTION_TEXT as T } from './fiscalCorrectionText'
 import styles from './Accounting.module.css'
 
@@ -25,6 +25,8 @@ export function FiscalCorrectionPanel() {
 function Evidence({source}:{readonly source:CorrectionSource}) {
  return <dl><dt>{T.original}</dt><dd>{source.sourceNet}</dd><dt>{T.selected}</dt><dd>{source.selectedValue}</dd>
  <dt>{T.quantity}</dt><dd>{source.selectedQuantity} / {source.sourceQuantity}</dd><dt>{T.prior}</dt><dd>{source.previouslyCorrectedQuantity} / {source.previouslyCorrectedValue}</dd>
+ {source.origin ? <><dt>{T.origin}</dt><dd>{T.purposes[source.origin.selection.purpose as keyof typeof T.purposes]} · {source.origin.quantity} / {source.origin.net}</dd>
+ <dt>{T.originPrior}</dt><dd>{source.origin.previouslyCorrectedQuantity} / {source.origin.previouslyCorrectedValue}</dd></> : null}
  <dt>{T.currency}</dt><dd className={styles.mono}>{source.currencyId}</dd><dt>{T.from}</dt><dd className={styles.mono}>{source.currentAccountId}</dd><dt>{T.to}</dt><dd className={styles.mono}>{source.targetAccountId}</dd></dl>
 }
 function Correction({namespace,company,prepare,approve}:{readonly namespace:string;readonly company:string;readonly prepare:boolean;readonly approve:boolean}) {
@@ -41,7 +43,7 @@ function Correction({namespace,company,prepare,approve}:{readonly namespace:stri
  const direct=useQuery({queryKey:[namespace,securityKey,shell.routeEntryGeneration,'correction-detail',directId],enabled:directId!==null,retry:false,gcTime:0,queryFn:({signal})=>read(()=>fetchCorrection(company,directId!,signal))})
  const preview=useQuery({queryKey:[namespace,securityKey,shell.routeEntryGeneration,'correction-preview',selection],enabled:prepare&&selection!==null,retry:false,gcTime:0,queryFn:({signal})=>read(()=>previewCorrection(company,selection!,signal))})
  const rows=candidates.data?.type==='ok-single'?candidates.data.data:null
- const candidate=rows?.items.find(x=>`${x.sourceId}:${x.sourceLineId}`===chosen)
+ const candidate=rows?.items.find(x=>correctionCandidateKey(x)===chosen)
  const prepared=selection!==null&&preview.data?.type==='ok-single'?preview.data.data:null
  const pendingPage=pending.data?.type==='ok-single'?pending.data.data:null
  const directRow=direct.data?.type==='ok-single'?direct.data.data:null
@@ -55,8 +57,8 @@ function Correction({namespace,company,prepare,approve}:{readonly namespace:stri
   void attempt.run({action:'decide',id:row.proposalId,body:{expectedVersion:row.version,approve:approveDecision,reason:decisionReason.trim()}})}
  return <section aria-labelledby="fiscal-correction-title"><h2 id="fiscal-correction-title">{T.title}</h2><p>{T.scope}</p><p>{T.external}</p>
  {prepare?<section aria-label={T.candidates}><h3>{T.candidates}</h3><button type="button" disabled={frozen} onClick={()=>{resetPreview();void candidates.refetch()}}>{T.refresh}</button>
- {rows===null?<StateBlock state={sourceState} subject={T.candidates}/>:<><ul>{rows.items.map(row=><li key={`${row.sourceId}:${row.sourceLineId}`}>{row.invoiceNumber??row.sourceId} / {row.sourceLineNumber} · {row.sourceQuantity} · {T.purposes[row.currentPurpose as keyof typeof T.purposes]}
- <button type="button" disabled={frozen} onClick={()=>{setChosen(`${row.sourceId}:${row.sourceLineId}`);setQuantity('');resetPreview()}}>{T.select}</button></li>)}</ul>{rows.items.length===0?<p>{T.empty}</p>:null}
+ {rows===null?<StateBlock state={sourceState} subject={T.candidates}/>:<><ul>{rows.items.map(row=><li key={correctionCandidateKey(row)}>{row.invoiceNumber??row.sourceId} / {row.sourceLineNumber} · {row.sourceQuantity} · {T.purposes[row.currentPurpose as keyof typeof T.purposes]}
+ <button type="button" disabled={frozen} onClick={()=>{setChosen(correctionCandidateKey(row));setQuantity('');resetPreview()}}>{T.select}</button></li>)}</ul>{rows.items.length===0?<p>{T.empty}</p>:null}
  {sourceOffset>0?<button type="button" disabled={frozen} onClick={()=>{setChosen('');resetPreview();setSourceOffset(0)}}>{T.first}</button>:null}
  {rows.nextOffset===null?null:<button type="button" disabled={frozen} onClick={()=>{setChosen('');resetPreview();setSourceOffset(rows.nextOffset!)}}>{T.next}</button>}</>}
  {candidate===undefined?null:<div><p>{T.unit}: {candidate.unitId}</p><label>{T.quantity}<input value={quantity} inputMode="decimal" disabled={frozen} onChange={e=>{setQuantity(e.target.value);resetPreview()}}/></label>

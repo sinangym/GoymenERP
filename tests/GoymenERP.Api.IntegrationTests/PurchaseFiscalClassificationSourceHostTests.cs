@@ -250,6 +250,18 @@ public sealed class PurchaseFiscalClassificationSourceHostTests
         var selection = JsonSerializer.Deserialize<AccountingFiscalCorrectionSelectionV1>(
             "{\"sourceId\":\"aaaaaaaa-0000-4000-8000-000000000001\",\"sourceLineId\":\"aaaaaaaa-0000-4000-8000-000000000002\",\"expectedSourceVersion\":\"9007199254740995\",\"quantity\":\"1.2500000000000000000000000001\",\"targetPurpose\":\"resale\"}", options)!;
         Assert.Equal(1.2500000000000000000000000001m,selection.Quantity);Assert.Equal("9007199254740995",selection.ExpectedSourceVersion);
+        Assert.Null(selection.Origin);
+        Assert.DoesNotContain("origin", JsonSerializer.Serialize(selection, options));
+        var origin = new AccountingFiscalCorrectionOriginSelectionV1("9007199254740996", "production-input", new string('a',64));
+        var boundJson = JsonSerializer.Serialize(selection with { Origin = origin }, options);
+        Assert.Equal(origin, JsonSerializer.Deserialize<AccountingFiscalCorrectionSelectionV1>(boundJson, options)!.Origin);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AccountingFiscalCorrectionSelectionV1>(
+            boundJson.Replace("\"purpose\":\"production-input\"", "\"purpose\":\"production-input\",\"amount\":\"99\""), options));
+        var wire = new GoymenERP.Api.Endpoints.AccountingFiscalCorrectionOriginWireV1(origin, "7", "700.00000000000000000001", "2", "200");
+        var encoded = JsonSerializer.SerializeToElement(wire, options);
+        Assert.Equal(JsonValueKind.String, encoded.GetProperty("net").ValueKind);
+        Assert.Equal("700.00000000000000000001", encoded.GetProperty("net").GetString());
+        Assert.Equal("9007199254740996", encoded.GetProperty("selection").GetProperty("classificationVersion").GetString());
         var decision = JsonSerializer.Deserialize<DecideAccountingFiscalCorrectionV1>("{\"expectedVersion\":\"9007199254740995\",\"approve\":true,\"reason\":\"SENTETIK\"}",options)!;
         Assert.Equal(9007199254740995L,decision.ExpectedVersion);
         Assert.Throws<JsonException>(()=>JsonSerializer.Deserialize<DecideAccountingFiscalCorrectionV1>("{\"expectedVersion\":\"1\",\"approve\":true,\"reason\":\"SENTETIK\",\"amount\":\"99\"}",options));

@@ -29,4 +29,27 @@ public sealed class AccountingFiscalCorrectionRulesTests
         Assert.False(AccountingFiscalCorrectionRulesV1.Valid(new(Guid.NewGuid(), Guid.NewGuid(), "1", 2, "invented-purpose")));
         Assert.Equal("ExternalProofPending", AccountingFiscalCorrectionRulesV1.ExternalPending);
     }
+    [Fact]
+    public void Typed_origin_is_optional_for_legacy_hashes_and_requires_canonical_revision_purpose_and_digest()
+    {
+        var legacy = new AccountingFiscalCorrectionSelectionV1(Guid.NewGuid(), Guid.NewGuid(), "1", 1m, "resale");
+        var json = System.Text.Json.JsonSerializer.Serialize(legacy, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("origin", json);
+        var bound = legacy with { Origin = new("2", "production-input", new string('a', 64)) };
+        Assert.True(AccountingFiscalCorrectionRulesV1.Valid(bound));
+        Assert.False(AccountingFiscalCorrectionRulesV1.Valid(bound with { Origin = bound.Origin! with { ClassificationVersion = "02" } }));
+        Assert.False(AccountingFiscalCorrectionRulesV1.Valid(bound with { Origin = bound.Origin! with { Purpose = "resale" } }));
+        Assert.False(AccountingFiscalCorrectionRulesV1.Valid(bound with { Origin = bound.Origin! with { ProofDigest = new string('A', 64) } }));
+    }
+    [Fact]
+    public void Original_split_rounding_and_zero_money_buckets_do_not_invent_value_or_expand_with_incoming_corrections()
+    {
+        var split = AccountingFiscalQuantityAllocationV1.Allocate(10m, Currency, 2, 3m, [1m, 2m]);
+        Assert.Equal(new[] { 3.33m, 6.67m }, split);
+        var first = AccountingFiscalCorrectionRulesV1.NextValue(split[1], Currency, 2, 2m, 0m, 0m, 1m);
+        var last = AccountingFiscalCorrectionRulesV1.NextValue(split[1], Currency, 2, 2m, 1m, first, 1m);
+        Assert.Equal(6.67m, first + last);
+        Assert.Throws<ArgumentException>(() => AccountingFiscalCorrectionRulesV1.NextValue(split[1], Currency, 2, 2m, 1m, first, 2m));
+        Assert.Equal(new[] { 0m, 0.01m }, AccountingFiscalQuantityAllocationV1.Allocate(0.01m, Currency, 2, 3m, [1m, 2m]));
+    }
 }

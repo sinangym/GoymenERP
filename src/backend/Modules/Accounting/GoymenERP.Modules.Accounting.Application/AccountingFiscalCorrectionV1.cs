@@ -7,7 +7,12 @@ namespace GoymenERP.Modules.Accounting.Application;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AccountingFiscalCorrectionSelectionV1(Guid SourceId, Guid SourceLineId, string ExpectedSourceVersion,
-    decimal Quantity, string TargetPurpose);
+    decimal Quantity, string TargetPurpose,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingFiscalCorrectionOriginSelectionV1? Origin = null);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AccountingFiscalCorrectionOriginSelectionV1(string ClassificationVersion, string Purpose, string ProofDigest);
+public sealed record AccountingFiscalCorrectionOriginProofV1(AccountingFiscalCorrectionOriginSelectionV1 Selection,
+    decimal Quantity, decimal Net, decimal PreviouslyCorrectedQuantity, decimal PreviouslyCorrectedValue);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ProposeAccountingFiscalCorrectionV1(Guid ProposalId, AccountingFiscalCorrectionSelectionV1 Selection,
     string ExpectedPreparationVersion, Guid PeriodId, DateOnly AccountingDate, string Reason);
@@ -19,14 +24,16 @@ public sealed record AccountingFiscalCorrectionSourceV1(Guid CompanyId, Guid Sou
     Guid CurrencyId, Guid MoneyProfileId, long MoneyProfileVersion, int MoneyScale, Guid UnitId, Guid UnitProfileId,
     long UnitProfileVersion, int QuantityScale, string CurrentPurpose, string TargetPurpose, Guid CurrentAccountId,
     Guid TargetAccountId, long TargetMappingVersion, decimal PreviouslyCorrectedQuantity, decimal PreviouslyCorrectedValue,
-    decimal SelectedQuantity, decimal SelectedValue, string PreparationVersion);
+    decimal SelectedQuantity, decimal SelectedValue, string PreparationVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingFiscalCorrectionOriginProofV1? Origin = null);
 public sealed record AccountingFiscalCorrectionViewV1(Guid ProposalId, long Version, string Status,
     AccountingFiscalCorrectionSourceV1 Source, Guid PeriodId, DateOnly AccountingDate, string Reason,
     string PreparedBy, DateTimeOffset PreparedAtUtc, string? DecidedBy, DateTimeOffset? DecidedAtUtc,
     string? DecisionReason, Guid? CorrectionJournalId, string ExternalReconciliationState, string OriginalCorrelationId);
 public sealed record AccountingFiscalCorrectionWriteV1(AccountingFiscalCorrectionViewV1 Proposal, bool IsReplay, string OriginalCorrelationId);
 public sealed record AccountingFiscalCorrectionCandidateV1(Guid SourceId, Guid SourceLineId, string SourceVersion, Guid JournalId,
-    string? InvoiceNumber, int SourceLineNumber, string SourceQuantity, Guid UnitId, string CurrentPurpose);
+    string? InvoiceNumber, int SourceLineNumber, string SourceQuantity, Guid UnitId, string CurrentPurpose,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingFiscalCorrectionOriginSelectionV1? Origin = null);
 public sealed record AccountingFiscalCorrectionCandidatesV1(IReadOnlyList<AccountingFiscalCorrectionCandidateV1> Items, int? NextOffset);
 public sealed record AccountingFiscalCorrectionExternalFollowUpV1(Guid ProposalId, Guid SourceJournalId, Guid CorrectionJournalId,
     string SourceReference, DateTimeOffset WaitingSinceUtc, string State, string Link);
@@ -57,7 +64,13 @@ public static class AccountingFiscalCorrectionRulesV1
         && long.TryParse(selection.ExpectedSourceVersion, System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out var version) && version > 0
         && version.ToString(System.Globalization.CultureInfo.InvariantCulture) == selection.ExpectedSourceVersion
-        && selection.TargetPurpose is Contracts.AccountingPurchaseLinePurposesV1.ProductionInput or Contracts.AccountingPurchaseLinePurposesV1.Resale;
+        && selection.TargetPurpose is Contracts.AccountingPurchaseLinePurposesV1.ProductionInput or Contracts.AccountingPurchaseLinePurposesV1.Resale
+        && (selection.Origin is null || ValidOrigin(selection.Origin) && selection.Origin.Purpose != selection.TargetPurpose);
+    public static bool ValidOrigin(AccountingFiscalCorrectionOriginSelectionV1? origin) => origin is not null
+        && long.TryParse(origin.ClassificationVersion, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version)
+        && version > 0 && origin.ClassificationVersion == version.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        && origin.Purpose is Contracts.AccountingPurchaseLinePurposesV1.ProductionInput or Contracts.AccountingPurchaseLinePurposesV1.Resale
+        && origin.ProofDigest is { Length: 64 } && origin.ProofDigest.All(x => x is >= '0' and <= '9' or >= 'a' and <= 'f');
     /// <summary>ALS-D134 cumulative boundaries reuse the native quantity allocation and approved currency rounding.
     /// Previous amount must be exactly the previously approved boundary; no recalculation of historical effects.</summary>
     public static decimal NextValue(decimal sourceNet, Guid currencyId, int scale, decimal sourceQuantity,

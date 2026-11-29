@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using GoymenERP.Api.Multitenancy;
 using GoymenERP.Api.OpenApi;
 using GoymenERP.Modules.Accounting.Application;
@@ -10,7 +11,10 @@ namespace GoymenERP.Api.Endpoints;
 public sealed record AccountingFiscalCorrectionSourceWireV1(Guid CompanyId, Guid SourceId, Guid SourceLineId, string SourceVersion,
     Guid JournalId, int SourceLineNumber, string SourceQuantity, string SourceNet, string SelectedQuantity, string SelectedValue,
     string PreviouslyCorrectedQuantity, string PreviouslyCorrectedValue, Guid CurrencyId, int MoneyScale, string CurrentPurpose,
-    string TargetPurpose, Guid CurrentAccountId, Guid TargetAccountId, string TargetMappingVersion, string PreparationVersion);
+    string TargetPurpose, Guid CurrentAccountId, Guid TargetAccountId, string TargetMappingVersion, string PreparationVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingFiscalCorrectionOriginWireV1? Origin = null);
+public sealed record AccountingFiscalCorrectionOriginWireV1(AccountingFiscalCorrectionOriginSelectionV1 Selection,
+    string Quantity, string Net, string PreviouslyCorrectedQuantity, string PreviouslyCorrectedValue);
 public sealed record AccountingFiscalCorrectionWireV1(Guid ProposalId, string Version, string Status, AccountingFiscalCorrectionSourceWireV1 Source,
     Guid PeriodId, DateOnly AccountingDate, string Reason, string PreparedBy, DateTimeOffset PreparedAtUtc, string? DecidedBy,
     DateTimeOffset? DecidedAtUtc, string? DecisionReason, Guid? CorrectionJournalId, string ExternalReconciliationState, string OriginalCorrelationId);
@@ -96,7 +100,9 @@ public static partial class AccountingEndpoints
     private static AccountingFiscalCorrectionSourceWireV1 CorrectionWire(AccountingFiscalCorrectionSourceV1 s) => new(s.CompanyId, s.SourceId, s.SourceLineId,
         s.SourceVersion, s.JournalId, s.SourceLineNumber, CorrectionNumber(s.SourceQuantity), CorrectionNumber(s.SourceNet), CorrectionNumber(s.SelectedQuantity),
         CorrectionNumber(s.SelectedValue), CorrectionNumber(s.PreviouslyCorrectedQuantity), CorrectionNumber(s.PreviouslyCorrectedValue), s.CurrencyId, s.MoneyScale,
-        s.CurrentPurpose, s.TargetPurpose, s.CurrentAccountId, s.TargetAccountId, s.TargetMappingVersion.ToString(CultureInfo.InvariantCulture), s.PreparationVersion);
+        s.CurrentPurpose, s.TargetPurpose, s.CurrentAccountId, s.TargetAccountId, s.TargetMappingVersion.ToString(CultureInfo.InvariantCulture), s.PreparationVersion,
+        s.Origin is null ? null : new(s.Origin.Selection, CorrectionNumber(s.Origin.Quantity), CorrectionNumber(s.Origin.Net),
+            CorrectionNumber(s.Origin.PreviouslyCorrectedQuantity), CorrectionNumber(s.Origin.PreviouslyCorrectedValue)));
     private static AccountingFiscalCorrectionWireV1 CorrectionWire(AccountingFiscalCorrectionViewV1 p) => new(p.ProposalId, p.Version.ToString(CultureInfo.InvariantCulture), p.Status,
         CorrectionWire(p.Source), p.PeriodId, p.AccountingDate, p.Reason, p.PreparedBy, p.PreparedAtUtc, p.DecidedBy, p.DecidedAtUtc,
         p.DecisionReason, p.CorrectionJournalId, p.ExternalReconciliationState, p.OriginalCorrelationId);

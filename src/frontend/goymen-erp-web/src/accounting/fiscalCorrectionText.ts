@@ -1,4 +1,5 @@
 export const FISCAL_CORRECTION_TEXT = {
+ origin:'Özgün mali kaynak payı (miktar / değer)',originPrior:'Özgün paydan önceki düzeltme (miktar / değer)',
  title:'Kesinleşmiş mali sınıflandırma düzeltmesi', scope:'Kaynak fiş, vergi, cari ve fiziksel stok değiştirilmez. İlgili miktarın kesinleşmiş kaynak değeri, onaylı hesaplar arasında ayrı düzeltme fişine aktarılır.',
  candidates:'Kesinleşmiş kaynaklar', pending:'Onay ve Mikro takip kayıtları', empty:'Bu sayfada kayıt yok.', refresh:'Güncel kayıtları oku', next:'Sonraki sayfa', first:'İlk sayfa', select:'Düzeltme hazırla',
  quantity:'Düzeltilecek gerçek miktar', preview:'Kaynak payını önizle', date:'Düzeltme muhasebe tarihi', reason:'Düzeltme gerekçesi', propose:'Farklı yetkilinin onayına gönder',

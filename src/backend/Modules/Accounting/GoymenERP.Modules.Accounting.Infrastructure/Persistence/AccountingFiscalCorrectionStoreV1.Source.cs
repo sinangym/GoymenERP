@@ -46,9 +46,15 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
                     if (source.CurrentPurpose is not (AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale)) continue;
                     var voucher = await db.SourceDocumentVoucherDrafts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.VoucherDraftId, token) ?? throw Conflict();
                     var actualPurpose = await EffectivePurpose(voucher, source, token);
-                    // A verified multi-purpose source is outside this single-origin correction contract.
-                    // It must not prevent other eligible sources in the same bounded page from being read.
-                    if (actualPurpose is null) continue;
+                    // A verified split exposes separate explicitly bound original purposes, never an inferred aggregate origin.
+                    if (actualPurpose is null)
+                    {
+                        foreach (var origin in await SplitOrigins(voucher, source, token))
+                            result.Add(new(source.SourceId, source.SourceLineId, source.SourceVersion, journal, source.SourceInvoiceNumber,
+                                source.SourceLineNumber.Value, origin.Quantity.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture),
+                                source.UnitId, origin.Selection.Purpose, origin.Selection));
+                        continue;
+                    }
                     result.Add(new(source.SourceId, source.SourceLineId, source.SourceVersion, journal, source.SourceInvoiceNumber,
                         source.SourceLineNumber.Value, source.SourceQuantity.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture), source.UnitId, actualPurpose));
                 }
@@ -66,7 +72,7 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
         if (revision.Source.SourceId != source.SourceId || revision.Source.FinalizedVersion != source.FinalizedVersion
             || revision.Source.SourceQuantity != source.SourceQuantity) throw Conflict();
         // Restore already verifies the immutable revision hash, canonical distinct purposes and exact quantity sum.
-        // Unknown/corrupt proof still throws; only a genuinely valid split is unsupported by this single-origin view.
+        // Unknown/corrupt proof still throws; a genuine split requires an explicitly selected original purpose.
         if (revision.Shares.Count != 1) return null;
         if (revision.Shares[0].Quantity != source.SourceQuantity) throw Conflict();
         return revision.Shares[0].Purpose;
@@ -107,11 +113,14 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
         var effective = await AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db, voucher, native, token);
         var inventory = effective.Lines.Where(x => x.SourceLineNumber == source.SourceLineNumber
             && x.MappingKey == AccountingPostingAccountMappingKeysV1.Inventory).ToArray();
-        // An ambiguous pre-posting split is not guessed into one origin account or quantity share.
-        if (inventory.Length != 1 || inventory[0].Side != AccountingSourceDocumentSidesV1.Debit || inventory[0].Amount <= 0) throw Conflict();
-        var currentPurpose = await EffectivePurpose(voucher, source, token);
+        if (inventory.Length == 0 || inventory.Any(x => x.Side != AccountingSourceDocumentSidesV1.Debit || x.Amount <= 0)) throw Conflict();
+        var origins = await SplitOrigins(voucher, source, token);
+        var origin = selection.Origin is null ? null : origins.SingleOrDefault(x => x.Selection == selection.Origin);
+        if (selection.Origin is not null && origin is null || selection.Origin is null && (origins.Count != 0 || inventory.Length != 1)) throw Conflict();
+        var currentPurpose = origin?.Selection.Purpose ?? await EffectivePurpose(voucher, source, token);
         if (currentPurpose is null || currentPurpose == selection.TargetPurpose) throw Conflict();
-        var original = inventory[0];
+        var originalAccount = origin?.AccountId ?? inventory[0].AccountId;
+        var sourceNet = inventory.Sum(x => x.Amount);
         var posted = await db.JournalLines.AsNoTracking().Where(x => x.JournalId == journalId).ToListAsync(token);
         var expectedTotals = effective.Lines.GroupBy(x => x.AccountId).OrderBy(x => x.Key).Select(x => new {
             account = x.Key, debit = x.Where(y => y.Side == AccountingSourceDocumentSidesV1.Debit).Sum(y => y.Amount),
@@ -125,28 +134,40 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
             source.BusinessDate, AccountingPostingAccountMappingKeysV1.Inventory, source.ItemType, selection.TargetPurpose,
             isExport: null, vatRateCode: null, cancellationToken: token);
         if (mapped.Kind != AccountingPostingAccountMappingResolutionKindV1.Mapped || mapped.AccountId is not { } target
-            || target == Guid.Empty || mapped.MappingVersion is not > 0 || target == original.AccountId) throw Conflict();
+            || target == Guid.Empty || mapped.MappingVersion is not > 0 || target == originalAccount) throw Conflict();
         var profile = await money.ReadProfileAsync(captured, journal.CurrencyId, source.BusinessDate, token);
         var all = await db.FiscalCorrections.AsNoTracking().Where(x => x.SourceJournalId == journalId && x.Status == 2).OrderBy(x => x.Id).ToListAsync(token);
         var restored = all.Select(Restore).ToArray();
         var actualCorrections = await db.Journals.AsNoTracking().Where(x => x.LinkedJournalId == journalId && x.Kind == (int)JournalKind.Correction).Select(x => x.Id).ToListAsync(token);
         if (!actualCorrections.Order().SequenceEqual(restored.Select(x => x.CorrectionJournalId!.Value).Order())) throw Conflict();
         var prior = restored.Where(x => x.Source.SourceLineId == source.SourceLineId).ToArray();
-        if (prior.Any(x => x.Source.SourceQuantity != source.SourceQuantity || x.Source.SourceNet != original.Amount
-            || x.Source.CurrentAccountId != original.AccountId || x.Source.CurrencyId != journal.CurrencyId
-            || x.Source.SourceDocumentId != documentId || x.Source.FinalizedVersion != source.FinalizedVersion || x.Source.CurrentPurpose != currentPurpose
+        if (prior.Any(x => x.Source.SourceQuantity != source.SourceQuantity || x.Source.SourceNet != sourceNet
+            || x.Source.CurrencyId != journal.CurrencyId || x.Source.SourceDocumentId != documentId || x.Source.FinalizedVersion != source.FinalizedVersion
             || x.Source.SourceDate != source.BusinessDate || x.Source.SourceLineNumber != source.SourceLineNumber
             || x.Source.MoneyProfileId != profile.Profile.ProfileId || x.Source.MoneyProfileVersion != profile.Profile.Version || x.Source.MoneyScale != profile.Scale
             || x.Source.QuantityScale != source.QuantityScale || x.Source.UnitId != source.UnitId || x.Source.UnitProfileId != source.UnitProfileId || x.Source.UnitProfileVersion != source.UnitProfileVersion)) throw Conflict();
+        foreach (var previous in prior)
+        {
+            if (previous.Source.Origin is { } bound)
+            {
+                var retainedOrigin = origins.SingleOrDefault(x => x.Selection == bound.Selection);
+                if (retainedOrigin is null || retainedOrigin.Quantity != bound.Quantity || retainedOrigin.Net != bound.Net
+                    || retainedOrigin.AccountId != previous.Source.CurrentAccountId || bound.Selection.Purpose != previous.Source.CurrentPurpose) throw Conflict();
+            }
+            else if (origins.Count != 0 || previous.Source.CurrentAccountId != originalAccount || previous.Source.CurrentPurpose != currentPurpose) throw Conflict();
+        }
         var priorQuantity = prior.Sum(x => x.Source.SelectedQuantity); var priorValue = prior.Sum(x => x.Source.SelectedValue);
-        var value = AccountingFiscalCorrectionRulesV1.NextValue(original.Amount, journal.CurrencyId, profile.Scale,
-            source.SourceQuantity, priorQuantity, priorValue, selection.Quantity);
-        if (value <= 0 || value + priorValue > original.Amount) throw Conflict();
+        var own = origin is null ? prior : prior.Where(x => x.Source.Origin?.Selection == origin.Selection).ToArray();
+        var ownQuantity = own.Sum(x => x.Source.SelectedQuantity); var ownValue = own.Sum(x => x.Source.SelectedValue);
+        var value = AccountingFiscalCorrectionRulesV1.NextValue(origin?.Net ?? sourceNet, journal.CurrencyId, profile.Scale,
+            origin?.Quantity ?? source.SourceQuantity, ownQuantity, ownValue, selection.Quantity);
+        if (value <= 0 || value + priorValue > sourceNet || selection.Quantity + priorQuantity > source.SourceQuantity) throw Conflict();
         var snapshot = new AccountingFiscalCorrectionSourceV1(captured, source.SourceId, documentId, source.SourceLineId,
-            source.SourceVersion, source.BusinessDate, source.FinalizedVersion.Value, journalId, voucher.Version, source.SourceLineNumber.Value, source.SourceQuantity, original.Amount,
+            source.SourceVersion, source.BusinessDate, source.FinalizedVersion.Value, journalId, voucher.Version, source.SourceLineNumber.Value, source.SourceQuantity, sourceNet,
             journal.CurrencyId, profile.Profile.ProfileId, profile.Profile.Version, profile.Scale, source.UnitId, source.UnitProfileId, source.UnitProfileVersion,
-            source.QuantityScale, currentPurpose, selection.TargetPurpose, original.AccountId, target, mapped.MappingVersion.Value,
-            priorQuantity, priorValue, selection.Quantity, value, "");
+            source.QuantityScale, currentPurpose, selection.TargetPurpose, originalAccount, target, mapped.MappingVersion.Value,
+            priorQuantity, priorValue, selection.Quantity, value, "",
+            origin is null ? null : new(origin.Selection, origin.Quantity, origin.Net, ownQuantity, ownValue));
         if (Company() != captured) throw Conflict();
         return snapshot with { PreparationVersion = Hash(JsonSerializer.Serialize(new { snapshot, admission.RequestHash,
             originalPostingRule = journal.PostingRuleVersion, approvedCorrectionIds = prior.Select(x => x.ProposalId).Order().ToArray() }, Json)) };
