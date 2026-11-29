@@ -123,6 +123,45 @@ public sealed class ManufacturingAiReadToolsTests
         Assert.Equal(JsonValueKind.Null, content.RootElement.GetProperty("byProcess").ValueKind);
     }
 
+    [Theory]
+    [InlineData(1000, 1, false)]
+    [InlineData(1000, 0, false)]
+    [InlineData(950, 51, false)]
+    [InlineData(950, 50, true)]
+    [InlineData(999, 1, true)]
+    public async Task The_plan_scan_cap_is_shared_across_statuses_including_terminal_pages(int drafts, int approved, bool complete)
+    {
+        var source = new FakeSource();
+        for (var i = 0; i < drafts; i++) source.Plans.Add(PlanRow("Draft", "1"));
+        for (var i = 0; i < approved; i++) source.Plans.Add(PlanRow("Approved", "1"));
+        var tool = new ManufacturingPlanStatusAiTool(source, new FakeAuthority(ErpPermissions.ManufacturingPlansRead), new FixedTime(Now));
+        var result = await tool.ReadAsync(new AiToolInputV1("{}"), Context());
+        Assert.Equal(AiToolOutcomeV1.Succeeded, result.Outcome);
+        using var content = JsonDocument.Parse(result.ContentJson!);
+        var root = content.RootElement;
+        Assert.Equal(complete, root.GetProperty("complete").GetBoolean());
+        if (complete) Assert.Equal(drafts + approved, root.GetProperty("planCount").GetInt32());
+        else
+        {
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("planCount").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("plannedInputKgTotal").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("byStatus").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("byProcess").ValueKind);
+        }
+        if (drafts == ManufacturingPlanStatusAiTool.ScanLimit) Assert.DoesNotContain("Approved", source.PlanStatuses);
+    }
+
+    [Fact]
+    public async Task A_single_exhausted_status_at_the_scan_cap_can_still_be_complete()
+    {
+        var source = new FakeSource();
+        for (var i = 0; i < ManufacturingPlanStatusAiTool.ScanLimit; i++) source.Plans.Add(PlanRow("Draft", "1"));
+        var tool = new ManufacturingPlanStatusAiTool(source, new FakeAuthority(ErpPermissions.ManufacturingPlansRead), new FixedTime(Now));
+        using var content = JsonDocument.Parse((await tool.ReadAsync(new AiToolInputV1("{\"status\":\"Draft\"}"), Context())).ContentJson!);
+        Assert.True(content.RootElement.GetProperty("complete").GetBoolean());
+        Assert.Equal(ManufacturingPlanStatusAiTool.ScanLimit, content.RootElement.GetProperty("planCount").GetInt32());
+    }
+
     [Fact]
     public async Task Plans_default_to_draft_and_approved_and_count_each_status()
     {

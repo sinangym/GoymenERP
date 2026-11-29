@@ -76,16 +76,25 @@ public sealed class ManufacturingPlanStatusAiTool(IManufacturingAiReadSourceV1 s
         {
             foreach (var wanted in statuses)
             {
+                if (rows.Count >= ScanLimit)
+                {
+                    // This status has not been read; exhaustion of the previous status is not
+                    // evidence that the combined query is complete.
+                    complete = false;
+                    break;
+                }
                 string? cursor = null;
                 do
                 {
-                    var result = await source.ListPlansAsync(PageSize, cursor, wanted, cancellationToken);
+                    var requested = Math.Min(PageSize, ScanLimit - rows.Count);
+                    var result = await source.ListPlansAsync(requested, cursor, wanted, cancellationToken);
                     if (result.Status == ManufacturingApiStatus.Denied)
                     {
                         return new AiReadResultV1(AiToolOutcomeV1.Denied);
                     }
 
-                    if (result.Status != ManufacturingApiStatus.Ok || result.Resource is not { } page)
+                    if (result.Status != ManufacturingApiStatus.Ok || result.Resource is not { } page
+                        || page.Plans.Count > requested)
                     {
                         return new AiReadResultV1(AiToolOutcomeV1.Unavailable);
                     }
