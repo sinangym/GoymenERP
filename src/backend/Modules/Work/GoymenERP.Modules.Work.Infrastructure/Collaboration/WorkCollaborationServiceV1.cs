@@ -644,32 +644,40 @@ public sealed partial class WorkCollaborationServiceV1(
     private async Task<Replay?> SaveAsync(Scope scope, WorkCommandMetadataV1 metadata, string command, string requestHash,
         CancellationToken cancellationToken)
     {
-        RequireStill(scope);
-        try
-        {
-            if (database.Database.IsRelational())
-            {
-                await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-                await database.SaveChangesAsync(cancellationToken);
-                RequireStill(scope);
-                await transaction.CommitAsync(cancellationToken);
-            }
-            else
-            {
-                await database.SaveChangesAsync(cancellationToken);
-            }
+        var completed = await RunCoreAsync();
+        await RequireStillPermissionAsync(scope, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return completed;
 
-            return null;
-        }
-        catch (DbUpdateException)
+        async Task<Replay?> RunCoreAsync()
         {
-            database.ChangeTracker.Clear();
-            var replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
-            return replay ?? throw new WorkCollaborationException(409, WorkCollaborationProblemCodesV1.ConcurrentChange);
-        }
-        finally
-        {
-            database.ChangeTracker.Clear();
+            RequireStill(scope);
+            try
+            {
+                if (database.Database.IsRelational())
+                {
+                    await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+                    await database.SaveChangesAsync(cancellationToken);
+                    await RequireStillPermissionAsync(scope, cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                }
+                else
+                {
+                    await database.SaveChangesAsync(cancellationToken);
+                }
+
+                return null;
+            }
+            catch (DbUpdateException)
+            {
+                database.ChangeTracker.Clear();
+                var replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
+                return replay ?? throw new WorkCollaborationException(409, WorkCollaborationProblemCodesV1.ConcurrentChange);
+            }
+            finally
+            {
+                database.ChangeTracker.Clear();
+            }
         }
     }
 
@@ -717,6 +725,20 @@ public sealed partial class WorkCollaborationServiceV1(
             ordered.FirstOrDefault(read => read.ReaderUserId == viewer)?.ReadAtUtc,
             ordered.Take(WorkCollaborationLimitsV1.NoteReadsMaximumCount)
                 .Select(read => new WorkNoteReadV1(read.ReaderUserId, Name(read.ReaderUserId), read.ReadAtUtc)).ToArray());
+    }
+
+    private async Task<WorkNoteViewV1> NoteViewAsync(Scope scope, Guid noteId, CancellationToken cancellationToken)
+    {
+        var view = await NoteViewAsync(scope.AsActor, noteId, cancellationToken);
+        await RequireStillPermissionAsync(scope, cancellationToken);
+        return view;
+    }
+
+    private async Task<WorkTaskViewV1> TaskViewAsync(Scope scope, Guid taskId, CancellationToken cancellationToken)
+    {
+        var view = await TaskViewAsync(scope.AsActor, taskId, cancellationToken);
+        await RequireStillPermissionAsync(scope, cancellationToken);
+        return view;
     }
 
     private async Task<WorkNoteViewV1> NoteViewAsync(Actor actor, Guid noteId, CancellationToken cancellationToken)

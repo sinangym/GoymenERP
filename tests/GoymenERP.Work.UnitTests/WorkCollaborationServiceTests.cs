@@ -6,6 +6,7 @@ using GoymenERP.Modules.Work.Domain;
 using GoymenERP.Modules.Work.Infrastructure.Collaboration;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace GoymenERP.Work.UnitTests;
 
@@ -20,6 +21,55 @@ public sealed partial class WorkCollaborationServiceTests
     private static readonly Guid NonMember = Guid.Parse("a0000000-0000-4000-8000-000000000004");
     private static readonly Guid Draft = Guid.Parse("d0000000-0000-4000-8000-000000000001");
     private static readonly DateTimeOffset Now = new(2026, 11, 22, 9, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData("note", "save")]
+    [InlineData("assign", "save")]
+    [InlineData("complete", "save")]
+    [InlineData("note", "response")]
+    [InlineData("assign", "response")]
+    [InlineData("complete", "response")]
+    public async Task Critical_collaboration_commands_withhold_late_permission_loss_and_keep_the_original_effect_receipt(string operation, string phase)
+    {
+        // In-memory: disclosure/replay evidence only. The native SQL fixture separately proves precommit rollback.
+        var harness = new Harness(); var granted = true;
+        Guid task = Guid.Empty;
+        if (operation == "complete")
+            task = (await harness.Service(Writer, WorkPermissionManifestV1.TasksAssign).CreateTaskAsync(
+                new("SENTETIK görev", null, Writer, Now.AddHours(1), null, null), Meta("release-seed"))).Task.Id;
+        var permission = operation == "note" ? WorkPermissionManifestV1.NotesWrite
+            : operation == "assign" ? WorkPermissionManifestV1.TasksAssign : WorkPermissionManifestV1.TasksComplete;
+        var service = harness.Service(Writer, permission, authority: new CollaborationReleaseAuthority(permission, () => granted),
+            saveProbe: new CollaborationReleaseSaveProbe(() => { if (phase == "save") granted = false; }));
+        if (phase == "response") harness.People.BeforeResolveAsync = _ => { granted = false; return Task.CompletedTask; };
+        var metadata = Meta("late-release");
+        async Task<bool> Invoke()
+        {
+            if (operation == "note") return (await service.AddNoteAsync("sales-order-draft", Draft, new("SENTETIK not", null, null), metadata)).IsReplay;
+            if (operation == "assign") return (await service.CreateTaskAsync(new("SENTETIK görev", null, Writer, Now.AddHours(1), null, null), metadata)).IsReplay;
+            return (await service.CompleteTaskAsync(task, new("1"), metadata)).IsReplay;
+        }
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkCollaborationException>(() => Invoke())).Status);
+        granted = true; harness.People.BeforeResolveAsync = null;
+        Assert.True(await Invoke());
+        await using var db = harness.Database();
+        Assert.Equal(operation == "complete" ? 2 : 1, await db.CollaborationAttempts.CountAsync());
+        if (operation == "note") Assert.Single(await db.RecordNotes.ToListAsync());
+        else Assert.Single(await db.Tasks.ToListAsync());
+    }
+
+    private sealed class CollaborationReleaseAuthority(string permission, Func<bool> granted) : IErpAuthorityRevalidationService
+    {
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string asked, Guid companyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(asked == permission && companyId == Company && granted()
+                ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
+    }
+
+    private sealed class CollaborationReleaseSaveProbe(Action saved) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        { saved(); return ValueTask.FromResult(result); }
+    }
 
     [Fact]
     public async Task A_note_with_a_readable_mention_is_saved_once_with_one_now_notification_and_the_same_key_replays_it()
@@ -286,14 +336,17 @@ public sealed partial class WorkCollaborationServiceTests
             return new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseInMemoryDatabase(name).Options, company);
         }
 
-        public WorkCollaborationServiceV1 Service(Guid? actor, string? permission = null, Guid? allowedCompany = null)
+        public WorkCollaborationServiceV1 Service(Guid? actor, string? permission = null, Guid? allowedCompany = null,
+            IErpAuthorityRevalidationService? authority = null, IInterceptor? saveProbe = null)
         {
             var company = new CompanyContext();
             company.Set(Company);
             var user = new FakeUser(actor, allowedCompany ?? Company);
             Records.Actor = actor;
-            return new WorkCollaborationServiceV1(new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseInMemoryDatabase(name).Options, company),
-                company, user, new FakeAuthority(permission), Records, People, Audit, new FakeCorrelation(), Time);
+            var options = new DbContextOptionsBuilder<WorkDbContext>().UseInMemoryDatabase(name);
+            if (saveProbe is not null) options.AddInterceptors(saveProbe);
+            return new WorkCollaborationServiceV1(new WorkDbContext(options.Options, company),
+                company, user, authority ?? new FakeAuthority(permission), Records, People, Audit, new FakeCorrelation(), Time);
         }
 
         public WorkCollaborationMaintenanceV1 Maintenance(WorkDigestScheduleV1 schedule)

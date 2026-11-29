@@ -2,6 +2,10 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Audit.Infrastructure.Persistence;
+using GoymenERP.Modules.Audit.Infrastructure.Services;
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using GoymenERP.Modules.Work.Domain;
 using GoymenERP.Modules.Work.Infrastructure.Collaboration;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
@@ -19,6 +23,96 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
     private static readonly Guid CollaborationWriter = Guid.Parse("b1000000-0000-4000-8000-000000000001");
     private static readonly Guid CollaborationReader = Guid.Parse("b1000000-0000-4000-8000-000000000002");
     private static readonly Guid CollaborationRecord = Guid.Parse("b1000000-0000-4000-8000-0000000000aa");
+
+    [SqlServerFact]
+    public async Task Collaboration_note_assignment_and_completion_revalidate_after_SQL_save_and_final_transaction_release_without_duplicate_effects()
+    {
+        await WithDatabaseAsync(async connectionString =>
+        {
+            foreach (var operation in new[] { "note", "assign", "complete" })
+            foreach (var phase in new[] { "save", "commit", "dispose" })
+            {
+                var permission = operation == "note" ? WorkPermissionManifestV1.NotesWrite
+                    : operation == "assign" ? WorkPermissionManifestV1.TasksAssign : WorkPermissionManifestV1.TasksComplete;
+                Guid task = Guid.Empty;
+                if (operation == "complete")
+                    task = (await CollaborationService(connectionString, WorkPermissionManifestV1.TasksAssign).CreateTaskAsync(
+                        new("SENTETIK kapanış görevi", null, CollaborationWriter, DateTimeOffset.Parse("2100-01-01T08:00:00Z"), null, null),
+                        new("seed-" + Guid.NewGuid().ToString("N"), "seed-correlation", null))).Task.Id;
+                var attemptsBefore = await CountAsync(connectionString, "CollaborationAttempts", TestCompanyIds.CompanyA);
+                var notesBefore = await CountAsync(connectionString, "RecordNotes", TestCompanyIds.CompanyA);
+                var tasksBefore = await CountAsync(connectionString, "Tasks", TestCompanyIds.CompanyA);
+                var company = new CompanyContext(); company.Set(TestCompanyIds.CompanyA);
+                var boundary = new CollaborationFinalReleaseBoundary(phase) { Armed = true };
+                var collector = new AuditEventCollector();
+                var options = new DbContextOptionsBuilder<WorkDbContext>()
+                    .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", WorkDbContext.Schema))
+                    .AddInterceptors(new AuditSaveChangesInterceptor(collector, company), new CollaborationFinalReleaseSaved(boundary), boundary)
+                    .LogTo(_ => boundary.Disposed(), [RelationalEventId.TransactionDisposed]);
+                await using var database = new WorkDbContext(options.Options, company);
+                var service = new WorkCollaborationServiceV1(database, company, new CollaborationUser(),
+                    new CollaborationFinalReleaseAuthority(permission, boundary), new CollaborationRecords(), new CollaborationPeople(), collector,
+                    new CollaborationCorrelation(), TimeProvider.System);
+                var metadata = new WorkCommandMetadataV1("release-" + Guid.NewGuid().ToString("N"), "corr-" + Guid.NewGuid().ToString("N"), null);
+                async Task<bool> Invoke()
+                {
+                    if (operation == "note") return (await service.AddNoteAsync("sales-order-draft", CollaborationRecord, new("SENTETIK güvenli not", null, null), metadata)).IsReplay;
+                    if (operation == "assign") return (await service.CreateTaskAsync(new("SENTETIK görev", null, CollaborationWriter,
+                        DateTimeOffset.Parse("2100-01-01T08:00:00Z"), null, null), metadata)).IsReplay;
+                    return (await service.CompleteTaskAsync(task, new("1"), metadata)).IsReplay;
+                }
+                Assert.Equal(403, (await Assert.ThrowsAsync<WorkCollaborationException>(() => Invoke())).Status);
+                Assert.True(boundary.Lost); Assert.Null(database.Database.CurrentTransaction);
+                var committed = phase == "save" ? 0 : 1;
+                Assert.Equal(attemptsBefore + committed, await CountAsync(connectionString, "CollaborationAttempts", TestCompanyIds.CompanyA));
+                Assert.Equal(notesBefore + (operation == "note" ? committed : 0), await CountAsync(connectionString, "RecordNotes", TestCompanyIds.CompanyA));
+                Assert.Equal(tasksBefore + (operation == "assign" ? committed : 0), await CountAsync(connectionString, "Tasks", TestCompanyIds.CompanyA));
+                Assert.Equal(committed, await CollaborationAuditCountAsync(connectionString, metadata.CorrelationId));
+                if (operation == "complete")
+                {
+                    await using var read = Db(connectionString, TestCompanyIds.CompanyA);
+                    Assert.Equal(1L + committed, (await read.Tasks.SingleAsync(x => x.Id == task)).Version);
+                }
+                boundary.Armed = false; boundary.Lost = false;
+                Assert.Equal(phase != "save", await Invoke());
+                Assert.True(await Invoke());
+                Assert.Equal(attemptsBefore + 1, await CountAsync(connectionString, "CollaborationAttempts", TestCompanyIds.CompanyA));
+                Assert.Equal(notesBefore + (operation == "note" ? 1 : 0), await CountAsync(connectionString, "RecordNotes", TestCompanyIds.CompanyA));
+                Assert.Equal(tasksBefore + (operation == "assign" ? 1 : 0), await CountAsync(connectionString, "Tasks", TestCompanyIds.CompanyA));
+                Assert.Equal(1, await CollaborationAuditCountAsync(connectionString, metadata.CorrelationId));
+                await using var receipt = Db(connectionString, TestCompanyIds.CompanyA);
+                Assert.Equal(200, (await receipt.CollaborationAttempts.SingleAsync(x => x.CorrelationId == metadata.CorrelationId)).Status);
+            }
+        });
+    }
+
+    private sealed class CollaborationFinalReleaseAuthority(string permission, CollaborationFinalReleaseBoundary boundary) : IErpAuthorityRevalidationService
+    {
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string asked, Guid companyId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(asked == permission && companyId == TestCompanyIds.CompanyA && !boundary.Lost
+                ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
+    }
+    private sealed class CollaborationFinalReleaseSaved(CollaborationFinalReleaseBoundary boundary) : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        { boundary.Saved(); return ValueTask.FromResult(result); }
+    }
+    private sealed class CollaborationFinalReleaseBoundary(string phase) : DbTransactionInterceptor
+    {
+        public bool Armed, Lost;
+        public void Saved() { if (Armed && phase == "save") Lost = true; }
+        public void Disposed() { if (Armed && phase == "dispose") Lost = true; }
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        { if (Armed && phase == "commit") Lost = true; return Task.CompletedTask; }
+    }
+    private static async Task<int> CollaborationAuditCountAsync(string connectionString, string correlation)
+    {
+        await using var connection = new SqlConnection(connectionString); await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM audit.AuditEvents WHERE CorrelationId=@correlation";
+        command.Parameters.AddWithValue("@correlation", correlation);
+        return (int)(await command.ExecuteScalarAsync())!;
+    }
 
     [SqlServerFact]
     public async Task Collaboration_Down_allows_an_empty_store_and_refuses_with_52090_while_a_note_exists()
