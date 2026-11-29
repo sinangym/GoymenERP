@@ -56,9 +56,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # AK-7 (URT-D112): +1 migration AddManufacturingOutputPieces; producer re-measured, K3 review pending.
 # AK-4/AK-5/AK-6: Sales/Logistics piece-line migrations; producer re-measured, K3 review pending.
 # Native review-fix measurement: +1 generated statement IBAN migration; SQL/full K3 remain pending.
-EXPECTED_MIGRATION_COUNT = 422
+# YOL-D45: native cancellation economic-date migration, no backfill; SQL/K3 pending.
+EXPECTED_MIGRATION_COUNT = 423
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '943b4eaed99a9034866a8cba362948ee72d4eb626bbfee8697c95687373227b9'
+    '4792142d234955172400b4e39540f411355b7f560fec3d5b6c2cb6c94d16b219'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -104,12 +105,12 @@ EXPECTED_DURABLE_STORE_COUNT = 72
 # inventory (and copied into the release manifest).  The manifest sourceSurface is post-hoc
 # evidence, not a merge block: it is never compared with a pinned constant.
 # Native helper measured 1991 risky inputs and 417 migrations after immutable-origin and NULL-evidence repairs; full K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2004
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2006
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '33d8fb428bdceed859c8ae6619a85aa02128a265ee8a78e25ddfc9c928a86714'
+    'f51d5cc1b29722be9e14e177af84cf338a8ffd1e89f67564f9e4beb9b72f6482'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1584,7 +1585,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs",
         "CancelAsync",
-    ): "86f3f5051d8bb3ab98878f7405ddf5bc3e80156294d0a7a181ee36d710d4834e",
+    ): "00e898826db775ae58a622984eb59cbde4ebdb43ddc270969c7435849b856452",
     (
         "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs",
         "AdmitAsync",
@@ -1744,7 +1745,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs": "66b25cb703edeeae330e8ec3e74ed20bb5b8e6a71f45ff93d958a57c0ac1a452",
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs": "33547384523abde2874e9625f493a949770f368264320fb2feaf35d3aa1a4956",
 
-    'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs': '979bebbe7be230f38c92a3c0e818757a338713080f1d41be61c0408c3a5e8810',
+    'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs': 'e9efba7513cc588fcee211351322dda2d5e859146ee38be3e92c76d618e8e0a3',
     'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs': '9430b2874213e89c2db57b4a1c982350e438dac8226a677156513476a1241025',
     'src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Persistence/DocumentBrandingService.cs': 'f1f98dac6ef80c409ab8b165a65066c229f5264e7ab28c23180dfb759fc75e4e',
     'src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsTransferDepartureOwner.cs': '5f4b17b228d7cb9211c38fd4e1d99dfcd07afaae983f5c773ec6a6a55f698e4c',
@@ -1776,7 +1777,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Storage/ServerDirectoryDocumentObjectStore.cs": "0f79216993cdbbc20d7c92d830ad1c08f3ff2ab5b0ab9084aaae03f765784c1a",
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialInvoiceImportApprovalServiceV1.cs": '5baf0b9b911b99a8e4a2281076ee5ef3a5275ded6005747716bffddbfc3742ce',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCashAccountService.cs": '040ae3c01b721882abf9dfcda84797ec501a525b1071f55635526cb284f4a1af',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs": 'ea4aff5632eb71f244024e0e28edb1a9cf008c0f9856bca35a078bde241051a8',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs": 'a84800f53e363f5588933f6c336af03d0e7ac27311c0ff7a61d991204e1a6e0c',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceServiceV1.cs": '45eb13f2ed5f7203578cc8a34b50bcde02cae945259093710f58600921d5e229',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs": 'd24b482d8d9cc5bfa2ff927efefdbc581c1c964b2e4f9d0582724f152e3613ea',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs": 'fbc693bdc5e3b51052489193c39f85125cfc0155d9f542e2fd63ee3b73a28b10',
