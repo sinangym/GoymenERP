@@ -103,14 +103,14 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             controlCorrelation, controlProfiles, audit, writer, TimeProvider.System);
         if (controlFault == "release")
         {
-            var metadata = new PurchasingCommandMetadata("native-service-control", "native-control-original", null, GoodsReceiptTime);
+            var controlMetadata = new PurchasingCommandMetadata("native-service-control", "native-control-original", null, GoodsReceiptTime);
             releaseBoundary.Arm("commit");
-            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.RecordAsync(controlRequest, metadata))).Status);
+            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.RecordAsync(controlRequest, controlMetadata))).Status);
             Assert.True(releaseBoundary.Fired);
             var retainedJson = await run.ScalarAsync<string>("SELECT RecordJson FROM purchasing.UnorderedServiceControls WHERE ControlId=@id", ("@id", controlRequest.ControlId));
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", PurchaseUnorderedServiceControlContractV1.Command)));
             controlAuthority.Granted = true; releaseBoundary.Arm("dispose");
-            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.RecordAsync(controlRequest, metadata with { CorrelationId = "unreleased-replay" }))).Status);
+            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.RecordAsync(controlRequest, controlMetadata with { CorrelationId = "unreleased-replay" }))).Status);
             Assert.True(releaseBoundary.Fired);
             controlAuthority.Granted = true; releaseBoundary.Arm("dispose");
             Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.ReadPreviewAsync(controlRequest.Subject))).Status);
@@ -119,8 +119,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => controlOwner.ReadRecordedAsync(source.AcceptanceId, source.AcceptanceLineId))).Status);
             Assert.True(releaseBoundary.Fired);
             controlAuthority.Granted = true; releaseBoundary.Arm(null);
-            var recovered = await controlOwner.RecordAsync(controlRequest, metadata with { CorrelationId = "authorized-replay" });
-            Assert.True(recovered.IsReplay); Assert.Equal(metadata.CorrelationId, recovered.OriginalCorrelationId);
+            var recovered = await controlOwner.RecordAsync(controlRequest, controlMetadata with { CorrelationId = "authorized-replay" });
+            Assert.True(recovered.IsReplay); Assert.Equal(controlMetadata.CorrelationId, recovered.OriginalCorrelationId);
             Assert.Equal(retainedJson, JsonSerializer.Serialize(recovered.Record, PurchasingJson.Options));
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedServiceControls"));
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", PurchaseUnorderedServiceControlContractV1.Command)));
