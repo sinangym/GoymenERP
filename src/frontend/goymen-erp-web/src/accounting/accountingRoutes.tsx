@@ -19,6 +19,7 @@ import { PeriodsPage } from './PeriodsPage'
 import { PeriodProposePage } from './PeriodProposePage'
 import { JournalDetailPage, JournalsPage } from './JournalPages'
 import { FiscalClassificationPage } from './FiscalClassificationPage'
+import { FiscalCorrectionPanel } from './FiscalCorrectionPanel'
 import { PostingQueuesPage } from './PostingQueuesPage'
 import { TrialBalancePage } from './TrialBalancePage'
 import { AccountPlanPage } from './AccountPlanPage'
@@ -45,6 +46,7 @@ function gate(capability: AccountingCapabilityId, children: ReactNode) {
 }
 
 export const accountingRoutes: RouteObject[] = [
+  { path: 'muhasebe/mali-duzeltme-onay', element: gate(ACCOUNTING_CAPABILITY.normalDraftApprove, <FiscalCorrectionPanel />) },
   { path: ACCOUNTING_ROUTE.fiscalClassifications.slice(1), element: gate(ACCOUNTING_CAPABILITY.fiscalClassificationsManage, <FiscalClassificationPage />) },
   { path: ACCOUNTING_ROUTE.invoicedShipmentPrepare.slice(1), element: gate(ACCOUNTING_CAPABILITY.invoicedShipmentPrepare, <InventoryCostWorkspace kind={1} />) },
   { path: ACCOUNTING_ROUTE.invoicedShipmentApprove.slice(1), element: gate(ACCOUNTING_CAPABILITY.invoicedShipmentApprove, <InventoryCostWorkspace kind={1} />) },
