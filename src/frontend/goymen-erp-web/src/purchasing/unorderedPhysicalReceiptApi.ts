@@ -110,7 +110,8 @@ export async function fetchUnorderedPhysicalOptions(scope: UnorderedAcceptanceSc
     const response = await fetch(`${path(original)}/physical-options`, { headers: purchasingHeaders(scope.companyId), cache: 'no-store', signal })
     const body: unknown = await response.json().catch(() => null)
     if (!current(scope, readScope, signal)) return { type: 'fence-stale' }
-    if (response.status !== 200) return response.ok ? { type: 'malformed' } : { type: 'http', status: response.status, body }
+    if (response.status !== 200) return response.status >= 200 && response.status < 300
+      ? { type: 'malformed' } : { type: 'http', status: response.status, body }
     const data = decodeUnorderedPhysicalOptions(body, original)
     return data === null ? { type: 'malformed' } : { type: 'ok-single', data }
   } catch { return current(scope, readScope, signal) ? { type: 'network-error' } : { type: 'fence-stale' } }
@@ -124,7 +125,8 @@ export async function fetchUnorderedPhysicalOptionsById(scope: UnorderedAcceptan
       { headers: purchasingHeaders(scope.companyId), cache: 'no-store', signal })
     const body: unknown = await response.json().catch(() => null)
     if (!current(scope, readScope, signal)) return { type: 'fence-stale' }
-    if (response.status !== 200) return response.ok ? { type: 'malformed' } : { type: 'http', status: response.status, body }
+    if (response.status !== 200) return response.status >= 200 && response.status < 300
+      ? { type: 'malformed' } : { type: 'http', status: response.status, body }
     const original = object(body) ? decodeUnorderedAcceptanceRecord(body.occurrence, scope.companyId, acceptanceId, lineId) : null
     const data = original?.source.subject.kind === 'Goods' && original.source.declaration !== undefined
       ? decodeUnorderedPhysicalOptions(body, original) : null

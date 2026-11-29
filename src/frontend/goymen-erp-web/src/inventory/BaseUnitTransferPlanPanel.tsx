@@ -87,7 +87,7 @@ function Plan({ companyId, namespace, onPlanned }: { readonly companyId: string;
     </fieldset></form>
     {labels.isFetching ? <StateBlock subject={T.labels} state={{ kind: 'initial-loading' }} /> : rows === null ? <StateBlock subject={T.labels} state={classifyOutcome(labels.data ?? { type: 'malformed' })} /> : <>
       {rows.searchWindowFull ? <p role="status">{T.window}</p> : null}{rows.items.length === 0 ? <p>{T.noLabels}</p> : null}
-      <table><caption>{T.labels}</caption><thead><tr><th>{T.select}</th><th>{T.labels}</th><th>{T.quantity}</th><th>{T.unit}</th></tr></thead><tbody>
+      <table><caption>{T.labels}</caption><thead><tr><th scope="col">{T.select}</th><th scope="col">{T.labels}</th><th scope="col">{T.quantity}</th><th scope="col">{T.unit}</th></tr></thead><tbody>
         {rows.items.map(row => <tr key={row.physical.labelId}><td><input type="checkbox" aria-label={`${T.select}: ${row.physical.labelCode}`}
           disabled={busy || source(row) === null} checked={selected.some(value => value.physical.labelId === row.physical.labelId)} onChange={event => {
             setSelected(previous => event.target.checked ? [...previous, row] : previous.filter(value => value.physical.labelId !== row.physical.labelId))

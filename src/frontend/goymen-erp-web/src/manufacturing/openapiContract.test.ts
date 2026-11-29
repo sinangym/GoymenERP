@@ -362,7 +362,7 @@ describe('Manufacturing port ↔ canonical OpenAPI', () => {
     // Counted input and return quantities are optional; legacy kg-only bodies remain valid.
     for (const name of ['IssueInventoryInputRequestV1', 'ReturnInventoryInputRequestV1']) {
       expect(schema(name).properties?.pieceCount, name).toEqual({
-        pattern: String.raw`^-?(?:0|[1-9]\\d*)$`, type: ['null', 'integer', 'string'], format: 'int32',
+        pattern: String.raw`^-?(?:0|[1-9]\d*)$`, type: ['null', 'integer', 'string'], format: 'int32',
       })
     }
     expect(schema('DeclareInventoryOutputRequestV1').properties?.remnantClassification)

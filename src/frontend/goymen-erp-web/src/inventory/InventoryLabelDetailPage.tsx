@@ -142,7 +142,7 @@ function InventoryLabelDetailView({ namespace, labelId, target, stockSearch }: {
 
   if ('quantityKind' in state.data) {
     if (state.data.quantityKind !== 'BaseUnit' || state.data.companyId !== companyId || state.data.labelId !== labelId) {
-      return <main className={styles.page}><StateBlock state={{ kind: 'malformed-response' }} subject="etiket" onRetry={() => void query.refetch()} /></main>
+      return <div className={styles.page}><StateBlock state={{ kind: 'malformed-response' }} subject="etiket" onRetry={() => void query.refetch()} /></div>
     }
     return <InventoryLabelPhysicalSummaryV2 detail={state.data} canReadProduct={canReadProduct} stockSearch={stockSearch}
       actions={<>{canRecordScrap || canApproveScrap ? <BaseUnitStockScrapPanel label={state.data} namespace={namespace} entry={shell.routeEntryGeneration}

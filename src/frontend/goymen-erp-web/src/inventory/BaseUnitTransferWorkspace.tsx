@@ -31,7 +31,7 @@ function Detail({ companyId, namespace, transferId, onPlanned }: { readonly comp
     {query.isFetching ? <StateBlock subject={T.detail} state={{ kind: 'initial-loading' }} /> : transfer === null
       ? <StateBlock subject={T.detail} state={classifyOutcome(query.data ?? { type: 'malformed' })} onRetry={() => void query.refetch()} /> : <>
         <p>{T.sourceVersion}: {transfer.version} · {transfer.status}</p>
-        <table><caption>{T.detail}</caption><thead><tr><th>{T.labels}</th><th>{T.quantity}</th><th>{T.accepted}</th><th>{T.remaining}</th><th>{T.unit}</th></tr></thead>
+        <table><caption>{T.detail}</caption><thead><tr><th scope="col">{T.labels}</th><th scope="col">{T.quantity}</th><th scope="col">{T.accepted}</th><th scope="col">{T.remaining}</th><th scope="col">{T.unit}</th></tr></thead>
           <tbody>{transfer.lines.map(line => <tr key={line.lineId}><td>{line.labelId}</td><td>{line.plannedQuantity}</td>
             <td>{line.acceptedQuantity}</td><td>{line.remainingTransitQuantity ?? '—'}</td><td><details><summary>{T.unit}</summary>{line.unitId} · {line.unitProfileId} · {line.unitProfileVersion}</details>
               {line.buckets ? <ul aria-label={T.buckets}>{line.buckets.map(bucket => <li key={bucket.sequence}>

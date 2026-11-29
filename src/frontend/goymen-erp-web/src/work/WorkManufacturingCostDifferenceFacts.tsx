@@ -18,7 +18,7 @@ export function WorkManufacturingCostDifferenceFacts({human}:{readonly human:Wor
       <dt>{T.manufacturingCostFields.catalogVersion}</dt><dd>{a.catalogVersion??T.reversalAbsent}</dd><dt>{T.manufacturingCostFields.sourceVersion}</dt><dd>{a.sourceVersion}</dd>
       <dt>{C.debit}</dt><dd>{a.debit.accountId} · {a.debit.code} · {a.debit.name}</dd>
       <dt>{C.credit}</dt><dd>{a.credit.accountId} · {a.credit.code} · {a.credit.name}</dd>
-    </dl><table aria-label={T.manufacturingCostOutputs}><thead><tr>{outputFields.map(key=><th key={key}>{T.manufacturingCostFields[key]}</th>)}</tr></thead>
+    </dl><table aria-label={T.manufacturingCostOutputs}><thead><tr>{outputFields.map(key=><th key={key} scope="col">{T.manufacturingCostFields[key]}</th>)}</tr></thead>
       <tbody>{p.outputs.map(row=><tr key={row.outputId}>{outputFields.map(key=><td key={key}>{row[key]??T.reversalAbsent}</td>)}</tr>)}</tbody></table>
   </section>
 }
