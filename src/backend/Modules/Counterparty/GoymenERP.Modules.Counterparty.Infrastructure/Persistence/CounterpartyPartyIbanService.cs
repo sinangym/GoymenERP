@@ -216,7 +216,8 @@ internal sealed class CounterpartyPartyIbanService(
             return (CounterpartyPartyIbanOutcomeV1.Denied, null);
         if (!ErpPermissions.IsKnown(permission)) return (CounterpartyPartyIbanOutcomeV1.Unavailable, null);
         var scope = await authority.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken);
-        if (!scope.IsGranted || !scope.IsCompanyWide || companyContext.CompanyId != companyId
+        if (!scope.IsGranted || !scope.IsCompanyWide || !currentUser.IsAuthenticated || !companyContext.IsResolved
+            || companyContext.CompanyId != companyId || !currentUser.CanAccessCompany(companyId)
             || !string.Equals(currentUser.UserId, actor, StringComparison.Ordinal))
             return (CounterpartyPartyIbanOutcomeV1.Denied, null);
         return (null, new Fence(companyId, actor, [.. scope.RoleCodes.Order(StringComparer.Ordinal)]));

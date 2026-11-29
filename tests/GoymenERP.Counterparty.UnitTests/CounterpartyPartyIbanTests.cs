@@ -132,6 +132,12 @@ public sealed class CounterpartyPartyIbanTests
     [InlineData(true, "permission")]
     [InlineData(true, "actor")]
     [InlineData(true, "company")]
+    [InlineData(false, "authentication-after-authority")]
+    [InlineData(true, "authentication-after-authority")]
+    [InlineData(false, "membership-after-authority")]
+    [InlineData(true, "membership-after-authority")]
+    [InlineData(false, "resolution-after-authority")]
+    [InlineData(true, "resolution-after-authority")]
     public async Task A_saved_iban_is_withheld_after_late_authority_loss_and_the_original_receipt_replays_once_authorized(
         bool deactivate, string loss)
     {
@@ -147,6 +153,19 @@ public sealed class CounterpartyPartyIbanTests
                 case "permission": run.Authority.Denied.Add(CounterpartyPartyIbanPermissionsV1.Manage); break;
                 case "actor": run.Actor.UserId = "SENTETIK-other-actor"; break;
                 case "company": run.Company.Set(Guid.NewGuid()); break;
+                case "authentication-after-authority":
+                case "membership-after-authority":
+                case "resolution-after-authority":
+                    run.Authority.BeforeAnswerAsync = async _ =>
+                    {
+                        await Task.Yield();
+                        // UserId and CompanyId stay identical: only the live state is lost
+                        // inside the final authority await, after its captured-state entry check.
+                        if (loss == "authentication-after-authority") run.Actor.Authenticated = false;
+                        else if (loss == "membership-after-authority") run.Actor.AccessAllowed = false;
+                        else run.Company.LoseResolution();
+                    };
+                    break;
                 default: throw new ArgumentOutOfRangeException(nameof(loss));
             }
         };
@@ -158,6 +177,8 @@ public sealed class CounterpartyPartyIbanTests
         Assert.Null(withheld.Resource);
         Assert.False(withheld.Replayed);
         run.AfterSave = null;
+        run.Authority.BeforeAnswerAsync = null;
+        run.Actor.Authenticated = true; run.Actor.AccessAllowed = true;
         run.Authority.Denied.Clear(); run.Actor.UserId = originalActor; run.Company.Set(run.CompanyId);
         run.Db.ChangeTracker.Clear();
         // The InMemory save completed before the fault. This proves service disclosure
@@ -312,27 +333,35 @@ public sealed class CounterpartyPartyIbanTests
     private sealed class Authority : IErpAuthorityRevalidationService
     {
         public HashSet<string> Denied { get; } = [];
+        public Func<CancellationToken, Task>? BeforeAnswerAsync { get; set; }
 
-        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Denied.Contains(permission)
+        public async Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,
+            CancellationToken cancellationToken = default)
+        {
+            var result = Denied.Contains(permission)
                 ? PermissionScope.Denied
                 : new PermissionScope(true, true, new HashSet<string> { "SENTETIK-IBAN" }, new HashSet<Guid>(), new HashSet<Guid>(),
-                    new HashSet<Guid>()));
+                    new HashSet<Guid>());
+            if (BeforeAnswerAsync is { } beforeAnswer) await beforeAnswer(cancellationToken);
+            return result;
+        }
     }
 
     private sealed class User(Guid company) : ICurrentUser
     {
-        public bool IsAuthenticated => true;
+        public bool Authenticated { get; set; } = true;
+        public bool AccessAllowed { get; set; } = true;
+        public bool IsAuthenticated => Authenticated;
         public string? UserId { get; set; } = "SENTETIK-actor";
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { company };
-        public bool CanAccessCompany(Guid companyId) => companyId == company;
+        public bool CanAccessCompany(Guid companyId) => AccessAllowed && companyId == company;
     }
 
     internal sealed class MutableCompany(Guid companyId) : ICompanyContext
     {
         public bool IsResolved { get; private set; } = true;
         public Guid CompanyId { get; private set; } = companyId;
+        public void LoseResolution() => IsResolved = false;
 
         public void Set(Guid value)
         {
