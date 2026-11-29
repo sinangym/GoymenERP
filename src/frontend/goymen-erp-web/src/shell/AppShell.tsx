@@ -28,6 +28,7 @@ import { SwitchConfirmDialog } from './SwitchConfirmDialog'
 import { GlobalSearchBox } from '../search/GlobalSearchBox'
 import { AI_PANEL_ID, AiPanel } from '../ai/AiPanel'
 import { openRecordScreen } from '../ai/aiOpenRecordContext'
+import { AiWorkRecordProvider } from '../ai/AiWorkRecordContext'
 import { AI_TEXT } from '../ai/aiText'
 import { NAV_CAPABILITIES, NAV_HOME, NAV_TEXT, type NavGroupId } from './navigation'
 import { activeGroupOf } from './activeGroup'
@@ -602,6 +603,7 @@ export function AppShell() {
         ) : null}
 
         {/* inert mirrors the body's: the work area (page + AI panel) is behind an open drawer too. */}
+        <AiWorkRecordProvider>
         <div className={styles.workArea} inert={drawerOpen}>
         <main id="main-content" className={styles.main} tabIndex={-1} ref={mainRef}>
           {switching ? (
@@ -619,6 +621,7 @@ export function AppShell() {
         </main>
         {aiOpen ? <AiPanel onClose={closeAi} returnFocusRef={aiToggleRef} routeKey={pathname} recordScreen={aiRecordScreen} recordAllowed={aiRecordAllowed} /> : null}
         </div>
+        </AiWorkRecordProvider>
       </div>
     </div>
   )

@@ -37,6 +37,7 @@ import {
   type AiToolCapability,
   type AiToolResult,
 } from './aiContract'
+import { useAiWorkRecordContext, workRecordRoute } from './aiWorkRecordContextState'
 import { hasOpenRecordTool, unsupportedOpenRecordScreen, type AiOpenRecordScreen } from './aiOpenRecordContext'
 import { AI_DATA_CLASS_LABEL, AI_TEXT } from './aiText'
 import { DocumentDraftPanel } from './DocumentDraftPanel'
@@ -58,6 +59,11 @@ export function AiPanel({
   readonly onClose: () => void
   readonly returnFocusRef: RefObject<HTMLButtonElement | null>
 }) {
+  const work = useAiWorkRecordContext()
+  const workRoute = workRecordRoute(routeKey) !== null
+  const effectiveRecord = workRoute ? work?.screen ?? null : recordScreen
+  const effectiveAllowed = workRoute ? effectiveRecord !== null : recordAllowed
+  const workUnavailable = workRoute && effectiveRecord === null
   const state = useShellState()
   const panelRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -108,7 +114,7 @@ export function AiPanel({
         <PanelNotice kind="disabled" />
       ) : (
         // Remounted per committed context: nothing of one company's AI state survives into another.
-        <AiPanelBody key={namespace} namespace={namespace} companyId={companyId} routeKey={routeKey} recordScreen={recordScreen} recordAllowed={recordAllowed} />
+        <AiPanelBody key={`${namespace}:${JSON.stringify(effectiveRecord?.context)}`} namespace={namespace} companyId={companyId} routeKey={routeKey} recordScreen={effectiveRecord} recordAllowed={effectiveAllowed} workUnavailable={workUnavailable} />
       )}
     </aside>
   )
@@ -143,6 +149,7 @@ function noticeFor(capabilities: AiCapabilities): NoticeKind | null {
 }
 
 interface RecordProps {
+  readonly workUnavailable: boolean
   readonly routeKey: string
   readonly recordScreen: AiOpenRecordScreen | null
   readonly recordAllowed: boolean
@@ -175,7 +182,7 @@ function AiPanelBody({ namespace, companyId, ...recordProps }: { readonly namesp
   return <PanelSections key={`${recordProps.routeKey}:${recordProps.recordAllowed}`} companyId={companyId} tools={outcome.data.tools} {...recordProps} />
 }
 
-function PanelSections({ companyId, tools, routeKey, recordScreen, recordAllowed }: { readonly companyId: string; readonly tools: readonly AiToolCapability[] } & RecordProps) {
+function PanelSections({ companyId, tools, routeKey, recordScreen, recordAllowed, workUnavailable }: { readonly companyId: string; readonly tools: readonly AiToolCapability[] } & RecordProps) {
   const [section, setSection] = useState<'ask' | 'draft' | 'settings'>('ask')
   const [mode, setMode] = useState<AiAskMode>(AI_ASK_MODE.erp)
   return (
@@ -196,7 +203,7 @@ function PanelSections({ companyId, tools, routeKey, recordScreen, recordAllowed
           <button type="button" aria-pressed={mode === AI_ASK_MODE.erp} onClick={() => setMode(AI_ASK_MODE.erp)}>{AI_TEXT.erpMode}</button>
           <button type="button" aria-pressed={mode === AI_ASK_MODE.generalChat} onClick={() => setMode(AI_ASK_MODE.generalChat)}>{AI_TEXT.generalMode}</button>
         </div>
-        {mode === AI_ASK_MODE.erp && (unsupportedOpenRecordScreen(routeKey) !== null
+        {mode === AI_ASK_MODE.erp && (workUnavailable || unsupportedOpenRecordScreen(routeKey) !== null
           || (recordScreen !== null && (!recordAllowed || !hasOpenRecordTool(recordScreen, tools))))
           ? <p role="status" className={styles.state}>{AI_TEXT.recordContextUnavailable}</p>
           : mode === AI_ASK_MODE.erp && tools.length === 0 ? <PanelNotice kind="no-tools" />
