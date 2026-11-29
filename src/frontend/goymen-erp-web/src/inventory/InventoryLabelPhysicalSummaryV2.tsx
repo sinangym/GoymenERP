@@ -12,7 +12,7 @@ export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockS
   readonly canReadProduct: boolean
   readonly stockSearch: string | null
 }) {
-  return <main className={styles.page}>
+  return <div className={styles.page}>
     {stockSearch !== null ? <nav aria-label="Stok pozisyonu"><Link to={stockPositionsPath(stockSearch)}>{T.back}</Link></nav> : null}
     <header className={styles.header}><h1>{detail.labelCode}</h1></header>
     <dl className={styles.facts}>
@@ -47,7 +47,7 @@ export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockS
       </article>)}
     </section>}
     <section aria-labelledby="base-label-position-heading"><h2 id="base-label-position-heading">{T.positions}</h2>
-      {detail.balances.length === 0 ? <p>{T.noPosition}</p> : <div className={styles.tableWrap}><table>
+      {detail.balances.length === 0 ? <p>{T.noPosition}</p> : <div className={styles.tableWrap}><table aria-labelledby="base-label-position-heading">
         <thead><tr><th scope="col">{T.owner}</th><th scope="col">{T.custodian}</th><th scope="col">{T.location}</th><th scope="col">{T.status}</th><th scope="col">{T.quantity}</th></tr></thead>
         <tbody>{detail.balances.map((row) => <tr key={[row.ownerKind, row.ownerId, row.custodianKind, row.custodianId, row.locationId, row.block].join(':')}>
           <td>{row.ownerKind === 'Company' ? T.ownCompany : T.counterparty}<br /><span className={styles.mono}>{row.ownerId}</span></td>
@@ -60,5 +60,5 @@ export function InventoryLabelPhysicalSummaryV2({ detail, canReadProduct, stockS
       <div><dt>{T.profile}</dt><dd className={styles.mono}>{detail.unitProfileId}</dd></div>
       <div><dt>{T.profileVersion}</dt><dd>{detail.unitProfileVersion}</dd></div>
     </dl></details>
-  </main>
+  </div>
 }

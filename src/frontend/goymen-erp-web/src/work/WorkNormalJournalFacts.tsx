@@ -15,7 +15,7 @@ export function WorkNormalJournalFacts({ human }: { readonly human: WorkNormalJo
     <dt>{T.packagePreparedBy}</dt><dd>{d.preparedByUserId}</dd><dt>{T.packagePreparedAt}</dt><dd>{d.preparedAtUtc}</dd>
     <dt>{T.normalJournalApprover}</dt><dd>{d.approvedByUserId ?? T.packageAbsent}</dd><dt>{T.normalJournalApprovedAt}</dt><dd>{d.approvedAtUtc ?? T.packageAbsent}</dd>
     <dt>{N.period}</dt><dd>{d.periodId ?? T.packageAbsent}</dd><dt>{T.normalJournalPosted}</dt><dd>{d.postedJournalId ?? T.packageAbsent}</dd>
-  </dl><table><thead><tr><th>{N.lineNumber}</th><th>{T.normalJournalMapping}</th><th>{N.lineAccount}</th><th>{N.lineSide}</th><th>{N.amount}</th></tr></thead>
+  </dl><table aria-label={T.normalJournalProposal}><thead><tr><th scope="col">{N.lineNumber}</th><th scope="col">{T.normalJournalMapping}</th><th scope="col">{N.lineAccount}</th><th scope="col">{N.lineSide}</th><th scope="col">{N.amount}</th></tr></thead>
     <tbody>{d.lines.map(line => <tr key={line.lineNumber}><td>{line.lineNumber}</td><td>{line.mappingKey}</td><td>{line.accountId}</td><td>{line.side === 'Debit' ? N.debit : N.credit}</td><td>{line.amount}</td></tr>)}</tbody>
   </table></section>
 }

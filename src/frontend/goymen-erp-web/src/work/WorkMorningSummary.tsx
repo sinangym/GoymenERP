@@ -30,7 +30,7 @@ function Summary({namespace,generation,company}:{readonly namespace:string;reado
    </>:value===null?<p>{T.empty}</p>:<><dl className={styles.facts}><dt>{T.slot}</dt><dd><time dateTime={value.slotUtc}>{value.slotUtc}</time></dd>
     </dl>
     <details><summary>{T.source}</summary><dl className={styles.facts}><dt>{T.schedule}</dt><dd>{value.scheduleVersion}</dd><dt>{T.digest}</dt><dd>{value.digestId}</dd></dl></details>
-    {value.counts.length===0?<p>{T.emptyCounts}</p>:<table><thead><tr><th scope="col">{T.kind}</th><th scope="col">{T.count}</th></tr></thead><tbody>{value.counts.map(row=><tr key={row.kind}><th scope="row">{MORNING_KIND_TEXT[row.kind]}</th><td>{row.count}</td></tr>)}</tbody></table>}
+    {value.counts.length===0?<p>{T.emptyCounts}</p>:<table aria-label={T.heading}><thead><tr><th scope="col">{T.kind}</th><th scope="col">{T.count}</th></tr></thead><tbody>{value.counts.map(row=><tr key={row.kind}><th scope="row">{MORNING_KIND_TEXT[row.kind]}</th><td>{row.count}</td></tr>)}</tbody></table>}
    </>}
   <ScheduledTasks source={value}/>
   <Button type="button" disabled={query.isFetching} onClick={()=>void query.refetch()}>{T.retry}</Button>

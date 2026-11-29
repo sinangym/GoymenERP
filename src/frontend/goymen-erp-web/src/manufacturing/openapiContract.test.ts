@@ -302,6 +302,7 @@ describe('Manufacturing port ↔ canonical OpenAPI', () => {
         kind: 'input-issues',
         schemaName: 'IssueInventoryInputRequestV1',
         properties: ['expectedVersion', 'issueId', 'kg', 'movementId', 'occurredAtUtc', 'parentRollId'],
+        optional: ['pieceCount'],
       },
       {
         kind: 'input-returns',
@@ -315,7 +316,7 @@ describe('Manufacturing port ↔ canonical OpenAPI', () => {
           'parentRollId',
           'returnId',
         ],
-        optional: ['sourceIssueMovementId'],
+        optional: ['sourceIssueMovementId', 'pieceCount'],
       },
       {
         kind: 'outputs',
@@ -357,6 +358,12 @@ describe('Manufacturing port ↔ canonical OpenAPI', () => {
       expect([...(schema(request.schemaName).required ?? [])].sort(), request.schemaName).toEqual(
         [...request.properties].sort(),
       )
+    }
+    // Counted input and return quantities are optional; legacy kg-only bodies remain valid.
+    for (const name of ['IssueInventoryInputRequestV1', 'ReturnInventoryInputRequestV1']) {
+      expect(schema(name).properties?.pieceCount, name).toEqual({
+        type: ['integer', 'null', 'string'], format: 'int32',
+      })
     }
     expect(schema('DeclareInventoryOutputRequestV1').properties?.remnantClassification)
       .toMatchObject({ type: ['null', 'string'] })

@@ -41,8 +41,8 @@ export function ScheduledTaskManagement({ company, namespace }: { readonly compa
       : page === null ? outcome.type === 'http' && outcome.status === 503 ? <p role="status">{T.unavailable}</p>
         : <StateBlock state={classifyOutcome(outcome)} subject={T.heading} />
       : <>
-        {page.items.length === 0 ? <p>{T.empty}</p> : <table><thead><tr>
-          <th>{T.owner}</th><th>{T.state}</th><th>{T.schedule}</th><th>{T.lastSlot}</th><th>{T.lastRun}</th><th>{T.reason}</th><th>{T.close}</th>
+        {page.items.length === 0 ? <p>{T.empty}</p> : <table aria-label={T.heading}><thead><tr>
+          <th scope="col">{T.owner}</th><th scope="col">{T.state}</th><th scope="col">{T.schedule}</th><th scope="col">{T.lastSlot}</th><th scope="col">{T.lastRun}</th><th scope="col">{T.reason}</th><th scope="col">{T.close}</th>
         </tr></thead><tbody>{page.items.map(item => <tr key={item.task.taskId}>
           <td>{item.task.ownerActorId}</td><td>{SCHEDULED_TASK_TEXT.states[item.task.state]}</td><td>{item.task.scheduleVersion}</td>
           <td>{item.lastRunSlotUtc ?? T.unknown}</td><td>{item.lastRunAtUtc ?? T.unknown}</td><td>{item.stopReason === 'stopped-authority' ? T.stoppedAuthority : T.unknown}</td>
