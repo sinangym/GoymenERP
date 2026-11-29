@@ -531,7 +531,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 local test database lifecycle: +1 real-SQL Fact; runtime proof pending.
                 // W8 reference-list provider failure: +1 SQL lock-timeout Fact; runtime proof pending.
                 // Source candidate cf039b3eb: measured 92a49f71 -> 5a5c9e8e; semantic K3 acceptance remains pending.
-                "fa1de6acb94be7c9c5c506f1dc1703794ad1f32c3d729d8de28ee3fa96abb97a",
+                // Fresh native permission batch: +1 SQL fact; measured fa1de6ac -> f89d0deb; execution pending.
+                "f89d0deb0895ebb2ed1cd6e7e9b87154aef1faa7b24ed30a23b81955e0a31e1f",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -4145,7 +4146,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // and rollback catch. Own Finance EF Serializable transaction, atomic proposal/decision/command/audit.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashExchangeBookValueServiceV1.cs"] =
                 // Source candidate cf039b3eb: measured 7f2dd2aa -> 07258aa4; semantic K3 acceptance remains pending.
-                    new("07258aa4ee3876220518512b5d4da93ec31aa32e406b8401cf900a41edf228b8",
+                    // Measured closure source: 07258aa4 -> 74e8bc98; API counts unchanged; SQL/full K3 pending.
+                    new("74e8bc98292b7938eaf6e44da967c5a3e61f5c51b0454b0fd43461937f479ef0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,
