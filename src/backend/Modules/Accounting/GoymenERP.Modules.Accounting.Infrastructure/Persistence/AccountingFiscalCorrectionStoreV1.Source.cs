@@ -126,7 +126,9 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
         if (prior.Any(x => x.Source.SourceQuantity != source.SourceQuantity || x.Source.SourceNet != original.Amount
             || x.Source.CurrentAccountId != original.AccountId || x.Source.CurrencyId != journal.CurrencyId
             || x.Source.SourceDocumentId != documentId || x.Source.FinalizedVersion != source.FinalizedVersion || x.Source.CurrentPurpose != currentPurpose
-            || x.Source.UnitId != source.UnitId || x.Source.UnitProfileId != source.UnitProfileId || x.Source.UnitProfileVersion != source.UnitProfileVersion)) throw Conflict();
+            || x.Source.SourceDate != source.BusinessDate || x.Source.SourceLineNumber != source.SourceLineNumber
+            || x.Source.MoneyProfileId != profile.Profile.ProfileId || x.Source.MoneyProfileVersion != profile.Profile.Version || x.Source.MoneyScale != profile.Scale
+            || x.Source.QuantityScale != source.QuantityScale || x.Source.UnitId != source.UnitId || x.Source.UnitProfileId != source.UnitProfileId || x.Source.UnitProfileVersion != source.UnitProfileVersion)) throw Conflict();
         var priorQuantity = prior.Sum(x => x.Source.SelectedQuantity); var priorValue = prior.Sum(x => x.Source.SelectedValue);
         var value = AccountingFiscalCorrectionRulesV1.NextValue(original.Amount, journal.CurrencyId, profile.Scale,
             source.SourceQuantity, priorQuantity, priorValue, selection.Quantity);
