@@ -1544,8 +1544,8 @@
           "path": "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs",
           "line": 228,
           "anchor": "public async Task<WorkTaskResponseV1> CreateTaskAsync(CreateWorkTaskRequestV1 request, WorkCommandMetadataV1 metadata,",
-          "sha256": "5318543b722e3349b2198df925657f2fd66af1fb54c74c243391d3f24a1ddc42",
-          "git_blob": "d5bcbde48162b291331c9186f31ffc05c45046fe"
+          "sha256": "afffd89ff11847eeafb4f53b98c24227a7699f807dff448c414917aa855d47ef",
+          "git_blob": "289256d4df5daad034db899acb7b29036c0053fa"
         }
       ],
       "tests": [
@@ -1557,7 +1557,7 @@
           "git_blob": "869374e3cee8e775bdc042160cee1d313d0d3ce9"
         }
       ],
-      "source_commit": "f4ccda30fa7ba8b5e30fd730fd9d377a67e94b2d",
+      "source_commit": "dc8341f50bc6ae8d40086b029500381c6ce7a947",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -1580,7 +1580,31 @@
       ],
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
-      "previous_historical_evidence": "SOURCE_AND_TEST_ONLY"
+      "previous_historical_evidence": "SOURCE_AND_TEST_ONLY",
+      "previous_c2_checkpoint": {
+        "source_commit": "f4ccda30fa7ba8b5e30fd730fd9d377a67e94b2d",
+        "sources": [
+          {
+            "path": "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs",
+            "line": 228,
+            "anchor": "public async Task<WorkTaskResponseV1> CreateTaskAsync(CreateWorkTaskRequestV1 request, WorkCommandMetadataV1 metadata,",
+            "sha256": "5318543b722e3349b2198df925657f2fd66af1fb54c74c243391d3f24a1ddc42",
+            "git_blob": "d5bcbde48162b291331c9186f31ffc05c45046fe"
+          }
+        ],
+        "tests": [
+          {
+            "path": "tests/GoymenERP.Work.UnitTests/WorkCollaborationServiceTests.Wp9.cs",
+            "line": 14,
+            "anchor": "public async Task A_reader_marks_a_note_read_once_the_first_time_wins_and_every_record_reader_sees_who_read_it()",
+            "sha256": "2318b04990da5a96f50d105b76ab11493a4df30cd1ac45b345a8a6ca10acc62c",
+            "git_blob": "869374e3cee8e775bdc042160cee1d313d0d3ce9"
+          }
+        ],
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "runtime_acceptance": "NOT_RUN"
+      },
+      "local_verification": "C2 extends the existing native Work collaboration owner through a typed port. Native delta3+2PASS and strict API/source cohort72PASS0skip are separate scoped evidence; actual restart/CAS SQL test sources inventoried, NOT_RUN. No extra Work tables, permissions or grants."
     },
     {
       "id": "REF-EVENT-01",
@@ -2109,10 +2133,10 @@
       "sources": [
         {
           "path": "src/frontend/goymen-erp-web/src/identity/AccessGrantPanel.tsx",
-          "line": 22,
+          "line": 23,
           "anchor": "export function AccessGrantPanel({ company, user, roles, changed }: { readonly company: string; readonly user: AccessUserDetail; readonly roles: readonly AccessRoleSummary[]; readonly changed: () => void }) {",
-          "sha256": "0b5ac80591de4bff949a7b4e340dd213340ed861a2be605408812b31232a4dcf",
-          "git_blob": "ce0ec06a73f6e4f625ada4d30aab82afd05cc9f4"
+          "sha256": "cf57c9cc6f383a0915ed2379535a8ccef81202d153873ff39e084b503831fae2",
+          "git_blob": "3e5bc634ef60ee0524732c8a5f62285e66405a95"
         },
         {
           "path": "src/frontend/goymen-erp-web/src/identity/RoleSelectionPreview.tsx",
@@ -2145,7 +2169,7 @@
           "git_blob": "cfad89d7d36dd94649cf92648bcfba2202583dc3"
         }
       ],
-      "source_commit": "5728a35f22c0238934a80d76737707bbde745d6a",
+      "source_commit": "f600447f206159c414d7cd711f876b8da6e8c8ea",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -2168,7 +2192,7 @@
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_source_commit": "6a8480eff9f1fb6240cba422de0120e4cb00d6ce",
       "previous_historical_evidence": "HISTORICAL_CI_TREE_MATCH",
-      "local_verification": "At 5728a35f2 ordinary/Critical human preparation and prerequisite UI cohort161PASS0skip; native service19PASS0skip; TypeScript0. No role grant or policy publication. SQL/browser/fullCI/twoK3 NOT_RUN. Earlier source checkpoints are separately retained.",
+      "local_verification": "C3 boundary native21PASS and UI17PASS in distinct scoped outputs; current shared-panel selected24PASS/70 excluded, TypeScript exit0 before subsequent correction UI. No effective grant, unknown SoD/scope remains unassessed. SQL/browser/fullCI/twoK3 NOT_RUN.",
       "previous_reference_checkpoint": {
         "source_commit": "f7aafd03c10c14d11b7c0c866f4df1d174337009",
         "historical_evidence": "SOURCE_AND_TEST_ONLY",
@@ -2261,6 +2285,51 @@
           }
         ],
         "local_verification": "At61001273a current mapper/role UI cohort145PASS0skip and final TypeScript0; this includes actual Critical human-form integration. Current Critical service delta13PASS0skip is separate. Native SQL/browser/fullCI/twoK3 NOT_RUN. Existing previous local and CI evidence retained separately, not promoted."
+      },
+      "previous_boundary_checkpoint": {
+        "source_commit": "5728a35f22c0238934a80d76737707bbde745d6a",
+        "sources": [
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/AccessGrantPanel.tsx",
+            "line": 22,
+            "anchor": "export function AccessGrantPanel({ company, user, roles, changed }: { readonly company: string; readonly user: AccessUserDetail; readonly roles: readonly AccessRoleSummary[]; readonly changed: () => void }) {",
+            "sha256": "0b5ac80591de4bff949a7b4e340dd213340ed861a2be605408812b31232a4dcf",
+            "git_blob": "ce0ec06a73f6e4f625ada4d30aab82afd05cc9f4"
+          },
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/RoleSelectionPreview.tsx",
+            "line": 16,
+            "anchor": "export function RoleSelectionPreview(",
+            "sha256": "f3e962f3615e13f213b80a21d688df53dd35bc5707db8bb3152a992af5076fa2",
+            "git_blob": "7af903697c83a6a2b4a103645ed11af05f5f7edd"
+          },
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/IdentityUserManagementPage.tsx",
+            "line": 48,
+            "anchor": "function ManagementAssignment(",
+            "sha256": "8038cc79e3105b5e87165f71a606ddd0fc829dff0cfd559d926d52f3bde3f193",
+            "git_blob": "9e949ca458441c3c095ec42e9304cb9b4670e4e5"
+          }
+        ],
+        "tests": [
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/AccessGrantPanel.test.tsx",
+            "line": 21,
+            "anchor": "it('uses the server critical flag to open a request instead of directly assigning a role', async () => {",
+            "sha256": "0b9ba0a5e253442b3d918ab304aaa6516bf1e088baed3f0e4019835e0f9f9627",
+            "git_blob": "b2cd82af4dbd4785cc719a8e9b0a1f5177887ea8"
+          },
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/IdentityUserManagementRoleSelection.test.tsx",
+            "line": 45,
+            "anchor": "requires separate human commands for the first normal role",
+            "sha256": "adeb9e0f5187619cf745511a43aa49d059dae70c3570c2281f0c05231f6971b0",
+            "git_blob": "cfad89d7d36dd94649cf92648bcfba2202583dc3"
+          }
+        ],
+        "historical_evidence": "SOURCE_AND_TEST_ONLY",
+        "runtime_acceptance": "NOT_RUN",
+        "local_verification": "At 5728a35f2 ordinary/Critical human preparation and prerequisite UI cohort161PASS0skip; native service19PASS0skip; TypeScript0. No role grant or policy publication. SQL/browser/fullCI/twoK3 NOT_RUN. Earlier source checkpoints are separately retained."
       }
     },
     {
