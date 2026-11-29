@@ -92,7 +92,7 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         database.BankStatementImports.Add(row);
         var result = new FinanceBankStatementCommandResultV1(CommandOutcome.Succeeded, View(row), null, []);
         Stage(context, metadata, key, payload, ReserveCommand, row, result, null, "Reserve",
-            "finance.bank-statement-import.reserved.v1", "Banka ekstresi içe alma kaydı açıldı.", now);
+            "finance.bank-statement-import.reserved.v1", "Banka ekstresi iÃ§e alma kaydÄ± aÃ§Ä±ldÄ±.", now);
         if (await FenceAsync(context, FinanceAction.ImportBankStatement, cancellationToken) is { } final) return Refused(final);
         await database.SaveChangesAsync(cancellationToken);
         return result;
@@ -181,7 +181,8 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         if (await CurrencyFenceAsync(context, row.BankAccountId, parsed.Lines.Select(x => x.CurrencyText),
                 FinanceAction.ImportBankStatement, cancellationToken) is { } currencyRefusal)
             return Refused(currencyRefusal, currencyRefusal == CommandOutcome.ValidationFailed
-                ? FinanceBankStatementCodesV1.AccountMismatch : FinanceBankStatementCodesV1.Unavailable);
+                ? FinanceBankStatementCodesV1.AccountMismatch : currencyRefusal == CommandOutcome.Unavailable
+                    ? FinanceBankStatementCodesV1.Unavailable : null);
 
         var keyed = new List<(FinanceParsedStatementLine Line, string Fingerprint, int Occurrence)>(parsed.Lines.Count);
         var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -207,7 +208,8 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         if (await CurrencyFenceAsync(context, row.BankAccountId, parsed.Lines.Select(x => x.CurrencyText),
                 FinanceAction.ImportBankStatement, cancellationToken) is { } finalCurrencyRefusal)
             return Refused(finalCurrencyRefusal, finalCurrencyRefusal == CommandOutcome.ValidationFailed
-                ? FinanceBankStatementCodesV1.AccountMismatch : FinanceBankStatementCodesV1.Unavailable);
+                ? FinanceBankStatementCodesV1.AccountMismatch : finalCurrencyRefusal == CommandOutcome.Unavailable
+                    ? FinanceBankStatementCodesV1.Unavailable : null);
         var before = View(row);
         var added = 0;
         foreach (var (line, fingerprint, occurrence) in keyed)
@@ -240,7 +242,7 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         row.ParsedAtUtc = now;
         var result = new FinanceBankStatementCommandResultV1(CommandOutcome.Succeeded, View(row), null, []);
         Stage(context, metadata, key, payload, ParseCommand, row, result, before, "Parse",
-            "finance.bank-statement-import.parsed.v1", "Banka ekstresi dosyası okundu; satırlar yalnız kontrol içindir.", now);
+            "finance.bank-statement-import.parsed.v1", "Banka ekstresi dosyasÄ± okundu; satÄ±rlar yalnÄ±z kontrol iÃ§indir.", now);
         if (await FenceAsync(context, FinanceAction.ImportBankStatement, cancellationToken) is { } final) return Refused(final);
         await database.SaveChangesAsync(cancellationToken);
         return result;
@@ -385,7 +387,8 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         if (await CurrencyFenceAsync(context, line.BankAccountId, [line.CurrencyText],
                 FinanceAction.MatchBankStatement, cancellationToken) is { } currencyRefusal)
             return MatchRefused(currencyRefusal, currencyRefusal == CommandOutcome.ValidationFailed
-                ? FinanceBankStatementCodesV1.RecordNotEligible : FinanceBankStatementCodesV1.Unavailable);
+                ? FinanceBankStatementCodesV1.RecordNotEligible : currencyRefusal == CommandOutcome.Unavailable
+                    ? FinanceBankStatementCodesV1.Unavailable : null);
 
         // FNS-D113: the record must be a recorded movement of the same bank account, same direction, exactly the same amount.
         // The date is the person's decision (a value-date difference is not a tolerance on the amount).
@@ -403,7 +406,8 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         if (await CurrencyFenceAsync(context, line.BankAccountId, [line.CurrencyText],
                 FinanceAction.MatchBankStatement, cancellationToken) is { } finalCurrencyRefusal)
             return MatchRefused(finalCurrencyRefusal, finalCurrencyRefusal == CommandOutcome.ValidationFailed
-                ? FinanceBankStatementCodesV1.RecordNotEligible : FinanceBankStatementCodesV1.Unavailable);
+                ? FinanceBankStatementCodesV1.RecordNotEligible : finalCurrencyRefusal == CommandOutcome.Unavailable
+                    ? FinanceBankStatementCodesV1.Unavailable : null);
         if (await FenceAsync(context, FinanceAction.MatchBankStatement, cancellationToken) is { } late) return MatchRefused(late);
         var now = clock.GetUtcNow();
         var row = new FinanceBankStatementMatchRow
@@ -416,7 +420,7 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         var view = MatchView(row, null);
         var result = new FinanceBankStatementMatchCommandResultV1(CommandOutcome.Succeeded, view, null);
         StageMatch(context, metadata, key, payload, ConfirmMatchCommand, importId, row.Id, result, null, view, "Confirm",
-            "finance.bank-statement-match.confirmed.v1", "Banka ekstresi satırı kullanıcı onayıyla kayda eşlendi.", now);
+            "finance.bank-statement-match.confirmed.v1", "Banka ekstresi satÄ±rÄ± kullanÄ±cÄ± onayÄ±yla kayda eÅŸlendi.", now);
         if (await FenceAsync(context, FinanceAction.MatchBankStatement, cancellationToken) is { } final) return MatchRefused(final);
         await database.SaveChangesAsync(cancellationToken);
         return result;

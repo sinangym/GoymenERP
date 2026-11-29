@@ -19,10 +19,11 @@ namespace GoymenERP.Api.IntegrationTests;
 /// WP12 (Finance K3): real SQL storage, the per-account line uniqueness, check constraints, the serializable save with
 /// audit and the forward-fix Down guard (THROW 52250). Permission, Settings mapping and vault inputs are SENTETIK / NOT_ENV.
 /// </summary>
-public sealed class FinanceBankStatementSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceBankStatementSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly Guid OtherCompany = TestCompanyIds.CompanyB;
+    private static readonly Guid StatementCurrency = Guid.Parse("f3850000-0000-4000-8000-000000000002");
     private static readonly Guid BankAccount = Guid.Parse("f3850000-0000-4000-8000-000000000001");
     private const string Actor = "SENTETIK-bank-statement";
     private const string File = "SENTETIK\nTarih;Valor;Aciklama;Tutar;Bakiye;Referans\n"
@@ -181,7 +182,7 @@ public sealed class FinanceBankStatementSqlServerRelationalAcceptanceTests
             var documents = new Documents();
             var service = new FinanceBankStatementImportServiceV1(db, company, user, new Permissions(),
                 new Mapping(company.CompanyId), documents, new UnavailableFinancePartyIbanReadPort(), collector,
-                new(FinanceBankStatementPermissionsV1.Import, ["SENTETIK"], "Web"), TimeProvider.System);
+                new(FinanceBankStatementPermissionsV1.Import, ["SENTETIK"], "Web"), TimeProvider.System, currencies: new StatementCurrencies());
             return new Scope(db, context, service, documents);
         }
 
@@ -191,7 +192,7 @@ public sealed class FinanceBankStatementSqlServerRelationalAcceptanceTests
             var now = DateTimeOffset.UtcNow;
             scope.Db.BankAccounts.Add(new BankAccountRow
             {
-                Id = BankAccount, CompanyId = Company, CurrencyId = Guid.NewGuid(), DisplayName = "SENTETIK hesap", Status = 2,
+                Id = BankAccount, CompanyId = Company, CurrencyId = StatementCurrency, DisplayName = "SENTETIK hesap", Status = 2,
                 Version = 1, ProposedBy = "SENTETIK-proposer", ProposedAtUtc = now, ApprovedBy = "SENTETIK-approver",
                 ApprovedAtUtc = now, UpdatedAtUtc = now, Iban = "TR420001000000000000000001",
             });
@@ -275,6 +276,12 @@ public sealed class FinanceBankStatementSqlServerRelationalAcceptanceTests
     {
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id, CancellationToken token) =>
             Task.FromResult(PermissionDecision.Allowed);
+    }
+
+    private sealed class StatementCurrencies : ISettingsMoneyCandidateReader
+    {
+        public Task<IReadOnlyList<MoneyCurrencyCandidateV1>> GetMoneyCurrencyCandidatesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<MoneyCurrencyCandidateV1>>([new(StatementCurrency, "TRY", "SENTETIK")]);
     }
 
     private sealed class Mapping(Guid company) : ISettingsBankCsvMappingProviderV1

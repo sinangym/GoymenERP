@@ -102,6 +102,19 @@ public sealed partial class FinanceBankStatementImportServiceTests
     }
 
     [Fact]
+    public async Task Currency_less_legacy_CSV_keeps_valid_approved_account_context_without_a_currency_guess()
+    {
+        await using var run = new Run();
+        run.Currencies.Unavailable = true;
+        await run.ReserveAsync("SENTETIK-legacy-r");
+        Assert.Equal(CommandOutcome.Succeeded, (await run.ParseAsync("SENTETIK-legacy-p", Csv)).Outcome);
+        Assert.All(await run.Db.BankStatementLines.ToListAsync(), x => Assert.Null(x.CurrencyText));
+        var detail = await run.Service.GetAuthorizedAsync(run.Context, run.ImportId, default);
+        Assert.Equal(ReadOutcome.Found, detail.Outcome);
+        Assert.NotNull(detail.Detail);
+    }
+
+    [Fact]
     public async Task Settings_read_losing_native_authority_is_denied_before_currency_result_release()
     {
         await using var run = new Run();

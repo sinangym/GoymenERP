@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Finance.UnitTests;
 
-public sealed class FinanceBankStatementPersistenceModelTests
+public sealed partial class FinanceBankStatementPersistenceModelTests
 {
     [Fact]
     public void Statement_tables_are_company_bound_checked_unique_per_account_line_and_the_down_refuses_while_rows_exist()
