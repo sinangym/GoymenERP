@@ -22,7 +22,8 @@ public sealed partial class CounterpartyDbContext
     /// <summary>FNS-D121: active at version 1 without a deactivation; passive at version 2 with who/when/why.</summary>
     internal const string PartyIbanStateCheck = "([IsActive] = 1 AND [Version] = 1 AND [DeactivatedBy] IS NULL "
         + "AND [DeactivatedAtUtc] IS NULL AND [DeactivationReason] IS NULL) OR ([IsActive] = 0 AND [Version] = 2 "
-        + "AND LEN([DeactivatedBy]) > 0 AND [DeactivatedAtUtc] IS NOT NULL AND LEN([DeactivationReason]) > 0)";
+        + "AND [DeactivatedBy] IS NOT NULL AND LEN([DeactivatedBy]) > 0 AND [DeactivatedAtUtc] IS NOT NULL "
+        + "AND [DeactivationReason] IS NOT NULL AND LEN([DeactivationReason]) > 0)";
 
     private void ConfigurePartyIbans(ModelBuilder modelBuilder)
     {

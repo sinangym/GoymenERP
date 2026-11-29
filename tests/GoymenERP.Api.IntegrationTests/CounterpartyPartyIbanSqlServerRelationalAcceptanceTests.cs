@@ -33,6 +33,11 @@ public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
             using (var health = await client.GetAsync("/health/live")) health.EnsureSuccessStatusCode();
             var guard = Assert.IsType<SqlOperation>(new AddPartyIbans().DownOperations[0]).Sql;
             await ExecuteAsync(factory.DatabaseConnectionString, guard);
+            var evidenceMigration = new RequireInactivePartyIbanEvidence();
+            var evidenceUp = Assert.IsType<SqlOperation>(evidenceMigration.UpOperations[0]).Sql;
+            var evidenceDown = Assert.IsType<SqlOperation>(evidenceMigration.DownOperations[0]).Sql;
+            await ExecuteAsync(factory.DatabaseConnectionString, evidenceUp);
+            await ExecuteAsync(factory.DatabaseConnectionString, evidenceDown);
             var party = Guid.NewGuid();
             await using (var seed = factory.Services.CreateAsyncScope())
             {
@@ -91,6 +96,12 @@ public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
                 + "FROM counterparty.PartyIbans"))).Number);
             Assert.Equal(547, (await Assert.ThrowsAsync<SqlException>(() => ExecuteAsync(factory.DatabaseConnectionString,
                 "UPDATE counterparty.PartyIbans SET DeactivationReason = NULL"))).Number);
+            Assert.Equal(547, (await Assert.ThrowsAsync<SqlException>(() => ExecuteAsync(factory.DatabaseConnectionString,
+                "UPDATE counterparty.PartyIbans SET DeactivatedBy = NULL WHERE IsActive = 0"))).Number);
+            await ExecuteAsync(factory.DatabaseConnectionString, evidenceUp);
+            Assert.Equal(52496, (await Assert.ThrowsAsync<SqlException>(() =>
+                ExecuteAsync(factory.DatabaseConnectionString, evidenceDown))).Number);
+            await AssertLegacyEvidencePreflightAsync(factory.DatabaseConnectionString, evidenceUp);
             Assert.Equal(3, await ScalarAsync(factory.DatabaseConnectionString,
                 "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType LIKE N'counterparty.party-iban.%'"));
             Assert.Equal(3, await ScalarAsync(factory.DatabaseConnectionString, "SELECT COUNT(*) FROM counterparty.PartyIbanCommands"));
@@ -113,6 +124,32 @@ public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
         return new CounterpartyPartyIbanService(provider.GetRequiredService<CounterpartyDbContext>(), new User(company),
             provider.GetRequiredService<ICompanyContext>(), new Authority(), provider.GetRequiredService<IAuditEventCollector>(),
             TimeProvider.System);
+    }
+
+    private static async Task AssertLegacyEvidencePreflightAsync(string connectionString, string guard)
+    {
+        foreach (var column in new[] { "DeactivatedBy", "DeactivationReason" })
+        {
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+            try
+            {
+                await using var arrange = new SqlCommand(
+                    "ALTER TABLE counterparty.PartyIbans DROP CONSTRAINT CK_PartyIbans_State; "
+                    + $"UPDATE counterparty.PartyIbans SET [{column}] = NULL WHERE IsActive = 0;", connection, transaction);
+                await arrange.ExecuteNonQueryAsync();
+                await using var preflight = new SqlCommand(guard, connection, transaction);
+                Assert.Equal(52495, (await Assert.ThrowsAsync<SqlException>(async () =>
+                    await preflight.ExecuteNonQueryAsync())).Number);
+            }
+            finally
+            {
+                await transaction.RollbackAsync();
+            }
+            Assert.Equal(1, await ScalarAsync(connectionString,
+                $"SELECT COUNT(*) FROM counterparty.PartyIbans WHERE IsActive = 0 AND [{column}] IS NOT NULL"));
+        }
     }
 
     private static async Task ExecuteAsync(string connectionString, string sql)

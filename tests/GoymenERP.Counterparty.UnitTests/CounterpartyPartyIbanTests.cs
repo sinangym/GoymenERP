@@ -181,6 +181,18 @@ public sealed class CounterpartyPartyIbanTests
             Assert.Single(iban.GetCheckConstraints(), x => x.Name == "CK_PartyIbans_Content").Sql);
         Assert.Equal(CounterpartyDbContext.PartyIbanStateCheck,
             Assert.Single(iban.GetCheckConstraints(), x => x.Name == "CK_PartyIbans_State").Sql);
+        Assert.Contains("[DeactivatedBy] IS NOT NULL", CounterpartyDbContext.PartyIbanStateCheck);
+        Assert.Contains("[DeactivationReason] IS NOT NULL", CounterpartyDbContext.PartyIbanStateCheck);
+        var evidenceMigration = new RequireInactivePartyIbanEvidence();
+        var evidenceUp = Assert.IsType<SqlOperation>(evidenceMigration.UpOperations[0]).Sql;
+        Assert.Contains("THROW 52495", evidenceUp);
+        Assert.Contains("without backfill", evidenceUp);
+        Assert.Contains("UPDLOCK, HOLDLOCK", evidenceUp);
+        Assert.Single(evidenceMigration.UpOperations.OfType<SqlOperation>());
+        Assert.Equal(CounterpartyDbContext.PartyIbanStateCheck,
+            Assert.Single(evidenceMigration.UpOperations.OfType<AddCheckConstraintOperation>()).Sql);
+        Assert.Contains("THROW 52496", Assert.IsType<SqlOperation>(evidenceMigration.DownOperations[0]).Sql);
+        Assert.Single(evidenceMigration.DownOperations.OfType<SqlOperation>());
         var unique = Assert.Single(iban.GetIndexes(), x => x.IsUnique);
         Assert.Equal(new[] { "CompanyId", "PartyId", "Iban" }, unique.Properties.Select(x => x.Name).ToArray());
         Assert.Equal("[IsActive] = 1", unique.GetFilter());

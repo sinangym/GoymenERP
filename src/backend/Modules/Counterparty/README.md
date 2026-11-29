@@ -321,3 +321,8 @@ Grup içi işlem dökümü grup şirketini **yalnız** bu bağlantıyla tanır; 
 - Migration `AddPartyGroupCompanyLink`: nullable kolon, filtreli indeks, `organization.Companies`'e Restrict FK. Down guard
   **52271** bağlantılı cari varken reddeder (forward fix); bağlantı yoksa geri alınır. Party yazma koruması bu komutta yalnız
   `GroupCompanyId`, `Version`, `UpdatedAtUtc`, `RowVersion` değişimine izin verir.
+
+
+## Pasif IBAN kanıtı NULL koruması
+
+`20261129171245_RequireInactivePartyIbanEvidence`, pasifleştiren kişi ve gerekçe için SQL CHECK UNKNOWN boşluğunu kapatır. Up eksik geçmiş kanıtı `THROW 52495` ile reddeder; kayıtları kendiliğinden düzeltmez. Down, pasif IBAN varken güvenceyi zayıflatmamak için `THROW 52496` ile durur. Eski migration korunur; mevcut SQL fact'ı iki NULL reddi, legacy ön kontrolü ve transaction rollback ile geçmişin korunmasını kapsar. Gerçek SQL ve K3 kabulü bekler.

@@ -46,11 +46,13 @@ public sealed class CentralAuthorityRevalidationSqlServerRelationalAcceptanceTes
 
             await GrantAsync(factory, actor, company);
 
-            // One request: both ports resolve to the same scoped instance.
+            // WP8 decorates fresh authority with its execution fence; both paths still share the native scoped cache.
             await using var request = factory.Services.CreateAsyncScope();
             var cached = request.ServiceProvider.GetRequiredService<IErpAuthorizationService>();
             var fresh = request.ServiceProvider.GetRequiredService<IErpAuthorityRevalidationService>();
-            Assert.Same(cached, fresh);
+            Assert.Same(cached, request.ServiceProvider.GetRequiredService<IErpAuthorizationService>());
+            Assert.Same(fresh, request.ServiceProvider.GetRequiredService<IErpAuthorityRevalidationService>());
+            Assert.IsType<GoymenERP.Api.WorkRuntime.WorkDecisionAuthorityV1>(fresh);
 
             Assert.True(await cached.HasPermissionAsync(Permission, company));
             Assert.Equal(1, reads.Count);
