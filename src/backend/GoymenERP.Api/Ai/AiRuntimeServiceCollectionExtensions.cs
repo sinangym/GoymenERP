@@ -199,6 +199,11 @@ public static class AiRuntimeServiceCollectionExtensions
         services.TryAddScoped<IAiCommandLedgerV1, SqlAiCommandLedger>();
         services.TryAddScoped<IAiStepUpVerifierV1, AiLocalAccountStepUpVerifier>();
         services.AddScoped<AiCommandToolCatalog>();
+        services.AddScoped<GoymenERP.Modules.Work.Domain.IWorkAiCommandSourceV1>(provider =>
+            (GoymenERP.Modules.Work.Domain.IWorkAiCommandSourceV1)provider.GetRequiredService<GoymenERP.Modules.Work.Domain.IWorkCollaborationServiceV1>());
+        services.AddScoped<IAiOwnerToolV1, WorkCreateTaskAiToolV1>();
+        services.AddScoped<IAiOwnerToolV1, WorkAddNoteAiToolV1>();
+        services.AddScoped<IAiOwnerToolV1, WorkCompletePersonalTaskAiToolV1>();
         services.AddScoped<AiCommandPipeline>();
         // AI-D55/D56: native human email admission, not an AI command tool or an activated sender.
         services.TryAddScoped<AiEmailNativeAuthorityV1>();

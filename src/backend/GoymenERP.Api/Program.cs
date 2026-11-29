@@ -220,6 +220,9 @@ builder.Services.AddScoped<IWorkInboxSourceV1>(provider => new NativeApprovalWor
 builder.Services.AddScoped<IWorkInboxSourceV1>(provider => new NativeApprovalWorkInboxSourceV1(
     ActivatorUtilities.CreateInstance<SalesOrderDraftPendingApprovalAdapterV1>(provider)));
 builder.Services.AddScoped<WorkInboxReadQueryV1>();
+builder.Services.Configure<WorkExceptionHomeOptionsV1>(builder.Configuration.GetSection(WorkExceptionHomeOptionsV1.SectionName));
+builder.Services.AddScoped<IWorkExceptionHomeSourcesV1, WorkExceptionHomeSourcesV1>();
+builder.Services.AddScoped<WorkExceptionHomeReadV1>();
 // WP-A3c: Work READ tools for the AI catalog over the same inbox query (maker ≠ checker, owner permissions) and the
 // W1-C "my tasks" read. Registration only makes them candidates of the default-deny catalog; Ai:AllowedTools stays empty.
 builder.Services.AddScoped<GoymenERP.BuildingBlocks.Ai.IAiOwnerToolV1, GoymenERP.Api.WorkRuntime.Ai.WorkInboxAwaitingMeAiTool>();
@@ -689,6 +692,7 @@ app.MapFinanceOpenItemReadEndpoints();
 app.MapWorkApprovalEndpoints();
 app.MapWorkQueueEndpoints();
 app.MapWorkInboxEndpoints();
+app.MapWorkExceptionHomeEndpoints();
 app.MapWorkApprovalRuleEndpoints();
 app.MapWorkDelegationEndpoints();
 app.MapWorkDecisionEndpoints();
