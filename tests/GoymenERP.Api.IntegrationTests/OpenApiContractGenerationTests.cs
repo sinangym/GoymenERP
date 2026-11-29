@@ -34,6 +34,25 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly IReadOnlyList<OperationExpectation> ExpectedOperations =
     [
+        new("get", "/api/v1/accounting/fiscal-corrections/sources", "ListAccountingFiscalCorrectionSourcesV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "409:application/problem+json"),
+            ParameterValues: ["query:offset:false:type:integer|string;format:int32;pattern:^-?(?:0|[1-9]\\d*)$"]),
+        new("post", "/api/v1/accounting/fiscal-corrections/preview", "PreviewAccountingFiscalCorrectionV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "409:application/problem+json", "422:application/problem+json"),
+            "#/components/schemas/AccountingFiscalCorrectionSelectionV1"),
+        new("post", "/api/v1/accounting/fiscal-corrections", "ProposeAccountingFiscalCorrectionV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "409:application/problem+json", "422:application/problem+json"),
+            "#/components/schemas/ProposeAccountingFiscalCorrectionV1"),
+        new("get", "/api/v1/accounting/fiscal-corrections/pending", "ListAccountingFiscalCorrectionsV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "409:application/problem+json"),
+            ParameterValues: ["query:offset:false:type:integer|string;format:int32;pattern:^-?(?:0|[1-9]\\d*)$"]),
+        new("get", "/api/v1/accounting/fiscal-corrections/{id}", "GetAccountingFiscalCorrectionV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "409:application/problem+json", "404:application/problem+json"),
+            ParameterValues: ["path:id:true:type:string;format:uuid"]),
+        new("post", "/api/v1/accounting/fiscal-corrections/{id}/decision", "DecideAccountingFiscalCorrectionV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "409:application/problem+json", "422:application/problem+json"),
+            "#/components/schemas/DecideAccountingFiscalCorrectionV1",
+            ParameterValues: ["path:id:true:type:string;format:uuid"]),
         // C2: same durable C1 preview, restricted to the three native Work effects.
         new("post", "/api/v1/ai/work-commands/preview", "PreviewOwnAiWorkCommandV1",
             AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "415:"),
@@ -2772,6 +2791,12 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, string> ExpectedSuccessSchemas =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["ListAccountingFiscalCorrectionSourcesV1"] = "ref:AccountingFiscalCorrectionCandidatesV1",
+            ["PreviewAccountingFiscalCorrectionV1"] = "ref:AccountingFiscalCorrectionSourceWireV1",
+            ["ProposeAccountingFiscalCorrectionV1"] = "ref:AccountingFiscalCorrectionWriteWireV1",
+            ["ListAccountingFiscalCorrectionsV1"] = "ref:AccountingFiscalCorrectionPageWireV1",
+            ["GetAccountingFiscalCorrectionV1"] = "ref:AccountingFiscalCorrectionWireV1",
+            ["DecideAccountingFiscalCorrectionV1"] = "ref:AccountingFiscalCorrectionWriteWireV1",
             ["PreviewOwnAiWorkCommandV1"] = "ref:WorkAiCommandApiResultV1",
             ["ReviewOwnAiWorkCommandV1"] = "ref:WorkAiCommandApiResultV1",
             ["ApproveOwnAiWorkCommandPreviewV1"] = "ref:WorkAiCommandApiResultV1",
@@ -3626,6 +3651,12 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> RequiredCompanyOperations =
     [
+        "ListAccountingFiscalCorrectionSourcesV1",
+        "PreviewAccountingFiscalCorrectionV1",
+        "ProposeAccountingFiscalCorrectionV1",
+        "ListAccountingFiscalCorrectionsV1",
+        "GetAccountingFiscalCorrectionV1",
+        "DecideAccountingFiscalCorrectionV1",
         "PreviewOwnAiWorkCommandV1",
         "ReviewOwnAiWorkCommandV1",
         "ApproveOwnAiWorkCommandPreviewV1",
@@ -4471,6 +4502,8 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> IdempotentOperations =
     [
+        "ProposeAccountingFiscalCorrectionV1",
+        "DecideAccountingFiscalCorrectionV1",
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
         "AddWorkRecordNoteV1",
         "CancelWorkTaskV1",
@@ -4910,6 +4943,8 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, HashSet<int>> ReplayableResponseStatuses =
         new Dictionary<string, HashSet<int>>(StringComparer.Ordinal)
         {
+            ["ProposeAccountingFiscalCorrectionV1"] = [200, 409],
+            ["DecideAccountingFiscalCorrectionV1"] = [200, 409],
             // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
             ["AddWorkRecordNoteV1"] = [201, 409],
             ["CancelWorkTaskV1"] = [200, 409],
@@ -5895,6 +5930,7 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> CodeLessProblemResponses =
     [
+        "GetAccountingFiscalCorrectionV1:404",
         "ReviewOwnAiWorkCommandV1:404",
         "ApproveOwnAiWorkCommandPreviewV1:404",
         "ExecuteOwnApprovedAiWorkCommandV1:404",
@@ -6323,6 +6359,12 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> MixedProblemResponses =
     [
+        "ListAccountingFiscalCorrectionSourcesV1:400",
+        "PreviewAccountingFiscalCorrectionV1:400",
+        "ProposeAccountingFiscalCorrectionV1:400",
+        "ListAccountingFiscalCorrectionsV1:400",
+        "GetAccountingFiscalCorrectionV1:400",
+        "DecideAccountingFiscalCorrectionV1:400",
         "PreviewOwnAiWorkCommandV1:400",
         "ReviewOwnAiWorkCommandV1:400",
         "ApproveOwnAiWorkCommandPreviewV1:400",
@@ -6731,6 +6773,21 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, string[]> AdditionalProblemCodes =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
+            ["ListAccountingFiscalCorrectionSourcesV1:409"] = ["accounting_concurrent_change"],
+            ["PreviewAccountingFiscalCorrectionV1:409"] = ["accounting_concurrent_change"],
+            ["PreviewAccountingFiscalCorrectionV1:422"] = ["accounting_amount_scale_exceeded", "accounting_money_profile_company_mismatch", "accounting_money_profile_invalid", "accounting_money_profile_not_in_effect", "settings_access_denied", "settings_money_profile_not_found", "settings_profile_invalid", "settings_provider_unavailable"],
+            ["ProposeAccountingFiscalCorrectionV1:409"] = ["accounting_concurrent_change"],
+            ["ProposeAccountingFiscalCorrectionV1:422"] = ["accounting_amount_scale_exceeded", "accounting_money_profile_company_mismatch", "accounting_money_profile_invalid", "accounting_money_profile_not_in_effect", "settings_access_denied", "settings_money_profile_not_found", "settings_profile_invalid", "settings_provider_unavailable"],
+            ["ListAccountingFiscalCorrectionsV1:409"] = ["accounting_concurrent_change"],
+            ["GetAccountingFiscalCorrectionV1:409"] = ["accounting_concurrent_change"],
+            ["DecideAccountingFiscalCorrectionV1:409"] = ["accounting_concurrent_change", "accounting_period_not_found", "accounting_value_does_not_fit"],
+            ["DecideAccountingFiscalCorrectionV1:422"] = ["accounting_amount_scale_exceeded", "accounting_company_mismatch", "accounting_correction_content_conflict", "accounting_correction_identity_conflict", "accounting_invalid_dates", "accounting_invalid_reference", "accounting_journal_line_invalid", "accounting_journal_not_found", "accounting_journal_too_few_lines", "accounting_journal_unbalanced", "accounting_money_profile_company_mismatch", "accounting_money_profile_invalid", "accounting_money_profile_not_in_effect", "accounting_period_closed", "accounting_period_does_not_cover_date", "accounting_period_invalid", "settings_access_denied", "settings_money_profile_not_found", "settings_profile_invalid", "settings_provider_unavailable"],
+            ["ListAccountingFiscalCorrectionSourcesV1:400"] = ["accounting_request_invalid"],
+            ["PreviewAccountingFiscalCorrectionV1:400"] = ["accounting_request_invalid"],
+            ["ProposeAccountingFiscalCorrectionV1:400"] = ["accounting_request_invalid"],
+            ["ListAccountingFiscalCorrectionsV1:400"] = ["accounting_request_invalid"],
+            ["GetAccountingFiscalCorrectionV1:400"] = ["accounting_request_invalid"],
+            ["DecideAccountingFiscalCorrectionV1:400"] = ["accounting_request_invalid"],
             ["PrepareAiBankInstitutionFormFromTextV1:422"] = ["ai_bank_preparation_untrusted_output"],
             ["PrepareCriticalRoleRequestFromTextV1:422"] = ["ai_critical_request_untrusted_output"],
             ["PreviewCriticalRoleRequestHumanFormV1:422"] = ["ai_critical_request_untrusted_output"],
@@ -8229,6 +8286,63 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, ComponentSchemaExpectation> ExpectedSuccessComponentSchemas =
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
+            ["AccountingFiscalCorrectionCandidatesV1"] = ObjectSchema(["items", "nextOffset"],
+                ("items", "type:array;items:ref:AccountingFiscalCorrectionCandidateV1"),
+                ("nextOffset", "type:integer|null|string;format:int32")),
+            ["AccountingFiscalCorrectionCandidateV1"] = ObjectSchema(["sourceId", "sourceLineId", "sourceVersion", "journalId", "invoiceNumber", "sourceLineNumber", "sourceQuantity", "unitId", "currentPurpose"],
+                ("currentPurpose", "type:string"),
+                ("invoiceNumber", "type:null|string"),
+                ("journalId", "type:string;format:uuid"),
+                ("sourceId", "type:string;format:uuid"),
+                ("sourceLineId", "type:string;format:uuid"),
+                ("sourceLineNumber", "type:integer|string;format:int32"),
+                ("sourceQuantity", "type:string"),
+                ("sourceVersion", "type:string"),
+                ("unitId", "type:string;format:uuid")),
+            ["AccountingFiscalCorrectionSourceWireV1"] = ObjectSchema(["companyId", "sourceId", "sourceLineId", "sourceVersion", "journalId", "sourceLineNumber", "sourceQuantity", "sourceNet", "selectedQuantity", "selectedValue", "previouslyCorrectedQuantity", "previouslyCorrectedValue", "currencyId", "moneyScale", "currentPurpose", "targetPurpose", "currentAccountId", "targetAccountId", "targetMappingVersion", "preparationVersion"],
+                ("companyId", "type:string;format:uuid"),
+                ("currencyId", "type:string;format:uuid"),
+                ("currentAccountId", "type:string;format:uuid"),
+                ("currentPurpose", "type:string"),
+                ("journalId", "type:string;format:uuid"),
+                ("moneyScale", "type:integer|string;format:int32"),
+                ("preparationVersion", "type:string"),
+                ("previouslyCorrectedQuantity", "type:string"),
+                ("previouslyCorrectedValue", "type:string"),
+                ("selectedQuantity", "type:string"),
+                ("selectedValue", "type:string"),
+                ("sourceId", "type:string;format:uuid"),
+                ("sourceLineId", "type:string;format:uuid"),
+                ("sourceLineNumber", "type:integer|string;format:int32"),
+                ("sourceNet", "type:string"),
+                ("sourceQuantity", "type:string"),
+                ("sourceVersion", "type:string"),
+                ("targetAccountId", "type:string;format:uuid"),
+                ("targetMappingVersion", "type:string"),
+                ("targetPurpose", "type:string")),
+            ["AccountingFiscalCorrectionWireV1"] = ObjectSchema(["proposalId", "version", "status", "source", "periodId", "accountingDate", "reason", "preparedBy", "preparedAtUtc", "decidedBy", "decidedAtUtc", "decisionReason", "correctionJournalId", "externalReconciliationState", "originalCorrelationId"],
+                ("accountingDate", "type:string;format:date"),
+                ("correctionJournalId", "type:null|string;format:uuid"),
+                ("decidedAtUtc", "type:null|string;format:date-time"),
+                ("decidedBy", "type:null|string"),
+                ("decisionReason", "type:null|string"),
+                ("externalReconciliationState", "type:string"),
+                ("originalCorrelationId", "type:string"),
+                ("periodId", "type:string;format:uuid"),
+                ("preparedAtUtc", "type:string;format:date-time"),
+                ("preparedBy", "type:string"),
+                ("proposalId", "type:string;format:uuid"),
+                ("reason", "type:string"),
+                ("source", "ref:AccountingFiscalCorrectionSourceWireV1"),
+                ("status", "type:string"),
+                ("version", "type:string")),
+            ["AccountingFiscalCorrectionWriteWireV1"] = ObjectSchema(["proposal", "isReplay", "originalCorrelationId"],
+                ("isReplay", "type:boolean"),
+                ("originalCorrelationId", "type:string"),
+                ("proposal", "ref:AccountingFiscalCorrectionWireV1")),
+            ["AccountingFiscalCorrectionPageWireV1"] = ObjectSchema(["items", "nextOffset"],
+                ("items", "type:array;items:ref:AccountingFiscalCorrectionWireV1"),
+                ("nextOffset", "type:integer|null|string;format:int32")),
             ["WorkAiCommandApiResultV1"] = ObjectSchema(["companyId", "status", "reasonCode", "preview", "approvalId", "resultVersion", "isReplay"],
                 ("approvalId", "type:null|string;format:uuid"),
                 ("companyId", "type:string;format:uuid"),
@@ -17370,6 +17484,23 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, ComponentSchemaExpectation> ExpectedRequestComponentSchemas =
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
+            ["AccountingFiscalCorrectionSelectionV1"] = ObjectSchema(["sourceId", "sourceLineId", "expectedSourceVersion", "quantity", "targetPurpose"],
+                ("expectedSourceVersion", "type:string"),
+                ("quantity", "type:number|string;format:double"),
+                ("sourceId", "type:string;format:uuid"),
+                ("sourceLineId", "type:string;format:uuid"),
+                ("targetPurpose", "type:string")),
+            ["ProposeAccountingFiscalCorrectionV1"] = ObjectSchema(["proposalId", "selection", "expectedPreparationVersion", "periodId", "accountingDate", "reason"],
+                ("accountingDate", "type:string;format:date"),
+                ("expectedPreparationVersion", "type:string"),
+                ("periodId", "type:string;format:uuid"),
+                ("proposalId", "type:string;format:uuid"),
+                ("reason", "type:string"),
+                ("selection", "ref:AccountingFiscalCorrectionSelectionV1")),
+            ["DecideAccountingFiscalCorrectionV1"] = ObjectSchema(["expectedVersion", "approve", "reason"],
+                ("approve", "type:boolean"),
+                ("expectedVersion", "type:integer|string;format:int64"),
+                ("reason", "type:string")),
             ["WorkAiCommandProposalApiV1"] = ObjectSchema(["question", "toolId", "argumentsJson"],
                 ("argumentsJson", "type:string"),
                 ("question", "type:string"),
