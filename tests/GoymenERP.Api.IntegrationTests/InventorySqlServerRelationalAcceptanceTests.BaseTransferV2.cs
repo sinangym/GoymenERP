@@ -405,12 +405,89 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.StockScrapRecord }, Authorized))).Code);
     }
 
+    [SqlServerFact]
+    public async Task Known_base_cost_survives_native_dispatch_partial_acceptance_rollback_and_replay_without_new_value()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-KNOWN-COST", 10m);
+        await ApplyInvoiceCostCore(run, BaseReceiptCostEvent(receipt.Request, receipt.Result, 120m), new FirstCostPrerequisites());
+        var version = (await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId))).ToString(CultureInfo.InvariantCulture);
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "10", version);
+        await AssertBaseTransferPoolAsync(run, plan.SourceLocationId, 0m, 12m);
+        var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "4", At.AddHours(2));
+        var metadata = Metadata(run);
+        await using (var failure = run.Store(CompanyA, new RejectBaseTransferAcceptanceCommand()))
+            await Assert.ThrowsAsync<IOException>(() => failure.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, metadata, Authorized));
+        await AssertBaseTransferPoolAsync(run, plan.SourceLocationId, 0m, 12m);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.ExactCostPools WHERE LocationId=@id", ("@id", plan.DestinationLocationId)));
+        await using (var owner = run.Store(CompanyA))
+        {
+            await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, metadata, Authorized);
+            Assert.True((await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, metadata, Authorized)).IsReplay);
+        }
+        await AssertBaseTransferPoolAsync(run, plan.DestinationLocationId, 4m, 12m);
+        var last = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "6", At.AddHours(3));
+        await using (var owner = run.Store(CompanyA))
+            Assert.Equal("Accepted", (await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, Metadata(run), Authorized)).Transfer.Status);
+        await AssertBaseTransferPoolAsync(run, plan.SourceLocationId, 0m, 12m);
+        await AssertBaseTransferPoolAsync(run, plan.DestinationLocationId, 10m, 12m);
+        Assert.Equal(120m, await run.ScalarAsync<decimal>("SELECT SUM(s.BaseAmount) FROM inventory.MovementCostStamps s JOIN inventory.Movements m ON m.Id=s.MovementId AND m.CompanyId=s.CompanyId WHERE m.SourceId=@id AND m.Kind=9 AND s.CurrencyId=@currency", ("@id", plan.TransferId), ("@currency", GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.MovementCostStamps s JOIN inventory.Movements m ON m.Id=s.MovementId WHERE m.SourceId=@id AND (s.UnitCostPerKg IS NOT NULL OR s.Amount IS NOT NULL)", ("@id", plan.TransferId)));
+    }
+
+    [SqlServerFact]
+    public async Task Known_base_dispatch_cancellation_restores_original_cost_after_stale_refusal_and_replays_once()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-CANCEL-COST", 10m);
+        await ApplyInvoiceCostCore(run, BaseReceiptCostEvent(receipt.Request, receipt.Result, 120m), new FirstCostPrerequisites());
+        var version = (await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId))).ToString(CultureInfo.InvariantCulture);
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "10", version);
+        var cancel = new CancelInventoryTransferDispatchV1("2", At.AddHours(2), "SENTETIK physical departure cancelled");
+        await using (var owner = run.Store(CompanyA))
+        {
+            var error = await Assert.ThrowsAsync<InventoryTransferException>(() => owner.Store.CancelBaseDispatchAsync(plan.TransferId, cancel with { ExpectedTransferVersion = "1" }, null, null, Metadata(run), Authorized));
+            Assert.Equal(InventoryTransferCodesV1.TransferVersionConflict, error.Code);
+        }
+        await AssertBaseTransferPoolAsync(run, plan.SourceLocationId, 0m, 12m);
+        var metadata = Metadata(run);
+        await using (var owner = run.Store(CompanyA))
+        {
+            Assert.Equal("DispatchCancelled", (await owner.Store.CancelBaseDispatchAsync(plan.TransferId, cancel, null, null, metadata, Authorized)).Transfer.Status);
+            Assert.True((await owner.Store.CancelBaseDispatchAsync(plan.TransferId, cancel, null, null, metadata, Authorized)).IsReplay);
+        }
+        await AssertBaseTransferPoolAsync(run, plan.SourceLocationId, 10m, 12m);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.ExactCostPools WHERE LocationId=@id", ("@id", plan.DestinationLocationId)));
+        Assert.Equal(10m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+    }
+
+    [SqlServerFact]
+    public async Task Unpriced_base_transfer_acceptance_does_not_invent_a_known_pool_or_transfer_cost()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-UNKNOWN-COST");
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
+        var accept = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "3", At.AddHours(2));
+        await using (var owner = run.Store(CompanyA))
+            await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accept, Metadata(run), Authorized);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.ExactCostPools WHERE Status=1"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.MovementCostStamps s JOIN inventory.Movements m ON m.Id=s.MovementId WHERE m.SourceId=@id AND s.BaseAmount IS NOT NULL", ("@id", plan.TransferId)));
+    }
+
+    private static async Task AssertBaseTransferPoolAsync(Run run, Guid location, decimal quantity, decimal average)
+    {
+        await using var db = run.Context(CompanyA);
+        var row = await db.ExactCostPools.SingleAsync(x => x.LocationId == location && x.CurrencyId == GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira);
+        Assert.Equal((int)AverageCostStatus.Known, row.Status);
+        Assert.Equal(average, row.AverageCostPerBaseUnit);
+        Assert.Null(row.AverageCostPerKg);
+        var ratio = JsonSerializer.Deserialize<InventoryExactCostRatioV1>(row.QuantityRatioJson!, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.Value();
+        Assert.Equal(0, ratio.CompareTo(ExactCostRatio.Of(quantity)));
+    }
+
     private static async Task<PlanInventoryTransferV2> DispatchBaseFixtureAsync(Run run,
-        InventoryUnorderedGoodsReceiptRequestV2 request, InventoryUnorderedGoodsReceiptResultV2 result, string quantity)
+        InventoryUnorderedGoodsReceiptRequestV2 request, InventoryUnorderedGoodsReceiptResultV2 result, string quantity, string? currentLabelVersion = null)
     {
         var plan = new PlanInventoryTransferV2(Guid.NewGuid(), request.LocationId, "Company", CompanyA,
             await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
-            [new(Guid.NewGuid(), request.LabelId, result.LabelVersion, quantity)]);
+            [new(Guid.NewGuid(), request.LabelId, currentLabelVersion ?? result.LabelVersion, quantity)]);
         var dispatch = TransferDispatch();
         await using var scope = run.Store(CompanyA);
         await scope.Store.PlanBaseAsync(plan, Metadata(run), Authorized);

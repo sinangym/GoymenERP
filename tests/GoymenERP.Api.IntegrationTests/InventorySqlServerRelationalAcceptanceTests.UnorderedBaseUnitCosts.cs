@@ -150,7 +150,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await transaction.CommitAsync(); return (request, result);
     }
     // Explicit synthetic invoice-publisher fixture. The Inventory receipt/hash/movement/balance/pool are actual native SQL records.
-    private static WorkInboxEventV1 BaseReceiptCostEvent(InventoryUnorderedGoodsReceiptRequestV2 request, InventoryUnorderedGoodsReceiptResultV2 receipt)
+    private static WorkInboxEventV1 BaseReceiptCostEvent(InventoryUnorderedGoodsReceiptRequestV2 request, InventoryUnorderedGoodsReceiptResultV2 receipt, decimal netAmount = 100.01m)
     {
         var lineId = Guid.NewGuid(); var source = request.Source;
         var marker = new InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1(Guid.NewGuid(), new string('b', 64), 1,
@@ -158,8 +158,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             receipt.LabelVersion, source.ProductId, source.ExpectedProductVersion, source.UnitId, source.UnitProfileId,
             source.UnitProfileVersion, 0, request.BaseQuantity!.Value);
         var invoice = new InventoryPurchaseInvoiceCostSourceV1(CompanyA, Guid.NewGuid(), 3, Guid.NewGuid(),
-            SettingsCurrencyIdentitiesV1.TurkishLira, 100.01m, null, source.BusinessDate, "synthetic-finalizer",
-            [new(lineId, 1, "material", "resale", 100.01m, null, UnorderedGoodsCostSource: marker,
+            SettingsCurrencyIdentitiesV1.TurkishLira, netAmount, null, source.BusinessDate, "synthetic-finalizer",
+            [new(lineId, 1, "material", "resale", netAmount, null, UnorderedGoodsCostSource: marker,
                 QuantityProof: new(lineId, source.ProductId, source.UnitId, request.BaseQuantity.Value, source.UnitProfileId, source.UnitProfileVersion, 0))],
             new(Guid.NewGuid(), 1, new string('a', 64), Guid.NewGuid()));
         return new(InventoryPurchaseInvoiceCostInboxV1.SourceName, Guid.NewGuid(), CompanyA, InventoryPurchaseInvoiceCostInboxV1.EventType,

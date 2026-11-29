@@ -66,10 +66,27 @@ public sealed partial class InventoryStore
                     stamp.EvidenceJson = JsonSerializer.Serialize(proof, CostJson);
                 }
                 else if (complete && pool is not null && line.Direction == StockDirection.Out
-                    && movement.Kind is StockMovementKind.Issue or StockMovementKind.Scrap)
+                    && movement.Kind is StockMovementKind.Issue or StockMovementKind.Scrap or StockMovementKind.TransferDispatch)
                 {
                     admittedUnit = pool.AverageCostPerBaseUnit;
                     after = pool.RemoveInBaseUnit(costBinding, ExactCostRatio.Of(quantity));
+                }
+                else if (complete && line.Direction == StockDirection.In
+                    && movement.Kind is StockMovementKind.TransferAccept or StockMovementKind.TransferDispatchCancellation)
+                {
+                    var original = await BaseTransferDispatchCostAsync(movement.Source.Id, line, currency, token);
+                    if (original is not null)
+                    {
+                        pool ??= ExactAverageCostPool.InBaseUnit(costBinding, ExactCostRatio.Of(0m), 0m);
+                        admittedUnit = original.BaseUnitCost!.Value;
+                        after = pool.AddInBaseUnit(costBinding, ExactCostRatio.Of(quantity), ExactCostRatio.Of(admittedUnit.Value).Multiply(quantity));
+                        stamp.EvidenceJson = JsonSerializer.Serialize(new
+                        {
+                            transferDispatchMovementId = original.MovementId,
+                            transferDispatchLineNumber = original.LineNumber,
+                            transferDispatchLedgerVersion = original.BaseLedgerVersion,
+                        }, CostJson);
+                    }
                 }
                 var isNew = row is null;
                 row ??= new ExactCostPoolRow { CompanyId = movement.CompanyId, LocationId = position.LocationId,
@@ -94,6 +111,33 @@ public sealed partial class InventoryStore
             }
             if (own) physical[key] += line.Direction == StockDirection.In ? quantity : -quantity;
         }
+    }
+
+    // Incoming transfer cost is the immutable outgoing cost, never the destination's current
+    // average or a caller-provided price. Ambiguous/unpriced/mismatched source remains unavailable.
+    private async Task<MovementCostStampRow?> BaseTransferDispatchCostAsync(Guid transferId, StockMovementLine incoming,
+        Guid currency, CancellationToken token)
+    {
+        var position = incoming.Position; var binding = incoming.PhysicalQuantity.Binding!;
+        var sources = await (from movement in dbContext.Movements.AsNoTracking()
+            join line in dbContext.PhysicalMovementLines.OfType<BaseUnitMovementLineRow>().AsNoTracking() on movement.Id equals line.MovementId
+            join stamp in dbContext.MovementCostStamps.AsNoTracking()
+                on new { line.CompanyId, line.MovementId, line.LineNumber } equals new { stamp.CompanyId, stamp.MovementId, stamp.LineNumber }
+            where movement.Kind == (int)StockMovementKind.TransferDispatch && movement.SourceId == transferId
+                && movement.SourceKind == Domain.Transfers.InventoryTransfer.SourceKind && line.LabelId == position.LabelId
+                && line.Direction == (int)StockDirection.Out && line.ProductId == position.ProductId && line.Block == (int)position.Block
+                && line.OwnerKind == (int)position.Owner.Kind && line.OwnerId == position.Owner.Id
+                && line.CustodianKind == (int)StockPartyKind.Company && line.CustodianId == movement.CompanyId
+                && line.UnitId == binding.UnitId && line.UnitProfileId == binding.ProfileId
+                && line.UnitProfileVersion == binding.ProfileVersion && line.QuantityScale == binding.Scale && stamp.CurrencyId == currency
+            select new { Stamp = stamp, Quantity = line.BaseQuantity }).Take(2).ToArrayAsync(token);
+        if (sources.Length != 1) return null;
+        var source = sources[0]; var proof = source.Stamp;
+        if (proof.QuantityKind != 2 || proof.BaseUnitCost is not >= 0m || proof.BaseAmount is not >= 0m
+            || proof.BaseLedgerVersion is not >= 1 || source.Quantity <= 0m || incoming.PhysicalQuantity.Value > source.Quantity
+            || proof.UnitCostPerKg is not null || proof.Amount is not null || proof.UnitCostRatioJson is not null) return null;
+        var amount = ExactCostRatio.Of(proof.BaseUnitCost.Value).Multiply(source.Quantity);
+        return amount.TryToDecimal(out var scalar) && scalar == proof.BaseAmount.Value ? proof : null;
     }
 
     internal static bool MatchesBaseReceiptProof(InventoryBaseUnitReceiptCostV1 proof, StockMovement movement,
