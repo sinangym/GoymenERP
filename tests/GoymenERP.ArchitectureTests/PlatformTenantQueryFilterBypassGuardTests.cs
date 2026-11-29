@@ -525,7 +525,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 local test database lifecycle: +1 real-SQL Fact; runtime proof pending.
                 // W8 reference-list provider failure: +1 SQL lock-timeout Fact; runtime proof pending.
                 // Source candidate cf039b3eb: measured 92a49f71 -> 5a5c9e8e; semantic K3 acceptance remains pending.
-                "29274623e49e196436720e09e4b1eedeef091072bb9b78d1caaaad9d5f016798",
+                "d15ad969ddc8cf27e15757f6d54d798f6641bff768d9abea308c9172b302fbdc",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -584,7 +584,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // piece facts Down 52042, invoice match kilogram facts, order realization read) and +1 AK-8b Down fact, ordinal-sorted;
                 // SQL execution NOT_RUN; value from guard_fingerprint.py (e31a4690… -> 86a08087…).
                 // Source candidate cf039b3eb: measured 5589a5a5 -> ae11fdc4; semantic K3 acceptance remains pending.
-                "ae11fdc482f30608853346a3f449c1b99053a0a46d143c2c9ec53b8701b8cdd0",
+                "eed82ad238eb9b9dd916997d2dcffa6b2f0f1c2cd4c723e54d2a970033385bd9",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
