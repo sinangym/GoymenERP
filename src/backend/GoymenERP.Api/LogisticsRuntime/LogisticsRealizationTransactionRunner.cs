@@ -46,35 +46,44 @@ internal sealed class LogisticsRealizationTransactionRunner(
             await beforeCommit(cancellationToken);
             if (!company.IsResolved || company.CompanyId != companyId) throw new LogisticsInstructionServiceException(403, "forbidden");
         }
-        await using var owned = await logistics.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        try
+        var completed = await RunCoreAsync();
+        // Commit/dispose may await external work. Revalidate the captured owner before
+        // disclosing success; a release refusal cannot roll back the committed operation.
+        await Fence();
+        return completed;
+
+        async Task<T> RunCoreAsync()
         {
-            await Fence();
-            var result = await operation(cancellationToken);
-            // Includes native SaveChanges and its Audit interceptor. Callback is the captured owner
-            // company/actor/permission fence, including the host's live delegation decorator.
-            await Fence();
-            if (audit.HasPendingDrafts)
+            await using var owned = await logistics.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            try
             {
-                await audit.WritePendingAsync(owned.GetDbTransaction(), cancellationToken);
                 await Fence();
+                var result = await operation(cancellationToken);
+                // Includes native SaveChanges and its Audit interceptor. Callback is the captured owner
+                // company/actor/permission fence, including the host's live delegation decorator.
+                await Fence();
+                if (audit.HasPendingDrafts)
+                {
+                    await audit.WritePendingAsync(owned.GetDbTransaction(), cancellationToken);
+                    await Fence();
+                }
+                if (audit.HasPendingDrafts) throw new LogisticsInstructionServiceException(503, LogisticsPlanExcessV1.Unavailable);
+                await Fence();
+                await owned.CommitAsync(cancellationToken);
+                return result;
             }
-            if (audit.HasPendingDrafts) throw new LogisticsInstructionServiceException(503, LogisticsPlanExcessV1.Unavailable);
-            await Fence();
-            await owned.CommitAsync(cancellationToken);
-            return result;
-        }
-        catch
-        {
-            var rolledBack = await RollBackAsync(owned, CancellationToken.None);
-            try { await owned.DisposeAsync(); }
-            finally
+            catch
             {
-                logistics.ChangeTracker.Clear();
-                audit.DiscardPending();
+                var rolledBack = await RollBackAsync(owned, CancellationToken.None);
+                try { await owned.DisposeAsync(); }
+                finally
+                {
+                    logistics.ChangeTracker.Clear();
+                    audit.DiscardPending();
+                }
+                if (!rolledBack) throw new LogisticsInstructionServiceException(503, LogisticsPlanExcessV1.Unavailable);
+                throw;
             }
-            if (!rolledBack) throw new LogisticsInstructionServiceException(503, LogisticsPlanExcessV1.Unavailable);
-            throw;
         }
     }
 

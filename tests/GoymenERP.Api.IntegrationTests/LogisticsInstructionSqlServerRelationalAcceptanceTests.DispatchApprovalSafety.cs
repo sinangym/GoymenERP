@@ -1,4 +1,5 @@
 using System.Transactions;
+using System.Data.Common;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Domain.Events;
@@ -17,6 +18,51 @@ namespace GoymenERP.Api.IntegrationTests;
 // Native dispatch APPROVE boundary only. Existing lifecycle fixture owns all shipments/numbering; no alternate calculator.
 public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTests
 {
+    [SqlServerFact]
+    public async Task Dispatch_post_commit_and_dispose_authority_loss_withholds_success_but_preserves_one_original_approval_and_replay()
+    {
+        foreach (var phase in new[] { "commit", "dispose" })
+        {
+            await using var run = await Run.StartAsync();
+            var note = await DraftedInstructionAsync(run, Owners.For(CompanyA));
+            var probe = new LogisticsFinalReleaseProbe(phase);
+            await using var scope = DispatchApprovalScope(run, probe: probe);
+            var version = (await scope.Store.FindInstructionAsync(note.Id))!.Instruction.Version;
+            var envelope = run.Envelope("dispatch-release-" + phase) with { ActorId = "SENTETIK-independent-checker" };
+            var hash = Hash("dispatch-release-" + phase);
+            Task Fence(CancellationToken _)
+            {
+                if (probe.Lost)
+                {
+                    Assert.Null(scope.Context.Database.CurrentTransaction);
+                    throw new LogisticsInstructionServiceException(403, "forbidden");
+                }
+                return Task.CompletedTask;
+            }
+            probe.Armed = true;
+            var denied = await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() =>
+                scope.Store.ApproveDispatchNoteOwnedAsync(envelope, hash, note.Id, note.Note, version, Approved, Fence));
+            Assert.Equal(403, denied.Status); Assert.True(probe.Lost);
+            Assert.Null(scope.Context.Database.CurrentTransaction); Assert.False(scope.Writer.HasPendingDrafts);
+            Assert.Equal(version + 1, await run.ScalarAsync<long>("SELECT Version FROM logistics.LoadingInstructions WHERE Id=@id", ("@id", note.Id)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM logistics.LoadingAttempts WHERE CommandName=@command AND InstructionId=@id",
+                ("@command", LogisticsCommands.ApproveDispatchNoteV1), ("@id", note.Id)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityId=@id AND EventType=N'logistics.loading-instruction.dispatch-note-approved.v1'", ("@id", note.Id.ToString("D"))));
+            // Even a stored replay must not escape when authority is lost during its own disposal.
+            probe.Lost = false;
+            Assert.Equal(403, (await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() =>
+                scope.Store.FindDispatchNoteApprovalReplayAsync(envelope, hash, note.Id, note.Note, version, Fence))).Status);
+            probe.Armed = false; probe.Lost = false;
+            var replay = await scope.Store.FindDispatchNoteApprovalReplayAsync(envelope, hash, note.Id, note.Note, version, Fence);
+            Assert.NotNull(replay); Assert.True(replay.CommandReceiptProven);
+            Assert.Equal(version + 1, replay.DispatchNoteApprovalReceipt!.ApprovedVersion);
+            Assert.Equal(envelope.CorrelationId, replay.DispatchNoteApprovalReceipt.OriginalCorrelationId);
+            Assert.Equal("IRS-000001", replay.Instruction!.Instruction.DispatchNotes.Single(n => n.DispatchNoteId == note.Note).Number!.Text);
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM logistics.LoadingAttempts WHERE CommandName=@command AND InstructionId=@id",
+                ("@command", LogisticsCommands.ApproveDispatchNoteV1), ("@id", note.Id)));
+        }
+    }
+
     [SqlServerFact]
     public async Task Dispatch_owned_fresh_authority_loss_before_or_after_actual_save_rolls_back_number_attempt_and_same_audit_then_same_key_retries()
     {
@@ -179,6 +225,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", LogisticsDbContext.Schema));
         if (interceptAudit) options.AddInterceptors(new AuditSaveChangesInterceptor(collector, company));
         if (probe is not null) options.AddInterceptors(probe);
+        if (probe is LogisticsFinalReleaseProbe release)
+            options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
         var context = new LogisticsDbContext(options.Options, company);
         return new(context, new LogisticsStore(context, company, collector, TimeProvider.System, writer), auditScope, company);
     }
@@ -198,6 +246,19 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         public Guid CompanyId { get; set; }
         public void Set(Guid id) => CompanyId = id; // Explicit drift-only test double; never re-Set real immutable CompanyContext.
     }
+    // Real native SQL commit/dispose; only the current owner authority refusal is controlled.
+    private sealed class LogisticsFinalReleaseProbe(string phase) : DbTransactionInterceptor
+    {
+        public bool Armed, Lost;
+        public void Disposed() { if (Armed && phase == "dispose") Lost = true; }
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            if (Armed && phase == "commit") Lost = true;
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class DispatchApprovalSaveProbe : SaveChangesInterceptor
     {
         public int Saves; public bool Saved; public bool ConcurrencyOnce;

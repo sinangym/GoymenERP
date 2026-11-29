@@ -19,6 +19,41 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 {
     // Actual SQL/native plan proposal+approval/receipt/audit, controlled authority. No hosted Work/Identity acceptance.
     [SqlServerFact]
+    public async Task Plan_excess_post_commit_and_dispose_authority_loss_withholds_success_and_retains_one_capacity_approval_for_original_replay()
+    {
+        foreach (var phase in new[] { "commit", "dispose" })
+        {
+            await using var run = await Run.StartAsync();
+            var probe = new LogisticsFinalReleaseProbe(phase);
+            await using var frame = OwnedPlanExcessFrame(run, probe);
+            var (instruction, exception) = await SeedOwnedPlanException(run, frame);
+            var before = await run.CountsAsync(instruction);
+            var service = PlanApprovalService(frame, () => !probe.Lost);
+            var request = new ApproveLogisticsPlanExcessV1("1", "3");
+            var metadata = new LogisticsCommandMetadata("px-release-" + phase, run.Correlation, null, DateTimeOffset.UtcNow);
+            probe.Armed = true;
+            Assert.Equal(403, (await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() =>
+                service.ApproveAsync(exception, request, metadata))).Status);
+            Assert.True(probe.Lost); Assert.Null(frame.Db.Database.CurrentTransaction); Assert.False(frame.Writer.HasPendingDrafts);
+            Assert.Equal(20m, await frame.Db.Lines.Select(row => row.ApprovedPlanExcess).SingleAsync());
+            var retained = await run.CountsAsync(instruction);
+            Assert.Equal(before.Attempts + 1, retained.Attempts);
+            Assert.Equal(before.AuditEvents + 1, retained.AuditEvents);
+            Assert.Equal(1, await frame.Db.Attempts.CountAsync(row => row.CommandName == LogisticsPlanExcessV1.ApproveCommand));
+            probe.Lost = false;
+            Assert.Equal(403, (await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() =>
+                service.ApproveAsync(exception, request, metadata))).Status);
+            Assert.Equal(retained, await run.CountsAsync(instruction));
+            probe.Armed = false; probe.Lost = false;
+            var replay = await service.ApproveAsync(exception, request, metadata);
+            Assert.True(replay.IsReplay); Assert.Equal(metadata.CorrelationId, replay.OriginalCorrelationId);
+            Assert.Equal(("Approved", "2", "3"), (replay.Exception.Status, replay.Exception.Version, replay.Exception.InstructionVersion));
+            Assert.Equal(retained, await run.CountsAsync(instruction));
+            Assert.Equal(1, await frame.Db.Attempts.CountAsync(row => row.CommandName == LogisticsPlanExcessV1.ApproveCommand));
+        }
+    }
+
+    [SqlServerFact]
     public async Task Plan_excess_native_approval_post_save_authority_loss_rolls_back_capacity_receipt_and_real_audit_then_replays_exactly()
     {
         await using var run = await Run.StartAsync(); var probe = new PlanApprovalProbe();
@@ -165,6 +200,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         var options = new DbContextOptionsBuilder<LogisticsDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString)
             .AddInterceptors(new AuditSaveChangesInterceptor(collector, company));
         if (extra is not null) options.AddInterceptors(extra);
+        if (extra is LogisticsFinalReleaseProbe release)
+            options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
         var db = new LogisticsDbContext(options.Options, company);
         return new(db, new LogisticsStore(db, company, collector, TimeProvider.System), company, collector, writer,
             new LogisticsRealizationTransactionRunner(db, scope.ServiceProvider, TimeProvider.System), scope);

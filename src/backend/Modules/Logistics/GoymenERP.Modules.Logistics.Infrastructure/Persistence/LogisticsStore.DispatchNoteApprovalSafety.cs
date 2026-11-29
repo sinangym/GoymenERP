@@ -54,41 +54,50 @@ public sealed partial class LogisticsStore
             || dbContext.ChangeTracker.HasChanges() || dispatchNoteAuditWriter.HasPendingDrafts)
             throw Refused("logistics_dispatch_note_approval_unavailable", "Dispatch approval requires a clean owned transaction.");
         var companyId = RequireResolvedCompany();
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
         async Task Fence(CancellationToken ct)
         {
             if (RequireResolvedCompany() != companyId) throw Refused(LogisticsStoreCodes.CompanyContextMismatch, "Company changed.");
             await freshAuthority(ct);
             if (RequireResolvedCompany() != companyId) throw Refused(LogisticsStoreCodes.CompanyContextMismatch, "Company changed.");
         }
-        dispatchApprovalFence = Fence;
-        try
+        var completed = await RunCoreAsync();
+        // A committed result is released only after the owned transaction has disposed.
+        // Refusal here must not enter rollback or overwrite its immutable command receipt.
+        await Fence(token);
+        return completed;
+
+        async Task<T> RunCoreAsync()
         {
-            await Fence(token);
-            var result = await action();
-            await Fence(token);
-            if (dispatchNoteAuditWriter.HasPendingDrafts)
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+            dispatchApprovalFence = Fence;
+            try
             {
-                await dispatchNoteAuditWriter.WritePendingAsync(transaction.GetDbTransaction(), token);
                 await Fence(token);
+                var result = await action();
+                await Fence(token);
+                if (dispatchNoteAuditWriter.HasPendingDrafts)
+                {
+                    await dispatchNoteAuditWriter.WritePendingAsync(transaction.GetDbTransaction(), token);
+                    await Fence(token);
+                }
+                if (dispatchNoteAuditWriter.HasPendingDrafts) throw new InvalidOperationException("Dispatch audit is not flushed.");
+                await Fence(token);
+                await transaction.CommitAsync(token);
+                return result;
             }
-            if (dispatchNoteAuditWriter.HasPendingDrafts) throw new InvalidOperationException("Dispatch audit is not flushed.");
-            await Fence(token);
-            await transaction.CommitAsync(token);
-            return result;
-        }
-        catch (Exception exception)
-        {
-            try { await transaction.RollbackAsync(CancellationToken.None); }
-            finally
+            catch (Exception exception)
             {
-                try { await transaction.DisposeAsync(); }
-                finally { dbContext.ChangeTracker.Clear(); dispatchNoteAuditWriter.DiscardPending(); }
+                try { await transaction.RollbackAsync(CancellationToken.None); }
+                finally
+                {
+                    try { await transaction.DisposeAsync(); }
+                    finally { dbContext.ChangeTracker.Clear(); dispatchNoteAuditWriter.DiscardPending(); }
+                }
+                if (IsDeadlockVictim(exception)) throw LostAggregateRead(exception);
+                throw;
             }
-            if (IsDeadlockVictim(exception)) throw LostAggregateRead(exception);
-            throw;
+            finally { dispatchApprovalFence = null; }
         }
-        finally { dispatchApprovalFence = null; }
     }
 
     private Task DispatchApprovalFenceAsync(CancellationToken token) => dispatchApprovalFence?.Invoke(token) ?? Task.CompletedTask;
