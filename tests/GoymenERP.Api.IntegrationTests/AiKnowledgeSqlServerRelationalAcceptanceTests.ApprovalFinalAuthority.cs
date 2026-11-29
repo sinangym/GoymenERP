@@ -50,6 +50,19 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
                 var result = await accepted.Service.WithdrawAsync(id, new("1", "SENTETIK native withdrawal"), withdraw);
                 Assert.False(result.IsReplay); Assert.Equal("2", result.Approval.Version);
                 Assert.True((await accepted.Service.WithdrawAsync(id, new("1", "SENTETIK native withdrawal"), withdraw)).IsReplay);
+                // A fresh SQL scope must replay the immutable original approval, not the
+                // withdrawn row's current wire state. It must not activate the package again.
+                await using var replayScope = new ApprovalFinalAuthorityScope(connection, false);
+                var replay = await replayScope.Service.ApproveAsync(new("decision-index", PackageSha), approve);
+                Assert.True(replay.IsReplay); Assert.Equal(id, replay.Approval.Id);
+                Assert.Equal(("onayli", "1"), (replay.Approval.Status, replay.Approval.Version));
+                Assert.Null(replay.Approval.WithdrawnByUserId); Assert.Null(replay.Approval.WithdrawnAtUtc);
+                Assert.Null(replay.Approval.WithdrawnOriginCompanyId); Assert.Null(replay.Approval.WithdrawReason);
+                Assert.Equal(approve.CorrelationId, replay.OriginalCorrelationId);
+                Assert.Equal(AiKnowledgeApprovalStateV1.NotApproved,
+                    await new AiKnowledgeApprovalReaderV1(replayScope.Database)
+                        .GetStateAsync(AiKnowledgeSourceKindV1.DecisionIndex, PackageSha));
+                Assert.Equal(2L, (await replayScope.Database.Approvals.AsNoTracking().SingleAsync()).Version);
                 Assert.Equal(2, await accepted.Database.Attempts.CountAsync());
                 Assert.Equal(1, await ApprovalBoundaryAuditCountAsync(accepted.Database, withdraw.CorrelationId));
             }
