@@ -246,7 +246,7 @@ public sealed class ReportingServiceV1(
     private async Task<IReadOnlyList<IReadOnlyList<string?>>> PartyAgingRowsAsync(Actor actor, DateOnly asOf, bool receivable,
         CancellationToken cancellationToken)
     {
-        var answer = await partyAging.ReadAsync(actor.CompanyId, receivable, cancellationToken);
+        var answer = await partyAging.ReadAsOfAsync(actor.CompanyId, asOf, receivable, cancellationToken);
         RequireStill(actor);
         RequireFound(answer.Outcome, answer.CompanyId, actor);
         // A cut list is never presented as the whole sub-ledger.

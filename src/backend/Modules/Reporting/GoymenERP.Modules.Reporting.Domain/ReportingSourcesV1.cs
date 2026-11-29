@@ -129,6 +129,15 @@ public interface IReportingPartyAgingSourceV1
     const int MaximumItems = 10000;
 
     Task<ReportingPartyAgingSourceV1> ReadAsync(Guid companyId, bool receivable, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Historical outstanding amounts from the owner at the requested business date, including items
+    /// subsequently closed and excluding items not yet admitted. A current-only source cannot answer
+    /// this request by merely changing the due-date buckets.
+    /// </summary>
+    Task<ReportingPartyAgingSourceV1> ReadAsOfAsync(Guid companyId, DateOnly asOf, bool receivable,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ReportingPartyAgingSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
 }
 
 public sealed record ReportingPartyAgingItemV1(Guid PartyId, Guid CompanyAccountId, Guid CurrencyId, DateOnly? DueOn, string OutstandingAmount);

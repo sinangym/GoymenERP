@@ -318,12 +318,38 @@ public sealed class ReportingServiceTests
             Guid.Parse("e2000000-0000-4000-8000-000000000001"), new DateOnly(2026, 6, 30), "40"));
         var file = await harness.Service(Reader, ErpPermissions.ReportingAuditorPackageExport, ErpPermissions.FinanceOpenItemsRead,
             ErpPermissions.FinanceOpenItemsAmountRead).BuildAuditorPackageAsync(new("2026-01-01", "2026-06-30"));
+        Assert.Equal(new[] { new DateOnly(2026, 6, 30), new DateOnly(2026, 6, 30) }, harness.PartyAging.AskedAsOf);
         using var archive = new ZipArchive(new MemoryStream(file.Content));
         Assert.Contains("sections/payables-aging.csv", archive.Entries.Select(entry => entry.FullName));
         Assert.Contains("sections/receivables-aging.csv", archive.Entries.Select(entry => entry.FullName));
         var payables = new StreamReader(archive.GetEntry("sections/payables-aging.csv")!.Open()).ReadToEnd();
         // Due on the period end itself: 0 days overdue.
         Assert.Contains(",0,40,0,0,0,0,40,1", payables);
+    }
+
+    [Fact]
+    public async Task Current_balances_cannot_be_exported_as_complete_historical_aging_without_a_dated_owner_source()
+    {
+        var harness = new ReportingHarness();
+        harness.PartyAging.HistoricalConnected = false;
+        harness.PartyAging.Receivables.Add(new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 11, 1), "100"));
+        var permissions = new[] { ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead };
+        var error = await Assert.ThrowsAsync<ReportingException>(() => harness.Service(Reader, permissions).RunAsync("party-aging",
+            new Dictionary<string, string?> { ["asOf"] = "2026-10-31", ["direction"] = "receivable" }, null, null));
+        Assert.Equal(503, error.StatusCode);
+        Assert.Equal(ReportingProblemCodesV1.SourceNotConnected, error.Code);
+        var file = await harness.Service(Reader, [.. permissions, ErpPermissions.ReportingAuditorPackageExport])
+            .BuildAuditorPackageAsync(new("2026-01-01", "2026-10-31"));
+        using var archive = new ZipArchive(new MemoryStream(file.Content));
+        Assert.DoesNotContain(archive.Entries, entry => entry.FullName is "sections/receivables-aging.csv" or "sections/payables-aging.csv");
+        using var manifest = JsonDocument.Parse(new StreamReader(archive.GetEntry("manifest.json")!.Open()).ReadToEnd());
+        foreach (var id in new[] { "receivables-aging", "payables-aging" })
+        {
+            var section = Assert.Single(manifest.RootElement.GetProperty("sections").EnumerateArray(), item => item.GetProperty("id").GetString() == id);
+            Assert.Equal("not-connected", section.GetProperty("status").GetString());
+            Assert.False(section.GetProperty("complete").GetBoolean());
+        }
+        Assert.Empty(harness.PartyAging.Asked);
     }
 
     [Theory]

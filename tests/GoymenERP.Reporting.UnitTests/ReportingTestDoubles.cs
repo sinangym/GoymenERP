@@ -158,10 +158,22 @@ internal sealed class FakeTrialBalance : IReportingTrialBalanceSourceV1
 internal sealed class FakePartyAging : IReportingPartyAgingSourceV1
 {
     public List<(Guid Company, bool Receivable)> Asked { get; } = [];
+    public List<DateOnly> AskedAsOf { get; } = [];
+    public bool HistoricalConnected { get; set; } = true;
     public bool WindowFull { get; set; }
     public Action<bool>? AfterRead { get; set; }
     public List<ReportingPartyAgingItemV1> Receivables { get; } = [];
     public List<ReportingPartyAgingItemV1> Payables { get; } = [];
+
+    // These supplied fixture rows represent the requested historical owner image; no production
+    // historical reconstruction is claimed by this in-memory Reporting test double.
+    public Task<ReportingPartyAgingSourceV1> ReadAsOfAsync(Guid companyId, DateOnly asOf, bool receivable,
+        CancellationToken cancellationToken = default)
+    {
+        AskedAsOf.Add(asOf);
+        return HistoricalConnected ? ReadAsync(companyId, receivable, cancellationToken)
+            : Task.FromResult(new ReportingPartyAgingSourceV1(ReportingSourceOutcomeV1.NotConnected, companyId, [], false));
+    }
 
     public Task<ReportingPartyAgingSourceV1> ReadAsync(Guid companyId, bool receivable, CancellationToken cancellationToken = default)
     {
