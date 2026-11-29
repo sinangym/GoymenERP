@@ -66,6 +66,7 @@ public static class AiRuntimeServiceCollectionExtensions
         services.AddSingleton<IAiAnswerComposerV1>(_ => new FakeAiAnswerComposer(AiModelPlacementV1.Cloud));
         services.AddSingleton<IAiAnswerComposerV1>(_ => new FakeAiAnswerComposer(AiModelPlacementV1.OnPremises));
         services.AddScoped<IAiGatewayV1, AiGateway>();
+        services.AddScoped<ScheduledTasks.AiScheduledTaskBackgroundGatewayV1>();
         services.AddScoped<AiAskService>();
         services.AddScoped<Preparation.AiBankInstitutionPreparationServiceV1>();
         services.AddScoped<Preparation.AiBankInstitutionNaturalPreparationServiceV1>();

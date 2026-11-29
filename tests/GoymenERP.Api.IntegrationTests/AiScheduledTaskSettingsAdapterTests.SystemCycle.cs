@@ -10,6 +10,16 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class AiScheduledTaskSettingsAdapterTests
 {
     [Fact]
+    public async Task Company_scope_and_legacy_user_policy_ports_cannot_replace_a_missing_background_owner_port()
+    {
+        var f = new Fixture(); var ports = new SystemPorts(); var store = SystemStore(ports.Owner);
+        var cycle = new AiScheduledTaskSystemCycleV1(f.Company, Options.Create(f.Runtime), Options.Create(f.Options),
+            new Clock(), ports, store, ports, f.Schedules);
+        Assert.Equal(503, (await Assert.ThrowsAsync<AiScheduledTaskException>(() => cycle.RunAsync())).Status);
+        Assert.Equal(0, store.Writes); Assert.Equal(0, ports.Reads); Assert.Equal(0, f.Policy.Reads);
+    }
+
+    [Fact]
     public async Task Existing_Work_cycle_continuation_records_one_current_owner_digest_with_distinct_system_actor()
     {
         var f = new Fixture(); var ports = new SystemPorts(); var store = SystemStore(ports.Owner);
@@ -169,7 +179,7 @@ public sealed partial class AiScheduledTaskSettingsAdapterTests
             AiScheduledTaskEffectV1.Read, AiScheduledTaskStateV1.Active, 1, "work-schedule-1", Now, Now)
     };
     private static AiScheduledTaskSystemCycleV1 SystemCycle(Fixture f, IAiScheduledTaskPersistenceV1 store, SystemPorts ports) =>
-        new(f.Company, Options.Create(f.Runtime), Options.Create(f.Options), new Clock(), ports, store, ports, f.Schedules, f.Policy, f.Ledger);
+        new(f.Company, Options.Create(f.Runtime), Options.Create(f.Options), new Clock(), ports, store, ports, f.Schedules, new ScheduledAutomationDouble(f.Policy, f.Ledger));
     private sealed class SystemPorts : IWorkScheduledReadAuthorityV1, IWorkScheduledMorningReceiptReadV1
     {
         internal readonly Guid Owner = Guid.Parse("71eed182-bb33-4ecb-9328-3f55c9dd8112");

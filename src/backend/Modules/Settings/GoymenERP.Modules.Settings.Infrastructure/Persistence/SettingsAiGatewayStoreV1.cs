@@ -28,7 +28,8 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
 
     private readonly SettingsDbContext _database;
     private readonly ICompanyContext _companyContext;
-    private readonly ICurrentUser _currentUser;
+    private readonly ICurrentUser? _currentUser;
+    private readonly Func<Guid, CancellationToken, Task>? _automationFence;
     private readonly TimeProvider _timeProvider;
 
     public SettingsAiGatewayStoreV1(SettingsDbContext database, ICompanyContext companyContext, ICurrentUser currentUser,
@@ -44,13 +45,31 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
         _timeProvider = timeProvider;
     }
 
+    internal SettingsAiGatewayStoreV1(SettingsDbContext database, ICompanyContext companyContext,
+        TimeProvider timeProvider, Func<Guid, CancellationToken, Task> automationFence)
+    {
+        _database = database; _companyContext = companyContext; _timeProvider = timeProvider;
+        _automationFence = automationFence;
+    }
+
+    private async Task RequireAccessAsync(Guid companyId, CancellationToken token)
+    {
+        if (_automationFence is null) { RequireAccess(companyId, token); return; }
+        token.ThrowIfCancellationRequested();
+        if (!_companyContext.IsResolved || companyId == Guid.Empty || _companyContext.CompanyId != companyId)
+            throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.AccessDenied);
+        await _automationFence(companyId, token);
+        if (!_companyContext.IsResolved || _companyContext.CompanyId != companyId)
+            throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.AccessDenied);
+    }
+
     public async Task<SettingsAiGatewayPolicyV1> GetAiGatewayPolicyAsync(Guid companyId, CancellationToken cancellationToken = default)
     {
-        var actor = _currentUser.UserId;
-        RequireAccess(companyId, cancellationToken);
-        var policy = await Guarded(() => AiGatewayPolicyReader.ReadLatestAsync(_database, companyId, cancellationToken));
-        RequireAccess(companyId, cancellationToken);
-        if (actor != _currentUser.UserId) throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.AccessDenied);
+        var actor = _currentUser?.UserId;
+        await RequireAccessAsync(companyId, cancellationToken);
+        var policy = await Guarded(() => AiGatewayPolicyReader.ReadLatestAsync(_database, companyId, cancellationToken, RequireAccessAsync));
+        await RequireAccessAsync(companyId, cancellationToken);
+        if (actor != _currentUser?.UserId) throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.AccessDenied);
         return policy;
     }
 
@@ -58,7 +77,7 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        RequireAccess(request.CompanyId, cancellationToken);
+        await RequireAccessAsync(request.CompanyId, cancellationToken);
         if (request.PolicyVersion <= 0 || !Enum.IsDefined(request.Feature) || !Enum.IsDefined(request.TaskKind)
             || !Enum.IsDefined(request.Placement) || string.IsNullOrWhiteSpace(request.ModelDeployment)
             || request.ModelDeployment.Length > SettingsAiGatewayLimitsV1.ModelDeploymentMaximumLength
@@ -71,18 +90,21 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
         try
         {
             await using var transaction = await _database.Database.BeginTransactionAsync(cancellationToken);
-            var latest = await AiGatewayPolicyReader.ReadLatestAsync(_database, request.CompanyId, cancellationToken);
+            var latest = await AiGatewayPolicyReader.ReadLatestAsync(_database, request.CompanyId, cancellationToken, RequireAccessAsync);
             if (latest.Version != request.PolicyVersion)
                 return new SettingsAiBudgetReservationV1(SettingsAiBudgetReservationOutcomeV1.PolicyChanged, null, month, 0);
             if (latest.MonthlyUsageCeiling is not { } ceiling || latest.MaxUnitsPerRequest is not { } units)
                 return new SettingsAiBudgetReservationV1(SettingsAiBudgetReservationOutcomeV1.BudgetClosed, null, month, 0);
 
+            await RequireAccessAsync(request.CompanyId, cancellationToken);
             await EnsureMonthAsync(request.CompanyId, month, cancellationToken);
+            await RequireAccessAsync(request.CompanyId, cancellationToken);
             var moved = await _database.AiBudgetMonthTotals
                 .Where(row => row.CompanyId == request.CompanyId && row.BudgetMonth == month
                     && row.CommittedUnits + units <= ceiling)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.CommittedUnits, row => row.CommittedUnits + units),
                     cancellationToken);
+            await RequireAccessAsync(request.CompanyId, cancellationToken);
             if (moved != 1)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
@@ -107,9 +129,11 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
                 CorrelationId = request.CorrelationId,
                 ReservedAtUtc = now,
             });
+            await RequireAccessAsync(_companyContext.CompanyId, cancellationToken);
             await _database.SaveChangesAsync(cancellationToken);
-            RequireAccess(request.CompanyId, cancellationToken);
+            await RequireAccessAsync(request.CompanyId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            await RequireAccessAsync(request.CompanyId, cancellationToken);
             return new SettingsAiBudgetReservationV1(SettingsAiBudgetReservationOutcomeV1.Reserved, entryId, month, units);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not SettingsPrerequisiteException)
@@ -124,22 +148,25 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
 
     public async Task SettleAsync(Guid companyId, Guid entryId, int usedUnits, CancellationToken cancellationToken = default)
     {
-        RequireAccess(companyId, cancellationToken);
+        await RequireAccessAsync(companyId, cancellationToken);
         if (entryId == Guid.Empty || usedUnits < 0)
             throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.RequestInvalid);
         try
         {
             await using var transaction = await _database.Database.BeginTransactionAsync(cancellationToken);
+            await RequireAccessAsync(companyId, cancellationToken);
             var entry = await _database.AiBudgetLedgerEntries.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.EntryId == entryId)
                 .Select(row => new { row.BudgetMonth, row.ReservedUnits, row.State })
                 .SingleOrDefaultAsync(cancellationToken);
+            await RequireAccessAsync(companyId, cancellationToken);
             if (entry is null || entry.State != ReservedState)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
                 return;
             }
 
+            await RequireAccessAsync(companyId, cancellationToken);
             var settledAt = _timeProvider.GetUtcNow();
             var settled = await _database.AiBudgetLedgerEntries
                 .Where(row => row.CompanyId == companyId && row.EntryId == entryId && row.State == ReservedState)
@@ -147,20 +174,23 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
                     .SetProperty(row => row.State, SettledState)
                     .SetProperty(row => row.UsedUnits, (int?)usedUnits)
                     .SetProperty(row => row.SettledAtUtc, (DateTimeOffset?)settledAt), cancellationToken);
+            await RequireAccessAsync(companyId, cancellationToken);
             if (settled != 1)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
                 return;
             }
 
+            await RequireAccessAsync(companyId, cancellationToken);
             long delta = (long)usedUnits - entry.ReservedUnits;
             if (delta != 0)
                 await _database.AiBudgetMonthTotals
                     .Where(row => row.CompanyId == companyId && row.BudgetMonth == entry.BudgetMonth)
                     .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.CommittedUnits, row => row.CommittedUnits + delta),
                         cancellationToken);
-            RequireAccess(companyId, cancellationToken);
+            await RequireAccessAsync(companyId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            await RequireAccessAsync(companyId, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not SettingsPrerequisiteException)
         {
@@ -170,31 +200,37 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
 
     public async Task<SettingsAiBudgetMonthUsageV1> GetCurrentMonthUsageAsync(Guid companyId, CancellationToken cancellationToken = default)
     {
-        RequireAccess(companyId, cancellationToken);
+        await RequireAccessAsync(companyId, cancellationToken);
         var month = SettingsAiBudgetMonthV1.Of(_timeProvider.GetUtcNow());
-        var usage = await Guarded(() => AiGatewayPolicyReader.ReadMonthAsync(_database, companyId, month, cancellationToken));
-        RequireAccess(companyId, cancellationToken);
+        var usage = await Guarded(() => AiGatewayPolicyReader.ReadMonthAsync(_database, companyId, month, cancellationToken, RequireAccessAsync));
+        await RequireAccessAsync(companyId, cancellationToken);
         return usage;
     }
 
     private async Task EnsureMonthAsync(Guid companyId, int month, CancellationToken cancellationToken)
     {
-        if (await _database.AiBudgetMonthTotals.AsNoTracking()
-                .AnyAsync(row => row.CompanyId == companyId && row.BudgetMonth == month, cancellationToken))
-            return;
+        await RequireAccessAsync(companyId, cancellationToken);
+        var exists = await _database.AiBudgetMonthTotals.AsNoTracking()
+            .AnyAsync(row => row.CompanyId == companyId && row.BudgetMonth == month, cancellationToken);
+        await RequireAccessAsync(companyId, cancellationToken);
+        if (exists) return;
         _database.AiBudgetMonthTotals.Add(new AiBudgetMonthTotalRow { CompanyId = companyId, BudgetMonth = month, CommittedUnits = 0 });
         try
         {
+            await RequireAccessAsync(_companyContext.CompanyId, cancellationToken);
             await _database.SaveChangesAsync(cancellationToken);
+            await RequireAccessAsync(companyId, cancellationToken);
         }
         catch (DbUpdateException)
         {
             // Another request opened the month first (duplicate key); its row is the fence. Any other failure leaves the row
             // missing and is refused below.
             _database.ChangeTracker.Clear();
-            if (!await _database.AiBudgetMonthTotals.AsNoTracking()
-                    .AnyAsync(row => row.CompanyId == companyId && row.BudgetMonth == month, cancellationToken))
-                throw;
+            await RequireAccessAsync(companyId, cancellationToken);
+            var recovered = await _database.AiBudgetMonthTotals.AsNoTracking()
+                .AnyAsync(row => row.CompanyId == companyId && row.BudgetMonth == month, cancellationToken);
+            await RequireAccessAsync(companyId, cancellationToken);
+            if (!recovered) throw;
         }
         finally
         {
@@ -217,7 +253,7 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
     private void RequireAccess(Guid companyId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(_currentUser.UserId)
+        if (_currentUser is null || !_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(_currentUser.UserId)
             || !_companyContext.IsResolved || _companyContext.CompanyId == Guid.Empty
             || companyId != _companyContext.CompanyId
             || !_currentUser.CanAccessCompany(_companyContext.CompanyId))
@@ -229,19 +265,23 @@ public sealed class SettingsAiGatewayStoreV1 : ISettingsAiGatewayPolicyProviderV
 internal static class AiGatewayPolicyReader
 {
     public static async Task<SettingsAiGatewayPolicyV1> ReadLatestAsync(SettingsDbContext database, Guid companyId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<Guid, CancellationToken, Task>? fence = null)
     {
+        if (fence is not null) await fence(companyId, cancellationToken);
         var latest = await database.AiGatewayPolicyVersions.AsNoTracking()
             .Where(row => row.CompanyId == companyId)
             .OrderByDescending(row => row.Version)
             .FirstOrDefaultAsync(cancellationToken);
+        if (fence is not null) await fence(companyId, cancellationToken);
         if (latest is null) return SettingsAiGatewayPolicyV1.NotRecorded(companyId);
         var features = await database.AiGatewayFeatures.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.Version == latest.Version)
             .Select(row => row.Feature).ToArrayAsync(cancellationToken);
+        if (fence is not null) await fence(companyId, cancellationToken);
         var routes = await database.AiGatewayModelRoutes.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.Version == latest.Version)
             .ToArrayAsync(cancellationToken);
+        if (fence is not null) await fence(companyId, cancellationToken);
         return Build(companyId, latest, features, routes);
     }
 
@@ -274,13 +314,16 @@ internal static class AiGatewayPolicyReader
     }
 
     public static async Task<SettingsAiBudgetMonthUsageV1> ReadMonthAsync(SettingsDbContext database, Guid companyId, int month,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<Guid, CancellationToken, Task>? fence = null)
     {
+        if (fence is not null) await fence(companyId, cancellationToken);
         var committed = await database.AiBudgetMonthTotals.AsNoTracking()
             .Where(row => row.CompanyId == companyId && row.BudgetMonth == month)
             .Select(row => (long?)row.CommittedUnits).FirstOrDefaultAsync(cancellationToken);
+        if (fence is not null) await fence(companyId, cancellationToken);
         var count = await database.AiBudgetLedgerEntries.AsNoTracking()
             .CountAsync(row => row.CompanyId == companyId && row.BudgetMonth == month, cancellationToken);
+        if (fence is not null) await fence(companyId, cancellationToken);
         if (committed is < 0) throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProfileInvalid);
         return new SettingsAiBudgetMonthUsageV1(companyId, month, committed ?? 0, count);
     }

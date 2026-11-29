@@ -15,8 +15,7 @@ public sealed class AiScheduledTaskSystemCycleV1(ICompanyContext company, IOptio
     IOptions<AiScheduledTaskApiOptions> options, TimeProvider time,
     IWorkScheduledReadAuthorityV1 authority, IAiScheduledTaskPersistenceV1? persistence = null,
     IWorkScheduledMorningReceiptReadV1? morning = null, IWorkDigestScheduleReaderV1? schedules = null,
-    ISettingsAiGatewayPolicyProviderV1? policies = null, ISettingsAiBudgetLedgerV1? budget = null,
-    IAiScheduledTaskSummaryComposerV1? summaries = null) : IWorkPostDigestCycleV1
+    ISettingsAiScheduledAutomationV1? automation = null, IAiScheduledTaskSummaryComposerV1? summaries = null) : IWorkPostDigestCycleV1
 {
     public async Task RunAsync(CancellationToken token = default)
     {
@@ -72,6 +71,12 @@ public sealed class AiScheduledTaskSystemCycleV1(ICompanyContext company, IOptio
             {
                 if (await Access(ct) == WorkPersonOutcomeV1.Denied && !allowDeniedStop) throw new AiScheduledTaskException(403, "forbidden");
             }
+            async Task SettingsFence(Guid expectedCompany, Guid expectedOwner, CancellationToken ct)
+            {
+                if (expectedCompany != companyId || expectedOwner != owner || await Access(ct) != WorkPersonOutcomeV1.Found)
+                    throw new AiScheduledTaskException(403, "forbidden");
+            }
+            var execution = automation?.Bind(companyId, owner, SettingsFence);
             var access = await Access(token);
             var config = access == WorkPersonOutcomeV1.Denied ? null : await Config();
             if (config is not null && config.ExecutionBudgetAvailable != true) throw Unavailable();
@@ -138,7 +143,7 @@ public sealed class AiScheduledTaskSystemCycleV1(ICompanyContext company, IOptio
 
             async Task<AiScheduledTaskSettingsV1> Config()
             {
-                var result = await AiScheduledTaskSettingsReadV1.ReadAsync(companyId, Fresh, options, time, schedules, policies, budget, token);
+                var result = await AiScheduledTaskSettingsReadV1.ReadAsync(companyId, Fresh, options, time, schedules, execution, execution, token);
                 Fresh();
                 return result ?? throw Unavailable();
             }

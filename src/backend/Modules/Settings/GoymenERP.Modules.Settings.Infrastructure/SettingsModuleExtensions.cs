@@ -120,6 +120,7 @@ public static class SettingsModuleExtensions
         services.AddScoped<ISettingsOperationalPolicyAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
         // WP-A1: the versioned AI gateway policy (K3 record path) and the gateway's read port + usage ledger.
         services.AddScoped<ISettingsAiGatewayAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
+        services.AddScoped<ISettingsAiScheduledAutomationV1, SettingsAiScheduledAutomationV1>();
         services.AddScoped<SettingsAiGatewayStoreV1>();
         services.AddScoped<ISettingsAiGatewayPolicyProviderV1>(provider => provider.GetRequiredService<SettingsAiGatewayStoreV1>());
         services.AddScoped<ISettingsAiBudgetLedgerV1>(provider => provider.GetRequiredService<SettingsAiGatewayStoreV1>());

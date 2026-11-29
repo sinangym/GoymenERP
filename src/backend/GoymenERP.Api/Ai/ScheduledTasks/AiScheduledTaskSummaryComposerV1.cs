@@ -14,7 +14,7 @@ namespace GoymenERP.Api.Ai.ScheduledTasks;
 /// <summary>Grounds only native released owner counts. Gateway owns reservation/settlement; no tool/model bypass.</summary>
 public sealed class AiScheduledTaskSummaryComposerV1(ICompanyContext company, ICurrentUser user,
     IOptions<AiRuntimeOptions> runtime, IOptions<AiScheduledTaskApiOptions> options,
-    IWorkScheduledMorningGroundingReadV1? morning = null, IAiGatewayV1? gateway = null) : IAiScheduledTaskSummaryComposerV1
+    IWorkScheduledMorningGroundingReadV1? morning = null, IAiGatewayV1? gateway = null, AiScheduledTaskBackgroundGatewayV1? backgroundGateway = null) : IAiScheduledTaskSummaryComposerV1
 {
     private const string ToolId = "work.scheduled-morning-summary";
     private const string ToolVersion = "v1";
@@ -25,15 +25,20 @@ public sealed class AiScheduledTaskSummaryComposerV1(ICompanyContext company, IC
         Func<CancellationToken, Task> freshOwnerFence, CancellationToken token = default)
     {
         var first = await Read(request, freshOwnerFence, token);
-        if (first is null || gateway is null) return null;
+        if (first is null || (request.ActualActorId == AiScheduledTaskSystemExecutionV1.ActorId
+            ? backgroundGateway is null : gateway is null)) return null;
         var hash = SourceHash(request, first);
         var source = new AiSourceV1(ToolId, ToolVersion, TargetKind, first.DigestId, AiScheduledTaskSummaryTextV1.Title, hash,
             first.SlotUtc, AiDataClassV1.Internal);
         await Fence(request, freshOwnerFence, token);
-        var result = await gateway.ComposeAsync(new(AiFeatureV1.Scheduled, AiTaskKindV1.Summarize,
+        var gatewayRequest = new AiGatewayRequestV1(AiFeatureV1.Scheduled, AiTaskKindV1.Summarize,
             AiScheduledTaskSummaryTextV1.Instruction, AiDataClassV1.Internal,
             [new(ToolId, ToolVersion, JsonSerializer.Serialize(first.Counts.ToDictionary(x => x.Kind, x => x.Count, StringComparer.Ordinal), Json), source)],
-            new(request.CompanyId, request.ActualActorId, request.Metadata.CorrelationId, request.Metadata.CausationId)), token);
+            new(request.CompanyId, request.ActualActorId, request.Metadata.CorrelationId, request.Metadata.CausationId));
+        var result = request.ActualActorId == AiScheduledTaskSystemExecutionV1.ActorId
+            ? await backgroundGateway!.ComposeAsync(gatewayRequest, Guid.Parse(request.OwnerActorId),
+                ct => Fence(request, freshOwnerFence, ct), token)
+            : await gateway!.ComposeAsync(gatewayRequest, token);
         await Fence(request, freshOwnerFence, token);
         if (result is not { Status: AiGatewayStatusV1.Answered, Answer: { Grounded: true } answer }
             || string.IsNullOrWhiteSpace(answer.Text) || string.IsNullOrWhiteSpace(answer.PolicyVersion)

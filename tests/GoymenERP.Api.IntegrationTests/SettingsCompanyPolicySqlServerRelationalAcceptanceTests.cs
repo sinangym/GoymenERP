@@ -118,6 +118,7 @@ public sealed partial class SettingsCompanyPolicySqlServerRelationalAcceptanceTe
 
         /// <summary>WP-A1: the per-run database, for ports built outside the host (the AI gateway store).</summary>
         public string DatabaseConnectionString => factory.DatabaseConnectionString;
+        public IServiceProvider Services => factory.Services;
 
         public HttpClient Client(string subject, Guid company)
         {

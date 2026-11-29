@@ -1,3 +1,4 @@
+using GoymenERP.Api.Ai;
 using GoymenERP.Api.Ai.Gateway;
 using GoymenERP.Api.Ai.ScheduledTasks;
 using GoymenERP.BuildingBlocks.Ai;
@@ -15,7 +16,7 @@ public sealed partial class AiScheduledTaskSettingsAdapterTests
         var f = new Fixture(); var source = new SummaryGrounding();
         var budget = SummaryBudget();
         var adapter = new AiScheduledTaskSummaryComposerV1(f.Company, f.User, Options.Create(f.Runtime), Options.Create(f.Options),
-            source, AiGatewayTestDoubles.Gateway(AiGatewayTests.ReadyOptions(), budget));
+            source, backgroundGateway: Background(budget));
         var request = SummaryRequest(f);
         var result = await adapter.ComposeAsync(request, _ => Task.CompletedTask);
         Assert.NotNull(result);
@@ -47,13 +48,25 @@ public sealed partial class AiScheduledTaskSettingsAdapterTests
         if (fault == "drift") source.AfterRead = () => source.Value = source.Value with { Counts = [new("task-assigned", 2)] };
         if (fault == "flag") f.Runtime.Enabled = false;
         var adapter = new AiScheduledTaskSummaryComposerV1(f.Company, f.User, Options.Create(f.Runtime), Options.Create(f.Options),
-            source, AiGatewayTestDoubles.Gateway(AiGatewayTests.ReadyOptions(), budget));
+            source, backgroundGateway: Background(budget));
         if (fault is "foreign" or "flag")
             Assert.Equal(503, (await Assert.ThrowsAsync<AiScheduledTaskException>(() => adapter.ComposeAsync(SummaryRequest(f), _ => Task.CompletedTask))).Status);
         else Assert.Null(await adapter.ComposeAsync(SummaryRequest(f), _ => Task.CompletedTask));
         if (fault is "missing" or "foreign" or "flag") Assert.Empty(budget.Reservations);
     }
 
+    private static AiScheduledTaskBackgroundGatewayV1 Background(InMemoryAiGatewayStore budget) =>
+        new(Options.Create(AiGatewayTests.ReadyOptions()), new BackgroundEnvironment(), new FakeAiModelProvider(),
+            [new FakeAiAnswerComposer(AiModelPlacementV1.OnPremises)], new ScheduledAutomationDouble(budget, budget));
+
+    private sealed class BackgroundEnvironment : Microsoft.Extensions.Hosting.IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Development";
+        public string ApplicationName { get; set; } = "GoymenERP.Api.IntegrationTests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; }
+            = new Microsoft.Extensions.FileProviders.NullFileProvider();
+    }
     private static InMemoryAiGatewayStore SummaryBudget()
     {
         var store = new InMemoryAiGatewayStore(Company);
