@@ -684,7 +684,7 @@
       "backlog_parent": "W1-URUN",
       "title": "Çelik dışı mal/hizmet birim kapsamı",
       "group": "FIRST_USE",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P0",
       "risk": "K3",
       "scope": "Çelik kg/adet golden larını koru; sarf/motor/hizmet örneklerinde mevcut unit ve role desteğini doğrula. Desteklenmeyen aile için yalnız gerekli genişletmeyi planla. Yön cevaplıdır: aile bazlı kg/ton/adet/metre/litre/takım/set/saat/gün/hizmet uygunluğu; yalnız tanımlı teknik dönüşüm. Gerçek aile/birim verisi ve katsayıları ayrı kurulum girdisidir.",
@@ -743,7 +743,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Complete typed receipt/partial acceptance and exact-occurrence reverse UI through existing native owners; remove NOPO upstream KG-only prerequisite for approved base profiles. Do not reimplement closed native chain. Final SQL/browser/CI/two K3 and real setup remain separate.",
+      "next_action": "Source closed. Do not reimplement native base-unit chain. Complete final SQL/browser/full CI/two K3 at stable integrated candidate and real approved company profiles separately; no inferred conversion or activation.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -803,10 +803,9 @@
         "hosted_ci": "NOT_RUN",
         "independent_review": "PENDING",
         "remaining": [
-          "Company/date/family unit profile values require actual approved setup data; no inferred scales or conversions.",
-          "Product stock-role/technical-family eligibility and Purchasing typed quantities still need non-steel owner contracts.",
-          "Inventory receipt and stock ledger still require kg; no fabricated kg or complete non-steel physical stock claim.",
-          "Full mixed/no-PO purchasing and first-use acceptance remain dependent on owner integration."
+          "Real approved company/family/unit profiles and setup values; no automatic profile/conversion/role activation.",
+          "Current combined SQLServer2022 migration, concurrency, rollback/replay; real owner HTTP/browser/business acceptance.",
+          "Final train pins/full mandatory CI and two independent exact-head K3; no previous-head acceptance promotion."
         ],
         "measurements": {
           "token": "NOT_AVAILABLE",
@@ -831,11 +830,24 @@
           "local": "API dependency source build0/0; corrected integration-test-only compile0/0. Native Work/transfer23PASS0skip (16 Work,7 transfer host). Inventory targeted229:228PASS, one old single-AK fixture failed; exact two-AK assertion correction1PASS. Persistence model65:64PASS including generated snapshot/Down, one old reversal FK fixture failed; exact acceptance-occurrence FK correction1PASS. UI20:19PASS; inherited disabled fieldset assertion corrected without production change and full dispatch file3PASS. Original failure logs retained. No claimed single final aggregate run.",
           "migration": "20261128234223_InventoryBaseUnitTransfersV2 EF10.0.8 generated, old kind/sequence defaults1 and originalKGprecision preserved. Down first52380. No SQL applied.",
           "remaining": [
-            "Actual receipt create/finalize/partial accept and exact-occurrence reverse UI actions",
-            "NOPO prerequisite approved-base verifier connection",
-            "Final actual SQL/browser/full CI/two exact-head K3 and real approved unit profiles"
+            "Real approved company/family/unit profiles and setup values; no automatic profile/conversion/role activation.",
+            "Current combined SQLServer2022 migration, concurrency, rollback/replay; real owner HTTP/browser/business acceptance.",
+            "Final train pins/full mandatory CI and two independent exact-head K3; no previous-head acceptance promotion."
           ]
-        }
+        },
+        "source_closure_checkpoint_20261129": {
+          "source_head": "f754709fe",
+          "level": "SOURCE_IMPLEMENTED_LOCAL; not integrated/business/live acceptance",
+          "common_build": "Current API production dependency build passed; one missing CompanyContext.Set fixture corrected, test-only compile0errors0warnings. Purchasing test project compile0/0. No backend mutations after build except that fixture.",
+          "local_evidence": "NOPO approved-base prerequisites23PASS0skip; native NOPOProduct adapter10PASS and C3preparation7PASS (17 total); native Work/transfer23PASS0skip. Existing final migration snapshot/Down source tests are model-only, actual SQL NOT_RUN.",
+          "frontend": "Base plan/contract/dispatch20 originally19PASS+one inherited-fieldset fixture failure; corrected dispatch3PASS. Receipt6PASS, reverse4PASS; exact control-character preservation increment receipt7PASS. Final current-source full TypeScript exit0 (native-source-types-release-check.log). Scoped23 changed frontend files lint0errors0warnings. No real browser acceptance.",
+          "remaining": [
+            "Real approved company/family/unit profiles and setup values; no automatic profile/conversion/role activation.",
+            "Current combined SQLServer2022 migration, concurrency, rollback/replay; real owner HTTP/browser/business acceptance.",
+            "Final train pins/full mandatory CI and two independent exact-head K3; no previous-head acceptance promotion."
+          ]
+        },
+        "current_scope": "Existing Product/Settings/Purchasing/Inventory owners connect approved non-steel base quantity, physical receipt/ledger/allocation/valuation and same native transfer aggregate. Real candidate/header/read-write/receipt list and document evidence bind plan, dispatch/cancel, partial accept/transit remainder and exact accepted-occurrence reverse UI. Existing steel KG/piece behavior remains; no new engine or fake kg."
       }
     },
     {
@@ -1509,7 +1521,7 @@
       "backlog_parent": "W2-SATINALMA",
       "title": "Siparişsiz/acil alış ilk kullanım",
       "group": "FIRST_USE",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P0",
       "risk": "K3",
       "scope": "ALS-D130: gerçek belge ve teslimi kaydet; iç kontrol, mali kayıt ve ödeme ayrı. Mevcut invoice import/owner kabulüne yeni kaynak bağı gerektiği kadar eklenir; sahte PO yok.",
@@ -1564,7 +1576,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Integrate and verify the approved independent one-time native service control, purpose UI and derived Work follow-ups; current partial/multiple invoice links and base-unit cost shares reuse existing owners. Company service-control grant is an actual human assignment; no invented department relation. Final SQL/browser/full CI/two K3 remain pending.",
+      "next_action": "Source closed after approved-base prerequisites/nativeProduct adapter connection. Final SQL/HTTP/browser/full CI/two K3 and business acceptance pending; actual company service-control assignment is a human gate. Never fabricate legacy semantic evidence or a backdated PO.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -1621,8 +1633,9 @@
           "new_master_cases": "47 source/behavior cases included within1429, not added again; synthetic external document evidence does not establish an operational owner bridge."
         },
         "remaining": [
-          "Approved non-KG goods still rejected upstream by PurchaseUnorderedAcceptancePrerequisitesV1 -> legacy PurchaseUnitVerifier; connect the existing approved base profile/eligibility proof without changing ordered steel behavior.",
-          "Actual SQL/migration apply/rollback/native HTTP/browser/CI/two K3/business acceptance; real company service-control grants remain human assignment."
+          "Real approved company/family/unit profiles and setup values; no automatic profile/conversion/role activation.",
+          "Current combined SQLServer2022 migration, concurrency, rollback/replay; real owner HTTP/browser/business acceptance.",
+          "Final train pins/full mandatory CI and two independent exact-head K3; no previous-head acceptance promotion."
         ],
         "sql": "9 native SQL Fact sources compiled; actualSQL NOT_RUN. Purchasing inventory203 unique source names.",
         "runtime_acceptance": "NOT_IMPLEMENTED",
@@ -1688,7 +1701,20 @@
           "scope": "Native one-time company service control, different acceptance preparer, immutable occurrence version and partial-invoice reuse; actual purpose/control UI, derived Work follow-ups and endpoint wiring. Existing V2 document hash/actual occurrence evidence, physical receipt transactional participant, commercial review and serialized partial invoice consumption are connected; original V1 unconfigured path is intentionally closed.",
           "local": "NOPO service UI9PASS0pending; source included in successful current API/test assembly build. Actual SQL/HTTP/browser/full CI/K3 NOT_RUN.",
           "permissions": "316 total17Critical, narrow service-control permission nonCritical and ungranted."
-        }
+        },
+        "source_closure_checkpoint_20261129": {
+          "source_head": "f754709fe",
+          "level": "SOURCE_IMPLEMENTED_LOCAL; not integrated/business/live acceptance",
+          "common_build": "Current API production dependency build passed; one missing CompanyContext.Set fixture corrected, test-only compile0errors0warnings. Purchasing test project compile0/0. No backend mutations after build except that fixture.",
+          "local_evidence": "NOPO approved-base prerequisites23PASS0skip; native NOPOProduct adapter10PASS and C3preparation7PASS (17 total); native Work/transfer23PASS0skip. Existing final migration snapshot/Down source tests are model-only, actual SQL NOT_RUN.",
+          "frontend": "Base plan/contract/dispatch20 originally19PASS+one inherited-fieldset fixture failure; corrected dispatch3PASS. Receipt6PASS, reverse4PASS; exact control-character preservation increment receipt7PASS. Final current-source full TypeScript exit0 (native-source-types-release-check.log). Scoped23 changed frontend files lint0errors0warnings. No real browser acceptance.",
+          "remaining": [
+            "Real approved company/family/unit profiles and setup values; no automatic profile/conversion/role activation.",
+            "Current combined SQLServer2022 migration, concurrency, rollback/replay; real owner HTTP/browser/business acceptance.",
+            "Final train pins/full mandatory CI and two independent exact-head K3; no previous-head acceptance promotion."
+          ]
+        },
+        "current_scope": "Actual declared V2 document occurrence, supplier/product/profile evidence, same-transaction physical stock participant, commercial review, serialized partial material/service invoice consumption and independent one-time service control are connected to native screens and derived Work follow-up. d0d7359d7 removes only the approved-base upstream KG gate; legacy/order steel verifier remains unchanged."
       },
       "source_delivery_2026_11_28": {
         "source_commit": "e866f3086",
@@ -7359,7 +7385,19 @@
           "token": "NOT_AVAILABLE",
           "development_duration": "NOT_SEPARATELY_MEASURED"
         },
-        "frontend": "Agent9357 five complete files80/80 passed,skip0; tsc failed only unused new test callback parameter. Test-only377/rootf7 removes parameter with unchanged assertions. Final377 full panel22/22 passed,skip0; fulltsc0/48.07s and scoped8filelint0/zero warnings. Other unchanged4 files58pass at9357 remain separate-head proof, not80finalhead."
+        "frontend": "Agent9357 five complete files80/80 passed,skip0; tsc failed only unused new test callback parameter. Test-only377/rootf7 removes parameter with unchanged assertions. Final377 full panel22/22 passed,skip0; fulltsc0/48.07s and scoped8filelint0/zero warnings. Other unchanged4 files58pass at9357 remain separate-head proof, not80finalhead.",
+        "bank_form_preparation_checkpoint_20261129": {
+          "source_commits": [
+            "7e8c8a8ba",
+            "25298993d",
+            "c6641a1ea",
+            "f250e1da8",
+            "f754709fe"
+          ],
+          "scope": "Bounded structured bank add/edit preparation from actual owner, exact field/source diff and native human form handoff. Company/actor/session/lifetime/source revalidated, native Prepare only on original human submit. No B3 fake document, role grant/policy publish/C1 closed-list bypass.",
+          "local": "7native service cases PASS0skip; strict contract10PASS; handoff6PASS after actual Published/stateVersion2 fixture and late-boundary fix. UI import/package errors and initial3failed fixtures retained. Scoped lint0/0; no SQL/browser/fullCI/K3 acceptance.",
+          "remaining": "Natural-language producer, actual role-request draft and authoritative affected-operation/SoD analysis; unknown stays null, never SAFE. Full C3 source remains partial; do not present structured form input as completed conversational AI."
+        }
       }
     },
     {
