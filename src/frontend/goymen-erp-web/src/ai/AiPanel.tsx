@@ -1,3 +1,5 @@
+import { BankInstitutionPreparationPanel } from './BankInstitutionPreparationPanel'
+import { BANK_PREPARATION_TEXT } from './bankInstitutionPreparationText'
 import { AiFeedbackPanel } from './AiFeedbackPanel'
 /**
  * Plan AI-5 — her sayfada sağ AI paneli; plan AI-3 — salt-okuma runtime'ı.
@@ -174,7 +176,7 @@ function AiPanelBody({ namespace, companyId, ...recordProps }: { readonly namesp
 }
 
 function PanelSections({ companyId, tools, recordScreen, recordAllowed }: { readonly companyId: string; readonly tools: readonly AiToolCapability[] } & RecordProps) {
-  const [section, setSection] = useState<'ask' | 'draft'>('ask')
+  const [section, setSection] = useState<'ask' | 'draft' | 'settings'>('ask')
   const [mode, setMode] = useState<AiAskMode>(AI_ASK_MODE.erp)
   return (
     <>
@@ -185,8 +187,9 @@ function PanelSections({ companyId, tools, recordScreen, recordAllowed }: { read
         <button type="button" aria-pressed={section === 'draft'} onClick={() => setSection('draft')}>
           {DRAFT_TEXT.tabDraft}
         </button>
+        <button type="button" aria-pressed={section === 'settings'} onClick={() => setSection('settings')}>{BANK_PREPARATION_TEXT.tab}</button>
       </div>
-      {section === 'draft' ? (
+      {section === 'settings' ? <BankInstitutionPreparationPanel companyId={companyId} /> : section === 'draft' ? (
         <DocumentDraftPanel companyId={companyId} />
       ) : <>
         <div role="group" aria-label={AI_TEXT.modesLabel} className={styles.form}>

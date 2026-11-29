@@ -1,3 +1,7 @@
+import { useLocation } from 'react-router-dom'
+import { prepareAiBankInstitution } from '../ai/aiApi'
+import { BANK_PREPARATION_STATE, decodeBankHandoff } from '../ai/bankInstitutionPreparation'
+import { BANK_PREPARATION_TEXT } from '../ai/bankInstitutionPreparationText'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -17,13 +21,13 @@ import { COLLATERAL_POLICY_TEXT as K } from './collateralPolicyText'
 import styles from './settings.module.css'
 type Family = 'bank-institutions' | 'collateral-rates'
 type BankInput = { readonly bankInstitutionId: string | null; readonly name: string; readonly eftCode: string; readonly active: boolean }
-export function BankInstitutionsPage() { return <CollateralPoliciesPage family="bank-institutions" /> }
+export function BankInstitutionsPage() { const location = useLocation(); return <CollateralPoliciesPage family="bank-institutions" handoff={location.state} /> }
 export function CollateralRatesPage() { return <CollateralPoliciesPage family="collateral-rates" /> }
-export function CollateralPoliciesPage({ family }: { readonly family: Family }) {
+export function CollateralPoliciesPage({ family, handoff }: { readonly family: Family; readonly handoff?: unknown }) {
   const shell = useShellState(); const context = contextKey(shell); const namespace = context === null ? null : contextKeyString(context)
-  return <Screen key={`${namespace}:${shell.routeEntryGeneration}:${family}`} namespace={namespace} family={family} />
+  return <Screen key={`${namespace}:${shell.routeEntryGeneration}:${family}`} namespace={namespace} family={family} handoff={handoff} />
 }
-function Screen({ namespace, family }: { readonly namespace: string | null; readonly family: Family }) {
+function Screen({ namespace, family, handoff }: { readonly namespace: string | null; readonly family: Family; readonly handoff?: unknown }) {
   const shell = useShellState(); const company = shell.activeContext?.companyId ?? null; const single = company !== null && shell.activeContext?.scopeMode === 'single'
   const allowed = single && namespace !== null && hasCapability(shell, C.prepare)
   const query = useBoundaryRead<BankInstitutionsWorkspace | CollateralRatesWorkspace>([namespace, shell.routeEntryGeneration, family], allowed,
@@ -31,10 +35,10 @@ function Screen({ namespace, family }: { readonly namespace: string | null; read
   const state = stateOf(query.isPending, query.data)
   return <Frame title={family === 'bank-institutions' ? K.banks : K.rates} intro={K.intro}>
     {!single ? <StateBlock state={{ kind: 'no-authorized-company' }} subject={K.banks} /> : !allowed ? <StateBlock state={{ kind: 'forbidden' }} subject={K.banks} />
-      : state.kind === 'ready' ? <Editor data={state.data} family={family} changed={() => void query.refetch()} /> : <StateBlock state={state} subject={K.banks} onRetry={() => void query.refetch()} />}
+      : state.kind === 'ready' ? <Editor data={state.data} family={family} handoff={handoff} changed={() => void query.refetch()} /> : <StateBlock state={state} subject={K.banks} onRetry={() => void query.refetch()} />}
   </Frame>
 }
-function Editor({ data, family, changed }: { readonly data: BankInstitutionsWorkspace | CollateralRatesWorkspace; readonly family: Family; readonly changed: () => void }) {
+function Editor({ data, family, changed, handoff }: { readonly data: BankInstitutionsWorkspace | CollateralRatesWorkspace; readonly family: Family; readonly changed: () => void; readonly handoff?: unknown }) {
   const shell = useShellState(); const boundary = useAuthBoundary(); const banks = family === 'bank-institutions'; const rateData = 'types' in data ? data : null
   const scopeKey = financePolicyPendingKey(shell.sessionEpoch, shell.activeContext?.userId ?? null, data.companyId, family)
   const alive = useRef(true); useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
@@ -50,6 +54,26 @@ function Editor({ data, family, changed }: { readonly data: BankInstitutionsWork
   const frozen = busy || held !== null; const canPublish = hasCapability(shell, C.publish)
   const selectedVersions = rateData ? rateData.versions.filter(x => x.scope === scope && (scope === 'Company' || x.collateralTypeId === typeId && x.bankInstitutionId === bankId)) : data.versions
   const latest = Math.max(0, ...selectedVersions.map(x => x.version))
+  const appliedHandoff = useRef<unknown>(null)
+  useEffect(() => {
+    if (!banks || handoff === undefined || handoff === null || appliedHandoff.current === handoff || frozen) return
+    appliedHandoff.current = handoff
+    const payload = typeof handoff === 'object' && BANK_PREPARATION_STATE in handoff ? (handoff as Record<string, unknown>)[BANK_PREPARATION_STATE] : null
+    const decoded = decodeBankHandoff(payload, data.companyId, shell.activeContext?.userId ?? '')
+    if (!decoded || decoded.preparation.nativeRequest.expectedVersion !== String(latest)) { setNotice(BANK_PREPARATION_TEXT.stale); return }
+    const controller = new AbortController(), captured = boundary.capture()
+    void prepareAiBankInstitution(decoded.proposal, data.companyId, shell.activeContext?.userId ?? '', controller.signal).then(answer => {
+      if (controller.signal.aborted) return
+      if (answer.type === 'http') boundary.report(answer.status, captured)
+      // Navigation state is untrusted. Re-read the actual owner and compare the entire native payload,
+      // not only its version/hash. No command is sent by this effect.
+      if (answer.type !== 'ok-single' || JSON.stringify(answer.data) !== JSON.stringify(decoded.preparation)) { setNotice(BANK_PREPARATION_TEXT.stale); return }
+      const request = answer.data.nativeRequest
+      setEntries(request.entries); setFrom(request.validFrom); setThrough(request.validThrough ?? ''); setReason(request.reason)
+      setNotice(BANK_PREPARATION_TEXT.handoff)
+    })
+    return () => controller.abort()
+  }, [banks, handoff, frozen, data.companyId, latest, shell.activeContext?.userId, boundary])
   async function execute(suffix: string, body: object) {
     if (busy || scopeKey === null) return
     const pending = recallFinancePolicy(scopeKey) ?? { suffix, body, key: crypto.randomUUID() }; reserveFinancePolicy(scopeKey, pending); setHeld(pending); setBusy(true)

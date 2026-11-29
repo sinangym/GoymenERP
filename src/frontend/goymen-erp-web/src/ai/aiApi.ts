@@ -1,3 +1,4 @@
+import { BANK_PREPARATION_PATH, decodeBankPreparation } from './bankInstitutionPreparation'
 /**
  * Plan AI-3 — AI runtime transport. The committed shell company travels as `X-Company-Id` (request context), never in
  * the body; the server resolves and checks it again. A 200 is data only when it decodes; anything else is the classified
@@ -104,4 +105,8 @@ export function createDocumentDraft(
     decodeDocumentDraft,
     signal,
   )
+}
+
+export function prepareAiBankInstitution(proposal: import('./bankInstitutionPreparation').BankProposal, companyId: string, actorId: string, signal?: AbortSignal) {
+  return send(BANK_PREPARATION_PATH, { method: 'POST', credentials: 'same-origin', headers: { ...headers(companyId), 'Content-Type': 'application/json' }, body: JSON.stringify(proposal) }, raw => decodeBankPreparation(raw, companyId, actorId), signal)
 }
