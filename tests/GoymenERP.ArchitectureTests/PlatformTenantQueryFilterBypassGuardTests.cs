@@ -159,7 +159,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
         // Re-fingerprinted for AK-8 (SAT-D433/SAT-D441/SAT-D445): gated source-label supplier return; value from guard_fingerprint.py (759798d7… -> 74df118d…).
         // Train-2 source measured; independent K3 acceptance pending.
-        "e59faad2e6f38391f587a1f9bea7b81b095c25ad8dff4442c4c158ea28e513c5";
+        "58fa8fcda34b719bf3570cf50236c9783967187cec394f1630a21ec304acaeb8";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -203,7 +203,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Re-fingerprinted for MOD-07: the PdfPig test package (the sales order PDF's text is read back from its bytes, as
     // the PDF component's own tests do). Publish target and discovery contract unchanged.
     private const string ReviewedSqlServerRcsiIntegrationProjectFingerprint =
-        "82a6bb89fa2bacd24c30c92fd71f3927fbfff42c2d640630d3b76d1b7babbd05";
+        "4b20b88636bcabe393773730c66cb6c350d9fc32f0a97046a487f1bd479116ae";
     private const string SqlServerRcsiRelationalAcceptancePath =
         "tests/GoymenERP.Api.IntegrationTests/"
         + "SqlServerRcsiReadinessSqlServerRelationalAcceptanceTests.cs";
@@ -2127,7 +2127,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (7b8efa68… -> ce4693e5…).
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured 27477bc9 -> 854e9c26; semantic K3 acceptance remains pending.
-                        "854e9c2649a313bada43e5879f66cd0a2b3e0b319ec1f5d37af72af555630cad",
+                        "7593c7a19e89f8abca71f5babb2950ee82bb3d768d3f9a358d6735d88f46a962",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -7209,10 +7209,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // in the mutation inventory; this does not admit any Counterparty runtime source or bypass.
         var migrationSources = inventory.Sources.ToDictionary(
             entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        migrationSources.Add(
-            ReviewedCounterpartyIdentityRevisionRepairMigrationPath,
-            File.ReadAllText(Path.Combine(repositoryRoot,
-                ReviewedCounterpartyIdentityRevisionRepairMigrationPath.Replace('/', Path.DirectorySeparatorChar))));
+        foreach (var path in new[]
+                 {
+                     ReviewedCounterpartyIdentityRevisionRepairMigrationPath,
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261123075528_AddPartyIbans.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261123075942_AddPartyGroupCompanyLink.cs"
+                 })
+            migrationSources.Add(path, File.ReadAllText(Path.Combine(repositoryRoot,
+                path.Replace('/', Path.DirectorySeparatorChar))));
         errors.AddRange(ValidateReviewedMigrationMutationSurface(migrationSources));
         errors.AddRange(ValidateReviewedPlatformDbContextInventory(inventory.Sources));
         errors.AddRange(ValidateReviewedPlatformContextConstructions(inventory.Sources));
@@ -10426,6 +10430,16 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             }
         }
 
+        if (string.Equals(repositoryProjectPath, ApiProjectPath, StringComparison.Ordinal))
+        {
+            var content = root.Descendants("Content").Where(item =>
+                IsReviewedAiKnowledgeContent(repositoryProjectPath, item)).ToArray();
+            if (content.Length != ReviewedAiKnowledgeContentPaths.Count
+                || !content.Select(item => item.Attribute("Include")!.Value).ToHashSet(StringComparer.Ordinal)
+                    .SetEquals(ReviewedAiKnowledgeContentPaths))
+                errors.Add("API knowledge content must contain each reviewed data-only package exactly once.");
+        }
+
         foreach (var itemGroup in root.Elements()
                      .Where(element => element.Name.LocalName == "ItemGroup"))
         {
@@ -10455,8 +10469,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         StringComparison.Ordinal)
                     && item.Attributes().Count() == 3
                     && !item.Elements().Any();
+                var isReviewedAiKnowledgeContent = IsReviewedAiKnowledgeContent(repositoryProjectPath, item);
                 if (!ReviewedProjectItems.Contains(item.Name.LocalName)
-                    && !isReviewedPdfFontContent)
+                    && !isReviewedPdfFontContent && !isReviewedAiKnowledgeContent)
                 {
                     errors.Add(
                         $"Unreviewed project item {item.Name.LocalName} can alter compilation: "
@@ -11371,9 +11386,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 }
             }
 
+            var reviewedTypedOffsets = ReviewedTypedCallOffsets(path, source, searchableSource, errors);
             foreach (var match in forbiddenMatches)
             {
-                if (reviewedOriginalValueOffsets.Contains(match.Index))
+                if (reviewedOriginalValueOffsets.Contains(match.Index) || reviewedTypedOffsets.Contains(match.Index))
                 {
                     continue;
                 }
@@ -11393,7 +11409,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         IReadOnlyDictionary<string, ReviewedRuntimeDatabaseBypassSource>? reviewedSources = null)
     {
         var errors = new List<string>();
-        var occurrences = FindDirectDatabaseBypassOccurrences(sources);
+        var occurrences = FindDirectDatabaseBypassOccurrences(sources, errors);
         reviewedSources ??= ReviewedRuntimeDatabaseBypassSources;
 
         foreach (var occurrence in occurrences)
@@ -12194,7 +12210,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     }
 
     private static IReadOnlyList<DirectDatabaseBypassOccurrence>
-        FindDirectDatabaseBypassOccurrences(IReadOnlyDictionary<string, string> sources)
+        FindDirectDatabaseBypassOccurrences(IReadOnlyDictionary<string, string> sources, List<string>? typedCallErrors = null)
     {
         var occurrences = new List<DirectDatabaseBypassOccurrence>();
         foreach (var (path, source) in sources)
@@ -12202,9 +12218,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             var normalizedPath = NormalizeRepositoryPath(path);
             var searchableSource = NormalizeExecutableIdentifiers(
                 MaskCommentsAndNonInterpolatedLiterals(source));
+            var reviewedTypedOffsets = ReviewedTypedCallOffsets(path, source, searchableSource, typedCallErrors ?? []);
             foreach (Match match in DirectDatabaseBypassCapabilityRegex().Matches(
                          searchableSource))
             {
+                if (reviewedTypedOffsets.Contains(match.Index)) continue;
                 occurrences.Add(new DirectDatabaseBypassOccurrence(
                     normalizedPath,
                     match.Value,

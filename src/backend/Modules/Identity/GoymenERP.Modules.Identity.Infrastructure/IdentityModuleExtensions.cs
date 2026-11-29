@@ -88,7 +88,7 @@ public static class IdentityModuleExtensions
         services.AddScoped<IIdentityAccessReadService, IdentityAccessReadService>();
         // ID-3 role assignment, revocation and the Critical role request (KIM-D1/D5/D15/D17). It grants nothing by
         // itself: who holds identity.roles.manage and identity.access.approve stays a human gate.
-        services.AddScoped(sp => new IdentityAccessAssignmentService(
+        services.AddScoped<IdentityAccessAssignmentService>(sp => new IdentityAccessAssignmentService(
             sp.GetRequiredService<IdentityDbContext>(),
             sp.GetRequiredService<ICompanyContext>(),
             sp.GetRequiredService<ICurrentUser>(),

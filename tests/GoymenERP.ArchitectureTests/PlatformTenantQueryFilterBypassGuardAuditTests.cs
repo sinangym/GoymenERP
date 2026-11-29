@@ -578,6 +578,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         + "companyContextServiceType);\n"
         + "ServiceCollectionServiceExtensions.AddSingleton(builder.Services, "
         + "companyContextServiceType, typeof(AlternateCompanyContext));")]
+    [InlineData("builder.Services.AddScoped(provider => provider.GetRequiredService<ICompanyContext>());")]
+    [InlineData("builder.Services.AddSingleton(provider.GetRequiredService<ICompanyContext>());")]
+    [InlineData("builder.Services.AddScoped<ITool>(provider => { builder.Services.AddSingleton(provider.GetRequiredService<ICompanyContext>()); return new Tool(); });")]
     public void Adding_a_later_company_context_lifetime_override_is_rejected(
         string unsafeRegistration)
     {
@@ -730,6 +733,17 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
 
     private static bool IsCompanyContextServiceMutationStatement(string statement)
     {
+        // Consuming the scoped context inside another service factory does not register that context.
+        var explicitOtherService = Regex.Match(statement,
+            @"\b(?:Add|TryAdd)(?:Scoped|Singleton|Transient)<(?<type>[\w.]+)>",
+            RegexOptions.CultureInvariant);
+        if (explicitOtherService.Success
+            && Regex.Matches(statement, @"\b(?:Add|TryAdd)(?:Scoped|Singleton|Transient)(?:<|\()",
+                RegexOptions.CultureInvariant).Count == 1
+            && !explicitOtherService.Groups["type"].Value.Split('.').Last().Equals("ICompanyContext", StringComparison.Ordinal))
+            statement = Regex.Replace(statement,
+                @"\bGet(?:Required)?Service<(?:[\w]+\.)*ICompanyContext>\(\)",
+                string.Empty, RegexOptions.CultureInvariant);
         if (!statement.Contains("ICompanyContext", StringComparison.Ordinal))
         {
             return false;
@@ -739,7 +753,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             || statement.Contains("AddSingleton", StringComparison.Ordinal)
             || statement.Contains("AddTransient", StringComparison.Ordinal)
             || statement.Contains("typeof(", StringComparison.Ordinal)
-            || statement.Contains("TryAdd", StringComparison.Ordinal)
+            || Regex.IsMatch(statement, @"\bTryAdd(?:Scoped|Singleton|Transient)?(?:<|\()", RegexOptions.CultureInvariant)
             || statement.Contains("ServiceDescriptor", StringComparison.Ordinal)
             || statement.Contains("ServiceLifetime", StringComparison.Ordinal)
             || statement.Contains("RemoveAll", StringComparison.Ordinal)
@@ -751,7 +765,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         var repositoryRoot = FindRepositoryRoot();
         return File.ReadAllText(Path.Combine(
             repositoryRoot,
-            sourcePath.Replace('/', Path.DirectorySeparatorChar)));
+            sourcePath.Replace('/', Path.DirectorySeparatorChar))).Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
     private static Dictionary<string, string> ReadBackendSources(string repositoryRoot)
