@@ -67,7 +67,7 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # alis_cari: supplier-return attempts; satis: subcontract-service-invoice attempts); every new
 # classification is K3 review pending (owning team) until an independent K3 review signs it.
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 66
+EXPECTED_DURABLE_STORE_COUNT = 68
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -3563,7 +3563,9 @@ def _durable_store_inventory(snapshot: SourceSnapshot) -> list[dict[str, Any]]:
                 )
             else:
                 _require_live_csharp_tokens(content, evidence.path, evidence.required_tokens)
-            source_files.append(_source_file_record(snapshot, evidence.path))
+            # Multiple independently checked anchors may belong to one immutable source file.
+            if not any(record["path"] == evidence.path for record in source_files):
+                source_files.append(_source_file_record(snapshot, evidence.path))
         records.append(
             {
                 "id": spec.identifier,

@@ -86,7 +86,7 @@ internal static class ShellCapabilityRegistryAuthorities
     // and Organization 1.5 provider bumps combined; rows re-derived in place by
     // ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     internal const string CounterpartyV15PublishedListCreateAndDetailAndOrganizationV13 =
-        "sha256:OJUZ_M2l6UqqSswVpxMhCxk6YGOR2jfW9W9hc-wbUVU";
+        "sha256:n8WmnEO2x4YCBw2xk8e2x9xRTa_sl-CCNfj-QP_fxJc";
 
     // Counterparty 1.5 + Organization 1.1 + Product 1.1 (U-01-360): the normal host's set once Product
     // publishes its four screens.
@@ -773,7 +773,7 @@ internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettings
         "sha256:GXjbMwqShkKU-yRwSHFfmUEP7qY7PnYtA0pxYViJfSQ"; // WP15: Settings 1.22, re-derived in place.
 
     internal const string CounterpartyV15PublishedListCreateAndDetail =
-        "sha256:X9W4lfkXwBm1McXVx1nkF-FsC-krEikUnagXl7lL2OE";
+        "sha256:wXoXNojShU_FyAXywN-USDO4PnuuVm5ybnuz3yFVBLk";
 
     internal const string C01DisposableListOnlyV1 =
         "sha256:YLetHZvmTtlaEW3sWZGH8rSMLCiGDosxeRrW6nP9CRA";
