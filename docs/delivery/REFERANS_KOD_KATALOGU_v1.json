@@ -1106,8 +1106,8 @@
           "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankStatementImportServiceV1.cs",
           "line": 34,
           "anchor": "public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext database, ICompanyContext company,",
-          "sha256": "db237e32e9081a678b3a89f38755196b917ffb514ed60341ae221b77cbbf008c",
-          "git_blob": "ef95cf00d20d8505cb26bdea0cdc79fb33e4e859"
+          "sha256": "9e4cb84ffe02c5d4551b9d45e689ddc052642c2d8618427e0ccd14705368f4be",
+          "git_blob": "fe809017335922f9a676b1e920eda07a52e1f5b5"
         }
       ],
       "tests": [
@@ -1115,11 +1115,11 @@
           "path": "tests/GoymenERP.Finance.UnitTests/FinanceBankStatementImportServiceTests.cs",
           "line": 28,
           "anchor": "public async Task Reserve_then_parse_stores_lines_once_audits_twice_and_creates_no_money_fact()",
-          "sha256": "1499a1896748677a4e6e017b111e1a67f93ca1c815841c6119ffae12eda83f62",
-          "git_blob": "cc8beaeb82291122aa6a988f4c770c9f22193993"
+          "sha256": "86fac6c0a254b82691698b653cf47ae8a6aa99f7b434809660f191b1bc1fcdcf",
+          "git_blob": "9a110a155273c9a8f4e80913cb9b3a2e81fa9597"
         }
       ],
-      "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+      "source_commit": "644cc26f4cbbb2d2b9e65881acec250e1e874074",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -1143,7 +1143,9 @@
         "FNS-D13",
         "FNS-D52"
       ],
-      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı."
+      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
+      "previous_source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+      "previous_historical_evidence": "SOURCE_AND_TEST_ONLY"
     },
     {
       "id": "REF-JOURNAL-01",
