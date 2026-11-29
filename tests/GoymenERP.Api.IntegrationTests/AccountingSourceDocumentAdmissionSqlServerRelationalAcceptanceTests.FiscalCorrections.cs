@@ -105,6 +105,45 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var correction = await FiscalCorrectionOwner(scope.ServiceProvider,currentCompany,request).PreviewAsync(
             new(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,"5",2m,"production-input"),_=>Task.CompletedTask);
         Assert.Equal("resale",correction.CurrentPurpose); Assert.Equal("production-input",correction.TargetPurpose); Assert.Equal(200m,correction.SelectedValue);
+
+        // A separate genuinely posted invoice keeps its approved 7/3 purpose split. It is not silently
+        // collapsed to one origin account, and must not poison the same candidate page's whole-line source.
+        var splitInvoice = Guid.Parse("f0420000-0000-4000-8000-000000000061");
+        var split = request with { InvoiceId = splitInvoice,
+            SourceDocumentId = Guid.Parse("f0420000-0000-4000-8000-000000000062"),
+            IdempotencyKey = AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(splitInvoice, request.FinalizedVersion) };
+        var splitAdmission = await run.AdmitAsync(CompanyA, split);
+        await RecordFiscalSql(run, split, "SENTETIK-correction-split-source", voucherVersion: 1);
+        await using (var posting = new VoucherApprovalScope(run))
+            Assert.Equal(AccountingApiStatus.Ok, (await posting.Service.ApproveAsync(splitAdmission.VoucherDraftId!.Value, 2,
+                Key("correction-split-posting"))).Status);
+        var dbContext = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+        var candidateOwner = new AccountingFiscalCorrectionStoreV1(dbContext, currentCompany,
+            new CorrectionCandidateSqlSources(dbContext, currentCompany, [request, split]),
+            scope.ServiceProvider.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(),
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),
+            scope.ServiceProvider.GetRequiredService<AccountingStore>(), scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(),
+            scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System);
+        var candidates = await candidateOwner.CandidatesAsync(0, _ => Task.CompletedTask);
+        var candidate = Assert.Single(candidates.Items);
+        Assert.Equal(request.InvoiceId, candidate.SourceId); Assert.Equal("resale", candidate.CurrentPurpose);
+        Assert.Null(candidates.NextOffset);
+        await Assert.ThrowsAsync<AccountingStoreException>(() => candidateOwner.PreviewAsync(
+            new(split.InvoiceId, split.Lines[0].QuantityProof!.SourceLineId, "5", 2m, "resale"), _ => Task.CompletedTask));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalCorrections WHERE CompanyId=@c", ("@c", CompanyA)));
+        // Unverified or corrupt retained evidence is not downgraded to the known-unsupported split case.
+        var revisionHash = await run.ScalarAsync<string>("SELECT RecordHash FROM accounting.FiscalClassificationRevisions WHERE CompanyId=@c AND SourceDocumentId=@d",
+            ("@c", CompanyA), ("@d", split.SourceDocumentId));
+        try
+        {
+            await run.ExecuteAsync($"UPDATE accounting.FiscalClassificationRevisions SET RecordHash='{new string('0',64)}' WHERE CompanyId='{CompanyA:D}' AND SourceDocumentId='{split.SourceDocumentId:D}'");
+            await Assert.ThrowsAsync<AccountingStoreException>(() => candidateOwner.CandidatesAsync(0, _ => Task.CompletedTask));
+        }
+        finally
+        {
+            await run.ExecuteAsync($"UPDATE accounting.FiscalClassificationRevisions SET RecordHash='{revisionHash}' WHERE CompanyId='{CompanyA:D}' AND SourceDocumentId='{split.SourceDocumentId:D}'");
+        }
+        Assert.Single((await candidateOwner.CandidatesAsync(0, _ => Task.CompletedTask)).Items);
     }
     [SqlServerFact]
     public async Task Native_finance_ack_between_partial_corrections_keeps_frozen_value_but_requires_the_new_source_CAS()
@@ -216,6 +255,22 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(1,await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalCorrections WHERE CompanyId=@c AND Status=2",("@c",CompanyA)));
         Assert.Equal(1,await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId=@c AND LinkedJournalId=@id AND Kind=3",("@c",CompanyA),("@id",posted.JournalId.Value)));
         Assert.Equal(600m,await run.ScalarAsync<decimal>("SELECT SUM(l.Debit) FROM accounting.JournalLines l JOIN accounting.Journals j ON j.CompanyId=l.CompanyId AND j.Id=l.JournalId WHERE j.CompanyId=@c AND j.LinkedJournalId=@id AND j.Kind=3",("@c",CompanyA),("@id",posted.JournalId.Value)));
+    }
+    private sealed class CorrectionCandidateSqlSources(AccountingDbContext db, ICompanyContext company,
+        IReadOnlyList<AccountingSourceDocumentAdmissionRequestV1> requests) : IAccountingFiscalClassificationSourceReaderV1
+    {
+        public Task<IReadOnlyList<AccountingFiscalClassificationSourceV1>?> ReadLinesAsync(Guid c, Guid id, CancellationToken token = default)
+        {
+            var request = requests.SingleOrDefault(x => x.InvoiceId == id);
+            return request is null ? Task.FromResult<IReadOnlyList<AccountingFiscalClassificationSourceV1>?>(null)
+                : new FiscalSqlSource(db, company, request).ReadLinesAsync(c, id, token);
+        }
+        public Task<AccountingFiscalClassificationSourceV1?> ReadAsync(Guid c, Guid id, Guid line, CancellationToken token = default)
+        {
+            var request = requests.SingleOrDefault(x => x.InvoiceId == id);
+            return request is null ? Task.FromResult<AccountingFiscalClassificationSourceV1?>(null)
+                : new FiscalSqlSource(db, company, request).ReadAsync(c, id, line, token);
+        }
     }
     /// <summary>Only the Purchasing boundary is synthetic. Pending proposal identity is read from the real Accounting row.</summary>
     private sealed class CorrectionSqlSource(AccountingDbContext db, ICompanyContext company, AccountingSourceDocumentAdmissionRequestV1 request)

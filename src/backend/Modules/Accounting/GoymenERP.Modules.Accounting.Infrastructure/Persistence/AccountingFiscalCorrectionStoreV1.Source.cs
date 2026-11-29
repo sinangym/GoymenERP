@@ -46,6 +46,9 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
                     if (source.CurrentPurpose is not (AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale)) continue;
                     var voucher = await db.SourceDocumentVoucherDrafts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.VoucherDraftId, token) ?? throw Conflict();
                     var actualPurpose = await EffectivePurpose(voucher, source, token);
+                    // A verified multi-purpose source is outside this single-origin correction contract.
+                    // It must not prevent other eligible sources in the same bounded page from being read.
+                    if (actualPurpose is null) continue;
                     result.Add(new(source.SourceId, source.SourceLineId, source.SourceVersion, journal, source.SourceInvoiceNumber,
                         source.SourceLineNumber.Value, source.SourceQuantity.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture), source.UnitId, actualPurpose));
                 }
@@ -53,7 +56,7 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
             await fence(token); if (Company() != captured) throw Conflict();
             return new AccountingFiscalCorrectionCandidatesV1(result.AsReadOnly(), rows.Length > 20 ? offset + 20 : null);
         }, token);
-    private async Task<string> EffectivePurpose(AccountingSourceDocumentVoucherDraftRow voucher, AccountingFiscalClassificationSourceV1 source, CancellationToken token)
+    private async Task<string?> EffectivePurpose(AccountingSourceDocumentVoucherDraftRow voucher, AccountingFiscalClassificationSourceV1 source, CancellationToken token)
     {
         var versions = AccountingFiscalEffectiveVoucherLinesV1.ReadVersions(voucher.FiscalClassificationVersionsJson);
         if (!versions.TryGetValue(source.SourceLineId, out var version) || version == 0) return source.CurrentPurpose;
@@ -61,8 +64,11 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
             && x.SourceLineId == source.SourceLineId && x.Version == version, token) ?? throw Conflict();
         var revision = AccountingFiscalClassificationSharesStoreV1.Restore(row);
         if (revision.Source.SourceId != source.SourceId || revision.Source.FinalizedVersion != source.FinalizedVersion
-            || revision.Source.SourceQuantity != source.SourceQuantity || revision.Shares.Count != 1
-            || revision.Shares[0].Quantity != source.SourceQuantity) throw Conflict();
+            || revision.Source.SourceQuantity != source.SourceQuantity) throw Conflict();
+        // Restore already verifies the immutable revision hash, canonical distinct purposes and exact quantity sum.
+        // Unknown/corrupt proof still throws; only a genuinely valid split is unsupported by this single-origin view.
+        if (revision.Shares.Count != 1) return null;
+        if (revision.Shares[0].Quantity != source.SourceQuantity) throw Conflict();
         return revision.Shares[0].Purpose;
     }
     private async Task<AccountingFiscalCorrectionSourceV1> Source(AccountingFiscalCorrectionSelectionV1 selection, CancellationToken token, Guid? pendingProposalId = null)
@@ -104,7 +110,7 @@ public sealed partial class AccountingFiscalCorrectionStoreV1
         // An ambiguous pre-posting split is not guessed into one origin account or quantity share.
         if (inventory.Length != 1 || inventory[0].Side != AccountingSourceDocumentSidesV1.Debit || inventory[0].Amount <= 0) throw Conflict();
         var currentPurpose = await EffectivePurpose(voucher, source, token);
-        if (currentPurpose == selection.TargetPurpose) throw Conflict();
+        if (currentPurpose is null || currentPurpose == selection.TargetPurpose) throw Conflict();
         var original = inventory[0];
         var posted = await db.JournalLines.AsNoTracking().Where(x => x.JournalId == journalId).ToListAsync(token);
         var expectedTotals = effective.Lines.GroupBy(x => x.AccountId).OrderBy(x => x.Key).Select(x => new {
