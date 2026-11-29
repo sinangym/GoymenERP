@@ -2111,8 +2111,8 @@
           "path": "src/frontend/goymen-erp-web/src/identity/AccessGrantPanel.tsx",
           "line": 22,
           "anchor": "export function AccessGrantPanel({ company, user, roles, changed }: { readonly company: string; readonly user: AccessUserDetail; readonly roles: readonly AccessRoleSummary[]; readonly changed: () => void }) {",
-          "sha256": "61be3c7e9079807a350a7457dcbc92bafe68cd3d58b00ff072a97a200994f0e9",
-          "git_blob": "147342068470b4ce93a213b37212d962acc7ace6"
+          "sha256": "0b5ac80591de4bff949a7b4e340dd213340ed861a2be605408812b31232a4dcf",
+          "git_blob": "ce0ec06a73f6e4f625ada4d30aab82afd05cc9f4"
         },
         {
           "path": "src/frontend/goymen-erp-web/src/identity/RoleSelectionPreview.tsx",
@@ -2145,7 +2145,7 @@
           "git_blob": "cfad89d7d36dd94649cf92648bcfba2202583dc3"
         }
       ],
-      "source_commit": "61001273a2ea62444000436ce00fec361d7dd4df",
+      "source_commit": "5728a35f22c0238934a80d76737707bbde745d6a",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -2168,7 +2168,7 @@
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_source_commit": "6a8480eff9f1fb6240cba422de0120e4cb00d6ce",
       "previous_historical_evidence": "HISTORICAL_CI_TREE_MATCH",
-      "local_verification": "At61001273a current mapper/role UI cohort145PASS0skip and final TypeScript0; this includes actual Critical human-form integration. Current Critical service delta13PASS0skip is separate. Native SQL/browser/fullCI/twoK3 NOT_RUN. Existing previous local and CI evidence retained separately, not promoted.",
+      "local_verification": "At 5728a35f2 ordinary/Critical human preparation and prerequisite UI cohort161PASS0skip; native service19PASS0skip; TypeScript0. No role grant or policy publication. SQL/browser/fullCI/twoK3 NOT_RUN. Earlier source checkpoints are separately retained.",
       "previous_reference_checkpoint": {
         "source_commit": "f7aafd03c10c14d11b7c0c866f4df1d174337009",
         "historical_evidence": "SOURCE_AND_TEST_ONLY",
@@ -2218,6 +2218,49 @@
             "git_blob": "cfad89d7d36dd94649cf92648bcfba2202583dc3"
           }
         ]
+      },
+      "previous_critical_form_checkpoint": {
+        "source_commit": "61001273a2ea62444000436ce00fec361d7dd4df",
+        "sources": [
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/AccessGrantPanel.tsx",
+            "line": 22,
+            "anchor": "export function AccessGrantPanel({ company, user, roles, changed }: { readonly company: string; readonly user: AccessUserDetail; readonly roles: readonly AccessRoleSummary[]; readonly changed: () => void }) {",
+            "sha256": "61be3c7e9079807a350a7457dcbc92bafe68cd3d58b00ff072a97a200994f0e9",
+            "git_blob": "147342068470b4ce93a213b37212d962acc7ace6"
+          },
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/RoleSelectionPreview.tsx",
+            "line": 16,
+            "anchor": "export function RoleSelectionPreview(",
+            "sha256": "f3e962f3615e13f213b80a21d688df53dd35bc5707db8bb3152a992af5076fa2",
+            "git_blob": "7af903697c83a6a2b4a103645ed11af05f5f7edd"
+          },
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/IdentityUserManagementPage.tsx",
+            "line": 48,
+            "anchor": "function ManagementAssignment(",
+            "sha256": "8038cc79e3105b5e87165f71a606ddd0fc829dff0cfd559d926d52f3bde3f193",
+            "git_blob": "9e949ca458441c3c095ec42e9304cb9b4670e4e5"
+          }
+        ],
+        "tests": [
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/AccessGrantPanel.test.tsx",
+            "line": 21,
+            "anchor": "it('uses the server critical flag to open a request instead of directly assigning a role', async () => {",
+            "sha256": "0b9ba0a5e253442b3d918ab304aaa6516bf1e088baed3f0e4019835e0f9f9627",
+            "git_blob": "b2cd82af4dbd4785cc719a8e9b0a1f5177887ea8"
+          },
+          {
+            "path": "src/frontend/goymen-erp-web/src/identity/IdentityUserManagementRoleSelection.test.tsx",
+            "line": 45,
+            "anchor": "requires separate human commands for the first normal role",
+            "sha256": "adeb9e0f5187619cf745511a43aa49d059dae70c3570c2281f0c05231f6971b0",
+            "git_blob": "cfad89d7d36dd94649cf92648bcfba2202583dc3"
+          }
+        ],
+        "local_verification": "At61001273a current mapper/role UI cohort145PASS0skip and final TypeScript0; this includes actual Critical human-form integration. Current Critical service delta13PASS0skip is separate. Native SQL/browser/fullCI/twoK3 NOT_RUN. Existing previous local and CI evidence retained separately, not promoted."
       }
     },
     {

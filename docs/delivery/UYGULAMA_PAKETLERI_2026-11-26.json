@@ -503,7 +503,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Reuse existing FounderBootstrapService and company first-admin owner, not a new grant mechanism. Missing company-specific setup-status owner/API/UI (calendar and runtime/admission gate facts); production fresh-DB full-context migration/seed/bootstrap delivery recipe needs reviewed rehearsal. Implement narrow readonly status; actual people/company/role setup and SQL/browser remain human/acceptance gates.",
+      "next_action": "Readonly company setup-status owner/API/UI and native SQL test sources are delivered. Remaining real source/acceptance work: reviewed source-hash-bound production migration/bootstrap/initial-data artifacts and isolated fresh-DB rehearsal. Real company/person/role/policy inputs, two rehearsals, restore and activation stay human gates. Do not rewrite status or FounderBootstrapService.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -516,7 +516,7 @@
       "activation_status": "HUMAN_ACTIVATION_REQUIRED",
       "closure_split": {
         "category": "CODE_GAP_AND_REAL_DATA",
-        "next_action": "Reuse existing FounderBootstrapService and company first-admin owner, not a new grant mechanism. Missing company-specific setup-status owner/API/UI (calendar and runtime/admission gate facts); production fresh-DB full-context migration/seed/bootstrap delivery recipe needs reviewed rehearsal. Implement narrow readonly status; actual people/company/role setup and SQL/browser remain human/acceptance gates.",
+        "next_action": "Readonly company setup-status owner/API/UI and native SQL test sources are delivered. Remaining real source/acceptance work: reviewed source-hash-bound production migration/bootstrap/initial-data artifacts and isolated fresh-DB rehearsal. Real company/person/role/policy inputs, two rehearsals, restore and activation stay human gates. Do not rewrite status or FounderBootstrapService.",
         "integrated_acceptance": "NOT_RUN"
       },
       "execution": {
@@ -6472,7 +6472,7 @@
       "backlog_parent": "W5-AIGATEWAY",
       "title": "Ekran bağlamlı panel",
       "group": "TREN2",
-      "status": "SOURCE_PARTIALLY_IMPLEMENTED_LOCAL",
+      "status": "SOURCE_IMPLEMENTED_LOCAL",
       "priority": "P1",
       "risk": "K3",
       "scope": "Mevcut AiAsk/gateway ile kayıt bağlamı ve kaynaklı neden takıldı cevabı.",
@@ -6514,7 +6514,7 @@
       ],
       "migration_owner": "Yok; sözleşme değişirse yeniden sınıflandır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Seven exact-record families now include native Manufacturing plan/order reads through one shared projection and the existing panel. Do not rewrite them. Complete remaining approved record families and the source-grounded why-chain; catalog pins, actual owner SQL/browser, full CI and two exact-head K3 remain train gates. No activation.",
+      "next_action": "Approved narrow core source is present: 13 exact native record families and the verified Work preview bridge in the same panel. Unsupported future record families explicitly refuse ERP fallback and are extensions, not claimed support. Final catalog pins, native owner SQL/browser, full CI and two exact-head K3 remain NOT_RUN.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -6768,6 +6768,12 @@
           "scope": "Exact incoming invoice and Finance receipt metadata owner reads; unsupported native detail routes cannot silently fall back to broad ERP query. No model/role/flag activation.",
           "local": "At61001273a API and integration-source build0errors/0warnings after fixture/source fixes. Selected owner/Ask/setup/Critical77PASS0skip (invoice7 and receipt6 included); Critical13 finaldelta separately. UI mapper/role145PASS, previous panel87PASS and bank handoff10PASS are separate scopes; finalTSC0. Earlier JSX/type/fixture failures retained. No SQL/browser/fullCI/K3 acceptance.",
           "remaining": "Remaining record families and real SQL/browser/catalog pins/fullCI/K3; no universal exact-record support claim."
+        },
+        "core_source_closure_20261129": {
+          "source_commit": "5728a35f22c0238934a80d76737707bbde745d6a",
+          "scope": "13 exact native detail families, typed Work approval kind/item/actual source-version context, same shared panel/gateway/receipt/feedback. Scope/session/route changes withdraw old proof; no proof never broadens to a list query. Other eight unsupported native detail families remain explicit future extensions, not a universal ERP context claim.",
+          "local": "API and integration-source builds0errors/0warnings; new native cohort69PASS1fixtureFAIL at old authority pin; corrected Critical cohort19PASS0skip. New role/context UI161PASS; Work context8PASS then changed effect fixture5PASS. Final TypeScript0. Seven changed/new scoped files lint0. No actual SQL/browser/fullCI/twoK3.",
+          "integrated_acceptance": "NOT_RUN"
         }
       }
     },
@@ -7349,7 +7355,7 @@
       ],
       "migration_owner": "Codex; aynı şemada tek yazar; timestamp/THROW canlı envanterden ayrılır",
       "stop_condition": "Açıklanamayan stok/para farkı, çift hareket, yetki ihlali veya açık işletme politikası varsa ilgili yazma yolu kapalı.",
-      "next_action": "Validate the code-only read slice, then add authoritative missing impact and request preparation without granting roles or publishing policy; unknown is never safe.",
+      "next_action": "Native bank conversational form, ordinary role human form and Critical human request form now share guarded preparation. Canonical capability prerequisite candidates are source-grounded, not effective grants or a SoD guarantee. Remaining: authoritative role-combination/SoD assessment and native new-user source where unavailable; do not fabricate SAFE, grant, publish or claim complete C3 acceptance.",
       "planned_owner": "Codex backend; Claude frontend",
       "files_purpose": "Navigation candidates, not a write lease; change_files are scoped at package start.",
       "reference_files": [
@@ -7488,6 +7494,12 @@
           "scope": "Current native Critical request source/assignment versions and permission delta -> guarded gateway -> same human request form. Explicit validity instants only; no invented timezone. Unknown SoD/affected operations stay unknown; no grant service/tool.",
           "local": "Combined77 owner/Ask/setup/Critical cases PASS0skip before explicit-offset delta; final Critical13PASS0skip. Context/role UI145PASS, finalTSC0. Initial fixture ICompanyContext.Set compiler error fixed, not bypassed. Separate cohorts are not one full source-head acceptance.",
           "remaining": "Ordinary role human-form draft being implemented separately; full affected-operation/SoD owner assessment and unsupported new-user owner remain explicit. SQL/browser/fullCI/twoK3 NOT_RUN."
+        },
+        "ordinary_role_prerequisite_increment_20261129": {
+          "source_commit": "5728a35f22c0238934a80d76737707bbde745d6a",
+          "scope": "Ordinary role prepares native human form only; Critical stays pending human request. Canonical current capability declarations expose prerequisite candidates with source/registry hashes and repeated native owner preview. No assignment/policy service invoked.",
+          "local": "Current service19PASS0skip; four UI files161PASS0skip; API/test source builds0/0; TypeScript0. Historical fixture failure retained; production authority pins unchanged.",
+          "remaining": "Global SoD and scope assessment remain unknown where actual owner data does not exist; existing record maker/checker checks remain enforced. SQL/browser/fullCI/twoK3 NOT_RUN."
         }
       }
     },
