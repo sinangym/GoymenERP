@@ -350,7 +350,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W7: source facts kept ordinal-sorted; SQL execution NOT_RUN.
                 // Source candidate cf039b3eb: measured c340aab3 -> ad2ca9e7; semantic K3 acceptance remains pending.
                 // Statement integrity: +3 native SQL facts, ordinal-sorted (ad2ca9e7 -> daaaadfd); actual SQL/K3 pending.
-                "fbe674cc1f5e56585bdbf1e0b41f7817ad1fc870df296737da28c0006122d051",
+                // Closure regressions: +1 native SQL facts; measured fbe674cc -> 9cad3c1f; execution and K3 pending.
+                "9cad3c1f3b818de249ba88f89918869a3064a24a24e381f96b524ce69969edf0",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -401,7 +402,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AK-4b (KLN-D119): +3 allocation piece facts (create/change/release, definite shipment, 52022 Down guard), ordinal-sorted; SQL execution NOT_RUN (10cf1aea… -> 2d0b7ef5…).
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
-                "44374099d18c3101ca33743e8e10c397f9207a9dc8d86740f9671221c3323571",
+                // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
+                "0652cabb088819ee7f3c71e5cee09f137cdfaf3de78243fd88eb5ddd0a205c5e",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -421,7 +423,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W5 (integration): token change since the wave-4 merge (stale pin), same fact count; value from guard_fingerprint.py (3d8ec0f2… -> 2b3edb43…).
                 // AK-4 (KLN-D119): +1 piece-line kilogram fact (stored, rebuilt, 52052 Down refusal), ordinal-sorted (17b267a5… -> 04a01300…).
                 // Source candidate cf039b3eb: measured 4df55e37 -> 9e24b41f; semantic K3 acceptance remains pending.
-                "9e24b41f5f52209bcabd0282a67abc0b17ffc11997e9d84c740a89c545c9ec9a",
+                // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
+                "d0fe3eb888053e3c30ac58a618d09c740b6548a1df014406a5038f31cfc8a77c",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -473,7 +476,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AK-7 (URT-D112): +1 output pieces Down-guard fact, ordinal-sorted (958218df… -> 0be0493b…); SQL execution NOT_RUN.
                 // Re-fingerprinted for AK-7b (URT-D112): +1 counted output host fact, ordinal-sorted; SQL execution NOT_RUN (0be0493b… -> a93a2623…).
                 // Source candidate cf039b3eb: measured a93a2623 -> a4b2def3; semantic K3 acceptance remains pending.
-                "a4b2def359d2d83f3e773d437de9f1b75952ae9e8063da361809d770354c2f41",
+                // Closure regressions: +2 native SQL facts; measured a4b2def3 -> b0673b21; execution and K3 pending.
+                "b0673b219b36096e4fa67dfe8093ddc6cd42081b9826005ca2d8d7cd2be13b5c",
 
             // organization
             // ORG master edit: +2 OrganizationMasterDataSqlServerRelationalAcceptanceTests facts (6b504dac… -> 3bad6ad8…).
