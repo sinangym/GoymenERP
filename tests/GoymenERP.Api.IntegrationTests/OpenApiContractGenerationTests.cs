@@ -34,6 +34,25 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly IReadOnlyList<OperationExpectation> ExpectedOperations =
     [
+        // C2: same durable C1 preview, restricted to the three native Work effects.
+        new("post", "/api/v1/ai/work-commands/preview", "PreviewOwnAiWorkCommandV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "415:"),
+            "#/components/schemas/WorkAiCommandProposalApiV1"),
+        new("get", "/api/v1/ai/work-commands/{previewId}", "ReviewOwnAiWorkCommandV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "404:application/problem+json"),
+            ParameterValues: ["path:previewId:true:type:string;format:uuid"]),
+        new("post", "/api/v1/ai/work-commands/{previewId}/approve", "ApproveOwnAiWorkCommandPreviewV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "415:", "404:application/problem+json"),
+            "#/components/schemas/WorkAiCommandApprovalApiV1",
+            ParameterValues: ["path:previewId:true:type:string;format:uuid"]),
+        new("post", "/api/v1/ai/work-commands/{previewId}/execute", "ExecuteOwnApprovedAiWorkCommandV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "415:", "404:application/problem+json"),
+            "#/components/schemas/WorkAiCommandExecutionApiV1",
+            ParameterValues: ["path:previewId:true:type:string;format:uuid"]),
+        new("post", "/api/v1/ai/work-commands/{previewId}/reject", "RejectOwnAiWorkCommandPreviewV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "415:", "404:application/problem+json"),
+            "#/components/schemas/WorkAiCommandApprovalApiV1",
+            ParameterValues: ["path:previewId:true:type:string;format:uuid"]),
         // C3 native form preparation only; no role assignment, publication or command execution.
         new("post", "/api/v1/ai/preparations/bank-institutions", "PrepareAiBankInstitutionFormV1",
             AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json", "415:"),
@@ -2753,6 +2772,11 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, string> ExpectedSuccessSchemas =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["PreviewOwnAiWorkCommandV1"] = "ref:WorkAiCommandApiResultV1",
+            ["ReviewOwnAiWorkCommandV1"] = "ref:WorkAiCommandApiResultV1",
+            ["ApproveOwnAiWorkCommandPreviewV1"] = "ref:WorkAiCommandApiResultV1",
+            ["ExecuteOwnApprovedAiWorkCommandV1"] = "ref:WorkAiCommandApiResultV1",
+            ["RejectOwnAiWorkCommandPreviewV1"] = "ref:WorkAiCommandApiResultV1",
             ["PrepareAiBankInstitutionFormV1"] = "ref:AiBankInstitutionPreparationV1",
             ["PrepareAiBankInstitutionFormFromTextV1"] = "ref:AiBankInstitutionNaturalHandoffV1",
             ["PrepareCriticalRoleRequestFromTextV1"] = "ref:AiCriticalRoleRequestHandoffV1",
@@ -3602,6 +3626,11 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> RequiredCompanyOperations =
     [
+        "PreviewOwnAiWorkCommandV1",
+        "ReviewOwnAiWorkCommandV1",
+        "ApproveOwnAiWorkCommandPreviewV1",
+        "ExecuteOwnApprovedAiWorkCommandV1",
+        "RejectOwnAiWorkCommandPreviewV1",
         "PrepareAiBankInstitutionFormV1",
         "PrepareAiBankInstitutionFormFromTextV1",
         "PrepareCriticalRoleRequestFromTextV1",
@@ -5319,6 +5348,10 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> EmptyBodyPossible400Operations =
     [
+        "PreviewOwnAiWorkCommandV1",
+        "ApproveOwnAiWorkCommandPreviewV1",
+        "ExecuteOwnApprovedAiWorkCommandV1",
+        "RejectOwnAiWorkCommandPreviewV1",
         "GetCompanySetupStatusV1",
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
         "AddWorkRecordNoteV1",
@@ -5862,6 +5895,10 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> CodeLessProblemResponses =
     [
+        "ReviewOwnAiWorkCommandV1:404",
+        "ApproveOwnAiWorkCommandPreviewV1:404",
+        "ExecuteOwnApprovedAiWorkCommandV1:404",
+        "RejectOwnAiWorkCommandPreviewV1:404",
         "PrepareAiBankInstitutionFormV1:409",
         "PrepareAiBankInstitutionFormFromTextV1:409",
         // W1-C (AI-D20/AI-D23/AI-D29): Work notes, mentions, tasks and the collaboration inbox.
@@ -6286,6 +6323,11 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> MixedProblemResponses =
     [
+        "PreviewOwnAiWorkCommandV1:400",
+        "ReviewOwnAiWorkCommandV1:400",
+        "ApproveOwnAiWorkCommandPreviewV1:400",
+        "ExecuteOwnApprovedAiWorkCommandV1:400",
+        "RejectOwnAiWorkCommandPreviewV1:400",
         "PrepareAiBankInstitutionFormV1:400",
         "PrepareAiBankInstitutionFormFromTextV1:400",
         "PrepareCriticalRoleRequestFromTextV1:400",
@@ -8187,6 +8229,27 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, ComponentSchemaExpectation> ExpectedSuccessComponentSchemas =
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
+            ["WorkAiCommandApiResultV1"] = ObjectSchema(["companyId", "status", "reasonCode", "preview", "approvalId", "resultVersion", "isReplay"],
+                ("approvalId", "type:null|string;format:uuid"),
+                ("companyId", "type:string;format:uuid"),
+                ("isReplay", "type:boolean"),
+                ("preview", "oneOf:ref:AiCommandPreviewViewV1|type:null"),
+                ("reasonCode", "type:null|string"),
+                ("resultVersion", "type:null|string"),
+                ("status", "type:string")),
+            ["AiCommandPreviewViewV1"] = ObjectSchema(["previewId", "previewHash", "toolId", "toolVersion", "targetKind", "targetId", "targetVersion", "canonicalCommandJson", "differenceJson", "expiresAtUtc", "requiresSecondApproval", "requiresStepUp"],
+                ("canonicalCommandJson", "type:string"),
+                ("differenceJson", "type:string"),
+                ("expiresAtUtc", "type:string;format:date-time"),
+                ("previewHash", "type:string"),
+                ("previewId", "type:string;format:uuid"),
+                ("requiresSecondApproval", "type:boolean"),
+                ("requiresStepUp", "type:boolean"),
+                ("targetId", "type:string;format:uuid"),
+                ("targetKind", "type:string"),
+                ("targetVersion", "type:string"),
+                ("toolId", "type:string"),
+                ("toolVersion", "type:string")),
             ["AiBankInstitutionNaturalHandoffV1"] = ObjectSchema(["proposal", "preparation"],
                 ("preparation", "ref:AiBankInstitutionPreparationV1"),
                 ("proposal", "ref:AiBankInstitutionProposalV1")),
@@ -17307,6 +17370,15 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, ComponentSchemaExpectation> ExpectedRequestComponentSchemas =
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
+            ["WorkAiCommandProposalApiV1"] = ObjectSchema(["question", "toolId", "argumentsJson"],
+                ("argumentsJson", "type:string"),
+                ("question", "type:string"),
+                ("toolId", "type:string")),
+            ["WorkAiCommandApprovalApiV1"] = ObjectSchema(["previewHash"],
+                ("previewHash", "type:string")),
+            ["WorkAiCommandExecutionApiV1"] = ObjectSchema(["previewHash", "approvalId"],
+                ("approvalId", "type:string;format:uuid"),
+                ("previewHash", "type:string")),
             ["AiBankInstitutionProposalV1"] = ObjectSchema(["expectedVersion", "bankInstitutionId", "name", "eftCode", "active", "validFrom", "validThrough", "reason"],
                 ("active", "type:boolean"),
                 ("bankInstitutionId", "type:null|string;format:uuid"),
