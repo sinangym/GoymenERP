@@ -1,3 +1,4 @@
+import { CAPABILITY, CAPABILITY_ROUTE } from '../shell/capabilities'
 import type { AiOpenRecordContext, AiToolCapability } from './aiContract'
 
 export interface AiOpenRecordScreen {
@@ -54,4 +55,46 @@ export function openRecordScreen(pathname: string): AiOpenRecordScreen | null {
 
 export function hasOpenRecordTool(screen: AiOpenRecordScreen, tools: readonly AiToolCapability[]): boolean {
   return tools.some(tool => tool.toolId === screen.toolId && tool.version === screen.toolVersion)
+}
+
+/** Route metadata only: no tool, target kind, data, grant or owner-read proof is inferred. */
+export interface AiUnsupportedOpenRecordScreen {
+  readonly recordId: string
+  readonly detailCapability: string
+}
+
+// Explicit native detail declarations whose exact owner-summary source is not implemented.
+// Lists and workspaces with an internal selection are deliberately absent: a URL is not a guessed selection.
+const unsupportedDetailCapabilities = [
+  CAPABILITY.productItemsDetail,
+  CAPABILITY.organizationLocationsDetail,
+  CAPABILITY.organizationWorkCentersDetail,
+  CAPABILITY.salesCustomerReturnsDetail,
+  CAPABILITY.financeReceiptsDetail,
+  CAPABILITY.financeOpenItemsDetail,
+  CAPABILITY.financeManualBankPaymentsDetail,
+  CAPABILITY.accountingNormalDraftDetail,
+  CAPABILITY.identityRolesDetail,
+  CAPABILITY.logisticsSubcontractDetail,
+  CAPABILITY.purchasingRequestsDetail,
+  CAPABILITY.purchasingServiceOrdersDetail,
+] as const
+
+/** The caller may show an explicit unsupported-record state and prevent an implicit broad ERP query.
+ * General questions remain a separate user intent; this function never manufactures an AiOpenRecordContext. */
+export function unsupportedOpenRecordScreen(pathname: string): AiUnsupportedOpenRecordScreen | null {
+  if (openRecordScreen(pathname) !== null) return null
+  for (const detailCapability of unsupportedDetailCapabilities) {
+    const route = CAPABILITY_ROUTE[detailCapability]
+    const lastSlash = route.lastIndexOf('/')
+    // Only the real single exact-ID detail declaration is recognized; no generic /prefix/:anything matcher.
+    if (!/^:[A-Za-z][A-Za-z0-9]*Id$/.test(route.slice(lastSlash + 1))) continue
+    const prefix = route.slice(0, lastSlash + 1)
+    if (prefix.includes(':') || pathname.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) continue
+    const recordId = pathname.slice(prefix.length)
+    if (recordId.length !== 36 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recordId)
+      || recordId === '00000000-0000-0000-0000-000000000000') continue
+    return { recordId, detailCapability }
+  }
+  return null
 }

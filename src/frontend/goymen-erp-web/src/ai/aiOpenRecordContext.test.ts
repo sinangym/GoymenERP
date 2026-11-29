@@ -5,7 +5,7 @@ import { INVENTORY_LABEL_DETAIL_ROUTE } from '../inventory/labelDetailRoute'
 import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE } from '../accounting/capabilities'
 import { MANUFACTURING_CAPABILITY, MANUFACTURING_ROUTE } from '../manufacturing/capabilities'
 import { PURCHASING_CAPABILITY, PURCHASING_ROUTE } from '../purchasing/capabilities'
-import { hasOpenRecordTool, openRecordScreen } from './aiOpenRecordContext'
+import { hasOpenRecordTool, openRecordScreen, unsupportedOpenRecordScreen } from './aiOpenRecordContext'
 
 const id = 'cccccccc-0000-0000-0000-000000000003'
 
@@ -75,5 +75,52 @@ describe('B1 exact supported record routes', () => {
     `/cari/${id}\n`, `/lojistik/yukleme-talimatlari/${id}\r`])
   ('preserves legacy mode outside exact supported record paths: %s', path => {
     expect(openRecordScreen(path)).toBeNull()
+  })
+})
+
+describe('B1 explicit unsupported native exact detail metadata', () => {
+  it.each([
+    CAPABILITY.productItemsDetail,
+    CAPABILITY.organizationLocationsDetail,
+    CAPABILITY.organizationWorkCentersDetail,
+    CAPABILITY.salesCustomerReturnsDetail,
+    CAPABILITY.financeReceiptsDetail,
+    CAPABILITY.financeOpenItemsDetail,
+    CAPABILITY.financeManualBankPaymentsDetail,
+    CAPABILITY.accountingNormalDraftDetail,
+    CAPABILITY.identityRolesDetail,
+    CAPABILITY.logisticsSubcontractDetail,
+    CAPABILITY.purchasingRequestsDetail,
+    CAPABILITY.purchasingServiceOrdersDetail,
+  ])('identifies only the actual unsupported detail declaration %s without inventing an owner tool', capability => {
+    const route = CAPABILITY_ROUTE[capability]
+    const path = route.replace(/:[A-Za-z][A-Za-z0-9]*Id$/, id)
+    expect(unsupportedOpenRecordScreen(path)).toEqual({ recordId: id, detailCapability: capability })
+    expect(openRecordScreen(path)).toBeNull()
+    expect(unsupportedOpenRecordScreen(path.toUpperCase())?.detailCapability).toBe(capability)
+    for (const invalid of [path + '/extra', path + '/', path + '\n', path.replace(id, 'yeni'), path.replace(id, 'not-an-id'),
+      path.replace(id, '00000000-0000-0000-0000-000000000000')]) expect(unsupportedOpenRecordScreen(invalid)).toBeNull()
+  })
+  it.each([
+    CAPABILITY.cariPartiesDetail,
+    CAPABILITY.logisticsInstructionsDetail,
+    CAPABILITY.salesDraftsDetail,
+    CAPABILITY.purchasingOrdersDetail,
+    CAPABILITY.purchasingInvoicesDetail,
+    CAPABILITY.manufacturingPlansDetail,
+    CAPABILITY.manufacturingOrdersDetail,
+    CAPABILITY.accountingJournalsDetail,
+  ])('never overrides an existing exact owner-source family %s', capability => {
+    const path = CAPABILITY_ROUTE[capability].replace(/:[A-Za-z][A-Za-z0-9]*Id$/, id)
+    expect(openRecordScreen(path)).not.toBeNull()
+    expect(unsupportedOpenRecordScreen(path)).toBeNull()
+  })
+  it.each([
+    '/', '/urun', '/urun/yeni', '/finans/krediler', '/finans/banka-hesaplari', '/finans/tahsilatlar', '/finans/acik-kalemler',
+    '/stok/transferler', '/stok/transferler/planla', '/satinalma/siparissiz-kabul', '/satinalma/hizmet-siparisleri', '/satinalma/talepler',
+    `/stok/etiket/${id}`, `/onaylarim/purchasing.order.v1/${id}`, `/unknown-record-family/${id}`,
+    `/satinalma/ek-masraflar/order/${id}`,
+  ])('does not manufacture a record selection for a list/workspace or unknown family %s', path => {
+    expect(unsupportedOpenRecordScreen(path)).toBeNull()
   })
 })
