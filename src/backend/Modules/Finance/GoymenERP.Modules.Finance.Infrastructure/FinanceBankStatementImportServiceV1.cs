@@ -92,7 +92,7 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         database.BankStatementImports.Add(row);
         var result = new FinanceBankStatementCommandResultV1(CommandOutcome.Succeeded, View(row), null, []);
         Stage(context, metadata, key, payload, ReserveCommand, row, result, null, "Reserve",
-            "finance.bank-statement-import.reserved.v1", "Banka ekstresi iÃ§e alma kaydÄ± aÃ§Ä±ldÄ±.", now);
+            "finance.bank-statement-import.reserved.v1", "Banka ekstresi içe alma kaydı açıldı.", now);
         if (await FenceAsync(context, FinanceAction.ImportBankStatement, cancellationToken) is { } final) return Refused(final);
         await database.SaveChangesAsync(cancellationToken);
         return result;
@@ -242,7 +242,7 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         row.ParsedAtUtc = now;
         var result = new FinanceBankStatementCommandResultV1(CommandOutcome.Succeeded, View(row), null, []);
         Stage(context, metadata, key, payload, ParseCommand, row, result, before, "Parse",
-            "finance.bank-statement-import.parsed.v1", "Banka ekstresi dosyasÄ± okundu; satÄ±rlar yalnÄ±z kontrol iÃ§indir.", now);
+            "finance.bank-statement-import.parsed.v1", "Banka ekstresi dosyası okundu; satırlar yalnız kontrol içindir.", now);
         if (await FenceAsync(context, FinanceAction.ImportBankStatement, cancellationToken) is { } final) return Refused(final);
         await database.SaveChangesAsync(cancellationToken);
         return result;
@@ -420,7 +420,7 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         var view = MatchView(row, null);
         var result = new FinanceBankStatementMatchCommandResultV1(CommandOutcome.Succeeded, view, null);
         StageMatch(context, metadata, key, payload, ConfirmMatchCommand, importId, row.Id, result, null, view, "Confirm",
-            "finance.bank-statement-match.confirmed.v1", "Banka ekstresi satÄ±rÄ± kullanÄ±cÄ± onayÄ±yla kayda eÅŸlendi.", now);
+            "finance.bank-statement-match.confirmed.v1", "Banka ekstresi satırı kullanıcı onayıyla kayda eşlendi.", now);
         if (await FenceAsync(context, FinanceAction.MatchBankStatement, cancellationToken) is { } final) return MatchRefused(final);
         await database.SaveChangesAsync(cancellationToken);
         return result;
