@@ -477,8 +477,7 @@ DURABLE_STORE_SPECS = (
     DurableStoreSpec(
         "sales.order-signed-approval-attempts", "Sales", "idempotency", "SalesDbContext", "OrderSignedApprovalAttemptRow", "sales", "OrderSignedApprovalAttempts", (),
         (
-            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesDbContext.cs", 'Schema = "sales"'),
-            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesDbContext.cs", "Entity<OrderSignedApprovalAttemptRow>()", 'ToTable("OrderSignedApprovalAttempts", Schema', "IdempotencyKeyHash", "HasKey"),
+            _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesDbContext.cs", 'Schema = "sales"', "Entity<OrderSignedApprovalAttemptRow>()", 'ToTable("OrderSignedApprovalAttempts", Schema', "IdempotencyKeyHash", "HasKey"),
             _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/Migrations/20261122201322_AddSalesOrderSignedApprovals.cs", 'name: "OrderSignedApprovalAttempts"'),
             _evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs", "dbContext.OrderSignedApprovalAttempts.Add(NewSignedApprovalAttempt(", "await SaveAsync(cancellationToken)", live_code=True),
         ),
