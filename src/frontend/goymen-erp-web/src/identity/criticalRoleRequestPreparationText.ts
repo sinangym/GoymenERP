@@ -12,3 +12,11 @@ export const ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT = { ...CRITICAL_REQUEST_PREPA
   prepare: 'Metinden form önerisi hazırla', open: 'İnsan atama formuna aktar', unavailable: 'Form kaynağı veya yetki değişti; öneri aktarılmadı.',
   handoff: 'Bu bir form önerisidir, bekleyen yetki talebi değildir. Gerçek rol ataması yalnız aşağıdaki normal atama düğmesine yetkili insan bastığında native komutla gerçekleşir.',
 } as const
+
+export const ROLE_CAPABILITY_IMPACT_TEXT = {
+  read: 'İzin ön koşullarından etkilenen aday işlemleri göster', title: 'Aday ekran ve işlem ön koşulları',
+  notice: 'Bu liste yalnız mevcut izin kodları ile önerilen rol kodlarının birleşimini kayıtlı ön koşullarla karşılaştırır. Etkin yetki, kapsam, çalışabilirlik veya görev ayrılığı kararı değildir.',
+  unavailable: 'Güncel ön koşul kaynağı doğrulanamadı; etki bilinmiyor.', none: 'Seçilen rolün kodlarıyla kesişen kayıtlı ön koşul bulunmadı. Bu, yetki veya görev ayrılığı için güvenli sonucu değildir.',
+  missing: 'Kod birleşiminde hâlâ eksik ön koşullar', noneMissing: 'Kod eksiği görünmüyor; kapsam ve çalışma zamanı ayrıca doğrulanmalıdır.',
+  detail: 'Teknik kaynak ayrıntısı',
+} as const

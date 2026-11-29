@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { CriticalRoleRequestPreparationPanel } from './CriticalRoleRequestPreparationPanel'
 import { AssignmentForm } from './AccessGrantPanel'
 import { decodeCriticalRequestHandoff, type CriticalRequestHandoff } from './criticalRoleRequestPreparation'
-import { CRITICAL_REQUEST_PREPARATION_TEXT as T, ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT as O } from './criticalRoleRequestPreparationText'
+import { CRITICAL_REQUEST_PREPARATION_TEXT as T, ROLE_ASSIGNMENT_FORM_PREPARATION_TEXT as O, ROLE_CAPABILITY_IMPACT_TEXT as I } from './criticalRoleRequestPreparationText'
 import { ACCESS_GRANT_TEXT as G } from './identityText'
 const context = vi.hoisted(() => ({ company: '11111111-1111-4111-8111-111111111111', actor: '22222222-2222-4222-8222-222222222222', epoch: 0 }))
 vi.mock('../shell/shellContext', () => ({ useShellState: () => ({ phase: 'idle', sessionEpoch: context.epoch, routeEntryGeneration: 1, committedContextRevision: 1, requestFenceGeneration: 1,
@@ -115,4 +115,37 @@ it('never converts a prepared ordinary form into a Critical direct assignment or
   const submit = screen.getByRole('button', { name: G.request })
   expect(submit).toHaveProperty('disabled', true)
   fireEvent.click(submit); expect(native).not.toHaveBeenCalled()
+})
+
+it('reads canonical prerequisite candidates lazily without submitting a native request or claiming effective access', async () => {
+  const native = vi.fn()
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/ai/capabilities')) return json({ availability: 'ready', panelAvailable: true, tools: [] })
+    if (url.endsWith('/from-text')) return json(handoff())
+    if (url.endsWith('/capability-prerequisites')) return json({ roleSourceSha256: handoff().source.sourceSha256, registryRevision: 'actual-registry', projectionSha256: 'b'.repeat(64), candidates: [] })
+    native(); return json({}, 500)
+  }))
+  show(); await screen.findByLabelText(T.role)
+  fireEvent.change(screen.getByLabelText(T.role), { target: { value: role } }); fireEvent.change(screen.getByLabelText(T.question), { target: { value: 'SENTETIK' } })
+  fireEvent.click(screen.getByRole('button', { name: T.prepare })); await screen.findByRole('button', { name: I.read })
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/capability-prerequisites'))).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: I.read })); await screen.findByText(I.none)
+  expect(screen.getByText(I.notice)).toBeTruthy(); expect(native).not.toHaveBeenCalled()
+})
+it('discards a late prerequisite projection after a session boundary change', async () => {
+  let release: ((value: Response) => void) | undefined
+  const pending = new Promise<Response>(resolve => { release = resolve })
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/ai/capabilities')) return json({ availability: 'ready', panelAvailable: true, tools: [] })
+    if (url.endsWith('/from-text')) return json(handoff())
+    return pending
+  }))
+  const view = show(); await screen.findByLabelText(T.role)
+  fireEvent.change(screen.getByLabelText(T.role), { target: { value: role } }); fireEvent.change(screen.getByLabelText(T.question), { target: { value: 'SENTETIK' } })
+  fireEvent.click(screen.getByRole('button', { name: T.prepare })); await screen.findByRole('button', { name: I.read })
+  fireEvent.click(screen.getByRole('button', { name: I.read }))
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/capability-prerequisites'))).toBe(true))
+  context.epoch++; view.refresh()
+  await act(async () => { release?.(json({ roleSourceSha256: handoff().source.sourceSha256, registryRevision: 'actual', projectionSha256: 'b'.repeat(64), candidates: [] })); await pending })
+  expect(screen.queryByText(I.none)).toBeNull()
 })

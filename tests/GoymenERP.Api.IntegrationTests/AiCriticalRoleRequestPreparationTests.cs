@@ -1,3 +1,5 @@
+using GoymenERP.Api.Shell;
+using GoymenERP.Modules.Counterparty.Infrastructure.Shell;
 using System.Text.Json;
 using GoymenERP.Api.Ai;
 using GoymenERP.Api.Ai.Gateway;
@@ -125,6 +127,50 @@ public sealed class AiCriticalRoleRequestPreparationTests
             if (change == "authority") rig.Authority.Allowed = false;
             if (change == "classification") rig.Reads.Critical = true; };
         Assert.NotEqual(200, (await new AiRoleAssignmentFormPreparationServiceV1(rig.Service).FromTextAsync(Request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Prerequisite_projection_reuses_current_owner_preview_and_does_not_change_the_native_source_hash()
+    {
+        var rig = new Rig(); var prepared = await rig.Service.FromTextAsync(Request);
+        var source = prepared.Handoff!.Source;
+        var registry = new ShellCapabilityRegistry([]);
+        var reader = new AiRolePreparationCapabilityImpactServiceV1(rig.Service, registry);
+        var query = new AiCriticalRoleRequestPreviewV1(prepared.Handoff.Proposal, source.SourceSha256);
+        var result = await reader.ReadAsync(query, true);
+        Assert.Equal(200, result.StatusCode); Assert.Equal(source.SourceSha256, result.Projection!.RoleSourceSha256);
+        Assert.Equal(registry.Revision, result.Projection.RegistryRevision); Assert.Empty(result.Projection.Candidates);
+        Assert.Null(source.Impact.HasSegregationOfDutiesConflict);
+        rig.Reads.Version = "9007199254740994";
+        Assert.NotEqual(200, (await reader.ReadAsync(query, true)).StatusCode);
+        rig.Authority.Allowed = false;
+        Assert.NotEqual(200, (await reader.ReadAsync(query, true)).StatusCode);
+    }
+
+    [Fact]
+    public void Canonical_declarations_produce_only_code_prerequisite_candidates_not_effective_grants()
+    {
+        var registry = new ShellCapabilityRegistry([new CounterpartyShellCapabilityProvider()],
+            new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail]));
+        var permission = registry.Registrations.SelectMany(x => x.Declaration.RequiredPermissions).First();
+        var source = new AiCriticalRoleRequestSourceV1(Company, "SyntheticActor", new string('a', 64), [], 0,
+            new(Company, Target, Role, [], [new(permission, ErpPermissions.IsCritical(permission))], [permission], [],
+                ErpPermissions.IsCritical(permission), null, null));
+        var result = AiRolePreparationCapabilityImpactServiceV1.Project(source, registry);
+        Assert.NotEmpty(result.Candidates);
+        foreach (var row in result.Candidates)
+        {
+            var actual = Assert.Single(registry.Registrations, x => x.Declaration.CapabilityId == row.CapabilityId).Declaration;
+            Assert.Contains(permission, actual.RequiredPermissions);
+            Assert.Equal(actual.RequiredPermissions.Order(StringComparer.Ordinal), row.RequiredPermissionCodes);
+            Assert.Equal(actual.RequiredPermissions.Where(code => code != permission).Order(StringComparer.Ordinal), row.MissingAfterCodeUnion);
+            Assert.Equal(actual.ImplementationAvailable, row.ImplementationAvailable);
+            Assert.Equal(actual.ScopeRequirement.ToString(), row.ScopeRequirement);
+        }
+        Assert.Null(source.Impact.HasSegregationOfDutiesConflict); Assert.Null(source.Impact.ExpandsScope);
+        var otherRevision = AiRolePreparationCapabilityImpactServiceV1.Project(source, new ShellCapabilityRegistry([]));
+        Assert.NotEqual(result.ProjectionSha256, otherRevision.ProjectionSha256);
+        Assert.Equal(source.SourceSha256, otherRevision.RoleSourceSha256);
     }
 
     private sealed class Rig
