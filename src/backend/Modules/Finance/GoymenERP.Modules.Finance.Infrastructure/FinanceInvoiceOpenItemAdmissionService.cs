@@ -201,7 +201,7 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
             || exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
             dbContext.ChangeTracker.Clear();
-            return await PriorAsync(context, metadata, invoice.AdmissionId, payloadHash, cancellationToken)
+            return await PriorAsync(context, metadata, invoice, payloadHash, cancellationToken)
                 ?? Refused(context, CommandOutcome.VersionConflict, new ValidationIssue("request", "concurrent_change"));
         }
     }

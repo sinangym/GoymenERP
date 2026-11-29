@@ -30,6 +30,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     /// <summary>Binary collation: an actor id compares exactly (no case folding).</summary>
     public const string IdentityCollation = "Latin1_General_100_BIN2";
+    internal const string OpenItemEconomicDateCheck = "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'";
 
     internal DbSet<ReceiptDraftRow> ReceiptDrafts => Set<ReceiptDraftRow>();
 
@@ -608,7 +609,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             // F2b: 3 = cancelled by its invoice's cancellation (SAT-D96), outstanding zero, reversed by its own fact.
             table.HasCheckConstraint("CK_OpenItems_Status", "[Status] IN (1, 2, 3)");
             table.HasCheckConstraint("CK_OpenItems_Version", "[Version] >= 1");
-            table.HasCheckConstraint("CK_OpenItems_EconomicDate", "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'");
+            table.HasCheckConstraint("CK_OpenItems_EconomicDate", OpenItemEconomicDateCheck);
             // MOD-15: a receivable (1) or a payable (2); a known official kind can carry only its own direction.
             table.HasCheckConstraint("CK_OpenItems_Direction",
                 "[Direction] IN (1, 2) AND "
