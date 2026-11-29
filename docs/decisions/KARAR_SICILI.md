@@ -1,5 +1,7 @@
 # Göymen ERP Karar Sicili v1.0
 
+Son yaşlandırma kararı: [YOL-D45 — ekonomik işlem tarihi, vade tarihi ve ayrı ERP kayıt izi](SINAN_KARARLARI_2026-11-30_YASLANDIRMA.md). Geç kaydedilen geçmiş işlemler yeniden oluşturulan tarihli rapora ekonomik tarihleriyle girer; sonraki ödeme geçmiş bakiyeyi azaltmaz. Eski çıktılar/kapalı dönemler değişmez, bilinmeyen tarihler tahmin edilmez.
+
 Son mali düzeltme kararları: [ALS-D134/D135 — kesinleşmiş kaynak miktarının kayıtlı değer payı](SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md). Önceki kısmi düzeltmelerle miktar/değer sınırı korunur; mevcut fiş, vergi, cari borç ve fiziksel stok değişmez; ROL-D26 maker/checker ve dönem kuralları sürer. ERP iç düzeltmesi ile Mikro dış mutabakatı ayrıdır; doğrulanmış Mikro kanıtına kadar Work takibi açık, otomatik aktarım kapalıdır.
 
 Son dar kaynak kapsamı: [YOL-D44 / AI-D58 — mevcut SLA istisnaları ve C2 üç Work komut ailesi](SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md). Yeni eşik, yetki motoru, grant veya aktivasyon açılmaz; C3 bilinmeyen owner değerlendirmesini güvenli saymaz.
