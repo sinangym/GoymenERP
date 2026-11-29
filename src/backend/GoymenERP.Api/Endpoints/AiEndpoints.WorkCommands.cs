@@ -56,7 +56,7 @@ public static partial class AiEndpoints
             IAiCommandLedgerV1 ledger, ICompanyContext company, ICurrentUser user, IErpAuthorityRevalidationService authority, CancellationToken token)
             => await WorkCommandAction("review", previewId, http, pipeline, ledger, company, user, authority, token))
             .WithName("ReviewOwnAiWorkCommandV1").Produces<WorkAiCommandApiResultV1>().ProducesErpBadRequest().AllowsCodeLessErpBadRequestBody()
-            .ProducesErpAuthenticatedProblems().ProducesErpNotFound().ProducesErpServiceUnavailable();
+            .ProducesErpAuthenticatedProblems().ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable();
         foreach (var action in new[] { "approve", "execute", "reject" })
         {
             var route = group.MapPost("/{previewId:guid}/" + action, async (Guid previewId, HttpContext http, AiCommandPipeline pipeline,
@@ -64,7 +64,7 @@ public static partial class AiEndpoints
                 => await WorkCommandAction(action, previewId, http, pipeline, ledger, company, user, authority, token))
                 .WithName(action switch { "approve" => "ApproveOwnAiWorkCommandPreviewV1", "execute" => "ExecuteOwnApprovedAiWorkCommandV1", _ => "RejectOwnAiWorkCommandPreviewV1" })
                 .Produces<WorkAiCommandApiResultV1>().ProducesErpBadRequest().AllowsCodeLessErpBadRequestBody().AllowsEmptyErpBadRequestBody()
-                .ProducesErpUnsupportedMediaType().ProducesErpAuthenticatedProblems().ProducesErpNotFound().ProducesErpServiceUnavailable();
+                .ProducesErpUnsupportedMediaType().ProducesErpAuthenticatedProblems().ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable();
             if (action == "execute") route.Accepts<WorkAiCommandExecutionApiV1>("application/json");
             else route.Accepts<WorkAiCommandApprovalApiV1>("application/json");
         }
