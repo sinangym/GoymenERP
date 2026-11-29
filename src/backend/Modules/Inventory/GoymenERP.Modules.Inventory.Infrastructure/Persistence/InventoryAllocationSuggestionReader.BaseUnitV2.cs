@@ -28,7 +28,10 @@ internal sealed partial class InventoryAllocationSuggestionReader
             var identity = InventoryStore.IdentityOnly(label); var binding = identity.BaseUnitBinding;
             if (binding is null) throw new InventoryAllocationException(503, InventoryAllocationCodesV1.InvalidReference);
             if (binding.UnitId != query.OrderUnitId) continue; // No conversion or replacement unit is inferred.
-            var positions = balances.Where(row => row.LabelId == label.Id).ToArray();
+            // Match the allocation writer: completed transfers retain empty source rows.
+            // Exclude only known base-unit zero positions; malformed/multiple live rows still refuse.
+            var positions = balances.Where(row => row.LabelId == label.Id)
+                .Where(row => row is not BaseUnitBalanceRow { BaseQuantity: 0m }).ToArray();
             if (positions.Length != 1 || positions[0] is not BaseUnitBalanceRow balance || balance.Block != (int)BlockState.Free
                 || !InventorySalesOwnershipGuardV1.IsCompanyOwnedAndHeld((StockPartyKind)balance.OwnerKind, balance.OwnerId,
                     (StockPartyKind)balance.CustodianKind, balance.CustodianId, company)) continue;

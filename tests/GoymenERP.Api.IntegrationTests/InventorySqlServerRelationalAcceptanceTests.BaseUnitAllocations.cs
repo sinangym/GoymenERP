@@ -15,9 +15,20 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             new GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations.AddInventoryBaseUnitAllocations().DownOperations[0]).Sql;
         await run.ExecuteAsync(guard);
         var receipt = await NativeBaseReceiptAsync(run, "ALLOCATION");
+        // A native full transfer leaves its source position at zero in the same ledger.
+        // Suggestions and the allocation writer must agree on the remaining live destination.
+        var transfer = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
+        var incoming = await BaseIncomingDocumentAsync(run, transfer.TransferId, transfer.Lines[0].LineId, "3", At.AddHours(2));
+        await using (var transferred = run.Store(CompanyA))
+            await transferred.Store.AcceptBaseAsync(transfer.TransferId, transfer.Lines[0].LineId, incoming, Metadata(run), Authorized);
+        Assert.Equal(0m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
+            ("@id", receipt.Request.LabelId), ("@location", receipt.Request.LocationId)));
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
+            ("@id", receipt.Request.LabelId), ("@location", transfer.DestinationLocationId)));
+        var currentVersion = await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId));
         var order = Guid.NewGuid(); var line = Guid.NewGuid(); var metadata = Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.PhysicalAllocationWrite };
         var request = new CreatePhysicalSalesAllocationV2(Guid.NewGuid(), order, line, receipt.Request.Source.ProductId, receipt.Request.Source.ExpectedProductVersion,
-            receipt.Request.LabelId, receipt.Result.LabelVersion, "2", "SENTETIK gerçek etiket tahsisi", null);
+            receipt.Request.LabelId, currentVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), "2", "SENTETIK gerçek etiket tahsisi", null);
         await using (var scope = run.Store(CompanyA))
         {
             var writer = BaseAllocationWriter(scope.Store, scope.DbContext, request, receipt.Request.Source.UnitId, "3");
@@ -40,7 +51,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => new InventorySalesOrderAllocationReadPort(scope.DbContext, Company(CompanyA)).ReadOrderAllocationsAsync(order));
             await Assert.ThrowsAsync<InvalidOperationException>(() => new InventorySalesOrderAllocationReadPortV2(scope.DbContext, Company(CompanyA)).ReadOrderAllocationsAsync(order));
         }
-        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id=@id AND QuantityKind=2 AND AllocatedKg IS NULL AND RemainingKg IS NULL", ("@id", request.AllocationId)));
         Assert.Equal(52378, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard))).Number);
         var missingSource = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(
@@ -67,7 +78,27 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.AllocationChanges WHERE SourceAllocationId=@id AND QuantityKind=2", ("@id", request.AllocationId)));
         }
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.AllocationChanges WHERE SourceAllocationId=@id AND QuantityKind=2 AND SourceRemainingKg IS NULL AND TargetRemainingKg IS NULL", ("@id", request.AllocationId)));
-        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
+        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id", ("@id", request.LabelId)));
+        Assert.Equal(0m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
+            ("@id", request.LabelId), ("@location", receipt.Request.LocationId)));
+        await using (var read = run.Store(CompanyA))
+        {
+            var candidates = new InventoryAllocationSuggestionReader(read.DbContext, Company(CompanyA), null!, null!, null!);
+            var query = new InventoryBaseAllocationSuggestionQueryV2(order, line, request.ProductId, request.ProductVersion, receipt.Request.Source.UnitId);
+            Assert.Equal("3", Assert.Single((await candidates.ReadBaseAsync(query)).Items).UnreservedQuantity);
+            // Synthetic corrupt/multiple-live states are never made usable by filtering zeros.
+            await run.ExecuteAsync("UPDATE inventory.Balances SET BaseQuantity=1 WHERE LabelId=@id AND LocationId=@location",
+                ("@id", request.LabelId), ("@location", receipt.Request.LocationId));
+            Assert.Empty((await candidates.ReadBaseAsync(query)).Items);
+            await run.ExecuteAsync("UPDATE inventory.Balances SET BaseQuantity=0 WHERE LabelId=@id AND LocationId=@location",
+                ("@id", request.LabelId), ("@location", receipt.Request.LocationId));
+            await run.ExecuteAsync("UPDATE inventory.Balances SET UnitId=@unit WHERE LabelId=@id AND LocationId=@location",
+                ("@unit", Guid.NewGuid()), ("@id", request.LabelId), ("@location", transfer.DestinationLocationId));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => candidates.ReadBaseAsync(query));
+            await run.ExecuteAsync("UPDATE inventory.Balances SET UnitId=@unit WHERE LabelId=@id AND LocationId=@location",
+                ("@unit", receipt.Request.Source.UnitId), ("@id", request.LabelId), ("@location", transfer.DestinationLocationId));
+            Assert.Equal("3", Assert.Single((await candidates.ReadBaseAsync(query)).Items).UnreservedQuantity);
+        }
     }
 
     [SqlServerFact]
