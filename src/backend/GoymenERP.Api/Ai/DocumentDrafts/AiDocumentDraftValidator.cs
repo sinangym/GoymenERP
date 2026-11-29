@@ -220,8 +220,10 @@ public static partial class AiDocumentDraftValidator
             return amount;
         }
 
-        var product = Parse(quantity.Value!) * Parse(unitPrice.Value!);
-        return product == Parse(amount.Value!)
+        if (!TryParse(quantity.Value!, out var quantityValue) || !TryParse(unitPrice.Value!, out var priceValue)
+            || !TryParse(amount.Value!, out var amountValue) || !TryMultiply(quantityValue, priceValue, out var product))
+            return amount with { Status = AiDraftFieldStatusesV1.Invalid, ReasonCode = AiDraftReasonCodesV1.NumberInvalid };
+        return product == amountValue
             ? amount
             : amount with { Status = AiDraftFieldStatusesV1.Unverified, ReasonCode = AiDraftReasonCodesV1.LineAmountNotReconciled };
     }
@@ -255,26 +257,30 @@ public static partial class AiDocumentDraftValidator
         var source = line.Description?.Source ?? line.Section?.Source ?? AiDocumentReadingTiersV1.StructuredFile;
 
         decimal? sideA = null, sideB = null, diameter = null, wall = null, lengthMm = null;
-        string? lengthReason = null;
+        string? lengthReason = null, sectionReason = null, wallReason = null;
         if (parsed.Success)
         {
-            if (parsed.Groups["d"].Success) diameter = Parse(parsed.Groups["d"].Value);
-            else { sideA = Parse(parsed.Groups["w"].Value); sideB = Parse(parsed.Groups["h"].Value); }
-            wall = Parse(parsed.Groups["t"].Value);
-            if (parsed.Groups["l"].Success) lengthMm = Parse(parsed.Groups["l"].Value) * LengthUnitsToMillimetres[parsed.Groups["lu"].Value];
+            if (!TrySection(parsed, out sideA, out sideB, out diameter))
+                sectionReason = AiDraftReasonCodesV1.SectionFormatInvalid;
+            if (TryParse(parsed.Groups["t"].Value, out var parsedWall)) wall = parsedWall;
+            else wallReason = AiDraftReasonCodesV1.DimensionFormatInvalid;
+            if (parsed.Groups["l"].Success)
+            {
+                if (TryParse(parsed.Groups["l"].Value, out var parsedLength)
+                    && TryMultiply(parsedLength, LengthUnitsToMillimetres[parsed.Groups["lu"].Value], out var convertedLength))
+                    lengthMm = convertedLength;
+                else lengthReason = AiDraftReasonCodesV1.DimensionFormatInvalid;
+            }
         }
 
         // Explicit columns.
-        string? sectionReason = null, wallReason = null;
         if (line.Section is { } sectionValue)
         {
             var match = SectionPattern().Match(sectionValue.Value);
-            if (!match.Success) sectionReason = AiDraftReasonCodesV1.SectionFormatInvalid;
+            if (!match.Success || !TrySection(match, out var a, out var b, out var d))
+                sectionReason = AiDraftReasonCodesV1.SectionFormatInvalid;
             else
             {
-                decimal? a = null, b = null, d = null;
-                if (match.Groups["d"].Success) d = Parse(match.Groups["d"].Value);
-                else { a = Parse(match.Groups["w"].Value); b = Parse(match.Groups["h"].Value); }
                 if (parsed.Success && (a != sideA || b != sideB || d != diameter)) sectionReason = AiDraftReasonCodesV1.DimensionConflict;
                 sideA ??= a; sideB ??= b; diameter ??= d;
             }
@@ -305,7 +311,8 @@ public static partial class AiDocumentDraftValidator
         if (wallReason is null && wall is { } t)
         {
             if (t <= 0) wallReason = AiDraftReasonCodesV1.DimensionNotPositive;
-            else if (hasSection && 2 * t >= (diameter ?? Math.Min(sideA!.Value, sideB!.Value)))
+            else if (hasSection && (!TryMultiply(2m, t, out var twiceWall)
+                || twiceWall >= (diameter ?? Math.Min(sideA!.Value, sideB!.Value))))
                 wallReason = AiDraftReasonCodesV1.WallThicknessExceedsSection;
         }
 
@@ -334,12 +341,31 @@ public static partial class AiDocumentDraftValidator
         var match = MeasurePattern().Match(raw);
         if (!match.Success) return (null, AiDraftReasonCodesV1.DimensionFormatInvalid);
         var unit = match.Groups["u"].Success ? match.Groups["u"].Value : "mm";
-        return LengthUnitsToMillimetres.TryGetValue(unit, out var factor)
-            ? (Parse(match.Groups["v"].Value) * factor, null)
-            : (null, AiDraftReasonCodesV1.LengthUnitUnknown);
+        if (!LengthUnitsToMillimetres.TryGetValue(unit, out var factor)) return (null, AiDraftReasonCodesV1.LengthUnitUnknown);
+        return TryParse(match.Groups["v"].Value, out var value) && TryMultiply(value, factor, out var converted)
+            ? (converted, null) : (null, AiDraftReasonCodesV1.DimensionFormatInvalid);
     }
 
-    private static decimal Parse(string value) => decimal.Parse(value.Replace(',', '.'), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+    private static bool TrySection(Match match, out decimal? a, out decimal? b, out decimal? diameter)
+    {
+        a = null; b = null; diameter = null;
+        if (match.Groups["d"].Success)
+        {
+            if (!TryParse(match.Groups["d"].Value, out var d)) return false;
+            diameter = d; return true;
+        }
+        if (!TryParse(match.Groups["w"].Value, out var w) || !TryParse(match.Groups["h"].Value, out var h)) return false;
+        a = w; b = h; return true;
+    }
+
+    private static bool TryParse(string value, out decimal result) => decimal.TryParse(value.Replace(',', '.'),
+        NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+
+    private static bool TryMultiply(decimal left, decimal right, out decimal result)
+    {
+        try { result = checked(left * right); return true; }
+        catch (OverflowException) { result = default; return false; }
+    }
 
     private static string Canonical(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
 

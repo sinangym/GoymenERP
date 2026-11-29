@@ -232,6 +232,55 @@ public sealed partial class AiDocumentDraftServiceTests
         AssertField(draft.Currency, AiDraftFieldStatusesV1.Verified, "TRY");
     }
 
+    [Theory]
+    [InlineData("999999999999999999999999999999x10x1", "section", AiDraftReasonCodesV1.SectionFormatInvalid)]
+    [InlineData("10x999999999999999999999999999999x1", "section", AiDraftReasonCodesV1.SectionFormatInvalid)]
+    [InlineData("Ø999999999999999999999999999999x1", "section", AiDraftReasonCodesV1.SectionFormatInvalid)]
+    [InlineData("10x10x999999999999999999999999999999", "wall", AiDraftReasonCodesV1.DimensionFormatInvalid)]
+    [InlineData("10x10x79228162514264337593543950335", "wall", AiDraftReasonCodesV1.WallThicknessExceedsSection)]
+    [InlineData("10x10x1 79228162514264337593543950335 m", "length", AiDraftReasonCodesV1.DimensionFormatInvalid)]
+    public async Task Pasted_profile_numbers_outside_decimal_arithmetic_remain_invalid_fields(
+        string description, string field, string reason)
+    {
+        var harness = new Harness();
+        var result = await harness.Service().DraftAsync(Text(AiDocumentDraftKindsV1.SalesOrder,
+            "PR01 " + description + " 1 adet 1 TRY", AiDocumentTextSourcesV1.Pasted));
+        var line = Assert.Single(Assert.IsType<AiDocumentDraftResponseV1>(result.Draft).Lines);
+        var invalid = field == "section" ? line.Section : field == "wall" ? line.WallThickness : line.Length;
+        Assert.Equal(AiDraftFieldStatusesV1.Invalid, invalid.Status);
+        Assert.Equal(reason, invalid.ReasonCode);
+        Assert.Empty(harness.LocalModel.Requests);
+    }
+
+    [Fact]
+    public async Task Explicit_dimensions_and_line_amount_overflow_are_invalid_without_rounding_or_a_fabricated_amount()
+    {
+        var harness = new Harness();
+        var csv = "urun_kodu;aciklama;miktar;birim;birim_fiyat;tutar;kesit;et_kalinligi;boy\n"
+            + "PR01;SENTETIK;1;ADET;1;1;999999999999999999999999999999x10;;\n"
+            + "PR02;SENTETIK;1;ADET;1;1;;999999999999999999999999999999;\n"
+            + "PR03;SENTETIK;1;ADET;1;1;;;79228162514264337593543950335 m\n"
+            + "PR04;SENTETIK;79228162514264337593543950335;ADET;2;1;;;\n"
+            + "PR05;SENTETIK;2;ADET;79228162514264337593543950335;1;;;\n";
+        var result = await harness.Service().DraftAsync(File(AiDocumentDraftKindsV1.SalesOrder,
+            AiDocumentMediaTypesV1.Csv, Encoding.UTF8.GetBytes(csv)));
+        var lines = Assert.IsType<AiDocumentDraftResponseV1>(result.Draft).Lines;
+        Assert.Equal(5, lines.Count);
+        AssertField(lines[0].Section, AiDraftFieldStatusesV1.Invalid,
+            "999999999999999999999999999999x10", AiDraftReasonCodesV1.SectionFormatInvalid);
+        Assert.Equal(AiDraftReasonCodesV1.DimensionFormatInvalid, lines[1].WallThickness.ReasonCode);
+        Assert.Equal(AiDraftFieldStatusesV1.Invalid, lines[1].WallThickness.Status);
+        Assert.Equal(AiDraftReasonCodesV1.DimensionFormatInvalid, lines[2].Length.ReasonCode);
+        Assert.Equal(AiDraftFieldStatusesV1.Invalid, lines[2].Length.Status);
+        foreach (var line in lines.Skip(3))
+        {
+            Assert.Equal(AiDraftFieldStatusesV1.Verified, line.Quantity.Status);
+            Assert.Equal(AiDraftFieldStatusesV1.Verified, line.UnitPrice.Status);
+            AssertField(line.LineAmount, AiDraftFieldStatusesV1.Invalid, "1", AiDraftReasonCodesV1.NumberInvalid);
+        }
+        Assert.Empty(harness.LocalModel.Requests);
+    }
+
     [Fact]
     public async Task A_currency_that_differs_from_the_header_is_invalid()
     {
