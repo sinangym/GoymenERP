@@ -82,25 +82,31 @@ public sealed partial class FinanceOfficialInvoiceImportApprovalSqlServerRelatio
     public async Task Concurrent_uploads_and_approvals_keep_one_winner_and_no_loser_side_effects()
     {
         await using var run = await Run.StartAsync();
-        using (var uploadBarrier = new Barrier(2))
+        var uploadBarrier = new ImportReadBarrier();
+        using (var uploadDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(45)))
         await using (var first = run.Service(Company, "SENTETIK-uploader-a", new BarrierAuthority(3, uploadBarrier)))
         await using (var second = run.Service(Company, "SENTETIK-uploader-b", new BarrierAuthority(3, uploadBarrier)))
         {
             var results = await Task.WhenAll(
-                first.Service.UploadAsync(first.Context, new CommandMetadata("upload-a"), Request(), default),
-                second.Service.UploadAsync(second.Context, new CommandMetadata("upload-b"), Request(), default));
+                first.Service.UploadAsync(first.Context, new CommandMetadata("upload-a"), Request(), uploadDeadline.Token),
+                second.Service.UploadAsync(second.Context, new CommandMetadata("upload-b"), Request(), uploadDeadline.Token));
+            Assert.Equal(2, uploadBarrier.Arrivals);
             Assert.Single(results, result => result.Outcome == CommandOutcome.Succeeded);
             Assert.Single(results, result => result.Outcome == CommandOutcome.VersionConflict);
         }
 
-        using (var approvalBarrier = new Barrier(2))
-        await using (var first = run.Service(Company, "SENTETIK-checker-a", new BarrierAuthority(3, approvalBarrier)))
-        await using (var second = run.Service(Company, "SENTETIK-checker-b", new BarrierAuthority(3, approvalBarrier)))
+        var approvalBarrier = new ImportReadBarrier();
+        using (var approvalDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(45)))
+        // Entry, owned transaction fence, core entry, original-key read, then batch/approval read.
+        // Both native serializable readers must reach the actual read boundary before either writes.
+        await using (var first = run.Service(Company, "SENTETIK-checker-a", new BarrierAuthority(5, approvalBarrier)))
+        await using (var second = run.Service(Company, "SENTETIK-checker-b", new BarrierAuthority(5, approvalBarrier)))
         {
             var request = new FinanceOfficialInvoiceImportApproveRequestV1(Batch, "1");
             var results = await Task.WhenAll(
-                first.Service.ApproveAsync(first.Context, new CommandMetadata("approve-a"), request, default),
-                second.Service.ApproveAsync(second.Context, new CommandMetadata("approve-b"), request, default));
+                first.Service.ApproveAsync(first.Context, new CommandMetadata("approve-a"), request, approvalDeadline.Token),
+                second.Service.ApproveAsync(second.Context, new CommandMetadata("approve-b"), request, approvalDeadline.Token));
+            Assert.Equal(2, approvalBarrier.Arrivals);
             Assert.Single(results, result => result.Outcome == CommandOutcome.Succeeded);
             Assert.Single(results, result => result.Outcome == CommandOutcome.VersionConflict);
         }
@@ -311,14 +317,29 @@ public sealed partial class FinanceOfficialInvoiceImportApprovalSqlServerRelatio
             Task.FromResult(PermissionDecision.Allowed);
     }
 
-    private sealed class BarrierAuthority(int waitOnCall, Barrier barrier) : IFinanceOfficialInvoiceImportApprovalAuthorityV1
+    private sealed class ImportReadBarrier
+    {
+        private readonly TaskCompletionSource<bool> bothRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int arrivals;
+        public int Arrivals => Volatile.Read(ref arrivals);
+
+        public async Task MeetAsync(CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref arrivals) == 2) bothRead.TrySetResult(true);
+            // A peer that fails before reaching this read must fail the test, not strand its sibling forever.
+            // This is an awaited asynchronous rendezvous: neither command is abandoned on timeout/cancellation.
+            await bothRead.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+    }
+
+    private sealed class BarrierAuthority(int waitOnCall, ImportReadBarrier barrier) : IFinanceOfficialInvoiceImportApprovalAuthorityV1
     {
         private int calls;
-        public Task<PermissionDecision> CheckAsync(FinanceContext context,
+        public async Task<PermissionDecision> CheckAsync(FinanceContext context,
             FinanceOfficialInvoiceImportAuthorityActionV1 action, Guid batchId, CancellationToken cancellationToken)
         {
-            if (Interlocked.Increment(ref calls) == waitOnCall) barrier.SignalAndWait(cancellationToken);
-            return Task.FromResult(PermissionDecision.Allowed);
+            if (Interlocked.Increment(ref calls) == waitOnCall) await barrier.MeetAsync(cancellationToken);
+            return PermissionDecision.Allowed;
         }
     }
 
