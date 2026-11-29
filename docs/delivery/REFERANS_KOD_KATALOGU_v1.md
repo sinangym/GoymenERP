@@ -2,7 +2,7 @@
 
 Bu katalog çalışan yeni fonksiyonların kabul listesi değildir. 50 kaynak/test giriş noktasıdır. Her kayıtta gerçek yol, sembol/satır, SHA-256, Git blob, karar ilişkisi, uyarlama sınırı ve yeni kullanım testi bulunur.
 
-**Başlangıç kaynağı:** `claude/tren-2` `c24706af4de4300d4a171eca11459098d87cd14f`; değişen referansların ayrı commit'leri JSON'dadır. 21 kaydın kaynak ve test blobları geçmiş başarılı CI ağacıyla aynıdır; 29 kayıt kaynak/test kanıtına sahiptir. Yerel fark testleri aşağıda belirtilir. Yeni kullanım için SQL, tarayıcı ve işletme kabulü yapılmadı.
+**Başlangıç kaynağı:** `claude/tren-2` `c24706af4de4300d4a171eca11459098d87cd14f`; değişen referansların ayrı commit'leri JSON'dadır. 20 kaydın kaynak ve test blobları geçmiş başarılı CI ağacıyla aynıdır; 30 kayıt kaynak/test kanıtına sahiptir. Yerel fark testleri aşağıda belirtilir. Yeni kullanım için SQL, tarayıcı ve işletme kabulü yapılmadı.
 
 Makine kaynağı: [REFERANS_KOD_KATALOGU_v1.json](REFERANS_KOD_KATALOGU_v1.json). Doğrulayıcı: `python3 -I -S -B tools/verify_delivery_reference_catalog.py`. Windows’ta kurulu Python yürütücüsü kullanılabilir.
 
@@ -55,7 +55,7 @@ Makine kaynağı: [REFERANS_KOD_KATALOGU_v1.json](REFERANS_KOD_KATALOGU_v1.json)
 | REF-DUEDATE-01 | Üretim termin önerisi | DIRECT_REUSE | Eski CI ağacı eşleşiyor |
 | REF-LINEAGE-01 | Üretim soy ağacı maliyet payı | DIRECT_REUSE | Eski CI ağacı eşleşiyor |
 | REF-IDEMPOTENCY-01 | Komut tekrar kimliği | REFERENCE_PATTERN | Eski CI ağacı eşleşiyor |
-| REF-AUTHORITY-01 | Güncel yetki yeniden kontrol sözleşmesi | DIRECT_REUSE | Eski CI ağacı eşleşiyor |
+| REF-AUTHORITY-01 | Güncel yetki yeniden kontrol sözleşmesi | DIRECT_REUSE | Güncel kaynak/test; eski CI yalnız geçmiş sürümde |
 | REF-FIXTURE-01 | API kabul fabrikası | REFERENCE_PATTERN | Güncel kaynak/test; eski CI kanıtı yeni sürüme taşınmaz |
 | REF-RESTORE-01 | Yedek/restore kanıtı doğrulayıcı | REFERENCE_PATTERN | Eski CI ağacı eşleşiyor |
 | REF-EDOC-01 | Satış resmi iptal kanıtı sözleşmesi | REFERENCE_PATTERN | Eski CI ağacı eşleşiyor |

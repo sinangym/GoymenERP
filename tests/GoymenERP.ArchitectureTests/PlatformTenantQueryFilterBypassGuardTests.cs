@@ -353,7 +353,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Statement integrity: +3 native SQL facts, ordinal-sorted (ad2ca9e7 -> daaaadfd); actual SQL/K3 pending.
                 // Closure regressions: +1 native SQL facts; measured fbe674cc -> 9cad3c1f; execution and K3 pending.
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
-                "53d3bbcacaa9a3880f5149d502fc71253f8a0b01d8cb7181e0ec6420bbb2122d",
+                "ba1208cec24df2798c03938b67ed6909ea4df26869800793d890c097a8261512",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -426,7 +426,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // AK-4 (KLN-D119): +1 piece-line kilogram fact (stored, rebuilt, 52052 Down refusal), ordinal-sorted (17b267a5… -> 04a01300…).
                 // Source candidate cf039b3eb: measured 4df55e37 -> 9e24b41f; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
-                "d0fe3eb888053e3c30ac58a618d09c740b6548a1df014406a5038f31cfc8a77c",
+                "81d0da95ef425bf46ebfe3239fe9321fbbc5644c6d4f05ca6ac6def1b2b8223a",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -1068,7 +1068,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (9aa2e8a8… -> 17ccb0c9…).
             // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (17ccb0c9… -> 22cd5638…).
                 // Source candidate cf039b3eb: measured 04cc2656 -> ef229b11; semantic K3 acceptance remains pending.
-            "ef229b115858d88646ab0487b7d0a87e3331213a11369f89e0c48caeb47ae7d2",
+            "105b376c4604b5873bc0abda13675a1e469fec20d07e3921263f9008561068d4",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -1603,7 +1603,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSalesOrderObligationReadPortV1.cs"] = new("3f84075c3edbfdb3bbc9c03d63060f8b705cf09ff9e1af4b6d22fab0d14ecb12", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/WorkInbox/ManufacturingPlanWorkInboxSourceV1.cs"] = new("07d81175c3949548395a8028acb629228d38c40bcc837e22ffc9e5725c7193f8", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Infrastructure/WorkInbox/ManufacturingPlanWorkInboxSourceV1.cs"] = new("03d15e55651319ef3613e426bd476a0f85e33252b267dd858068e8c7c079b823", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/WorkInbox/LogisticsWeighingDifferenceWorkInboxSourceV1.cs"] = new("93f2cc0927e537d60e2722812c57f27bbf6b759488132385ed5a17dee653250f", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -3114,7 +3114,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 [ReviewedFinanceInvoiceOpenItemAdmissionServicePath] =
                     new(
                 // Source candidate cf039b3eb: measured a2c5dcae -> 0cc12823; semantic K3 acceptance remains pending.
-                        "0cc12823713a29421f2688979effa7e8fcd244f5c29735624fe24214ef16fd4c",
+                        "000c041d36aafdc8cce2f0fce81c6a41d848082f994f87d72438ffa768d06ec1",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3137,7 +3137,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // F2b: maps the stored Cancelled status (2f7afd0e… -> 0fa87abe…).
                 [ReviewedFinanceOpenItemReadServicePath] =
                     new(
-                        "0fa87abe22bfc10cf6b0b04f8f6f207a82ec3dc073608b54c8bb4c0227c16f8a",
+                        "99f578c62c7c668ee93b5c5e2664b00134e3181048b013af322465f95fb4c19c",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // FS0 (#312): the bank-account master is the module's second writer; the SqlClient
                 // namespace only to recognise a unique-key violation (SqlException 2601/2627) after
@@ -3340,7 +3340,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 [ReviewedLogisticsCustomerReturnRuntimePath] =
                     new(
                 // Source candidate cf039b3eb: measured 15797a87 -> a8705dde; semantic K3 acceptance remains pending.
-                        "a8705dde5181a9a785454142ec744d4c5d6a6578bdf1abeaf992d23256b1a395",
+                        "2ddafe746b8e1f099e19fde041989f6f20253477462b54f554cf29a41bb1ef7b",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,
@@ -6839,6 +6839,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Parsed evidence NULL guard: Up refuses invalid history (52493); Down refuses weakening parsed rows (52494). SQL/K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129170457_RequireParsedBankStatementEvidence.cs"] =
                     new("c35116e6218ce9f06805d52ac15ea16d4e54011787f12eec060fee4de95b4769", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // YOL-D45: additive economic date; Down refuses verified history loss (52450). SQL/K3 pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129213530_RetainInvoiceEconomicDates.cs"] =
+                    new("211122add8d6be511c2ea9ea583294429f67cb4a4a463890cf54e05cefaaf0b3", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Same NULL/UNKNOWN family: preserve inactive IBAN who/why evidence; no historical rewrite (52495/52496). SQL/K3 pending.
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261129171245_RequireInactivePartyIbanEvidence.cs"] =
                     new("4df8c0cd98e479b8f33bb5df519fba77eaa57c09c330d9b86e6e5e141040ecc7", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),

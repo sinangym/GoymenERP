@@ -48,12 +48,12 @@
         {
           "path": "tests/GoymenERP.Api.IntegrationTests/CounterpartyAtomicCreateTaxIdentitySqlServerRelationalAcceptanceTests.cs",
           "anchor": "public async Task Atomic_create_records_initial_tax_and_two_audits_with_a_private_receipt_and_replays_after_later_changes()",
-          "line": 29,
-          "sha256": "1a5903f01e4bb2d80471a3a29d75cfcdb4e415984a6724f0524da3aee3688cc3",
-          "git_blob": "fafe08cbaa3a5eb8e023747eaa0dfab129fe978f"
+          "line": 30,
+          "sha256": "126b830e8cbc6226f8a6c7d5013b1f447fe76055c6c8727a6d75b565469c3452",
+          "git_blob": "c45e70d62bdea18562b9f7f54e3fe9c0db7b2216"
         }
       ],
-      "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -79,7 +79,7 @@
       ],
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_source_commit": "f7aafd03c10c14d11b7c0c866f4df1d174337009",
-      "local_verification": "Atomic source75c7/1bde fully source-reviewed. API and complete integration-source builds0errors/0warnings atf7; targeted98:97pass/1normal-host deferred-shell-pin failure, including2new pure projector passes. Counterparty403/403 passed at522,skip0.7atomicSQL source Facts compiled but actualSQL/browser/CI/K3 NOT_RUN. At26ff native merge purpose constructor/partial integration shifted CreateAsync anchor by one line; refreshed source hash/anchor only. Full Counterparty428 at1538 and controlled API2360 at26ff remain separate bounded proof; actualSQL NOT_RUN.",
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted.",
       "source_refresh_history": [
         {
           "source_commit": "26ff071bfac60d0c74b125f5807d741bdd574dcc",
@@ -96,6 +96,43 @@
             {
               "path": "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.CreateWithTaxIdentity.cs",
               "anchor": "private async Task<CounterpartyCommandExecution> CreateWithTaxIdentityAsync(",
+              "line": 21,
+              "sha256": "d6f10e978b809ca08bcaa6bd009b2df54d733c0e2fa5b81bcc3ac5173a5d8971",
+              "git_blob": "f07652df53d564c3628ad403382878732672add3"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/CounterpartyCompanyScopedIdempotencySqlServerRelationalAcceptanceTests.cs",
+              "line": 14,
+              "anchor": "public async Task SameIdempotencyKey_InDifferentCompanies_IsIndependent()",
+              "sha256": "d7bd508e3afa6ad7a16284231c7242582fb97496c7226f76e526fe9334081f66",
+              "git_blob": "7e8e61b7a71a2d1230778f8bf2dc5623bad3b156"
+            },
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/CounterpartyAtomicCreateTaxIdentitySqlServerRelationalAcceptanceTests.cs",
+              "anchor": "public async Task Atomic_create_records_initial_tax_and_two_audits_with_a_private_receipt_and_replays_after_later_changes()",
+              "line": 29,
+              "sha256": "1a5903f01e4bb2d80471a3a29d75cfcdb4e415984a6724f0524da3aee3688cc3",
+              "git_blob": "fafe08cbaa3a5eb8e023747eaa0dfab129fe978f"
+            }
+          ]
+        },
+        {
+          "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.cs",
+              "line": 47,
+              "anchor": "public async Task<CounterpartyCommandExecution> CreateAsync(",
+              "sha256": "3f8af3358cbd270895bb7e8fce25c12e45e888944bfcddc7ca4ccb92025e9174",
+              "git_blob": "eb64bbb2208310cc936de9a01a0c4971b7ecfdbf"
+            },
+            {
+              "path": "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyCommandService.CreateWithTaxIdentity.cs",
+              "anchor": "private async Task<CounterpartyCommandExecution> CreateWithTaxIdentityAsync(CreateCounterparty command,",
               "line": 21,
               "sha256": "d6f10e978b809ca08bcaa6bd009b2df54d733c0e2fa5b81bcc3ac5173a5d8971",
               "git_blob": "f07652df53d564c3628ad403382878732672add3"
@@ -298,8 +335,8 @@
           "path": "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/PurchaseIncomingInvoiceWorkflow.cs",
           "line": 38,
           "anchor": "public async Task<PurchaseIncomingInvoiceOperationResultV1> MatchAsync(Guid invoiceId,",
-          "sha256": "569166c4e78a1fc0e075f0aff17900a078d9199e227f6ff42649a4e20a7d4266",
-          "git_blob": "7670b4ca9ca92a14900cfcc5a2c7aa195f22c6da"
+          "sha256": "ae1a25986d1656d217d8a20d48f574721121aed8009dd63504c3034dcafc9720",
+          "git_blob": "5abbca51944d8c8d5832b447895374335ba381a8"
         }
       ],
       "tests": [
@@ -307,14 +344,14 @@
           "path": "tests/GoymenERP.Purchasing.UnitTests/PurchaseIncomingInvoiceWorkflowTests.cs",
           "line": 16,
           "anchor": "public async Task Matching_reads_owner_facts_under_the_selected_order_locks_and_replays_without_reading_them_again()",
-          "sha256": "1092031337fb859b63145033e2198c7d3c42caa5960696835d88dee4aad41046",
-          "git_blob": "5b231c04ff26578c4ecbdde214a3e12b0cfd0938"
+          "sha256": "a899de98569dbc548164dddc0288d4a1e8ad43c581539e39f73000003eefb833",
+          "git_blob": "7c2c948b717c7a100e74815622eb99434abe6daa"
         }
       ],
-      "source_commit": "60a5a378a7df0303a2b44189a12d66cbc29cd7b4",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+      "historical_ci_url": null,
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -334,7 +371,33 @@
       ],
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
-      "previous_historical_evidence": "HISTORICAL_CI_TREE_MATCH"
+      "previous_historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+      "source_refresh_history": [
+        {
+          "source_commit": "60a5a378a7df0303a2b44189a12d66cbc29cd7b4",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+          "sources": [
+            {
+              "path": "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/PurchaseIncomingInvoiceWorkflow.cs",
+              "line": 38,
+              "anchor": "public async Task<PurchaseIncomingInvoiceOperationResultV1> MatchAsync(Guid invoiceId,",
+              "sha256": "569166c4e78a1fc0e075f0aff17900a078d9199e227f6ff42649a4e20a7d4266",
+              "git_blob": "7670b4ca9ca92a14900cfcc5a2c7aa195f22c6da"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Purchasing.UnitTests/PurchaseIncomingInvoiceWorkflowTests.cs",
+              "line": 16,
+              "anchor": "public async Task Matching_reads_owner_facts_under_the_selected_order_locks_and_replays_without_reading_them_again()",
+              "sha256": "1092031337fb859b63145033e2198c7d3c42caa5960696835d88dee4aad41046",
+              "git_blob": "5b231c04ff26578c4ecbdde214a3e12b0cfd0938"
+            }
+          ]
+        }
+      ],
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
     },
     {
       "id": "REF-CLOSE-01",
@@ -792,8 +855,8 @@
           "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemAdmissionService.cs",
           "line": 41,
           "anchor": "public async Task<FinanceOpenItemAdmissionResult> AdmitAsync(",
-          "sha256": "0cc12823713a29421f2688979effa7e8fcd244f5c29735624fe24214ef16fd4c",
-          "git_blob": "f11e8474c2b9652b693a3c58537842d2cb109bcf"
+          "sha256": "000c041d36aafdc8cce2f0fce81c6a41d848082f994f87d72438ffa768d06ec1",
+          "git_blob": "987ab942c14ec00055a0e83d53376f76cef86c72"
         }
       ],
       "tests": [
@@ -805,10 +868,10 @@
           "git_blob": "39c6ee795fea37f5360196ab30af0ac4526e1bab"
         }
       ],
-      "source_commit": "5b07aacf3bf5f5d4db2dd10bb2748f5f6178aa86",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+      "historical_ci_url": null,
       "sql_evidence": "SOURCE_ONLY_ACTUAL_SQL_NOT_RUN",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -828,7 +891,33 @@
       ],
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_source_commit": "51a59cf5dff47fdc4c09d172b06cf944cc3ad9eb",
-      "previous_historical_evidence": "SOURCE_AND_TEST_ONLY"
+      "previous_historical_evidence": "SOURCE_AND_TEST_ONLY",
+      "source_refresh_history": [
+        {
+          "source_commit": "5b07aacf3bf5f5d4db2dd10bb2748f5f6178aa86",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+          "sources": [
+            {
+              "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemAdmissionService.cs",
+              "line": 41,
+              "anchor": "public async Task<FinanceOpenItemAdmissionResult> AdmitAsync(",
+              "sha256": "0cc12823713a29421f2688979effa7e8fcd244f5c29735624fe24214ef16fd4c",
+              "git_blob": "f11e8474c2b9652b693a3c58537842d2cb109bcf"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/FinanceInvoiceOpenItemAdmissionSqlServerRelationalAcceptanceTests.cs",
+              "line": 34,
+              "anchor": "public async Task A_sales_invoice_becomes_receivables_and_the_same_admission_replays_once()",
+              "sha256": "89e8fe6406d650d158719dbec7391c15813234852277980c05dc799b23687b6c",
+              "git_blob": "39c6ee795fea37f5360196ab30af0ac4526e1bab"
+            }
+          ]
+        }
+      ],
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
     },
     {
       "id": "REF-ALLOCATE-01",
@@ -1561,20 +1650,20 @@
           "path": "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/ApprovalRules/WorkApprovalRuleServiceV1.cs",
           "line": 60,
           "anchor": "public async Task<WorkApprovalRuleCommandResultV1> RecordAsync(string kind, RecordWorkApprovalRuleRequestV1 request,",
-          "sha256": "aaac32f4061fbadacc111b06d121bf985492842a31bd8065d7c716c5ce3bde07",
-          "git_blob": "ef74db0bab8197373801a56964b0d53b5023449b"
+          "sha256": "6fe7051f93db259d9dba282439b5a725c4b8caf6baf68db110b9bb83e3a6a7bb",
+          "git_blob": "6fedf285c3cd8ddfdf012e2bf08b19a94c5cdeb5"
         }
       ],
       "tests": [
         {
           "path": "tests/GoymenERP.Work.UnitTests/WorkApprovalRuleServiceTests.cs",
-          "line": 29,
+          "line": 30,
           "anchor": "public void The_YOL_D18_default_puts_exactly_the_four_decided_kinds_in_the_hour_class()",
-          "sha256": "914fa452e2da51c96d3ad09be976da06caed1bc0d41847ea5a26529686561921",
-          "git_blob": "7b669376b1c87c3a10f401dd963f480a902b5db1"
+          "sha256": "f709a19a0cb230f1a0059574d3ab7ba79e0245e2d5d0b8fda5aaa6694a698e8d",
+          "git_blob": "58390b6f65c2e174ade7275fa267fc540e1be2ab"
         }
       ],
-      "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -1595,7 +1684,33 @@
         "YOL-D17",
         "YOL-D18"
       ],
-      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı."
+      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
+      "source_refresh_history": [
+        {
+          "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/ApprovalRules/WorkApprovalRuleServiceV1.cs",
+              "line": 60,
+              "anchor": "public async Task<WorkApprovalRuleCommandResultV1> RecordAsync(string kind, RecordWorkApprovalRuleRequestV1 request,",
+              "sha256": "aaac32f4061fbadacc111b06d121bf985492842a31bd8065d7c716c5ce3bde07",
+              "git_blob": "ef74db0bab8197373801a56964b0d53b5023449b"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Work.UnitTests/WorkApprovalRuleServiceTests.cs",
+              "line": 29,
+              "anchor": "public void The_YOL_D18_default_puts_exactly_the_four_decided_kinds_in_the_hour_class()",
+              "sha256": "914fa452e2da51c96d3ad09be976da06caed1bc0d41847ea5a26529686561921",
+              "git_blob": "7b669376b1c87c3a10f401dd963f480a902b5db1"
+            }
+          ]
+        }
+      ],
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
     },
     {
       "id": "REF-WORK-02",
@@ -1660,8 +1775,8 @@
           "path": "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs",
           "line": 228,
           "anchor": "public async Task<WorkTaskResponseV1> CreateTaskAsync(CreateWorkTaskRequestV1 request, WorkCommandMetadataV1 metadata,",
-          "sha256": "afffd89ff11847eeafb4f53b98c24227a7699f807dff448c414917aa855d47ef",
-          "git_blob": "289256d4df5daad034db899acb7b29036c0053fa"
+          "sha256": "cebb6b2034f4a552b0226e17a46126e03f479f22553596538dc13f92514671fd",
+          "git_blob": "99dd439219e8c7c824ad94af96fc60ce6838998c"
         }
       ],
       "tests": [
@@ -1673,7 +1788,7 @@
           "git_blob": "869374e3cee8e775bdc042160cee1d313d0d3ce9"
         }
       ],
-      "source_commit": "dc8341f50bc6ae8d40086b029500381c6ce7a947",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -1720,7 +1835,32 @@
         "historical_evidence": "SOURCE_AND_TEST_ONLY",
         "runtime_acceptance": "NOT_RUN"
       },
-      "local_verification": "C2 extends the existing native Work collaboration owner through a typed port. Native delta3+2PASS and strict API/source cohort72PASS0skip are separate scoped evidence; actual restart/CAS SQL test sources inventoried, NOT_RUN. No extra Work tables, permissions or grants."
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted.",
+      "source_refresh_history": [
+        {
+          "source_commit": "dc8341f50bc6ae8d40086b029500381c6ce7a947",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs",
+              "line": 228,
+              "anchor": "public async Task<WorkTaskResponseV1> CreateTaskAsync(CreateWorkTaskRequestV1 request, WorkCommandMetadataV1 metadata,",
+              "sha256": "afffd89ff11847eeafb4f53b98c24227a7699f807dff448c414917aa855d47ef",
+              "git_blob": "289256d4df5daad034db899acb7b29036c0053fa"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Work.UnitTests/WorkCollaborationServiceTests.Wp9.cs",
+              "line": 14,
+              "anchor": "public async Task A_reader_marks_a_note_read_once_the_first_time_wins_and_every_record_reader_sees_who_read_it()",
+              "sha256": "2318b04990da5a96f50d105b76ab11493a4df30cd1ac45b345a8a6ca10acc62c",
+              "git_blob": "869374e3cee8e775bdc042160cee1d313d0d3ce9"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "REF-EVENT-01",
@@ -1825,8 +1965,8 @@
           "path": "src/backend/GoymenERP.Api/Ai/Commands/AiCommandPipeline.cs",
           "line": 67,
           "anchor": "public Task<AiCommandPipelineResultV1> ExecuteAsync(Guid previewId, string? previewHash, Guid approvalId, CancellationToken cancellationToken = default) =>",
-          "sha256": "ff6db5d98dbd28d74a787e76a553b800c749e69257c136d060cb4756eb7ab3a1",
-          "git_blob": "3cd190e35622498b82eb064d4b0fb60693aeb8ad"
+          "sha256": "1a392527f67598151caa1cc29772d48e33c2fd59f341cbfcf35d2a0cd2331c4d",
+          "git_blob": "52f9deaf9487ff0780aae7c179a037560b24d141"
         }
       ],
       "tests": [
@@ -1834,11 +1974,11 @@
           "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
           "line": 87,
           "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
-          "sha256": "5012e382a1de441c791dbc3fc471dbf4cb0ec9d68e4192df65f179b6f72a9ff8",
-          "git_blob": "45398e7119b22a9bc0e7f9fe02fe6b8957c003a4"
+          "sha256": "e5b2fd6ee8b0f25c30200a89054bb44bbeb83b1e633c678cf9bd080219569ddf",
+          "git_blob": "769928a2a5928934448b2350d87053430b3612e9"
         }
       ],
-      "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -1902,8 +2042,32 @@
               "git_blob": "e902dc274dc02f2ea978e520b462ac10ff133b7f"
             }
           ]
+        },
+        {
+          "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/GoymenERP.Api/Ai/Commands/AiCommandPipeline.cs",
+              "line": 67,
+              "anchor": "public Task<AiCommandPipelineResultV1> ExecuteAsync(Guid previewId, string? previewHash, Guid approvalId, CancellationToken cancellationToken = default) =>",
+              "sha256": "ff6db5d98dbd28d74a787e76a553b800c749e69257c136d060cb4756eb7ab3a1",
+              "git_blob": "3cd190e35622498b82eb064d4b0fb60693aeb8ad"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
+              "line": 87,
+              "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
+              "sha256": "5012e382a1de441c791dbc3fc471dbf4cb0ec9d68e4192df65f179b6f72a9ff8",
+              "git_blob": "45398e7119b22a9bc0e7f9fe02fe6b8957c003a4"
+            }
+          ]
         }
-      ]
+      ],
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
     },
     {
       "id": "REF-AI-03",
@@ -1916,8 +2080,8 @@
           "path": "src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs",
           "line": 64,
           "anchor": "public async Task<AiKnowledgeApprovalResponseV1> ApproveAsync(ApproveAiKnowledgePackageRequestV1 request,",
-          "sha256": "9e4f76bd7d6357e6e3a425fd52a416cbe09f8a32fd6a34891a598c21e4409d5b",
-          "git_blob": "92074cc3baebb2fa58b916691420429183d42156"
+          "sha256": "3dd5db9bf576238e215c9f694a75f3e2a2f112ccc317aec5d075b12f7df7ba1b",
+          "git_blob": "d36ace2d9444d582a8cbf51fd5f2190587e59116"
         }
       ],
       "tests": [
@@ -1925,11 +2089,11 @@
           "path": "tests/GoymenERP.Api.IntegrationTests/AiKnowledgeApprovalTests.cs",
           "line": 45,
           "anchor": "public void The_approve_permission_is_registered_company_wide_not_critical_and_spelled_as_the_module_manifest()",
-          "sha256": "169d5ce4744fb6a4f3128b0d8af4b17715fd2568e24f13dbb54090313951debc",
-          "git_blob": "3831c7036493fcdc77c70067a53a4d63d23baa1e"
+          "sha256": "2e40e63496732cf2fed6fe9ee6ad08fa03852f00f0336a9d636963071853ba2b",
+          "git_blob": "bd1327141a5806df98ee2332a4929c23a7d5798f"
         }
       ],
-      "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -1974,8 +2138,32 @@
               "git_blob": "01551da031154c6acdec52f0b2b168866c9556c7"
             }
           ]
+        },
+        {
+          "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs",
+              "line": 64,
+              "anchor": "public async Task<AiKnowledgeApprovalResponseV1> ApproveAsync(ApproveAiKnowledgePackageRequestV1 request,",
+              "sha256": "9e4f76bd7d6357e6e3a425fd52a416cbe09f8a32fd6a34891a598c21e4409d5b",
+              "git_blob": "92074cc3baebb2fa58b916691420429183d42156"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/AiKnowledgeApprovalTests.cs",
+              "line": 45,
+              "anchor": "public void The_approve_permission_is_registered_company_wide_not_critical_and_spelled_as_the_module_manifest()",
+              "sha256": "169d5ce4744fb6a4f3128b0d8af4b17715fd2568e24f13dbb54090313951debc",
+              "git_blob": "3831c7036493fcdc77c70067a53a4d63d23baa1e"
+            }
+          ]
         }
-      ]
+      ],
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
     },
     {
       "id": "REF-AI-04",
@@ -1997,11 +2185,11 @@
           "path": "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.cs",
           "line": 36,
           "anchor": "public async Task An_e_invoice_is_read_from_its_fields_by_the_owner_reader_matched_and_creates_no_record()",
-          "sha256": "5a52ca56651c3cb68736a13f52ca29e980feea27110ae4b7cd8a7845bdd12f21",
-          "git_blob": "d0494ad7251b2bcf47fc9abb790b9c1b47eeae2b"
+          "sha256": "088aeef35b1b18e486b2a0e7752f9b45e7e3fbc18fc991b4e73808241dbb9688",
+          "git_blob": "506ca4cdc05c8f37104c337b36532d16681dbc91"
         }
       ],
-      "source_commit": "9bb5e3478ce192e09964d607dd6c0e89fd48fdb7",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -2026,16 +2214,32 @@
       ],
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "prior_source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
-      "local_verification": {
-        "head": "9bb5e3478ce192e09964d607dd6c0e89fd48fdb7",
-        "artifact": "document-receipt-owner-20261128",
-        "result": "API/AI infrastructure0errors0warnings;317/317selected receipt/Ask/document/feedback/model tests PASS0skip. SourceDocument SQL facts compiled, actualSQL/browser/fullCI/K3 NOT_RUN.",
-        "additional_tests": [
-          "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.CapturedAuthority.cs",
-          "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.AnswerReceipts.cs",
-          "tests/GoymenERP.Api.IntegrationTests/AiAnswerReceiptTests.DocumentDraft.cs"
-        ]
-      }
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted.",
+      "source_refresh_history": [
+        {
+          "source_commit": "9bb5e3478ce192e09964d607dd6c0e89fd48fdb7",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/GoymenERP.Api/Ai/DocumentDrafts/AiDocumentDraftService.cs",
+              "line": 49,
+              "anchor": "public async Task<AiDocumentDraftResultV1> DraftAsync(AiDocumentDraftRequestV1? request, CancellationToken cancellationToken = default)",
+              "sha256": "a68f68b7f0241e25cda7bf7d75d4ea7008595d2030c8074421eea680575d138d",
+              "git_blob": "019299eab7ff7dcb13767933ec1e406c129d34d6"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/AiDocumentDraftServiceTests.cs",
+              "line": 36,
+              "anchor": "public async Task An_e_invoice_is_read_from_its_fields_by_the_owner_reader_matched_and_creates_no_record()",
+              "sha256": "5a52ca56651c3cb68736a13f52ca29e980feea27110ae4b7cd8a7845bdd12f21",
+              "git_blob": "d0494ad7251b2bcf47fc9abb790b9c1b47eeae2b"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "REF-DOC-01",
@@ -2160,8 +2364,8 @@
           "path": "src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs",
           "line": 332,
           "anchor": "public async Task<ReportingFileV1> ExportAsync(string reportId, ReportingExportRequestV1 request, CancellationToken cancellationToken = default)",
-          "sha256": "f4ae6fb4a063ee3f98682f2d7a80c9be9c478070fddc4c002154cd49ce1e4300",
-          "git_blob": "2eb4e0f3118f7383892454f5ca5005b63521e297"
+          "sha256": "d710d89909fb1fc75014fff4b03a4d40f5e5f694791ebea402367cc122c2316f",
+          "git_blob": "2d30afee7210ffc088c0d3c950e2db515612baf8"
         }
       ],
       "tests": [
@@ -2169,11 +2373,11 @@
           "path": "tests/GoymenERP.Reporting.UnitTests/ReportingServiceTests.cs",
           "line": 41,
           "anchor": "public async Task The_catalogue_lists_only_reports_whose_every_owner_permission_is_held_now()",
-          "sha256": "c5fd97a08c3da4956ce3efd041ada53c97fe68591d5b823b62aa97ee3df4b39b",
-          "git_blob": "7f9cd1110925f420b19615f2184ba853f9ac5f87"
+          "sha256": "adfc5f9064635e9044e11c6d313626748f7a6ec9fc1f5c64c8c28a4600d8c343",
+          "git_blob": "ee8183058405a12315cfa4164650987fe95f99d1"
         }
       ],
-      "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -2220,8 +2424,32 @@
               "git_blob": "9b52d6495a635e479a3a354f83ba068fa5d99c58"
             }
           ]
+        },
+        {
+          "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs",
+              "line": 332,
+              "anchor": "public async Task<ReportingFileV1> ExportAsync(string reportId, ReportingExportRequestV1 request, CancellationToken cancellationToken = default)",
+              "sha256": "f4ae6fb4a063ee3f98682f2d7a80c9be9c478070fddc4c002154cd49ce1e4300",
+              "git_blob": "2eb4e0f3118f7383892454f5ca5005b63521e297"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Reporting.UnitTests/ReportingServiceTests.cs",
+              "line": 41,
+              "anchor": "public async Task The_catalogue_lists_only_reports_whose_every_owner_permission_is_held_now()",
+              "sha256": "c5fd97a08c3da4956ce3efd041ada53c97fe68591d5b823b62aa97ee3df4b39b",
+              "git_blob": "7f9cd1110925f420b19615f2184ba853f9ac5f87"
+            }
+          ]
         }
-      ]
+      ],
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
     },
     {
       "id": "REF-UI-01",
@@ -2587,13 +2815,13 @@
       "tests": [
         {
           "path": "tests/GoymenERP.Api.IntegrationTests/WorkApprovalRuleSqlServerRelationalAcceptanceTests.cs",
-          "line": 23,
+          "line": 105,
           "anchor": "public async Task Approval_rule_Down_allows_an_empty_store_refuses_with_52100_while_a_version_exists_and_a_same_version_race_keeps_one()",
-          "sha256": "6be3ef8317f802757c570f8c0da08a672b57d68f53c5f89e802d747df6f885ae",
-          "git_blob": "49ddca26441acade25817992a9246063b1155cc8"
+          "sha256": "4007dbd8934b4c2d8eb4ea90a66dc8c06bbd2decd5986eb57ae6d79b665ccca2",
+          "git_blob": "826088096132cece80c5a119ec1efd8da1e29c66"
         }
       ],
-      "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -2613,7 +2841,33 @@
       "decision_refs": [
         "AGENTS.md: Mimari değişmezler; owner iş kararını ayrıca seç"
       ],
-      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı."
+      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
+      "source_refresh_history": [
+        {
+          "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261122201654_AddWorkApprovalRuleVersions.cs",
+              "line": 9,
+              "anchor": "public partial class AddWorkApprovalRuleVersions : Migration",
+              "sha256": "446e6ccca4b27345da3b671437c48636df966b5fe6da6e6f52235ff11df06948",
+              "git_blob": "745fab7baf30cefaea258362b0c926604e5d43ec"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/WorkApprovalRuleSqlServerRelationalAcceptanceTests.cs",
+              "line": 23,
+              "anchor": "public async Task Approval_rule_Down_allows_an_empty_store_refuses_with_52100_while_a_version_exists_and_a_same_version_race_keeps_one()",
+              "sha256": "6be3ef8317f802757c570f8c0da08a672b57d68f53c5f89e802d747df6f885ae",
+              "git_blob": "49ddca26441acade25817992a9246063b1155cc8"
+            }
+          ]
+        }
+      ],
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
     },
     {
       "id": "REF-MOTOR-01",
@@ -3039,8 +3293,8 @@
           "path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/IErpAuthorityRevalidationService.cs",
           "line": 46,
           "anchor": "public interface IErpAuthorityRevalidationService",
-          "sha256": "b7f47b3d7e240887e2828ab36a563a1f8dfdfa8ed59ba3d0164595561be7a218",
-          "git_blob": "42da763f2bca56ce323ed0ec5f1b1a534a252e70"
+          "sha256": "3e2fa17e1f812639300322bec63cc8653ed87bde1e0c00b4212f24bee7b5ade8",
+          "git_blob": "fd62e48a98c83aeeb4529b38cce29d307fd7d968"
         }
       ],
       "tests": [
@@ -3052,7 +3306,7 @@
           "git_blob": "5ae46be767cdd64f1ef7890fb492992831d8d5fd"
         }
       ],
-      "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "runtime_acceptance": "NOT_RUN",
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
@@ -3066,12 +3320,38 @@
         "Bu dosyanın bulunması gerçek işletme akışının tamamlandığını kanıtlamaz.",
         "Test dosyasının ilk metodu navigasyon çapasıdır; tek tek test sonucu bu çalışmada okunmadı."
       ],
-      "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
-      "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+      "historical_evidence": "SOURCE_AND_TEST_ONLY",
+      "historical_ci_url": null,
       "decision_refs": [
         "AGENTS.md: Mimari değişmezler; owner iş kararını ayrıca seç"
       ],
-      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı."
+      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
+      "source_refresh_history": [
+        {
+          "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+          "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+          "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+          "sources": [
+            {
+              "path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/IErpAuthorityRevalidationService.cs",
+              "line": 46,
+              "anchor": "public interface IErpAuthorityRevalidationService",
+              "sha256": "b7f47b3d7e240887e2828ab36a563a1f8dfdfa8ed59ba3d0164595561be7a218",
+              "git_blob": "42da763f2bca56ce323ed0ec5f1b1a534a252e70"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Identity.UnitTests/ErpAuthorityRevalidationServiceTests.cs",
+              "line": 23,
+              "anchor": "public async Task A_revocation_during_the_request_is_measured_and_the_request_view_moves_with_it()",
+              "sha256": "820d144205fefbc62087be3c9b25beb0f052e1506e760d470bbd46197dbbc507",
+              "git_blob": "5ae46be767cdd64f1ef7890fb492992831d8d5fd"
+            }
+          ]
+        }
+      ],
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
     },
     {
       "id": "REF-FIXTURE-01",
@@ -3093,11 +3373,11 @@
           "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
           "line": 87,
           "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
-          "sha256": "5012e382a1de441c791dbc3fc471dbf4cb0ec9d68e4192df65f179b6f72a9ff8",
-          "git_blob": "45398e7119b22a9bc0e7f9fe02fe6b8957c003a4"
+          "sha256": "e5b2fd6ee8b0f25c30200a89054bb44bbeb83b1e633c678cf9bd080219569ddf",
+          "git_blob": "769928a2a5928934448b2350d87053430b3612e9"
         }
       ],
-      "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
       "runtime_acceptance": "NOT_RUN",
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
@@ -3162,8 +3442,32 @@
               "git_blob": "e902dc274dc02f2ea978e520b462ac10ff133b7f"
             }
           ]
+        },
+        {
+          "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/GoymenErpApiFactory.cs",
+              "line": 33,
+              "anchor": "public sealed class GoymenErpApiFactory : WebApplicationFactory<Program>",
+              "sha256": "470c1d444cf04033c60a738c8716404ea85569e0013cf0b50318b134fe917cb1",
+              "git_blob": "a35218c3bdc8252e08c23ece82a599d3b883d7a4"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
+              "line": 87,
+              "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
+              "sha256": "5012e382a1de441c791dbc3fc471dbf4cb0ec9d68e4192df65f179b6f72a9ff8",
+              "git_blob": "45398e7119b22a9bc0e7f9fe02fe6b8957c003a4"
+            }
+          ]
         }
-      ]
+      ],
+      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
     },
     {
       "id": "REF-RESTORE-01",
@@ -3319,23 +3623,28 @@
     "runtime_acceptance": "NOT_RUN"
   },
   "source_evidence_refresh": {
-    "source_commit": "14d441bbe13225320f0873e0605587dd42150c09",
+    "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
     "checked_items": 109,
     "updated_references": [
       "REF-CARD-01",
-      "REF-BANK-01",
-      "REF-JOURNAL-01",
-      "REF-JOURNAL-02",
+      "REF-INVOICE-01",
+      "REF-OPENITEM-01",
+      "REF-WORK-01",
+      "REF-WORK-03",
       "REF-AI-02",
       "REF-AI-03",
+      "REF-AI-04",
       "REF-REPORT-01",
-      "REF-UI-03",
+      "REF-MIGRATION-01",
+      "REF-AUTHORITY-01",
       "REF-FIXTURE-01"
     ],
-    "historical_ci_downgraded": [],
+    "historical_ci_downgraded": [
+      "REF-AUTHORITY-01"
+    ],
     "historical_evidence_counts": {
-      "HISTORICAL_CI_TREE_MATCH": 21,
-      "SOURCE_AND_TEST_ONLY": 29
+      "SOURCE_AND_TEST_ONLY": 30,
+      "HISTORICAL_CI_TREE_MATCH": 20
     },
     "runtime_acceptance": "NOT_RUN"
   }
