@@ -329,6 +329,36 @@ public sealed class WorkAssistantMemoryServiceTests
     }
 
     [Fact]
+    public async Task Owner_deletes_an_overseer_closed_entry_even_with_closed_pilot_without_erasure_or_reactivation()
+    {
+        var harness = new Harness(OpenPilot());
+        var created = await harness.Service(Owner, ErpPermissions.AiPanelUse)
+            .CreateEntryAsync(new("note", "SENTETIK retained private content"), Meta("closed-delete-create"));
+        var closed = await harness.Service(Overseer, WorkPermissionManifestV1.AssistantMemoryOversee)
+            .CloseEntryAsync(created.Entry.Id, new("1", "SENTETIK private oversight reason"), Meta("closed-delete-close"));
+        harness.Options.PilotEnabled = false;
+        Assert.Equal(404, (await Assert.ThrowsAsync<WorkCollaborationException>(() => harness.Service(Colleague)
+            .DeleteEntryAsync(created.Entry.Id, new("2"), Meta("closed-delete-foreign")))).Status);
+        Assert.Equal(WorkCollaborationProblemCodesV1.VersionConflict,
+            (await Assert.ThrowsAsync<WorkCollaborationException>(() => harness.Service(Owner)
+                .DeleteEntryAsync(created.Entry.Id, new("1"), Meta("closed-delete-stale")))).Code);
+        var metadata = Meta("closed-delete-owner");
+        var deleted = await harness.Service(Owner).DeleteEntryAsync(created.Entry.Id, new(closed.Entry.Version), metadata);
+        var replay = await harness.Service(Owner).DeleteEntryAsync(created.Entry.Id, new(closed.Entry.Version), metadata);
+        Assert.True(replay.IsReplay); Assert.Equal(deleted.Deletion, replay.Deletion);
+        Assert.Equal(deleted.OriginalCorrelationId, replay.OriginalCorrelationId);
+        Assert.Equal("3", deleted.Deletion.Version);
+        Assert.Empty((await harness.Service(Owner).ListMyEntriesAsync(true)).Items);
+        Assert.Empty((await harness.Service(Overseer, WorkPermissionManifestV1.AssistantMemoryOversee).ViewUserMemoryAsync(Owner)).Items);
+        await using var database = harness.Database();
+        var retained = Assert.Single(await database.AssistantMemoryEntries.ToArrayAsync());
+        Assert.Equal((int)WorkAssistantMemoryStateV1.DeletedByOwner, retained.State);
+        Assert.Equal(Owner, retained.EndedByUserId); Assert.Null(retained.CloseReason);
+        Assert.Equal(created.Entry.Body, retained.Body);
+        Assert.Single(harness.Audit.Events, item => item.EventType == "work.assistant-memory.entry.deleted.v1");
+    }
+
+    [Fact]
     public async Task The_entry_limit_and_expiry_bound_what_the_assistant_reads()
     {
         var harness = new Harness(OpenPilot());

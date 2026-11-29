@@ -70,6 +70,25 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                 $"UPDATE [work].[AssistantMemoryEntries] SET [State] = 3, [Version] = 2, [EndedAtUtc] = SYSUTCDATETIME(), "
                 + $"[EndedByUserId] = '{MemoryOverseer}' WHERE [Id] = '{created.Entry.Id}';")));
             Assert.Equal(547, reasonless.Number);
+
+            var closed = await MemoryService(connectionString, MemoryOverseer, WorkPermissionManifestV1.AssistantMemoryOversee)
+                .CloseEntryAsync(created.Entry.Id, new("1", "SENTETIK close before owner deletion"), new("memory-close", "corr-memory-close", null));
+            var deletionMetadata = new WorkCommandMetadataV1("memory-owner-delete", "corr-memory-owner-delete", null);
+            var deleted = await MemoryService(connectionString, MemoryOwner)
+                .DeleteEntryAsync(created.Entry.Id, new(closed.Entry.Version), deletionMetadata);
+            var replay = await MemoryService(connectionString, MemoryOwner)
+                .DeleteEntryAsync(created.Entry.Id, new(closed.Entry.Version), deletionMetadata);
+            Assert.True(replay.IsReplay); Assert.Equal(deleted.Deletion, replay.Deletion);
+            Assert.Equal(deleted.OriginalCorrelationId, replay.OriginalCorrelationId);
+            Assert.Empty((await MemoryService(connectionString, MemoryOwner).ListMyEntriesAsync(true)).Items);
+            Assert.Empty((await MemoryService(connectionString, MemoryOverseer, WorkPermissionManifestV1.AssistantMemoryOversee)
+                .ViewUserMemoryAsync(MemoryOwner)).Items);
+            await using var retainedDb = Db(connectionString, TestCompanyIds.CompanyA);
+            var retained = Assert.Single(await retainedDb.AssistantMemoryEntries.ToArrayAsync());
+            Assert.Equal((int)WorkAssistantMemoryStateV1.DeletedByOwner, retained.State);
+            Assert.Equal(3L, retained.Version); Assert.Equal(MemoryOwner, retained.EndedByUserId);
+            Assert.Equal(created.Entry.Body, retained.Body); Assert.Null(retained.CloseReason);
+            Assert.Single(await retainedDb.CollaborationAttempts.Where(row => row.CommandName == WorkAssistantMemoryCommandsV1.DeleteEntry).ToArrayAsync());
         });
     }
 

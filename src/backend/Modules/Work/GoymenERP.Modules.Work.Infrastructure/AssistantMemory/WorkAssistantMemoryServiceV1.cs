@@ -224,7 +224,7 @@ public sealed class WorkAssistantMemoryServiceV1(
         if (entryId == Guid.Empty) throw new WorkCollaborationException(404, "not_found");
         var row = await OwnEntryAsync(scope, entryId, cancellationToken);
         // Deletion is never closed by the pilot flag or by a closure: a person can always remove their own memory.
-        if (row.State != (int)WorkAssistantMemoryStateV1.Active)
+        if (row.State != (int)WorkAssistantMemoryStateV1.Active && row.State != (int)WorkAssistantMemoryStateV1.ClosedByOverseer)
             throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkAssistantMemoryProblemCodesV1.EntryNotActive, cancellationToken);
         if (row.Version != version)
             throw await TerminalAsync(scope, metadata, command, requestHash, entryId, WorkCollaborationProblemCodesV1.VersionConflict, cancellationToken);
@@ -233,6 +233,7 @@ public sealed class WorkAssistantMemoryServiceV1(
         var before = EntryAudit(row);
         var now = time.GetUtcNow();
         row.State = (int)WorkAssistantMemoryStateV1.DeletedByOwner;
+        row.CloseReason = null;
         row.EndedAtUtc = now;
         row.EndedByUserId = scope.ActorUserId;
         row.Version = version + 1;

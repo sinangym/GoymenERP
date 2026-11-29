@@ -116,7 +116,7 @@ public sealed class WorkAssistantMemoryPersistenceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => database.SaveChangesAsync());
         database.ChangeTracker.Clear();
 
-        // An ended entry never changes again.
+        // An overseer-closed entry cannot be reactivated (only owner deletion is permitted).
         var ended = Row(3, 2);
         database.Attach(ended);
         ended.State = 1;
