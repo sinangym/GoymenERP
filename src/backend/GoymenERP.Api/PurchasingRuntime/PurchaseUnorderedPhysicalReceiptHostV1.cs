@@ -33,6 +33,14 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        var answer = await GetOptionsCoreAsync(scope, acceptanceId, acceptanceLineId, cancellationToken);
+        await Fence(scope, cancellationToken);
+        return answer;
+    }
+
+    private async Task<PurchaseUnorderedPhysicalReceiptOptionsV1> GetOptionsCoreAsync(Scope scope,
+        Guid acceptanceId, Guid acceptanceLineId, CancellationToken cancellationToken)
+    {
         CheckEntry();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         try
@@ -66,6 +74,15 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
         RecordPurchaseUnorderedPhysicalReceiptV1 request, PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        var answer = await RecordCoreAsync(scope, acceptanceId, acceptanceLineId, request, metadata, cancellationToken);
+        await Fence(scope, cancellationToken);
+        return answer;
+    }
+
+    private async Task<PurchaseUnorderedPhysicalReceiptWriteV1> RecordCoreAsync(Scope scope,
+        Guid acceptanceId, Guid acceptanceLineId, RecordPurchaseUnorderedPhysicalReceiptV1 request,
+        PurchasingCommandMetadata metadata, CancellationToken cancellationToken)
+    {
         if (acceptanceId == Guid.Empty || acceptanceLineId == Guid.Empty || !PurchaseUnorderedPhysicalReceiptContractV1.Valid(request)
             || metadata is null || string.IsNullOrWhiteSpace(metadata.IdempotencyKey) || metadata.IdempotencyKey.Length > 128
             || string.IsNullOrWhiteSpace(metadata.CorrelationId) || metadata.CorrelationId.Length > 128) throw Failure(400);

@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Data;
 using Microsoft.Data.SqlClient;
 using GoymenERP.Api.PurchasingRuntime;
@@ -89,6 +91,39 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
             host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id=@id", ("@id", request.MovementId)));
+
+        // The real owner must withhold even an immutable success when commit/disposal loses current access.
+        authority.RevokeAt = null; authority.Granted = true;
+        var releaseBoundary = new ServiceControlReleaseBoundary(() => authority.Granted = false);
+        var options = new DbContextOptionsBuilder<PurchasingDbContext>(
+            (DbContextOptions<PurchasingDbContext>)db.GetService<IDbContextOptions>()).AddInterceptors(releaseBoundary);
+        options.LogTo((eventId, _) => eventId == RelationalEventId.TransactionDisposed, _ => releaseBoundary.Disposed());
+        await using (var releaseDb = new PurchasingDbContext(options.Options, company))
+        {
+            var releaseOwner = new PurchaseUnorderedPhysicalReceiptStoreV1(releaseDb, company, audit, writer, TimeProvider.System);
+            var releaseHost = new PurchaseUnorderedPhysicalReceiptHostV1(releaseDb, company, new FixedCurrentUser(run.Actor, CompanyA), authority,
+                new CorrelationContext(), releaseOwner, null!, GoodsReceiptSettings(run), null!, null!, writer, TimeProvider.System);
+            foreach (var phase in new[] { "commit", "dispose" })
+            {
+                authority.Granted = true; releaseBoundary.Arm(phase);
+                Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => releaseHost.RecordAsync(
+                    source.Source.AcceptanceId, source.Source.AcceptanceLineId, request,
+                    new(envelope.IdempotencyKey, "unreleased-physical-replay", null, GoodsReceiptTime)))).Status);
+                Assert.True(releaseBoundary.Fired); Assert.Null(releaseDb.Database.CurrentTransaction);
+            }
+            authority.Granted = true; releaseBoundary.Arm("dispose");
+            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
+                releaseHost.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
+            Assert.True(releaseBoundary.Fired);
+            authority.Granted = true; releaseBoundary.Arm(null);
+            var authorized = await releaseHost.RecordAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId, request,
+                new(envelope.IdempotencyKey, "authorized-physical-replay", null, GoodsReceiptTime));
+            Assert.True(authorized.IsReplay); Assert.Equal(envelope.CorrelationId, authorized.OriginalCorrelationId);
+            Assert.Equal(request.ReceiptId, authorized.Record.Physical.ReceiptId);
+            Assert.False(releaseDb.ChangeTracker.HasChanges()); Assert.False(writer.HasPendingDrafts);
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id=@id", ("@id", request.MovementId)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedPhysicalReceipts WHERE ReceiptId=@id", ("@id", request.ReceiptId)));
 
         var migration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddUnorderedPhysicalReceiptClaims();
         var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
