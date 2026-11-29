@@ -820,6 +820,29 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
                 with self.assertRaisesRegex(generator.InventoryError, "fingerprint drifted"):
                     generator._require_reviewed_method_fingerprint(altered, writer.path, method)
 
+    def test_sales_quote_and_request_evidence_binds_consumed_create_helper_and_save(self) -> None:
+        root = "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/"
+        for family in ("Quote", "Request"):
+            with self.subTest(family=family):
+                identifier = f"sales.{family.lower()}-attempts"
+                path = root + f"SalesStore.{family}s.cs"
+                method = f"Store{family}Async"
+                helper = f"Add{family}Attempt"
+                spec = next(item for item in generator.DURABLE_STORE_SPECS if item.identifier == identifier)
+                writer = next(item for item in spec.evidence if item.live_code)
+                self.assertEqual(method, generator.WRITER_METHOD_SCOPES[(identifier, path)])
+                self.assertEqual((helper + "(", "await SaveAsync(cancellationToken)"), writer.required_tokens)
+                content = generator._read_csharp(self.snapshot, path)
+                generator._require_reviewed_live_source(self.snapshot, path)
+                generator._require_reviewed_method_fingerprint(content, path, method)
+                generator._require_method_tokens(content, path, method, writer.required_tokens)
+                # The call above must reach the actual append, not merely an unused name.
+                append = f"dbContext.{family}Attempts.Add(new {family}AttemptRow"
+                generator._require_method_tokens(content, path, helper, (append,))
+                changed = mutate_snapshot(self.snapshot, path, lambda text: text.replace(append, "UnusedAttemptAppend(", 1))
+                with self.assertRaisesRegex(generator.InventoryError, "blob drifted"):
+                    generator._require_reviewed_live_source(changed, path)
+
     def test_work_business_inbox_projections_cannot_gain_transport_semantics(self) -> None:
         tables = {"ApprovalInboxEvents", "InboxDigestItems", "InboxDigests", "InboxNotificationReads", "InboxNotifications"}
         snapshot_path = next(path for path in self.snapshot.files if path.endswith("WorkDbContextModelSnapshot.cs"))

@@ -66,32 +66,32 @@ public sealed class LogisticsWeighingDifferenceStore(
             throw Refused(LogisticsStoreCodes.CompanyContextMismatch, "Kantar farki kaydi aktif sirketin yeni kaydi degil.");
 
         RequireOwnedEntry();
-        Task Fence(CancellationToken token) => FenceAsync(companyId, beforeCommit, token);
+        var fence = CreateFence(companyId, beforeCommit);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         try
         {
-            await Fence(cancellationToken);
+            await fence(cancellationToken);
             var keyHash = LogisticsStore.IdempotencyKeyHash(envelope.IdempotencyKey);
             var replay = await FindAttemptAsync(LogisticsWeighingDifferenceCommandsV1.Record, keyHash, cancellationToken);
-            await Fence(cancellationToken);
+            await fence(cancellationToken);
             if (replay is not null)
             {
                 RequireSameAttempt(replay, envelope.ActorId.Trim(), requestHash);
                 var restored = RestoreResult(replay.ResultJson);
-                await CompleteOwnedAsync(transaction, Fence, cancellationToken);
+                await CompleteOwnedAsync(transaction, fence, cancellationToken);
                 return new(restored, LogisticsWriteOutcome.Replayed, replay.CorrelationId);
             }
 
             var exists = await dbContext.WeighingDifferences.AsNoTracking()
                 .AnyAsync(item => item.DispatchNoteId == record.DispatchNoteId || item.RecordId == record.RecordId,
                     cancellationToken);
-            await Fence(cancellationToken);
+            await fence(cancellationToken);
             if (exists)
                 throw Refused(LogisticsWeighingDifferenceCodesV1.AlreadyRecorded,
                     "Irsaliye icin kantar farki kaydi zaten var.");
 
             var current = await ReadSourceCoreAsync(record.DispatchNoteId, cancellationToken);
-            await Fence(cancellationToken);
+            await fence(cancellationToken);
             if (current is null || !SameSource(current, expectedSource))
                 throw Refused(LogisticsStoreCodes.ConcurrentChange,
                     "Irsaliye kantar farki degerlendirmesinden sonra degisti; hicbir sey kaydedilmedi.");
@@ -111,9 +111,9 @@ public sealed class LogisticsWeighingDifferenceStore(
                     ? "Kantar farki kaydedildi; onay bekliyor, stok etkisi uretilmedi"
                     : "Kantar farki kaydedildi; onay gerekmiyor, stok etkisi uretilmedi");
 
-            await Fence(cancellationToken);
+            await fence(cancellationToken);
             await SaveAsync(cancellationToken);
-            await CompleteOwnedAsync(transaction, Fence, cancellationToken);
+            await CompleteOwnedAsync(transaction, fence, cancellationToken);
             return new(record, LogisticsWriteOutcome.Recorded, envelope.CorrelationId);
         }
         catch (Exception exception)
@@ -123,6 +123,9 @@ public sealed class LogisticsWeighingDifferenceStore(
             throw;
         }
     }
+
+    private Func<CancellationToken, Task> CreateFence(Guid companyId, Func<CancellationToken, Task> beforeCommit) =>
+        token => FenceAsync(companyId, beforeCommit, token);
 
     public async Task<WeighingDifferenceStoreResultV1> MutateAsync(LogisticsWriteEnvelope envelope, string requestHash,
         string command, Guid recordId, Action<WeighingDifferenceRecord, DateTimeOffset> mutate,

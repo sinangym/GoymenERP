@@ -994,7 +994,10 @@ DURABLE_STORE_SPECS = (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesDbContext.cs",
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/Migrations/20261027071300_AddSalesQuotes.cs",
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs",
-        ("dbContext.QuoteAttempts.Add(new QuoteAttemptRow",), mapping_tokens=("IdempotencyKeyHash",),
+        ("AddQuoteAttempt(", "await SaveAsync(cancellationToken)"), mapping_tokens=("IdempotencyKeyHash",),
+        # The live create method calls this exact owner helper, then saves its attempt+audit.
+        # The whole writer blob remains pinned in addition to the operative create body.
+        extra_evidence=(_evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs", "private void AddQuoteAttempt(", "dbContext.QuoteAttempts.Add(new QuoteAttemptRow"),),
     ),
     _store(
         "sales.request-attempts", "Sales", "idempotency", "SalesDbContext", "RequestAttemptRow",
@@ -1002,7 +1005,10 @@ DURABLE_STORE_SPECS = (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesDbContext.cs",
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/Migrations/20261027063346_AddSalesRequests.cs",
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Requests.cs",
-        ("dbContext.RequestAttempts.Add(new RequestAttemptRow",), mapping_tokens=("IdempotencyKeyHash",),
+        ("AddRequestAttempt(", "await SaveAsync(cancellationToken)"), mapping_tokens=("IdempotencyKeyHash",),
+        # The live create method calls this exact owner helper, then saves its attempt+audit.
+        # The whole writer blob remains pinned in addition to the operative create body.
+        extra_evidence=(_evidence("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Requests.cs", "private void AddRequestAttempt(", "dbContext.RequestAttempts.Add(new RequestAttemptRow"),),
     ),
     _store(
         "sales.shipment-risk-exception-attempts", "Sales", "idempotency", "SalesDbContext",
@@ -1314,11 +1320,11 @@ WRITER_METHOD_SCOPES = {
     (
         "sales.quote-attempts",
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs",
-    ): "RecordQuoteRefusalAsync",
+    ): "StoreQuoteAsync",
     (
         "sales.request-attempts",
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Requests.cs",
-    ): "RecordRequestRefusalAsync",
+    ): "StoreRequestAsync",
     (
         "sales.shipment-risk-exception-attempts",
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.RiskExceptions.cs",
@@ -1578,12 +1584,12 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     ): 'b143bb1ac7ad6f709ea3300c3d3a11e3bfca6aa0e152954d87a1f0beb75ed55d',
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Quotes.cs",
-        "RecordQuoteRefusalAsync",
-    ): '1b480cd99333802ba4ecb0bfa561961c65a417aee76ce457b015d222037d4fc5',
+        "StoreQuoteAsync",
+    ): "59366e6389b20edebf4a073b367f1a77278664da37b7a2b2a4480bfb40f22566",
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Requests.cs",
-        "RecordRequestRefusalAsync",
-    ): '09a086d80988bd3133e3bf2ba16d3f6fc288b724555d29d202d5df38124c516a',
+        "StoreRequestAsync",
+    ): "69e32bf97e9f7dc294547508bb7308b9947236a2124c605c7584421cb7d9accf",
     (
         "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.RiskExceptions.cs",
         "RecordRiskExceptionRefusalAsync",
@@ -1632,7 +1638,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsWeighingDifferenceStore.cs",
         "StoreAsync",
-    ): '8e0bbe2e82edd1957d354858724c5fda12a7179bffe8980591fcba74a1ea45ff',
+    ): "02578f11c5bda0fe4f4d3e4a42bc37b4c756be21adc2d6b460da6ed41e5131fe",
     (
         "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPackageStandardService.cs",
         "AddAttempt",
@@ -1721,7 +1727,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     # tren-1 wave 5 integration: values from print_recovery_actuals.py; K3 review pending.
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCreditAccountService.cs": '9098e79434a64bcecb5be90ba12c280bddc88b90d3c085077d46f0d04664a4cd',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpeningBalanceService.cs": '52961bc99bb58503ee9f19cf7ee004b49f4b7a7baab80f02f939453ab4111387',
-    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsWeighingDifferenceStore.cs": 'b991bca60e662fda502cd850afe0c16a9cf7803fdf09857033431b2f0d0d723a',
+    "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsWeighingDifferenceStore.cs": "9302c2020efbcb759845790276bbf2580de085b8f4067afa7454397a816803fa",
     "src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPackageStandardService.cs": '76ee17103c5f7387c4c9a525b40f26fa7c9d0bdd95ac3a3d309aac1cf54e7731',
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierReturnStore.cs": '81f0ac6181c9a4d8cba4c93efbb97ed7d4f1379a569fe175ca79c7d9bb5dc5f4',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractServiceInvoices.cs": "ca6451e77c725c5f23e3110045adef1041bd96f846e152c9228954ff170f1b02",
