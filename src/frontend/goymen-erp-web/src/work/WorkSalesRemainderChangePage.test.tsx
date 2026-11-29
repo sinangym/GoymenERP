@@ -1,10 +1,14 @@
 import {afterEach,describe,it,expect,vi} from 'vitest'
+import {useEffect} from 'react'
 import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react'
 import {RouterProvider,createMemoryRouter} from 'react-router'
 import {QueryClient} from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import {AppShell} from '../shell/AppShell'
 import {ShellProvider} from '../shell/ShellProvider'
+import {useShellState} from '../shell/shellContext'
+import {capabilityFailClosed,hasCapability,type ShellState} from '../shell/shellState'
+import {settingsAttemptStoreKey} from '../settings/useCommandAttempt'
 import {workRoutes} from './workRoutes'
 import {WORK_DECISION_TEXT as W} from './workDecisionText'
 import {WorkSalesRemainderChangeFacts} from './WorkSalesRemainderChangeFacts'
@@ -16,10 +20,23 @@ const originalActor=IDENTITY.userId
 
 afterEach(()=>{cleanup();sessionStorage.clear();vi.unstubAllGlobals();vi.restoreAllMocks();Object.assign(IDENTITY,{authenticationSessionBinding:null,userId:originalActor})})
 const ownerPath=`/work/decisions/${kind}/${id}`
-function mount(client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0,staleTime:0}}})){
+function mount(client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0,staleTime:0}}}),observeShell?:(state:ShellState)=>void){
  // Actual paired route, no legacy test-only route override.
  const router=createMemoryRouter([{path:'/',element:<AppShell/>,children:workRoutes}],{initialEntries:[`/onaylarim/${kind}/${id}`]})
- render(<ShellProvider queryClient={client}><RouterProvider router={router}/></ShellProvider>);return client
+ render(<ShellProvider queryClient={client}>{observeShell?<ObserveShell onChange={observeShell}/>:null}<RouterProvider router={router}/></ShellProvider>);return client
+}
+function ObserveShell({onChange}:{readonly onChange:(state:ShellState)=>void}){
+ const state=useShellState();useEffect(()=>onChange(state),[onChange,state]);return null
+}
+async function expectFreshRetryAuthority(current:()=>ShellState|null){
+ await waitFor(()=>{
+  const state=current();expect(state).not.toBeNull();expect(state!.phase).toBe('idle')
+  expect(state!.activeContext?.companyId).toBe(COMPANY_A);expect(state!.activeContext?.userId).toBe(IDENTITY.userId)
+  expect(state!.sessionBinding).toBe(IDENTITY.authenticationSessionBinding)
+  expect(state!.routeEntryKey).toBe(`/onaylarim/${kind}/${id}`)
+  expect(state!.verifiedEntryGeneration).toBe(state!.routeEntryGeneration)
+  expect(capabilityFailClosed(state!)).toBe(false);expect(hasCapability(state!,cap)).toBe(true)
+ })
 }
 function result(approve=true,replayed=false){return json({companyId:COMPANY_A,kind,itemId:id,state:approve?'Approved':'Rejected',replayed,originalCorrelationId:'SENTETIK-original-remainder'},200,replayed?{'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-original-remainder'}:undefined)}
 
@@ -56,10 +73,29 @@ describe('quantity-only remainder human and frozen native decisions',()=>{
  it.each([true,false])('recovers unknown on remount with the identical four-field body/key and no current GET approve=%s',async approve=>{
   Object.assign(IDENTITY,{authenticationSessionBinding:'SENTETIK-remainder-recovery'});let posts=0
   const calls=installFetch({capabilities:[cap],respond:(url,init)=>url.includes(ownerPath)?init?.method==='POST'?++posts===1?problem(503):result(approve,true):json(fixture(COMPANY_A)):undefined})
+  const nativeFetch=globalThis.fetch;let holdCapabilities=false,heldCapabilityReads=0,releaseCapabilities!:()=>void
+  const capabilitiesReleased=new Promise<void>(resolve=>{releaseCapabilities=resolve})
+  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   const answer=nativeFetch(input,init),url=typeof input==='string'?input:input.toString()
+   if(holdCapabilities&&url.endsWith('/shell/capabilities')){heldCapabilityReads++;await capabilitiesReleased}
+   return answer
+  }))
   mount();await screen.findByRole('region',{name:T.title});if(!approve)fireEvent.change(screen.getByRole('textbox',{name:T.optionalReason}),{target:{value:'  SENTETIK ret  '}})
   fireEvent.click(screen.getByRole('button',{name:approve?W.approve:W.reject}));await screen.findByText(W.unknown);const gets=calls.filter(c=>c.url.includes(ownerPath)&&c.method==='GET').length
   expect(screen.queryByRole('region',{name:T.title})).toBeNull();for(const raw of ['SENTETIK Kalan Ürünü','sourceFactsDigest','originalRemainderDecisionReceipt','currentQuantity','requestedQuantity'])expect(JSON.stringify(sessionStorage)).not.toContain(raw)
-  cleanup();mount();await screen.findByText(W.unknown);expect(screen.getByText(T.retained)).toBeTruthy();expect(screen.queryByRole('region',{name:T.title})).toBeNull();fireEvent.click(screen.getByRole('button',{name:W.retry}));await screen.findByText(W.done)
+  const storeKey=settingsAttemptStoreKey({sessionBinding:IDENTITY.authenticationSessionBinding,actorId:IDENTITY.userId,companyId:COMPANY_A},`work-decision:${kind}:${id}`)!
+  const retainedAttempt=sessionStorage.getItem(storeKey);expect(retainedAttempt).not.toBeNull()
+  cleanup();holdCapabilities=true;let currentShell:ShellState|null=null
+  mount(undefined,state=>{currentShell=state})
+  await waitFor(()=>expect(heldCapabilityReads).toBeGreaterThan(0))
+  expect(posts).toBe(1);expect(sessionStorage.getItem(storeKey)).toBe(retainedAttempt)
+  expect(screen.queryByRole('region',{name:T.title})).toBeNull()
+  expect(screen.queryByRole('button',{name:W.retry})).toBeNull()
+  await act(async()=>{holdCapabilities=false;releaseCapabilities();await capabilitiesReleased})
+  await expectFreshRetryAuthority(()=>currentShell)
+  await screen.findByText(W.unknown);expect(screen.getByText(T.retained)).toBeTruthy();expect(screen.queryByRole('region',{name:T.title})).toBeNull()
+  expect(posts).toBe(1);expect(sessionStorage.getItem(storeKey)).toBe(retainedAttempt)
+  await userEvent.setup().click(screen.getByRole('button',{name:W.retry}));await screen.findByText(W.done)
   const sent=calls.filter(c=>c.method==='POST');expect(sent).toHaveLength(2);expect(sent[1]!.body).toEqual(sent[0]!.body);expect(sent[1]!.headers['Idempotency-Key']).toBe(sent[0]!.headers['Idempotency-Key']);expect(calls.filter(c=>c.url.includes(ownerPath)&&c.method==='GET')).toHaveLength(gets)
  })
  it('suppresses late current facts during unknown recovery and never replaces the old version/key',async()=>{
