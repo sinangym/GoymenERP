@@ -247,7 +247,7 @@ public sealed class AiCommandPipelineTests
     }
 
     [Fact]
-    public async Task A_resent_execution_replays_the_result_without_a_second_owner_call()
+    public async Task A_resent_execution_reads_the_original_receipt_without_a_second_owner_execution()
     {
         var harness = new Harness();
         var view = (await harness.Service().ProposeAsync(Proposal())).Preview!;
@@ -262,7 +262,126 @@ public sealed class AiCommandPipelineTests
         Assert.True(second.IsReplay);
         Assert.Equal(first.ResultVersion, second.ResultVersion);
         Assert.Single(harness.Tool.Executions);
+        Assert.Equal(harness.Tool.Executions[0].RequestIdentityJson, Assert.Single(harness.Tool.Lookups).RequestIdentityJson);
         Assert.Single(harness.Ledger.Events, item => item.Kind == AiCommandEventKindV1.Executed);
+    }
+
+    [Theory]
+    [InlineData("approve", "permission")]
+    [InlineData("approve", "session")]
+    [InlineData("approve", "record")]
+    [InlineData("approve", "ceiling")]
+    [InlineData("review", "permission")]
+    [InlineData("review", "session")]
+    [InlineData("review", "record")]
+    [InlineData("review", "ceiling")]
+    [InlineData("execute", "permission")]
+    [InlineData("execute", "session")]
+    [InlineData("execute", "record")]
+    [InlineData("execute", "ceiling")]
+    [InlineData("unknown", "permission")]
+    [InlineData("unknown", "session")]
+    [InlineData("unknown", "record")]
+    [InlineData("unknown", "ceiling")]
+    public async Task Replaying_or_reading_a_preview_rechecks_current_permission_session_and_owner_record_access(
+        string operation, string loss)
+    {
+        var harness = new Harness();
+        var view = (await harness.Service().ProposeAsync(Proposal())).Preview!;
+        var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        var executed = operation is "execute" or "unknown";
+        if (executed)
+        {
+            await harness.SecondApproveAsync(view, approval.ApprovalId!.Value);
+            harness.Tool.ThrowAfterApplying = operation == "unknown";
+            var first = await harness.Service().ExecuteAsync(view.PreviewId, view.PreviewHash, approval.ApprovalId.Value);
+            Assert.Equal(operation == "unknown" ? AiCommandStatusV1.Unknown : AiCommandStatusV1.Executed, first.Status);
+        }
+
+        switch (loss)
+        {
+            case "permission": harness.Authority.Revoke(ToolPermission); break;
+            case "session": harness.Session.SessionId = "v1.other-session-sentetik"; break;
+            case "record": harness.Tool.CanRead = false; break;
+            case "ceiling": harness.LowerDataCeiling(); break;
+        }
+        var result = operation switch
+        {
+            "approve" => await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash),
+            "review" => await harness.Service().ReviewAsync(view.PreviewId),
+            _ => await harness.Service().ExecuteAsync(view.PreviewId, view.PreviewHash, approval.ApprovalId!.Value),
+        };
+
+        Assert.Null(result.Preview);
+        Assert.Null(result.ApprovalId);
+        Assert.Null(result.ResultVersion);
+        if (loss == "permission") Assert.Equal(AiCommandReasonCodesV1.PermissionMissing, result.ReasonCode);
+        if (loss == "session") Assert.Equal(AiCommandReasonCodesV1.SessionInvalid, result.ReasonCode);
+        if (loss == "ceiling") Assert.Equal(AiCommandReasonCodesV1.DataClassNotAllowed, result.ReasonCode);
+        Assert.Equal(executed ? 1 : 0, harness.Tool.Executions.Count);
+        if (executed)
+            Assert.Equal(operation == "unknown" ? AiCommandStateV1.Unknown : AiCommandStateV1.Executed,
+                (await harness.Ledger.GetAsync(Company, view.PreviewId))!.State);
+    }
+
+    [Fact]
+    public async Task Late_permission_loss_during_original_receipt_lookup_releases_no_preview_and_preserves_the_execution()
+    {
+        var harness = new Harness();
+        var view = (await harness.Service().ProposeAsync(Proposal())).Preview!;
+        var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        await harness.SecondApproveAsync(view, approval.ApprovalId!.Value);
+        await harness.Service().ExecuteAsync(view.PreviewId, view.PreviewHash, approval.ApprovalId.Value);
+        harness.Tool.BeforeLookupResult = () => harness.Authority.Revoke(ToolPermission);
+
+        var replay = await harness.Service().ExecuteAsync(view.PreviewId, view.PreviewHash, approval.ApprovalId.Value);
+
+        Assert.Equal(AiCommandReasonCodesV1.PermissionMissing, replay.ReasonCode);
+        Assert.Null(replay.Preview);
+        Assert.Null(replay.ResultVersion);
+        Assert.Single(harness.Tool.Executions);
+        Assert.Equal(AiCommandStateV1.Executed, (await harness.Ledger.GetAsync(Company, view.PreviewId))!.State);
+    }
+
+    [Fact]
+    public async Task A_resent_second_approval_does_not_disclose_the_preview_after_its_permission_is_revoked()
+    {
+        var harness = new Harness();
+        var view = (await harness.Service().ProposeAsync(Proposal())).Preview!;
+        var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        await harness.SecondApproveAsync(view, approval.ApprovalId!.Value);
+        harness.Authority.RevokeFor(OtherActor, ToolPermission);
+
+        var replay = await harness.SecondApproveAsync(view, approval.ApprovalId.Value);
+
+        Assert.Equal(AiCommandReasonCodesV1.PermissionMissing, replay.ReasonCode);
+        Assert.Null(replay.Preview);
+        Assert.Single(harness.Ledger.Events, item => item.Kind == AiCommandEventKindV1.SecondApproved);
+        Assert.Empty(harness.Tool.Executions);
+    }
+
+    [Fact]
+    public async Task An_executed_receipt_can_be_read_after_its_effect_changed_the_target_without_repreview_or_reexecution()
+    {
+        var harness = new Harness();
+        var view = (await harness.Service().ProposeAsync(Proposal())).Preview!;
+        var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        await harness.SecondApproveAsync(view, approval.ApprovalId!.Value);
+        var first = await harness.Service().ExecuteAsync(view.PreviewId, view.PreviewHash, approval.ApprovalId.Value);
+        var previewCount = harness.Tool.Previews.Count;
+        harness.Tool.TargetVersion = "rv-2";
+        harness.Tool.CurrentName = "SENTETIK yeni ad";
+        harness.Time.Advance(TimeSpan.FromHours(1));
+
+        var replay = await harness.Service().ExecuteAsync(view.PreviewId, view.PreviewHash, approval.ApprovalId.Value);
+
+        Assert.Equal(AiCommandStatusV1.Executed, replay.Status);
+        Assert.True(replay.IsReplay);
+        Assert.Equal(first.ResultVersion, replay.ResultVersion);
+        Assert.Equal(previewCount, harness.Tool.Previews.Count);
+        Assert.Single(harness.Tool.Executions);
+        Assert.Single(harness.Tool.Lookups);
+        Assert.Equal(AiCommandStateV1.Executed, (await harness.Ledger.GetAsync(Company, view.PreviewId))!.State);
     }
 
     [Fact]
@@ -693,6 +812,8 @@ public sealed class AiCommandPipelineTests
         public PasswordStepUp StepUp { get; } = new();
         public RecordingWriter Writer { get; } = new();
         public FakeAuthority Authority { get; }
+        public FixedSessionResolver Session { get; } = new();
+        public void LowerDataCeiling() => runtime.MaxDataClass = AiDataClassV1.Public;
         public ICurrentUser User { get; set; } = new TestUser(Actor, Company, OtherCompany);
         public ICompanyContext CompanyScope { get; set; } = new CompanyContext();
         public CorrelationContext Correlation { get; } = new();
@@ -708,7 +829,7 @@ public sealed class AiCommandPipelineTests
             User,
             CompanyScope,
             Authority,
-            new FixedSessionResolver(),
+            Session,
             Correlation,
             Writer,
             Time);
@@ -775,6 +896,8 @@ public sealed class AiCommandPipelineTests
         public string? CurrentName { get; set; }
         public TimeSpan OwnerPreviewLifetime { get; set; } = TimeSpan.FromMinutes(30);
         public bool ThrowAfterApplying { get; set; }
+        public bool CanRead { get; set; } = true;
+        public Action? BeforeLookupResult { get; set; }
         public List<AiServerContextV1> Previews { get; } = [];
         public List<AiOwnerCommandRequestV1> Executions { get; } = [];
         public List<AiOwnerCommandRequestV1> Lookups { get; } = [];
@@ -782,6 +905,7 @@ public sealed class AiCommandPipelineTests
         public Task<AiPreviewResultV1> PreviewAsync(AiToolInputV1 input, AiServerContextV1 context, CancellationToken cancellationToken = default)
         {
             Previews.Add(context);
+            if (!CanRead) return Task.FromResult(new AiPreviewResultV1(AiToolOutcomeV1.Denied));
             var now = time.GetUtcNow();
             var difference = $"{{\"name\":{{\"from\":\"{CurrentName ?? "SENTETIK eski ad"}\",\"to\":\"SENTETIK yeni ad\"}}}}";
             return Task.FromResult(new AiPreviewResultV1(AiToolOutcomeV1.Succeeded, new AiPreviewV1(
@@ -810,6 +934,8 @@ public sealed class AiCommandPipelineTests
         public Task<AiOwnerLookupResultV1> FindResultAsync(AiOwnerCommandRequestV1 request, CancellationToken cancellationToken = default)
         {
             Lookups.Add(request);
+            BeforeLookupResult?.Invoke();
+            if (!CanRead) throw new UnauthorizedAccessException("Synthetic owner record access was revoked.");
             return Task.FromResult(applied.TryGetValue(request.CommandContext.IdempotencyKey, out var recorded)
                 ? new AiOwnerLookupResultV1(request, recordedResult: recorded)
                 : new AiOwnerLookupResultV1(request));
@@ -931,8 +1057,9 @@ public sealed class AiCommandPipelineTests
 
     private sealed class FixedSessionResolver : IActorSessionBindingResolver
     {
+        public string SessionId { get; set; } = "v1.session-sentetik";
         public Task<string?> ResolveAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>("v1.session-sentetik");
+            Task.FromResult<string?>(SessionId);
     }
 
     private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment

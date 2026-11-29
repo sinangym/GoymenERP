@@ -243,6 +243,8 @@ public sealed class AiCommandPipeline(
         // A resent approval of the same digest is idempotent: it returns the approval already recorded.
         if (record.State == AiCommandStateV1.Approved)
         {
+            var (_, replayFailure) = await CheckBindingAsync(caller, record, bindToPreparer: true, cancellationToken);
+            if (replayFailure is not null) return replayFailure;
             return new AiCommandPipelineResultV1(AiCommandStatusV1.Approved, Preview: View(record), ApprovalId: record.ApprovalId, IsReplay: true);
         }
 
@@ -280,9 +282,13 @@ public sealed class AiCommandPipeline(
                 LedgerEvent(caller, AiCommandEventKindV1.Approved, approved, approvalId: approvalId), cancellationToken))
         {
             var current = await ledger.GetAsync(caller.CompanyId, previewId, cancellationToken);
-            return current is { State: AiCommandStateV1.Approved } && HashMatches(current, previewHash)
-                ? new AiCommandPipelineResultV1(AiCommandStatusV1.Approved, Preview: View(current), ApprovalId: current.ApprovalId, IsReplay: true)
-                : await RefuseAsync(caller, record, tool.Descriptor, AiCommandStatusV1.Refused, AiCommandReasonCodesV1.Concurrent, null, cancellationToken);
+            if (current is { State: AiCommandStateV1.Approved } && HashMatches(current, previewHash))
+            {
+                var (_, replayFailure) = await CheckBindingAsync(caller, current, bindToPreparer: true, cancellationToken);
+                return replayFailure ?? new AiCommandPipelineResultV1(AiCommandStatusV1.Approved,
+                    Preview: View(current), ApprovalId: current.ApprovalId, IsReplay: true);
+            }
+            return await RefuseAsync(caller, record, tool.Descriptor, AiCommandStatusV1.Refused, AiCommandReasonCodesV1.Concurrent, null, cancellationToken);
         }
 
         return new AiCommandPipelineResultV1(AiCommandStatusV1.Approved, Preview: View(approved), ApprovalId: approvalId);
@@ -359,7 +365,7 @@ public sealed class AiCommandPipeline(
         switch (record.State)
         {
             case AiCommandStateV1.Executed:
-                return Replay(record);
+                return await LookupAsync(caller, record, cancellationToken);
             case AiCommandStateV1.Executing or AiCommandStateV1.Unknown:
                 return await LookupAsync(caller, record, cancellationToken);
             case AiCommandStateV1.Approved:
@@ -401,7 +407,7 @@ public sealed class AiCommandPipeline(
             var current = await ledger.GetAsync(caller.CompanyId, previewId, cancellationToken);
             return current?.State switch
             {
-                AiCommandStateV1.Executed => Replay(current),
+                AiCommandStateV1.Executed => await LookupAsync(caller, current, cancellationToken),
                 AiCommandStateV1.Executing or AiCommandStateV1.Unknown => await LookupAsync(caller, current, cancellationToken),
                 _ => await RefuseAsync(caller, record, descriptor, AiCommandStatusV1.Refused, AiCommandReasonCodesV1.Concurrent, null, cancellationToken),
             };
@@ -443,21 +449,14 @@ public sealed class AiCommandPipeline(
             return missing!;
         }
 
-        var tool = catalog.Resolve(record.ToolId, record.ToolVersion);
-        if (tool is null || catalog.IsClosed(record.ToolId))
-        {
-            return await RefuseAsync(caller, record, null, AiCommandStatusV1.Refused, AiCommandReasonCodesV1.ToolNotAllowed, null, cancellationToken);
-        }
+        if (record.State != AiCommandStateV1.Approved)
+            return await TerminalAsync(caller, record, cancellationToken);
 
-        var (authorityRevision, missingPermission) = await MeasureAuthorityAsync(caller, tool.Descriptor, cancellationToken);
-        if (authorityRevision is null)
-        {
-            return await RefuseAsync(caller, record, tool.Descriptor, AiCommandStatusV1.Refused, AiCommandReasonCodesV1.PermissionMissing, missingPermission, cancellationToken);
-        }
-
-        return record.State == AiCommandStateV1.Approved
-            ? new AiCommandPipelineResultV1(AiCommandStatusV1.Approved, Preview: View(record), ApprovalId: record.ApprovalId)
-            : await TerminalAsync(caller, record, cancellationToken);
+        // Tool permission alone does not grant access to the target record's content.
+        var (_, bindingFailure) = await CheckBindingAsync(caller, record,
+            bindToPreparer: string.Equals(caller.ActorId, record.ActorId, StringComparison.Ordinal), cancellationToken);
+        return bindingFailure ?? new AiCommandPipelineResultV1(AiCommandStatusV1.Approved,
+            Preview: View(record), ApprovalId: record.ApprovalId);
     }
 
     /// <summary>
@@ -502,9 +501,12 @@ public sealed class AiCommandPipeline(
         // A resent second approval by the same second approver is idempotent.
         if (record.SecondApprovedBy is not null)
         {
-            return string.Equals(record.SecondApprovedBy, caller.ActorId, StringComparison.Ordinal)
-                ? new AiCommandPipelineResultV1(AiCommandStatusV1.SecondApproved, Preview: View(record), ApprovalId: record.ApprovalId, IsReplay: true)
-                : await RefuseAsync(caller, record, null, AiCommandStatusV1.Refused, AiCommandReasonCodesV1.Terminal, null, cancellationToken);
+            if (record.State != AiCommandStateV1.SecondApproved
+                || !string.Equals(record.SecondApprovedBy, caller.ActorId, StringComparison.Ordinal))
+                return await TerminalAsync(caller, record, cancellationToken);
+            var (_, replayFailure) = await CheckBindingAsync(caller, record, bindToPreparer: false, cancellationToken);
+            return replayFailure ?? new AiCommandPipelineResultV1(AiCommandStatusV1.SecondApproved,
+                Preview: View(record), ApprovalId: record.ApprovalId, IsReplay: true);
         }
 
         if (record.State != AiCommandStateV1.Approved)
@@ -563,6 +565,9 @@ public sealed class AiCommandPipeline(
                 catalog.IsClosed(record.ToolId) ? AiCommandReasonCodesV1.ClosedCommand : AiCommandReasonCodesV1.ToolNotAllowed, null, cancellationToken);
         }
 
+        var bindingFailure = await CheckLookupBindingAsync(caller, record, tool.Descriptor, cancellationToken);
+        if (bindingFailure is not null) return bindingFailure;
+
         if (!TryBuildOwnerRequest(record, tool.Descriptor, out var ownerRequest))
         {
             return AiCommandPipelineResultV1.Of(AiCommandStatusV1.Unknown, AiCommandReasonCodesV1.OwnerFailed);
@@ -578,6 +583,12 @@ public sealed class AiCommandPipeline(
             return AiCommandPipelineResultV1.Of(AiCommandStatusV1.Unknown, AiCommandReasonCodesV1.OwnerFailed);
         }
 
+        bindingFailure = await CheckLookupBindingAsync(caller, record, tool.Descriptor, cancellationToken);
+        if (bindingFailure is not null) return bindingFailure;
+
+        if (record.State == AiCommandStateV1.Executed && lookup.Outcome != AiCommandOutcomeV1.Applied)
+            return AiCommandPipelineResultV1.Of(AiCommandStatusV1.Unknown, AiCommandReasonCodesV1.OwnerFailed);
+
         var result = lookup.RecordedResult?.Result;
         return lookup.Outcome switch
         {
@@ -588,6 +599,29 @@ public sealed class AiCommandPipeline(
             AiCommandOutcomeV1.NotRecorded => await InvalidateAsync(caller, record, tool.Descriptor, AiCommandReasonCodesV1.OwnerFailed, cancellationToken),
             _ => AiCommandPipelineResultV1.Of(AiCommandStatusV1.Unknown),
         };
+    }
+
+    // A completed command is not re-previewed: its own effect may have changed the target version.
+    // Re-read only the original owner receipt, under current authority and the frozen preparer session.
+    // Refusal must not erase or invalidate the already recorded economic/physical outcome.
+    private async Task<AiCommandPipelineResultV1?> CheckLookupBindingAsync(
+        Caller caller, AiCommandRecordV1 record, AiToolDescriptorV1 descriptor, CancellationToken cancellationToken)
+    {
+        string? reason = null;
+        string? missingPermission = null;
+        if (descriptor.DataClass > caller.Limits.MaxDataClass) reason = AiCommandReasonCodesV1.DataClassNotAllowed;
+        else if (!IdentityIntact(record, descriptor)) reason = AiCommandReasonCodesV1.PreviewStale;
+        else if (!string.Equals(caller.SessionId, record.Context.SessionId, StringComparison.Ordinal))
+            reason = AiCommandReasonCodesV1.SessionInvalid;
+        else
+        {
+            var (revision, missing) = await MeasureAuthorityAsync(caller, descriptor, cancellationToken);
+            if (revision is null) { reason = AiCommandReasonCodesV1.PermissionMissing; missingPermission = missing; }
+            else if (!string.Equals(revision, record.Context.AuthorityRevision, StringComparison.Ordinal))
+                reason = AiCommandReasonCodesV1.AuthorityChanged;
+        }
+        return reason is null ? null : await RefuseAsync(caller, record, descriptor,
+            AiCommandStatusV1.Refused, reason, missingPermission, cancellationToken);
     }
 
     private async Task<AiCommandPipelineResultV1> SettleAsync(
@@ -651,6 +685,9 @@ public sealed class AiCommandPipeline(
         }
 
         var descriptor = tool.Descriptor;
+        if (descriptor.DataClass > caller.Limits.MaxDataClass)
+            return (null, await RefuseAsync(caller, record, descriptor, AiCommandStatusV1.Refused,
+                AiCommandReasonCodesV1.DataClassNotAllowed, null, cancellationToken));
         if (!IdentityIntact(record, descriptor))
         {
             return (null, await InvalidateAsync(caller, record, descriptor, AiCommandReasonCodesV1.PreviewStale, cancellationToken));
@@ -794,9 +831,6 @@ public sealed class AiCommandPipeline(
             cancellationToken);
         return await RefuseAsync(caller, null, descriptor, AiCommandStatusV1.Invalidated, reasonCode, null, cancellationToken, recordLedger: false);
     }
-
-    private AiCommandPipelineResultV1 Replay(AiCommandRecordV1 record) =>
-        new(AiCommandStatusV1.Executed, Preview: View(record), ApprovalId: record.ApprovalId, ResultVersion: record.ResultVersion, IsReplay: true);
 
     private async Task<(Caller? Caller, AiCommandPipelineResultV1? Failure)> GateAsync(CancellationToken cancellationToken)
     {
