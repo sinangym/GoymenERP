@@ -697,7 +697,8 @@ public sealed record SalesFinanceInstalmentV1(Guid OpenItemId, Guid InstallmentI
 /// </summary>
 public sealed record SalesFinanceAdmissionRequestV1(Guid CompanyId, string ActorId, string CorrelationId, string? CausationId,
     string IdempotencyKey, Guid AdmissionId, Guid InvoiceId, string InvoiceVersion, Guid PartyId, Guid CompanyAccountId, Guid CurrencyId,
-    string? ExchangeRate, IReadOnlyList<SalesFinanceInstalmentV1> Instalments, string? OfficialInvoiceNo = null, string? Ettn = null);
+    string? ExchangeRate, IReadOnlyList<SalesFinanceInstalmentV1> Instalments, string? OfficialInvoiceNo = null, string? Ettn = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 
 /// <summary>What Finance answered. Only <see cref="Admitted"/> moves Sales' ledger to admitted; every other answer leaves it waiting.</summary>
 public enum SalesFinanceAdmissionOutcomeV1

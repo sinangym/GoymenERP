@@ -27,10 +27,20 @@ public sealed class FinanceOpenItemReadService(
 {
     internal const int PageSize = 50;
 
-    public async Task<ReadResult<FinanceOpenItemPageV1>> ListAuthorizedAsync(
+    public Task<ReadResult<FinanceOpenItemPageV1>> ListAuthorizedAsync(
         FinanceContext context,
         SourceListRequest request,
         CancellationToken cancellationToken)
+        => ListCoreAsync(context, request, null, null, cancellationToken);
+
+    public Task<ReadResult<FinanceOpenItemPageV1>> ListAsOfAuthorizedAsync(FinanceContext context, DateOnly asOf,
+        FinanceOpenItemDirectionV1 direction, SourceListRequest request, CancellationToken cancellationToken) =>
+        asOf == default || !Enum.IsDefined(direction)
+            ? Task.FromResult(Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable))
+            : ListCoreAsync(context, request, asOf, direction, cancellationToken);
+
+    private async Task<ReadResult<FinanceOpenItemPageV1>> ListCoreAsync(FinanceContext context, SourceListRequest request,
+        DateOnly? asOf, FinanceOpenItemDirectionV1? direction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(request);
@@ -47,10 +57,13 @@ public sealed class FinanceOpenItemReadService(
             return Refused<FinanceOpenItemPageV1>(ReadRefusal(readBefore));
         }
 
+        var cursorQuery = asOf is { } date
+            ? $"open-items:as-of:v1:{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}:{(int)direction!.Value}"
+            : FinanceOpenItemReadCursor.ListQuery;
         (DateTimeOffset CreatedAtUtc, Guid Id)? after = null;
         if (request.Cursor is not null)
         {
-            after = FinanceOpenItemReadCursor.Decode(request.Cursor, context.CompanyId, context.ActorId);
+            after = FinanceOpenItemReadCursor.Decode(request.Cursor, context.CompanyId, context.ActorId, cursorQuery);
             if (after is null)
             {
                 return Refused<FinanceOpenItemPageV1>(ReadOutcome.NotFound);
@@ -66,6 +79,9 @@ public sealed class FinanceOpenItemReadService(
 
         var query = dbContext.OpenItems.AsNoTracking()
             .Where(row => row.CompanyId == context.CompanyId);
+        if (direction is { } selectedDirection) query = query.Where(row => row.Direction == (int)selectedDirection);
+        if (asOf is { } includedThrough)
+            query = query.Where(row => row.EconomicDate == null || row.EconomicDate <= includedThrough);
         if (after is { } key)
         {
             var afterCreatedAtUtc = key.CreatedAtUtc;
@@ -95,18 +111,30 @@ public sealed class FinanceOpenItemReadService(
 
         var disclosure = Disclosure(amountBefore, amountAfter);
         var pageRows = rows.Take(PageSize).ToArray();
-        var views = new FinanceOpenItemViewV1[pageRows.Length];
-        for (var index = 0; index < pageRows.Length; index++)
+        var views = new List<FinanceOpenItemViewV1>();
+        foreach (var row in pageRows)
         {
-            if (!TryView(pageRows[index], disclosure, out views[index]))
+            if (asOf is { } historicalDate)
+            {
+                if (row.EconomicDate is null || row.EconomicDate == default(DateOnly))
+                    return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
+                if (row.EconomicDate > historicalDate) continue;
+                // First connected cohort: immutable admitted original amount, no subsequent reduction/release/cancellation.
+                // A later mutation's economic date is not in the old rows. Never use its audit time or current outstanding.
+                if (row.Version != 1 || row.Status != FinanceOpenItemStatuses.Open
+                    || !FinanceExactDecimalText.Equal(row.OriginalAmountText, row.OutstandingAmountText))
+                    return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
+            }
+            if (!TryView(row, disclosure, out var view))
             {
                 return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
             }
+            views.Add(view);
         }
 
         var nextCursor = rows.Count > PageSize
             ? FinanceOpenItemReadCursor.Encode(
-                context.CompanyId, context.ActorId, pageRows[^1].CreatedAtUtc, pageRows[^1].Id)
+                context.CompanyId, context.ActorId, pageRows[^1].CreatedAtUtc, pageRows[^1].Id, cursorQuery)
             : null;
         return new(ReadOutcome.Found, new FinanceOpenItemPageV1(context.CompanyId, views, nextCursor));
     }

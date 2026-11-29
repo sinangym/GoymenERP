@@ -43,7 +43,7 @@ public sealed class PurchaseInvoiceFinanceAdmissionAdapter(IFinanceInvoiceOpenIt
             new CommandMetadata(request.IdempotencyKey), new FinanceInvoiceOpenItemAdmissionV1(request.AdmissionId, FinanceInvoiceProducerV1.Purchasing, request.InvoiceId,
                 request.FinalizedVersion, request.SupplierPartyId, request.CompanyAccountId, request.CurrencyId, request.OfficialRate,
                 request.Installments.Select(item => new FinanceInvoiceInstallmentV1(item.OpenItemId, item.InstallmentId,
-                    item.Sequence, item.DueOn, item.Amount, item.FunctionalAmount)).ToArray()), cancellationToken);
+                    item.Sequence, item.DueOn, item.Amount, item.FunctionalAmount)).ToArray(), EconomicDate: request.EconomicDate), cancellationToken);
         return result.Outcome switch
         {
             CommandOutcome.Succeeded => new PurchaseInvoiceFinanceAdmissionAnswerV1(PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted, "admitted"),

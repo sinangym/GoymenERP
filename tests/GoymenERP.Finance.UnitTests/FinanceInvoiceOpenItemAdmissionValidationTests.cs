@@ -101,6 +101,16 @@ public sealed class FinanceInvoiceOpenItemAdmissionValidationTests
         Assert.Contains(issues, issue => issue.Field == "invoice" && issue.Code == "identity_required");
     }
 
+    [Fact]
+    public void A_verified_economic_date_is_optional_for_legacy_unknown_sources_but_minimum_date_is_not_a_proof()
+    {
+        var invoice = Invoice(FinanceInvoiceProducerV1.Sales);
+        Assert.Empty(FinanceInvoiceOpenItemAdmissionService.Validate(invoice, out _, out _));
+        Assert.Empty(FinanceInvoiceOpenItemAdmissionService.Validate(invoice with { EconomicDate = new(2026, 11, 30) }, out _, out _));
+        Assert.Contains(FinanceInvoiceOpenItemAdmissionService.Validate(invoice with { EconomicDate = default(DateOnly) }, out _, out _),
+            issue => issue.Code == "finance_invoice_economic_date_invalid");
+    }
+
     private static FinanceInvoiceOpenItemAdmissionV1 Invoice(FinanceInvoiceProducerV1 producer) =>
         Invoice(producer, null, Installment(1, "100.00"));
 

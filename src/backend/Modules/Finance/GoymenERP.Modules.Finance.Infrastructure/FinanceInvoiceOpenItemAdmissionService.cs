@@ -69,9 +69,9 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
         }
 
         var payloadHash = PayloadHash(invoice);
-        if (await PriorAsync(context, metadata, invoice.AdmissionId, payloadHash, cancellationToken) is { } prior)
+        if (await PriorAsync(context, metadata, invoice, payloadHash, cancellationToken) is { } prior)
         {
-            return prior;
+            return await FenceAsync(context, invoice, cancellationToken) ?? prior;
         }
 
         // Additive owner proof is checked only for a new admission. Existing keys retain their immutable
@@ -148,6 +148,7 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
                     OutstandingAmountText = installment.Amount,
                     ExchangeRateText = invoice.ExchangeRate,
                     FunctionalAmountText = installment.FunctionalAmount,
+                    EconomicDate = invoice.EconomicDate,
                     DueOn = installment.DueOn,
                     Status = FinanceOpenItemStatuses.Open,
                     Version = 1,
@@ -232,6 +233,8 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
             issues.Add(new ValidationIssue("invoiceVersion", "finance_invoice_version_invalid"));
         }
 
+        if (invoice.EconomicDate == default(DateOnly))
+            issues.Add(new ValidationIssue("economicDate", "finance_invoice_economic_date_invalid"));
         var installments = invoice.Installments;
         if (installments is null || installments.Count == 0)
         {
@@ -300,6 +303,7 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
             && row.CurrencyId == invoice.CurrencyId
             && FinanceExactDecimalText.Equal(row.OriginalAmountText, installment.Amount)
             && row.DueOn == installment.DueOn
+            && (row.EconomicDate is null || row.EconomicDate == invoice.EconomicDate)
             && SameOptionalAmount(row.ExchangeRateText, invoice.ExchangeRate)
             && SameOptionalAmount(row.FunctionalAmountText, installment.FunctionalAmount));
 
@@ -336,8 +340,9 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
     /// same and is refused when it is not.
     /// </summary>
     private async Task<FinanceOpenItemAdmissionResult?> PriorAsync(FinanceContext context, CommandMetadata metadata,
-        Guid admissionId, string payloadHash, CancellationToken cancellationToken)
+        FinanceInvoiceOpenItemAdmissionV1 invoice, string payloadHash, CancellationToken cancellationToken)
     {
+        var admissionId = invoice.AdmissionId;
         var keyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey);
         var prior = await dbContext.OpenItemSourceBatches.AsNoTracking()
             .SingleOrDefaultAsync(row => row.IdempotencyKeyHash == keyHash, cancellationToken);
@@ -345,7 +350,7 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
         {
             return prior.PayloadHash != payloadHash || prior.ActorId != context.ActorId
                 ? Refused(context, CommandOutcome.IdempotencyConflict)
-                : Stored(prior);
+                : await StoredWithDateProofAsync(prior);
         }
 
         prior = await dbContext.OpenItemSourceBatches.AsNoTracking()
@@ -358,7 +363,20 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
         return prior.PayloadHash != payloadHash
             ? Refused(context, CommandOutcome.ValidationFailed,
                 new ValidationIssue("admissionId", AdmissionIdentityConflictCode))
-            : Stored(prior);
+            : await StoredWithDateProofAsync(prior);
+
+        async Task<FinanceOpenItemAdmissionResult> StoredWithDateProofAsync(FinanceOpenItemSourceBatchRow retained)
+        {
+            // This additive date proof does not change pre-existing monetary payload hashes or fill legacy null dates.
+            // Once retained, however, it cannot be replaced or omitted on a replay of the same invoice identity.
+            var sourceKind = invoice.Producer == FinanceInvoiceProducerV1.Sales
+                ? FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
+                : FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment;
+            var mismatch = await dbContext.OpenItems.AsNoTracking().AnyAsync(row => row.CompanyId == context.CompanyId
+                && row.SourceKind == sourceKind && row.SourceId == invoice.InvoiceId && row.EconomicDate != null && row.EconomicDate != invoice.EconomicDate,
+                cancellationToken);
+            return mismatch ? Refused(context, CommandOutcome.IdempotencyConflict) : Stored(retained);
+        }
     }
 
     private static FinanceOpenItemAdmissionResult Stored(FinanceOpenItemSourceBatchRow prior) =>

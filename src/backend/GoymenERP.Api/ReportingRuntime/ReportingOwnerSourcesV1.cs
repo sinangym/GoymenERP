@@ -111,6 +111,13 @@ internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadSer
     ICorrelationContext correlation) : IReportingPartyAgingSourceV1
 {
     public async Task<ReportingPartyAgingSourceV1> ReadAsync(Guid companyId, bool receivable, CancellationToken cancellationToken = default)
+        => await ReadCoreAsync(companyId, null, receivable, cancellationToken);
+
+    public Task<ReportingPartyAgingSourceV1> ReadAsOfAsync(Guid companyId, DateOnly asOf, bool receivable,
+        CancellationToken cancellationToken = default) => ReadCoreAsync(companyId, asOf, receivable, cancellationToken);
+
+    private async Task<ReportingPartyAgingSourceV1> ReadCoreAsync(Guid companyId, DateOnly? asOf, bool receivable,
+        CancellationToken cancellationToken)
     {
         if (!company.IsResolved || company.CompanyId != companyId || user.UserId is not { Length: > 0 } actor)
             return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
@@ -122,7 +129,9 @@ internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadSer
         string? cursor = null;
         do
         {
-            var result = await owner.ListAuthorizedAsync(context, new SourceListRequest(cursor), cancellationToken);
+            var result = asOf is { } economicDate
+                ? await owner.ListAsOfAuthorizedAsync(context, economicDate, direction, new SourceListRequest(cursor), cancellationToken)
+                : await owner.ListAuthorizedAsync(context, new SourceListRequest(cursor), cancellationToken);
             if (result.Outcome != ReadOutcome.Found || result.Resource is not { } page)
                 return new(result.Outcome == ReadOutcome.Denied ? ReportingSourceOutcomeV1.Denied : ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
             if (page.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);

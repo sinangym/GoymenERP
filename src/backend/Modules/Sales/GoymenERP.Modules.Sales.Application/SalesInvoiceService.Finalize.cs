@@ -243,7 +243,8 @@ public sealed partial class SalesInvoiceService
             header.CompanyAccountId, header.CurrencyId, header.Rate is { } rate ? Decimal(rate.Rate) : null,
             [.. finalization.Plan.Select(item => new SalesFinanceInstalmentV1(item.OpenItemId, item.InstallmentId, item.SequenceNo,
                 item.DueDate, Text(item.Amount, scale), item.FunctionalAmount is { } functional ? Text(functional, functionalScale) : null))],
-            invoice.Match?.OfficialNo, invoice.Match?.Ettn);
+            invoice.Match?.OfficialNo, invoice.Match?.Ettn,
+            invoice.Match is { } matched && matched.HasCompleteSourceProof(scope.CompanyId) ? matched.InvoiceDate : null);
         try
         {
             return await financeAdmission!.AdmitAsync(request, cancellationToken) ?? SalesFinanceAdmissionAnswerV1.Unavailable;

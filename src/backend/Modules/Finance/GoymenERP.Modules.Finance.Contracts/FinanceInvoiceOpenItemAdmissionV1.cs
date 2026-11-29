@@ -50,7 +50,8 @@ public sealed record FinanceInvoiceOpenItemAdmissionV1(
     string? ExchangeRate,
     IReadOnlyList<FinanceInvoiceInstallmentV1> Installments,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OfficialInvoiceNo = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ettn = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ettn = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 
 /// <summary>
 /// The Finance side of MOD-04. It writes open items only. The producing module measures its own finalisation authority

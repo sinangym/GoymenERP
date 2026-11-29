@@ -51,6 +51,11 @@ public sealed record FinanceOpenItemPageV1(
 /// </summary>
 public interface IFinanceOpenItemReadServiceV1
 {
+    /// <summary>YOL-D45 economic-date owner read. Missing historical date/effect proof is unavailable, never today's balance.</summary>
+    Task<ReadResult<FinanceOpenItemPageV1>> ListAsOfAuthorizedAsync(FinanceContext context, DateOnly asOf,
+        FinanceOpenItemDirectionV1 direction, SourceListRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new ReadResult<FinanceOpenItemPageV1>(ReadOutcome.Unavailable, null));
+
     Task<ReadResult<FinanceOpenItemPageV1>> ListAuthorizedAsync(
         FinanceContext context,
         SourceListRequest request,

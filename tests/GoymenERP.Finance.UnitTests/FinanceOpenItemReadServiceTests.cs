@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Finance.UnitTests;
 
-public sealed class FinanceOpenItemReadServiceTests
+public sealed partial class FinanceOpenItemReadServiceTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid OtherCompany = Guid.Parse("22222222-2222-4222-8222-222222222222");
