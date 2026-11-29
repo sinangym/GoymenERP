@@ -32,38 +32,58 @@ public sealed partial class InventoryStore
         return (InventoryTransferResultV2?)null;
     }, token);
 
-    public Task<InventoryTransferResultV2> CancelBaseDispatchAsync(Guid id, CancelInventoryTransferDispatchV1 request,
+    public async Task<InventoryTransferResultV2> CancelBaseDispatchAsync(Guid id, CancelInventoryTransferDispatchV1 request,
         long? logisticsConfirmationVersion, long? eDispatchConfirmationVersion, InventoryCommandMetadata metadata,
-        Func<CancellationToken, Task> fence, CancellationToken token = default) => WithinPhysicalValidationTransactionAsync(async () =>
+        Func<CancellationToken, Task> fence, CancellationToken token = default)
     {
-        RequireTransferCall(metadata); var (expected, reason, _) = CancelDispatchPayload(id, request);
-        if (logisticsConfirmationVersion is < 1 || eDispatchConfirmationVersion is < 1) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-        if (await ReplayBaseCancelDispatchAsync(id, request, metadata, fence, token) is { } replay) return replay;
-        await LockTransferPhysicalValidationAsync(token);
-        var header = await BaseTransferHeaderAsync(id, expected, fence, token);
-        if (await dbContext.TransferDispatchCancelClosures.AsNoTracking().AnyAsync(x => x.TransferId == id, token))
-            throw TransferError(409, InventoryTransferCodesV1.CancelWindowClosed);
-        if (await HasPendingLossRequestAsync(id, token)) throw TransferError(409, InventoryTransferCodesV1.CancelLossRequestPending);
-        if (await dbContext.TransferLossDecisions.AsNoTracking().AnyAsync(x => x.TransferId == id && x.Decision == ApproveDecision, token))
-            throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict);
-        var frame = await BaseTransferFrameAsync(header, token);
-        if (frame.Dispatch is null || header.Status != (int)InventoryTransferStatus.InTransit || frame.Accepted.Length != 0)
-            throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict);
-        foreach (var line in frame.Lines)
-            if (frame.Labels[line.LabelId].Version != frame.Actual.Single(x => x.LineId == line.LineId).LabelVersionAfterDispatch)
-                throw TransferError(409, InventoryTransferCodesV1.LabelVersionConflict);
-        await RequireFreshAuthorityAsync(fence, token);
-        InventoryTransferDispatchCancellationEffect effect;
-        try { effect = frame.Aggregate.CancelDispatch(expected, request.CancelledAtUtc); }
-        catch (InventoryRuleException error) { throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict, error); }
-        var movement = effect.Movement(Guid.NewGuid(), header.CompanyId);
-        await StageTransferMovementAsync(movement, metadata, fence, token);
-        dbContext.TransferDispatchCancellations.Add(new() { CompanyId = header.CompanyId, TransferId = id, MovementId = movement.Id,
-            CancelledAtUtc = request.CancelledAtUtc, Reason = reason, LogisticsConfirmationVersion = logisticsConfirmationVersion,
-            EDispatchConfirmationVersion = eDispatchConfirmationVersion, PayloadHash = BaseTransferHash(id, request),
-            RecordedAtUtc = timeProvider.GetUtcNow(), RecordedBy = metadata.ActorId, CorrelationId = metadata.CorrelationId });
-        header.Version = effect.TransferVersion; header.Status = (int)frame.Aggregate.Status; header.UpdatedAtUtc = timeProvider.GetUtcNow();
-        await RequireFreshAuthorityAsync(fence, token); await dbContext.SaveChangesAsync(token);
-        return await SaveBaseTransferAsync(await BaseTransferFrameAsync(header, token), BaseCancelCommand, request, metadata, fence, token);
-    }, token);
+        RequireResolvedCompany();
+        var companyId = companyContext.CompanyId;
+        var completed = await RunCoreAsync();
+        // Physical commit, rollback handlers and async transaction disposal have all finished.
+        // A release refusal must not clear or rewrite the already committed native receipt/effect.
+        RequireReleaseContext();
+        await fence(token);
+        token.ThrowIfCancellationRequested();
+        RequireReleaseContext();
+        return completed;
+
+        void RequireReleaseContext()
+        {
+            if (!companyContext.IsResolved || companyContext.CompanyId != companyId)
+                throw TransferError(403, InventoryTransferCodesV1.Forbidden);
+        }
+
+        Task<InventoryTransferResultV2> RunCoreAsync() => WithinPhysicalValidationTransactionAsync(async () =>
+        {
+            RequireTransferCall(metadata); var (expected, reason, _) = CancelDispatchPayload(id, request);
+            if (logisticsConfirmationVersion is < 1 || eDispatchConfirmationVersion is < 1) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
+            if (await ReplayBaseCancelDispatchAsync(id, request, metadata, fence, token) is { } replay) return replay;
+            await LockTransferPhysicalValidationAsync(token);
+            var header = await BaseTransferHeaderAsync(id, expected, fence, token);
+            if (await dbContext.TransferDispatchCancelClosures.AsNoTracking().AnyAsync(x => x.TransferId == id, token))
+                throw TransferError(409, InventoryTransferCodesV1.CancelWindowClosed);
+            if (await HasPendingLossRequestAsync(id, token)) throw TransferError(409, InventoryTransferCodesV1.CancelLossRequestPending);
+            if (await dbContext.TransferLossDecisions.AsNoTracking().AnyAsync(x => x.TransferId == id && x.Decision == ApproveDecision, token))
+                throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict);
+            var frame = await BaseTransferFrameAsync(header, token);
+            if (frame.Dispatch is null || header.Status != (int)InventoryTransferStatus.InTransit || frame.Accepted.Length != 0)
+                throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict);
+            foreach (var line in frame.Lines)
+                if (frame.Labels[line.LabelId].Version != frame.Actual.Single(x => x.LineId == line.LineId).LabelVersionAfterDispatch)
+                    throw TransferError(409, InventoryTransferCodesV1.LabelVersionConflict);
+            await RequireFreshAuthorityAsync(fence, token);
+            InventoryTransferDispatchCancellationEffect effect;
+            try { effect = frame.Aggregate.CancelDispatch(expected, request.CancelledAtUtc); }
+            catch (InventoryRuleException error) { throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict, error); }
+            var movement = effect.Movement(Guid.NewGuid(), header.CompanyId);
+            await StageTransferMovementAsync(movement, metadata, fence, token);
+            dbContext.TransferDispatchCancellations.Add(new() { CompanyId = header.CompanyId, TransferId = id, MovementId = movement.Id,
+                CancelledAtUtc = request.CancelledAtUtc, Reason = reason, LogisticsConfirmationVersion = logisticsConfirmationVersion,
+                EDispatchConfirmationVersion = eDispatchConfirmationVersion, PayloadHash = BaseTransferHash(id, request),
+                RecordedAtUtc = timeProvider.GetUtcNow(), RecordedBy = metadata.ActorId, CorrelationId = metadata.CorrelationId });
+            header.Version = effect.TransferVersion; header.Status = (int)frame.Aggregate.Status; header.UpdatedAtUtc = timeProvider.GetUtcNow();
+            await RequireFreshAuthorityAsync(fence, token); await dbContext.SaveChangesAsync(token);
+            return await SaveBaseTransferAsync(await BaseTransferFrameAsync(header, token), BaseCancelCommand, request, metadata, fence, token);
+        }, token);
+    }
 }

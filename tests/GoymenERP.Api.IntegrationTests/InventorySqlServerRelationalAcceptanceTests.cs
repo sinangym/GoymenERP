@@ -1227,9 +1227,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests(Xunit.Ab
             var options = new DbContextOptionsBuilder<InventoryDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
                     sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", InventoryDbContext.Schema))
-                .AddInterceptors(interceptors)
-                .Options;
-            var dbContext = new InventoryDbContext(options, companyContext);
+                .AddInterceptors(interceptors);
+            foreach (var release in extra.OfType<BaseCancelFinalReleaseProbe>())
+                options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
+            var dbContext = new InventoryDbContext(options.Options, companyContext);
             var settings = new ApprovedSettingsPrerequisiteProvider(companyContext, new FixedCurrentUser(Actor, company));
             var store = new InventoryStore(dbContext, companyContext, collector, new InventoryKilogramScale(settings),
                 TimeProvider.System, lossDecisionAuditWriter: writer);

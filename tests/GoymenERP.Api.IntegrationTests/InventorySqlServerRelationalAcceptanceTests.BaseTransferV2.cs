@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Data.Common;
 using System.Text.Json;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Transfers;
@@ -139,6 +140,72 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatchCancellations WHERE TransferId=@id", ("@id", plan.TransferId)));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.MovementLines WHERE LabelId=@id AND QuantityKg IS NOT NULL", ("@id", receipt.Request.LabelId)));
     }
+    [SqlServerFact]
+    public async Task Native_base_cancel_commit_and_dispose_authority_loss_withholds_success_and_retains_one_cancellation_and_original_replay()
+    {
+        foreach (var phase in new[] { "commit", "dispose" })
+        {
+            await using var run = await Run.StartAsync();
+            var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2-CANCEL-RELEASE-" + phase);
+            var plan = new PlanInventoryTransferV2(Guid.NewGuid(), receipt.Request.LocationId, "Company", CompanyA,
+                await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
+                [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]);
+            var dispatch = TransferDispatch();
+            await using (var seed = run.Store(CompanyA))
+            {
+                await seed.Store.PlanBaseAsync(plan, Metadata(run), Authorized);
+                await seed.Store.DispatchBaseAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId),
+                    InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
+            }
+            var cancel = new CancelInventoryTransferDispatchV1("2", At.AddHours(2), "SENTETIK fiziksel çıkış gerçekleşmedi");
+            var metadata = Metadata(run);
+            var probe = new BaseCancelFinalReleaseProbe(phase) { Armed = true };
+            await using var stock = run.Store(CompanyA, probe);
+            Task Fence(CancellationToken _)
+            {
+                if (probe.Lost)
+                {
+                    Assert.Null(stock.DbContext.Database.CurrentTransaction);
+                    throw new InventoryTransferException(403, InventoryTransferCodesV1.Forbidden);
+                }
+                return Task.CompletedTask;
+            }
+            var denied = await Assert.ThrowsAsync<InventoryTransferException>(() =>
+                stock.Store.CancelBaseDispatchAsync(plan.TransferId, cancel, null, null, metadata, Fence));
+            Assert.Equal((403, InventoryTransferCodesV1.Forbidden), (denied.Status, denied.Code));
+            Assert.True(probe.Lost); Assert.Null(stock.DbContext.Database.CurrentTransaction);
+            Assert.Equal("DispatchCancelled", (await stock.Store.ReadBaseAsync(plan.TransferId))!.Status);
+            probe.Lost = false;
+            var replayDenied = await Assert.ThrowsAsync<InventoryTransferException>(() =>
+                stock.Store.CancelBaseDispatchAsync(plan.TransferId, cancel, null, null, metadata, Fence));
+            Assert.Equal(403, replayDenied.Status);
+            probe.Armed = false; probe.Lost = false;
+            var replay = await stock.Store.CancelBaseDispatchAsync(plan.TransferId, cancel, null, null,
+                metadata with { CorrelationId = "SENTETIK-later-correlation" }, Fence);
+            Assert.True(replay.IsReplay); Assert.Equal(metadata.CorrelationId, replay.OriginalCorrelationId);
+            Assert.Equal(("DispatchCancelled", "3"), (replay.Transfer.Status, replay.Transfer.Version));
+            Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
+                ("@id", receipt.Request.LabelId), ("@location", plan.SourceLocationId)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatchCancellations WHERE TransferId=@id", ("@id", plan.TransferId)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Commands WHERE TargetId=@id AND CommandName=N'inventory.transfer.cancel-dispatch.v2'", ("@id", plan.TransferId)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityId=@id AND EventType=N'inventory.transfer.cancel-dispatch.v2'", ("@id", plan.TransferId.ToString("D"))));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id IN (SELECT MovementId FROM inventory.TransferDispatchCancellations WHERE TransferId=@id)", ("@id", plan.TransferId)));
+        }
+    }
+
+    // Actual SQL commit/disposal; current owner-authority loss is controlled by the native callback.
+    private sealed class BaseCancelFinalReleaseProbe(string phase) : DbTransactionInterceptor
+    {
+        public bool Armed, Lost;
+        public void Disposed() { if (Armed && phase == "dispose") Lost = true; }
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            if (Armed && phase == "commit") Lost = true;
+            return Task.CompletedTask;
+        }
+    }
+
     [SqlServerFact]
     public async Task Native_base_partial_receipt_blocks_whole_cancel_and_closed_window_receipt_survives_reload()
     {
