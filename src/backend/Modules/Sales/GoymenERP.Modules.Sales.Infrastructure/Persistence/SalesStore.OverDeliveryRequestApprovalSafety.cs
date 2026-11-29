@@ -28,7 +28,7 @@ public sealed partial class SalesStore : ISalesOverDeliveryRequestApprovalStoreV
             catch (OverDeliveryRequestApprovalNoWinner)
             {
                 if (lost.NativeConcurrentChange) throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Fazla teslim talebi kararı eşzamanlı değişti.");
-                throw OverDeliveryRequestApprovalUnavailable();
+                throw OverDeliveryRequestApprovalUnavailable(lost);
             }
         }
 
@@ -92,10 +92,10 @@ public sealed partial class SalesStore : ISalesOverDeliveryRequestApprovalStoreV
                     throw new AggregateException("Over-delivery request approval cleanup failed; reconciliation is unsafe.", [failure, .. cleanup]);
                 // Includes non-recorded 404/422 after successful abort; caller state was rejected before ownership.
                 await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
-                if (!replayOnly && !committed && (transientRace || nativeRace)) throw new OverDeliveryRequestApprovalLostRace(nativeRace);
-                if (failure is OverDeliveryRequestApprovalPersistenceFailure || replayOnly && (transientRace || nativeRace)) throw OverDeliveryRequestApprovalUnavailable();
+                if (!replayOnly && !committed && (transientRace || nativeRace)) throw new OverDeliveryRequestApprovalLostRace(nativeRace, cause);
+                if (failure is OverDeliveryRequestApprovalPersistenceFailure || replayOnly && (transientRace || nativeRace)) throw OverDeliveryRequestApprovalUnavailable(cause);
                 if (failure is not (SalesDraftServiceException or SalesDraftStoreException or OperationCanceledException or AggregateException or OverDeliveryRequestApprovalNoWinner))
-                    throw OverDeliveryRequestApprovalUnavailable();
+                    throw OverDeliveryRequestApprovalUnavailable(cause);
                 throw;
             }
             finally { ownedOverDeliveryRequestApproval = null; }
@@ -164,12 +164,12 @@ public sealed partial class SalesStore : ISalesOverDeliveryRequestApprovalStoreV
         catch (Exception failure) { throw new OverDeliveryRequestApprovalPersistenceFailure(failure); }
         await OverDeliveryRequestApprovalFenceAsync(token);
     }
-    private static SalesDraftStoreException OverDeliveryRequestApprovalUnavailable() =>
-        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Fazla teslim güvenli karar sınırı kullanılamıyor.");
+    private static SalesDraftStoreException OverDeliveryRequestApprovalUnavailable(Exception? cause = null) =>
+        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Fazla teslim güvenli karar sınırı kullanılamıyor.", cause);
     private sealed record OwnedOverDeliveryRequestApproval(Guid CompanyId, SalesDraftWriteEnvelope Envelope, string Hash, string Command,
         Func<CancellationToken, Task> FreshFence, bool ReplayOnly)
     { internal bool Saved; internal SalesDraftTerminalRefusal? Terminal; internal SalesDraftStateCommandRequest? NativeRequest; internal SalesOverDeliveryRequestDecisionCommandV1? Decision; }
-    private sealed class OverDeliveryRequestApprovalLostRace(bool nativeConcurrentChange) : Exception
+    private sealed class OverDeliveryRequestApprovalLostRace(bool nativeConcurrentChange, Exception cause) : Exception("Native decision race.", cause)
     { internal bool NativeConcurrentChange { get; } = nativeConcurrentChange; }
     private sealed class OverDeliveryRequestApprovalNoWinner : Exception;
     private sealed class OverDeliveryRequestApprovalPersistenceFailure(Exception cause) : Exception("Over-delivery request persistence failed.", cause)

@@ -27,7 +27,7 @@ public sealed partial class SalesStore : ISalesRiskExceptionDecisionSafetyStoreV
             catch (RiskExceptionDecisionNoWinner)
             {
                 if (lost.NativeConcurrentChange) throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Risk istisnası kararı eşzamanlı değişti.");
-                throw RiskExceptionDecisionUnavailable();
+                throw RiskExceptionDecisionUnavailable(lost);
             }
         }
 
@@ -89,10 +89,10 @@ public sealed partial class SalesStore : ISalesRiskExceptionDecisionSafetyStoreV
                     throw new AggregateException("Risk exception approval cleanup failed; reconciliation is unsafe.", [failure, .. cleanup]);
                 // Includes non-recorded 404/422 after successful abort; caller state was rejected before ownership.
                 await RiskExceptionDecisionFenceAsync(cancellationToken);
-                if (!replayOnly && !committed && (transientRace || nativeRace)) throw new RiskExceptionDecisionLostRace(nativeRace);
-                if (failure is RiskExceptionDecisionPersistenceFailure || replayOnly && (transientRace || nativeRace)) throw RiskExceptionDecisionUnavailable();
+                if (!replayOnly && !committed && (transientRace || nativeRace)) throw new RiskExceptionDecisionLostRace(nativeRace, cause);
+                if (failure is RiskExceptionDecisionPersistenceFailure || replayOnly && (transientRace || nativeRace)) throw RiskExceptionDecisionUnavailable(cause);
                 if (failure is not (SalesDraftServiceException or SalesDraftStoreException or OperationCanceledException or AggregateException or RiskExceptionDecisionNoWinner))
-                    throw RiskExceptionDecisionUnavailable();
+                    throw RiskExceptionDecisionUnavailable(cause);
                 throw;
             }
             finally { ownedRiskExceptionDecision = null; }
@@ -159,12 +159,12 @@ public sealed partial class SalesStore : ISalesRiskExceptionDecisionSafetyStoreV
         catch (Exception failure) { throw new RiskExceptionDecisionPersistenceFailure(failure); }
         await RiskExceptionDecisionFenceAsync(token);
     }
-    private static SalesDraftStoreException RiskExceptionDecisionUnavailable() =>
-        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Risk istisnası güvenli karar sınırı kullanılamıyor.");
+    private static SalesDraftStoreException RiskExceptionDecisionUnavailable(Exception? cause = null) =>
+        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Risk istisnası güvenli karar sınırı kullanılamıyor.", cause);
     private sealed record OwnedRiskExceptionDecision(Guid CompanyId, SalesDraftWriteEnvelope Envelope, string Hash, string Command,
         Func<CancellationToken, Task> FreshFence, bool ReplayOnly)
     { internal bool Saved; internal SalesDraftTerminalRefusal? Terminal; }
-    private sealed class RiskExceptionDecisionLostRace(bool nativeConcurrentChange) : Exception
+    private sealed class RiskExceptionDecisionLostRace(bool nativeConcurrentChange, Exception cause) : Exception("Native decision race.", cause)
     { internal bool NativeConcurrentChange { get; } = nativeConcurrentChange; }
     private sealed class RiskExceptionDecisionNoWinner : Exception;
     private sealed class RiskExceptionDecisionPersistenceFailure(Exception cause) : Exception("Risk exception persistence failed.", cause)

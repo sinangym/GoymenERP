@@ -32,7 +32,7 @@ public sealed partial class SalesStore : ISalesCustomerReturnDecisionSafetyStore
             {
                 if (lost.NativeConcurrentChange)
                     throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Müşteri iadesi kararı eşzamanlı değişti.");
-                throw CustomerReturnDecisionUnavailable();
+                throw CustomerReturnDecisionUnavailable(lost);
             }
         }
 
@@ -99,11 +99,11 @@ public sealed partial class SalesStore : ISalesCustomerReturnDecisionSafetyStore
                 try { officialCancellationAuditWriter!.DiscardPending(); } catch (Exception error) { cleanup.Add(error); }
                 if (cleanup.Count != 0 || disposing) throw new AggregateException("Müşteri iadesi kararı işlem temizliği başarısız; tekrar okuma güvenli değil.", [failure, .. cleanup]);
                 await CustomerReturnDecisionFenceAsync(cancellationToken);
-                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new CustomerReturnDecisionLostRace(nativeRace);
-                if (failure is CustomerReturnDecisionPersistenceFailure) throw CustomerReturnDecisionUnavailable();
-                if (replayOnly && (transientRace || nativeRace)) throw CustomerReturnDecisionUnavailable();
+                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new CustomerReturnDecisionLostRace(nativeRace, cause);
+                if (failure is CustomerReturnDecisionPersistenceFailure) throw CustomerReturnDecisionUnavailable(cause);
+                if (replayOnly && (transientRace || nativeRace)) throw CustomerReturnDecisionUnavailable(cause);
                 if (failure is not (SalesDraftServiceException or SalesDraftStoreException or OperationCanceledException or AggregateException or CustomerReturnDecisionNoWinner))
-                    throw CustomerReturnDecisionUnavailable();
+                    throw CustomerReturnDecisionUnavailable(cause);
                 throw;
             }
             finally { ownedCustomerReturnDecision = null; }
@@ -180,15 +180,15 @@ public sealed partial class SalesStore : ISalesCustomerReturnDecisionSafetyStore
         await CustomerReturnDecisionFenceAsync(token);
     }
 
-    private static SalesDraftStoreException CustomerReturnDecisionUnavailable() =>
-        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Müşteri iadesi kararı güvenli karar sınırı kullanılamıyor.");
+    private static SalesDraftStoreException CustomerReturnDecisionUnavailable(Exception? cause = null) =>
+        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Müşteri iadesi kararı güvenli karar sınırı kullanılamıyor.", cause);
     private sealed record OwnedCustomerReturnDecision(Guid CompanyId, SalesDraftWriteEnvelope Envelope, string Hash, string Command,
         Func<CancellationToken, Task> FreshFence, bool ReplayOnly)
     {
         internal bool Saved;
         internal SalesDraftTerminalRefusal? Terminal;
     }
-    private sealed class CustomerReturnDecisionLostRace(bool nativeConcurrentChange) : Exception
+    private sealed class CustomerReturnDecisionLostRace(bool nativeConcurrentChange, Exception cause) : Exception("Native decision race.", cause)
     { internal bool NativeConcurrentChange { get; } = nativeConcurrentChange; }
     private sealed class CustomerReturnDecisionNoWinner : Exception;
     private sealed class CustomerReturnDecisionPersistenceFailure(Exception cause) : Exception("Customer-return decision persistence failed.", cause)

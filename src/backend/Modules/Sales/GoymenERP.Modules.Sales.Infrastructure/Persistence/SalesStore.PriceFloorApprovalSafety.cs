@@ -31,7 +31,7 @@ public sealed partial class SalesStore : ISalesPriceFloorApprovalStoreV1
             {
                 if (lost.NativeConcurrentChange)
                     throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Taban fiyat istisnası eşzamanlı değişti.");
-                throw PriceFloorApprovalUnavailable();
+                throw PriceFloorApprovalUnavailable(lost);
             }
         }
 
@@ -101,11 +101,11 @@ public sealed partial class SalesStore : ISalesPriceFloorApprovalStoreV1
                 try { officialCancellationAuditWriter!.DiscardPending(); } catch (Exception error) { cleanup.Add(error); }
                 if (cleanup.Count != 0 || disposing) throw new AggregateException("Taban fiyat istisnası işlem temizliği başarısız; tekrar okuma güvenli değil.", [failure, .. cleanup]);
                 await PriceFloorApprovalFenceAsync(cancellationToken);
-                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new PriceFloorApprovalLostRace(nativeRace);
-                if (failure is PriceFloorApprovalPersistenceFailure) throw PriceFloorApprovalUnavailable();
-                if (replayOnly && (transientRace || nativeRace)) throw PriceFloorApprovalUnavailable();
+                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new PriceFloorApprovalLostRace(nativeRace, cause);
+                if (failure is PriceFloorApprovalPersistenceFailure) throw PriceFloorApprovalUnavailable(cause);
+                if (replayOnly && (transientRace || nativeRace)) throw PriceFloorApprovalUnavailable(cause);
                 if (failure is not (SalesDraftServiceException or SalesDraftStoreException or OperationCanceledException or AggregateException or PriceFloorApprovalNoWinner))
-                    throw PriceFloorApprovalUnavailable();
+                    throw PriceFloorApprovalUnavailable(cause);
                 throw;
             }
             finally { ownedPriceFloorApproval = null; }
@@ -164,15 +164,15 @@ public sealed partial class SalesStore : ISalesPriceFloorApprovalStoreV1
         await PriceFloorApprovalFenceAsync(token);
     }
 
-    private static SalesDraftStoreException PriceFloorApprovalUnavailable() =>
-        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Taban fiyat istisnası güvenli karar sınırı kullanılamıyor.");
+    private static SalesDraftStoreException PriceFloorApprovalUnavailable(Exception? cause = null) =>
+        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Taban fiyat istisnası güvenli karar sınırı kullanılamıyor.", cause);
     private sealed record OwnedPriceFloorApproval(Guid CompanyId, SalesDraftWriteEnvelope Envelope, string Hash, string Command,
         Func<CancellationToken, Task> FreshFence, bool ReplayOnly)
     {
         internal bool Saved;
         internal SalesDraftTerminalRefusal? Terminal;
     }
-    private sealed class PriceFloorApprovalLostRace(bool nativeConcurrentChange) : Exception
+    private sealed class PriceFloorApprovalLostRace(bool nativeConcurrentChange, Exception cause) : Exception("Native decision race.", cause)
     { internal bool NativeConcurrentChange { get; } = nativeConcurrentChange; }
     private sealed class PriceFloorApprovalNoWinner : Exception;
     private sealed class PriceFloorApprovalPersistenceFailure(Exception cause) : Exception("Price-floor approval persistence failed.", cause)

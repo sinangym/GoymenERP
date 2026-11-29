@@ -32,7 +32,7 @@ public sealed partial class SalesStore : ISalesRemainderDecisionSafetyStoreV1
             {
                 if (lost.NativeConcurrentChange)
                     throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Satır kalanı kararı eşzamanlı değişti.");
-                throw RemainderDecisionUnavailable();
+                throw RemainderDecisionUnavailable(lost);
             }
         }
 
@@ -99,11 +99,11 @@ public sealed partial class SalesStore : ISalesRemainderDecisionSafetyStoreV1
                 try { officialCancellationAuditWriter!.DiscardPending(); } catch (Exception error) { cleanup.Add(error); }
                 if (cleanup.Count != 0 || disposing) throw new AggregateException("Satır kalanı kararı işlem temizliği başarısız; tekrar okuma güvenli değil.", [failure, .. cleanup]);
                 await RemainderDecisionFenceAsync(cancellationToken);
-                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new RemainderDecisionLostRace(nativeRace);
-                if (failure is RemainderDecisionPersistenceFailure) throw RemainderDecisionUnavailable();
-                if (replayOnly && (transientRace || nativeRace)) throw RemainderDecisionUnavailable();
+                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new RemainderDecisionLostRace(nativeRace, cause);
+                if (failure is RemainderDecisionPersistenceFailure) throw RemainderDecisionUnavailable(cause);
+                if (replayOnly && (transientRace || nativeRace)) throw RemainderDecisionUnavailable(cause);
                 if (failure is not (SalesDraftServiceException or SalesDraftStoreException or OperationCanceledException or AggregateException or RemainderDecisionNoWinner))
-                    throw RemainderDecisionUnavailable();
+                    throw RemainderDecisionUnavailable(cause);
                 throw;
             }
             finally { ownedRemainderDecision = null; }
@@ -163,15 +163,15 @@ public sealed partial class SalesStore : ISalesRemainderDecisionSafetyStoreV1
         await RemainderDecisionFenceAsync(token);
     }
 
-    private static SalesDraftStoreException RemainderDecisionUnavailable() =>
-        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Satır kalanı kararı güvenli karar sınırı kullanılamıyor.");
+    private static SalesDraftStoreException RemainderDecisionUnavailable(Exception? cause = null) =>
+        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Satır kalanı kararı güvenli karar sınırı kullanılamıyor.", cause);
     private sealed record OwnedRemainderDecision(Guid CompanyId, SalesDraftWriteEnvelope Envelope, string Hash, string Command,
         Func<CancellationToken, Task> FreshFence, bool ReplayOnly)
     {
         internal bool Saved;
         internal SalesDraftTerminalRefusal? Terminal;
     }
-    private sealed class RemainderDecisionLostRace(bool nativeConcurrentChange) : Exception
+    private sealed class RemainderDecisionLostRace(bool nativeConcurrentChange, Exception cause) : Exception("Native decision race.", cause)
     { internal bool NativeConcurrentChange { get; } = nativeConcurrentChange; }
     private sealed class RemainderDecisionNoWinner : Exception;
     private sealed class RemainderDecisionPersistenceFailure(Exception cause) : Exception("Remainder decision persistence failed.", cause)

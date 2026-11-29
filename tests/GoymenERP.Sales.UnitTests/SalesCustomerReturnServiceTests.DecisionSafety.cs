@@ -9,6 +9,23 @@ namespace GoymenERP.Sales.UnitTests;
 public sealed partial class SalesCustomerReturnServiceTests
 {
     [Theory]
+    [InlineData(SalesDraftStoreCodes.SameKeyPayloadMismatch, 409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch)]
+    [InlineData(SalesDraftStoreCodes.ConcurrentChange, 409, SalesDraftProblemCodesV1.ConcurrentChange)]
+    [InlineData(SalesDraftStoreCodes.CompanyContextMismatch, 403, "forbidden")]
+    [InlineData(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, 503, "service_unavailable")]
+    public async Task Return_store_refusal_keeps_public_status_and_code_and_original_private_diagnostic_chain(string storeCode, int status, string code)
+    {
+        var f = SafetyWorld(); var cause = new InvalidOperationException("SENTETIK private diagnostic");
+        var original = new SalesDraftStoreException(storeCode, "SENTETIK store diagnostic", cause); f.Store.DecisionFailure = original;
+        var failure = await Refused(() => DecideSafe(f, new("2", null), true));
+        Assert.Equal((status, code), (failure.Status, failure.Code)); Assert.Empty(failure.Errors); Assert.False(failure.IsReplay);
+        Assert.Null(failure.OriginalCorrelationId); Assert.Equal($"{status} {code}", failure.Message);
+        var retained = Assert.IsType<SalesDraftStoreException>(failure.InnerException);
+        Assert.Same(original, retained); Assert.Same(cause, retained.InnerException);
+        Assert.Empty(f.Store.Calls); Assert.Equal(2L, f.Store.Stored!.Version);
+    }
+
+    [Theory]
     [InlineData(true, "2")] [InlineData(false, "2")]
     [InlineData(true, "02")] [InlineData(false, "02")]
     public async Task Customer_return_decision_safety_requires_a_typed_boundary_before_any_native_store_IO(bool approve, string version)
@@ -113,6 +130,7 @@ public sealed partial class SalesCustomerReturnServiceTests
     // Explicit synthetic protocol only. These tests preserve the native business core; The SQL test sources cover actual ownership/audit/abort; they are not executed here.
     private sealed partial class Store : ISalesCustomerReturnDecisionSafetyStoreV1
     {
+        internal SalesDraftStoreException? DecisionFailure;
         internal bool DecisionSyntheticProtocol, DecisionClean = true; internal int DecisionProtocolCalls; internal string? DecisionHash; internal SalesDraftWriteEnvelope? DecisionEnvelope; internal Action? AfterDecisionBoundary;
         public bool CustomerReturnDecisionEntryIsClean => DecisionSyntheticProtocol && DecisionClean;
         public async Task<SalesCustomerReturnCommandResult> RunCustomerReturnDecisionAsync(SalesDraftWriteEnvelope envelope, string hash, string command, bool clean,
@@ -120,6 +138,7 @@ public sealed partial class SalesCustomerReturnServiceTests
             Func<CancellationToken, Task> fence, CancellationToken token)
         {
             if (!clean || !CustomerReturnDecisionEntryIsClean) throw new InvalidOperationException("Synthetic unsafe entry");
+            if (DecisionFailure is not null) throw DecisionFailure;
             DecisionProtocolCalls++; DecisionHash = hash; DecisionEnvelope = envelope; await fence(token); var result = await execute(token); await fence(token);
             AfterDecisionBoundary?.Invoke(); return result;
         }

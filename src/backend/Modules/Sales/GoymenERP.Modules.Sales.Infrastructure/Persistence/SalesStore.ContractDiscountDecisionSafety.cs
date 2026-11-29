@@ -32,7 +32,7 @@ public sealed partial class SalesStore : ISalesContractDiscountDecisionSafetySto
             {
                 if (lost.NativeConcurrentChange)
                     throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Sözleşme iskontosu kararı eşzamanlı değişti.");
-                throw ContractDiscountDecisionUnavailable();
+                throw ContractDiscountDecisionUnavailable(lost);
             }
         }
 
@@ -99,11 +99,11 @@ public sealed partial class SalesStore : ISalesContractDiscountDecisionSafetySto
                 try { officialCancellationAuditWriter!.DiscardPending(); } catch (Exception error) { cleanup.Add(error); }
                 if (cleanup.Count != 0 || disposing) throw new AggregateException("Sözleşme iskontosu kararı işlem temizliği başarısız; tekrar okuma güvenli değil.", [failure, .. cleanup]);
                 await ContractDiscountDecisionFenceAsync(cancellationToken);
-                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new ContractDiscountDecisionLostRace(nativeRace);
-                if (failure is ContractDiscountDecisionPersistenceFailure) throw ContractDiscountDecisionUnavailable();
-                if (replayOnly && (transientRace || nativeRace)) throw ContractDiscountDecisionUnavailable();
+                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new ContractDiscountDecisionLostRace(nativeRace, cause);
+                if (failure is ContractDiscountDecisionPersistenceFailure) throw ContractDiscountDecisionUnavailable(cause);
+                if (replayOnly && (transientRace || nativeRace)) throw ContractDiscountDecisionUnavailable(cause);
                 if (failure is not (SalesDraftServiceException or SalesDraftStoreException or OperationCanceledException or AggregateException or ContractDiscountDecisionNoWinner))
-                    throw ContractDiscountDecisionUnavailable();
+                    throw ContractDiscountDecisionUnavailable(cause);
                 throw;
             }
             finally { ownedContractDiscountDecision = null; }
@@ -171,15 +171,15 @@ public sealed partial class SalesStore : ISalesContractDiscountDecisionSafetySto
         await ContractDiscountDecisionFenceAsync(token);
     }
 
-    private static SalesDraftStoreException ContractDiscountDecisionUnavailable() =>
-        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Sözleşme iskontosu kararı güvenli karar sınırı kullanılamıyor.");
+    private static SalesDraftStoreException ContractDiscountDecisionUnavailable(Exception? cause = null) =>
+        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Sözleşme iskontosu kararı güvenli karar sınırı kullanılamıyor.", cause);
     private sealed record OwnedContractDiscountDecision(Guid CompanyId, SalesDraftWriteEnvelope Envelope, string Hash, string Command,
         Func<CancellationToken, Task> FreshFence, bool ReplayOnly)
     {
         internal bool Saved;
         internal SalesDraftTerminalRefusal? Terminal;
     }
-    private sealed class ContractDiscountDecisionLostRace(bool nativeConcurrentChange) : Exception
+    private sealed class ContractDiscountDecisionLostRace(bool nativeConcurrentChange, Exception cause) : Exception("Native decision race.", cause)
     { internal bool NativeConcurrentChange { get; } = nativeConcurrentChange; }
     private sealed class ContractDiscountDecisionNoWinner : Exception;
     private sealed class ContractDiscountDecisionPersistenceFailure(Exception cause) : Exception("Contract discount decision persistence failed.", cause)

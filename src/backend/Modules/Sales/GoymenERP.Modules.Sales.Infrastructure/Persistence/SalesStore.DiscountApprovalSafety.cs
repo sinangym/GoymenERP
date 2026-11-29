@@ -31,7 +31,7 @@ public sealed partial class SalesStore : ISalesDiscountApprovalStoreV1
             {
                 if (lost.NativeConcurrentChange)
                     throw Refused(SalesDraftStoreCodes.ConcurrentChange, "İskonto istisnası eşzamanlı değişti.");
-                throw DiscountApprovalUnavailable();
+                throw DiscountApprovalUnavailable(lost);
             }
         }
 
@@ -101,11 +101,11 @@ public sealed partial class SalesStore : ISalesDiscountApprovalStoreV1
                 try { officialCancellationAuditWriter!.DiscardPending(); } catch (Exception error) { cleanup.Add(error); }
                 if (cleanup.Count != 0 || disposing) throw new AggregateException("İskonto istisnası işlem temizliği başarısız; tekrar okuma güvenli değil.", [failure, .. cleanup]);
                 await DiscountApprovalFenceAsync(cancellationToken);
-                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new DiscountApprovalLostRace(nativeRace);
-                if (failure is DiscountApprovalPersistenceFailure) throw DiscountApprovalUnavailable();
-                if (replayOnly && (transientRace || nativeRace)) throw DiscountApprovalUnavailable();
+                if (!replayOnly && !commitStarted && !committed && (transientRace || nativeRace)) throw new DiscountApprovalLostRace(nativeRace, cause);
+                if (failure is DiscountApprovalPersistenceFailure) throw DiscountApprovalUnavailable(cause);
+                if (replayOnly && (transientRace || nativeRace)) throw DiscountApprovalUnavailable(cause);
                 if (failure is not (SalesDraftServiceException or SalesDraftStoreException or OperationCanceledException or AggregateException or DiscountApprovalNoWinner))
-                    throw DiscountApprovalUnavailable();
+                    throw DiscountApprovalUnavailable(cause);
                 throw;
             }
             finally { ownedDiscountApproval = null; }
@@ -164,15 +164,15 @@ public sealed partial class SalesStore : ISalesDiscountApprovalStoreV1
         await DiscountApprovalFenceAsync(token);
     }
 
-    private static SalesDraftStoreException DiscountApprovalUnavailable() =>
-        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "İskonto istisnası güvenli karar sınırı kullanılamıyor.");
+    private static SalesDraftStoreException DiscountApprovalUnavailable(Exception? cause = null) =>
+        new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "İskonto istisnası güvenli karar sınırı kullanılamıyor.", cause);
     private sealed record OwnedDiscountApproval(Guid CompanyId, SalesDraftWriteEnvelope Envelope, string Hash, string Command,
         Func<CancellationToken, Task> FreshFence, bool ReplayOnly)
     {
         internal bool Saved;
         internal SalesDraftTerminalRefusal? Terminal;
     }
-    private sealed class DiscountApprovalLostRace(bool nativeConcurrentChange) : Exception
+    private sealed class DiscountApprovalLostRace(bool nativeConcurrentChange, Exception cause) : Exception("Native decision race.", cause)
     { internal bool NativeConcurrentChange { get; } = nativeConcurrentChange; }
     private sealed class DiscountApprovalNoWinner : Exception;
     private sealed class DiscountApprovalPersistenceFailure(Exception cause) : Exception("Discount approval persistence failed.", cause)
