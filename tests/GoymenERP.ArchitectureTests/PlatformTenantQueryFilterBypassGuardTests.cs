@@ -1068,7 +1068,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (9aa2e8a8… -> 17ccb0c9…).
             // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (17ccb0c9… -> 22cd5638…).
                 // Source candidate cf039b3eb: measured 04cc2656 -> ef229b11; semantic K3 acceptance remains pending.
-            "084ad1373ed044d75d02a522b22fa9f23c1be67570c592e801352796d5377dc7",
+            "33416720362553ddb6dc1670622a4a08f0ffe495e74b3492283da309dbd1e23b",
             // ACC-3 (#298): company-scoped like Organization; every tenant row and AuditEvent
             // carries the CompanyId filter. A standard entry, not an exception.
             // Re-measured for ACC-V0a: the ADR-011 command log (Commands) is mapped here, company-scoped with the
@@ -3136,9 +3136,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         }),
                 // FI04 adds a separate read-only scoped service. No raw SQL, connection, save or filter bypass.
                 // F2b: maps the stored Cancelled status (2f7afd0e… -> 0fa87abe…).
+                // YOL-D45: cancellation and verified first-transfer evidence share one company-filtered SQL read; no raw SQL or write.
                 [ReviewedFinanceOpenItemReadServicePath] =
                     new(
-                        "b1f9bae47feb309e77aff9e86b3e14b924fd939aa709f235103d4e1bdfde01a1",
+                        "4415dd0ea289d67d70d94ec292319f7dc30d019531d865281d35f48d48d9e31d",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // FS0 (#312): the bank-account master is the module's second writer; the SqlClient
                 // namespace only to recognise a unique-key violation (SqlException 2601/2627) after
@@ -6843,6 +6844,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closed-state actors: Up rejects invalid history (52451); Down protects existing closure history (52452). SQL/K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/20261129214535_RequireWorkClosedStateActors.cs"] =
                     new("d88caf89a362387c8c4828ea6d68b2375a650a03afb0b65f0bf4bb849e2db14a", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // YOL-D45: nullable cancellation date and company/open-item release links; Down52454 protects history. No backfill; SQL/K3 pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129224042_RetainCancellationEconomicDates.cs"] =
+                    new("66ad817919993103ef5a1168f7c949f07525da7db7411c576a4908fe6a8dd861", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // YOL-D45: nullable allocation dates preserve legacy rows; Down protects verified history (52453). SQL/K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129220448_RetainAllocationEconomicDates.cs"] =
                     new("a79f017bbdbf9a0d5ad256d0b121d64b2e1492372e88cf5da6b1d1905304687f", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

@@ -1211,22 +1211,22 @@
         {
           "path": "tests/GoymenERP.Api.IntegrationTests/FinancePartyBalanceTransferSqlServerRelationalAcceptanceTests.cs",
           "anchor": "public async Task Full_balance_and_allocation_positions_survive_reopen_replay_and_other_company_reads()",
-          "sha256": "04f53e1274285ce9cf3759dd576e88ecb689b0e3fcf687518caf9d49d87f5f34",
-          "git_blob": "2ce49340f44dfcc13f82e2d282dd3a1d9ac8b29c",
+          "sha256": "fffdcee839713fd0da5183232c5efad00fd58951e6636f9441dab1b0767d3df8",
+          "git_blob": "6f36003d4b0457a566221a66316fb4ef123e949a",
           "line": 28
         },
         {
           "path": "tests/GoymenERP.Finance.UnitTests/FinancePartyBalanceTransferServiceTests.cs",
           "anchor": "public async Task Legacy_receipt_without_correlation_is_replayed_without_inventing_a_retry_correlation()",
-          "sha256": "5b8176480c9706e87abfe0e86df5a99c7290f72c2c1344e81154d9591ed8b43d",
-          "git_blob": "b2603b50593f6072ede689f0fc8477bdc23d2630",
-          "line": 47
+          "sha256": "25df4b5eadcc1ee939767988e64b9f8dae14fba6419e491061a11c4805ede855",
+          "git_blob": "cd94e4f16f78eabdec8be40b3268d2e9b7ffc28a",
+          "line": 79
         }
       ],
-      "source_commit": "26497594319c23cd8a98689200d7ce67ec81dbfa",
+      "source_commit": "57672e15ae308942c859f0168256f849e5ac08c9",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
-      "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+      "historical_ci_url": null,
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
         "CompanyId ve güncel yetki",
@@ -1246,7 +1246,40 @@
       ],
       "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
       "previous_source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
-      "previous_historical_evidence": "HISTORICAL_CI_TREE_MATCH"
+      "previous_historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+      "source_refresh_history": [
+        {
+          "source_commit": "26497594319c23cd8a98689200d7ce67ec81dbfa",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+          "sources": [
+            {
+              "path": "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinancePartyBalanceTransferServiceV1.cs",
+              "line": 13,
+              "anchor": "public sealed class FinancePartyBalanceTransferServiceV1(FinanceDbContext database, ICompanyContext company,",
+              "sha256": "13532be00ce87355d6f780fa8ae8919be1a98bc646eb2126856d26e317963bce",
+              "git_blob": "07c294d1ab6d752cc3eb766ffee904f4c87c5666"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/FinancePartyBalanceTransferSqlServerRelationalAcceptanceTests.cs",
+              "anchor": "public async Task Full_balance_and_allocation_positions_survive_reopen_replay_and_other_company_reads()",
+              "sha256": "04f53e1274285ce9cf3759dd576e88ecb689b0e3fcf687518caf9d49d87f5f34",
+              "git_blob": "2ce49340f44dfcc13f82e2d282dd3a1d9ac8b29c",
+              "line": 28
+            },
+            {
+              "path": "tests/GoymenERP.Finance.UnitTests/FinancePartyBalanceTransferServiceTests.cs",
+              "anchor": "public async Task Legacy_receipt_without_correlation_is_replayed_without_inventing_a_retry_correlation()",
+              "sha256": "5b8176480c9706e87abfe0e86df5a99c7290f72c2c1344e81154d9591ed8b43d",
+              "git_blob": "b2603b50593f6072ede689f0fc8477bdc23d2630",
+              "line": 47
+            }
+          ]
+        }
+      ],
+      "local_verification": "Current committed bytes and unique native anchors verified after economic-date and transfer proof source changes. Earlier source/CI preserved; no new SQL/CI/runtime acceptance claimed."
     },
     {
       "id": "REF-BANK-01",
@@ -3550,8 +3583,8 @@
           "path": "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/Contracts/SalesOfficialInvoiceCancellationV1.cs",
           "line": 13,
           "anchor": "public sealed record SalesOfficialCancellationEvidenceAnswerV1(SalesOfficialCancellationEvidenceOutcomeV1 Outcome,",
-          "sha256": "5b3543fc8b12b23aa169f3a6af9125efb2c371d62ff974441b28e0165966873b",
-          "git_blob": "34dc64124ed64627184d796551a8c959db66a1db"
+          "sha256": "3bcab40dda97b16785b70c7211ef481dc5bf7e89ff8be0630abc4bbd896be3ac",
+          "git_blob": "0f3b3ffa81850c2a79f03ec683ea024e4b9f3260"
         }
       ],
       "tests": [
@@ -3563,7 +3596,7 @@
           "git_blob": "eee1bf96f52768b4f53c934bb8dafe9401df1292"
         }
       ],
-      "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+      "source_commit": "6a5d75209d28ac1e16683f05a22abeb855d1a8b6",
       "runtime_acceptance": "NOT_RUN",
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
@@ -3577,12 +3610,38 @@
         "Bu dosyanın bulunması gerçek işletme akışının tamamlandığını kanıtlamaz.",
         "Test dosyasının ilk metodu navigasyon çapasıdır; tek tek test sonucu bu çalışmada okunmadı."
       ],
-      "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
-      "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+      "historical_evidence": "SOURCE_AND_TEST_ONLY",
+      "historical_ci_url": null,
       "decision_refs": [
         "AGENTS.md: Mimari değişmezler; owner iş kararını ayrıca seç"
       ],
-      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı."
+      "adaptation_test": "Yeni/degisen davranışın negatif şirket/yetki, replay ve concurrency kabulü; gerekli olduğunda gerçek SQL ve tarayıcı.",
+      "source_refresh_history": [
+        {
+          "source_commit": "c24706af4de4300d4a171eca11459098d87cd14f",
+          "historical_evidence": "HISTORICAL_CI_TREE_MATCH",
+          "historical_ci_url": "https://github.com/sinangym/GoymenERP/actions/runs/45164205956",
+          "sources": [
+            {
+              "path": "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/Contracts/SalesOfficialInvoiceCancellationV1.cs",
+              "line": 13,
+              "anchor": "public sealed record SalesOfficialCancellationEvidenceAnswerV1(SalesOfficialCancellationEvidenceOutcomeV1 Outcome,",
+              "sha256": "5b3543fc8b12b23aa169f3a6af9125efb2c371d62ff974441b28e0165966873b",
+              "git_blob": "34dc64124ed64627184d796551a8c959db66a1db"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Sales.UnitTests/SalesSubcontractServiceInvoiceTests.OfficialCancellation.cs",
+              "line": 7,
+              "anchor": "public void Official_subcontract_cancellation_retains_original_weighing_match_amounts_approval_and_finalization()",
+              "sha256": "775c9cbf9beb28085ea6c290fda514d6609120768c2c8acedd48e186a090bbaa",
+              "git_blob": "eee1bf96f52768b4f53c934bb8dafe9401df1292"
+            }
+          ]
+        }
+      ],
+      "local_verification": "Verified current committed bytes and unique existing anchors after nullable cancellation economic date and original admission date binding. Prior CI evidence retained in source_refresh_history; current SQL/CI acceptance not claimed."
     },
     {
       "id": "REF-IMPORT-01",
@@ -3648,17 +3707,15 @@
     "runtime_acceptance": "NOT_RUN"
   },
   "source_evidence_refresh": {
-    "source_commit": "aee5f788d57e02f909996c7d4f68f067f72507c1",
+    "source_commit": "57672e15ae308942c859f0168256f849e5ac08c9",
     "checked_items": 109,
     "updated_references": [
-      "REF-ALLOCATE-01"
+      "REF-CARRY-01"
     ],
-    "historical_ci_downgraded": [
-      "REF-ALLOCATE-01"
-    ],
+    "historical_ci_downgraded": [],
     "historical_evidence_counts": {
-      "SOURCE_AND_TEST_ONLY": 31,
-      "HISTORICAL_CI_TREE_MATCH": 19
+      "SOURCE_AND_TEST_ONLY": 32,
+      "HISTORICAL_CI_TREE_MATCH": 18
     },
     "runtime_acceptance": "NOT_RUN"
   },
@@ -3686,6 +3743,36 @@
       "historical_evidence_counts": {
         "SOURCE_AND_TEST_ONLY": 30,
         "HISTORICAL_CI_TREE_MATCH": 20
+      },
+      "runtime_acceptance": "NOT_RUN"
+    },
+    {
+      "source_commit": "aee5f788d57e02f909996c7d4f68f067f72507c1",
+      "checked_items": 109,
+      "updated_references": [
+        "REF-ALLOCATE-01"
+      ],
+      "historical_ci_downgraded": [
+        "REF-ALLOCATE-01"
+      ],
+      "historical_evidence_counts": {
+        "SOURCE_AND_TEST_ONLY": 31,
+        "HISTORICAL_CI_TREE_MATCH": 19
+      },
+      "runtime_acceptance": "NOT_RUN"
+    },
+    {
+      "source_commit": "0984ae662acf097856f22e124eedb97736b01ce7",
+      "checked_items": 109,
+      "updated_references": [
+        "REF-EDOC-01"
+      ],
+      "historical_ci_downgraded": [
+        "REF-EDOC-01"
+      ],
+      "historical_evidence_counts": {
+        "SOURCE_AND_TEST_ONLY": 32,
+        "HISTORICAL_CI_TREE_MATCH": 18
       },
       "runtime_acceptance": "NOT_RUN"
     }

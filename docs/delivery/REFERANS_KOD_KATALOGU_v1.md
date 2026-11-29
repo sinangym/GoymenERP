@@ -106,3 +106,5 @@ REF-ORDER-01, karma alış atomik onay kaynağı sonrası `1c455df97` sürümün
 29 Kasım REF-UI-03 ve REF-WORK-03 gerçek C3 sınır ve C2 native Work owner genişletmesine kaynak/hash/blob/satırlarıyla yenilendi. Önceki kaynak kanıtları ayrı saklandı;50 referans korunur. Geçmiş CI eşliği21, kaynak/test sınıfı29; yeni kullanımın SQL/tarayıcı/tamCI/K3 kabulü NOT_RUN.
 
 29 Kasım kaynak yenilemesi: `14d441bbe13225320f0873e0605587dd42150c09` sürümünde mevcut 50 referansın 109 kaynak/test öğesi ham SHA-256, Git blob ve tekil tam sembol satırıyla karşılaştırıldı; değişen 9 referans bu sürüme bağlandı, önceki kanıtları JSON geçmişinde korundu. Geçmiş CI eşliği 21, kaynak/test sınıfı 29 olarak kaldı; yeni CI, SQL veya runtime kabulü ileri sürülmedi.
+
+30 Kasım: REF-EDOC-01 ve REF-CARRY-01, ekonomik tarih sözleşmesi ve ilk tam cari devir kanıtının güncel kaynağına bağlandı; önceki CI kanıtı JSON geçmişinde korundu. 50 referansın 18'i geçmiş CI ağacı eşliği, 32'si kaynak/test düzeyindedir. 41 paket/50 referans doğrulayıcısı 0 hata; yeni SQL/CI/runtime kabulü değildir.
