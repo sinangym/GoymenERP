@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CompanySetupPage, restoreSetupAttempt } from './CompanySetupPage'
 import { fetchIdentity } from '../shell/api'
-import { readAdminCandidates, readPendingSetups, readSetupCapabilities, sendCompanySetup } from './companySetupApi'
+import { readSetupStatus, readAdminCandidates, readPendingSetups, readSetupCapabilities, sendCompanySetup } from './companySetupApi'
 import { COMPANY_SETUP_TEXT as T } from './companySetupText'
 
 const boundary = vi.hoisted(() => ({ capture: vi.fn(() => ({})), report: vi.fn() }))
@@ -12,7 +12,7 @@ vi.mock('../shell/shellContext', () => ({ useShellState: () => ({ sessionEpoch: 
 vi.mock('../shell/api', () => ({ fetchIdentity: vi.fn() }))
 vi.mock('./companySetupApi', async original => {
   const source = await original<typeof import('./companySetupApi')>()
-  return { ...source, readSetupCapabilities: vi.fn(), readPendingSetups: vi.fn(), readAdminCandidates: vi.fn(), sendCompanySetup: vi.fn() }
+  return { ...source, readSetupStatus: vi.fn(), readSetupCapabilities: vi.fn(), readPendingSetups: vi.fn(), readAdminCandidates: vi.fn(), sendCompanySetup: vi.fn() }
 })
 const companyId = 'aaaaaaaa-0000-0000-0000-000000000001'
 const userId = 'bbbbbbbb-0000-0000-0000-000000000002'
@@ -20,6 +20,7 @@ const identity = { userId: 'cccccccc-0000-0000-0000-000000000003', displayName: 
   allowedCompanyIds: [], authenticationSessionBinding: 'SENTETIK-session', mustChangePassword: false, localCredentialVersion: null }
 beforeEach(() => {
   sessionStorage.clear(); vi.clearAllMocks()
+  vi.mocked(readSetupStatus).mockResolvedValue({ kind: 'service-unavailable' })
   vi.mocked(fetchIdentity).mockResolvedValue({ type: 'ok-single', data: identity })
   vi.mocked(readSetupCapabilities).mockResolvedValue({ kind: 'ready', data: { canOpenCompany: false, canAssignFirstAdmin: true } })
   vi.mocked(readPendingSetups).mockResolvedValue({ kind: 'ready', data: [{ companyId, code: 'SENTETIK', legalName: 'SENTETIK şirket', lifecycleState: 'SetupPending', version: 1 }] })

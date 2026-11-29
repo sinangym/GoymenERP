@@ -1,4 +1,9 @@
 export const COMPANY_SETUP_TEXT = {
+  status: 'Kurulum durumu', statusScope: 'Salt okunur gözlem. Sunucu anahtarlarının açık olması şirketin işletme kabulünün tamamlandığı anlamına gelmez. Ayarlar ve yetkiler değiştirilmez.',
+  hostStatus: 'Sunucu çalışma kapıları', productRuntime: 'Ürün çalışma zamanı', outbox: 'Olay dağıtıcısı', accountingAdmission: 'Muhasebe kaynak kabulü',
+  enabled: 'Açık', disabled: 'Kapalı', unknown: 'Doğrulanamadı', active: 'Şirket kurulum bekleme durumunda değil', setupPending: 'İlk yönetici kurulumu bekliyor',
+  holidayCalendar: 'Resmî tatil takvimi', calendarDefined: 'Tanımlı', calendarUndefined: 'Tanımsız', calendarUnavailable: 'Kaynak okunamadı',
+  calendarContext: 'Bu şirket için etkin oturum bağlamı yok; takvim doğrulanamadı.', statusPrevious: 'Önceki şirketler', statusNext: 'Sonraki şirketler',
   title: 'Şirket kurulumu', lead: 'Şirketi açmak ilk yönetici yetkisi vermez. İlk yönetici ayrıca seçilip atanır; bu tamamlanana kadar şirket işlem kabul etmez.',
   open: 'Yeni şirket aç', code: 'Şirket kodu', legalName: 'Ticari unvan', vkn: 'VKN', reason: 'Gerekçe',
   pending: 'Kurulum bekleyen şirketler', company: 'Şirket', user: 'İlk yönetici', choose: 'Açıkça seçin', assign: 'Seçilen ilk yöneticiyi ata',

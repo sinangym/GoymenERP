@@ -1,7 +1,7 @@
 import { API_BASE } from '../identity/api'
 import { developmentIdentityHeaderEnabled } from '../shell/authMode'
 import type { RemoteViewState } from '../shell/uiState'
-import { decodeAdminCandidates, decodeFirstAdminSelected, decodeSetupCapabilities, decodeSetupCompanies, decodeSetupCompany, record, type OpenCompanyRequest, type SelectFirstAdminRequest } from './companySetupContract'
+import { decodeSetupStatus, decodeAdminCandidates, decodeFirstAdminSelected, decodeSetupCapabilities, decodeSetupCompanies, decodeSetupCompany, record, type OpenCompanyRequest, type SelectFirstAdminRequest } from './companySetupContract'
 
 export type SetupCommandOutcome = { readonly type: 'applied'; readonly replayed: boolean }
   | { readonly type: 'refused'; readonly status: number; readonly code: string | null }
@@ -11,10 +11,10 @@ export function setupHttpState(status: number): RemoteViewState<never> {
   return { kind: status === 401 ? 'unauthenticated' : status === 403 ? 'forbidden' : status === 404 ? 'not-found'
     : status === 409 ? 'conflict' : status >= 500 ? 'service-unavailable' : 'malformed-response' }
 }
-async function read<T>(path: string, decode: (value: unknown) => T | null, signal?: AbortSignal): Promise<RemoteViewState<T>> {
+async function read<T>(path: string, decode: (value: unknown) => T | null, signal?: AbortSignal, companyId?: string): Promise<RemoteViewState<T>> {
   if (!navigator.onLine) return { kind: 'offline' }
   try {
-    const response = await fetch(`${API_BASE}${path}`, { headers: headers(), credentials: 'same-origin', cache: 'no-store', signal })
+    const response = await fetch(`${API_BASE}${path}`, { headers: { ...headers(), ...(companyId ? { 'X-Company-Id': companyId } : {}) }, credentials: 'same-origin', cache: 'no-store', signal })
     if (signal?.aborted) return { kind: 'stale-rejected' }
     if (response.status !== 200) return setupHttpState(response.status)
     let raw: unknown
@@ -25,7 +25,7 @@ async function read<T>(path: string, decode: (value: unknown) => T | null, signa
 }
 export const readSetupCapabilities = (signal?: AbortSignal) => read('/organization/company-setup/capabilities', decodeSetupCapabilities, signal)
 export const readPendingSetups = (signal?: AbortSignal) => read('/organization/company-setup/companies', decodeSetupCompanies, signal)
-export const readAdminCandidates = (search: string, signal?: AbortSignal) => read(`/identity/company-setup/candidates?search=${encodeURIComponent(search)}`, decodeAdminCandidates, signal)
+export const readAdminCandidates = (search: string, signal?: AbortSignal) => read(`/identity/company-setup/candidates?search=${encodeURIComponent(search)}`, decodeSetupStatus, decodeAdminCandidates, signal)
 export async function sendCompanySetup(kind: 'open' | 'assign', companyId: string, request: OpenCompanyRequest | SelectFirstAdminRequest, key: string): Promise<SetupCommandOutcome> {
   if (!navigator.onLine) return { type: 'unknown', state: { kind: 'offline' } }
   let response: Response
@@ -54,3 +54,6 @@ export async function sendCompanySetup(kind: 'open' | 'assign', companyId: strin
   if (![400, 401, 403, 404, 409, 415, 422].includes(response.status)) return { type: 'unknown', state: { kind: 'malformed-response' } }
   return { type: 'refused', status: response.status, code }
 }
+
+export const readSetupStatus = (pageIndex: number, companyId: string | undefined, signal?: AbortSignal) =>
+  read(`/organization/company-setup/status?pageIndex=${pageIndex}`, decodeSetupStatus, signal, companyId)

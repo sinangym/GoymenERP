@@ -40,3 +40,23 @@ export function decodeFirstAdminSelected(value: unknown): AccessGrantOutcome | n
   const answer = decodeAccessGrantOutcome(value)
   return answer !== null && isSetupId(answer.id) && answer.status === 'Active' && answer.roleAssignmentId === answer.id ? answer : null
 }
+
+export type SetupStatus = { readonly pageIndex: number; readonly hasMore: boolean;
+  readonly host: { readonly productRuntimeEnabled: boolean | null; readonly outboxDispatcherEnabled: boolean | null; readonly accountingAdmissionEnabled: boolean | null };
+  readonly items: readonly { readonly companyId: string; readonly code: string; readonly legalName: string; readonly lifecycleState: 'Active' | 'SetupPending'; readonly version: string;
+    readonly calendarYear: number; readonly holidayCalendar: 'Defined' | 'Undefined' | 'Unavailable' | 'ContextUnavailable' }[] }
+export function decodeSetupStatus(value: unknown): SetupStatus | null {
+  if (!record(value) || !exact(value, ['pageIndex', 'hasMore', 'host', 'items']) || !Number.isSafeInteger(value.pageIndex)
+    || (value.pageIndex as number) < 0 || typeof value.hasMore !== 'boolean' || !record(value.host)
+    || !exact(value.host, ['productRuntimeEnabled', 'outboxDispatcherEnabled', 'accountingAdmissionEnabled'])
+    || Object.values(value.host).some(flag => flag !== null && typeof flag !== 'boolean') || !Array.isArray(value.items) || value.items.length > 25) return null
+  const ids = new Set<string>()
+  for (const row of value.items) {
+    if (!record(row) || !exact(row, ['companyId', 'code', 'legalName', 'lifecycleState', 'version', 'calendarYear', 'holidayCalendar'])
+      || !isSetupId(row.companyId) || ids.has(row.companyId) || !text(row.code) || !text(row.legalName)
+      || !['Active', 'SetupPending'].includes(row.lifecycleState as string) || typeof row.version !== 'string' || !/^[1-9][0-9]*$/.test(row.version)
+      || !Number.isSafeInteger(row.calendarYear) || !['Defined', 'Undefined', 'Unavailable', 'ContextUnavailable'].includes(row.holidayCalendar as string)) return null
+    ids.add(row.companyId)
+  }
+  return value as SetupStatus
+}
