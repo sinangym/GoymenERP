@@ -720,7 +720,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ["tools/relational_inventory/work.txt"] =
                 // Re-fingerprinted for tren-1 wave 1: +1 facts, ordinal-sorted (6e3a97bd… -> f745f376…).
                 // Source candidate cf039b3eb: measured 57b8c6be -> 62cc81e4; semantic K3 acceptance remains pending.
-                "62cc81e44d3a5764006bb8bf2b82c48d3d514cf0da92c59f8e051a8a04415016",
+                "05a2f65e514dea1040d7f35c21394de9a8065ca14c43d5e0ed4762fa08ad53c0",
         };
     private const string ContinuousIntegrationWorkflowPath = ".github/workflows/ci.yml";
     private const string BackendTestGroupVerifierPath = "tools/verify_backend_test_groups.py";
@@ -1549,7 +1549,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs"] = new("afffd89ff11847eeafb4f53b98c24227a7699f807dff448c414917aa855d47ef", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/AssistantMemory/WorkAssistantMemoryServiceV1.cs"] = new("0af1183991c3a6387506b597cdc201f898e13d001c9352c444e6ca0ae70ce0e7", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // Native company/owner quota range lock and narrow SQL race classification only; K3 and real SQL pending.
+                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/AssistantMemory/WorkAssistantMemoryServiceV1.cs"] = new("82ecf16c57ecc8459a2d47a3574913d5c9923865af9453b6d69c7b4943c52b77", new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["FromSqlInterpolated"] = 1 }),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/ApprovalRules/WorkApprovalRuleServiceV1.cs"] = new("aaac32f4061fbadacc111b06d121bf985492842a31bd8065d7c716c5ce3bde07", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
