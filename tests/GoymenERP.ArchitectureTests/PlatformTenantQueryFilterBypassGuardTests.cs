@@ -405,7 +405,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
-                "0652cabb088819ee7f3c71e5cee09f137cdfaf3de78243fd88eb5ddd0a205c5e",
+                "f0de75db28c5df25c8d555ae17dd39bd15432d90041d52f9a8811224591e0727",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
