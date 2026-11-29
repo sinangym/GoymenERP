@@ -47,7 +47,9 @@ public sealed class IdentityAccessViewSqlServerRelationalAcceptanceTests
             Assert.Empty(body.RootElement.GetProperty("addedPermissionCodes").EnumerateArray());
             Assert.Contains(body.RootElement.GetProperty("alreadyHeldCodes").EnumerateArray(), value => value.GetString() == ErpPermissions.OrganizationLocationsStatusUpdate);
             Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("hasSegregationOfDutiesConflict").ValueKind);
-            Assert.Equal(JsonValueKind.Null, body.RootElement.GetProperty("expandsScope").ValueKind);
+            // The seeded operator already holds this role in the same native Company scope.
+            // C3 can prove no expansion here; only the unassessed SoD result remains null.
+            Assert.False(body.RootElement.GetProperty("expandsScope").GetBoolean());
             foreach (var target in new[] { CompanyBUser, Guid.NewGuid() })
             {
                 using var missing = await client.PostAsJsonAsync(path, new IdentityRoleRequestImpactQueryV1(target, OrganizationOperatorRole));
