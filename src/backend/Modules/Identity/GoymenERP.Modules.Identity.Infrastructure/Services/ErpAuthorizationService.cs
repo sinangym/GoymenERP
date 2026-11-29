@@ -291,7 +291,7 @@ internal sealed class ErpAuthorizationService(
         var snapshot = BuildSnapshot(userId, companyId, requested, rows);
         foreach (var permission in requested)
             _requestCache[(userId, companyId, permission)] = snapshot.PermissionScopes[permission];
-        return new(companyId, actor!, snapshot);
+        return new AuthorityRevalidationBatch(companyId, actor!, snapshot);
     }
 
     /// <summary>
