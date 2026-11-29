@@ -518,6 +518,14 @@
         "category": "CODE_GAP_AND_REAL_DATA",
         "next_action": "Reuse existing FounderBootstrapService and company first-admin owner, not a new grant mechanism. Missing company-specific setup-status owner/API/UI (calendar and runtime/admission gate facts); production fresh-DB full-context migration/seed/bootstrap delivery recipe needs reviewed rehearsal. Implement narrow readonly status; actual people/company/role setup and SQL/browser remain human/acceptance gates.",
         "integrated_acceptance": "NOT_RUN"
+      },
+      "execution": {
+        "readonly_status_increment_20261129": {
+          "source_commit": "46fe653f3",
+          "scope": "Existing company setup readonly native status and separate global runtime/admission observations; actual-company calendar owner only, unknown preserved. No grant/flag change.",
+          "local": "Combined native cohort includes6 host status cases PASS; initial UI12PASS after actual Workspace hook fix; later company-boundary4PASS and actual transport5PASS. FinalTSC0 at610. Two actual-SQL scenario sources compiled, NOT_RUN. Initial decoder argument/TSC failures retained; assertions preserved.",
+          "remaining": "Production fresh-DB full-context migration/seed/bootstrap rehearsal recipe, actual SQL/browser, real setup inputs and activation."
+        }
       }
     },
     {
@@ -6748,6 +6756,18 @@
           "scope": "One native Work approval evidence tool, exact kind/item/expected owner version; code-only owner and native duration proof; current company/authority rechecked after model, at receipt and release. Existing panel/AnswerId/C9 reused; deterministic rules remain before sourced summary. No human preview amount/IBAN/text/links, recommendations/confidence remain off.",
           "local": "16 native Work cases PASS0skip in work-base-native.trx; Work evidence UI11PASS0pending after real malformed receipt/citation stale classification fix. API/test compile0/0. No actual provider/SQL/browser/full CI/K3 acceptance.",
           "remaining": "Remaining approved record-family context and final end-to-end actual owner acceptance; no claim that all64 approval runtime flows are accepted."
+        },
+        "record_increment_20261129": {
+          "source_commits": [
+            "4575c1387",
+            "858ac3158",
+            "8852c27dc",
+            "04820843d",
+            "fba377e16"
+          ],
+          "scope": "Exact incoming invoice and Finance receipt metadata owner reads; unsupported native detail routes cannot silently fall back to broad ERP query. No model/role/flag activation.",
+          "local": "At61001273a API and integration-source build0errors/0warnings after fixture/source fixes. Selected owner/Ask/setup/Critical77PASS0skip (invoice7 and receipt6 included); Critical13 finaldelta separately. UI mapper/role145PASS, previous panel87PASS and bank handoff10PASS are separate scopes; finalTSC0. Earlier JSX/type/fixture failures retained. No SQL/browser/fullCI/K3 acceptance.",
+          "remaining": "Remaining record families and real SQL/browser/catalog pins/fullCI/K3; no universal exact-record support claim."
         }
       }
     },
@@ -7459,6 +7479,15 @@
           "scope": "Actual guarded gateway language-to-bank native human form; strict typed fields and repeated owner/grant fences; no command execution.",
           "tests": "SOURCE_WRITTEN_NOT_RUN",
           "remaining": "Actual role request draft and authoritative operation/SoD preview; full C3 remains partial."
+        },
+        "critical_request_increment_20261129": {
+          "source_commits": [
+            "0ebea99c0",
+            "61001273a"
+          ],
+          "scope": "Current native Critical request source/assignment versions and permission delta -> guarded gateway -> same human request form. Explicit validity instants only; no invented timezone. Unknown SoD/affected operations stay unknown; no grant service/tool.",
+          "local": "Combined77 owner/Ask/setup/Critical cases PASS0skip before explicit-offset delta; final Critical13PASS0skip. Context/role UI145PASS, finalTSC0. Initial fixture ICompanyContext.Set compiler error fixed, not bypassed. Separate cohorts are not one full source-head acceptance.",
+          "remaining": "Ordinary role human-form draft being implemented separately; full affected-operation/SoD owner assessment and unsupported new-user owner remain explicit. SQL/browser/fullCI/twoK3 NOT_RUN."
         }
       }
     },
@@ -8887,6 +8916,16 @@
         "category": "SOURCE_DEPENDENCIES_AND_TECHNICAL_ACCEPTANCE",
         "next_action": "Finish approved missing source, produce decision/catalog/OpenAPI/shell/guard/relational/recovery/release pins on integrated candidate; existing PR CI SQL2022 shards/RCSI/fullCI and two independent exact-head K3. No stale-head acceptance or author self-merge.",
         "integrated_acceptance": "NOT_RUN"
+      },
+      "execution": {
+        "sql_inventory_preparation_20261129": {
+          "source_commit": "b16e17b8e",
+          "scope": "Move18 manufacturing cost cases from accounting to owning inventory; canonical Finance relational class/file FQN2cases, all assertions preserved.",
+          "pure_validation": "13modules/2831declaredcases; A972/B1036/C823. Grammar/ownership only, not discovered or executed SQL acceptance.",
+          "actual_sql": "NOT_RUN",
+          "hosted_ci": "NOT_RUN",
+          "new_setup_sql_sources": "1d68bd176 adds2 native organization read-only group scope/pagination/version/no-grant SQL cases; compiled, NOT_RUN. Current13module declarations2833: A972/B1038/C823. This is inventory grammar/ownership, not SQL PASS."
+        }
       }
     },
     {

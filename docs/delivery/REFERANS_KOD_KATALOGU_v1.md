@@ -98,3 +98,5 @@ REF-ORDER-01, karma alış atomik onay kaynağı sonrası `1c455df97` sürümün
 28 Kasım FNS-D129: REF-CREDIT-01 güncel native kaynak blobuna bağlandı; eski kanıt ayrı korunur. Yeni kredi/muhasebe/Work/UI yerel fazları JSON’da exact-head bazında tutulur; SQL/CI/tarayıcı/K3 kabulüne yükseltilmez. Katalog50/plan41 değişmez; çapraz ödeme kanıtı açık.
 
 28 Kasım EXPENSE-CATALOG: REF-EXPENSE-01 mevcut Settings okuyucusuyla genişletildi; kaynak parmak izleri ve yerel kanıt paket JSON'una bağlandı. Geçmiş CI iddiası yükseltilmedi; 50 referansın23'ü eski CI ağacı eşleşmesi,27'si kaynak/test düzeyinde kalır. SQL/tarayıcı/CI/K3 yeni kullanım kabulü bekler.
+
+29 Kasım REF-UI-03 mevcut insan talep formu kaynak/hash/blob/satırları `61001273a` ile eşlendi; eski kanıt ayrı korundu. Rol/kayıt UI145PASS ve TypeScript0 yerel kanıttır; gerçekSQL/tarayıcı/CI/K3 yerine geçmez. Referans sayısı50 değişmedi.
