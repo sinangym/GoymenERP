@@ -155,7 +155,10 @@ public sealed class SalesQuoteStatusAiTool(ISalesQuoteService quotes, TimeProvid
                 var detail = await quotes.GetQuoteDetailAsync(id, cancellationToken);
                 var summary = rows.Single(row => row.Id == id);
                 if (detail?.Quote is null || detail.Expiry is null || detail.Quote.Id != id || detail.Quote.CompanyId != context.CompanyId
-                    || !string.Equals(detail.Quote.State, summary.State, StringComparison.Ordinal))
+                    || !string.Equals(detail.Quote.State, summary.State, StringComparison.Ordinal)
+                    || !string.Equals(detail.Quote.Version, summary.Version, StringComparison.Ordinal)
+                    || !string.Equals(detail.Quote.Revision, summary.Revision, StringComparison.Ordinal)
+                    || detail.Quote.ValidUntil != summary.ValidUntil)
                 {
                     return new AiReadResultV1(AiToolOutcomeV1.Unavailable);
                 }

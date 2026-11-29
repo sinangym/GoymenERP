@@ -172,6 +172,27 @@ public sealed class SalesReadAiToolsTests
         Assert.All(proxy.Queries, query => Assert.Equal(SalesQuoteStatusAiTool.PageSize, query.PageSize));
     }
 
+    [Theory]
+    [InlineData("version")]
+    [InlineData("revision")]
+    [InlineData("validity")]
+    public async Task Quote_expiry_from_a_different_source_revision_never_mixes_with_listed_dates_or_counts(string change)
+    {
+        var proxy = QuoteProxy.Create();
+        proxy.Rows.Add(Quote(1, "Open"));
+        proxy.DetailTransform = row => change switch
+        {
+            "version" => row with { Version = "999" },
+            "revision" => row with { Revision = "999" },
+            _ => row with { ValidUntil = row.ValidUntil.AddDays(1) }
+        };
+        var result = await new SalesQuoteStatusAiTool(proxy.Service, new FixedTime(Now))
+            .ReadAsync(new AiToolInputV1("{}"), Context());
+        Assert.Equal(AiToolOutcomeV1.Unavailable, result.Outcome);
+        Assert.Null(result.ContentJson);
+        Assert.Single(proxy.DetailIds);
+    }
+
     [Fact]
     public async Task An_asked_quote_state_reads_only_that_state_and_leaves_the_other_counts_null()
     {
@@ -501,6 +522,7 @@ public sealed class SalesReadAiToolsTests
         public HashSet<Guid> ExpiryApproved { get; } = [];
         public Dictionary<Guid, DateOnly> BusinessDays { get; } = [];
         public List<Guid> DetailIds { get; } = [];
+        public Func<SalesQuoteSummaryView, SalesQuoteSummaryView>? DetailTransform { get; set; }
 
         public static QuoteProxy Create() => (QuoteProxy)(object)DispatchProxy.Create<ISalesQuoteService, QuoteProxy>();
 
@@ -512,6 +534,7 @@ public sealed class SalesReadAiToolsTests
                 var id = (Guid)args![0]!;
                 DetailIds.Add(id);
                 var summary = Rows.Single(row => row.Id == id);
+                summary = DetailTransform?.Invoke(summary) ?? summary;
                 var loss = summary.State == "Lost"
                     ? new SalesQuoteLossV1("SENTETIK serbest aciklama", "actor-sentetik", Now, Guid.NewGuid(), "price_too_high", "Fiyat yüksek")
                     : null;
