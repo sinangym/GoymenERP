@@ -30,7 +30,7 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
         await using var run = await Run.StartAsync();
         var guard = Assert.IsType<SqlOperation>(new AddFinancePartyBalanceTransfers().DownOperations[0]).Sql;
         await run.ExecuteAsync(guard);
-        var itemId = await run.SeedItemAsync("100.0100");
+        var itemId = await run.SeedItemAsync("100.0100", new(2026,11,1));
         var receiptId = await run.SeedReceiptAsync("40.0100");
         RecordFinancePartyBalanceTransferV1 request;
         await using (var scope = run.Open())
@@ -55,6 +55,17 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
             var rows = await reopened.Db.PartyBalanceAssignments.AsNoTracking().ToArrayAsync();
             Assert.Equal(2, rows.Length);
             Assert.All(rows, row => Assert.Equal(SuccessorAccount, row.CurrentAccountId));
+            // Same native SQL statement proves the retained original item and its exact first transfer position.
+            var company = new CompanyContext(); company.Set(Company);
+            var historical = new FinanceOpenItemReadService(reopened.Db, company, new User(Company), new Permissions());
+            foreach (var (date, party, account) in new[] { (new DateOnly(2026,11,16), Party, Account), (request.OccurredOn, Successor, SuccessorAccount) })
+            {
+                var asOf = await historical.ListAsOfAuthorizedAsync(reopened.Context, date, FinanceOpenItemDirectionV1.Receivable,
+                    new SourceListRequest(null), default);
+                Assert.Equal(ReadOutcome.Found, asOf.Outcome);
+                var item = Assert.Single(asOf.Resource!.Items);
+                Assert.Equal((itemId, party, account, "100.0100"), (item.Id, item.PartyId, item.CompanyAccountId, item.OutstandingAmount.Money!.Amount));
+            }
         }
         await using (var foreign = run.Open(OtherCompany))
         {
@@ -189,7 +200,7 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
             return new(db, context, service, ledger, new(db, company, user, permissions, collector,
                 new(FinancePermissionNames.AllocationWrite, ["SENTETIK"], "Web"), TimeProvider.System));
         }
-        public async Task<Guid> SeedItemAsync(string amount)
+        public async Task<Guid> SeedItemAsync(string amount, DateOnly? economicDate = null)
         {
             await using var scope = Open(); var id = Guid.NewGuid(); var batch = Guid.NewGuid(); var now = DateTimeOffset.UtcNow;
             scope.Db.OpenItemSourceBatches.Add(new() { Id = batch, CompanyId = Company,
@@ -200,7 +211,7 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
                 SourceKind = FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
                 SourceVersion = "1", SourceBatchId = batch, SourceBatchVersion = "1", SourceBatchChecksum = new string('a', 64),
                 PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency, OriginalAmountText = amount,
-                OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1,
+                OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1, EconomicDate = economicDate,
                 CreatedBy = Actor, UpdatedBy = Actor, CreatedAtUtc = now, UpdatedAtUtc = now });
             await scope.Db.SaveChangesAsync(); return id;
         }

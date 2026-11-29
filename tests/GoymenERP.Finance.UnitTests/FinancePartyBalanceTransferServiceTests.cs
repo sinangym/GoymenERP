@@ -12,6 +12,38 @@ namespace GoymenERP.Finance.UnitTests;
 public sealed class FinancePartyBalanceTransferServiceTests
 {
     [Fact]
+    public async Task First_full_native_transfer_uses_its_explicit_OccurredOn_for_historical_beneficiary_without_rewriting_invoice_or_receipt()
+    {
+        await using var run = new Run();
+        var id = await run.SeedAsync("100.0100", economicDate: new(2026, 11, 1));
+        var preview = await run.PreviewAsync(); var request = run.Request(preview);
+        var first = await run.Service.RecordAsync(run.Context, new("SENTETIK-dated-transfer"), request, default);
+        Assert.Equal(CommandOutcome.Succeeded, first.Outcome);
+        run.Db.ChangeTracker.Clear();
+        foreach (var (date, party, account) in new[]
+        {
+            (new DateOnly(2026, 11, 16), run.Party, run.Account),
+            (new DateOnly(2026, 11, 17), run.Successor, run.SuccessorAccount),
+            (new DateOnly(2026, 12, 1), run.Successor, run.SuccessorAccount),
+        })
+        {
+            var company = new CompanyContext(); company.Set(run.Company);
+            var read = await new FinanceOpenItemReadService(run.Db, company, new User(run.Company), new AllowAll())
+                .ListAsOfAuthorizedAsync(run.Context, date, FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), default);
+            Assert.Equal(ReadOutcome.Found, read.Outcome);
+            var item = Assert.Single(read.Resource!.Items);
+            Assert.Equal((id, party, account, "100.0100"), (item.Id, item.PartyId, item.CompanyAccountId, item.OutstandingAmount.Money!.Amount));
+        }
+        Assert.Equal(request.OccurredOn, (await run.Db.PartyBalanceTransfers.AsNoTracking().SingleAsync()).OccurredOn);
+        var original = await run.Db.OpenItems.AsNoTracking().SingleAsync();
+        Assert.Equal((run.Party, run.Account, 2L), (original.PartyId, original.CompanyAccountId, original.Version));
+        var replay = await run.Service.RecordAsync(run.Context, new("SENTETIK-dated-transfer"), request, default);
+        Assert.True(replay.Replayed);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first.Resource, FinanceJson.CreateOptions()),
+            System.Text.Json.JsonSerializer.Serialize(replay.Resource, FinanceJson.CreateOptions()));
+    }
+
+    [Fact]
     public async Task Full_currency_balances_move_once_without_rewriting_documents_or_creating_money_events()
     {
         await using var run = new Run();
@@ -153,14 +185,14 @@ public sealed class FinancePartyBalanceTransferServiceTests
             Service = new(Db, company, user, permissions, Owner, Evidence, Ledger, Period, Audit,
                 new(FinancePartyBalanceTransferPermissionsV1.Record, ["SENTETIK-YETKI"], "Web"), TimeProvider.System);
         }
-        public async Task<Guid> SeedAsync(string amount, Guid? currency = null)
+        public async Task<Guid> SeedAsync(string amount, Guid? currency = null, DateOnly? economicDate = null)
         {
             var id = Guid.NewGuid();
             Db.OpenItems.Add(new() { Id = id, CompanyId = Company, Direction = FinanceOpenItemDirectionCodes.Receivable,
                 SourceKind = FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
                 SourceVersion = "1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "1", SourceBatchChecksum = new string('a', 64),
                 PartyId = Party, CompanyAccountId = Account, CurrencyId = currency ?? Currency,
-                OriginalAmountText = amount, OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1,
+                OriginalAmountText = amount, OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1, EconomicDate = economicDate,
                 CreatedBy = Context.ActorId, UpdatedBy = Context.ActorId, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch });
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear(); return id;
         }
