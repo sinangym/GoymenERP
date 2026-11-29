@@ -37,6 +37,14 @@ public sealed class FinanceExpensePaymentWorkInboxSourceV1Tests : FinanceWorkInb
         db.ExpensePayments.Add(Payment(company, at, Maker, ExpensePaymentStatuses.Draft, sourceKind: 7));
 
     [Fact]
+    public async Task Shared_amount_projection_cannot_publish_a_silently_rounded_expense_rule()
+    {
+        var row = Payment(Company, Start, Maker, ExpensePaymentStatuses.Draft, "1234567890123456789012345678.12");
+        var result = await ListAnyAsync(db => db.ExpensePayments.Add(row));
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Unavailable, result.Outcome); Assert.Null(result.Items);
+    }
+
+    [Fact]
     public async Task The_rule_carries_the_stored_amount_and_the_treasury_reference_follows_the_source_kind()
     {
         var bank = Payment(Company, Start, Maker, ExpensePaymentStatuses.Draft, "300.250");

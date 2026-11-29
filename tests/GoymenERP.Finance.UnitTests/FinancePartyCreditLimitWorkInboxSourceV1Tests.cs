@@ -161,6 +161,20 @@ public sealed partial class FinancePartyCreditLimitWorkInboxSourceV1Tests
             reference => reference.Role == "company-account" && reference.RecordId == changeAccount);
     }
 
+    [Theory]
+    [InlineData(false)][InlineData(true)]
+    public async Task Exact_current_or_proposed_limit_that_cannot_fit_Decimal_never_becomes_a_rounded_threshold_or_deviation(bool current)
+    {
+        const string exact = "1234567890123456789012345678.12";
+        var account = Guid.NewGuid();
+        var proposal = Proposal(account, current ? "10" : exact, Start, baseRevision: 1);
+        var previous = Record(account, FinancePartyCreditLimitService.Approved, current ? exact : "5", Start.AddDays(-1), revision: 1);
+        await using var run = await Run.CreateAsync(proposal, previous);
+        var result = await run.Source().ListPendingAsync(Context(), 10, CancellationToken.None);
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Unavailable, result.Outcome); Assert.Null(result.Items);
+        Assert.False(run.Db.ChangeTracker.HasChanges());
+    }
+
     private static WorkInboxSourceContextV1 Context(Guid? company = null) =>
         new(company ?? Company, Caller, "SENTETIK-correlation", null);
 

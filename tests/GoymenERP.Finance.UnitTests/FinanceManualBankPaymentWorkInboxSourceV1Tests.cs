@@ -172,6 +172,49 @@ public sealed partial class FinanceManualBankPaymentWorkInboxSourceV1Tests
         Assert.Contains(item.References, reference => reference.Role == "bank-account" && reference.Label == Bank.ToString("D")[..8]);
     }
 
+    [Theory]
+    [InlineData("1234567890123456789012345678.12", "1234567890123456789012345678.12")]
+    [InlineData("1234567890123456789012345678.1200", "1234567890123456789012345678.12")]
+    [InlineData("79228162514264337593543950336.01", "79228162514264337593543950336.01")]
+    public async Task A_native_exact_amount_beyond_Decimal_precision_is_retained_in_the_manual_payment_rule_without_rounding(string stored, string actual)
+    {
+        var row = Payment(stored, Start);
+        await using var run = await Run.CreateAsync([row], []);
+        var result = await run.Source().ListPendingAsync(Context(), 10, CancellationToken.None);
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Found, result.Outcome);
+        var rule = Assert.Single(Assert.Single(result.Items!).Rules);
+        Assert.Equal(actual, rule.Actual); Assert.Null(rule.Threshold); Assert.Null(rule.Deviation);
+        Assert.True(WorkInboxRulesV1.IsValidRule("finance", rule));
+        Assert.Equal(stored, (await run.Db.ManualBankPayments.AsNoTracking().SingleAsync()).AmountText);
+        Assert.False(run.Db.ChangeTracker.HasChanges());
+    }
+
+    [Theory]
+    [InlineData("1234.5600", "1234.56", true)]
+    [InlineData("+00012.5000", "12.5", true)]
+    [InlineData("-0.0000", "0", true)]
+    [InlineData("-12.5000", "-12.5", true)]
+    [InlineData("79228162514264337593543950335", "79228162514264337593543950335", true)]
+    [InlineData("1234567890123456789012345678.12", "1234567890123456789012345678.12", false)]
+    [InlineData("-1234567890123456789012345678.12", "-1234567890123456789012345678.12", false)]
+    [InlineData("0.00000000000000000000000000001", "0.00000000000000000000000000001", false)]
+    [InlineData("79228162514264337593543950336.01", "79228162514264337593543950336.01", false)]
+    public void Shared_decimal_projection_requires_an_exact_native_roundtrip_and_never_exposes_a_rounded_out_value(string stored, string canonical, bool representable)
+    {
+        Assert.True(FinanceWorkInboxFence.TryAmountText(stored, out var text)); Assert.Equal(canonical, text);
+        Assert.Equal(representable, FinanceWorkInboxFence.TryAmount(stored, out var number));
+        if (representable) Assert.Equal(canonical, WorkInboxRulesV1.Decimal(number));
+        else { Assert.Equal(0m, number); Assert.Null(FinanceWorkInboxRead.Amount(stored)); }
+    }
+
+    [Theory]
+    [InlineData(null)][InlineData("")][InlineData("NaN")][InlineData("1e3")][InlineData("1,25")][InlineData(" 1")][InlineData("--1")]
+    public void Invalid_native_amount_text_stays_unavailable_without_an_invented_numeric_value(string? stored)
+    {
+        Assert.False(FinanceWorkInboxFence.TryAmountText(stored, out var exact)); Assert.Equal(string.Empty, exact);
+        Assert.False(FinanceWorkInboxFence.TryAmount(stored, out var number)); Assert.Equal(0m, number);
+    }
+
     private static WorkInboxSourceContextV1 Context(Guid? company = null) =>
         new(company ?? Company, Caller, "SENTETIK-correlation", null);
 

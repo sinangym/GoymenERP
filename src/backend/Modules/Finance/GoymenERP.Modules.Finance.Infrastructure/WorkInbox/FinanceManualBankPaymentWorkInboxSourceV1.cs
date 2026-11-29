@@ -98,7 +98,7 @@ internal sealed partial class FinanceManualBankPaymentWorkInboxSourceV1(
         if (row.Id == Guid.Empty || row.CurrencyId == Guid.Empty || row.PartyId == Guid.Empty
             || row.CompanyAccountId == Guid.Empty || row.TreasuryAccountId == Guid.Empty
             || string.IsNullOrWhiteSpace(row.PreparedBy)
-            || !FinanceWorkInboxFence.TryAmount(row.AmountText, out var amount)
+            || !FinanceWorkInboxFence.TryAmountText(row.AmountText, out var amount)
             || FinanceDraftRevisers.ExcludedBesides(revisers, row.Id, row.PreparedBy) is not { } excluded)
         {
             return false;
@@ -127,7 +127,7 @@ internal sealed partial class FinanceManualBankPaymentWorkInboxSourceV1(
 
         item = new WorkInboxItemV1(ModuleName, KindName, row.Id, label, row.PreparedAtUtc.ToUniversalTime(),
             FinanceWorkInboxFence.Link(ScreenPath, row.Id), row.PreparedBy,
-            [new WorkApprovalRuleResultV1(ApprovalRequiredRule, null, WorkInboxRulesV1.Decimal(amount), null, null)],
+            [new WorkApprovalRuleResultV1(ApprovalRequiredRule, null, amount, null, null)],
             references, excluded.Count == 0 ? null : excluded);
         return true;
     }

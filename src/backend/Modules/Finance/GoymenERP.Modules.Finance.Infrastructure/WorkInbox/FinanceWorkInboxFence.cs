@@ -59,8 +59,35 @@ internal sealed class FinanceWorkInboxFence(
     public static string Link(string basePath, Guid id) =>
         basePath + "/" + id.ToString("D", CultureInfo.InvariantCulture);
 
-    /// <summary>Exact stored decimal text (Finance stores amounts as invariant text, never rounded).</summary>
-    public static bool TryAmount(string? text, out decimal value) =>
-        decimal.TryParse(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
-            CultureInfo.InvariantCulture, out value);
+    /// <summary>
+    /// An exactly representable Decimal for existing owner calculations. TryParse can succeed after losing significant
+    /// digits; the retained exact Finance text must still equal its roundtrip, otherwise the caller stays unavailable.
+    /// </summary>
+    public static bool TryAmount(string? text, out decimal value)
+    {
+        value = default;
+        if (!TryAmountText(text, out var exact)
+            || !decimal.TryParse(exact, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture, out var parsed)
+            || !string.Equals(exact, WorkInboxRulesV1.Decimal(parsed), StringComparison.Ordinal))
+            return false;
+        value = parsed;
+        return true;
+    }
+
+    /// <summary>Canonical retained evidence without a Decimal conversion, money calculation or inferred scale.</summary>
+    public static bool TryAmountText(string? text, out string value)
+    {
+        value = string.Empty;
+        if (string.IsNullOrEmpty(text)) return false;
+        var negative = text[0] == '-';
+        var magnitude = text[0] is '-' or '+' ? text[1..] : text;
+        if (!FinanceExactDecimalText.TryParseNonNegative(magnitude, out var amount)) return false;
+        var canonical = amount.Text;
+        if (canonical.IndexOf('.') >= 0) canonical = canonical.TrimEnd('0').TrimEnd('.');
+        value = negative && !amount.IsZero ? "-" + canonical : canonical;
+        if (WorkInboxRulesV1.IsValidDecimalText(value)) return true;
+        value = string.Empty;
+        return false;
+    }
 }
