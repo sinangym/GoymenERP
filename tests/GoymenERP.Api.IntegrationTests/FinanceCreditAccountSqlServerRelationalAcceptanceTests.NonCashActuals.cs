@@ -24,6 +24,18 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
         await using var run = await Run.StartAsync(); var (account, bank) = await NonCashActualSetup(run);
         var original = await NonCashActualApprove(run, NonCashActualClaim(account, bank, "claim"), "claim");
         await NonCashActualBalance(run, bank, "1000.00", "1000.01");
+        await using (var maker = run.OpenMovement(Maker))
+        {
+            var unbacked = await maker.Service.ProposeAsync(maker.Context, Key("unbacked-principal-p"),
+                NonCashActualPayment(account, bank, original.Resource!.Id, "unbacked-principal", "100.00", "1.00"), default);
+            Assert.Equal(CommandOutcome.ValidationFailed, unbacked.Outcome);
+            Assert.Contains(unbacked.Issues, issue => issue.Field == "components"
+                && issue.Code == FinanceCreditNonCashActualPolicyV1.InvalidSettlementCode);
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditMovements WHERE CreditAccountId=@a", ("@a", account.Id)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages WHERE AggregateId=@id", ("@id", original.Resource!.Id)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditMovementCommands WHERE KeyHash=@k", ("@k", FinanceCommandKeys.Hash("unbacked-principal-p"))));
+        await NonCashActualBalance(run, bank, "1000.00", "1000.01");
         var first = await NonCashActualApprove(run, NonCashActualPayment(account, bank, original.Resource!.Id, "pay-1", "40.00", "41.00"), "pay-1");
         await NonCashActualApprove(run, NonCashActualPayment(account, bank, original.Resource.Id, "pay-2", "60.00", "61.00"), "pay-2");
         await NonCashActualBalance(run, bank, "898.00", "898.01");

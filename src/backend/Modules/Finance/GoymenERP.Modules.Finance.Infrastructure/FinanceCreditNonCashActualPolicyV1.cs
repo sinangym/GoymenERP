@@ -60,7 +60,12 @@ public static class FinanceCreditNonCashActualPolicyV1
             || !Version(debt.ExpectedCompensationVersion))
             issues.Add(new("nonCashActual.originalDebt", InvalidDebtCode));
         if (!ValidBank(source.BankEffect)) issues.Add(new("bankEffect", InvalidActualCode));
-        if (Principal(source) is null) issues.Add(new("components", InvalidSettlementCode));
+        // The same-currency principal reduction cannot exceed the actual company bank outflow.
+        // This is not a component-total or interest/fee allocation formula.
+        if (Principal(source) is not { } principal
+            || (source.BankEffect is { } bank && Amount(bank.Amount, out var debit)
+                && principal.CompareTo(debit) > 0))
+            issues.Add(new("components", InvalidSettlementCode));
         // No principal component means an explicitly documented interest/fee-only payment, never an inferred reduction.
         return issues;
     }

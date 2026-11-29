@@ -41,7 +41,28 @@ public sealed partial class FinanceCreditAccountTests
     {
         await using var run = new Run(); var account = await NonCashAccount(run, "partial-account");
         var original = (await NonCashApprove(run, NonCashCompensation(account, "claim-1"), "original")).Resource!;
-        var first = NonCashRepayment(account, original.Id, "pay-1", "40.000");
+        foreach (var (principal, bank) in new[] { ("100.00", "1.00"), ("40.00000000000000000001", "40.00") })
+        {
+            var unbacked = NonCashRepayment(account, original.Id, "unbacked-" + principal, principal) with
+                { BankEffect = new(NonCashBank, bank, "SENTETIK-unbacked-" + principal) };
+            Assert.False(FinanceCreditNonCashActualPolicyV1.TryDebtDelta(unbacked, unbacked.NonCashActual, out _));
+            var refusal = await run.Movement(Maker, service => service.ProposeAsync(Ctx(Maker),
+                new("unbacked-" + principal), unbacked, default));
+            Assert.Equal(CommandOutcome.ValidationFailed, refusal.Outcome);
+            Assert.Contains(refusal.Issues, issue => issue.Field == "components"
+                && issue.Code == FinanceCreditNonCashActualPolicyV1.InvalidSettlementCode);
+        }
+        await using (var unchanged = run.Memory(CompanyA))
+        {
+            Assert.Single(await unchanged.CreditMovements.ToArrayAsync());
+            Assert.Single(await unchanged.OutboxMessages.ToArrayAsync());
+            Assert.Empty(await unchanged.MoneyEvents.ToArrayAsync());
+            Assert.Empty(await unchanged.OutgoingMoneyEvents.ToArrayAsync());
+        }
+        // Equality is sufficient even when other documented components exist: no new component-total rule.
+        var first = NonCashRepayment(account, original.Id, "pay-1", "40.000") with
+            { BankEffect = new(NonCashBank, "40.00", "SENTETIK-pay-1") };
+        Assert.Empty(FinanceCreditNonCashActualPolicyV1.ValidateRepayment(first, first.NonCashActual));
         var paid = await NonCashApprove(run, first, "first-payment"); Assert.Equal(CommandOutcome.Succeeded, paid.Outcome);
         var second = await NonCashApprove(run, NonCashRepayment(account, original.Id, "pay-2", "60.00"), "second-payment");
         Assert.Equal(CommandOutcome.Succeeded, second.Outcome);
@@ -66,6 +87,8 @@ public sealed partial class FinanceCreditAccountTests
             "40.00", "48.00"), "direct")).Resource!;
         var fee = NonCashRepayment(account, original.Id, "interest-only", "0") with
         { Components = [new("interest", "2.50", null)], BankEffect = new(NonCashBank, "2.50", "SENTETIK-interest-only") };
+        Assert.True(FinanceCreditNonCashActualPolicyV1.TryDebtDelta(fee, fee.NonCashActual, out var noPrincipal));
+        Assert.True(noPrincipal.IsZero);
         Assert.Equal(CommandOutcome.Succeeded, (await NonCashApprove(run, fee, "interest-only")).Outcome);
         Assert.Equal(CommandOutcome.Succeeded, (await NonCashApprove(run, NonCashRepayment(account, original.Id, "rest", "60.00"), "rest")).Outcome);
         var over = await run.Movement(Maker, service => service.ProposeAsync(Ctx(Maker), new("again"),
@@ -112,6 +135,7 @@ public sealed partial class FinanceCreditAccountTests
     [InlineData("funding-on-repayment")]
     [InlineData("settled-on-repayment")]
     [InlineData("missing-bank")]
+    [InlineData("principal-over-bank")]
     public void Malformed_noncash_repayment_source_has_no_principal_delta(string fault)
     {
         var source = NonCashRepayment(null, Guid.NewGuid(), "pay", "1"); var actual = source.NonCashActual!;
@@ -122,6 +146,7 @@ public sealed partial class FinanceCreditAccountTests
             case "funding-on-repayment": actual = actual with { Funding = CreditNonCashFundingV1.BankOwnFunds }; break;
             case "settled-on-repayment": actual = actual with { PrincipalSettledAtCompensation = "0" }; break;
             case "missing-bank": source = source with { BankEffect = null }; break;
+            case "principal-over-bank": source = source with { BankEffect = source.BankEffect! with { Amount = "0.99" } }; break;
         }
         Assert.NotEmpty(FinanceCreditNonCashActualPolicyV1.ValidateRepayment(source, actual));
         Assert.False(FinanceCreditNonCashActualPolicyV1.TryDebtDelta(source, actual, out _));
