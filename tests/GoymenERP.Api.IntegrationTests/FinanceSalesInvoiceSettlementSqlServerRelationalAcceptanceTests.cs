@@ -11,7 +11,7 @@ namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>Real SQL source coverage for the owner read; synthetic parties, authority and receipt seed.
 /// Admission and allocation/release use the actual Finance commands. No bank reconciliation is seeded.</summary>
-public sealed class FinanceSalesInvoiceSettlementSqlServerTests
+public sealed class FinanceSalesInvoiceSettlementSqlServerRelationalAcceptanceTests
 {
     [SqlServerFact]
     public async Task Entire_admitted_invoice_settles_only_after_both_allocations_and_reopens_on_release()
