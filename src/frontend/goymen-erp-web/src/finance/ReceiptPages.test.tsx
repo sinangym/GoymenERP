@@ -101,7 +101,8 @@ describe('independent receipt entry shared quick Cari', () => {
     })
   it.each([403, 503] as const)('keeps native saving closed when the receipt owner rejects the current context: %s', async status => {
     const { commands, reads, releaseContext } = mount('', status); await selectCreated()
-    const form = screen.getByRole('button', { name: SAVE_DRAFT }).closest('form')
+    // The mutation callback resolves before the separate bank owner query has mounted the native form.
+    const form = (await screen.findByRole('button', { name: SAVE_DRAFT })).closest('form')
     if (form === null) throw new Error('missing native receipt form')
     fireEvent.change(await screen.findByLabelText(FIELD_LABEL.treasuryAccountId), { target: { value: EXAMPLE_BANK } })
     fireEvent.change(screen.getByLabelText(FIELD_LABEL.occurredOn), { target: { value: '2026-09-13' } })

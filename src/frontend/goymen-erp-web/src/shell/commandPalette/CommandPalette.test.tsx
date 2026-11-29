@@ -4,12 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, onlineManager } from '@tanstack/react-query'
 import { MemoryRouter, RouterProvider, createMemoryRouter, useLocation } from 'react-router'
 import { ShellProvider } from '../ShellProvider'
-import { ShellStateContext } from '../shellContext'
+import { ShellStateContext, useShellState } from '../shellContext'
 import { AppShell } from '../AppShell'
 import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../api'
 import { CAPABILITY, CAPABILITY_ROUTE, CAPABILITY_NAV_LABEL } from '../capabilities'
 import { fixtureContext } from '../fixtures'
-import { initialShellState } from '../shellState'
+import { capabilityFailClosed, initialShellState } from '../shellState'
 import { PRICE_LIST_CAPABILITY } from '../../product/priceLists/capabilities'
 import { CommandPalette } from './CommandPalette'
 import { PALETTE_CREATE_CAPABILITIES } from './paletteCommands'
@@ -56,6 +56,13 @@ function LocationProbe() {
   return <h1 data-testid="page">{`${location.pathname}${location.search}`}</h1>
 }
 
+function CommittedContextProbe() {
+  const state = useShellState()
+  return <output data-testid="committed-palette-context"
+    data-ready={!capabilityFailClosed(state) && state.activeContext?.companyId === COMPANY
+      && state.activeContext.capabilityGeneration === 'sentetik-palette-gen'} />
+}
+
 async function mountShell(granted: readonly string[], path = '/') {
   installFetch(granted)
   const router = createMemoryRouter(
@@ -65,10 +72,14 @@ async function mountShell(granted: readonly string[], path = '/') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } })
   render(
     <ShellProvider queryClient={queryClient}>
+      <CommittedContextProbe />
       <RouterProvider router={router} />
     </ShellProvider>,
   )
   await screen.findAllByText(DISPLAY_NAME, undefined, { timeout: 5000 })
+  // Identity is rendered before the independently loaded company/capability snapshot commits.
+  // Exercise the shortcut once only after that real context is ready, never retry a missed shortcut.
+  await waitFor(() => expect(screen.getByTestId('committed-palette-context').getAttribute('data-ready')).toBe('true'))
   return router
 }
 
