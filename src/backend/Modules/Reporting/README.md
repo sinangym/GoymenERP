@@ -44,6 +44,10 @@ host adaptörüyle (`GoymenERP.Api/ReportingRuntime`) bağlanır; hesap (yaş, y
   `document-trail`) `not-connected` olarak listelenir; kesik liste `complete: false` taşır. Denetçiye sistem
   erişimi verilmez.
 
+Geçmiş tarihli yaşlandırma, `ReadAsOfAsync` üzerinden o tarihe ait Finance owner kanıtını gerektirir.
+Mevcut güncel açık kalem portu bu tarihçeyi sağlamaz; tarihli owner bağlantısı tamamlanana kadar
+bu bölümler `not-connected` kalır. Bugünkü bakiyeler geçmiş dönem için `complete: true` gösterilmez.
+
 ## Kayıtlı görünüm
 
 Kişisel (yalnız sahibi görür/değiştirir), rapor başına en çok 50 etkin. Oluştur/güncelle/pasifleştir: Idempotency-Key,
