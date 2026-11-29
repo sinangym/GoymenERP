@@ -109,6 +109,70 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalCorrectionRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CorrectionJournalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("PreparedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SnapshotHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("SourceJournalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SourceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "CorrectionJournalId");
+
+                    b.HasIndex("CompanyId", "SourceJournalId", "SourceLineId", "Status");
+
+                    b.ToTable("FiscalCorrections", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_FiscalCorrections_Decision", "([Status]=1 AND [Version]=1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [CorrectionJournalId] IS NULL) OR ([Status] IN (2,3) AND [Version]=2 AND [DecidedBy] IS NOT NULL AND [DecidedBy] <> [PreparedBy] AND [DecidedAtUtc] IS NOT NULL AND (([Status]=2 AND [CorrectionJournalId] IS NOT NULL) OR ([Status]=3 AND [CorrectionJournalId] IS NULL)))");
+
+                            t.HasCheckConstraint("CK_FiscalCorrections_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Version] IN (1,2) AND [Status] IN (1,2,3)");
+
+                            t.HasCheckConstraint("CK_FiscalCorrections_Record", "ISJSON([SnapshotJson]) = 1 AND LEN([SnapshotHash]) = 64");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingInventoryCostProposalRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -2699,6 +2763,22 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingSourceDocumentAdmissionRow", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "SourceDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalCorrectionRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.JournalRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CorrectionJournalId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.JournalRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SourceJournalId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

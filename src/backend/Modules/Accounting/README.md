@@ -706,3 +706,5 @@ compose only its source-line inventory debit. Original base rows, tax/payable, s
 The normal native voucher approval posts those composed lines and revalidates the dated money-profile identity/version/scale.
 Missing frozen source-line proof, missing mapping or a posted voucher remains closed. Four additional native SQL test sources cover
 consumption/posting, actual-audit rollback, approval race and a tiny positive NET with zero-money quantity portions; not yet executed here.
+
+CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-scoped frozen proposals and native journal provenance. Down refuses with **THROW 52420** before any drop while a correction row exists; empty stores may roll back. No automatic Mikro export or verified external reconciliation is inferred. Migration generated locally; actual SQL acceptance is pending.
