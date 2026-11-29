@@ -823,3 +823,26 @@ it.each(['identity.access.approve','identity.assignments.list','identity.roles.d
  const kind='identity.access-grant-request.v1',api=installFetch({granted:[capability]});await renderAt(`/onaylarim/${kind}/${LEGACY_ID}`)
  await waitFor(()=>expect(document.querySelector('[data-state="not-found"]')).not.toBeNull());expect(api.inboxReads()).toHaveLength(0);expect(vi.mocked(globalThis.fetch).mock.calls.some(([url])=>String(url).includes(`/work/decisions/${kind}/`))).toBe(false)
 })
+
+it.each([
+  { granted: ['accounting.normal-journal-drafts.approve'], visible: true },
+  { granted: ['accounting.fiscal-classifications.manage'], visible: false },
+])('follows native fiscal-correction approval only with the existing owner approve capability %j', async ({ granted, visible }) => {
+  const kind = 'accounting.fiscal-correction.v1', permission = 'accounting.normal-journal.draft.approve'
+  const link = `/muhasebe/mali-duzeltme-onay?duzeltme=${LIMIT_ID}`
+  const item = { ...limitItem, module: 'accounting', kind, link, documentLabel: 'SENTETIK DÜZELTME', awaitingPermission: permission,
+    duration: none('BusinessDays', 'Undefined'), ruleVersion: RV(kind),
+    explanation: { rules: [{ ruleCode: 'accounting.fiscal-correction-maker-checker', threshold: null, actual: null, deviation: null, unit: null }],
+      references: [{ role: 'journal', label: 'SENTETIK FİŞ', recordId: PARTY_ID, link: null }] } }
+  const api = installFetch({ granted, inbox: () => json(inbox({ items: [item], sources: [src('accounting', kind, permission, 'BusinessDays')] })) })
+  await renderAt('/onaylarim/kuyruk')
+  if (visible) {
+    await screen.findByTestId('work-inbox-item')
+    const card = cardOf(kind)
+    expect(within(card).getByRole('link', { name: T.openOwnerLabel('Kesin fiş mali kullanım düzeltmesi', 'SENTETIK DÜZELTME') }).getAttribute('href')).toBe(link)
+    expect(within(card).queryByRole('button', { name: /^(Onayla|Reddet)$/ })).toBeNull()
+  } else {
+    await waitFor(() => expect(document.querySelector('[data-state="not-found"]')).not.toBeNull())
+    expect(api.inboxReads()).toHaveLength(0)
+  }
+})

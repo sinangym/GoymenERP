@@ -238,6 +238,8 @@ function decodeItem(value: unknown): WorkInboxItem | null {
   if (!isObject(value) || !exact(value, ITEM_KEYS)) return null
   const { module, kind, itemId, documentLabel, link, waitingSinceUtc, awaitingPermission, duration, ruleVersion, explanation } = value
   if (!isQueueKind(module, kind) || !isInboxId(itemId) || !isQueueLink(link) || !isUtcInstant(waitingSinceUtc)) return null
+  // CORRECTION-MIN has a native Accounting screen; it is not a historical WorkDecision command.
+  if (kind === 'accounting.fiscal-correction.v1' && link !== `/muhasebe/mali-duzeltme-onay?duzeltme=${itemId.toLowerCase()}`) return null
   if (!isRuleVersion(kind, ruleVersion)) return null
   if (!isLabel(documentLabel, INBOX_MAX_DOCUMENT_LABEL_LENGTH) || !isInboxPermission(awaitingPermission)) return null
   const decodedDuration = decodeDuration(duration)

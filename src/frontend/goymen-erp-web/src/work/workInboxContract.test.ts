@@ -159,3 +159,26 @@ describe('inbox text', () => {
     expect(shortDocumentLabel('IRS-2026-0001')).toBe('IRS-2026-0001')
   })
 })
+
+describe('native fiscal-correction owner links outside the historical T2 map', () => {
+  const kind = 'accounting.fiscal-correction.v1', permission = 'accounting.normal-journal.draft.approve'
+  const native = () => inbox({
+    items: [item({ module: 'accounting', kind, link: `/muhasebe/mali-duzeltme-onay?duzeltme=${ITEM}`, awaitingPermission: permission,
+      ruleVersion: `work.approval-rule:${kind}:0`, duration: undefinedDuration,
+      explanation: { rules: [{ ruleCode: 'accounting.fiscal-correction-maker-checker', threshold: null, actual: null, deviation: null, unit: null }],
+        references: [{ role: 'journal', label: 'SENTETIK', recordId: OTHER, link: null }] } })],
+    sources: [source({ module: 'accounting', kind, awaitingPermission: permission, ruleVersion: `work.approval-rule:${kind}:0` })],
+  })
+  it('keeps the actual native owner link and leaves an unknown SLA unknown', () => {
+    const result = decodeWorkInbox(native(), COMPANY)
+    expect(result?.items[0].link).toBe(`/muhasebe/mali-duzeltme-onay?duzeltme=${ITEM}`)
+    expect(result?.items[0].duration).toEqual(undefinedDuration)
+  })
+  it.each([
+    `/muhasebe/mali-duzeltme-onay?duzeltme=${OTHER}`, `/muhasebe/mali-duzeltme-onay?duzeltme=${ITEM}&onay=true`,
+    `/onaylarim/accounting.fiscal-correction.v1/${ITEM}`, `/muhasebe/mali-siniflandirma?duzeltme=${ITEM}`,
+  ])('refuses a redirected or changed fiscal correction link: %s', link => {
+    const value = native()
+    expect(decodeWorkInbox({ ...value, items: [{ ...value.items[0], link }] }, COMPANY)).toBeNull()
+  })
+})

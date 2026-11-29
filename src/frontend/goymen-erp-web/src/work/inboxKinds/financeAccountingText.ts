@@ -7,6 +7,7 @@
 import type { WorkInboxModuleText } from './textTypes'
 
 export const FINANCE_ACCOUNTING_KIND_TEXT: Readonly<Record<string, string>> = {
+  'accounting.fiscal-correction.v1': 'Kesin fiş mali kullanım düzeltmesi',
   'accounting.posting-mapping.v1': 'Muhasebe hesap eşlemesi',
   'finance.official-sales-invoice.v1': 'Resmî satış faturası onayı',
   'finance.manual-bank-payment-reversal.v1': 'Banka ödemesi ters kaydı',
@@ -39,6 +40,7 @@ export const FINANCE_ACCOUNTING_KIND_TEXT: Readonly<Record<string, string>> = {
 }
 
 export const FINANCE_ACCOUNTING_RULE_TEXT: Readonly<Record<string, string>> = {
+  'accounting.fiscal-correction-maker-checker': 'Kesin fiş mali kullanım düzeltmesi, hazırlayandan farklı bir muhasebe yetkilisinin kararını bekliyor',
   'accounting.posting-mapping-activation-required': 'Muhasebe hesap eşlemesi etkinleştirme onayı bekliyor',
   'accounting.approved-source-catalog-activation-required': 'Muhasebe kaynak paketi etkinleştirme onayı bekliyor',
   'finance.official-sales-invoice-approval-required': 'Resmî satış faturası kaydı, kaydedenden farklı bir kişinin onayını bekliyor',

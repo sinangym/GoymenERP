@@ -38,7 +38,7 @@ describe('WP5 Finance and Accounting inbox kinds', () => {
       else expect(WORK_INBOX_CAPABILITIES).toContain(entry.capability)
     }
     expect(FINANCE_INBOX_KINDS).toHaveLength(18)
-    expect(ACCOUNTING_INBOX_KINDS).toHaveLength(12)
+    expect(ACCOUNTING_INBOX_KINDS).toHaveLength(13)
     expect(inboxModuleText('accounting')).toBe('Muhasebe')
   })
 
@@ -120,4 +120,14 @@ it('maps journal reversal to its standalone Work purpose while preserving native
  expect(ACCOUNTING_INBOX_KINDS.filter(row=>row.kind==='accounting.journal-reversal.v1')).toEqual([{kind:'accounting.journal-reversal.v1',module:'accounting',capability:'accounting.journal-reversal.work-decision'}])
  expect(inboxPermissionText('accounting.journal.reverse.approve')).not.toBe('accounting.journal.reverse.approve')
  expect(inboxRuleText('accounting.journal-reversal-approval-required')).not.toBeNull()
+})
+
+it('links fiscal correction only through the existing native approve capability, outside historical T2 Work decisions', () => {
+  expect(ACCOUNTING_INBOX_KINDS.filter(row => row.kind === 'accounting.fiscal-correction.v1')).toEqual([
+    { kind: 'accounting.fiscal-correction.v1', module: 'accounting', capability: 'accounting.normal-journal-drafts.approve' },
+  ])
+  expect(inboxKindText('accounting.fiscal-correction.v1')).toBe('Kesin fiş mali kullanım düzeltmesi')
+  expect(inboxRuleText('accounting.fiscal-correction-maker-checker')).not.toBeNull()
+  expect(WORK_INBOX_CAPABILITIES).toContain('accounting.normal-journal-drafts.approve')
+  expect(WORK_INBOX_CAPABILITIES).not.toContain('accounting.fiscal-correction.work-decision')
 })
