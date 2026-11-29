@@ -362,13 +362,11 @@ public sealed class CounterpartyPersistenceModelTests
         Assert.Contains(
             "20261118165020_RepairPartyIdentityRevisionTaxNumberFormat",
             dbContext.Database.GetMigrations());
-        // FNS-D121 appends the cari IBAN list; WP14 (YOL-D31) appends the group company link after it.
+        // FNS-D121 and WP14 (YOL-D31) retain their order; the forward evidence fix follows both.
         var migrations = dbContext.Database.GetMigrations().ToArray();
-        Assert.Equal("20261123075528_AddPartyIbans", migrations[^2]);
-        Assert.EndsWith(
-            "_AddPartyGroupCompanyLink",
-            migrations[^1],
-            StringComparison.Ordinal);
+        Assert.Equal("20261123075528_AddPartyIbans", migrations[^3]);
+        Assert.Equal("20261123075942_AddPartyGroupCompanyLink", migrations[^2]);
+        Assert.Equal("20261129171245_RequireInactivePartyIbanEvidence", migrations[^1]);
         Assert.False(dbContext.Database.HasPendingModelChanges());
     }
 
