@@ -11,6 +11,7 @@ public sealed class InventoryLabelBaseUnitCostReadTests
     [Theory]
     [InlineData("known")][InlineData("unknown")][InlineData("missing")][InlineData("different-profile")]
     [InlineData("different-company")][InlineData("physical-mismatch")][InlineData("zero")][InlineData("other-owner")]
+    [InlineData("retained-zero")][InlineData("negative-balance")][InlineData("foreign-zero-profile")]
     public void Native_pool_read_preserves_stored_average_and_refuses_incomplete_or_mismatched_physical_proof(string fault)
     {
         var company = Guid.NewGuid(); var location = Guid.NewGuid(); var product = Guid.NewGuid();
@@ -28,8 +29,16 @@ public sealed class InventoryLabelBaseUnitCostReadTests
         if (fault == "physical-mismatch") balance.BaseQuantity = 10m;
         if (fault == "zero") row.AverageCostPerBaseUnit = 0m;
         if (fault == "other-owner") balance.OwnerId = Guid.NewGuid();
-        var result = SqlInventoryLabelDetailReader.BaseUnitCost(fault == "missing" ? null : row, [balance], binding, location, product);
-        if (fault == "known") { Assert.NotNull(result); Assert.Equal("123.4567", result.AverageCostPerBaseUnit); Assert.Equal("10.25", result.PoolQuantity); Assert.Equal("9", result.PoolVersion); }
+        if (fault == "negative-balance") balance.BaseQuantity = -10.25m;
+        var physical = new List<BalanceStorageRow> { balance };
+        if (fault is "retained-zero" or "foreign-zero-profile") physical.Add(new BaseUnitBalanceRow
+        {
+            CompanyId = company, LocationId = location, ProductId = product, OwnerKind = 1, OwnerId = company,
+            CustodianKind = 1, CustodianId = company, UnitId = binding.UnitId, UnitProfileId = binding.ProfileId,
+            UnitProfileVersion = fault == "foreign-zero-profile" ? 8 : 7, QuantityScale = 2, BaseQuantity = 0m,
+        });
+        var result = SqlInventoryLabelDetailReader.BaseUnitCost(fault == "missing" ? null : row, physical, binding, location, product);
+        if (fault is "known" or "retained-zero") { Assert.NotNull(result); Assert.Equal("123.4567", result.AverageCostPerBaseUnit); Assert.Equal("10.25", result.PoolQuantity); Assert.Equal("9", result.PoolVersion); }
         else Assert.Null(result);
     }
 }

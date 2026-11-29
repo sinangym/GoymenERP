@@ -41,7 +41,9 @@ internal sealed partial class SqlInventoryLabelDetailReader
                 || physical.Any(x => x is not BaseUnitBalanceRow b || x.CompanyId != binding.CompanyId || x.LocationId != location || x.ProductId != product
                     || x.OwnerKind != (int)StockPartyKind.Company || x.OwnerId != binding.CompanyId
                     || x.CustodianKind != (int)StockPartyKind.Company || x.CustodianId != binding.CompanyId
-                    || b.BaseQuantity <= 0m || decimal.Round(b.BaseQuantity, binding.Scale) != b.BaseQuantity
+                    // Native movements retain zero balance rows. They still need valid provenance,
+                    // but add no quantity and must not hide another label's known positive pool.
+                    || b.BaseQuantity < 0m || decimal.Round(b.BaseQuantity, binding.Scale) != b.BaseQuantity
                     || b.UnitId != binding.UnitId || b.UnitProfileId != binding.ProfileId || b.UnitProfileVersion != binding.ProfileVersion || b.QuantityScale != binding.Scale)) return null;
             var costBinding = new AverageCostBaseUnitBindingV1(binding.CompanyId, binding.UnitId, binding.ProfileId, binding.ProfileVersion,
                 binding.Scale, SettingsCurrencyIdentitiesV1.TurkishLira);
