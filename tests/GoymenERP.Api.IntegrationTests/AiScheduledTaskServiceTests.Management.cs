@@ -45,6 +45,8 @@ public sealed partial class AiScheduledTaskServiceTests
         var f = new Fixture(); var id = Guid.NewGuid();
         await f.Service.CreateAsync(id, Definition, Meta("create"));
         f.User.Actor = "SENTETIK-manager";
+        var beforeWrites = f.Store.Writes;
+        var beforeCommands = f.Store.Commands.Count;
         f.Store.AfterPage = () =>
         {
             if (fault == "actor") f.User.Actor = "SENTETIK-other";
@@ -54,6 +56,9 @@ public sealed partial class AiScheduledTaskServiceTests
         Assert.Equal(403, (await Assert.ThrowsAsync<AiScheduledTaskException>(() =>
             f.Service.ReadManagementPageAsync(0, 20, Meta("metadata")))).Status);
         Assert.DoesNotContain("viewed", f.Store.Events);
+        Assert.Equal(beforeWrites, f.Store.Writes);
+        Assert.Equal(beforeCommands, f.Store.Commands.Count);
+        Assert.Equal("SENTETIK-owner", f.Store.StoredTask!.OwnerActorId);
         Assert.Equal(0, f.Ports.Reads);
     }
 }
