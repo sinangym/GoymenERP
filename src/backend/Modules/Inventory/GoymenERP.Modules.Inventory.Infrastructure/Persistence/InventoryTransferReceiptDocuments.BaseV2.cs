@@ -22,6 +22,8 @@ public sealed partial class InventoryTransferReceiptDocuments : IInventoryTransf
                 throw Error(400, InventoryTransferReceiptDocumentV1.Invalid);
             if (await database.TransferReceiptDocumentVersions.AnyAsync(x => x.DocumentId == request.DocumentId, token)) throw Error(409, InventoryTransferReceiptDocumentV1.VersionConflict);
             var transfer = await RequireBaseTransfer(scope, request.TransferId, expected, token);
+            if (transfer.DispatchedAtUtc is null || request.ReceivedAtUtc < transfer.DispatchedAtUtc)
+                throw Error(400, InventoryTransferReceiptDocumentV1.Invalid);
             var lines = request.Lines.Select(input =>
             {
                 var line = transfer.Lines.SingleOrDefault(x => x.LineId == input.TransferLineId) ?? throw Error(409, InventoryTransferReceiptDocumentV1.BindingConflict);
@@ -50,6 +52,8 @@ public sealed partial class InventoryTransferReceiptDocuments : IInventoryTransf
             var prior = ProjectBase(rows);
             if (prior.Status != "Draft") throw Error(409, InventoryTransferReceiptDocumentV1.VersionConflict);
             var transfer = await RequireBaseTransfer(scope, prior.TransferId, version, token);
+            if (transfer.DispatchedAtUtc is null || prior.ReceivedAtUtc < transfer.DispatchedAtUtc)
+                throw Error(400, InventoryTransferReceiptDocumentV1.Invalid);
             foreach (var line in prior.Lines)
             {
                 var current = transfer.Lines.SingleOrDefault(x => x.LineId == line.TransferLineId) ?? throw Error(409, InventoryTransferReceiptDocumentV1.BindingConflict);
