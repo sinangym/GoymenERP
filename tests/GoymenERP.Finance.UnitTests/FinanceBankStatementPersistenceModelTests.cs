@@ -85,7 +85,7 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(new[] { "20261122220335_AddBankStatementMatches", "20261126181654_AddLeasingInstallmentVat",
                 "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts", "20261128150123_AddNonCashCreditActuals",
-                "20261129132840_AddBankStatementRegisteredCounterpartyIbans" },
-            db.Database.GetMigrations().TakeLast(5));
+                "20261128175517_AddVerifiedBankTransactionClaims", "20261129132840_AddBankStatementRegisteredCounterpartyIbans" },
+            db.Database.GetMigrations().TakeLast(6));
     }
 }

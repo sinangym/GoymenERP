@@ -1,5 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Finance.UnitTests;
@@ -52,10 +55,33 @@ public sealed partial class FinanceBankStatementImportServiceTests
     public async Task Existing_mismatched_line_is_neither_suggested_nor_confirmable_and_does_not_create_money()
     {
         await using var run = new Run();
-        Assert.Equal(CommandOutcome.Succeeded, (await ParseCurrencyAsync(run, "TRY")).Outcome);
-        var line = await run.Db.BankStatementLines.SingleAsync();
-        line.CurrencyText = "USD"; // retained line from a historical import admitted before this fix
+        // A pre-fix import is inserted in its original retained state. Never mutate an immutable
+        // admitted line through the current writer (its write guard must continue rejecting that).
+        var content = Encoding.UTF8.GetBytes(":20:S\n:25:" + OwnIban
+            + "\n:60F:C261116USD0,00\n:61:2611171117C7,00NTRFREF\n:86:SENTETIK\n");
+        var parsed = FinanceBankStatementParser.ParseMt940(content);
+        Assert.True(parsed.IsValid);
+        var original = Assert.Single(parsed.Lines);
+        var recordedAt = DateTimeOffset.UnixEpoch;
+        run.Db.BankStatementImports.Add(new FinanceBankStatementImportRow
+        {
+            CompanyId = run.Company, Id = run.ImportId, BankAccountId = run.BankAccount, Version = 2,
+            Format = (int)FinanceBankStatementFormatV1.Mt940, State = FinanceBankStatementImportStates.Parsed,
+            DocumentId = Guid.NewGuid(), DocumentVersion = 1, DocumentSha256 = Convert.ToHexString(SHA256.HashData(content)),
+            LineCount = 1, FirstTransactionOn = original.TransactionOn, LastTransactionOn = original.TransactionOn,
+            ReservedBy = run.Context.ActorId, ReservedAtUtc = recordedAt, ParsedBy = run.Context.ActorId, ParsedAtUtc = recordedAt,
+        });
+        var line = new FinanceBankStatementLineRow
+        {
+            CompanyId = run.Company, Id = Guid.NewGuid(), ImportId = run.ImportId, BankAccountId = run.BankAccount,
+            LineNumber = original.LineNumber, Fingerprint = FinanceBankStatementLinePolicy.Fingerprint(original), Occurrence = 1,
+            TransactionOn = original.TransactionOn, ValueOn = original.ValueOn, Direction = (int)original.Direction,
+            AmountText = original.Amount, BalanceText = original.Balance, CurrencyText = original.CurrencyText,
+            Reference = original.Reference, Description = original.Description,
+        };
+        run.Db.BankStatementLines.Add(line);
         await run.Db.SaveChangesAsync();
+        run.Db.ChangeTracker.Clear();
         var movement = await run.SeedTransferInAsync("7", new DateOnly(2026, 11, 17));
         var read = await run.Service.GetAuthorizedAsync(run.Context, run.ImportId, default);
         Assert.Equal(ReadOutcome.Unavailable, read.Outcome);
