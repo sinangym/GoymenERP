@@ -177,11 +177,26 @@ public sealed partial class CounterpartyPartyMergeSqlServerRelationalAcceptanceT
         var purpose = Assert.IsAssignableFrom<ICounterpartyPartyMergePurposeV1>(native);
         var before = await purpose.PreviewPurposeAsync(survivor, new(merged, "1", "1"), _ => Task.CompletedTask); Assert.NotNull(before.SeenImpactDigest);
         var command = new ApproveCounterpartyPartyMerge(merged, "1", "1", "SENTETIK legacy"); var metadata = MergePurposeMetadata(probe.Actor!, Guid.NewGuid().ToString("N"));
+        await Assert.ThrowsAsync<ArgumentException>(() => native.ReplayMergeAsync(survivor, command, metadata, default));
+        Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [idempotency].[CommandExecutions] WHERE [CommandName]='counterparty.party.merge.approve.v1';", merged));
+        Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges];", merged));
         var first = await native.ApproveMergeAsync(survivor, command, metadata, default); Assert.Equal(204, first.Response.StatusCode);
         var unproven = await purpose.ApprovePurposeAsync(survivor, command, before.SeenImpactDigest, metadata, probe.Consumer);
         Assert.Equal(CounterpartyPartyMergePurposeStatusV1.Unavailable, unproven.Status); Assert.Null(unproven.Execution);
-        var replay = await native.ApproveMergeAsync(survivor, command, metadata with { CorrelationId = "SENTETIK legacy again" }, default);
+        // The public compatibility route's reader reloads the original receipt in a new scope.
+        await using var restarted = test.Factory.Services.CreateAsyncScope();
+        restarted.ServiceProvider.GetRequiredService<ICompanyContext>().Set(TestCompanyIds.CompanyA);
+        var reader = restarted.ServiceProvider.GetRequiredService<ICounterpartyPartyMergeService>();
+        var replay = await reader.ReplayMergeAsync(survivor, command, metadata with { CorrelationId = "SENTETIK legacy again" }, default);
         Assert.Equal(204, replay.Response.StatusCode); Assert.True(replay.IsReplay); Assert.Equal(metadata.CorrelationId, replay.OriginalCorrelationId);
+        var changedBody = await reader.ReplayMergeAsync(survivor, command with { Reason = "SENTETIK altered" }, metadata, default);
+        Assert.Equal(409, changedBody.Response.StatusCode);
+        Assert.Equal(CounterpartyCommandResult.IdempotencyConflict, changedBody.Response.Result);
+        await Assert.ThrowsAsync<ArgumentException>(() => reader.ReplayMergeAsync(survivor, command,
+            metadata with { IdempotencyKey = Guid.NewGuid().ToString("N") }, default));
+        probe.Denied = true;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => reader.ReplayMergeAsync(survivor, command, metadata, default));
+        probe.Denied = false;
         Assert.Equal(1, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges] WHERE [MergedPartyId]=@Party;", merged));
         Assert.Equal(1, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [Operation]='ApproveMerge' AND [EntityId]=CONVERT(nvarchar(36),@Party);", merged));
     }

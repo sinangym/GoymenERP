@@ -36,6 +36,12 @@ public interface ICounterpartyPartyMergeService
     /// </summary>
     Task<CounterpartyPartyMergeView?> GetMergeAsync(Guid partyId, CancellationToken cancellationToken);
 
+    /// <summary>Reads only an original exact native command receipt; missing proof never creates a merge or refusal receipt.</summary>
+    Task<CounterpartyCommandExecution> ReplayMergeAsync(
+        Guid survivorPartyId, ApproveCounterpartyPartyMerge command,
+        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken) =>
+        throw new ArgumentException("Birleştirme için güncel etki önizlemesi gereklidir.");
+
     /// <summary>Merges <see cref="ApproveCounterpartyPartyMerge.MergedPartyId"/> into the route's surviving party.</summary>
     Task<CounterpartyCommandExecution> ApproveMergeAsync(
         Guid survivorPartyId, ApproveCounterpartyPartyMerge command,

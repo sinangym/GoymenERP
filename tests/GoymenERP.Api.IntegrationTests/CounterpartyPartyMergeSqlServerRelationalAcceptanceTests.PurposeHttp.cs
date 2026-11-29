@@ -31,6 +31,14 @@ public sealed partial class CounterpartyPartyMergeSqlServerRelationalAcceptanceT
         Assert.False(changed.Headers.Contains("Idempotency-Original-Correlation-Id"));
         Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges];", merged));
         Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [idempotency].[CommandExecutions] WHERE [CommandName]='counterparty.party.merge.approve.v1';", merged));
+        // Dropping the stale seen-impact selector cannot turn the same key/body into a fresh write.
+        a.DefaultRequestHeaders.Remove("X-Counterparty-Merge-Seen-Impact");
+        using var omitted = await PutAsync(a, PathFor(survivor), body);
+        Assert.Equal(HttpStatusCode.BadRequest, omitted.StatusCode);
+        Assert.False(omitted.Headers.Contains("Idempotency-Replayed"));
+        Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges];", merged));
+        Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [Operation]='ApproveMerge';", merged));
+        Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [idempotency].[CommandExecutions] WHERE [CommandName]='counterparty.party.merge.approve.v1';", merged));
         using var refreshed = await a.PostAsJsonAsync(PathFor(survivor) + "/purpose-preview", selection);
         Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
         var currentToken = (await JsonAsync(refreshed)).GetProperty("seenImpactDigest").GetString()!;
@@ -49,6 +57,18 @@ public sealed partial class CounterpartyPartyMergeSqlServerRelationalAcceptanceT
         a.DefaultRequestHeaders.Remove("X-Counterparty-Merge-Seen-Impact");
         using var nativeReplay = await PutAsync(a, PathFor(survivor), body);
         Assert.Equal(HttpStatusCode.NoContent, nativeReplay.StatusCode); Assert.True(nativeReplay.Headers.Contains("Idempotency-Replayed"));
+        using var alteredReplay = await PutAsync(a, PathFor(survivor), Body(new
+        {
+            selection.mergedPartyId, selection.expectedVersion, selection.mergedPartyExpectedVersion,
+            reason = "SENTETIK changed HTTP body",
+        }));
+        await AssertProblemAsync(alteredReplay, HttpStatusCode.Conflict, CounterpartyProblemCodesV1.IdempotencyConflict);
+        a.DefaultRequestHeaders.Add("X-Counterparty-Merge-Seen-Impact", "malformed");
+        using var malformedReplay = await PutAsync(a, PathFor(survivor), body);
+        Assert.Equal(HttpStatusCode.BadRequest, malformedReplay.StatusCode);
+        Assert.False(malformedReplay.Headers.Contains("Idempotency-Replayed"));
+        Assert.Equal(1, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges];", merged));
+        Assert.Equal(1, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [idempotency].[CommandExecutions] WHERE [CommandName]='counterparty.party.merge.approve.v1';", merged));
         await using var scope = test.Factory.Services.CreateAsyncScope();
         Assert.Same(scope.ServiceProvider.GetRequiredService<ICounterpartyPartyMergeService>(), scope.ServiceProvider.GetRequiredService<ICounterpartyPartyMergePurposeV1>());
     }
@@ -56,7 +76,8 @@ public sealed partial class CounterpartyPartyMergeSqlServerRelationalAcceptanceT
     [SqlServerFact]
     public async Task Seen_merge_HTTP_denies_unproven_legacy_success_and_rejects_malformed_or_duplicate_header_without_writes()
     {
-        await using var test = new MergeTest(true); using var a = test.Client();
+        var probe = new MergePurposeProbe();
+        await using var test = new MergeTest(true, services => ConfigureMergePurpose(services, probe)); using var a = test.Client();
         var survivor = await CreatePartyAsync(a, "SENTETIK HTTP legacy survivor"); var merged = await CreatePartyAsync(a, "SENTETIK HTTP legacy duplicate");
         var selection = new { mergedPartyId = merged, expectedVersion = await VersionAsync(a, survivor), mergedPartyExpectedVersion = await VersionAsync(a, merged) };
         using var preflight = await a.PostAsJsonAsync(PathFor(survivor) + "/purpose-preview", selection);
@@ -70,7 +91,19 @@ public sealed partial class CounterpartyPartyMergeSqlServerRelationalAcceptanceT
         using var duplicate = await PutAsync(a, PathFor(survivor), body); Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
         Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges];", merged));
         a.DefaultRequestHeaders.Remove("X-Counterparty-Merge-Seen-Impact");
-        using var legacy = await PutAsync(a, PathFor(survivor), body); Assert.Equal(HttpStatusCode.NoContent, legacy.StatusCode);
+        using var missing = await PutAsync(a, PathFor(survivor), body); Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges];", merged));
+        Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [idempotency].[CommandExecutions] WHERE [CommandName]='counterparty.party.merge.approve.v1';", merged));
+        // Genuine older receipt is created through the retained INTERNAL native protocol, not the now-gated HTTP write.
+        probe.Actor = await MergeActorAsync(test, survivor);
+        await using (var scope = test.Factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>().Set(TestCompanyIds.CompanyA);
+            var metadata = MergePurposeMetadata(probe.Actor!, a.DefaultRequestHeaders.GetValues("Idempotency-Key").Single());
+            var storedLegacy = await scope.ServiceProvider.GetRequiredService<ICounterpartyPartyMergeService>().ApproveMergeAsync(
+                survivor, new(merged, selection.expectedVersion, selection.mergedPartyExpectedVersion, "SENTETIK HTTP legacy"), metadata, default);
+            Assert.Equal(204, storedLegacy.Response.StatusCode);
+        }
         a.DefaultRequestHeaders.Add("X-Counterparty-Merge-Seen-Impact", token);
         using var unproven = await PutAsync(a, PathFor(survivor), body); Assert.Equal(HttpStatusCode.ServiceUnavailable, unproven.StatusCode);
         Assert.False(unproven.Headers.Contains("Idempotency-Replayed")); Assert.False(unproven.Headers.Contains("Idempotency-Original-Correlation-Id"));

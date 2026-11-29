@@ -126,7 +126,7 @@ public static partial class CounterpartyEndpoints
                         return Results.Problem(statusCode: 503);
                     execution = original;
                 }
-                else execution = await service.ApproveMergeAsync(partyId, command, metadata, cancellationToken);
+                else execution = await service.ReplayMergeAsync(partyId, command, metadata, cancellationToken);
             }
             catch (UnauthorizedAccessException)
             {

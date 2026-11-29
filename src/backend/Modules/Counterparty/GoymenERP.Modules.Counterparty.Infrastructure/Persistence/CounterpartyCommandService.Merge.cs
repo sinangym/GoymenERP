@@ -71,9 +71,19 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyPartyMer
             new CounterpartyPartyMergeViewer(canApprove && mergedInto is null));
     }
 
-    public async Task<CounterpartyCommandExecution> ApproveMergeAsync(
+    public Task<CounterpartyCommandExecution> ApproveMergeAsync(
         Guid survivorPartyId, ApproveCounterpartyPartyMerge command,
-        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken)
+        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken) =>
+        ExecuteMergeAsync(survivorPartyId, command, metadata, replayOnly: false, cancellationToken);
+
+    public Task<CounterpartyCommandExecution> ReplayMergeAsync(
+        Guid survivorPartyId, ApproveCounterpartyPartyMerge command,
+        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken) =>
+        ExecuteMergeAsync(survivorPartyId, command, metadata, replayOnly: true, cancellationToken);
+
+    private async Task<CounterpartyCommandExecution> ExecuteMergeAsync(
+        Guid survivorPartyId, ApproveCounterpartyPartyMerge command,
+        CounterpartyCommandMetadata metadata, bool replayOnly, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         ValidateCommandMetadata(metadata);
@@ -140,8 +150,17 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyPartyMer
         await MergePurposeFenceAsync(cancellationToken);
         if (existing is not null)
         {
-            await activeBeforeSave(cancellationToken);
+            if (replayOnly) await fullBeforeSave(cancellationToken);
+            else await activeBeforeSave(cancellationToken);
             return ReplayFenced(existing, requestHash, metadata, visible);
+        }
+
+        // The compatibility HTTP path may read a genuine receipt, but cannot create a
+        // fresh effect, audit, outbox message or even a terminal rejection receipt.
+        if (replayOnly)
+        {
+            await fullBeforeSave(cancellationToken);
+            throw new ArgumentException("Birleştirme için güncel etki önizlemesi gereklidir.");
         }
 
         if (!visible || survivor is null || merged is null)
