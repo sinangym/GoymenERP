@@ -405,7 +405,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
-                "af934cea8c166020ae86169981faa23d7759de3b9c956c92dfa851a2e370a0f5",
+                "d36f3e65966626458e2c0964b0138f28e595ac8e55942f447563f76fae1f1960",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -1107,7 +1107,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AK-2b (KLN-D119): nullable piece columns and checks on TransferBuckets, TransferReceipts, TransferOverageRenewals and StockScraps (784574b9… -> 3f6624d9…).
                 // Re-fingerprinted for AK-4b (KLN-D119, SAT-D434): Allocations.AllocatedPieces/RemainingPieces with CK_Allocations_Pieces; no query filter or bypass change (3f6624d9… -> fb2fc9f9…).
                 // Source candidate cf039b3eb: measured ffbe903d -> 614f1c07; semantic K3 acceptance remains pending.
-                "614f1c07643f4397eba09495a8ef5eb4a8effa048ecd5ddaebff69ac2ddaedf6",
+                "ae706996b46f0e22881d0a465626c723dcce5c91d825e4fa3516fa7e4ec2292d",
             ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/"
              + "Persistence/ProductDbContext.cs"] =
                 "f9d6ed01001b1cbfcb725a21daaae4c9f393564e804f1f1293ce9e3717128b04",
@@ -1629,7 +1629,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinancePartyCreditLimitWorkInboxSourceV1.cs"] = new("d6d9a14df5eb7a9b64a4f910d6225fa5ac5d0e6f92fd0c93cdca4cac6fc4647a", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs"] = new("14e71a74a375772322e0484eb1a183ed614f6ab2e7822ef7162a9ff4f667ab0b", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceManualBankPaymentWorkInboxSourceV1.cs"] = new("0afbf4a40bbf034ec7332257e9837b208b3175716827dd6a749bef22235cefff", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/WorkInbox/FinanceCreditMovementWorkInboxSourceV1.cs"] = new("272b3748bad7097b90a867863ac1586ec7b52ef78f848a03cc3e35e88bd49716", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -4194,7 +4194,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // InventoryCostLineageReader reads actual label/transformation/movement/balance facts with explicit CompanyId
                 // predicates on every batch, validates all projected source facts; no SQL handle/raw query/write.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryCostLineageReader.cs"] =
-                    new("315ee82a22fe4d0a081150442efd55df53d31353bc578142c5c5d1ce6c15f49a",
+                    new("8ddc442a4001d9ffa3d582f92b4202acdf38a2044335cd419d63c573d476cbb8",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,
@@ -4205,7 +4205,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // no SQL handle, raw query, filter bypass or write.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventorySupplierReturnLineageReader.cs"] =
                     // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (6731f698… -> f442b01b…); API counts checked by the guard; K3 review pending.
-                    new("00d96b32fcf5cb65bd6ff7c0011fa17c5b4e8101a517638410916fc636ba95a6",
+                    new("b969a6ecf4dde8be8daf68e5dc605fd2294f3739f17272434cd8250bb710828a",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,
@@ -4846,6 +4846,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // Train-2 source pin only; K3/real-SQL acceptance pending. Down uses the same retained base-transfer and partial-acceptance guard payload; THROW 52380 (native retained payload).
                 // Existing fiscal-line source identity; Down protects distinct same-receipt shares (52492). Real SQL/full K3 pending.
+                // Native EF forward migration: Down holds typed genealogy/child dispatch evidence with THROW52381; SQL and K3 pending.
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129203930_BaseUnitTransferPhysicalLabelSplits.cs"] =
+                    new("d2cb0b6388b70be4a736dc0ddadbaef3a45d38eb52f936d5396d816d71d134ef", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129150137_BindUnorderedBaseCostSharesToInvoiceLines.cs"] =
                     new("fb69123b12702be9fe3052ee56eabbbc3bbaeab8b64dd8f5eaf53c3c2e65d458", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261128234223_InventoryBaseUnitTransfersV2.cs"] =
