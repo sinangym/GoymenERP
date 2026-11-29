@@ -67,6 +67,7 @@ public static class AiRuntimeServiceCollectionExtensions
         services.AddSingleton<IAiAnswerComposerV1>(_ => new FakeAiAnswerComposer(AiModelPlacementV1.OnPremises));
         services.AddScoped<IAiGatewayV1, AiGateway>();
         services.AddScoped<AiAskService>();
+        services.AddScoped<Preparation.AiBankInstitutionPreparationServiceV1>();
         services.AddScoped<IAiOwnerToolV1>(provider => new WorkRuntime.Ai.WorkApprovalEvidenceAiToolV1(
             provider.GetService<WorkRuntime.WorkDecisionHostV1>(),
             provider.GetService<WorkRuntime.WorkInboxReadQueryV1>(),

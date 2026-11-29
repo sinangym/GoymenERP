@@ -1,4 +1,4 @@
-import { useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router'
 import { prepareAiBankInstitution } from '../ai/aiApi'
 import { BANK_PREPARATION_STATE, decodeBankHandoff } from '../ai/bankInstitutionPreparation'
 import { BANK_PREPARATION_TEXT } from '../ai/bankInstitutionPreparationText'
