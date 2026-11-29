@@ -184,7 +184,7 @@ public sealed class SalesReadAiToolsTests
         {
             "version" => row with { Version = "999" },
             "revision" => row with { Revision = "999" },
-            _ => row with { ValidUntil = row.ValidUntil.AddDays(1) }
+            _ => row with { ValidUntil = row.ValidUntil?.AddDays(1) ?? new DateOnly(2026, 12, 1) }
         };
         var result = await new SalesQuoteStatusAiTool(proxy.Service, new FixedTime(Now))
             .ReadAsync(new AiToolInputV1("{}"), Context());
