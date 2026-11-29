@@ -562,6 +562,7 @@ public sealed partial class OpenApiContractGenerationTests
                 ("quantity", "type:string"),
                 ("quantityKg", "type:null|string")),
             ["InventoryLabelPhysicalViewV2"] = ObjectSchema(["companyId", "labelId", "labelVersion", "labelCode", "productId", "productVersion", "lotId", "quantityKind", "unitId", "unitProfileId", "unitProfileVersion", "quantityScale", "physicalQuantity", "freePhysicalQuantity", "blockedPhysicalQuantity", "quantityKg", "costStatus", "balances"],
+                ("baseUnitGenealogy", "oneOf:ref:InventoryLabelGenealogyV1|type:null"),
                 ("balances", "type:array;items:ref:InventoryLabelPhysicalBalanceV2"),
                 ("baseUnitCosts", "type:array|null;items:ref:InventoryLabelBaseUnitCostV2"),
                 ("baseUnitInvoiceShares", "type:array|null;items:ref:InventoryLabelBaseUnitInvoiceShareV2"),

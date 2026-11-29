@@ -313415,6 +313415,13 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "economicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -313467,6 +313474,13 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "economicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -321073,6 +321087,20 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "economicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "releaseEconomicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -323828,6 +323856,20 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "economicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "releaseEconomicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -325905,6 +325947,44 @@
           }
         }
       },
+      "InventoryLabelGenealogyBaseQuantityV1": {
+        "required": [
+          "unitId",
+          "unitProfileId",
+          "unitProfileVersion",
+          "quantityScale",
+          "sourceQuantity",
+          "outputQuantity"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitProfileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitProfileVersion": {
+            "type": "string"
+          },
+          "quantityScale": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "sourceQuantity": {
+            "type": "string"
+          },
+          "outputQuantity": {
+            "type": "string"
+          }
+        }
+      },
       "InventoryLabelGenealogyEdgeV1": {
         "required": [
           "transformationId",
@@ -325943,7 +326023,10 @@
             "type": "string"
           },
           "sourceQuantityKg": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "outputLabelId": {
             "type": "string",
@@ -325956,7 +326039,20 @@
             "type": "string"
           },
           "outputQuantityKg": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "baseQuantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InventoryLabelGenealogyBaseQuantityV1"
+              }
+            ]
           }
         }
       },
@@ -326446,6 +326542,16 @@
             "items": {
               "$ref": "#/components/schemas/InventoryLabelBaseUnitInvoiceShareV2"
             }
+          },
+          "baseUnitGenealogy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InventoryLabelGenealogyV1"
+              }
+            ]
           }
         }
       },
@@ -360095,6 +360201,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "economicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -361199,6 +361312,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "economicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -370626,6 +370746,13 @@
               "null",
               "string"
             ]
+          },
+          "economicDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
