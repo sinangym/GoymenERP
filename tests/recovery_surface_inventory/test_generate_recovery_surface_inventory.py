@@ -429,6 +429,29 @@ def accounting_writer_in_unused_method(text: str) -> str:
     return changed[:end] + unused + changed[end:]
 
 
+def _store_schema_evidence_matches(record: dict[str, str], spec: generator.DurableStoreSpec) -> bool:
+    # This native context owns two schemas. Bind its named alias to the exact table/configuration,
+    # not a free-standing schema token or a broad exception for every store in the context.
+    if record["id"] == "ai.feedback-identities" or spec.identifier == "ai.feedback-identities":
+        root = "src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/Persistence/"
+        return (
+            (record["id"], record["schema"], record["table"], record["dbContext"], record["entityType"])
+            == ("ai.feedback-identities", "ai", "FeedbackIdentities", "AiKnowledgeDbContext", "AiFeedbackIdentityRow")
+            and any(evidence.path == root + "AiKnowledgeDbContext.Commands.cs"
+                    and 'CommandSchema = "ai"' in evidence.required_tokens for evidence in spec.evidence)
+            and any(evidence.path == root + "AiKnowledgeDbContext.Feedback.cs"
+                    and 'ToTable("FeedbackIdentities", CommandSchema' in evidence.required_tokens for evidence in spec.evidence)
+        )
+    tokens = [token for evidence in spec.evidence for token in evidence.required_tokens]
+    return any(
+        token == f'Schema = "{record["schema"]}"'
+        or token == f'ToTable("{record["table"]}", "{record["schema"]}"'
+        or (record["id"] in ("idempotency.command-executions", "identity.outbox")
+            and token == f'"{record["schema"]}",')
+        for token in tokens
+    )
+
+
 class Sha256ReplayDiscoveryTests(unittest.TestCase):
     """Bounded native-source proof: no full inventory producer, SQL, or backend build."""
 
@@ -446,6 +469,26 @@ class Sha256ReplayDiscoveryTests(unittest.TestCase):
                     check=True, capture_output=True).stdout for path in sorted(paths)}
         cls.snapshot = generator.SourceSnapshot(REPOSITORY_ROOT, SOURCE_COMMIT, files)
         cls.mappings = generator._discover_snapshot_table_mappings(cls.snapshot)
+
+    def test_feedback_schema_alias_requires_its_exact_native_declaration_and_table_binding(self) -> None:
+        spec = next(spec for spec in self.specs if spec.identifier == "ai.feedback-identities")
+        record = {"id": spec.identifier, "schema": spec.schema, "table": spec.table,
+                  "dbContext": spec.db_context, "entityType": spec.entity_type}
+        self.assertTrue(_store_schema_evidence_matches(record, spec))
+        for expected in ('CommandSchema = "ai"', 'ToTable("FeedbackIdentities", CommandSchema'):
+            evidence = next(item for item in spec.evidence if expected in item.required_tokens)
+            self.assertIn(expected, generator._read_csharp(self.snapshot, evidence.path))
+            for wrong in ("missing", expected.replace("CommandSchema", "Schema")):
+                changed = spec._replace(evidence=tuple(
+                    item._replace(required_tokens=tuple(wrong if token == expected else token for token in item.required_tokens))
+                    for item in spec.evidence))
+                with self.subTest(anchor=expected, mutation=wrong):
+                    self.assertFalse(_store_schema_evidence_matches(record, changed))
+        for field in ("id", "schema", "table", "dbContext", "entityType"):
+            with self.subTest(field=field):
+                self.assertFalse(_store_schema_evidence_matches({**record, field: "wrong"}, spec))
+        wrong_path = spec._replace(evidence=tuple(item._replace(path="unrelated.cs") for item in spec.evidence))
+        self.assertFalse(_store_schema_evidence_matches(record, wrong_path))
 
     def test_native_sha256_stores_are_all_real_unique_replay_identities_not_metadata(self) -> None:
         expected = {("aiknowledge", "CommandAttempts"), ("ai", "FeedbackIdentities"),
@@ -570,19 +613,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
             self.assertEqual({evidence.path for evidence in spec.evidence}, paths)
             self.assertTrue(any("/Migrations/" in path for path in paths), record["id"])
             self.assertTrue(any("ToTable" in token for token in tokens), record["id"])
-            self.assertTrue(
-                any(
-                    token == f'Schema = "{record["schema"]}"'
-                    or token == f'ToTable("{record["table"]}", "{record["schema"]}"'
-                    or (
-                        # Both contexts split ToTable(name, schema, ...) over several lines.
-                        record["id"] in ("idempotency.command-executions", "identity.outbox")
-                        and token == f'"{record["schema"]}",'
-                    )
-                    for token in tokens
-                ),
-                record["id"],
-            )
+            self.assertTrue(_store_schema_evidence_matches(record, spec), record["id"])
             if record["id"] == "organization.company-setup-outbox":
                 self.assertTrue(any(item.live_code for item in spec.evidence))
                 self.assertEqual("OpenAsync", generator.WRITER_METHOD_SCOPES[(spec.identifier,
