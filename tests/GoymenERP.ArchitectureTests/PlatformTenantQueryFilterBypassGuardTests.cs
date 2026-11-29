@@ -1556,7 +1556,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkMorningSummaryReadV1.cs"] = new("93505eb55212195411a6ed9a4f799d2e4e48d5a9dd4785cc83bbb1f6866b0ffe", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // Measured closure source: afffd89f -> e71a20ea; existing API counts retained; full K3 pending.
-                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs"] = new("e71a20ea9f3a996cbb55b5e856c741edeac21da5d9f4c944a55132d054bdfb2b", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs"] = new("cebb6b2034f4a552b0226e17a46126e03f479f22553596538dc13f92514671fd", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 // Native company/owner quota range lock and narrow SQL race classification only; K3 and real SQL pending.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/AssistantMemory/WorkAssistantMemoryServiceV1.cs"] = new("0850dffb1b644e646dc69eff99547367aae73c465a727bba7610dca82f29bb3d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["FromSqlInterpolated"] = 1 }),

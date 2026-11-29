@@ -76,9 +76,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("\\b(?:doc\\s*\\.\\s*RootElement|link|root|callElement|element|source|scope|oldLine|line)\\s*\\.\\s*(?<api>GetProperty)\\s*\\(", 6),
             ]),
             // Microsoft.EntityFrameworkCore tracked EntityEntry.OriginalValues (PropertyValues), not reflection.
-            ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkDbContext.AssistantMemory.cs"] = new("d4e97b7474c7fb331d6c6cfc337ee662eed39dd4f39494a5e3f5cdb7bfb3d34b",
+            ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkDbContext.AssistantMemory.cs"] = new("c1d33fa01cb5b7822267cf611149bf04b959a2b4b4c364f71360793a0f73062e",
             [
-                new("\\b(?:(?:entry|parent)\\s*\\.\\s*OriginalValues|original)\\s*\\.\\s*(?<api>GetValue)\\s*<|\\b(?:image|before|line|x)\\s*[!?]?\\s*\\[[^\\]]+\\]\\s*[!?]?\\s*\\.\\s*(?<api>GetValue)\\s*<", 20),
+                new("\\b(?:(?:entry|parent)\\s*\\.\\s*OriginalValues|original)\\s*\\.\\s*(?<api>GetValue)\\s*<|\\b(?:image|before|line|x)\\s*[!?]?\\s*\\[[^\\]]+\\]\\s*[!?]?\\s*\\.\\s*(?<api>GetValue)\\s*<", 21),
             ]),
             // AiToolCatalog / AiDecisionIndex / AiReleaseKnowledge / IAiApprovedEmailOwner / ReportingCatalogV1 native read, not DbSet.Find.
             ["src/backend/GoymenERP.Api/Ai/AiAskService.ExternalReadPilot.cs"] = new("d00651f73a6fa39f7041f5606f3d05e08d165289aa0c3738ef07965491a740ca",
