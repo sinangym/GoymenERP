@@ -41,12 +41,14 @@ internal static class SalesWorkInboxTestDoubles
         public IReadOnlyList<SalesWorkInboxDraftV1> Drafts { get; set; } = [];
         public IReadOnlyList<SalesWorkInboxRiskExceptionV1> RiskExceptions { get; set; } = [];
         public Exception? Failure { get; set; }
+        public Action? DuringDraftRead { get; set; }
         public List<(Guid CompanyId, int? Take)> Calls { get; } = [];
 
         public Task<IReadOnlyList<SalesWorkInboxDraftV1>> ListOpenDraftsWithPricedLinesAsync(Guid companyId,
             CancellationToken cancellationToken)
         {
             Calls.Add((companyId, null));
+            DuringDraftRead?.Invoke();
             return Failure is null ? Task.FromResult(Drafts) : Task.FromException<IReadOnlyList<SalesWorkInboxDraftV1>>(Failure);
         }
 
@@ -78,6 +80,16 @@ internal static class SalesWorkInboxTestDoubles
     internal sealed class Authority(Func<string, bool> granted) : IErpAuthorityRevalidationService
     {
         public List<string> Asked { get; } = [];
+
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            var scopes = permissions.ToDictionary(permission => permission,
+                permission => granted(permission) ? Granted() : PermissionScope.Denied, StringComparer.Ordinal);
+            Asked.AddRange(permissions);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, Approver,
+                new("SENTETIK-coherent", new HashSet<Guid> { companyId }, scopes)));
+        }
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,
             CancellationToken cancellationToken = default)

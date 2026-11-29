@@ -133,6 +133,29 @@ public sealed class SalesPriceFloorExceptionWorkInboxSourceV1Tests
         AssertContractShape(Source(store), visible);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_late_price_or_approver_loss_never_releases_captured_floor_figures(bool revokePrice)
+    {
+        var granted = true;
+        var store = new Store { Drafts = [Draft(1, [Line(1, BelowFloor(T0))])], DuringDraftRead = () => granted = false };
+        var lost = revokePrice ? SalesPermissionManifestV1.OrdersPriceRead : SalesPermissionManifestV1.OrdersPriceFloorExceptionApprove;
+        var source = Source(store, permission => permission != lost || granted);
+        var result = await source.ListPendingAsync(Context(), 10, default);
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Denied, result.Outcome);
+        Assert.Null(result.Items);
+        if (revokePrice)
+        {
+            var refreshed = await source.ListPendingAsync(Context(), 10, default);
+            Assert.Equal(NativeApprovalQueueOutcomeV1.Found, refreshed.Outcome);
+            Assert.All(Assert.Single(refreshed.Items!).Rules, rule =>
+            {
+                Assert.Null(rule.Threshold); Assert.Null(rule.Actual); Assert.Null(rule.Deviation); Assert.Null(rule.Unit);
+            });
+        }
+    }
+
     [Fact]
     public async Task A_failing_owner_read_is_unavailable()
     {

@@ -70,8 +70,7 @@ internal abstract class SalesWorkInboxSourceBaseV1(
             var disclosePrices = CarriesPriceFigures
                 && await AllowedAsync(context, SalesPermissionManifestV1.OrdersPriceRead, cancellationToken);
             var (items, hasMore) = await ReadAsync(context.CompanyId, take, disclosePrices, cancellationToken);
-            if (!await AllowedAsync(context, ApproverPermission, cancellationToken)
-                || !await CoPermissionsAllowedAsync(context, cancellationToken))
+            if (!await ReleaseAllowedAsync(context, disclosePrices, cancellationToken))
             {
                 return WorkInboxSourceResultV1.Denied();
             }
@@ -98,6 +97,25 @@ internal abstract class SalesWorkInboxSourceBaseV1(
     protected async Task<bool> DecisionAllowedAsync(WorkInboxSourceContextV1 context, CancellationToken cancellationToken) =>
         context.GrantScope is null && await AllowedAsync(context, ApproverPermission, cancellationToken)
         && await CoPermissionsAllowedAsync(context, cancellationToken);
+
+    private async Task<bool> ReleaseAllowedAsync(WorkInboxSourceContextV1 context, bool disclosedPrices, CancellationToken token)
+    {
+        var permissions = DecisionCoPermissions.Append(ApproverPermission)
+            .Concat(disclosedPrices ? [SalesPermissionManifestV1.OrdersPriceRead] : Array.Empty<string>())
+            .Distinct(StringComparer.Ordinal).ToArray();
+        if (permissions.Length == 1) return await AllowedAsync(context, permissions[0], token);
+        if (!SameContext(context)) return false;
+        // One existing native authority image closes both the operation and optional price disclosure.
+        // Sequential rechecks could revoke an earlier permission while measuring the next one.
+        var batch = await authority.RevalidatePermissionScopesAsync(permissions, context.CompanyId, token);
+        token.ThrowIfCancellationRequested();
+        if (!SameContext(context) || batch is { IsDenied: true } && batch.CompanyId == context.CompanyId) return false;
+        if (batch is null || batch.IsDenied || batch.CompanyId != context.CompanyId || batch.ActorId != context.UserId
+            || batch.Snapshot is null || batch.Snapshot.PermissionScopes.Count != permissions.Length
+            || permissions.Any(permission => !batch.Snapshot.PermissionScopes.ContainsKey(permission)))
+            throw new InvalidOperationException("A coherent Sales inbox release authority image is unavailable.");
+        return permissions.All(permission => batch.Snapshot.PermissionScopes[permission] is { IsGranted: true, IsCompanyWide: true });
+    }
 
     private async Task<bool> CoPermissionsAllowedAsync(WorkInboxSourceContextV1 context, CancellationToken cancellationToken)
     {
