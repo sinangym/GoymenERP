@@ -106,19 +106,34 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
     [SqlServerFact]
     public async Task Book_value_postcommit_authority_loss_suppresses_response_without_claiming_the_decision_was_rolled_back()
     {
-        await using var run = await Run.StartAsync(); var transfer = await run.RecordBookValueExchangeAsync(); CashExchangeBookValueViewV1 pending;
-        await using (var maker = run.OpenBookValue("SENTETIK-book-maker")) pending = (await maker.Service.ProposeAsync(maker.Context, Key("book-release-p"), BookRequest(transfer), default)).Resource!;
-        var authority = new BookAuthority(); var commit = new BookDecisionCommitted(() => authority.Granted = false);
-        await using (var checker = run.OpenBookValue("SENTETIK-book-checker", authority: authority, interceptors: [commit]))
+        foreach (var phase in new[] { "commit", "dispose" })
         {
-            Assert.Equal(CommandOutcome.Denied, (await checker.Service.DecideAsync(checker.Context, Key("book-release"), new(pending.Id, "1", true, null), default)).Outcome); Assert.Equal(1, commit.Count);
+            await using var run = await Run.StartAsync(); var transfer = await run.RecordBookValueExchangeAsync(); CashExchangeBookValueViewV1 pending;
+            await using (var maker = run.OpenBookValue("SENTETIK-book-maker")) pending = (await maker.Service.ProposeAsync(maker.Context, Key("book-release-p"), BookRequest(transfer), default)).Resource!;
+            var authority = new BookAuthority(); var release = new BookFinalReleaseProbe(phase, () => authority.Granted = false);
+            await using (var checker = run.OpenBookValue("SENTETIK-book-checker", authority: authority, interceptors: [release]))
+            {
+                var denied = await checker.Service.DecideAsync(checker.Context, Key("book-release"), new(pending.Id, "1", true, null), default);
+                Assert.Equal(CommandOutcome.Denied, denied.Outcome); Assert.Null(denied.Resource); Assert.Null(denied.DecisionReceipt);
+                Assert.True(release.Lost); Assert.Null(checker.Db.Database.CurrentTransaction); Assert.Empty(checker.Db.ChangeTracker.Entries());
+                // The native successful command is immutable even though its first response was withheld.
+                Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueDecisions"));
+                Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueCommands"));
+                authority.Granted = true; release.Lost = false;
+                var deniedReplay = await checker.Service.DecideAsync(checker.Context, Key("book-release"), new(pending.Id, "1", true, null), default);
+                Assert.Equal(CommandOutcome.Denied, deniedReplay.Outcome); Assert.Null(deniedReplay.Resource); Assert.Null(deniedReplay.DecisionReceipt);
+                Assert.True(release.Lost); Assert.Null(checker.Db.Database.CurrentTransaction);
+                release.Armed = false; authority.Granted = true;
+                var replay = await checker.Service.DecideAsync(checker.Context, Key("book-release"), new(pending.Id, "1", true, null), default);
+                Assert.Equal(CommandOutcome.Succeeded, replay.Outcome); Assert.True(replay.IsReplay);
+                Assert.NotNull(replay.DecisionReceipt); Assert.Equal(run.Correlation, replay.OriginalCorrelationId);
+            }
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueDecisions"));
+            Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueCommands"));
+            Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Finance.CashExchangeBookValue'"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType=N'finance.cash-exchange.book-value-approved.v1'"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashTransfers"));
         }
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueDecisions"));
-        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueCommands"));
-        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Finance.CashExchangeBookValue'"));
-        await using var restored = run.OpenBookValue("SENTETIK-book-checker"); var replay = await restored.Service.DecideAsync(restored.Context, Key("book-release"), new(pending.Id, "1", true, null), default);
-        Assert.True(replay.IsReplay); Assert.NotNull(replay.DecisionReceipt); Assert.Equal(run.Correlation, replay.OriginalCorrelationId);
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueDecisions"));
     }
     [SqlServerFact]
     public async Task Book_value_decision_preserves_caller_dirty_and_pending_audit_on_both_sides_of_the_first_authority_await()
@@ -151,6 +166,18 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         }
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueDecisions"));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueCommands"));
+    }
+
+    // Actual native SQL boundaries; only the current authority refusal is controlled.
+    private sealed class BookFinalReleaseProbe(string phase, Action loseAuthority) : DbTransactionInterceptor
+    {
+        public bool Armed = true, Lost;
+        public void Disposed() { if (Armed && phase == "dispose") { Lost = true; loseAuthority(); } }
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken ct = default)
+        {
+            if (Armed && phase == "commit") { Lost = true; loseAuthority(); }
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class BookDecisionCommitted(Action action) : DbTransactionInterceptor

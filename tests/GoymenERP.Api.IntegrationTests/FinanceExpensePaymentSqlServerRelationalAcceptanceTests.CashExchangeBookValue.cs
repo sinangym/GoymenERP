@@ -244,9 +244,12 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         {
             var scope = Factory.Services.CreateAsyncScope();
             var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(companyId ?? CompanyA);
-            var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
+            var options = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString, x => x.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
-                .AddInterceptors(interceptors ?? []).Options, company);
+                .AddInterceptors(interceptors ?? []);
+            if (interceptors?.OfType<BookFinalReleaseProbe>().SingleOrDefault() is { } release)
+                options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
+            var db = new FinanceDbContext(options.Options, company);
             var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             if (failAfterAudit) writer = new FailAfterActualBookAudit(writer);
             var correlation = new CorrelationContext(); correlation.Set(Correlation, null, "Web", null, null);

@@ -209,42 +209,53 @@ public sealed partial class CashExchangeBookValueServiceV1(FinanceDbContext db, 
         try { transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct); }
         catch (Exception ex) when (ex is DbException or InvalidOperationException)
         { return Failure(context, await Allowed(context, permission, ct) ? CommandOutcome.Unavailable : CommandOutcome.Denied); }
-        await using var tx = transaction;
-        var committed = false;
-        try
+        var completed = await RunCoreAsync();
+        // Transaction disposal and cleanup may await. Refuse disclosure after they finish,
+        // outside every rollback handler: the committed receipt/effect remains authoritative.
+        if (beforeCommit is not null) ct.ThrowIfCancellationRequested();
+        var allowed = await Allowed(context, permission, ct);
+        if (beforeCommit is not null) ct.ThrowIfCancellationRequested();
+        return allowed ? completed : Failure(context, CommandOutcome.Denied);
+
+        async Task<CashExchangeBookValueCommandResultV1> RunCoreAsync()
         {
-            var result = await operation();
-            if (result.Outcome == CommandOutcome.Succeeded && beforeCommit is not null) result = await beforeCommit(result);
-            if (beforeCommit is not null) ct.ThrowIfCancellationRequested();
-            if (result.Outcome != CommandOutcome.Succeeded || !await Allowed(context, permission, ct))
+            await using var tx = transaction;
+            var committed = false;
+            try
             {
-                await tx.RollbackAsync(CancellationToken.None);
-                return await Allowed(context, permission, ct) ? result : Failure(context, CommandOutcome.Denied);
+                var result = await operation();
+                if (result.Outcome == CommandOutcome.Succeeded && beforeCommit is not null) result = await beforeCommit(result);
+                if (beforeCommit is not null) ct.ThrowIfCancellationRequested();
+                if (result.Outcome != CommandOutcome.Succeeded || !await Allowed(context, permission, ct))
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return await Allowed(context, permission, ct) ? result : Failure(context, CommandOutcome.Denied);
+                }
+                await tx.CommitAsync(ct); committed = true;
+                if (beforeCommit is not null)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    // A release refusal suppresses the response; the committed decision is not undone.
+                    if (!await Allowed(context, permission, ct)) return Failure(context, CommandOutcome.Denied);
+                    ct.ThrowIfCancellationRequested();
+                }
+                return result;
             }
-            await tx.CommitAsync(ct); committed = true;
-            if (beforeCommit is not null)
+            catch (Exception ex) when (ex is DbException or DbUpdateException or JsonException or InvalidOperationException)
             {
-                ct.ThrowIfCancellationRequested();
-                // A release refusal suppresses the response; the committed decision is not undone.
-                if (!await Allowed(context, permission, ct)) return Failure(context, CommandOutcome.Denied);
-                ct.ThrowIfCancellationRequested();
+                if (!committed) await Rollback();
+                return Failure(context, await Allowed(context, permission, ct) ? CommandOutcome.Unavailable : CommandOutcome.Denied);
             }
-            return result;
-        }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or JsonException or InvalidOperationException)
-        {
-            if (!committed) await Rollback();
-            return Failure(context, await Allowed(context, permission, ct) ? CommandOutcome.Unavailable : CommandOutcome.Denied);
-        }
-        finally
-        {
-            if (!committed) await Rollback();
-            db.ChangeTracker.Clear(); auditWriter.DiscardPending();
-        }
-        async Task Rollback()
-        {
-            try { await tx.RollbackAsync(CancellationToken.None); }
-            catch (Exception ex) when (ex is DbException or InvalidOperationException) { /* Already aborted or disconnected. No success is returned. */ }
+            finally
+            {
+                if (!committed) await Rollback();
+                db.ChangeTracker.Clear(); auditWriter.DiscardPending();
+            }
+            async Task Rollback()
+            {
+                try { await tx.RollbackAsync(CancellationToken.None); }
+                catch (Exception ex) when (ex is DbException or InvalidOperationException) { /* Already aborted or disconnected. No success is returned. */ }
+            }
         }
     }
 
