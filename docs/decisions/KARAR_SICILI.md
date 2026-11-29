@@ -1,5 +1,9 @@
 # Göymen ERP Karar Sicili v1.0
 
+Son mali düzeltme kararları: [ALS-D134/D135 — kesinleşmiş kaynak miktarının kayıtlı değer payı](SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md). Önceki kısmi düzeltmelerle miktar/değer sınırı korunur; mevcut fiş, vergi, cari borç ve fiziksel stok değişmez; ROL-D26 maker/checker ve dönem kuralları sürer. ERP iç düzeltmesi ile Mikro dış mutabakatı ayrıdır; doğrulanmış Mikro kanıtına kadar Work takibi açık, otomatik aktarım kapalıdır.
+
+Son dar kaynak kapsamı: [YOL-D44 / AI-D58 — mevcut SLA istisnaları ve C2 üç Work komut ailesi](SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md). Yeni eşik, yetki motoru, grant veya aktivasyon açılmaz; C3 bilinmeyen owner değerlendirmesini güvenli saymaz.
+
 Son kapanış kararları: [ALS-D133 / URN-D28 / AI-D57 — siparişsiz hizmette dar tek kontrol, temel birim transferinde kısmi kabul ve C8 üç araçlık sayı kapsamı](SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md). Kontrol gerçek kabulün içerik/sürümüne bağlıdır; kalan transfer miktarı yoldaki stokta açık kalır. C8 yalnız yetkili şirkete ait toplu sayı/tamlık/iş tarihini verir. Otomatik grant, tolerans, kayıp, stok silme veya dış aktivasyon açılmaz.
 
 Son zamanlı görev yönetimi kararı: [AI-D54 — mevcut şirket AI yönetim izniyle yalnız görev meta verisi ve kapatma](SINAN_KARARLARI_2026-11-29_ZAMANLI_AI_YONETIMI.md). Özet ve kişisel hafıza açılmaz; başka kullanıcı adına oluşturma, değiştirme veya yeniden etkinleştirme verilmez.
