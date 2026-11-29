@@ -30,6 +30,7 @@ public sealed class PurchasingInvoiceVariancesAiTool(IPurchaseIncomingInvoiceWor
     public const string AnyDecision = "any";
     public const string QuantityKind = "Quantity";
     public const string PriceKind = "Price";
+    public const string ExchangeRateKind = "ExchangeRate";
     public const int DefaultLimit = 10;
     public const int MaximumLimit = 25;
     public const int MaximumPages = 40;
@@ -148,7 +149,7 @@ public sealed class PurchasingInvoiceVariancesAiTool(IPurchaseIncomingInvoiceWor
                 var variances = new List<PurchasingInvoiceVarianceItemV1>();
                 foreach (var variance in invoice.Variances)
                 {
-                    if (variance.Kind is not (QuantityKind or PriceKind) || !units.TryGetValue(variance.InvoiceLineId, out var unitId)
+                    if (variance.Kind is not (QuantityKind or PriceKind or ExchangeRateKind) || !units.TryGetValue(variance.InvoiceLineId, out var unitId)
                         || !AiExactDecimalV1.TryParse(variance.Expected, out var expected)
                         || !AiExactDecimalV1.TryParse(variance.Actual, out var actual))
                     {
@@ -161,7 +162,7 @@ public sealed class PurchasingInvoiceVariancesAiTool(IPurchaseIncomingInvoiceWor
                         priceCount++;
                         priceByCurrency[invoice.CurrencyId] = checked(priceByCurrency.GetValueOrDefault(invoice.CurrencyId) + difference);
                     }
-                    else
+                    else if (variance.Kind == QuantityKind)
                     {
                         quantityCount++;
                     }
@@ -227,7 +228,8 @@ public sealed record PurchasingInvoiceVarianceInvoiceV1(
     bool Decided,
     IReadOnlyList<PurchasingInvoiceVarianceItemV1> Variances);
 
-/// <summary>A quantity difference names its line's unit; a price difference names the invoice currency.</summary>
+/// <summary>A quantity difference names its line's unit; a price difference names the invoice currency.
+/// Exchange-rate differences are ratios, without a quantity unit or money total.</summary>
 public sealed record PurchasingInvoiceVarianceItemV1(
     Guid InvoiceLineId,
     string Kind,

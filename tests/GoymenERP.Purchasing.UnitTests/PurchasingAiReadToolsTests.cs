@@ -270,6 +270,28 @@ public sealed class PurchasingAiReadToolsTests
     }
 
     [Fact]
+    public async Task Native_exchange_rate_variance_is_an_exact_ratio_and_never_a_price_total_or_quantity_count()
+    {
+        var owner = new FakeInvoices();
+        owner.Items.Add(Invoice(Company, Usd, decided: false, ("ExchangeRate", "35.125", "35.25"), ("Price", "10", "12")));
+        var result = await new PurchasingInvoiceVariancesAiTool(owner, new FakeAuthority(InvoicePermissions), new FixedTime(Now))
+            .ReadAsync(new AiToolInputV1("{}"), Context());
+        Assert.Equal(AiToolOutcomeV1.Succeeded, result.Outcome);
+        using var json = JsonDocument.Parse(result.ContentJson!);
+        var content = json.RootElement;
+        Assert.Equal(1, content.GetProperty("invoiceCount").GetInt32());
+        Assert.Equal(0, content.GetProperty("quantityVarianceCount").GetInt32());
+        Assert.Equal(1, content.GetProperty("priceVarianceCount").GetInt32());
+        Assert.Equal("2", Assert.Single(content.GetProperty("priceDifferenceByCurrency").EnumerateArray())
+            .GetProperty("priceDifferenceTotal").GetString());
+        var variance = content.GetProperty("items")[0].GetProperty("variances").EnumerateArray()
+            .Single(x => x.GetProperty("kind").GetString() == "ExchangeRate");
+        Assert.Equal("0.125", variance.GetProperty("difference").GetString());
+        Assert.Equal(JsonValueKind.Null, variance.GetProperty("unitId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, variance.GetProperty("currencyId").ValueKind);
+    }
+
+    [Fact]
     public async Task Invoice_variances_over_the_page_cap_withhold_the_counts()
     {
         var owner = new FakeInvoices { AlwaysHasNext = true };
