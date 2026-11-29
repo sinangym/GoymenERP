@@ -81,11 +81,19 @@ public sealed class PurchasingOrderStatusAiTool(IPurchasingOrderReadServiceV1 or
         {
             foreach (var wanted in statuses)
             {
+                if (rows.Count >= ScanLimit)
+                {
+                    // An unqueried status is not proven empty by the prior status's terminal page.
+                    complete = false;
+                    break;
+                }
                 string? cursor = null;
                 do
                 {
+                    var requested = Math.Min(PageSize, ScanLimit - rows.Count);
                     var page = await orders.GetOrderListAsync(
-                        new PurchaseOrderListQuery(PageSize, cursor, wanted, supplierPartyId), cancellationToken);
+                        new PurchaseOrderListQuery(requested, cursor, wanted, supplierPartyId), cancellationToken);
+                    if (page.Items.Count > requested) return new AiReadResultV1(AiToolOutcomeV1.Unavailable);
                     foreach (var item in page.Items)
                     {
                         if (item.CompanyId != context.CompanyId || !string.Equals(item.Status, wanted, StringComparison.Ordinal)
