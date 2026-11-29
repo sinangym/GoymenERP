@@ -8,6 +8,7 @@ import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { Button } from '../ui/Button'
 import { useReportCatalog } from './useReportCatalog'
+import { useReportDownloadScope } from './useReportDownloadScope'
 import { createSavedView, exportReport, fetchSavedViews, passivateSavedView, runReport, updateSavedView } from './reportingApi'
 import { REPORTING_ROUTE, type ReportColumn, type ReportDefinition, type ReportTable, type SavedView } from './reportingContract'
 import { namedProblem, refusalText } from './reportingProblems'
@@ -41,6 +42,7 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
   const context = contextKey(shell)
   const namespace = context === null ? null : contextKeyString(context)
   const boundary = useAuthBoundary()
+  const beginDownload = useReportDownloadScope()
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [submitted, setSubmitted] = useState<Readonly<Record<string, string>> | null>(null)
   const [page, setPage] = useState(1)
@@ -63,8 +65,10 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
 
   async function download(format: 'csv' | 'xlsx') {
     if (submitted === null) return
+    const controller = beginDownload()
     setMessage(T.exporting)
-    const outcome = await exportReport(company, definition.id, format, submitted, page, PAGE_SIZE, selected)
+    const outcome = await exportReport(company, definition.id, format, submitted, page, PAGE_SIZE, selected, controller.signal)
+    if (controller.signal.aborted) return
     setMessage(outcome.type === 'saved' ? T.exported : outcome.type === 'refused' ? refusalText(outcome.status, outcome.code) : T.exportFailed)
   }
 

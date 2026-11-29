@@ -6,6 +6,7 @@ import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { Button } from '../ui/Button'
 import { useReportCatalog } from './useReportCatalog'
+import { useReportDownloadScope } from './useReportDownloadScope'
 import { buildAuditorPackage } from './reportingApi'
 import { REPORTING_ROUTE } from './reportingContract'
 import { refusalText } from './reportingProblems'
@@ -20,6 +21,7 @@ export function AuditorPackagePage() {
 
 function AuditorPackageBody() {
   const { shell, company, query, catalog } = useReportCatalog()
+  const beginDownload = useReportDownloadScope()
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [message, setMessage] = useState<string | null>(null)
@@ -35,9 +37,13 @@ function AuditorPackageBody() {
     <p className={styles.note}>{T.auditorScope}</p>
     <form className={styles.form} onSubmit={(event) => {
       event.preventDefault()
+      const controller = beginDownload()
       setMessage(T.exporting)
-      void buildAuditorPackage(company, from, to).then((outcome) => setMessage(outcome.type === 'saved' ? T.exported
-        : outcome.type === 'refused' ? refusalText(outcome.status, outcome.code) : T.exportFailed))
+      void buildAuditorPackage(company, from, to, controller.signal).then((outcome) => {
+        if (controller.signal.aborted) return
+        setMessage(outcome.type === 'saved' ? T.exported
+          : outcome.type === 'refused' ? refusalText(outcome.status, outcome.code) : T.exportFailed)
+      })
     }}>
       <label><span>{T.auditorFrom}</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
       <label><span>{T.auditorTo}</span><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>

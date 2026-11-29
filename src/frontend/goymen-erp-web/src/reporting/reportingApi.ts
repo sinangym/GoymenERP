@@ -50,6 +50,7 @@ export type FileOutcome =
 const MEDIA_TYPES = new Set(['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip'])
 
 async function downloadFile(companyId: string, path: string, body: object, fallbackName: string, signal?: AbortSignal): Promise<FileOutcome> {
+  if (signal?.aborted) return { type: 'failed' }
   let response: Response
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -74,7 +75,7 @@ async function downloadFile(companyId: string, path: string, body: object, fallb
   if (!MEDIA_TYPES.has(mediaType)) return { type: 'failed' }
   try {
     const blob = await response.blob()
-    if (blob.size === 0) return { type: 'failed' }
+    if (signal?.aborted || blob.size === 0) return { type: 'failed' }
     const fileName = attachmentFileName(response.headers.get('Content-Disposition')) ?? fallbackName
     saveOrderPdf(blob, fileName)
     return { type: 'saved', fileName }

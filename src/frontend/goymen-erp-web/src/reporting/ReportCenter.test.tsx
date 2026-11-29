@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { RouterProvider, createMemoryRouter } from 'react-router'
@@ -8,6 +8,7 @@ import { AppShell } from '../shell/AppShell'
 import { COMPANY_A, installFetch, json } from '../settings/testHarness'
 import { reportingRoutes } from './reportingRoutes'
 import { REPORTING_TEXT as T } from './reportingText'
+import { AUDITOR_PACKAGE_PATH } from './reportingContract'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
@@ -32,6 +33,42 @@ const table = {
   summary: [{ id: 'bucketKg:0-30', value: '1250.5' }, { id: 'pageTotalKg', value: '1250.5' }], sourceStatuses: [], generatedAtUtc: '2026-11-22T09:00:00Z',
 }
 const noViews = { companyId: COMPANY_A, reportId: 'stock-aging', items: [] }
+
+it.each(['report', 'auditor'] as const)('does not save a late %s blob after its authorized screen has left', async (kind) => {
+  const createObjectURL = vi.fn(() => 'blob:departed-report')
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+  let releaseBlob!: (value: Blob) => void
+  const pendingBlob = new Promise<Blob>(resolve => { releaseBlob = resolve })
+  const readBlob = vi.fn(() => pendingBlob)
+  installFetch({ capabilities: [], respond: (url) => {
+    if (url.endsWith('/reporting/reports')) return json(catalog([agingDefinition], true))
+    if (url.includes('/reporting/saved-views?')) return json(noViews)
+    if (url.includes('/reporting/reports/stock-aging?')) return json(table)
+    if (url.includes('/exports') || url.endsWith(AUDITOR_PACKAGE_PATH)) {
+      const response = new Response('SENTETIK', { status: 200, headers: {
+        'Content-Type': kind === 'report' ? 'text/csv' : 'application/zip' } })
+      response.blob = readBlob
+      return response
+    }
+    return undefined
+  } })
+  mount(kind === 'report' ? '/raporlar/stock-aging' : '/raporlar/denetci-paketi')
+  const user = userEvent.setup()
+  if (kind === 'report') {
+    await user.type(await screen.findByLabelText(/Ölçüm tarihi/), '2026-11-22')
+    await user.click(screen.getByRole('button', { name: T.run }))
+    await screen.findByText('SENTETIK-ETK-1')
+    await user.click(screen.getByRole('button', { name: T.exportCsv }))
+  } else {
+    await user.type(await screen.findByLabelText(T.auditorFrom), '2026-11-01')
+    await user.type(screen.getByLabelText(T.auditorTo), '2026-11-22')
+    await user.click(screen.getByRole('button', { name: T.auditorBuild }))
+  }
+  await waitFor(() => expect(readBlob).toHaveBeenCalledOnce())
+  cleanup()
+  await act(async () => { releaseBlob(new Blob(['SENTETIK'])); await pendingBlob })
+  expect(createObjectURL).not.toHaveBeenCalled()
+})
 const problem = (status: number, code: string) => new Response(JSON.stringify({ status, code }), { status, headers: { 'Content-Type': 'application/problem+json' } })
 
 describe('report centre', () => {

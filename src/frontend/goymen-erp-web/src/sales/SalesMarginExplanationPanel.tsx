@@ -53,6 +53,9 @@ function MarginExplanationBody({ namespace, routeEntryGeneration, companyId, dra
     query.isPending ? { kind: 'initial-loading' } : classifyOutcome(query.data ?? { type: 'malformed' })
   ) as RemoteViewState<MarginExplanation>
   if (state.kind !== 'ready') return <StateBlock state={state} subject={T.subject} onRetry={() => void query.refetch()} />
+  if (state.data.version !== version) {
+    return <StateBlock state={{ kind: 'conflict' }} subject={T.subject} onRetry={() => void query.refetch()} />
+  }
   const explanation = state.data
   return (
     <div data-testid={`sales-margin-explain-${lineNo}-body`}>

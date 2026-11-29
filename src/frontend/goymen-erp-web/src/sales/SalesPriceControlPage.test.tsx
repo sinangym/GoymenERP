@@ -273,14 +273,14 @@ describe('UI-50 S-05 price, discount, margin and risk control', () => {
     expect(screen.getByTestId('sales-price-control-margin-line-1-percent').textContent).toBe('%-20.00')
   })
 
-  it('WP11 golden G01: "Açıkla" reads the server steps only when opened and they end on the margin shown', async () => {
+  it.each(['3', '2', '4'])('WP11 golden G01: "Açıkla" binds trace version %s to the displayed margin version', async (explanationVersion) => {
     // G01: 100 kg × 10,00 TL = 1000,00 net; 7,1234 TL/kg × 100 = 712,34 cost; 287,66 TL, %28,77.
     const computed = { lineId: LINE, lineNo: 1, state: 'Computed', unavailableReason: null, amount: '287.66', currencyId: FUNCTIONAL,
       percent: '28.77', percentUnavailableReason: null }
     const step = (code: string, operation: string, operands: string[], value: string, scale: number | null = null) =>
       ({ code, operation, operands, value, currencyId: null, unitId: null, scale })
     const explanation = {
-      contractVersion: 1, draftId: DRAFT, version: '3', kind: 'Preview', calculatorVersion: 'sales-line-margin/1', margin: computed,
+      contractVersion: 1, draftId: DRAFT, version: explanationVersion, kind: 'Preview', calculatorVersion: 'sales-line-margin/1', margin: computed,
       steps: [step('net_sale', 'input', [], '1000.00'), step('unit_cost', 'input', [], '7.1234'), step('quantity', 'input', [], '100'),
         step('total_cost', 'multiply', ['unit_cost', 'quantity'], '712.3400'),
         step('margin_exact', 'subtract', ['net_sale', 'total_cost'], '287.6600'),
@@ -302,6 +302,13 @@ describe('UI-50 S-05 price, discount, margin and risk control', () => {
     expect(reads).toBe(0)
     await userEvent.click(screen.getByTestId('sales-margin-explain-1-toggle'))
 
+    if (explanationVersion !== '3') {
+      expect((await screen.findByRole('alert')).getAttribute('data-state')).toBe('conflict')
+      expect(screen.queryByTestId('sales-margin-explain-1-steps')).toBeNull()
+      expect(screen.queryByTestId('sales-margin-explain-1-sources')).toBeNull()
+      expect(reads).toBe(1)
+      return
+    }
     const steps = await screen.findByTestId('sales-margin-explain-1-steps')
     expect(within(steps).getByTestId('sales-margin-explain-1-steps-margin_amount').textContent)
       .toBe(screen.getByTestId('sales-price-control-margin-line-1-amount').textContent)
