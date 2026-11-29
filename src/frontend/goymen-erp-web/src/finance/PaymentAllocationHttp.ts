@@ -53,7 +53,8 @@ export async function sendPaymentAllocation(companyId: string, key: string, requ
     if (decoded.value.outcome === 'Succeeded') {
       const item = decoded.value.resource
       if (item.id !== request.body.allocationId || (request.operation === 'release' ? item.status !== 'Released' || item.releaseReason !== request.body.reason
-        : item.status !== 'Active' || item.sourceId !== request.body.paymentId || item.openItemId !== request.body.openItemId
+          || (item.releaseEconomicDate ?? undefined) !== request.body.economicDate
+        : item.status !== 'Active' || (item.economicDate ?? undefined) !== request.body.economicDate || item.sourceId !== request.body.paymentId || item.openItemId !== request.body.openItemId
           || item.amount !== request.body.amount || item.reason !== request.body.reason
           || (request.body.allocationAccountId !== undefined && (item.allocationAccountId !== request.body.allocationAccountId
             || item.allocationPartyId !== request.body.allocationPartyId)))) return { kind: 'unknown' }

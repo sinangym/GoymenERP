@@ -37,13 +37,22 @@ describe('Payment allocation bounded beneficiary contract', () => {
   it('blocks a replacement command and recovers the identical request after an uncertain response', () => {
     const slot = 'SENTETIK-payment-contract'
     const body: PaymentAllocationRequest = { operation: 'create', body: { allocationId: id(11), paymentId: payment, expectedPaymentVersion: '3',
-      openItemId: id(9), expectedOpenItemVersion: '4', amount: '10.00', reason: 'SENTETIK', allocationPartyId: successor, allocationAccountId: successorAccount } }
+      openItemId: id(9), expectedOpenItemVersion: '4', amount: '10.00', reason: 'SENTETIK', allocationPartyId: successor, allocationAccountId: successorAccount, economicDate: '2026-11-30' } }
     const first = reservePaymentAllocation(slot, body)!
     expect(reservePaymentAllocation(slot, body)).toBeNull()
     expect(Object.isFrozen(first.request.body)).toBe(true)
     expect(recoverPaymentAllocation(slot)?.phase).toBe('unknown')
     const retry = retryPaymentAllocation(slot)!
     expect(retry.key).toBe(first.key); expect(retry.request).toBe(first.request)
+    expect(retry.request.body.economicDate).toBe('2026-11-30')
     settlePaymentAllocation(slot, first.key)
   })
+})
+
+it('uses the same strict optional calendar-date evidence on the genuine payment wire', () => {
+  const decoded = decodePaymentAllocation({ ...allocation(), economicDate: '2026-11-30' }, company)
+  expect(decoded.ok && decoded.value.economicDate).toBe('2026-11-30')
+  expect(decodePaymentAllocation({ ...allocation(), economicDate: null }, company).ok).toBe(true)
+  expect(decodePaymentAllocation({ ...allocation(), economicDate: '2026-02-30' }, company).ok).toBe(false)
+  expect(decodePaymentAllocation({ ...allocation(), releaseEconomicDate: '2026-12-05' }, company).ok).toBe(false)
 })

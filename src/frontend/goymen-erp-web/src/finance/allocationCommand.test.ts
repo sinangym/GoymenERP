@@ -74,3 +74,19 @@ describe('Finance allocation command boundary', () => {
       { ...binding, actorId: 'actor-b' }, request))
   })
 })
+
+
+it('binds each original command reply to its own economic date without substituting audit or the other event date', () => {
+  if (request.operation !== 'allocation-create') throw new Error('Expected create fixture')
+  const create: AllocationCommandRequest = { operation: 'allocation-create', body: { ...request.body, economicDate: '2026-11-30' } }
+  expect(classifyAllocationReply(success(resource({ economicDate: '2026-11-30' })), { companyId: COMPANY }, create).type).toBe('succeeded')
+  for (const economicDate of [undefined, null, '2026-12-01'])
+    expect(classifyAllocationReply(success(resource({ ...(economicDate === undefined ? {} : { economicDate }) })), { companyId: COMPANY }, create).type).toBe('unknown')
+  const release: AllocationCommandRequest = { operation: 'allocation-release', body: { allocationId: ALLOCATION,
+    expectedAllocationVersion: '1', expectedOpenItemVersion: '2', reason: 'SENTETIK', economicDate: '2026-12-05' } }
+  const closed = { status: 'Released', version: '2', releasedBy: 'actor-b', releasedAtUtc: '2026-12-06T08:00:00Z', releaseReason: 'SENTETIK', economicDate: '2026-11-30' }
+  expect(classifyAllocationReply(success(resource({ ...closed, releaseEconomicDate: '2026-12-05' })), { companyId: COMPANY }, release).type).toBe('succeeded')
+  expect(classifyAllocationReply(success(resource({ ...closed, releaseEconomicDate: '2026-12-06' })), { companyId: COMPANY }, release).type).toBe('unknown')
+  const binding = { sessionEpoch: 1, actorId: 'actor-a', companyId: COMPANY }
+  expect(allocationAttemptIdentity(binding, create)).not.toBe(allocationAttemptIdentity(binding, { ...create, body: { ...create.body, economicDate: '2026-12-01' } }))
+})

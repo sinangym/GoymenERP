@@ -1,3 +1,4 @@
+import { ALLOCATION_ECONOMIC_DATE_TEXT as DATE } from './allocationEconomicDateText'
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -293,6 +294,9 @@ describe('AllocationPage', () => {
     const view = renderFinance(ui(), { port: null, shell: shellFor(COMPANY_A, 1,
       [FINANCE_CAPABILITY.allocationsList, FINANCE_CAPABILITY.allocationsWrite]) })
 
+    const releaseDateInput = await screen.findByLabelText(DATE.release)
+    expect((releaseDateInput as HTMLInputElement).value).toBe('')
+    fireEvent.change(releaseDateInput, { target: { value: '2026-12-05' } })
     fireEvent.change(await screen.findByLabelText('Bırakma nedeni'), { target: { value: 'Yanlış dağıtım' } })
     fireEvent.click(screen.getByRole('button', { name: 'Dağıtımı bırak' }))
     await waitFor(() => expect(postCalls).toHaveLength(1))
@@ -308,6 +312,9 @@ describe('AllocationPage', () => {
     const secondHeaders = new Headers(postCalls[1].headers)
     expect(secondHeaders.get('Idempotency-Key')).toBe(firstHeaders.get('Idempotency-Key'))
     expect(postCalls[1].body).toBe(postCalls[0].body)
+    expect(JSON.parse(String(postCalls[0].body)).economicDate).toBe('2026-12-05')
+    expect((screen.getByLabelText(DATE.release) as HTMLInputElement).value).toBe('2026-12-05')
+    expect((screen.getByLabelText(DATE.release) as HTMLInputElement).disabled).toBe(true)
   })
 
   it('keeps an unknown release through 403 and restores its same-key retry only after current capability returns', async () => {
