@@ -1473,8 +1473,9 @@ it.each([
  expect(decodeWorkDecisionPreview(value,company,journalKind,id)).toBeNull()
 })
 
-// Only the nine native owners with a postcommit release fence keep a first 403 ambiguous.
-const releaseFencedSalesCommands = [
+// Only the native owners with a postcommit release fence keep a first 403 ambiguous.
+const releaseFencedCommands = [
+ {kind:priceKind,request},
  {kind:'sales.request.v1',request},
  {kind:'sales.quote-conversion-request.v1',request:{...request,salesQuoteConversion:{quoteId:id,requestNo:1,subjectRevision:0,requestVersion:'1'}}},
  {kind:'sales.price-floor-exception.v1',request:{...request,salesPriceFloor:{lines:[{lineId:id,reason:'SENTETIK native floor reason'}]}}},
@@ -1485,15 +1486,15 @@ const releaseFencedSalesCommands = [
  {kind:'sales.contract-discount.v1',request},
  {kind:'sales.customer-return.v1',request},
 ] satisfies readonly {kind:import('./workDecisionApi').WorkDecisionKind;request:import('./workDecisionApi').WorkDecisionRequest}[]
-describe('native Sales postcommit authorization boundary',()=>{
- it.each(releaseFencedSalesCommands)('keeps first403 unknown and reports authorization for $kind',async({kind:ownerKind,request:command})=>{
+describe('native owner postcommit authorization boundary',()=>{
+ it.each(releaseFencedCommands)('keeps first403 unknown and reports authorization for $kind',async({kind:ownerKind,request:command})=>{
   const fetch=vi.fn<typeof globalThis.fetch>(async()=>new Response('{}',{status:403})),report=vi.fn();vi.stubGlobal('fetch',fetch)
   expect(isWorkDecisionRequest(command,ownerKind)).toBe(true)
   expect(await sendWorkDecision(company,ownerKind,id,command,'SENTETIK-frozen',report)).toEqual({type:'unknown',reason:'unexpected'})
   expect(report).toHaveBeenCalledExactlyOnceWith(403);expect(fetch).toHaveBeenCalledTimes(1)
   expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual(command)
  })
- it.each(releaseFencedSalesCommands)('keeps first401 refused for $kind',async({kind:ownerKind,request:command})=>{
+ it.each(releaseFencedCommands)('keeps first401 refused for $kind',async({kind:ownerKind,request:command})=>{
   const report=vi.fn();vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}',{status:401})))
   expect((await sendWorkDecision(company,ownerKind,id,command,'SENTETIK-frozen',report)).type).toBe('refused')
   expect(report).not.toHaveBeenCalled() // Existing scoped-attempt observer reports ordinary refused401.

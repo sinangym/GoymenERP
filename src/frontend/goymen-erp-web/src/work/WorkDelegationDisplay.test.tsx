@@ -7,7 +7,7 @@ import { ShellProvider } from '../shell/ShellProvider'
 import { AppShell } from '../shell/AppShell'
 import { COMPANY_A, COMPANY_B, IDENTITY, installFetch, json, problem } from '../settings/testHarness'
 import { workRoutes } from './workRoutes'
-import { decodeDelegationPage } from './workDelegationApi'
+import { createDelegation, decodeDelegationPage } from './workDelegationApi'
 import { WORK_DECISION_TEXT as T } from './workDecisionText'
 import { WORK_MANAGEMENT_TEXT as M } from './workManagementText'
 
@@ -28,6 +28,23 @@ function mount(route=`/onaylarim/${kind}/${id}`) {
 afterEach(()=>{cleanup();clients.splice(0).forEach(client=>client.clear());vi.unstubAllGlobals();vi.restoreAllMocks();sessionStorage.clear()})
 
 describe('authorized delegation display names (SENTETIK)',()=>{
+  it('reconciles the original create key after native revocation without accepting a fresh revoked create', async () => {
+    const created = row()
+    const revoked = { ...created, version: '2', revokedByUserId: delegator,
+      revokedAtUtc: '2026-11-27T09:00:00Z', revocationReason: 'SENTETIK revoked later' }
+    const body = { kind, delegateUserId: created.delegateUserId, startsAtUtc: created.startsAtUtc,
+      endsAtUtc: created.endsAtUtc, reason: created.reason, delegatorUserId: delegator }
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify(revoked), { status: 201,
+      headers: { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'SENTETIK-original' } }))
+    vi.stubGlobal('fetch', fetch)
+    expect(await createDelegation(COMPANY_A, body, 'SENTETIK-original-key')).toEqual({ type: 'applied', data: revoked, replayed: true })
+    fetch.mockResolvedValue(new Response(JSON.stringify(revoked), { status: 201 }))
+    expect((await createDelegation(COMPANY_A, body, 'SENTETIK-new-key')).type).toBe('unknown')
+    fetch.mockResolvedValue(new Response(JSON.stringify({ ...revoked, reason: 'SENTETIK different create' }), { status: 201,
+      headers: { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'SENTETIK-original' } }))
+    expect((await createDelegation(COMPANY_A, body, 'SENTETIK-original-key')).type).toBe('unknown')
+  })
+
   it('accepts exact owner-page name bindings and rejects foreign, duplicate or malformed identities',()=>{
     const value=page([row()],0,false,[{userId:delegator,displayName:'SENTETIK Ali'}])
     expect(decodeDelegationPage(value,COMPANY_A,0)?.people[0].displayName).toBe('SENTETIK Ali')

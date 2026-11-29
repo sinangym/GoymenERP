@@ -47,7 +47,7 @@ export type WorkCommandOutcome<T> =
   | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'server' | 'unexpected' }
 
 export async function postWorkCommand<T>(path: string, companyId: string, idempotencyKey: string | null, body: object | null, success: number,
-  decode: (raw: unknown) => T | null): Promise<WorkCommandOutcome<T>> {
+  decode: (raw: unknown, replayed: boolean) => T | null): Promise<WorkCommandOutcome<T>> {
   let response: Response
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -69,7 +69,7 @@ export async function postWorkCommand<T>(path: string, companyId: string, idempo
   let raw: unknown = null
   try { raw = await response.json() } catch { raw = null }
   if (response.status === success) {
-    const data = decode(raw)
+    const data = decode(raw, replayHeader)
     return data === null ? { type: 'unknown', reason: 'unexpected' } : { type: 'applied', data, replayed: replayHeader }
   }
   if (response.status >= 500) return { type: 'unknown', reason: 'server' }
@@ -116,22 +116,32 @@ export const markNoteRead = (companyId: string, noteId: string): Promise<WorkCom
 
 /**
  * Pending idempotency keys survive a reload in sessionStorage, scoped to session epoch, actor, company and target, so an
- * unknown outcome is retried with the same key. Storage failures fall back to a fresh key (never a crash).
+ * unknown outcome is retried with the same key. If storage is unavailable, the current page still retains the key.
  */
+const pendingKeys = new Map<string, string | null>()
+
 export function pendingKey(scope: string): string {
-  try {
-    const existing = sessionStorage.getItem(scope)
-    if (existing !== null && existing.length > 0 && existing.length <= 128) return existing
-    const key = crypto.randomUUID()
-    sessionStorage.setItem(scope, key)
-    return key
-  } catch {
-    return crypto.randomUUID()
+  const retained = pendingKeys.get(scope)
+  if (typeof retained === 'string') return retained
+  // A settled marker also prevents reusing an old stored key if removing it failed.
+  if (retained === undefined) {
+    try {
+      const existing = sessionStorage.getItem(scope)
+      if (existing !== null && existing.length > 0 && existing.length <= 128) {
+        pendingKeys.set(scope, existing)
+        return existing
+      }
+    } catch { /* keep this page's attempt below */ }
   }
+  const key = crypto.randomUUID()
+  pendingKeys.set(scope, key)
+  try { sessionStorage.setItem(scope, key) } catch { /* page-local retry still uses the retained key */ }
+  return key
 }
 
 export function settleKey(scope: string): void {
-  try { sessionStorage.removeItem(scope) } catch { /* storage unavailable: nothing to settle */ }
+  pendingKeys.set(scope, null)
+  try { sessionStorage.removeItem(scope) } catch { /* ignore the stale stored key for this page */ }
 }
 
 export const commandScope = (action: string, sessionEpoch: number, actorId: string, companyId: string, target: string) =>

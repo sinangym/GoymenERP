@@ -57,14 +57,14 @@ export const isCreateDelegation = (v: unknown): v is CreateDelegation => record(
 export const isRevokeDelegation = (v: unknown): v is RevokeDelegation => record(v)
   && hasExactKeys(v,['expectedVersion','reason']) && v.expectedVersion === '1' && text(v.reason)
 async function command(company: string, path: string, key: string, body: object, status: number,
-  accepts: (row: Delegation) => boolean): Promise<CommandOutcome<Delegation>> {
-  const answer = await postWorkCommand(path,company,key,body,status,v => {
-    const row=decodeDelegation(v,company); return row !== null && accepts(row) ? row : null
+  accepts: (row: Delegation, replayed: boolean) => boolean): Promise<CommandOutcome<Delegation>> {
+  const answer = await postWorkCommand(path,company,key,body,status,(v,replayed) => {
+    const row=decodeDelegation(v,company); return row !== null && accepts(row,replayed) ? row : null
   })
   return answer.type !== 'refused' ? answer : { ...answer, companyId: null, groupCode: null }
 }
 export const createDelegation = (company: string, body: CreateDelegation, key: string) => command(company,'/work/delegations',key,body,201,
-  row => row.kind === body.kind && same(row.delegateUserId,body.delegateUserId) && row.version === '1'
+  (row,replayed) => row.kind === body.kind && same(row.delegateUserId,body.delegateUserId) && (row.version === '1' || replayed && row.version === '2')
     && Date.parse(row.startsAtUtc) === Date.parse(body.startsAtUtc) && Date.parse(row.endsAtUtc) === Date.parse(body.endsAtUtc)
     && row.reason === body.reason && (body.delegatorUserId === null || same(row.delegatorUserId,body.delegatorUserId)))
 export const revokeDelegation = (company: string, id: string, body: RevokeDelegation, key: string) => command(company,
