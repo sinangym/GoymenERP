@@ -150,8 +150,9 @@ public sealed class AiCriticalRoleRequestPreparationTests
     [Fact]
     public void Canonical_declarations_produce_only_code_prerequisite_candidates_not_effective_grants()
     {
-        var registry = new ShellCapabilityRegistry([new CounterpartyShellCapabilityProvider()],
-            new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail]));
+        GoymenERP.BuildingBlocks.Shell.IShellCapabilityProvider[] providers = [new CounterpartyShellCapabilityProvider()];
+        var registry = new ShellCapabilityRegistry(providers,
+            new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
         var permission = registry.Registrations.SelectMany(x => x.Declaration.RequiredPermissions).First();
         var source = new AiCriticalRoleRequestSourceV1(Company, "SyntheticActor", new string('a', 64), [], 0,
             new(Company, Target, Role, [], [new(permission, ErpPermissions.IsCritical(permission))], [permission], [],
