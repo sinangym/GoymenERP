@@ -21,6 +21,38 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
 {
     [SqlServerFact]
+    public async Task Manual_bank_approval_commit_and_dispose_authority_loss_withholds_result_and_preserves_original_receipt()
+    {
+        await using var run = await ManualApprovalRun();
+        foreach (var phase in new[] { "commit", "dispose" })
+        {
+            var id = await ManualApprovalDraft(run);
+            var release = new ManualApprovalReleaseProbe(phase) { Armed = true };
+            await using var scope = new ManualApprovalScope(run, extra: release);
+            scope.Permissions.BeforeRead = () => release.Lost ? PermissionDecision.Denied : PermissionDecision.Allowed;
+            var refused = await scope.Approve(id, "release-" + phase);
+            Assert.True(release.Lost);
+            Assert.Equal(CommandOutcome.Denied, refused.Outcome); Assert.Null(refused.Resource);
+            Assert.Null(scope.Database.Database.CurrentTransaction); Assert.False(scope.Writer.HasPendingDrafts);
+            Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM finance.ManualBankPayments WHERE Id=@id", ("@id", id)));
+            Assert.Equal(1, await ManualApprovalCommands(run, id)); Assert.Equal(1, await ManualApprovalAudits(run, id));
+            release.Armed = false; release.Lost = false;
+            var original = await scope.Approve(id, "release-" + phase);
+            Assert.Equal(CommandOutcome.Succeeded, original.Outcome); Assert.True(original.IsReplay);
+            Assert.Equal(scope.Correlation, original.OriginalCorrelationId);
+            release.Armed = true;
+            var hiddenReplay = await scope.Approve(id, "release-" + phase);
+            Assert.True(release.Lost); Assert.Equal(CommandOutcome.Denied, hiddenReplay.Outcome); Assert.Null(hiddenReplay.Resource);
+            release.Armed = false; release.Lost = false;
+            var restored = await scope.Approve(id, "release-" + phase);
+            Assert.True(restored.IsReplay); Assert.Equal(original.Resource, restored.Resource);
+            Assert.Equal(original.OriginalCorrelationId, restored.OriginalCorrelationId);
+            Assert.Equal(1, await ManualApprovalCommands(run, id)); Assert.Equal(1, await ManualApprovalAudits(run, id));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutgoingMoneyEvents WHERE PaymentId=@id", ("@id", id)));
+        }
+    }
+
+    [SqlServerFact]
     public async Task Manual_bank_approval_revoked_before_save_after_save_or_before_commit_rolls_back_native_receipt_and_actual_audit()
     {
         await using var run = await ManualApprovalRun();
@@ -218,6 +250,8 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
             options.AddInterceptors(new AuditSaveChangesInterceptor(Collector, Company));
             if (probe is not null) options.AddInterceptors(probe);
             if (extra is not null) options.AddInterceptors(extra);
+            if (extra is ManualApprovalReleaseProbe release)
+                options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
             Database = new(options.Options, Company);
             var core = new ManualBankPaymentService(Database, Company, User, Permissions,
                 new SyntheticParties(new SyntheticGate()), new UnavailableManualBankPaymentDocumentValidationPort(),
@@ -263,6 +297,18 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
         public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData data, int result, CancellationToken token = default)
         { if (data.Context is FinanceDbContext && Attempts > 0) Saved = true; return ValueTask.FromResult(result); }
     }
+    private sealed class ManualApprovalReleaseProbe(string phase) : DbTransactionInterceptor
+    {
+        public bool Armed, Lost;
+        public void Disposed() { if (Armed && phase == "dispose") Lost = true; }
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData data,
+            CancellationToken token = default)
+        {
+            if (Armed && phase == "commit") Lost = true;
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class ManualApprovalRollbackFailure : DbTransactionInterceptor
     {
         public int Attempts;

@@ -65,8 +65,15 @@ internal sealed class GuardedManualBankPaymentService(ManualBankPaymentService c
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        try { return await RunAsync(false); }
-        catch (ApprovalSaveRace) { return await RunAsync(true); }
+        ManualBankPaymentCommandResult completed;
+        try { completed = await RunAsync(false); }
+        catch (ApprovalSaveRace) { completed = await RunAsync(true); }
+        // RunAsync owns commit and disposal. A late refusal withholds the response,
+        // without aborting the committed effect or replacing its original receipt.
+        if (completed.Outcome is CommandOutcome.Denied or CommandOutcome.Unavailable) return completed;
+        try { await core.RequireOwnedApprovalFenceAsync(context, request.PaymentId, cancellationToken); }
+        catch (ManualBankPaymentService.OwnedApprovalRefusal refused) { return refused.Result; }
+        return completed;
 
         async Task<ManualBankPaymentCommandResult> RunAsync(bool replayOnly)
         {
