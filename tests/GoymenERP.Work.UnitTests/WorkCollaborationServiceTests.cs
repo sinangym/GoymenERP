@@ -43,6 +43,83 @@ public sealed partial class WorkCollaborationServiceTests
         Assert.Single(harness.Audit.Events, item => item.EventType == "work.note.added.v1" && item.IdempotencyKey == "k1");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Note_command_replay_hides_the_body_and_other_readers_after_owner_record_access_is_revoked(bool passivate)
+    {
+        var harness = new Harness();
+        var request = new AddWorkNoteRequestV1("SENTETIK private owner note", [Reader], null);
+        var createMetadata = Meta("owner-create");
+        var created = await harness.Service(Writer, WorkPermissionManifestV1.NotesWrite)
+            .AddNoteAsync("sales-order-draft", Draft, request, createMetadata);
+        var read = await harness.Service(Reader).MarkNoteReadAsync(created.Note.Id);
+        var passiveMetadata = Meta("owner-passivate");
+        if (passivate)
+            await harness.Service(Writer, WorkPermissionManifestV1.NotesWrite)
+                .PassivateNoteAsync(created.Note.Id, new("SENTETIK superseded"), passiveMetadata);
+        harness.Records.DeniedActors.Add(Writer);
+        var service = harness.Service(Writer, WorkPermissionManifestV1.NotesWrite);
+        Assert.Equal(404, (await Assert.ThrowsAsync<WorkCollaborationException>(() =>
+            service.ListNotesAsync("sales-order-draft", Draft, true))).Status);
+        WorkNoteResponseV1? released = null;
+        var denied = await Assert.ThrowsAsync<WorkCollaborationException>(async () => released = passivate
+            ? await service.PassivateNoteAsync(created.Note.Id, new("SENTETIK superseded"), passiveMetadata)
+            : await service.AddNoteAsync("sales-order-draft", Draft, request, createMetadata));
+        Assert.Equal((404, "not_found"), (denied.Status, denied.Code));
+        Assert.Null(released);
+        harness.Records.DeniedActors.Remove(Writer);
+        var replay = passivate
+            ? await service.PassivateNoteAsync(created.Note.Id, new("SENTETIK superseded"), passiveMetadata)
+            : await service.AddNoteAsync("sales-order-draft", Draft, request, createMetadata);
+        Assert.True(replay.IsReplay);
+        Assert.Equal(created.Note.Id, replay.Note.Id);
+        Assert.Equal(passivate ? passiveMetadata.CorrelationId : createMetadata.CorrelationId, replay.OriginalCorrelationId);
+        Assert.Equal((Reader, "Okur", read.ReadAtUtc),
+            (Assert.Single(replay.Note.Reads).UserId, replay.Note.Reads[0].DisplayName, replay.Note.Reads[0].ReadAtUtc));
+        await using var database = harness.Database();
+        Assert.Single(await database.RecordNotes.ToArrayAsync());
+        Assert.Single(await database.RecordNoteReads.ToArrayAsync());
+        Assert.Equal(passivate ? 1 : 0, await database.RecordNotePassivations.CountAsync());
+        Assert.Equal(passivate ? 2 : 1, await database.CollaborationAttempts.CountAsync());
+        Assert.Single(await database.InboxNotifications.ToArrayAsync());
+        Assert.Equal(passivate ? 2 : 1, harness.Audit.Events.Count);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Note_command_response_rechecks_the_owner_after_resolving_other_readers_names(bool passivate, bool replay)
+    {
+        var harness = new Harness();
+        var request = new AddWorkNoteRequestV1("SENTETIK late private note", null, null);
+        var created = await harness.Service(Writer, WorkPermissionManifestV1.NotesWrite)
+            .AddNoteAsync("sales-order-draft", Draft, request, Meta("late-create"));
+        await harness.Service(Reader).MarkNoteReadAsync(created.Note.Id);
+        if (passivate && replay)
+            await harness.Service(Writer, WorkPermissionManifestV1.NotesWrite)
+                .PassivateNoteAsync(created.Note.Id, new("SENTETIK passive"), Meta("late-passivate"));
+        harness.People.BeforeResolveAsync = async _ =>
+        {
+            await Task.Yield();
+            harness.Records.DeniedActors.Add(Writer);
+        };
+        WorkNoteResponseV1? released = null;
+        var service = harness.Service(Writer, WorkPermissionManifestV1.NotesWrite);
+        var denied = await Assert.ThrowsAsync<WorkCollaborationException>(async () => released = passivate
+            ? await service.PassivateNoteAsync(created.Note.Id, new("SENTETIK passive"), Meta("late-passivate"))
+            : await service.AddNoteAsync("sales-order-draft", Draft, request, Meta(replay ? "late-create" : "late-create-fresh")));
+        Assert.Equal((404, "not_found"), (denied.Status, denied.Code));
+        Assert.Null(released);
+        await using var database = harness.Database();
+        Assert.Equal(!passivate && !replay ? 2 : 1, await database.RecordNotes.CountAsync());
+        Assert.Single(await database.RecordNoteReads.ToArrayAsync());
+        Assert.Equal(passivate ? 1 : 0, await database.RecordNotePassivations.CountAsync());
+        Assert.Equal(passivate || !replay ? 2 : 1, await database.CollaborationAttempts.CountAsync());
+    }
+
     [Fact]
     public async Task A_mention_of_someone_who_cannot_read_the_record_or_is_not_a_member_refuses_the_whole_note_without_saving()
     {
@@ -198,6 +275,7 @@ public sealed partial class WorkCollaborationServiceTests
     {
         private readonly string name = Guid.NewGuid().ToString("N");
         public FakeRecords Records { get; } = new();
+        public FakePeople People { get; } = new();
         public CollectingAudit Audit { get; } = new();
         public MutableTime Time { get; } = new() { Now = Now };
 
@@ -215,7 +293,7 @@ public sealed partial class WorkCollaborationServiceTests
             var user = new FakeUser(actor, allowedCompany ?? Company);
             Records.Actor = actor;
             return new WorkCollaborationServiceV1(new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseInMemoryDatabase(name).Options, company),
-                company, user, new FakeAuthority(permission), Records, new FakePeople(), Audit, new FakeCorrelation(), Time);
+                company, user, new FakeAuthority(permission), Records, People, Audit, new FakeCorrelation(), Time);
         }
 
         public WorkCollaborationMaintenanceV1 Maintenance(WorkDigestScheduleV1 schedule)
@@ -231,13 +309,14 @@ public sealed partial class WorkCollaborationServiceTests
     {
         public Guid? Actor { get; set; }
         public bool Unavailable { get; set; }
+        public HashSet<Guid> DeniedActors { get; } = [];
         public List<(WorkRecordTypeV1, Guid)> Checked { get; } = [];
 
         public Task<WorkRecordAccessOutcomeV1> CheckCurrentActorAsync(Guid companyId, WorkRecordRefV1 record, CancellationToken cancellationToken = default)
         {
             Checked.Add((record.Type, record.RecordId));
             return Task.FromResult(Unavailable ? WorkRecordAccessOutcomeV1.Unavailable
-                : companyId == Company && record.RecordId == Draft && Actor is { } actor && actor != Outsider
+                : companyId == Company && record.RecordId == Draft && Actor is { } actor && actor != Outsider && !DeniedActors.Contains(actor)
                     ? WorkRecordAccessOutcomeV1.Readable : WorkRecordAccessOutcomeV1.NotReadable);
         }
 
@@ -250,9 +329,13 @@ public sealed partial class WorkCollaborationServiceTests
     {
         private static readonly Dictionary<Guid, string> Names = new() { [Writer] = "Yazar", [Reader] = "Okur", [Outsider] = "Disarida" };
 
-        public Task<WorkPeopleAnswerV1> ResolveAsync(Guid companyId, IReadOnlyList<Guid> userIds, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new WorkPeopleAnswerV1(WorkPersonOutcomeV1.Found,
-                userIds.Where(Names.ContainsKey).Select(id => new WorkPersonV1(id, Names[id], true)).ToArray(), false));
+        public Func<CancellationToken, Task>? BeforeResolveAsync { get; set; }
+        public async Task<WorkPeopleAnswerV1> ResolveAsync(Guid companyId, IReadOnlyList<Guid> userIds, CancellationToken cancellationToken = default)
+        {
+            if (BeforeResolveAsync is { } beforeResolve) await beforeResolve(cancellationToken);
+            return new WorkPeopleAnswerV1(WorkPersonOutcomeV1.Found,
+                userIds.Where(Names.ContainsKey).Select(id => new WorkPersonV1(id, Names[id], true)).ToArray(), false);
+        }
 
         public Task<WorkPeopleAnswerV1> SearchAsync(Guid companyId, string? query, CancellationToken cancellationToken = default) =>
             Task.FromResult(new WorkPeopleAnswerV1(WorkPersonOutcomeV1.Found, Names.Select(pair => new WorkPersonV1(pair.Key, pair.Value, true)).ToArray(), false));

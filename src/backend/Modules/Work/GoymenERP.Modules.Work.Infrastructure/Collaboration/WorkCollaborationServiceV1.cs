@@ -724,6 +724,10 @@ public sealed partial class WorkCollaborationServiceV1(
         var companyId = actor.CompanyId;
         var note = await database.RecordNotes.AsNoTracking().SingleOrDefaultAsync(row => row.CompanyId == companyId && row.Id == noteId, cancellationToken)
             ?? throw new WorkCollaborationException(503, "service_unavailable");
+        // The retained command key is not a current grant to the owner's record.
+        // Apply the same hidden/not-found rule as the normal note read to every response.
+        var record = new WorkRecordRefV1((WorkRecordTypeV1)note.RecordType, note.RecordId);
+        await RequireRecordReadableAsync(actor, record, cancellationToken);
         var passive = await database.RecordNotePassivations.AsNoTracking()
             .SingleOrDefaultAsync(row => row.CompanyId == companyId && row.NoteId == noteId, cancellationToken);
         var mentions = await database.RecordNoteMentions.AsNoTracking().Where(row => row.CompanyId == companyId && row.NoteId == noteId)
@@ -731,6 +735,7 @@ public sealed partial class WorkCollaborationServiceV1(
         var reads = await database.RecordNoteReads.AsNoTracking().Where(row => row.CompanyId == companyId && row.NoteId == noteId)
             .ToArrayAsync(cancellationToken);
         var names = await NamesAsync(companyId, reads.Select(read => read.ReaderUserId).Append(note.AuthorUserId), cancellationToken);
+        await RequireRecordReadableAsync(actor, record, cancellationToken);
         return View(note, names, mentions, passive, reads, actor.ActorUserId);
     }
 
