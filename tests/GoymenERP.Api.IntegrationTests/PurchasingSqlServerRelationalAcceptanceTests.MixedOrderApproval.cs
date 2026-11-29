@@ -20,6 +20,69 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     // Actual SQL parent TX/native participant/real scoped Audit writer and genuine immutable artifacts.
     // Reference preparation and the projection callback are explicitly controlled inputs, not external owner/HTTP/UI acceptance.
     [SqlServerFact]
+    public async Task Approved_mixed_date_only_schedule_keeps_both_native_approvals_membership_and_commercial_facts_and_replays_once()
+    {
+        await using var run = await Run.StartAsync(); var f = await MixedApprovalSourcesAsync(run, 10m);
+        var orderId = f.Parent.Order.Id; var lineId = f.Parent.Order.Lines[0].Id;
+        var attempts = await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseAttempts");
+        // A caller cannot smuggle native mixed approval through the ordinary mutation path.
+        await using (var bypass = run.Store(CompanyA))
+            await Assert.ThrowsAsync<InvalidOperationException>(() => bypass.Store.MutateOrderAsync(
+                run.Envelope("mixed-ordinary-approval-bypass", actor: OrderApprover), Hash("mixed-ordinary-approval-bypass"),
+                PurchasingCommands.OrderLineScheduleV1, orderId, (order, now) => order.ApproveWithServiceOrders(3,
+                    f.Parent.CompanyAccountId, [f.Service], OrderApprover, now, f.Service.Money.CurrencyId,
+                    new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms>()), LineScheduleSet));
+        Assert.Equal(3L, await run.ScalarAsync<long>("SELECT Version FROM purchasing.PurchaseOrders WHERE Id=@id", ("@id", orderId)));
+        Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM purchasing.ServiceOrders WHERE OrderId=@id", ("@id", f.Service.OrderId)));
+        Assert.Equal(attempts, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseAttempts"));
+        await using (var approval = MixedApprovalScope(run))
+            await MixedApprove(approval, f, MixedRequest(f), run.Envelope("mixed-schedule-actual-approval", actor: OrderApprover));
+        var slices = new[] { KgSlice(4m, ScheduleD1), KgSlice(6m, ScheduleD2) };
+        var envelope = run.Envelope("mixed-approved-schedule") with
+            { PermissionCode = GoymenERP.Modules.Purchasing.Application.PurchasingPermissionManifestV1.OrdersRevise };
+        await using (var wrongCommand = run.Store(CompanyA))
+            await Assert.ThrowsAsync<InvalidOperationException>(() => wrongCommand.Store.MutateOrderAsync(
+                run.Envelope("mixed-schedule-under-wrong-command"), Hash("mixed-schedule-under-wrong-command"),
+                PurchasingCommands.OrderApproveV1, orderId,
+                (order, now) => order.SetLineDeliverySchedule(4, lineId, slices, run.Actor, now), LineScheduleSet));
+        string members; string child; PurchaseOrderApproval? approvalBefore; long? approvalVersion;
+        await using (var before = run.Store(CompanyA))
+        {
+            var order = (await before.Store.FindOrderAsync(orderId))!.Order;
+            members = JsonSerializer.Serialize(order.ServiceMemberships, PurchasingJson.Options);
+            approvalBefore = order.Approval; approvalVersion = order.ApprovalVersion;
+        }
+        await using (var beforeChild = ServiceScope(run, CompanyA))
+            child = JsonSerializer.Serialize(await beforeChild.Store.ReadAsync(f.Service.OrderId, default), PurchasingJson.Options);
+        await using (var writer = run.Store(CompanyA))
+        {
+            var saved = await writer.Store.MutateOrderAsync(envelope, Hash("mixed-approved-schedule"), PurchasingCommands.OrderLineScheduleV1,
+                orderId, (order, now) => order.SetLineDeliverySchedule(4, lineId, slices, run.Actor, now), LineScheduleSet);
+            Assert.NotNull(saved);
+            Assert.Equal((5L, PurchaseOrderStatus.Approved), (saved.Order.Order.Version, saved.Order.Order.Status));
+        }
+        await using (var restart = run.Store(CompanyA))
+        {
+            var current = (await restart.Store.FindOrderAsync(orderId))!.Order;
+            Assert.Equal(approvalBefore, current.Approval); Assert.Equal(approvalVersion, current.ApprovalVersion);
+            Assert.Equal(members, JsonSerializer.Serialize(current.ServiceMemberships, PurchasingJson.Options));
+            Assert.Equal(10m, current.Lines[0].Quantity.Value);
+            Assert.Equal(new[] { 4m, 6m }, current.Lines[0].DeliverySchedule.Select(x => x.Quantity.Value));
+            var replay = await restart.Store.MutateOrderAsync(envelope with { CorrelationId = "new-mixed-schedule-correlation" },
+                Hash("mixed-approved-schedule"), PurchasingCommands.OrderLineScheduleV1, orderId,
+                (_, _) => throw new InvalidOperationException("A frozen schedule retry must not mutate."), LineScheduleSet);
+            Assert.Equal(PurchasingWriteOutcome.Replayed, replay!.Outcome);
+            Assert.Equal(envelope.CorrelationId, replay.OriginalCorrelationId);
+        }
+        await using (var afterChild = ServiceScope(run, CompanyA))
+            Assert.Equal(child, JsonSerializer.Serialize(await afterChild.Store.ReadAsync(f.Service.OrderId, default), PurchasingJson.Options));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrderLineDeliverySlices WHERE OrderId=@id AND OrderVersionAfter=5", ("@id", orderId)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseAttempts WHERE OrderId=@id AND CommandName=@command",
+            ("@id", orderId), ("@command", PurchasingCommands.OrderLineScheduleV1)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityId=@id AND EventType='purchasing.purchase-order.line-schedule-set.v1'", ("@id", orderId.ToString("D"))));
+    }
+
+    [SqlServerFact]
     public async Task Mixed_owned_approval_records_parent_and_child_once_and_restarts_only_from_genuine_original_receipt()
     {
         await using var run = await Run.StartAsync(); var f = await MixedApprovalSourcesAsync(run);
@@ -324,8 +387,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         Assert.True(reconciled.IsReplay); Assert.Equal(envelope.CorrelationId, reconciled.OriginalCorrelationId); Assert.Equal(2L, reconciled.Receipt!.Original.Children[0].After.Version);
     }
 
-    private static async Task<MembershipSources> MixedApprovalSourcesAsync(Run run)
-    { var f = await MembershipSourcesAsync(run, CompanyA, functionalCurrency: true); await StageMembershipFixtureAsync(run, f); return f; }
+    private static async Task<MembershipSources> MixedApprovalSourcesAsync(Run run, decimal quantity = 4m)
+    { var f = await MembershipSourcesAsync(run, CompanyA, functionalCurrency: true, quantity: quantity); await StageMembershipFixtureAsync(run, f); return f; }
     private static ApprovePurchaseOrderRequest MixedRequest(MembershipSources f) => new("3") {
         MixedServices = [new(f.Service.OrderId, "1", f.Service.Lines.Select(x => x.LineId).ToArray())] };
     private static Task<PurchaseMixedOrderApprovalStoreAnswerV1> MixedApprove(MixedSqlScope scope, MembershipSources f,

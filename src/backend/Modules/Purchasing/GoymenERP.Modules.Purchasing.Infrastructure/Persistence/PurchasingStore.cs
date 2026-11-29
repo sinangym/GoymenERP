@@ -654,6 +654,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var order = RestoreOrder(row, lineRows, acceptanceRows, sliceRows, closureRows, rateRows, adjustmentRows, cancellationRows, batchRows,
             membership.Members, membership.Prepared, restoredApproval, mixedHistory);
         var membershipCountBefore = order.ServiceMemberships.Count;
+        var statusBefore = order.Status;
+        var mixedScheduleBefore = membershipCountBefore > 0 && statusBefore == PurchaseOrderStatus.Approved
+            ? MixedScheduleInvariant(order) : null;
         var versionBefore = order.Version;
         var rateChangeBefore = order.LastExchangeRateChange;
         var before = Snapshot(order);
@@ -672,7 +675,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         mutate(order, now);
         if (order.Version != versionBefore + 1 || order.Id != row.Id || order.CompanyId != companyId || order.Lines.Count != lineRows.Count
             || order.Acceptances.Count != acceptanceRows.Count || (admission is null ? order.ServiceMemberships.Count != membershipCountBefore : !admission.MatchesAdded(order, membershipCountBefore))
-            || (membershipCountBefore > 0 && order.Status != PurchaseOrderStatus.Draft && mixed is null))
+            || (membershipCountBefore > 0 && order.Status != PurchaseOrderStatus.Draft && mixed is null
+                && !(commandName == PurchasingCommands.OrderLineScheduleV1 && statusBefore == PurchaseOrderStatus.Approved
+                    && order.Status == PurchaseOrderStatus.Approved && mixedScheduleBefore == MixedScheduleInvariant(order))))
         {
             throw new InvalidOperationException("Bir komut tam olarak bir sürüm ilerletir; satır ve kabul payı eklemez.");
         }
@@ -1823,10 +1828,20 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         }),
     }, Json);
 
-    private static string Snapshot(PurchaseOrder order) => JsonSerializer.Serialize(new
+    // ALS-D94 only exempts a native date-only schedule command, never approval or commercial revision.
+    // Include the server-only membership and approval revision that the public audit snapshot omits.
+    private static string MixedScheduleInvariant(PurchaseOrder order) => JsonSerializer.Serialize(new
+    {
+        commercial = Snapshot(order, ignoreScheduleAndVersion: true),
+        order.ApprovalVersion,
+        order.ServiceMemberships,
+        order.ServiceMembershipBatches,
+    }, Json);
+
+    private static string Snapshot(PurchaseOrder order, bool ignoreScheduleAndVersion = false) => JsonSerializer.Serialize(new
     {
         status = order.Status.ToString(),
-        version = order.Version,
+        version = ignoreScheduleAndVersion ? (long?)null : order.Version,
         supplierPartyId = order.SupplierPartyId,
         supplierRevision = order.SupplierRevision,
         supplierRevisions = order.SupplierRevisions,
@@ -1865,7 +1880,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 ? new { closedBy = lineClosure.ClosedBy, closedAtUtc = lineClosure.ClosedAtUtc, reason = lineClosure.Reason }
                 : null,
             // A3 API-30 (ALS-D33): the line's current delivery schedule is part of the audited record.
-            deliverySchedule = line.DeliverySchedule.Select(slice => new
+            deliverySchedule = ignoreScheduleAndVersion ? null : line.DeliverySchedule.Select(slice => new
             {
                 sliceId = slice.SliceId, sliceNo = slice.SliceNo, quantity = slice.Quantity.Value, deliveryDate = slice.DeliveryDate,
             }),

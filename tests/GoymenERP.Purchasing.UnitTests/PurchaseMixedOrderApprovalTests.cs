@@ -185,6 +185,27 @@ public sealed class PurchaseMixedOrderApprovalTests
         Assert.Equal((3L, PurchaseOrderStatus.Draft), (f.Parent.Order.Version, f.Parent.Order.Status)); Assert.Null(f.Parent.Order.Approval);
     }
 
+    [Fact]
+    public void Approved_mixed_date_only_schedule_preserves_native_approval_membership_and_child_amounts_without_reapproval()
+    {
+        var f = Fixture(); Bind(f);
+        var children = Approve(f);
+        var order = f.Parent.Order; var approval = order.Approval; var approvalVersion = order.ApprovalVersion;
+        var members = JsonSerializer.Serialize(order.ServiceMemberships);
+        var childBefore = JsonSerializer.Serialize(children);
+        var money = order.Money; var line = order.Lines[0]; var quantity = line.Quantity;
+        var nextDay = new DateOnly(2026, 12, 1); var laterDay = new DateOnly(2026, 12, 2);
+        order.SetLineDeliverySchedule(4, line.Id,
+            [new(Guid.NewGuid(), Quantity.Of(1m, quantity.Unit), nextDay),
+             new(Guid.NewGuid(), Quantity.Of(3m, quantity.Unit), laterDay)], ParentMaker, Now.AddHours(1));
+        Assert.Equal((5L, PurchaseOrderStatus.Approved), (order.Version, order.Status));
+        Assert.Same(approval, order.Approval); Assert.Equal(approvalVersion, order.ApprovalVersion);
+        Assert.Same(money, order.Money); Assert.Equal(quantity, line.Quantity);
+        Assert.Equal(members, JsonSerializer.Serialize(order.ServiceMemberships));
+        Assert.Equal(childBefore, JsonSerializer.Serialize(children));
+        Assert.Equal(new[] { 1m, 3m }, line.DeliverySchedule.Select(x => x.Quantity.Value));
+    }
+
     private sealed class UnconfiguredParticipant : IPurchaseMixedOrderApprovalParticipantV1 { }
     private static PurchaseOrderServiceSelection Selection(PurchaseServiceOrderState service) => new(service.OrderId, service.Version, service.Lines.Select(x => x.LineId).ToArray());
     private static void Bind(MixedFixture f, IReadOnlyList<PurchaseOrderServiceSelection>? selections = null) =>
