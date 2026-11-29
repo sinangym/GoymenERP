@@ -146,8 +146,7 @@ internal sealed partial class InventoryLabelDetailService(
                     or nameof(InventoryLabelTransformationKind.Manufacturing))
                 || !PositiveVersion(edge.SourceLabelVersion)
                 || !PositiveVersion(edge.OutputLabelVersion)
-                || !CanonicalQuantity(edge.SourceQuantityKg)
-                || !CanonicalQuantity(edge.OutputQuantityKg))
+                || !ValidGenealogyCarrier(edge, label.BaseUnitBinding))
             {
                 return false;
             }
@@ -165,9 +164,9 @@ internal sealed partial class InventoryLabelDetailService(
                     || edge.OccurredAtUtc != first.OccurredAtUtc
                     || !pairs.Add((edge.SourceLabelId, edge.OutputLabelId))
                     || !SameLabelFacts(sources, edge.SourceLabelId, edge.SourceCode,
-                        edge.SourceLabelVersion, edge.SourceQuantityKg)
+                        edge.SourceLabelVersion, edge.BaseQuantity?.SourceQuantity ?? edge.SourceQuantityKg!)
                     || !SameLabelFacts(outputs, edge.OutputLabelId, edge.OutputCode,
-                        edge.OutputLabelVersion, edge.OutputQuantityKg))
+                        edge.OutputLabelVersion, edge.BaseQuantity?.OutputQuantity ?? edge.OutputQuantityKg!))
                 {
                     return false;
                 }
@@ -211,6 +210,25 @@ internal sealed partial class InventoryLabelDetailService(
         }
 
         return true;
+    }
+
+    private static bool ValidGenealogyCarrier(InventoryLabelGenealogyEdgeV1 edge, StockBaseUnitBindingV1? binding)
+    {
+        if (binding is null) return edge.BaseQuantity is null && edge.SourceQuantityKg is not null && edge.OutputQuantityKg is not null
+            && CanonicalQuantity(edge.SourceQuantityKg) && CanonicalQuantity(edge.OutputQuantityKg);
+        if (edge.Kind == nameof(InventoryLabelTransformationKind.Manufacturing) || edge.SourceQuantityKg is not null || edge.OutputQuantityKg is not null
+            || edge.BaseQuantity is not { } quantity || quantity.UnitId != binding.UnitId || quantity.UnitProfileId != binding.ProfileId
+            || quantity.UnitProfileVersion != binding.ProfileVersion.ToString(CultureInfo.InvariantCulture) || quantity.QuantityScale != binding.Scale)
+            return false;
+        return CanonicalBaseGenealogyQuantity(quantity.SourceQuantity, binding) && CanonicalBaseGenealogyQuantity(quantity.OutputQuantity, binding);
+    }
+
+    private static bool CanonicalBaseGenealogyQuantity(string value, StockBaseUnitBindingV1 binding)
+    {
+        if (!decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
+            || quantity <= 0m || value != quantity.ToString("0.############################", CultureInfo.InvariantCulture)) return false;
+        try { _ = StockPhysicalQuantityV1.InBaseUnit(binding, quantity); return true; }
+        catch (ArgumentException) { return false; }
     }
 
     private static bool SameLabelFacts(

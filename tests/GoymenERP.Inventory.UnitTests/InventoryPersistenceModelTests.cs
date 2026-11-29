@@ -162,6 +162,12 @@ public sealed partial class InventoryPersistenceModelTests
         foreach (var type in new[] { typeof(LabelTransformationInputRow), typeof(LabelTransformationOutputRow) })
         {
             var edge = context.Model.FindEntityType(type)!;
+            Assert.Null(edge.FindProperty("QuantityKg"));
+            Assert.True(edge.FindProperty("StoredQuantityKg")!.IsNullable);
+            Assert.Equal((18, 3), (edge.FindProperty("StoredQuantityKg")!.GetPrecision(), edge.FindProperty("StoredQuantityKg")!.GetScale()));
+            Assert.True(edge.FindProperty("BaseQuantity")!.IsNullable);
+            Assert.Equal((38, 18), (edge.FindProperty("BaseQuantity")!.GetPrecision(), edge.FindProperty("BaseQuantity")!.GetScale()));
+            Assert.Equal(1, edge.FindProperty("QuantityKind")!.GetDefaultValue());
             Assert.Contains(edge.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(LabelTransformationRow)
                 && key.Properties.Select(property => property.Name).SequenceEqual(["CompanyId", "TransformationId"])
                 && key.PrincipalKey.Properties.Select(property => property.Name).SequenceEqual(["CompanyId", "Id"])
@@ -240,9 +246,35 @@ public sealed partial class InventoryPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(),
             migration => migration.EndsWith("_AddInventoryTransferOverageRenewalsAndLossWithdrawals", StringComparison.Ordinal));
         Assert.Equal(["AddInventoryTransferReceiptDocuments", "AddInventorySubcontractDeliverySources", "AddPurchaseInvoiceCostApplications",
-                "AddInventoryLabelPieceCounts", "AddInventoryMovementPieceCounts", "AddInventoryAllocationPieces", "AddInventoryBaseUnitPhysicalQuantities", "AddInventoryBaseUnitStockScraps", "AddInventoryBaseUnitAllocations", "InventoryBaseUnitTransfersV2", "BindUnorderedBaseCostSharesToInvoiceLines"],
-            context.Database.GetMigrations().TakeLast(11).Select(migration => migration[15..]));
+                "AddInventoryLabelPieceCounts", "AddInventoryMovementPieceCounts", "AddInventoryAllocationPieces", "AddInventoryBaseUnitPhysicalQuantities", "AddInventoryBaseUnitStockScraps", "AddInventoryBaseUnitAllocations", "InventoryBaseUnitTransfersV2", "BindUnorderedBaseCostSharesToInvoiceLines", "BaseUnitTransferPhysicalLabelSplits"],
+            context.Database.GetMigrations().TakeLast(12).Select(migration => migration[15..]));
         Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void Typed_repack_migration_retains_legacy_kilograms_and_guards_child_dispatch_proof_before_any_downgrade()
+    {
+        using var context = Context();
+        var migration = new GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations.BaseUnitTransferPhysicalLabelSplits();
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52381", guard);
+        Assert.Contains("[LabelTransformationInputs] WITH (UPDLOCK, HOLDLOCK)", guard);
+        Assert.Contains("[LabelTransformationOutputs] WITH (UPDLOCK, HOLDLOCK)", guard);
+        Assert.Contains("[TransferDispatchLines] WITH (UPDLOCK, HOLDLOCK)", guard);
+        Assert.Contains("[QuantityKg] IS NULL", guard);
+        Assert.Contains("[SplitTransformationId] IS NOT NULL", guard);
+        Assert.Single(migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        var quantityColumns = migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AlterColumnOperation>().ToArray();
+        Assert.Equal(2, quantityColumns.Length);
+        Assert.All(quantityColumns, column => { Assert.Equal("QuantityKg", column.Name); Assert.True(column.IsNullable); Assert.Equal(18, column.Precision); Assert.Equal(3, column.Scale); });
+        Assert.Equal(15, migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>().Count());
+        var dispatch = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(InventoryTransferDispatchLineRow))!;
+        Assert.Contains(dispatch.GetCheckConstraints(), check => check.Name == "CK_TransferDispatchLines_PhysicalSplit");
+        Assert.Contains(dispatch.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(LabelRow)
+            && key.Properties.Select(property => property.Name).SequenceEqual(new[] { "CompanyId", "PhysicalLabelId" }));
+        Assert.Contains(dispatch.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(LabelTransformationRow)
+            && key.Properties.Select(property => property.Name).SequenceEqual(new[] { "CompanyId", "SplitTransformationId" }));
     }
 
     [Fact]

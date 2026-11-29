@@ -14,6 +14,51 @@ public sealed partial class InventoryLabelGenealogyTests
     private static readonly Guid LocationId = Guid.Parse("50000000-0000-0000-0000-000000000001");
 
     [Fact]
+    public void Base_unit_split_and_merge_conserve_the_same_profile_without_any_kilogram_carrier()
+    {
+        var binding = new StockBaseUnitBindingV1(CompanyId, Guid.NewGuid(), Guid.NewGuid(), 7, 0);
+        MaterialLabel Native(string code) => MaterialLabel.Restore(Guid.NewGuid(), CompanyId, code, ProductId, LotId,
+            "source-v1", ["MTC"], "HEAT-1", "COIL-1", [], [], baseUnitBinding: binding);
+        var source = Native("BASE-SOURCE"); var first = Native("BASE-FIRST"); var second = Native("BASE-SECOND");
+        var split = Transform(InventoryLabelTransformationKind.Split,
+            [new(source, Position(source, LocationId), StockPhysicalQuantityV1.InBaseUnit(binding, 3m), 7)],
+            [new(first, Position(first, LocationId), StockPhysicalQuantityV1.InBaseUnit(binding, 1m)),
+                new(second, Position(second, LocationId), StockPhysicalQuantityV1.InBaseUnit(binding, 2m))]);
+        Assert.Equal(3m, split.Sources.Single().PhysicalQuantity.Value);
+        Assert.Equal(new[] { 1m, 2m }, split.Outputs.Select(x => x.PhysicalQuantity.Value));
+        Assert.All(split.Outputs, output => { Assert.Equal(binding, output.PhysicalQuantity.Binding); Assert.Throws<InvalidOperationException>(() => output.Quantity); });
+        var merged = Native("BASE-MERGED");
+        var merge = Transform(InventoryLabelTransformationKind.Merge,
+            [new(first, Position(first, LocationId), split.Outputs[0].PhysicalQuantity, 1),
+                new(second, Position(second, LocationId), split.Outputs[1].PhysicalQuantity, 1)],
+            [new(merged, Position(merged, LocationId), StockPhysicalQuantityV1.InBaseUnit(binding, 3m))]);
+        Assert.Equal(3m, merge.Outputs.Single().PhysicalQuantity.Value);
+        Assert.Equal("HEAT-1", merge.Outputs.Single().Label.HeatNumber);
+        Assert.Equal("COIL-1", merge.Outputs.Single().Label.CoilNumber);
+    }
+
+    [Theory]
+    [InlineData("quantity")]
+    [InlineData("profile")]
+    [InlineData("label-unit")]
+    [InlineData("kg")]
+    [InlineData("identity")]
+    public void Base_unit_repack_refuses_unbalanced_foreign_profile_kg_and_reused_physical_identity(string fault)
+    {
+        var binding = new StockBaseUnitBindingV1(CompanyId, Guid.NewGuid(), Guid.NewGuid(), 7, 0);
+        MaterialLabel Native(string code) => MaterialLabel.Restore(Guid.NewGuid(), CompanyId, code, ProductId, LotId,
+            "source-v1", [], null, null, [], [], baseUnitBinding: binding);
+        var source = Native("SOURCE"); var first = fault == "identity" ? source : Native("FIRST"); var second = Native("SECOND");
+        var quantity = fault == "kg" ? StockPhysicalQuantityV1.FromKilograms(Kilograms.Positive(1m))
+            : StockPhysicalQuantityV1.InBaseUnit(fault == "profile" ? new(CompanyId, binding.UnitId, binding.ProfileId, 8, 0) : binding, 1m);
+        if (fault == "label-unit") first = new MaterialLabel(Guid.NewGuid(), CompanyId, "WRONG-CARRIER", ProductId, LotId, "source-v1", []);
+        AssertInvalid(() => Transform(InventoryLabelTransformationKind.Split,
+            [new(source, Position(source, LocationId), StockPhysicalQuantityV1.InBaseUnit(binding, 3m), 1)],
+            [new(first, Position(first, LocationId), quantity),
+                new(second, Position(second, LocationId), StockPhysicalQuantityV1.InBaseUnit(binding, fault == "quantity" ? 1m : 2m))]));
+    }
+
+    [Fact]
     public void Split_requires_one_whole_source_and_conserves_mass_into_new_labels()
     {
         var source = Source("SRC", 10m, version: 7);

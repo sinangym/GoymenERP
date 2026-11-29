@@ -102,7 +102,15 @@ internal sealed class LabelTransformationInputRow : IInventoryTenantRow
     public int Sequence { get; set; }
     public Guid LabelId { get; set; }
     public long LabelVersion { get; set; }
-    public decimal QuantityKg { get; set; }
+    public int QuantityKind { get; set; } = 1;
+    public decimal? StoredQuantityKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal QuantityKg { get => QuantityKind == 1 && StoredQuantityKg is { } value ? value : throw new InvalidOperationException("A base-unit genealogy edge is not kilograms."); set => StoredQuantityKg = value; }
+    public decimal? BaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
     /// <summary>KLN-D119 (AK-2): the piece count; null on a label that does not track pieces.</summary>
     public int? PieceCount { get; set; }
 }
@@ -115,7 +123,15 @@ internal sealed class LabelTransformationOutputRow : IInventoryTenantRow
     public int Sequence { get; set; }
     public Guid LabelId { get; set; }
     public long LabelVersion { get; set; }
-    public decimal QuantityKg { get; set; }
+    public int QuantityKind { get; set; } = 1;
+    public decimal? StoredQuantityKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal QuantityKg { get => QuantityKind == 1 && StoredQuantityKg is { } value ? value : throw new InvalidOperationException("A base-unit genealogy edge is not kilograms."); set => StoredQuantityKg = value; }
+    public decimal? BaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
     /// <summary>KLN-D119 (AK-2): the piece count; null on a label that does not track pieces.</summary>
     public int? PieceCount { get; set; }
 }
@@ -700,6 +716,10 @@ internal sealed class InventoryTransferDispatchLineRow : IInventoryTenantRow
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
+    // Null on every historical command; a physical split never rewrites its inert parent plan.
+    public Guid? PhysicalLabelId { get; set; }
+    public long? PhysicalExpectedLabelVersion { get; set; }
+    public Guid? SplitTransformationId { get; set; }
     public long LabelVersionAfterDispatch { get; set; }
     public decimal? StoredActualKg { get; set; }
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]

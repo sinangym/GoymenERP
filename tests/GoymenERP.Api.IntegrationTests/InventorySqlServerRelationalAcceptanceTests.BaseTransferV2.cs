@@ -8,6 +8,9 @@ using GoymenERP.Modules.Inventory.Domain.Movements;
 using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Data.SqlClient;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class InventorySqlServerRelationalAcceptanceTests
@@ -207,6 +210,119 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task Base_partial_reverse_receipts_use_new_rooted_physical_labels_and_preserve_exact_known_cost_until_full_return()
+    {
+        await using var run = await Run.StartAsync();
+        var downgradeGuard = Assert.IsType<SqlOperation>(new BaseUnitTransferPhysicalLabelSplits().DownOperations[0]).Sql;
+        await run.ExecuteAsync(downgradeGuard);
+        var receipt = await NativeBaseReceiptAsync(run, "BASE-ROOTED-RETURN", 3m, "HEAT-ROOT", "COIL-ROOT");
+        await ApplyInvoiceCostCore(run, BaseReceiptCostEvent(receipt.Request, receipt.Result, 36m), new FirstCostPrerequisites());
+        var labelVersion = BaseTransferTextForTest(await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3", labelVersion);
+        var accepted = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "3", At.AddHours(2));
+        InventoryTransferViewV2 original;
+        await using (var owner = run.Store(CompanyA))
+            original = (await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accepted, Metadata(run), Authorized)).Transfer;
+        var physicalChildren = new List<Guid>();
+        var cycle = 0;
+        foreach (var quantity in new[] { "1", "2" })
+        {
+            var currentRootVersion = BaseTransferTextForTest(await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
+            var reverse = new ReverseInventoryTransferV2(Guid.NewGuid(), original.Version, At.AddHours(3 + cycle * 3), "SENTETIK gerçek pay geri gönderiliyor",
+                [new(Guid.NewGuid(), plan.Lines[0].LineId, 1, currentRootVersion, quantity)]);
+            await using (var owner = run.Store(CompanyA))
+                await owner.Store.ReverseBaseAsync(plan.TransferId, reverse, Metadata(run), Authorized);
+            var outgoing = TransferDispatch() with { DispatchedAtUtc = At.AddHours(4 + cycle * 3) };
+            var metadata = Metadata(run);
+            InventoryTransferResultV2 dispatched;
+            await using (var owner = run.Store(CompanyA))
+            {
+                dispatched = await owner.Store.DispatchBaseAsync(reverse.ReverseTransferId, outgoing,
+                    EffectiveOutgoing(reverse.ReverseTransferId, outgoing, reverse.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, metadata, Authorized);
+                Assert.True((await owner.Store.DispatchBaseAsync(reverse.ReverseTransferId, outgoing,
+                    EffectiveOutgoing(reverse.ReverseTransferId, outgoing, reverse.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, metadata, Authorized)).IsReplay);
+            }
+            var child = dispatched.Transfer.Lines.Single().LabelId;
+            Assert.NotEqual(receipt.Request.LabelId, child); physicalChildren.Add(child);
+            var downRefusal = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(downgradeGuard));
+            Assert.Equal(52381, downRefusal.Number);
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatchLines WHERE TransferId=@id AND PhysicalLabelId=@label AND SplitTransformationId IS NOT NULL", ("@id", reverse.ReverseTransferId), ("@label", child)));
+            var incoming = await BaseIncomingDocumentAsync(run, reverse.ReverseTransferId, reverse.Lines[0].LineId, quantity, At.AddHours(5 + cycle * 3));
+            var receiptMetadata = Metadata(run);
+            await using (var owner = run.Store(CompanyA))
+            {
+                var returned = await owner.Store.AcceptBaseAsync(reverse.ReverseTransferId, reverse.Lines[0].LineId, incoming, receiptMetadata, Authorized);
+                Assert.Equal("Accepted", returned.Transfer.Status); Assert.Equal(child, returned.Transfer.Lines.Single().LabelId);
+                Assert.True((await owner.Store.AcceptBaseAsync(reverse.ReverseTransferId, reverse.Lines[0].LineId, incoming, receiptMetadata, Authorized)).IsReplay);
+            }
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferReversalLines WHERE TransferId=@id AND OriginalTransferId=@original AND AcceptanceSequence=1", ("@id", reverse.ReverseTransferId), ("@original", plan.TransferId)));
+            cycle++;
+        }
+        Assert.Equal(2, physicalChildren.Distinct().Count());
+        Assert.Equal(3m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.SourceLocationId));
+        Assert.Equal(0m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
+        await AssertBaseTransferPoolAsync(run, plan.SourceLocationId, 3m, 12m);
+        await AssertBaseTransferPoolAsync(run, plan.DestinationLocationId, 0m, 12m);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM (SELECT LabelId FROM inventory.Balances WHERE BaseQuantity>0 GROUP BY LabelId HAVING COUNT(DISTINCT LocationId)>1) positions"));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Labels WHERE Id IN (SELECT CONVERT(uniqueidentifier,value) FROM OPENJSON(@ids)) AND HeatNumber=N'HEAT-ROOT' AND CoilNumber=N'COIL-ROOT'", ("@ids", JsonSerializer.Serialize(physicalChildren))));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.LabelTransformations WHERE Kind=1"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.LabelTransformationInputs WHERE QuantityKg IS NOT NULL AND QuantityKind=2"));
+        var excess = new ReverseInventoryTransferV2(Guid.NewGuid(), original.Version, At.AddHours(9), "SENTETIK aşan pay",
+            [new(Guid.NewGuid(), plan.Lines[0].LineId, 1, labelVersion, "1")]);
+        await using var last = run.Store(CompanyA);
+        Assert.Equal(InventoryTransferReverseCodesV1.LineAlreadyReversed,
+            (await Assert.ThrowsAsync<InventoryTransferException>(() => last.Store.ReverseBaseAsync(plan.TransferId, excess, Metadata(run), Authorized))).Code);
+    }
+
+    [SqlServerFact]
+    public async Task Base_cancelled_partial_reverse_merges_only_its_same_root_children_for_full_return_and_keeps_original_cancel_replay()
+    {
+        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "BASE-CANCELLED-ROOT");
+        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
+        var incoming = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "3", At.AddHours(2));
+        InventoryTransferViewV2 original;
+        await using (var owner = run.Store(CompanyA))
+            original = (await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, incoming, Metadata(run), Authorized)).Transfer;
+        var reverse = new ReverseInventoryTransferV2(Guid.NewGuid(), original.Version, At.AddHours(3), "SENTETIK kısmi ters sevk",
+            [new(Guid.NewGuid(), plan.Lines[0].LineId, 1, original.Lines[0].Acceptances!.Single().LabelVersionAfterAcceptance, "1")]);
+        var outgoing = TransferDispatch() with { DispatchedAtUtc = At.AddHours(4) };
+        var cancel = new CancelInventoryTransferDispatchV1("2", At.AddHours(5), "SENTETIK çıkış olmadı"); var cancelMetadata = Metadata(run);
+        await using (var owner = run.Store(CompanyA))
+        {
+            await owner.Store.ReverseBaseAsync(plan.TransferId, reverse, Metadata(run), Authorized);
+            await owner.Store.DispatchBaseAsync(reverse.ReverseTransferId, outgoing, EffectiveOutgoing(reverse.ReverseTransferId, outgoing, reverse.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
+            await owner.Store.CancelBaseDispatchAsync(reverse.ReverseTransferId, cancel, null, null, cancelMetadata, Authorized);
+        }
+        Assert.Equal(3m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
+        var rootVersion = BaseTransferTextForTest(await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
+        var whole = reverse with { ReverseTransferId = Guid.NewGuid(), PlannedAtUtc = At.AddHours(6), Lines = [reverse.Lines[0] with { LineId = Guid.NewGuid(), PlannedQuantity = "3", ExpectedLabelVersion = rootVersion }] };
+        var wholeDispatch = outgoing with { DispatchedAtUtc = At.AddHours(7) };
+        await using (var owner = run.Store(CompanyA)) await owner.Store.ReverseBaseAsync(plan.TransferId, whole, Metadata(run), Authorized);
+        await using (var race = run.Store(CompanyA, new RejectBaseTransferLabelCas()))
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => race.Store.DispatchBaseAsync(whole.ReverseTransferId, wholeDispatch,
+                EffectiveOutgoing(whole.ReverseTransferId, wholeDispatch, whole.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized));
+        Assert.Equal(3m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.LabelTransformations WHERE Kind=2"));
+        await using (var owner = run.Store(CompanyA))
+            await owner.Store.DispatchBaseAsync(whole.ReverseTransferId, wholeDispatch, EffectiveOutgoing(whole.ReverseTransferId, wholeDispatch, whole.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
+        var wholeReceipt = await BaseIncomingDocumentAsync(run, whole.ReverseTransferId, whole.Lines[0].LineId, "3", At.AddHours(8));
+        await using (var owner = run.Store(CompanyA))
+        {
+            Assert.Equal("Accepted", (await owner.Store.AcceptBaseAsync(whole.ReverseTransferId, whole.Lines[0].LineId, wholeReceipt, Metadata(run), Authorized)).Transfer.Status);
+            var replay = await owner.Store.CancelBaseDispatchAsync(reverse.ReverseTransferId, cancel, null, null,
+                cancelMetadata with { CorrelationId = "SENTETIK-later" }, Authorized);
+            Assert.True(replay.IsReplay); Assert.Equal(cancelMetadata.CorrelationId, replay.OriginalCorrelationId);
+        }
+        Assert.Equal(3m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.SourceLocationId));
+        Assert.Equal(0m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.LabelTransformations WHERE Kind=1"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.LabelTransformations WHERE Kind=2"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.MovementLines WHERE QuantityKind=2 AND QuantityKg IS NOT NULL"));
+    }
+
+    private static string BaseTransferTextForTest(long value) => value.ToString(CultureInfo.InvariantCulture);
+
+    [SqlServerFact]
     public async Task Native_base_partial_receipt_blocks_whole_cancel_and_closed_window_receipt_survives_reload()
     {
         await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2-CANCEL-CLOSED");
@@ -387,9 +503,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var outcomes = await Task.WhenAll(DispatchAsync(reverse, metadata), DispatchAsync(competing, competingMetadata));
         Assert.Single(outcomes, x => x.Success);
         Assert.Equal(InventoryTransferReverseCodesV1.LineAlreadyReversed, Assert.Single(outcomes, x => !x.Success).Code);
-        Assert.Equal(3m - decimal.Parse(quantity, CultureInfo.InvariantCulture), await run.ScalarAsync<decimal>(
-            "SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
-            ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
+        Assert.Equal(3m - decimal.Parse(quantity, CultureInfo.InvariantCulture),
+            await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
+        Assert.Equal(0m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
         var winner = outcomes[0].Success ? reverse : competing;
         var winnerMetadata = outcomes[0].Success ? metadata : competingMetadata;
         await using (var scope = run.Store(CompanyA))
@@ -405,7 +521,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             await scope.Store.CancelBaseDispatchAsync(winner.ReverseTransferId,
                 new("2", At.AddHours(6), "SENTETIK seçilmiş ters çıkış fiziksel olarak yapılmadı"), null, null, Metadata(run), Authorized);
         }
-        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(3m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.LabelTransformationOutputs WHERE TransformationId IN (SELECT TransformationId FROM inventory.LabelTransformationInputs WHERE LabelId=@id)", ("@id", receipt.Request.LabelId)));
         Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
             ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatches WHERE TransferId IN (@first,@second)",
@@ -748,7 +865,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     {
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData data, InterceptionResult<int> result, CancellationToken token = default)
         {
-            var label = data.Context!.ChangeTracker.Entries<LabelRow>().SingleOrDefault(x => x.State == EntityState.Modified);
+            var label = data.Context!.ChangeTracker.Entries<LabelRow>().FirstOrDefault(x => x.State == EntityState.Modified);
             if (label is not null) label.Property(x => x.Version).OriginalValue--;
             return ValueTask.FromResult(result);
         }
@@ -762,6 +879,17 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var effective = await docs.Owner.FinalizeBaseAsync(input.DocumentId, new(draft.Document.Version, transfer.Version, "SENTETIK fiziksel miktar doğrulandı"), ReceiptDocumentMetadata(run, Guid.NewGuid().ToString("N")));
         return new(transfer.Version, at, new(InventoryTransferReceiptDocumentV1.Kind, input.DocumentId, effective.Document.Lines[0].DocumentLineId), effective.Document.Version, quantity, buckets);
     }
+    private static async Task<decimal> BaseRootPhysicalQuantityAsync(Run run, Guid root, Guid? location = null)
+    {
+        await using var owner = run.Store(CompanyA);
+        var genealogy = await ((IInventoryLabelGenealogyReaderV1)owner.Store).ReadAsync(root) ?? throw new InvalidOperationException("Missing native root");
+        Assert.False(genealogy.WindowFull);
+        Assert.All(genealogy.Edges, edge => { Assert.Null(edge.SourceQuantityKg); Assert.Null(edge.OutputQuantityKg); Assert.NotNull(edge.BaseQuantity); });
+        var ids = genealogy.Edges.Select(x => x.SourceLabelId).Concat(genealogy.Edges.Select(x => x.OutputLabelId)).Append(root).Distinct().ToArray();
+        return await run.ScalarAsync<decimal>("SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE CompanyId=@company AND LabelId IN (SELECT CONVERT(uniqueidentifier,value) FROM OPENJSON(@ids)) AND (@location IS NULL OR LocationId=@location)",
+            ("@company", CompanyA), ("@ids", JsonSerializer.Serialize(ids)), ("@location", (object?)location ?? DBNull.Value));
+    }
+
     private sealed class RejectBaseTransferReverseCommand : SaveChangesInterceptor
     {
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData data, InterceptionResult<int> result, CancellationToken token = default)

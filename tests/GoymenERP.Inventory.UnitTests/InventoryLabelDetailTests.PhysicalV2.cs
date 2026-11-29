@@ -178,8 +178,52 @@ public sealed partial class InventoryLabelDetailTests
         else Assert.Null(answer);
     }
 
+    [Fact]
+    public async Task Physical_V2_returns_the_actual_typed_genealogy_and_keeps_its_native_window_truth()
+    {
+        var world = new World(); var physical = new PhysicalReader { Record = BasePhysicalRecord() };
+        world.Authority.Denied = ErpPermissions.InventoryAverageCostRead;
+        var label = physical.Record.Label; var binding = label.BaseUnitBinding!;
+        var root = Guid.NewGuid(); var sibling = Guid.NewGuid(); var transformation = Guid.NewGuid();
+        InventoryLabelGenealogyEdgeV1 Edge(Guid output, string outputCode, string quantity) => new(transformation, "Split", new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero),
+            root, "synthetic-root", "3", null, output, outputCode, "1", null,
+            new(binding.UnitId, binding.ProfileId, "3", binding.Scale, "12.25", quantity));
+        world.Genealogy.Result = new(label.Id, label.Code, [Edge(label.Id, label.Code, "10.25"), Edge(sibling, "synthetic-sibling", "2")], true);
+        var answer = await PhysicalService(world, physical).GetPhysicalAsync(label.Id);
+        Assert.Equal(world.Genealogy.Result, answer.BaseUnitGenealogy); Assert.True(answer.BaseUnitGenealogy!.WindowFull);
+        Assert.All(answer.BaseUnitGenealogy.Edges, edge => { Assert.Null(edge.SourceQuantityKg); Assert.Null(edge.OutputQuantityKg); Assert.NotNull(edge.BaseQuantity); });
+        Assert.Equal(2, world.Genealogy.Reads);
+        var json = JsonSerializer.Serialize(answer, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Contains("\"baseUnitGenealogy\"", json); Assert.Contains("\"sourceQuantityKg\":null", json);
+        var legacy = Record();
+        Assert.DoesNotContain("baseUnitGenealogy", JsonSerializer.Serialize(InventoryLabelDetailService.PhysicalView(new(legacy.Version, legacy.Label, legacy.Balances), Company, legacy.Label.Id), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
+    [Theory]
+    [InlineData("unavailable")][InlineData("changed")][InlineData("permission")][InlineData("company")][InlineData("profile")][InlineData("fake-kg")]
+    public async Task Physical_V2_never_substitutes_empty_complete_genealogy_for_an_unproved_source(string fault)
+    {
+        var world = new World(); var physical = new PhysicalReader { Record = BasePhysicalRecord() };
+        world.Authority.Denied = ErpPermissions.InventoryAverageCostRead;
+        if (fault == "unavailable") world.Genealogy.Result = null;
+        if (fault == "changed") world.Genealogy.During = () => world.Genealogy.Result = world.Genealogy.Result! with { WindowFull = true };
+        if (fault == "permission") world.Genealogy.During = () => world.Authority.Denied = ErpPermissions.InventoryLabelsRead;
+        if (fault == "company") world.Genealogy.During = () => world.Context.Set(Guid.NewGuid());
+        if (fault is "profile" or "fake-kg")
+        {
+            var label = physical.Record.Label; var binding = label.BaseUnitBinding!;
+            var edge = new InventoryLabelGenealogyEdgeV1(Guid.NewGuid(), "Split", new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero), Guid.NewGuid(), "synthetic-root", "1", null,
+                label.Id, label.Code, "1", null, new(binding.UnitId, binding.ProfileId, "4", binding.Scale, "12.25", "10.25"));
+            if (fault == "fake-kg") edge = edge with { SourceQuantityKg = "12.25", OutputQuantityKg = "10.25", BaseQuantity = null };
+            world.Genealogy.Result = new(label.Id, label.Code, [edge], false);
+        }
+        var status = fault is "permission" or "company" ? 403 : fault == "changed" ? 409 : 503;
+        var code = status == 403 ? InventoryLabelDetailCodesV1.Forbidden : status == 409 ? InventoryLabelDetailCodesV1.ReadConflict : InventoryLabelDetailCodesV1.Unavailable;
+        await Refused(PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id), status, code);
+    }
+
     private static InventoryLabelDetailService PhysicalService(World world, PhysicalReader physical) =>
-        new(world.Context, world.User, world.Authority, null, null, physical);
+        new(world.Context, world.User, world.Authority, null, world.Genealogy, physical);
     private static InventoryLabelPhysicalRecordV2 BasePhysicalRecord()
     {
         var source = Record(); var binding = new StockBaseUnitBindingV1(Company, Guid.NewGuid(), Guid.NewGuid(), 3, 2);

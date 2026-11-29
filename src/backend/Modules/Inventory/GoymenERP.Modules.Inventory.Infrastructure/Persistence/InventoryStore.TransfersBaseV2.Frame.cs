@@ -18,13 +18,25 @@ public sealed partial class InventoryStore
             var lines = await dbContext.TransferLines.AsNoTracking().Where(x => x.TransferId == id).OrderBy(x => x.Sequence).Take(InventoryTransferApiV1.MaximumLines + 1).ToArrayAsync(token);
             if (lines.Length is < 1 or > InventoryTransferApiV1.MaximumLines || !lines.Select(x => x.Sequence).SequenceEqual(Enumerable.Range(1, lines.Length)))
                 throw TransferError(503, InventoryTransferCodesV1.Unavailable);
+            var dispatch = await dbContext.TransferDispatches.AsNoTracking().SingleOrDefaultAsync(x => x.TransferId == id, token);
+            var actual = await dbContext.TransferDispatchLines.AsNoTracking().Where(x => x.TransferId == id).ToArrayAsync(token);
+            if (actual.Any(x => x.PhysicalLabelId is not null || x.PhysicalExpectedLabelVersion is not null || x.SplitTransformationId is not null))
+            {
+                foreach (var line in lines)
+                {
+                    var measured = actual.SingleOrDefault(x => x.LineId == line.LineId);
+                    if (measured?.PhysicalLabelId is not null) await ValidateBasePhysicalDispatchAsync(line, measured, token);
+                    else if (measured?.PhysicalExpectedLabelVersion is not null || measured?.SplitTransformationId is not null)
+                        throw TransferError(503, InventoryTransferCodesV1.Unavailable);
+                }
+                lines = lines.Select(line => actual.SingleOrDefault(x => x.LineId == line.LineId) is { PhysicalLabelId: { } label, PhysicalExpectedLabelVersion: { } version }
+                    ? BasePhysicalLine(line, label, version) : line).ToArray();
+            }
             var ids = lines.Select(x => x.LabelId).ToArray();
             var labels = await dbContext.Labels.Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, token);
             if (labels.Count != ids.Length) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
             foreach (var line in lines)
                 if (ReadBaseUnitBinding(labels[line.LabelId]) != BaseTransferBinding(line)) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-            var dispatch = await dbContext.TransferDispatches.AsNoTracking().SingleOrDefaultAsync(x => x.TransferId == id, token);
-            var actual = await dbContext.TransferDispatchLines.AsNoTracking().Where(x => x.TransferId == id).ToArrayAsync(token);
             var buckets = await dbContext.TransferBuckets.AsNoTracking().Where(x => x.TransferId == id).OrderBy(x => x.Sequence).ToArrayAsync(token);
             // The request line count is bounded; lifetime receipt history is not a business limit.
             // Read each immutable line history by its native sequence key in bounded SQL pages.

@@ -362,12 +362,28 @@ public sealed partial class InventoryStore
                         input.LabelId,
                         codes[input.LabelId],
                         input.LabelVersion.ToString(CultureInfo.InvariantCulture),
-                        Kilograms.Positive(input.QuantityKg).ToString(),
+                        input.QuantityKind == 1 ? Kilograms.Positive(input.QuantityKg).ToString() : null,
                         output.LabelId,
                         codes[output.LabelId],
                         output.LabelVersion.ToString(CultureInfo.InvariantCulture),
-                        Kilograms.Positive(output.QuantityKg).ToString())))).ToArray();
+                        output.QuantityKind == 1 ? Kilograms.Positive(output.QuantityKg).ToString() : null,
+                        ReadGenealogyBaseQuantity(input, output))))).ToArray();
         return new InventoryLabelGenealogyV1(root.Id, root.Code, edges, windowFull);
+    }
+
+    private static InventoryLabelGenealogyBaseQuantityV1? ReadGenealogyBaseQuantity(LabelTransformationInputRow input, LabelTransformationOutputRow output)
+    {
+        if (input.QuantityKind == 1 && output.QuantityKind == 1) return null;
+        if (input.QuantityKind != 2 || output.QuantityKind != 2 || input.StoredQuantityKg is not null || output.StoredQuantityKg is not null
+            || input.BaseQuantity is not > 0m || output.BaseQuantity is not > 0m || input.UnitId is not { } unit
+            || input.UnitProfileId is not { } profile || input.UnitProfileVersion is not > 0 || input.QuantityScale is not >= 0
+            || input.UnitId != output.UnitId || input.UnitProfileId != output.UnitProfileId || input.UnitProfileVersion != output.UnitProfileVersion
+            || input.QuantityScale != output.QuantityScale || input.CompanyId != output.CompanyId)
+            throw GenealogyError(503, InventoryLabelGenealogyCodesV1.CorruptState);
+        _ = StockPhysicalQuantityV1.InBaseUnit(new(input.CompanyId, unit, profile, input.UnitProfileVersion.Value, input.QuantityScale.Value), input.BaseQuantity.Value);
+        _ = StockPhysicalQuantityV1.InBaseUnit(new(output.CompanyId, unit, profile, output.UnitProfileVersion!.Value, output.QuantityScale!.Value), output.BaseQuantity.Value);
+        return new(unit, profile, BaseTransferText(input.UnitProfileVersion.Value), input.QuantityScale.Value,
+            BaseTransferText(input.BaseQuantity.Value), BaseTransferText(output.BaseQuantity.Value));
     }
 
     private static ParsedTransformation ParseTransformation(TransformInventoryLabelsV1 request)
@@ -499,8 +515,11 @@ public sealed partial class InventoryStore
     {
         var required = JsonSerializer.Deserialize<string[]>(row.RequiredDocumentsJson, Json)
             ?? throw new InvalidOperationException("Kayıtlı etiketin belge gereksinimi okunamadı.");
-        var label = new MaterialLabel(row.Id, row.CompanyId, row.Code, row.ProductId, row.LotId,
-            row.ProductVersion, required, row.HeatNumber, row.CoilNumber);
+        var label = row.StockQuantityKind == 2
+            ? MaterialLabel.Restore(row.Id, row.CompanyId, row.Code, row.ProductId, row.LotId, row.ProductVersion,
+                required, row.HeatNumber, row.CoilNumber, [], [], baseUnitBinding: ReadBaseUnitBinding(row))
+            : new MaterialLabel(row.Id, row.CompanyId, row.Code, row.ProductId, row.LotId,
+                row.ProductVersion, required, row.HeatNumber, row.CoilNumber);
         if (row.Classification is { } classification)
         {
             label.Classify((LabelClassification)classification);

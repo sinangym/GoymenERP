@@ -42,11 +42,15 @@ public sealed record InventoryLabelGenealogyEdgeV1(
     Guid SourceLabelId,
     string SourceCode,
     string SourceLabelVersion,
-    string SourceQuantityKg,
+    string? SourceQuantityKg,
     Guid OutputLabelId,
     string OutputCode,
     string OutputLabelVersion,
-    string OutputQuantityKg);
+    string? OutputQuantityKg,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InventoryLabelGenealogyBaseQuantityV1? BaseQuantity = null);
+
+public sealed record InventoryLabelGenealogyBaseQuantityV1(Guid UnitId, Guid UnitProfileId, string UnitProfileVersion,
+    int QuantityScale, string SourceQuantity, string OutputQuantity);
 
 public sealed record InventoryLabelTransformationViewV1(
     Guid TransformationId,

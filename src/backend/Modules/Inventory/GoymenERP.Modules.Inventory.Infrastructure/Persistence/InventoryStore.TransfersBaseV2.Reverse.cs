@@ -56,7 +56,10 @@ public sealed partial class InventoryStore
             if (quantity > receipt.AcceptedBaseQuantity) throw TransferError(409, InventoryTransferCodesV1.SourcePositionConflict);
             if (quantity > receipt.AcceptedBaseQuantity - reversed.GetValueOrDefault((input.OriginalLineId, input.OriginalAcceptanceSequence)))
                 throw TransferError(409, InventoryTransferReverseCodesV1.LineAlreadyReversed);
-            planned.Add(new(input.LineId, line.LabelId, input.ExpectedLabelVersion, input.PlannedQuantity));
+            if (!TryVersion(input.ExpectedLabelVersion, out var selectedVersion)
+                || !await BaseRepackVersionGapAsync(line.LabelId, selectedVersion, frame.Labels[line.LabelId].Version, BaseTransferBinding(line), token))
+                throw TransferError(409, InventoryTransferCodesV1.LabelVersionConflict);
+            planned.Add(new(input.LineId, line.LabelId, BaseTransferText(frame.Labels[line.LabelId].Version), input.PlannedQuantity));
             links.Add(new(input.LineId, input.OriginalLineId, input.OriginalAcceptanceSequence, BaseTransferText(receipt.AcceptedBaseQuantity!.Value),
                 input.PlannedQuantity, receipt.DocumentId, receipt.DocumentLineId!.Value));
         }
@@ -88,10 +91,10 @@ public sealed partial class InventoryStore
         return new(saved.Transfer, reversal, false, metadata.CorrelationId);
     }, token);
 
-    private async Task<IReadOnlyDictionary<Guid, StockBalance[]>?> RequireBaseReverseDispatchAsync(BaseTransferFrame frame, CancellationToken token)
+    private async Task<bool> RequireBaseReverseDispatchAsync(BaseTransferFrame frame, CancellationToken token)
     {
         var reversal = await dbContext.TransferReversals.AsNoTracking().SingleOrDefaultAsync(x => x.TransferId == frame.Header.Id, token);
-        if (reversal is null) return null;
+        if (reversal is null) return false;
         var links = await dbContext.TransferReversalLines.AsNoTracking().Where(x => x.TransferId == frame.Header.Id).ToArrayAsync(token);
         if (links.Length != frame.Lines.Length) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         var original = await dbContext.Transfers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == reversal.OriginalTransferId, token)
@@ -102,7 +105,6 @@ public sealed partial class InventoryStore
             || frame.Header.SourceCustodianKind != original.DestinationCustodianKind
             || frame.Header.SourceCustodianId != original.DestinationCustodianId)
             throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-        var selected = new Dictionary<Guid, StockBalance[]>();
         foreach (var link in links)
         {
             if (link.OriginalTransferId != reversal.OriginalTransferId)
@@ -117,22 +119,19 @@ public sealed partial class InventoryStore
             if (receipt is null || receipt.QuantityKind != 2 || receipt.UnitId != binding.UnitId || receipt.UnitProfileId != binding.ProfileId
                 || receipt.UnitProfileVersion != binding.ProfileVersion || receipt.QuantityScale != binding.Scale || receipt.AcceptedBaseQuantity is not > 0m)
                 throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-            var balances = await dbContext.PhysicalBalances.Where(x => x.LabelId == line.LabelId).ToArrayAsync(token);
-            if (balances.Any(x => x is not BaseUnitBalanceRow row || row.QuantityKind != 2 || row.UnitId != binding.UnitId || row.UnitProfileId != binding.ProfileId
-                || row.UnitProfileVersion != binding.ProfileVersion || row.QuantityScale != binding.Scale))
+            var ids = await BaseDescendantsAsync(line.LabelId, binding, token);
+            var balances = await dbContext.PhysicalBalances.Where(x => ids.Contains(x.LabelId)).ToArrayAsync(token);
+            var labels = await dbContext.Labels.Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, token);
+            if (balances.Any(row => row is not BaseUnitBalanceRow neutral || neutral.UnitId != binding.UnitId || neutral.UnitProfileId != binding.ProfileId
+                || neutral.UnitProfileVersion != binding.ProfileVersion || neutral.QuantityScale != binding.Scale))
                 throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-            var current = balances.Select(x => StoredBalance(x, IdentityOnly(frame.Labels[line.LabelId]))).ToArray();
-            if (current.Any(x => x.PhysicalQuantity.Value < 0m))
-                throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-            // Other portions of this label can already be back at the original source.
-            // Select only this reverse's physical pool; never borrow a different location/custodian.
+            var current = balances.Select(x => StoredBalance(x, IdentityOnly(labels[x.LabelId]))).ToArray();
+            if (current.Any(x => x.PhysicalQuantity.Value < 0m)) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
             var positive = current.Where(x => x.PhysicalQuantity.Value > 0m
                 && x.Position.CompanyId == frame.Header.CompanyId && x.Position.LocationId == frame.Header.SourceLocationId
                 && (int)x.Position.Custodian.Kind == frame.Header.SourceCustodianKind
                 && x.Position.Custodian.Id == frame.Header.SourceCustodianId).ToArray();
-            if (positive.Length == 0
-                || positive.Select(x => new { x.Position.Owner, x.Position.ProductId }).Distinct().Count() != 1
-                || positive.Select(x => x.Position.Block).Distinct().Count() != positive.Length)
+            if (positive.Length == 0 || positive.Select(x => new { x.Position.Owner, x.Position.ProductId }).Distinct().Count() != 1)
                 throw TransferError(409, InventoryTransferCodesV1.SourcePositionConflict);
 
             var buckets = originalFrame.Buckets.Where(x => x.LineId == link.OriginalLineId).OrderBy(x => x.Sequence).ToArray();
@@ -153,24 +152,18 @@ public sealed partial class InventoryStore
             // There is no operator bucket selection on the reverse contract: do not invent a split.
             if (shares.Length > 1 && planned != receipt.AcceptedBaseQuantity)
                 throw TransferError(409, InventoryTransferCodesV1.SourcePositionConflict);
-            var output = new List<StockBalance>(shares.Length);
             foreach (var share in shares)
             {
                 var bucket = buckets.SingleOrDefault(x => x.Sequence == share.Sequence)
                     ?? throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-                var balance = positive.SingleOrDefault(x => (int)x.Position.Block == bucket.Block
-                    && (int)x.Position.Owner.Kind == bucket.OwnerKind && x.Position.Owner.Id == bucket.OwnerId
-                    && x.Position.ProductId == bucket.ProductId);
                 var quantity = shares.Length == 1 ? planned : share.Quantity;
-                if (share.Quantity > bucket.BaseQuantity || balance is null || balance.PhysicalQuantity.Value < quantity)
+                var available = positive.Where(x => (int)x.Position.Block == bucket.Block && (int)x.Position.Owner.Kind == bucket.OwnerKind
+                    && x.Position.Owner.Id == bucket.OwnerId && x.Position.ProductId == bucket.ProductId).Sum(x => x.PhysicalQuantity.Value);
+                if (share.Quantity > bucket.BaseQuantity || available < quantity)
                     throw TransferError(409, InventoryTransferCodesV1.SourcePositionConflict);
-                output.Add(StockBalance.InBaseUnit(balance.Position, binding, quantity));
             }
-            if (output.Sum(x => x.PhysicalQuantity.Value) != planned)
-                throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-            selected.Add(line.LineId, output.ToArray());
         }
-        return selected;
+        return true;
     }
 
     // V1 reverses a whole line. V2 must retain each actual receipt's independent quantity budget.

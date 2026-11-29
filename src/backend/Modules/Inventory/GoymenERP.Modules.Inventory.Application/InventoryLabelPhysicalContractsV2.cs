@@ -17,6 +17,8 @@ public sealed record InventoryLabelPhysicalViewV2(Guid CompanyId, Guid LabelId, 
     public IReadOnlyList<InventoryLabelBaseUnitCostV2>? BaseUnitCosts { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<InventoryLabelBaseUnitInvoiceShareV2>? BaseUnitInvoiceShares { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public InventoryLabelGenealogyV1? BaseUnitGenealogy { get; init; }
 }
 /// <summary>Stored location/product pool average, not a label total. Quantities and averages are never converted or rounded by this read.</summary>
 public sealed record InventoryLabelBaseUnitCostV2(Guid LocationId, Guid CurrencyId, string PoolVersion, Guid UnitId,

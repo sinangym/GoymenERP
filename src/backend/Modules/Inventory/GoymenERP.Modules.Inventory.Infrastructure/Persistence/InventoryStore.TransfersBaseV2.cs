@@ -96,7 +96,23 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         var frame = await BaseTransferFrameAsync(header, token);
         if (!SameOutgoingBinding(proof, header.CompanyId, id, request.OutgoingDocumentId, parsed.DocumentVersion, frame.Lines))
             throw TransferError(503, InventoryTransferCodesV1.Unavailable);
-        var reverseBalances = await RequireBaseReverseDispatchAsync(frame, token);
+        var reverse = await RequireBaseReverseDispatchAsync(frame, token);
+        var physical = new Dictionary<Guid, (LabelRow Label, Guid? Transformation)>();
+        if (reverse)
+        {
+            if (header.Status != (int)InventoryTransferStatus.Planned) throw TransferError(409, InventoryTransferCodesV1.TransferStateConflict);
+            foreach (var line in frame.Lines)
+                physical.Add(line.LineId, await StageBaseReversePieceAsync(frame, line, metadata, request.DispatchedAtUtc, token));
+            await RequireFreshAuthorityAsync(fence, token);
+            // Flush staged label identities/genealogy under this same transaction, never an independent movement/commit.
+            await dbContext.SaveChangesAsync(token);
+            var effective = frame.Lines.Select(line => BasePhysicalLine(line, physical[line.LineId].Label.Id, physical[line.LineId].Label.Version)).ToArray();
+            var aggregate = new InventoryTransfer(header.Id, header.CompanyId, header.SourceLocationId,
+                new((StockPartyKind)header.SourceCustodianKind, header.SourceCustodianId), header.DestinationLocationId,
+                new((StockPartyKind)header.DestinationCustodianKind, header.DestinationCustodianId), header.PlannedAtUtc,
+                effective.Select(line => InventoryTransferPlanLine.InBaseUnit(line.LineId, line.LabelId, line.ExpectedLabelVersion, BaseTransferBinding(line), line.PlannedBaseQuantity!.Value)));
+            frame = frame with { Lines = effective, Labels = physical.Values.Select(x => x.Label).ToDictionary(x => x.Id), Aggregate = aggregate };
+        }
         var ids = frame.Lines.Select(x => x.LabelId).ToArray();
         if (await dbContext.PhysicalAllocations.AnyAsync(x => ids.Contains(x.LabelId) && x.Status == (int)StockAllocationStatus.Active, token))
             throw TransferError(409, InventoryTransferCodesV1.ActiveAllocationConflict);
@@ -106,9 +122,8 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         {
             var label = frame.Labels[line.LabelId];
             if (label.Version != line.ExpectedLabelVersion) throw TransferError(409, InventoryTransferCodesV1.LabelVersionConflict);
-            var stored = reverseBalances is null
-                ? balances.Where(x => x.LabelId == line.LabelId).Select(x => StoredBalance(x, IdentityOnly(label))).ToArray()
-                : reverseBalances[line.LineId];
+            var stored = balances.Where(x => x.LabelId == line.LabelId && x is BaseUnitBalanceRow { BaseQuantity: > 0m })
+                .Select(x => StoredBalance(x, IdentityOnly(label))).ToArray();
             if (stored.Length == 0) throw TransferError(409, InventoryTransferCodesV1.SourcePositionConflict);
             return new InventoryTransferDispatchLine(line.LineId, label.Version, stored);
         }).ToArray();
@@ -128,6 +143,9 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV2
         {
             var binding = line.PhysicalActualQuantity.Binding!;
             dbContext.TransferDispatchLines.Add(new() { CompanyId = header.CompanyId, TransferId = id, LineId = line.LineId, QuantityKind = 2,
+                PhysicalLabelId = physical.TryGetValue(line.LineId, out var piece) && piece.Transformation is not null ? piece.Label.Id : null,
+                PhysicalExpectedLabelVersion = physical.TryGetValue(line.LineId, out piece) && piece.Transformation is not null ? frame.Lines.Single(x => x.LineId == line.LineId).ExpectedLabelVersion : null,
+                SplitTransformationId = physical.TryGetValue(line.LineId, out piece) ? piece.Transformation : null,
                 LabelVersionAfterDispatch = frame.Labels[line.LabelId].Version, ActualBaseQuantity = line.PhysicalActualQuantity.Value, DifferenceBaseQuantity = line.PhysicalDifference,
                 UnitId = binding.UnitId, UnitProfileId = binding.ProfileId, UnitProfileVersion = binding.ProfileVersion, QuantityScale = binding.Scale });
             var sequence = 0;

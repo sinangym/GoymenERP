@@ -28,6 +28,13 @@ internal sealed partial class InventoryLabelDetailService
         var record = await FencedAsync(() => source.ReadPhysicalAsync(scope.CompanyId, labelId, cancellationToken), scope, cancellationToken);
         if (record is null) throw Error(404, InventoryLabelDetailCodesV1.NotFound);
         var view = PhysicalView(record, scope.CompanyId, labelId);
+        InventoryLabelGenealogyV1? genealogy = null;
+        if (record.Label.BaseUnitBinding is not null)
+        {
+            var genealogySource = genealogyReader ?? throw Error(503, InventoryLabelDetailCodesV1.Unavailable);
+            genealogy = await FencedAsync(() => genealogySource.ReadAsync(labelId, cancellationToken: cancellationToken), scope, cancellationToken);
+            if (genealogy is null || !ValidGenealogy(genealogy, record.Label)) throw Error(503, InventoryLabelDetailCodesV1.Unavailable);
+        }
         IReadOnlyList<InventoryLabelBaseUnitCostV2>? costs = null;
         IReadOnlyList<InventoryLabelBaseUnitInvoiceShareV2>? shares = null;
         var mayReadCosts = record.Label.BaseUnitBinding is not null && await RequireCostAsync(scope, false, cancellationToken);
@@ -51,9 +58,14 @@ internal sealed partial class InventoryLabelDetailService
         if (confirmed is null || confirmed.Version != record.Version || confirmed.Label.Id != record.Label.Id
             || confirmed.Label.BaseUnitBinding != record.Label.BaseUnitBinding || !confirmed.Balances.SequenceEqual(record.Balances))
             throw Error(409, InventoryLabelDetailCodesV1.ReadConflict);
+        if (genealogy is not null)
+        {
+            var confirmedGenealogy = await FencedAsync(() => genealogyReader!.ReadAsync(labelId, cancellationToken: cancellationToken), scope, cancellationToken);
+            if (confirmedGenealogy is null || !SameGenealogy(genealogy, confirmedGenealogy)) throw Error(409, InventoryLabelDetailCodesV1.ReadConflict);
+        }
         if (mayReadCosts) await RequireCostAsync(scope, true, cancellationToken);
         return record.Label.BaseUnitBinding is null ? view : view with
-        { CostStatus = !mayReadCosts ? "Hidden" : costs is null ? "Unavailable" : "Known", BaseUnitCosts = costs, BaseUnitInvoiceShares = shares is { Count: > 0 } ? shares : null };
+        { CostStatus = !mayReadCosts ? "Hidden" : costs is null ? "Unavailable" : "Known", BaseUnitCosts = costs, BaseUnitInvoiceShares = shares is { Count: > 0 } ? shares : null, BaseUnitGenealogy = genealogy };
     }
 
     private async Task<bool> RequireCostAsync(Scope scope, bool required, CancellationToken token)

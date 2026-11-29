@@ -111,6 +111,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
 
     /// <summary>KLN-D119: a split/merge source or output label carries at least one piece when it tracks pieces.</summary>
     internal const string LabelTransformationPieceCountCheck = "[PieceCount] IS NULL OR [PieceCount] > 0";
+    internal const string LabelTransformationPhysicalPieceCountCheck = "([QuantityKind]=1 AND (" + LabelTransformationPieceCountCheck + ")) OR ([QuantityKind]=2 AND [PieceCount] IS NULL)";
 
     /// <summary>
     /// KLN-D119: a count of a piece-tracking label carries both piece counts, a kg-only count neither; each is zero exactly
@@ -526,11 +527,13 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         entity.ToTable("LabelTransformationInputs", Schema, table =>
         {
             table.HasCheckConstraint("CK_LabelTransformationInputs_Sequence", "[Sequence] >= 1");
-            table.HasCheckConstraint("CK_LabelTransformationInputs_State", "[LabelVersion] >= 1 AND [QuantityKg] > 0");
-            table.HasCheckConstraint("CK_LabelTransformationInputs_PieceCount", LabelTransformationPieceCountCheck);
+            table.HasCheckConstraint("CK_LabelTransformationInputs_State", "[LabelVersion] >= 1 AND (" + TransferPhysicalQuantityCheck("QuantityKg", "BaseQuantity") + ")");
+            table.HasCheckConstraint("CK_LabelTransformationInputs_PieceCount", LabelTransformationPhysicalPieceCountCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.TransformationId, x.Sequence });
-        entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        entity.Property(x => x.StoredQuantityKg).HasColumnName("QuantityKg").HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.Property(x => x.BaseQuantity).HasPrecision(38, 18);
         entity.HasIndex(x => new { x.CompanyId, x.TransformationId, x.LabelId }).IsUnique();
         entity.HasIndex(x => new { x.CompanyId, x.LabelId, x.TransformationId });
         TransformationOf(entity);
@@ -543,11 +546,13 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         entity.ToTable("LabelTransformationOutputs", Schema, table =>
         {
             table.HasCheckConstraint("CK_LabelTransformationOutputs_Sequence", "[Sequence] >= 1");
-            table.HasCheckConstraint("CK_LabelTransformationOutputs_State", "[LabelVersion] >= 1 AND [QuantityKg] > 0");
-            table.HasCheckConstraint("CK_LabelTransformationOutputs_PieceCount", LabelTransformationPieceCountCheck);
+            table.HasCheckConstraint("CK_LabelTransformationOutputs_State", "[LabelVersion] >= 1 AND (" + TransferPhysicalQuantityCheck("QuantityKg", "BaseQuantity") + ")");
+            table.HasCheckConstraint("CK_LabelTransformationOutputs_PieceCount", LabelTransformationPhysicalPieceCountCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.TransformationId, x.Sequence });
-        entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        entity.Property(x => x.StoredQuantityKg).HasColumnName("QuantityKg").HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.Property(x => x.BaseQuantity).HasPrecision(38, 18);
         entity.HasIndex(x => new { x.CompanyId, x.TransformationId, x.LabelId }).IsUnique();
         entity.HasIndex(x => new { x.CompanyId, x.LabelId, x.TransformationId });
         TransformationOf(entity);
@@ -1302,6 +1307,15 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 "[LabelVersionAfterDispatch] >= 2 AND (" + TransferPhysicalQuantityCheck("ActualKg", "ActualBaseQuantity") + ") AND "
                 + "(([QuantityKind]=1 AND [DifferenceKg] IS NOT NULL AND [DifferenceBaseQuantity] IS NULL) OR ([QuantityKind]=2 AND [DifferenceKg] IS NULL AND [DifferenceBaseQuantity] IS NOT NULL "
                 + "AND ROUND([DifferenceBaseQuantity],[QuantityScale])=[DifferenceBaseQuantity]))"));
+        dispatchedLine.ToTable("TransferDispatchLines", Schema, table => table.HasCheckConstraint("CK_TransferDispatchLines_PhysicalSplit",
+            "([PhysicalLabelId] IS NULL AND [PhysicalExpectedLabelVersion] IS NULL AND [SplitTransformationId] IS NULL) OR "
+            + "([QuantityKind]=2 AND [PhysicalLabelId] IS NOT NULL AND [PhysicalLabelId]<>'00000000-0000-0000-0000-000000000000' AND "
+            + "[PhysicalExpectedLabelVersion] IS NOT NULL AND [PhysicalExpectedLabelVersion]>=1 AND [SplitTransformationId] IS NOT NULL "
+            + "AND [SplitTransformationId]<>'00000000-0000-0000-0000-000000000000')"));
+        dispatchedLine.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PhysicalLabelId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        dispatchedLine.HasOne<LabelTransformationRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.SplitTransformationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         dispatchedLine.HasKey(x => new { x.CompanyId, x.TransferId, x.LineId });
         dispatchedLine.Property(x => x.StoredActualKg).HasColumnName("ActualKg").HasPrecision(18, 3);
         dispatchedLine.Property(x => x.StoredDifferenceKg).HasColumnName("DifferenceKg").HasPrecision(18, 3);
