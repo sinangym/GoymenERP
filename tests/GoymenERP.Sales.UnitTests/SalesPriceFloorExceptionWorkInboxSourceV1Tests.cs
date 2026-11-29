@@ -157,6 +157,17 @@ public sealed class SalesPriceFloorExceptionWorkInboxSourceV1Tests
     }
 
     [Fact]
+    public async Task A_source_without_a_coherent_final_authority_image_releases_no_price_evidence()
+    {
+        var store = new Store { Drafts = [Draft(1, [Line(1, BelowFloor(T0))])] };
+        var source = new SalesPriceFloorExceptionWorkInboxSourceV1(store, new CompanyContext(Company),
+            new User(Approver, Company), new Authority(_ => true) { SupportsBatch = false });
+        var result = await source.ListPendingAsync(Context(), 10, default);
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Unavailable, result.Outcome);
+        Assert.Null(result.Items);
+    }
+
+    [Fact]
     public async Task A_failing_owner_read_is_unavailable()
     {
         var store = new Store { Failure = new InvalidOperationException("SENTETIK") };

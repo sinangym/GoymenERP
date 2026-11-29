@@ -80,10 +80,12 @@ internal static class SalesWorkInboxTestDoubles
     internal sealed class Authority(Func<string, bool> granted) : IErpAuthorityRevalidationService
     {
         public List<string> Asked { get; } = [];
+        public bool SupportsBatch { get; set; } = true;
 
         public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
             Guid companyId, CancellationToken cancellationToken = default)
         {
+            if (!SupportsBatch) return Task.FromResult<AuthorityRevalidationBatch?>(null);
             var scopes = permissions.ToDictionary(permission => permission,
                 permission => granted(permission) ? Granted() : PermissionScope.Denied, StringComparer.Ordinal);
             Asked.AddRange(permissions);
