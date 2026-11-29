@@ -11,6 +11,7 @@ on:
       - '**'
       - '!docs/delivery/**/*.md'
       - 'docs/delivery/DECISION_PACK.md'
+      - 'docs/delivery/ROL_YETKI_TASLAGI_v1.md'
       - '!docs/handoffs/**/*.md'
       - '!docs/operations/**/*.md'
   push:
@@ -20,6 +21,7 @@ on:
       - '**'
       - '!docs/delivery/**/*.md'
       - 'docs/delivery/DECISION_PACK.md'
+      - 'docs/delivery/ROL_YETKI_TASLAGI_v1.md'
       - '!docs/handoffs/**/*.md'
       - '!docs/operations/**/*.md'
 

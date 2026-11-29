@@ -34,12 +34,14 @@ PROSE_ROOTS = ("docs/delivery/", "docs/handoffs/", "docs/operations/")
 # Markdown below those folders that a CI validator does read; it must keep starting CI.
 READ_BY_CI = (
     "docs/delivery/DECISION_PACK.md",
+    "docs/delivery/ROL_YETKI_TASLAGI_v1.md",
 )
 
 EXPECTED_FILTER = (
     "**",
     "!docs/delivery/**/*.md",
     "docs/delivery/DECISION_PACK.md",
+    "docs/delivery/ROL_YETKI_TASLAGI_v1.md",
     "!docs/handoffs/**/*.md",
     "!docs/operations/**/*.md",
 )
