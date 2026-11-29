@@ -200,12 +200,13 @@ public sealed partial class InventoryLabelDetailTests
     }
 
     [Theory]
-    [InlineData("unavailable")][InlineData("changed")][InlineData("permission")][InlineData("company")][InlineData("profile")][InlineData("fake-kg")]
+    [InlineData("unavailable")][InlineData("changed")][InlineData("permission")][InlineData("company")][InlineData("profile")][InlineData("fake-kg")][InlineData("foreign-identity")]
     public async Task Physical_V2_never_substitutes_empty_complete_genealogy_for_an_unproved_source(string fault)
     {
         var world = new World(); var physical = new PhysicalReader { Record = BasePhysicalRecord() };
         world.Authority.Denied = ErpPermissions.InventoryAverageCostRead;
         if (fault == "unavailable") world.Genealogy.Result = null;
+        if (fault == "foreign-identity") world.Genealogy.Result = world.Genealogy.Result! with { LabelId = Guid.NewGuid() };
         if (fault == "changed") world.Genealogy.During = () => world.Genealogy.Result = world.Genealogy.Result! with { WindowFull = true };
         if (fault == "permission") world.Genealogy.During = () => world.Authority.Denied = ErpPermissions.InventoryLabelsRead;
         if (fault == "company") world.Genealogy.During = () => world.Context.Set(Guid.NewGuid());
@@ -222,8 +223,15 @@ public sealed partial class InventoryLabelDetailTests
         await Refused(PhysicalService(world, physical).GetPhysicalAsync(physical.Record.Label.Id), status, code);
     }
 
-    private static InventoryLabelDetailService PhysicalService(World world, PhysicalReader physical) =>
-        new(world.Context, world.User, world.Authority, null, world.Genealogy, physical);
+    private static InventoryLabelDetailService PhysicalService(World world, PhysicalReader physical)
+    {
+        // This fixture creates independent native labels for the kg and physical readers. Bind only the
+        // untouched default empty genealogy to the physical owner; explicit unavailable/foreign evidence stays invalid.
+        if (world.Genealogy.Result is { Edges.Count: 0 } genealogy
+            && genealogy.LabelId == world.Reader.Record!.Label.Id && physical.Record is { } record)
+            world.Genealogy.Result = genealogy with { LabelId = record.Label.Id, LabelCode = record.Label.Code };
+        return new(world.Context, world.User, world.Authority, null, world.Genealogy, physical);
+    }
     private static InventoryLabelPhysicalRecordV2 BasePhysicalRecord()
     {
         var source = Record(); var binding = new StockBaseUnitBindingV1(Company, Guid.NewGuid(), Guid.NewGuid(), 3, 2);
