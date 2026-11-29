@@ -59,7 +59,11 @@ public sealed class PurchaseUnorderedInvoiceBindingPersistenceTests
     {
         using var db = Database();
         Assert.False(db.Database.HasPendingModelChanges());
-        Assert.EndsWith("20261128200729_AddUnorderedInvoiceReceiptBindings", db.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.Equal(new[]
+        {
+            "20261128200729_AddUnorderedInvoiceReceiptBindings",
+            "20261128215848_AddPurchaseUnorderedServiceAndMaterialShares",
+        }, db.Database.GetMigrations().TakeLast(2));
     }
 
     [Theory]

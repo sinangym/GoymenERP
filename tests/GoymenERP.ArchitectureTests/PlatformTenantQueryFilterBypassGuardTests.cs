@@ -353,7 +353,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Statement integrity: +3 native SQL facts, ordinal-sorted (ad2ca9e7 -> daaaadfd); actual SQL/K3 pending.
                 // Closure regressions: +1 native SQL facts; measured fbe674cc -> 9cad3c1f; execution and K3 pending.
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
-                "ba1208cec24df2798c03938b67ed6909ea4df26869800793d890c097a8261512",
+                // YOL-D45: allocation date regression inventory measured ba1208ce -> 82ca704b; no facts removed, actual SQL pending.
+                "82ca704bd33aab94ff74fc7cab66b153f446b6246c8fa04ee458b40b2f761792",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -3129,7 +3130,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 [ReviewedFinanceInvoiceOpenItemCancellationServicePath] =
                     new(
                 // Source candidate cf039b3eb: measured c399f24b -> ea4aff56; semantic K3 acceptance remains pending.
-                        "ea4aff5632eb71f244024e0e28edb1a9cf008c0f9856bca35a078bde241051a8",
+                // YOL-D45: retained cancellation date and company-scoped automatic release links; SqlClient count unchanged, SQL/K3 pending.
+                        "a84800f53e363f5588933f6c336af03d0e7ac27311c0ff7a61d991204e1a6e0c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
