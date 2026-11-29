@@ -1,8 +1,9 @@
 import type { InventoryLabelPhysicalV2 } from './labelPhysicalContractV2'
 import type { ViewOutcome } from '../shell/uiState'
-import { inventoryHeaders } from './api'
+import { API_BASE, inventoryHeaders } from './api'
 import { sendAllocationCommand } from './allocationChangeApi'
 import { isBaseScrapQuantity } from './stockScrapBaseV2'
+const base = /\/api\/v1\/?$/.test(API_BASE) ? API_BASE.replace(/\/api\/v1\/?$/, '/api/v2') : null
 export interface BaseAllocation {
   readonly allocationId: string; readonly companyId: string; readonly version: string; readonly status: 'Active' | 'Consumed' | 'Released';
   readonly labelId: string; readonly productId: string; readonly demandKind: 'sales.order-line'; readonly demandId: string; readonly demandLineId: string; readonly demandProductVersion: string;
@@ -57,8 +58,9 @@ export function decodeBaseLabelAllocations(value: unknown, label: InventoryLabel
   return value as unknown as BaseLabelAllocations
 }
 export async function fetchBaseLabelAllocations(label: InventoryLabelPhysicalV2, signal: AbortSignal): Promise<ViewOutcome<BaseLabelAllocations>> {
+  if (base === null) return { type: 'malformed' }
   try {
-    const response = await fetch(`/api/v2/inventory/labels/${encodeURIComponent(label.labelId)}/physical-allocations`, { headers: inventoryHeaders(label.companyId), signal, cache: 'no-store' })
+    const response = await fetch(`${base}/inventory/labels/${encodeURIComponent(label.labelId)}/physical-allocations`, { headers: inventoryHeaders(label.companyId), signal, cache: 'no-store' })
     const body: unknown = await response.json().catch(() => null)
     if (response.status !== 200) return { type: 'http', status: response.status, body }
     const decoded = decodeBaseLabelAllocations(body, label)
@@ -69,11 +71,11 @@ const immutable = (view: BaseAllocation, original: BaseAllocation, resize: boole
   .filter(key => !['version','status','remainingQuantity','updatedAtUtc', ...(resize ? ['allocatedQuantity'] : [])].includes(key))
   .every(key => view[key as keyof BaseAllocation] === original[key as keyof BaseAllocation])
 export const releaseBaseAllocation = (label: InventoryLabelPhysicalV2, original: BaseAllocation, request: BaseAllocationRelease, key: string) =>
-  sendAllocationCommand(`/api/v2/inventory/physical-allocations/${encodeURIComponent(original.allocationId)}/release`, request,
+  base === null ? Promise.resolve({ type: 'unknown' as const, reason: 'undecodable' as const }) : sendAllocationCommand(`${base}/inventory/physical-allocations/${encodeURIComponent(original.allocationId)}/release`, request,
     { companyId: label.companyId, idempotencyKey: key }, value => decodeBaseAllocation(value, label),
     view => immutable(view, original, false) && view.status === 'Released' && view.remainingQuantity === '0' && BigInt(view.version) === BigInt(request.expectedAllocationVersion) + 1n)
 export const resizeBaseAllocation = (label: InventoryLabelPhysicalV2, original: BaseAllocation, request: BaseAllocationResize, key: string) =>
-  sendAllocationCommand(`/api/v2/inventory/physical-allocations/${encodeURIComponent(original.allocationId)}/change`, request,
+  base === null ? Promise.resolve({ type: 'unknown' as const, reason: 'undecodable' as const }) : sendAllocationCommand(`${base}/inventory/physical-allocations/${encodeURIComponent(original.allocationId)}/change`, request,
     { companyId: label.companyId, idempotencyKey: key }, value => {
       if (!object(value) || !exact(value, ['kind','allocation','replaced']) || value.kind !== 'Resize' || value.replaced !== null) return null
       return decodeBaseAllocation(value.allocation, label)
@@ -101,9 +103,10 @@ export function decodeBaseCandidates(value: unknown, source: BaseSalesSource): B
   return value as unknown as BaseAllocationCandidates
 }
 export async function fetchBaseCandidates(source: BaseSalesSource, signal: AbortSignal): Promise<ViewOutcome<BaseAllocationCandidates>> {
+  if (base === null) return { type: 'malformed' }
   try {
     const query = new URLSearchParams({ salesOrderId: source.salesOrderId, salesOrderLineId: source.salesOrderLineId })
-    const response = await fetch(`/api/v2/inventory/physical-allocations/suggestions?${query}`, { headers: inventoryHeaders(source.companyId), signal, cache: 'no-store' })
+    const response = await fetch(`${base}/inventory/physical-allocations/suggestions?${query}`, { headers: inventoryHeaders(source.companyId), signal, cache: 'no-store' })
     const value: unknown = await response.json().catch(() => null)
     if (response.status !== 200) return { type: 'http', status: response.status, body: value }
     const decoded = decodeBaseCandidates(value, source)
@@ -111,7 +114,7 @@ export async function fetchBaseCandidates(source: BaseSalesSource, signal: Abort
   } catch { return signal.aborted ? { type: 'fence-stale' } : { type: navigator.onLine ? 'network-error' : 'offline' } }
 }
 export const createBaseAllocation = (source: BaseSalesSource, candidate: BaseAllocationCandidate, request: BaseAllocationCreate, key: string) =>
-  sendAllocationCommand('/api/v2/inventory/physical-allocations', request, { companyId: source.companyId, idempotencyKey: key },
+  base === null ? Promise.resolve({ type: 'unknown' as const, reason: 'undecodable' as const }) : sendAllocationCommand(`${base}/inventory/physical-allocations`, request, { companyId: source.companyId, idempotencyKey: key },
     value => decodeBaseAllocation(value, { ...candidate, companyId: source.companyId, productId: source.productId, quantityKind: 'BaseUnit' }),
     view => view.allocationId === request.allocationId && view.demandId === source.salesOrderId && view.demandLineId === source.salesOrderLineId
       && request.salesOrderId === source.salesOrderId && request.salesOrderLineId === source.salesOrderLineId

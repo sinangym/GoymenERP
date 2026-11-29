@@ -1,4 +1,4 @@
-import { inventoryHeaders } from './api'
+import { API_BASE, inventoryHeaders } from './api'
 import { sendStockScrapCommand } from './stockScrapApi'
 import type { InventoryLabelPhysicalV2 } from './labelPhysicalContractV2'
 import type { ViewOutcome } from '../shell/uiState'
@@ -13,7 +13,8 @@ export interface BaseScrapView {
   readonly decision: { readonly decision: 'Approved' | 'Rejected'; readonly decidedAtUtc: string; readonly reason: string; readonly scrapMovementId: string | null } | null
 }
 export interface BaseScrapList { readonly labelId: string; readonly items: readonly BaseScrapView[]; readonly windowFull: boolean }
-const path = '/api/v2/inventory/stock-scraps'
+const base = /\/api\/v1\/?$/.test(API_BASE) ? API_BASE.replace(/\/api\/v1\/?$/, '/api/v2') : null
+const path = `${base}/inventory/stock-scraps`
 const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const exact = (v: Record<string, unknown>, keys: readonly string[]) => Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k))
 const guid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v) && v !== '00000000-0000-0000-0000-000000000000'
@@ -40,8 +41,9 @@ export function decodeBaseScrap(v: unknown, label: InventoryLabelPhysicalV2): Ba
   return v as unknown as BaseScrapView
 }
 export async function fetchBaseScraps(label: InventoryLabelPhysicalV2, signal: AbortSignal): Promise<ViewOutcome<BaseScrapList>> {
+  if (base === null) return { type: 'malformed' }
   try {
-    const response = await fetch(`/api/v2/inventory/labels/${encodeURIComponent(label.labelId)}/stock-scraps`, { headers: inventoryHeaders(label.companyId), signal, cache: 'no-store' })
+    const response = await fetch(`${base}/inventory/labels/${encodeURIComponent(label.labelId)}/stock-scraps`, { headers: inventoryHeaders(label.companyId), signal, cache: 'no-store' })
     const value: unknown = await response.json().catch(() => null)
     if (response.status !== 200) return { type: 'http', status: response.status, body: value }
     if (!object(value) || !exact(value, ['labelId','items','windowFull']) || value.labelId !== label.labelId || !Array.isArray(value.items) || value.items.length > 50 || typeof value.windowFull !== 'boolean') return { type: 'malformed' }
@@ -50,12 +52,12 @@ export async function fetchBaseScraps(label: InventoryLabelPhysicalV2, signal: A
     return { type: 'ok-single', data: { labelId: label.labelId, items: items as BaseScrapView[], windowFull: value.windowFull } }
   } catch { return signal.aborted ? { type: 'fence-stale' } : { type: navigator.onLine ? 'network-error' : 'offline' } }
 }
-export const recordBaseScrap = (label: InventoryLabelPhysicalV2, request: BaseScrapRequest, key: string) => sendStockScrapCommand(path, request,
+export const recordBaseScrap = (label: InventoryLabelPhysicalV2, request: BaseScrapRequest, key: string) => base === null ? Promise.resolve({ type: 'unknown' as const, reason: 'undecodable' as const }) : sendStockScrapCommand(path, request,
   { companyId: label.companyId, idempotencyKey: key }, (view: BaseScrapView) => view.scrapId === request.scrapId && view.labelVersion === request.expectedLabelVersion
     && view.scrapQuantity === request.scrapQuantity && view.reason === request.reason && Date.parse(view.scrappedAtUtc) === Date.parse(request.scrappedAtUtc)
     && view.status === 'PendingApproval', value => decodeBaseScrap(value, label))
 export const decideBaseScrap = (label: InventoryLabelPhysicalV2, original: BaseScrapView, request: StockScrapDecisionRequest, key: string) =>
-  sendStockScrapCommand(`${path}/${encodeURIComponent(original.scrapId)}/decision`, request, { companyId: label.companyId, idempotencyKey: key },
+  base === null ? Promise.resolve({ type: 'unknown' as const, reason: 'undecodable' as const }) : sendStockScrapCommand(`${path}/${encodeURIComponent(original.scrapId)}/decision`, request, { companyId: label.companyId, idempotencyKey: key },
     (view: BaseScrapView) => keys.filter(k => k !== 'status' && k !== 'decision').every(k => view[k as keyof BaseScrapView] === original[k as keyof BaseScrapView])
       && view.status === (request.decision === 'Approve' ? 'Approved' : 'Rejected') && view.decision?.reason === request.reason,
     value => decodeBaseScrap(value, label))

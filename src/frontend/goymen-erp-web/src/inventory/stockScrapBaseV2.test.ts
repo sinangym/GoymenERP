@@ -6,7 +6,7 @@ const label: InventoryLabelPhysicalV2 = { companyId: id(1), labelId: id(2), labe
 const view: BaseScrapView = { scrapId: id(7), companyId: label.companyId, labelId: label.labelId, labelVersion: label.labelVersion, ownerKind: 'Company', ownerId: label.companyId, custodianKind: 'Company', custodianId: label.companyId, locationId: id(8), productId: label.productId, block: 'Free', unitId: label.unitId, unitProfileId: id(6), unitProfileVersion: '1', quantityScale: 2, bookQuantity: '3', scrapQuantity: '1', remainingQuantity: '2', scrappedAtUtc: '2026-11-29T08:00:00Z', reason: 'Hasarlı malzeme', recordedAtUtc: '2026-11-29T08:00:01Z', status: 'PendingApproval', decision: null }
 const request = { scrapId: view.scrapId, labelId: label.labelId, expectedLabelVersion: label.labelVersion, scrapQuantity: '1', scrappedAtUtc: view.scrappedAtUtc, reason: view.reason }
 const response = (body: unknown, status = 201, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock('./api'); vi.resetModules() })
 describe('Base-unit scrap native proof, synthetic NOT_ENV', () => {
   it('preserves canonical quantity and native Int64 version strings without a kg placeholder', () => {
     expect(decodeBaseScrap(view, label)).toEqual(view)
@@ -42,5 +42,38 @@ describe('Base-unit scrap native proof, synthetic NOT_ENV', () => {
   it('refuses a malformed or foreign list instead of projecting a partial success', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ labelId: label.labelId, items: [view, { ...view, scrapId: id(11), companyId: id(9) }], windowFull: false }, 200)))
     expect(await fetchBaseScraps(label, new AbortController().signal)).toEqual({ type: 'malformed' })
+  })
+})
+
+
+describe('configured base-scrap V2 transport boundary', () => {
+  async function configured(apiBase: string) {
+    vi.resetModules()
+    vi.doMock('./api', async importOriginal => ({ ...await importOriginal<typeof import('./api')>(), API_BASE: apiBase }))
+    return import('./stockScrapBaseV2')
+  }
+  async function exercise(api: typeof import('./stockScrapBaseV2')) {
+    return [await api.fetchBaseScraps(label, new AbortController().signal),
+      await api.recordBaseScrap(label, request, 'record-key'),
+      await api.decideBaseScrap(label, view, { decision: 'Reject', reason: 'SENTETIK kontrol' }, 'decision-key')]
+  }
+  it.each(['/erp/api/v1', '/erp/api/v1/', 'https://synthetic.invalid/erp/api/v1', 'https://synthetic.invalid/erp/api/v1/'])('preserves configured host/prefix for every native route: %s', async apiBase => {
+    const api = await configured(apiBase)
+    const fetcher = vi.fn().mockImplementation(() => Promise.resolve(response({}, 200)))
+    vi.stubGlobal('fetch', fetcher)
+    await exercise(api)
+    const base = apiBase.replace(/\/api\/v1\/?$/, '/api/v2')
+    expect(fetcher.mock.calls.map(call => call[0])).toEqual([
+      `${base}/inventory/labels/${label.labelId}/stock-scraps`, `${base}/inventory/stock-scraps`,
+      `${base}/inventory/stock-scraps/${view.scrapId}/decision`,
+    ])
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual(request)
+    expect(fetcher.mock.calls[1][1].headers['Idempotency-Key']).toBe('record-key')
+  })
+  it.each(['/erp/api/v10', 'https://synthetic.invalid/erp/api/v1?redirect=/api/v2', '/erp'])('does not send reads or commands to a guessed root for malformed suffix: %s', async apiBase => {
+    const api = await configured(apiBase)
+    const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
+    expect(await exercise(api)).toEqual([{ type: 'malformed' }, { type: 'unknown', reason: 'undecodable' }, { type: 'unknown', reason: 'undecodable' }])
+    expect(fetcher).not.toHaveBeenCalled()
   })
 })

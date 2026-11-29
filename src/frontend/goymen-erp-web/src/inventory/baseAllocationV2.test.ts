@@ -6,7 +6,7 @@ const label: InventoryLabelPhysicalV2 = { companyId: id(1), labelId: id(2), labe
 const original: BaseAllocation = { allocationId: id(7), companyId: label.companyId, version: '9007199254740993', status: 'Active', labelId: label.labelId, productId: label.productId, demandKind: 'sales.order-line', demandId: id(8), demandLineId: id(9), demandProductVersion: '1', unitId: label.unitId, unitProfileId: id(6), unitProfileVersion: '1', quantityScale: 0, allocatedQuantity: '2', remainingQuantity: '2', reason: 'SENTETIK satış tahsisi', reservedUntilUtc: null, createdAtUtc: '2026-11-29T08:00:00Z', updatedAtUtc: '2026-11-29T08:00:00Z' }
 const page = { labelId: label.labelId, labelVersion: label.labelVersion, items: [{ allocation: original, releasedAtUtc: null, releaseReason: null, changes: [] }], windowFull: false }
 const response = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', ...headers } })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock('./api'); vi.resetModules() })
 describe('Base allocation actual-owner wire, synthetic NOT_ENV', () => {
   it('preserves exact physical quantity and Int64 source versions', () => {
     expect(decodeBaseLabelAllocations(page, label)).toEqual(page)
@@ -62,4 +62,47 @@ it('creates only from the genuine selected source and retains same-key retry wit
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(request)
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...created, demandLineId: id(11) }), { status: 201 })))
   expect((await createBaseAllocation(source, candidate, request, 'another-key')).type).toBe('unknown')
+})
+
+
+describe('configured base-allocation V2 transport boundary', () => {
+  async function configured(apiBase: string) {
+    vi.resetModules()
+    vi.doMock('./api', async importOriginal => ({ ...await importOriginal<typeof import('./api')>(), API_BASE: apiBase }))
+    return import('./baseAllocationV2')
+  }
+  const createRequest = { allocationId: original.allocationId, salesOrderId: source.salesOrderId, salesOrderLineId: source.salesOrderLineId,
+    labelId: candidate.labelId, expectedLabelVersion: candidate.labelVersion, quantity: '2', reason: original.reason, reservedUntilUtc: null }
+  const releaseRequest = { expectedAllocationVersion: original.version, reason: original.reason }
+  const resizeRequest = { ...releaseRequest, salesOrderId: source.salesOrderId, salesOrderLineId: source.salesOrderLineId,
+    targetLabelId: label.labelId, expectedTargetLabelVersion: label.labelVersion, quantity: '1', newAllocationId: null }
+  async function exercise(api: typeof import('./baseAllocationV2')) {
+    const signal = new AbortController().signal
+    return [await api.fetchBaseLabelAllocations(label, signal), await api.fetchBaseCandidates(source, signal),
+      await api.createBaseAllocation(source, candidate, createRequest, 'create-key'),
+      await api.releaseBaseAllocation(label, original, releaseRequest, 'release-key'),
+      await api.resizeBaseAllocation(label, original, resizeRequest, 'resize-key')]
+  }
+  it.each(['/erp/api/v1', '/erp/api/v1/', 'https://synthetic.invalid/erp/api/v1', 'https://synthetic.invalid/erp/api/v1/'])('preserves configured host/prefix for every native route: %s', async apiBase => {
+    const api = await configured(apiBase)
+    const fetcher = vi.fn().mockImplementation(() => Promise.resolve(response({})))
+    vi.stubGlobal('fetch', fetcher)
+    await exercise(api)
+    const base = apiBase.replace(/\/api\/v1\/?$/, '/api/v2')
+    expect(fetcher.mock.calls.map(call => call[0])).toEqual([
+      `${base}/inventory/labels/${label.labelId}/physical-allocations`,
+      `${base}/inventory/physical-allocations/suggestions?${new URLSearchParams({ salesOrderId: source.salesOrderId, salesOrderLineId: source.salesOrderLineId })}`,
+      `${base}/inventory/physical-allocations`, `${base}/inventory/physical-allocations/${original.allocationId}/release`,
+      `${base}/inventory/physical-allocations/${original.allocationId}/change`,
+    ])
+    expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual(createRequest)
+    expect(fetcher.mock.calls[2][1].headers['Idempotency-Key']).toBe('create-key')
+  })
+  it.each(['/erp/api/v10', 'https://synthetic.invalid/erp/api/v1?redirect=/api/v2', '/erp'])('does not send reads or commands to a guessed root for malformed suffix: %s', async apiBase => {
+    const api = await configured(apiBase)
+    const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
+    expect(await exercise(api)).toEqual([{ type: 'malformed' }, { type: 'malformed' },
+      ...Array.from({ length: 3 }, () => ({ type: 'unknown', reason: 'undecodable' }))])
+    expect(fetcher).not.toHaveBeenCalled()
+  })
 })
