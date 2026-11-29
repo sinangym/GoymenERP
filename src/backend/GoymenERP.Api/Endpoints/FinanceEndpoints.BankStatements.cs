@@ -60,7 +60,7 @@ public static partial class FinanceEndpoints
                 return http.Request.HasJsonContentType() ? Results.Problem(statusCode: 400) : Results.StatusCode(415);
             return BankStatementCommand(http,
                 await service.ReserveAsync(Context(company, user, correlation), new(key), body, token));
-        }).WithName("ReserveFinanceBankStatementImportV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+        }).WithName("ReserveFinanceBankStatementImportV1").WithIdempotencyContract(StatusCodes.Status200OK).WithTags("Finance").RequireAuthorization().RequireCompanyContext()
             .Accepts<ReserveFinanceBankStatementImportV1>("application/json").Produces<FinanceBankStatementCommandResultV1>()
             .Produces<FinanceBankStatementCommandResultV1>(409).Produces<FinanceBankStatementCommandResultV1>(422)
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest().AllowsEmptyErpBadRequestBody()
@@ -76,7 +76,7 @@ public static partial class FinanceEndpoints
                 return http.Request.HasJsonContentType() ? Results.Problem(statusCode: 400) : Results.StatusCode(415);
             return BankStatementCommand(http,
                 await service.ParseAsync(Context(company, user, correlation), new(key), importId, body, token));
-        }).WithName("ParseFinanceBankStatementImportV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+        }).WithName("ParseFinanceBankStatementImportV1").WithIdempotencyContract(StatusCodes.Status200OK).WithTags("Finance").RequireAuthorization().RequireCompanyContext()
             .Accepts<ParseFinanceBankStatementImportV1>("application/json").Produces<FinanceBankStatementCommandResultV1>()
             .Produces<FinanceBankStatementCommandResultV1>(409).Produces<FinanceBankStatementCommandResultV1>(422)
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest().AllowsEmptyErpBadRequestBody()
@@ -92,7 +92,7 @@ public static partial class FinanceEndpoints
                 return http.Request.HasJsonContentType() ? Results.Problem(statusCode: 400) : Results.StatusCode(415);
             return BankStatementMatchCommand(http,
                 await service.ConfirmMatchAsync(Context(company, user, correlation), new(key), importId, body, token));
-        }).WithName("ConfirmFinanceBankStatementMatchV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+        }).WithName("ConfirmFinanceBankStatementMatchV1").WithIdempotencyContract(StatusCodes.Status200OK).WithTags("Finance").RequireAuthorization().RequireCompanyContext()
             .Accepts<ConfirmFinanceBankStatementMatchV1>("application/json").Produces<FinanceBankStatementMatchCommandResultV1>()
             .Produces<FinanceBankStatementMatchCommandResultV1>(409).Produces<FinanceBankStatementMatchCommandResultV1>(422)
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest().AllowsEmptyErpBadRequestBody()
@@ -109,7 +109,7 @@ public static partial class FinanceEndpoints
                 return http.Request.HasJsonContentType() ? Results.Problem(statusCode: 400) : Results.StatusCode(415);
             return BankStatementMatchCommand(http,
                 await service.ReverseMatchAsync(Context(company, user, correlation), new(key), matchId, body, token));
-        }).WithName("ReverseFinanceBankStatementMatchV1").WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+        }).WithName("ReverseFinanceBankStatementMatchV1").WithIdempotencyContract(StatusCodes.Status200OK).WithTags("Finance").RequireAuthorization().RequireCompanyContext()
             .Accepts<ReverseFinanceBankStatementMatchV1>("application/json").Produces<FinanceBankStatementMatchCommandResultV1>()
             .Produces<FinanceBankStatementMatchCommandResultV1>(409).Produces<FinanceBankStatementMatchCommandResultV1>(422)
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest().AllowsEmptyErpBadRequestBody()
