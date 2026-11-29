@@ -32,11 +32,14 @@ public sealed partial class FinanceDbContext
         + "AND [DocumentSha256] IS NULL AND [CsvMappingProfileId] IS NULL AND [CsvMappingProfileVersion] IS NULL "
         + "AND [LineCount] = 0 AND [DuplicateLineCount] = 0 AND [FirstTransactionOn] IS NULL AND [LastTransactionOn] IS NULL "
         + "AND [ParsedBy] IS NULL AND [ParsedAtUtc] IS NULL) "
-        + "OR ([State] = 2 AND [DocumentId] IS NOT NULL AND [DocumentId] <> " + EmptyGuid + " AND [DocumentVersion] >= 1 "
-        + "AND LEN([DocumentSha256]) = 64 AND [LineCount] >= 0 AND [DuplicateLineCount] >= 0 "
+        + "OR ([State] = 2 AND [DocumentId] IS NOT NULL AND [DocumentId] <> " + EmptyGuid
+        + " AND [DocumentVersion] IS NOT NULL AND [DocumentVersion] >= 1 "
+        + "AND [DocumentSha256] IS NOT NULL AND LEN([DocumentSha256]) = 64 AND [LineCount] >= 0 AND [DuplicateLineCount] >= 0 "
         + "AND [LineCount] + [DuplicateLineCount] >= 1 AND [FirstTransactionOn] IS NOT NULL "
-        + "AND [LastTransactionOn] >= [FirstTransactionOn] AND LEN([ParsedBy]) > 0 AND [ParsedAtUtc] IS NOT NULL "
-        + "AND (([Format] = 1 AND [CsvMappingProfileId] IS NOT NULL AND [CsvMappingProfileVersion] >= 1) "
+        + "AND [LastTransactionOn] IS NOT NULL AND [LastTransactionOn] >= [FirstTransactionOn] "
+        + "AND [ParsedBy] IS NOT NULL AND LEN([ParsedBy]) > 0 AND [ParsedAtUtc] IS NOT NULL "
+        + "AND (([Format] = 1 AND [CsvMappingProfileId] IS NOT NULL "
+        + "AND [CsvMappingProfileVersion] IS NOT NULL AND [CsvMappingProfileVersion] >= 1) "
         + "OR ([Format] <> 1 AND [CsvMappingProfileId] IS NULL AND [CsvMappingProfileVersion] IS NULL)))";
 
     internal static readonly string BankStatementLineCheck = "[Id] <> " + EmptyGuid + " AND [ImportId] <> " + EmptyGuid

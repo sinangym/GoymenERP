@@ -56,7 +56,7 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # AK-7 (URT-D112): +1 migration AddManufacturingOutputPieces; producer re-measured, K3 review pending.
 # AK-4/AK-5/AK-6: Sales/Logistics piece-line migrations; producer re-measured, K3 review pending.
 # Native review-fix measurement: +1 generated statement IBAN migration; SQL/full K3 remain pending.
-EXPECTED_MIGRATION_COUNT = 415
+EXPECTED_MIGRATION_COUNT = 416
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
     '2005466e90ed7ba5b8c632c690b048b2e7013aac0be7ed9e3370896b2bc8a75b'
 )

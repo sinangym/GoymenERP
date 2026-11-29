@@ -970,3 +970,7 @@ K3 kabulü ayrıca zorunludur.
 
 Mevcut Transfer sözleşmesindeki her hesap bacağı aynı kaynak virman kimliğiyle ayrı eşlenir. Diğer hareketlerde şirket/işlem tekilliği korunur; aynı hesap bacağı tekrar eşlenemez. Yeni para hareketi oluşturulmaz.
 20261129143902_ScopeBankStatementTransferMatchesToAccountLegs EF üretimidir. Down, iki bacağın aktif eşlemelerini eski tek kayıt kısıtına sığdıramıyorsa ilk işlemde THROW 52491 ile durur; geçmiş eşlemeler değiştirilmez. Gerçek SQL ve bağımsız K3 kabulü bekler.
+
+## İşlenmiş ekstrede zorunlu belge kanıtı
+
+`20261129170457_RequireParsedBankStatementEvidence`, SQL CHECK'in NULL/UNKNOWN boşluğunu beş mevcut zorunlu alan için kapatır. Up önce eksik geçmiş kanıtı `THROW 52493` ile reddeder; geçmişi doldurmaz veya değiştirmez. Down, işlenmiş ekstre varken belge güvencesini zayıflatmamak için `THROW 52494` ile durur. Boş veya yalnız rezerve kayıtlar geri alınabilir. Mevcut SQL fact'ı beş NULL reddini, eski eksik kanıtın ön kontrolünü ve rollback ile geçmişin korunmasını kapsar; gerçek SQL kabulü ayrıca gerekir.

@@ -36,6 +36,11 @@ public sealed partial class FinanceBankStatementSqlServerRelationalAcceptanceTes
         await using var run = await Run.StartAsync();
         var guard = Assert.IsType<SqlOperation>(new AddBankStatementImports().DownOperations[0]).Sql;
         await run.ExecuteAsync(guard);
+        var evidenceMigration = new RequireParsedBankStatementEvidence();
+        var evidenceUp = Assert.IsType<SqlOperation>(evidenceMigration.UpOperations[0]).Sql;
+        var evidenceDown = Assert.IsType<SqlOperation>(evidenceMigration.DownOperations[0]).Sql;
+        await run.ExecuteAsync(evidenceUp);
+        await run.ExecuteAsync(evidenceDown);
         await run.SeedBankAccountAsync();
         var first = Guid.NewGuid();
         await using (var scope = run.Open())
@@ -78,9 +83,15 @@ public sealed partial class FinanceBankStatementSqlServerRelationalAcceptanceTes
             + "Fingerprint, Occurrence, TransactionOn, Direction, AmountText, Description FROM finance.BankStatementLines"));
         Assert.Contains(duplicate.Number, new[] { 2601, 2627 });
         // A parsed import without its document evidence is refused by the state check.
-        var state = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
-            "UPDATE finance.BankStatementImports SET DocumentSha256 = NULL WHERE State = 2"));
-        Assert.Equal(547, state.Number);
+        foreach (var column in new[] { "DocumentSha256", "DocumentVersion", "LastTransactionOn", "ParsedBy", "CsvMappingProfileVersion" })
+        {
+            var state = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+                $"UPDATE finance.BankStatementImports SET [{column}] = NULL WHERE State = 2"));
+            Assert.Equal(547, state.Number);
+        }
+        await run.ExecuteAsync(evidenceUp);
+        Assert.Equal(52494, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(evidenceDown))).Number);
+        await run.AssertLegacyEvidencePreflightAsync(evidenceUp);
 
         Assert.Equal(52250, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.BankStatementImports"));
@@ -248,6 +259,35 @@ public sealed partial class FinanceBankStatementSqlServerRelationalAcceptanceTes
                 new Mapping(company.CompanyId), documents, new UnavailableFinancePartyIbanReadPort(), collector,
                 new(FinanceBankStatementPermissionsV1.Import, ["SENTETIK"], "Web"), TimeProvider.System, currencies: new StatementCurrencies());
             return new Scope(db, context, service, documents);
+        }
+
+        public async Task AssertLegacyEvidencePreflightAsync(string guard)
+        {
+            // Simulate only the old nullable-check loopholes inside a rolled-back test transaction.
+            // The migration must refuse rather than manufacture historical document evidence.
+            foreach (var column in new[] { "DocumentSha256", "DocumentVersion", "LastTransactionOn", "ParsedBy", "CsvMappingProfileVersion" })
+            {
+                await using var connection = new SqlConnection(factory.DatabaseConnectionString);
+                await connection.OpenAsync();
+                await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+                try
+                {
+                    await using var arrange = new SqlCommand(
+                        "ALTER TABLE finance.BankStatementImports DROP CONSTRAINT CK_BankStatementImports_State; "
+                        + $"UPDATE finance.BankStatementImports SET [{column}] = NULL WHERE State = 2;",
+                        connection, transaction);
+                    await arrange.ExecuteNonQueryAsync();
+                    await using var preflight = new SqlCommand(guard, connection, transaction);
+                    Assert.Equal(52493, (await Assert.ThrowsAsync<SqlException>(async () =>
+                        await preflight.ExecuteNonQueryAsync())).Number);
+                }
+                finally
+                {
+                    await transaction.RollbackAsync();
+                }
+                Assert.Equal(2, await ScalarAsync<int>(
+                    $"SELECT COUNT(*) FROM finance.BankStatementImports WHERE State = 2 AND [{column}] IS NOT NULL"));
+            }
         }
 
         public async Task SeedBankAccountAsync(Guid? bankAccountId = null, string iban = "TR420001000000000000000001")

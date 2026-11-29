@@ -6811,6 +6811,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native bank-leg reconciliation; Down refuses loss of both confirmed transfer legs (52491). K3/SQL pending.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129143902_ScopeBankStatementTransferMatchesToAccountLegs.cs"] =
                     new("79c456e75011da1f491d526f775bd34dd7198442588a0f3161077b634d6941c7", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // Parsed evidence NULL guard: Up refuses invalid history (52493); Down refuses weakening parsed rows (52494). SQL/K3 pending.
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261129170457_RequireParsedBankStatementEvidence.cs"] =
+                    new("c35116e6218ce9f06805d52ac15ea16d4e54011787f12eec060fee4de95b4769", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.

@@ -31,6 +31,20 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
             Assert.Single(import.GetCheckConstraints(), x => x.Name == "CK_BankStatementImports_Identity").Sql);
         Assert.Equal(FinanceDbContext.BankStatementImportStateCheck,
             Assert.Single(import.GetCheckConstraints(), x => x.Name == "CK_BankStatementImports_State").Sql);
+        foreach (var required in new[] { "DocumentVersion", "DocumentSha256", "LastTransactionOn", "ParsedBy", "CsvMappingProfileVersion" })
+            Assert.Contains("[" + required + "] IS NOT NULL", FinanceDbContext.BankStatementImportStateCheck);
+        var evidenceMigration = new RequireParsedBankStatementEvidence();
+        var evidenceUp = Assert.IsType<SqlOperation>(evidenceMigration.UpOperations[0]).Sql;
+        Assert.Contains("THROW 52493", evidenceUp);
+        Assert.Contains("without backfill", evidenceUp);
+        Assert.Contains("UPDLOCK, HOLDLOCK", evidenceUp);
+        Assert.Single(evidenceMigration.UpOperations.OfType<SqlOperation>());
+        Assert.Equal(FinanceDbContext.BankStatementImportStateCheck,
+            Assert.Single(evidenceMigration.UpOperations.OfType<AddCheckConstraintOperation>()).Sql);
+        var evidenceDown = Assert.IsType<SqlOperation>(evidenceMigration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52494", evidenceDown);
+        Assert.Contains("[State] = 2", evidenceDown);
+        Assert.Single(evidenceMigration.DownOperations.OfType<SqlOperation>());
         Assert.Equal(FinanceDbContext.BankStatementLineCheck,
             Assert.Single(line.GetCheckConstraints(), x => x.Name == "CK_BankStatementLines_Content").Sql);
         Assert.True(import.FindProperty(nameof(FinanceBankStatementImportRow.Version))!.IsConcurrencyToken);
@@ -90,8 +104,9 @@ public sealed partial class FinanceBankStatementPersistenceModelTests
         Assert.Equal(new[] { "20261122220335_AddBankStatementMatches", "20261126181654_AddLeasingInstallmentVat",
                 "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts", "20261128150123_AddNonCashCreditActuals",
                 "20261128175517_AddVerifiedBankTransactionClaims", "20261129132840_AddBankStatementRegisteredCounterpartyIbans",
-                "20261129143902_ScopeBankStatementTransferMatchesToAccountLegs" },
-            db.Database.GetMigrations().TakeLast(7));
+                "20261129143902_ScopeBankStatementTransferMatchesToAccountLegs",
+                "20261129170457_RequireParsedBankStatementEvidence" },
+            db.Database.GetMigrations().TakeLast(8));
         var legMigration = new ScopeBankStatementTransferMatchesToAccountLegs();
         Assert.Empty(legMigration.UpOperations.OfType<SqlOperation>());
         var legGuard = Assert.IsType<SqlOperation>(legMigration.DownOperations[0]).Sql;
