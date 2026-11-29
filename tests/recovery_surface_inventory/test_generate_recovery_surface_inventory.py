@@ -812,7 +812,10 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
                 generator._require_reviewed_live_source(self.snapshot, writer.path)
                 generator._require_reviewed_method_fingerprint(content, writer.path, method)
                 generator._require_method_tokens(content, writer.path, method, writer.required_tokens)
-                altered = content.replace(writer.required_tokens[0], "UnrelatedAttemptWriter(", 1)
+                body = generator._csharp_method_body(content, method, writer.path)
+                self.assertIn(writer.required_tokens[0], body)
+                changed_body = body.replace(writer.required_tokens[0], "UnrelatedAttemptWriter(", 1)
+                altered = content.replace(body, changed_body, 1)
                 self.assertNotEqual(content, altered)
                 with self.assertRaisesRegex(generator.InventoryError, "fingerprint drifted"):
                     generator._require_reviewed_method_fingerprint(altered, writer.path, method)
