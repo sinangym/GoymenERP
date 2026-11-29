@@ -72,6 +72,7 @@ public sealed class AccountingShellCapabilityProviderTests
                 AccountingShellCapabilityProvider.PostingMappingsReadCapabilityId,
                 AccountingShellCapabilityProvider.PostingMappingsPrepareCapabilityId,
                 AccountingShellCapabilityProvider.PostingMappingsActivateCapabilityId,
+                AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId,
             },
             id => Assert.False(Assert.Single(declarations, item => item.CapabilityId == id).ImplementationAvailable));
     }
@@ -84,7 +85,7 @@ public sealed class AccountingShellCapabilityProviderTests
 
         // 1.3: the reversal slice changed the declaration set (detail and M-06 published, reversal actions declared staged).
         // 1.4: FIN-S16 declares the staged M-05 account plan route.
-        Assert.Equal(("ACCOUNTING", "1.21"), (provider.Owner, provider.ContractVersion));
+        Assert.Equal(("ACCOUNTING", "1.23"), (provider.Owner, provider.ContractVersion));
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("accounting.invoiced-shipment-costs.prepare", "accounting.invoiced-shipment-costs.prepare", "/muhasebe/sevk-smm-hazirla",
@@ -315,7 +316,7 @@ public sealed class AccountingShellCapabilityProviderTests
     {
         var routes = new AccountingShellCapabilityProvider().GetDeclarations().Where(item => item.ParentCapabilityId is null).ToArray();
 
-        Assert.Equal(["M-01", "M-01-COST-APPROVE", "M-01-COST-PREPARE", "M-04", "M-04-APPROVE", "M-04-DETAIL", "M-04-DRAFT", "M-04-INVOICEDSHIPMENTAPPROVE", "M-04-INVOICEDSHIPMENTPREPARE", "M-04-INVOICEDSHIPMENTREVERSE", "M-04-INVOICEDSHIPMENTREVERSEAPPROVE", "M-04-LINE-COGS-APPROVE", "M-04-LINE-COGS-PREPARE", "M-04-NEW", "M-04-PURCHASECOSTAPPROVE", "M-04-PURCHASECOSTPREPARE", "M-04-REVERSAL-APPROVE", "M-04-SOURCE", "M-05", "M-05-COGS-MAPPING", "M-06", "M-07", "M-07-NEW", "M-APPROVED-SOURCE-CATALOG-WORK-DECISION", "M-INVENTORY-COST-CANCELLATION-WORK-DECISION", "M-INVOICE-LINE-COGS-CORRECTION-WORK-DECISION", "M-INVOICED-SHIPMENT-COST-WORK-DECISION", "M-JOURNAL-REVERSAL-WORK-DECISION", "M-MANUFACTURING-COST-DIFFERENCE-WORK-DECISION", "M-NORMAL-JOURNAL-DRAFT-WORK-DECISION", "M-PERIOD-OPENING-WORK-DECISION", "M-PERIOD-REOPENING-WORK-DECISION", "M-POSTING-MAPPING-WORK-DECISION", "M-PURCHASE-COST-DIFFERENCE-WORK-DECISION", "M-SOURCE-VOUCHER-WORK-DECISION"], routes.Select(item => item.ScreenId).Order(StringComparer.Ordinal));
+        Assert.Equal(["M-01", "M-01-COST-APPROVE", "M-01-COST-PREPARE", "M-04", "M-04-APPROVE", "M-04-DETAIL", "M-04-DRAFT", "M-04-INVOICEDSHIPMENTAPPROVE", "M-04-INVOICEDSHIPMENTPREPARE", "M-04-INVOICEDSHIPMENTREVERSE", "M-04-INVOICEDSHIPMENTREVERSEAPPROVE", "M-04-LINE-COGS-APPROVE", "M-04-LINE-COGS-PREPARE", "M-04-NEW", "M-04-PURCHASECOSTAPPROVE", "M-04-PURCHASECOSTPREPARE", "M-04-REVERSAL-APPROVE", "M-04-SOURCE", "M-05", "M-05-COGS-MAPPING", "M-06", "M-07", "M-07-NEW", "M-APPROVED-SOURCE-CATALOG-WORK-DECISION", "M-FISCAL-CLASSIFICATION", "M-INVENTORY-COST-CANCELLATION-WORK-DECISION", "M-INVOICE-LINE-COGS-CORRECTION-WORK-DECISION", "M-INVOICED-SHIPMENT-COST-WORK-DECISION", "M-JOURNAL-REVERSAL-WORK-DECISION", "M-MANUFACTURING-COST-DIFFERENCE-WORK-DECISION", "M-NORMAL-JOURNAL-DRAFT-WORK-DECISION", "M-PERIOD-OPENING-WORK-DECISION", "M-PERIOD-REOPENING-WORK-DECISION", "M-POSTING-MAPPING-WORK-DECISION", "M-PURCHASE-COST-DIFFERENCE-WORK-DECISION", "M-SOURCE-VOUCHER-WORK-DECISION"], routes.Select(item => item.ScreenId).Order(StringComparer.Ordinal));
     }
 
     [Fact]

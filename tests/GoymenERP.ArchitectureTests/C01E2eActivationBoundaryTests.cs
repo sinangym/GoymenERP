@@ -13,7 +13,11 @@ public sealed class C01E2eActivationBoundaryTests
             + "GoymenERP.Modules.Counterparty.Infrastructure/Shell/"
             + "CounterpartyShellCapabilityProvider.cs");
 
-        Assert.Equal(3, Count(source, "ImplementationAvailable: true"));
+        // The two native WP8 identity-change purpose cards join list/create/detail. The
+        // company-link declaration remains staged; publishing a card still grants nothing.
+        Assert.Equal(5, Count(source, "ImplementationAvailable: true"));
+        Assert.Contains("[CounterpartyTaxIdentityPermissionsV1.Approve, ErpPermissions.CounterpartyPartiesRead]", source);
+        Assert.Contains("[CounterpartyLegalNamePermissionsV1.Approve, ErpPermissions.CounterpartyPartiesRead]", source);
         Assert.Equal(1, Count(source, "ImplementationAvailable: false"));
         Assert.DoesNotContain("C01E2e", source, StringComparison.Ordinal);
     }
