@@ -56,7 +56,7 @@ export function decodeSignedApprovals(v: unknown, orderId: string): SignedApprov
   return v as unknown as SignedApprovals
 }
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1'
-function headers(company: string) {
+function headers(company: string): Record<string, string> {
   return { 'X-Company-Id': company, Accept: 'application/json', ...(developmentIdentityHeaderEnabled()
     ? { 'X-Development-User': (import.meta.env.VITE_DEV_USER as string | undefined) ?? 'company-a-user' } : {}) }
 }
