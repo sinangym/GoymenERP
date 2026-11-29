@@ -4,6 +4,9 @@ using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -13,10 +16,14 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
     public async Task Verified_invoice_economic_dates_drive_historical_read_and_replay_without_backfilling_unknown_admissions()
     {
         await using var run = await Run.StartAsync();
+        var rollbackGuard = Assert.IsType<SqlOperation>(new RetainInvoiceEconomicDates().DownOperations[0]).Sql;
+        Assert.Equal(1, await run.ScalarAsync<int>(rollbackGuard + "\nSELECT 1;"));
         var economicDate = new DateOnly(2000, 1, 1);
         var invoice = Invoice(FinanceInvoiceProducerV1.Sales, Lira, null, Installment(1, "100.00"))
             with { EconomicDate = economicDate };
         Assert.Equal(CommandOutcome.Succeeded, (await run.AdmitAsync(CompanyA, "economic-date", invoice)).Outcome);
+        var blockedRollback = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(rollbackGuard + "\nSELECT 1;"));
+        Assert.Equal(52450, blockedRollback.Number);
         Assert.True((await run.AdmitAsync(CompanyA, "economic-date", invoice)).IsReplay);
         Assert.Equal(CommandOutcome.IdempotencyConflict,
             (await run.AdmitAsync(CompanyA, "economic-date", invoice with { EconomicDate = economicDate.AddDays(1) })).Outcome);

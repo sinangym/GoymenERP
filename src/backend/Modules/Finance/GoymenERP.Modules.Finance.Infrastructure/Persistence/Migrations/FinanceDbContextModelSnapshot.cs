@@ -3133,6 +3133,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("EconomicDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("ExchangeRateText")
                         .HasMaxLength(64)
                         .IsUnicode(false)
@@ -3217,6 +3220,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("OpenItems", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_OpenItems_Direction", "[Direction] IN (1, 2) AND ([SourceKind] <> 'official.invoice-installment.v1' OR [Direction] = 1) AND ([SourceKind] <> 'official.incoming-invoice-installment.v1' OR [Direction] = 2)");
+
+                            t.HasCheckConstraint("CK_OpenItems_EconomicDate", "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'");
 
                             t.HasCheckConstraint("CK_OpenItems_Exchange", "([ExchangeRateText] IS NULL AND [FunctionalAmountText] IS NULL) OR ([ExchangeRateText] IS NOT NULL AND [FunctionalAmountText] IS NOT NULL AND LEN([ExchangeRateText]) > 0 AND LEN([FunctionalAmountText]) > 0)");
 

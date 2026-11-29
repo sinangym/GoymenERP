@@ -974,3 +974,7 @@ Mevcut Transfer sözleşmesindeki her hesap bacağı aynı kaynak virman kimliğ
 ## İşlenmiş ekstrede zorunlu belge kanıtı
 
 `20261129170457_RequireParsedBankStatementEvidence`, SQL CHECK'in NULL/UNKNOWN boşluğunu beş mevcut zorunlu alan için kapatır. Up önce eksik geçmiş kanıtı `THROW 52493` ile reddeder; geçmişi doldurmaz veya değiştirmez. Down, işlenmiş ekstre varken belge güvencesini zayıflatmamak için `THROW 52494` ile durur. Boş veya yalnız rezerve kayıtlar geri alınabilir. Mevcut SQL fact'ı beş NULL reddini, eski eksik kanıtın ön kontrolünü ve rollback ile geçmişin korunmasını kapsar; gerçek SQL kabulü ayrıca gerekir.
+
+## YOL-D45 geçmiş tarihli yaşlandırma
+
+`20261129213530_RetainInvoiceEconomicDates`, sahip faturanın doğrulanmış ekonomik tarihini nullable `OpenItems.EconomicDate` alanında korur; geçmiş bilinmeyen tarihleri doldurmaz. Vade yaşlandırma, kayıt zamanı denetim amacıyla korunur. Down ilk adımda doğrulanmış tarih varsa `THROW 52450` ile durur (forward fix). Tarihli fatura ve iade payları mevcut Finance okuma portundan WP14'e bağlanır. Ekonomik tarihi kanıtlanamayan mahsup/ters işlem geçmişi tahmin edilmez ve sonuç açıkça `Unavailable` kalır. Gerçek SQL, tam CI ve bağımsız K3 kabulü bekler.
