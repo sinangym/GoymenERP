@@ -720,7 +720,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 close (SAT-D426): +1 approval sale-rate fact, ordinal-sorted; value from guard_fingerprint.py (defdb1fe… -> 09f10457…).
                 // SAT-D437 (AK-4): +1 piece kilograms Down fact (52051), ordinal-sorted (09f10457… -> 65512b39…).
                 // Source candidate cf039b3eb: measured 21a969a4 -> fbf76407; semantic K3 acceptance remains pending.
-                "dcadbef0dd48b75ab1fffed2f9ec2e87b92f614e003217a0e65c7954e8b55efa",
+                "e400dcd1e439e76fdbf00d13e7841e0fb8ef7bcb7126408f012e858f8e3929a5",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
@@ -932,7 +932,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // discount rule rows on the same company filter; no query-filter bypass or direct database surface (e838b21d... -> cedf03b1...).
                 // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (cedf03b1… -> f8d28845…).
                 // Source candidate cf039b3eb: measured b17d4e58 -> 89074627; semantic K3 acceptance remains pending.
-                "890746278b12106fa38e96311eda90f379e9feaad357057dc9f2803a92f13b12",
+                "3689fb395785e44babc52453c2b8d747fc02bf86dbe4c316e36728873ae60b51",
             // LOG-4a: company-scoped like Organization; every tenant row (instructions, lines, shares, attempts) and
             // AuditEvent carries the CompanyId filter. A standard entry, not an exception.
             ["src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/"
@@ -4847,6 +4847,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 source pin only; K3/real-SQL acceptance pending. Down uses the same retained base-transfer and partial-acceptance guard payload; THROW 52380 (native retained payload).
                 // Existing fiscal-line source identity; Down protects distinct same-receipt shares (52492). Real SQL/full K3 pending.
                 // Native EF forward migration: Down holds typed genealogy/child dispatch evidence with THROW52381; SQL and K3 pending.
+                // Native forward-fix Up52385 refuses invalid passive history before replacing CHECK; no history repair. SQL/K3 pending.
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/Migrations/20261129205205_RequireSignedApprovalDeactivationKind.cs"] =
+                    new("c7b5eca8580c5c6ae47bd8cd72bd1075eaf927e8eb87b099715233e3a1fdb3a4", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129203930_BaseUnitTransferPhysicalLabelSplits.cs"] =
                     new("d2cb0b6388b70be4a736dc0ddadbaef3a45d38eb52f936d5396d816d71d134ef", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129150137_BindUnorderedBaseCostSharesToInvoiceLines.cs"] =
