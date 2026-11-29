@@ -114,6 +114,7 @@ public sealed class FinanceAllocationEconomicDateContractTests
     {
         var company = new CompanyContext(); company.Set(Guid.NewGuid());
         using var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer("Server=invalid;Database=NOT_ENV;").Options, company);
+        Assert.False(db.Database.HasPendingModelChanges());
         var model = db.GetService<IDesignTimeModel>().Model;
         foreach (var type in new[] { typeof(FinanceAllocationRow), typeof(FinancePaymentAllocationRow) })
         {
