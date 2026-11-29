@@ -294,6 +294,9 @@ public sealed class AiScheduledTaskTransportMiddleware(RequestDelegate next)
         }
 
         var management = context.Request.Path.StartsWithSegments("/api/v1/ai/scheduled-task-management", StringComparison.OrdinalIgnoreCase, out var managedRemaining);
+        // Authorization can refuse the metadata list before its owner handler sets no-store.
+        if (management && HttpMethods.IsGet(context.Request.Method) && managedRemaining.Value is null or "" or "/")
+            ProtectTransport(context);
         if (HttpMethods.IsPost(context.Request.Method)
             && (context.Request.Path.StartsWithSegments("/api/v1/ai/scheduled-tasks", StringComparison.OrdinalIgnoreCase, out var remaining) || management))
         {
