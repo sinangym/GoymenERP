@@ -78,6 +78,57 @@ public sealed class PurchasingAiReadToolsTests
         Assert.DoesNotContain("legalName", result.ContentJson!, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(1000, 0, false)]
+    [InlineData(1000, 1, false)]
+    [InlineData(999, 1, true)]
+    [InlineData(999, 2, false)]
+    [InlineData(900, 100, true)]
+    [InlineData(900, 101, false)]
+    public async Task Order_scan_budget_is_shared_across_statuses_even_when_the_prior_page_is_terminal(int drafts, int approved, bool complete)
+    {
+        var owner = new FakeOrders();
+        for (var index = 0; index < drafts; index++) owner.Add(Order(Company, "Draft", false));
+        for (var index = 0; index < approved; index++) owner.Add(Order(Company, "Approved", false));
+        var result = await new PurchasingOrderStatusAiTool(owner, new FakeAuthority(PurchasingPermissionManifestV1.OrdersRead), new FixedTime(Now))
+            .ReadAsync(new AiToolInputV1("{}"), Context());
+        Assert.Equal(AiToolOutcomeV1.Succeeded, result.Outcome);
+        using var content = JsonDocument.Parse(result.ContentJson!);
+        var root = content.RootElement;
+        Assert.Equal(complete, root.GetProperty("complete").GetBoolean());
+        if (complete) Assert.Equal(drafts + approved, root.GetProperty("orderCount").GetInt32());
+        else
+        {
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("orderCount").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("byStatus").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("pricePendingCount").ValueKind);
+        }
+        if (drafts == 1000) Assert.All(owner.Queries, query => Assert.Equal("Draft", query.Status));
+        if (drafts == 999) Assert.Equal(1, owner.Queries.Last().PageSize);
+    }
+
+    [Fact]
+    public async Task An_explicit_single_order_status_can_be_complete_at_the_exact_scan_cap()
+    {
+        var owner = new FakeOrders();
+        for (var index = 0; index < 1000; index++) owner.Add(Order(Company, "Draft", false));
+        var result = await new PurchasingOrderStatusAiTool(owner, new FakeAuthority(PurchasingPermissionManifestV1.OrdersRead), new FixedTime(Now))
+            .ReadAsync(new AiToolInputV1("{\"status\":\"Draft\"}"), Context());
+        using var content = JsonDocument.Parse(result.ContentJson!);
+        Assert.True(content.RootElement.GetProperty("complete").GetBoolean());
+        Assert.Equal(1000, content.RootElement.GetProperty("orderCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task An_owner_page_above_the_requested_order_budget_is_unavailable()
+    {
+        var owner = new FakeOrders { IgnorePageSize = true };
+        for (var index = 0; index < 101; index++) owner.Add(Order(Company, "Draft", false));
+        var result = await new PurchasingOrderStatusAiTool(owner, new FakeAuthority(PurchasingPermissionManifestV1.OrdersRead), new FixedTime(Now))
+            .ReadAsync(new AiToolInputV1("{}"), Context());
+        Assert.Equal(AiToolOutcomeV1.Unavailable, result.Outcome); Assert.Null(result.ContentJson);
+    }
+
     [Fact]
     public async Task An_order_owner_refusal_a_foreign_row_and_a_site_scoped_grant_release_nothing()
     {
@@ -283,6 +334,7 @@ public sealed class PurchasingAiReadToolsTests
         private readonly List<PurchaseOrderReadSummaryViewV1> rows = [];
         public List<PurchaseOrderListQuery> Queries { get; } = [];
         public Exception? Refusal { get; init; }
+        public bool IgnorePageSize { get; init; }
 
         public void Add(PurchaseOrderReadSummaryViewV1 row) => rows.Add(row);
 
@@ -298,7 +350,12 @@ public sealed class PurchasingAiReadToolsTests
             }
 
             var items = rows.Where(row => query.Status is null || row.Status == query.Status || row.CompanyId != Company).ToArray();
-            return Task.FromResult(new PurchaseOrderReadListResponseV1(items, null));
+            if (IgnorePageSize) return Task.FromResult(new PurchaseOrderReadListResponseV1(items, null));
+            var start = query.Cursor is null ? 0 : int.Parse(query.Cursor, System.Globalization.CultureInfo.InvariantCulture);
+            var page = items.Skip(start).Take(query.PageSize).ToArray();
+            var end = start + page.Length;
+            return Task.FromResult(new PurchaseOrderReadListResponseV1(page,
+                end < items.Length ? end.ToString(System.Globalization.CultureInfo.InvariantCulture) : null));
         }
     }
 
