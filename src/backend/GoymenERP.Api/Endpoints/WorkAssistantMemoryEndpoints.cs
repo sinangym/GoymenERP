@@ -25,13 +25,13 @@ public static class WorkAssistantMemoryEndpoints
 
         group.MapGet("/mine/status", (HttpContext http, [FromServices] IWorkAssistantMemoryServiceV1 service, ICorrelationContext correlation,
                 CancellationToken token) => ReadAsync(http, correlation, () => service.GetMyStatusAsync(token)))
-            .WithName("GetMyWorkAssistantMemoryStatusV1").Produces<WorkAssistantMemoryStatusV1>().ProducesErpServiceUnavailable()
+            .WithName("GetMyWorkAssistantMemoryStatusV1").Produces<WorkAssistantMemoryStatusV1>().ProducesErpBadRequest().ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
         group.MapGet("/mine/entries", (bool? includeInactive, HttpContext http, [FromServices] IWorkAssistantMemoryServiceV1 service,
                 ICorrelationContext correlation, CancellationToken token) =>
             ReadAsync(http, correlation, () => service.ListMyEntriesAsync(includeInactive == true, token)))
-            .WithName("GetMyWorkAssistantMemoryEntriesV1").Produces<WorkAssistantMemoryEntryPageV1>().ProducesErpServiceUnavailable()
+            .WithName("GetMyWorkAssistantMemoryEntriesV1").Produces<WorkAssistantMemoryEntryPageV1>().ProducesErpBadRequest().ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
         var create = group.MapPost("/mine/entries", (HttpContext http, [FromServices] IWorkAssistantMemoryServiceV1 service,

@@ -21,7 +21,7 @@ public static class WorkDecisionEndpoints
             NoStore(http);
             try { return Results.Json(await host.PreviewAsync(kind, id, token)); }
             catch (WorkDecisionException error) { return Problem(http, error); }
-        }).WithName("GetWorkDecisionV1").Produces<WorkDecisionPreviewV1>().ProducesErpAuthenticatedProblems()
+        }).WithName("GetWorkDecisionV1").Produces<WorkDecisionPreviewV1>().ProducesErpBadRequest().ProducesErpAuthenticatedProblems()
             .ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable();
         group.MapPost("/{kind}/{id:guid}", async (string kind, Guid id, HttpContext http,
             [FromServices] WorkDecisionHostV1 host, CancellationToken token) =>

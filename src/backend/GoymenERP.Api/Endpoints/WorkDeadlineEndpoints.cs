@@ -35,7 +35,7 @@ public static class WorkDeadlineEndpoints
             .WithTags("Work")
             .RequireAuthorization()
             .RequireCompanyContext()
-            .Produces<WorkDeadlinePageV1>()
+            .Produces<WorkDeadlinePageV1>().ProducesErpBadRequest()
             .AllowsCodeLessErpBadRequestBody()
             .ProducesErpAuthenticatedProblems()
             .ProducesErpServiceUnavailable();

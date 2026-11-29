@@ -36,7 +36,7 @@ public static class WorkApprovalRuleEndpoints
                 catch (WorkApprovalRuleException exception) { return Problem(exception, correlation); }
             })
             .WithName("GetWorkApprovalRulesV1")
-            .Produces<WorkApprovalRuleTableV1>()
+            .Produces<WorkApprovalRuleTableV1>().ProducesErpBadRequest()
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 

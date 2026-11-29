@@ -24,7 +24,7 @@ public static class AiKnowledgeEndpoints
 
         group.MapGet("/packages", (HttpContext http, [FromServices] IAiKnowledgeApprovalServiceV1 service, ICorrelationContext correlation,
                 CancellationToken token) => ReadAsync(http, correlation, () => service.ListPackagesAsync(token)))
-            .WithName("GetAiKnowledgePackagesV1").Produces<AiKnowledgePackageStatusPageV1>().ProducesErpServiceUnavailable()
+            .WithName("GetAiKnowledgePackagesV1").Produces<AiKnowledgePackageStatusPageV1>().ProducesErpBadRequest().ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
         var approve = group.MapPost("/approvals", (HttpContext http, [FromServices] IAiKnowledgeApprovalServiceV1 service,
