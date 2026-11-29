@@ -13,11 +13,13 @@ public sealed record ReportingSheetColumnV1(string Id, ReportingColumnKindV1 Kin
 /// WP14 export writers. Pure and deterministic: the same table gives the same bytes (fixed zip entry times), so the export
 /// record's content hash identifies what left the system. Text cells that a spreadsheet would read as a formula (=, +, -, @, tab,
 /// CR) are prefixed with an apostrophe (CSV/formula injection); numbers are written as numbers only in XLSX and only when they
-/// are invariant decimals; flags are "Evet"/"Hayır".
+/// are invariant decimals within Excel's 15 significant digit limit; other exact values remain text.
+/// Flags are "Evet"/"Hayır".
 /// </summary>
 public static class ReportingFileWritersV1
 {
     private static readonly DateTimeOffset FixedEntryTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private const int ExcelSignificantDigits = 15;
 
     public static string Sha256(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
 
@@ -76,7 +78,8 @@ public static class ReportingFileWritersV1
             AppendRow(sheet, rowNumber++, columns.Select((column, index) =>
             {
                 var value = row[index];
-                var numeric = value is not null && column.Kind == ReportingColumnKindV1.Number && IsInvariantNumber(value);
+                var numeric = value is not null && column.Kind == ReportingColumnKindV1.Number
+                    && IsInvariantNumber(value) && FitsSpreadsheetPrecision(value);
                 return (Cell(column, value), numeric);
             }).ToArray());
         }
@@ -107,6 +110,9 @@ public static class ReportingFileWritersV1
             ("xl/worksheets/sheet1.xml", sheet.ToString()),
         ]);
     }
+
+    private static bool FitsSpreadsheetPrecision(string value) =>
+        value.Replace(".", "", StringComparison.Ordinal).TrimStart('-').TrimStart('0').TrimEnd('0').Length <= ExcelSignificantDigits;
 
     private static void AppendRow(StringBuilder sheet, int rowNumber, IReadOnlyList<(string Value, bool Numeric)> cells)
     {

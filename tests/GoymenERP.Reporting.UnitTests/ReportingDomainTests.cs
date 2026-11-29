@@ -132,6 +132,29 @@ public sealed class ReportingDomainTests
         Assert.Throws<ArgumentException>(() => ReportingFileWritersV1.Csv(columns, [["only-one"]]));
     }
 
+    [Theory]
+    [InlineData("9007199254740993", false)]
+    [InlineData("1234567890123456", false)]
+    [InlineData("0.1234567890123456", false)]
+    [InlineData("-9007199254740993", false)]
+    [InlineData("123456789012345", true)]
+    [InlineData("1000000000000000", true)]
+    [InlineData("0.00000000000000123456789012345", true)]
+    [InlineData("1.2300000000000000", true)]
+    public void Xlsx_preserves_exact_values_beyond_spreadsheet_significant_digit_precision(string value, bool numeric)
+    {
+        var columns = new[] { new ReportingSheetColumnV1("physicalKg", ReportingColumnKindV1.Number) };
+        var content = ReportingFileWritersV1.Xlsx("precision", columns, [[value]]);
+        Assert.Equal(content, ReportingFileWritersV1.Xlsx("precision", columns, [[value]]));
+        using var archive = new ZipArchive(new MemoryStream(content));
+        using var reader = new StreamReader(archive.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        var sheet = reader.ReadToEnd();
+        Assert.Contains(numeric
+            ? $"<c r=\"A2\"><v>{value}</v></c>"
+            : $"<c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{value}</t></is></c>", sheet);
+        if (!numeric) Assert.DoesNotContain($"<v>{value}</v>", sheet);
+    }
+
     [Fact]
     public void The_xlsx_is_a_deterministic_workbook_with_numbers_as_numbers_and_guarded_text()
     {
