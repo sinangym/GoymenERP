@@ -346,6 +346,54 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(decimal.Parse(quantity, CultureInfo.InvariantCulture), await run.ScalarAsync<decimal>(
             "SELECT SUM(ActualBaseQuantity) FROM inventory.TransferDispatchLines WHERE TransferId IN (@first,@second)",
             ("@first", reverse.ReverseTransferId), ("@second", competing.ReverseTransferId)));
+        if (sequence == 1)
+        {
+            // A cancelled dispatch releases only its receipt budget. Different receipts and
+            // the remaining part of one receipt can subsequently return without borrowing
+            // the portions already back at the original source location.
+            var returned = 0m;
+            foreach (var receiptSequence in new[] { 1, 2, 2 })
+            {
+                var currentVersion = (await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id",
+                    ("@id", receipt.Request.LabelId))).ToString(CultureInfo.InvariantCulture);
+                var at = BaseReceiptTime.AddDays(1).AddHours((double)returned * 3);
+                var next = reverse with { ReverseTransferId = Guid.NewGuid(), PlannedAtUtc = at,
+                    Lines = [new(Guid.NewGuid(), plan.Lines[0].LineId, receiptSequence, currentVersion, "1")] };
+                var command = Metadata(run);
+                await using (var scope = run.Store(CompanyA))
+                {
+                    var prepared = await scope.Store.ReverseBaseAsync(plan.TransferId, next, Metadata(run), Authorized);
+                    Assert.Equal(receiptSequence, prepared.Reversal.Lines[0].OriginalAcceptanceSequence);
+                    var ship = TransferDispatch() with { DispatchedAtUtc = at.AddHours(1) };
+                    await scope.Store.DispatchBaseAsync(next.ReverseTransferId, ship,
+                        EffectiveOutgoing(next.ReverseTransferId, ship, next.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, command, Authorized);
+                    Assert.True((await scope.Store.DispatchBaseAsync(next.ReverseTransferId, ship,
+                        EffectiveOutgoing(next.ReverseTransferId, ship, next.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, command, Authorized)).IsReplay);
+                }
+                var incoming = await BaseIncomingDocumentAsync(run, next.ReverseTransferId, next.Lines[0].LineId, "1", at.AddHours(2));
+                await using (var scope = run.Store(CompanyA))
+                    Assert.Equal("Accepted", (await scope.Store.AcceptBaseAsync(next.ReverseTransferId, next.Lines[0].LineId,
+                        incoming, Metadata(run), Authorized)).Transfer.Status);
+                returned += 1m;
+                Assert.Equal(returned, await run.ScalarAsync<decimal>(
+                    "SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
+                    ("@id", receipt.Request.LabelId), ("@location", plan.SourceLocationId)));
+                Assert.Equal(3m - returned, await run.ScalarAsync<decimal>(
+                    "SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
+                    ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
+                Assert.Equal(3m, await run.ScalarAsync<decimal>(
+                    "SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+            }
+            await using var exhausted = run.Store(CompanyA);
+            var finalVersion = (await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id",
+                ("@id", receipt.Request.LabelId))).ToString(CultureInfo.InvariantCulture);
+            foreach (var receiptSequence in new[] { 1, 2 })
+                Assert.Equal(InventoryTransferReverseCodesV1.LineAlreadyReversed,
+                    (await Assert.ThrowsAsync<InventoryTransferException>(() => exhausted.Store.ReverseBaseAsync(plan.TransferId,
+                        reverse with { ReverseTransferId = Guid.NewGuid(), PlannedAtUtc = BaseReceiptTime.AddDays(2),
+                            Lines = [new(Guid.NewGuid(), plan.Lines[0].LineId, receiptSequence, finalVersion, "1")] },
+                        Metadata(run), Authorized))).Code);
+        }
     }
 
     [SqlServerFact]
