@@ -635,7 +635,7 @@ internal sealed class WorkInboxReadQueryV1
                     && (excluded.Count > WorkInboxRulesV1.MaxExcludedDecidersPerItem || excluded.Any(string.IsNullOrWhiteSpace))
                 || !IsValidScope(source, context, item.Scope)
                 || item.Rules is not { Count: > 0 and <= WorkInboxRulesV1.MaxRulesPerItem }
-                || item.Rules.Any(rule => !WorkInboxRulesV1.IsValidRule(source.Module, rule))
+                || item.Rules.Any(rule => !WorkInboxRulesV1.IsValidRule(source.Module, rule, source.Kind))
                 || item.References is not { Count: <= WorkInboxRulesV1.MaxReferencesPerItem }
                 || item.References.Any(reference => !WorkInboxRulesV1.IsValidReference(reference)))
             {

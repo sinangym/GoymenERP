@@ -55,7 +55,9 @@ public sealed record WorkInboxItemScopeV1(Guid? SiteId, Guid? LocationId, Guid? 
 /// One deterministic rule result that put the record into approval (AI-D32): which owner rule fired
 /// (<see cref="RuleCode"/>, <c>{module}.{rule}</c>, lowercase), and, where the rule has numbers, the threshold, the
 /// actual value and the deviation as invariant-culture decimal text the owner computed with its own calculator, with
-/// their unit (<c>%</c>, <c>kg</c>, a currency code, ...). Work and the screen never compute these; a rule without
+/// their unit (<c>%</c>, <c>kg</c>, a currency code, ...). Native base-unit stock scrap carries the frozen UnitId
+/// as canonical Guid text; the kind-aware rule check admits that identity only for its own request rule.
+/// Work and the screen never compute these; a rule without
 /// numbers leaves all four null.
 /// </summary>
 public sealed record WorkApprovalRuleResultV1(
@@ -229,13 +231,18 @@ public static class WorkInboxRulesV1
     public static bool IsValidDecimalText(string? value) =>
         value is null || value.Length <= MaxDecimalTextLength && DecimalPattern.IsMatch(value);
 
-    public static bool IsValidRule(string module, WorkApprovalRuleResultV1? rule) =>
+    public static bool IsValidRule(string module, WorkApprovalRuleResultV1? rule) => IsValidRule(module, rule, null);
+
+    /// <summary>The base-unit scrap exception is an owner identity, never a general free-text unit.</summary>
+    public static bool IsValidRule(string module, WorkApprovalRuleResultV1? rule, string? kind) =>
         rule is not null
         && IsValidRuleCode(module, rule.RuleCode)
         && IsValidDecimalText(rule.Threshold)
         && IsValidDecimalText(rule.Actual)
         && IsValidDecimalText(rule.Deviation)
-        && (rule.Unit is null || UnitPattern.IsMatch(rule.Unit))
+        && (rule.Unit is null || UnitPattern.IsMatch(rule.Unit)
+            || kind == "inventory.stock-scrap.v1" && rule.RuleCode == "inventory.stock-scrap-request"
+                && Guid.TryParseExact(rule.Unit, "D", out var unit) && unit != Guid.Empty && rule.Unit == unit.ToString("D"))
         && (rule.Unit is null || rule.Threshold is not null || rule.Actual is not null || rule.Deviation is not null);
 
     public static bool IsValidReference(WorkApprovalReferenceV1? reference) =>
