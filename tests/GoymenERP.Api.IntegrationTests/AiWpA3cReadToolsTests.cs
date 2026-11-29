@@ -1,5 +1,6 @@
 using System.Text.Json;
 using GoymenERP.Api.Ai;
+using GoymenERP.Api.Ai.Answers;
 using GoymenERP.Api.Shell;
 using GoymenERP.Api.WorkRuntime;
 using GoymenERP.Api.WorkRuntime.Ai;
@@ -329,6 +330,11 @@ public sealed class AiWpA3cReadToolsTests
         var result = await harness.Service().AskAsync(Ask(FinanceDueOpenItemsAiTool.ToolId, "{\"withinDays\":0}"));
 
         Assert.Equal(AiAskStatusV1.Answered, result.Status);
+        var receipt = Assert.Single(harness.ReceiptStore.Receipts);
+        Assert.Equal(receipt.AnswerId, result.Response!.Answer!.AnswerId);
+        Assert.Equal((Company, Actor.ToString("D"), receipt.AnswerId),
+            (Assert.Single(harness.ReceiptStore.Identities).CompanyId, harness.ReceiptStore.Identities[0].ActorId,
+                harness.ReceiptStore.Identities[0].AnswerId));
         var toolResult = Assert.Single(result.Response!.ToolResults);
         Assert.Equal(nameof(AiDataClassV1.Confidential), toolResult.Source!.DataClass);
         Assert.Equal(1, owner.Calls);
@@ -661,10 +667,12 @@ public sealed class AiWpA3cReadToolsTests
             IAiOwnerToolV1[] tools = [new FinanceDueOpenItemsAiTool(owner, new FixedTime(Now))];
             return new AiAskService(Options.Create(options), new TestHostEnvironment("Development"), new FakeAiModelProvider(),
                 new AiToolCatalog(tools, Options.Create(options)), new TestUser(Actor, Company), CompanyScope, Authority,
-                new FixedSessionResolver(), Correlation, Writer, new FixedTime(Now), AiGatewayTestDoubles.Gateway(options, GatewayStore));
+                new FixedSessionResolver(), Correlation, Writer, new FixedTime(Now), AiGatewayTestDoubles.Gateway(options, GatewayStore),
+                new AiAnswerReceiptWriterV1(ReceiptStore, new FixedTime(Now)));
         }
 
         public InMemoryAiGatewayStore GatewayStore { get; } = new(Company);
+        public AiAskServiceTests.AnswerReceiptTestStore ReceiptStore { get; } = new();
     }
 
     private sealed class AskAuthority(params string[] granted) : IErpAuthorityRevalidationService, IErpAuthorizationService

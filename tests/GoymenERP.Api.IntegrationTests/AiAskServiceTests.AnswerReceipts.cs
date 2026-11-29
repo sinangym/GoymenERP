@@ -92,7 +92,7 @@ public sealed partial class AiAskServiceTests
     }
 
     // Real API receipt adapter, controlled atomic owner seam. Real SQL tests separately prove persistence/rollback.
-    private sealed class AnswerReceiptTestStore : IAiAnswerReceiptPersistenceV1
+    internal sealed class AnswerReceiptTestStore : IAiAnswerReceiptPersistenceV1
     {
         public List<AiAnswerReceiptV1> Receipts { get; } = [];
         public List<AiAnswerReceiptIdentityV1> Identities { get; } = [];
