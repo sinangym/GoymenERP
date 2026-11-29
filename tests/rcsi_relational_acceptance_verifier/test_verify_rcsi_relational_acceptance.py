@@ -696,6 +696,29 @@ class RelationalInventoryLoaderTests(unittest.TestCase):
             dispatch_prefix
             + "Revival_notification_delivers_sales_and_recorded_purchase_recipients_atomically_and_replays_without_retargeting",
         }
+        # Existing native Work SQL facts remain mandatory; none is excluded from discovery.
+        required |= {
+            dispatch_prefix + "An_owner_decision_event_is_one_per_cycle_and_never_before_the_cycle_began",
+            dispatch_prefix + "Approval_follow_up_rows_are_one_per_cycle_and_step_and_a_reminder_needs_a_due_time_and_a_recipient",
+            dispatch_prefix + "Approval_rule_Down_allows_an_empty_store_refuses_with_52100_while_a_version_exists_and_a_same_version_race_keeps_one",
+            dispatch_prefix + "AssistantMemory_Down_allows_an_empty_store_and_refuses_with_52210_while_an_entry_exists",
+            dispatch_prefix + "AssistantMemory_entries_stay_with_their_owner_and_company_and_each_overseer_view_is_one_saved_row_in_real_SQL",
+            dispatch_prefix + "Collaboration_AI_note_restart_reads_only_exact_original_receipt_and_rechecks_current_authority",
+            dispatch_prefix + "Collaboration_AI_personal_completion_preserves_CAS_and_original_effect_receipts_after_restart",
+            dispatch_prefix + "Collaboration_Down_allows_an_empty_store_and_refuses_with_52090_while_a_note_exists",
+            dispatch_prefix + "Collaboration_WP9_Down_passes_with_only_first_five_kind_notes_and_refuses_with_52170_while_a_new_kind_note_or_a_read_exists",
+            dispatch_prefix + "Collaboration_YOL_D42_Down_passes_with_other_kind_notes_and_refuses_with_52171_while_a_goods_receipt_note_exists",
+            dispatch_prefix + "Collaboration_checks_dedup_key_and_one_step_task_state_refuse_bad_rows_in_real_SQL",
+            dispatch_prefix + "Collaboration_note_mention_notification_and_attempt_are_one_save_and_a_same_key_race_leaves_one_note",
+            dispatch_prefix + "Cost_kind_check_refuses_missing_unknown_and_other_notification_kind_annotations_on_real_sql",
+            dispatch_prefix + "Delegation_SQL_checks_refuse_self_and_invalid_periods_and_Down_refuses_52120_without_losing_history",
+            dispatch_prefix + "Delegation_persona_facts_use_the_actual_Identity_SQL_query_and_keep_the_managers_scope_separate",
+            dispatch_prefix + "Inbox_event_Down_allows_an_empty_store_and_racing_readers_record_one_arrival_per_cycle_on_real_sql",
+            dispatch_prefix + "Late_delegation_authority_loss_rolls_back_the_record_receipt_and_the_real_Audit_owner_batch",
+            dispatch_prefix + "Racing_overlapping_delegations_leave_one_record_one_attempt_and_one_owned_audit_then_restart_replays_it",
+            dispatch_prefix + "Stale_cost_event_is_one_preparer_digest_notification_and_one_inbox_receipt_on_replay",
+            dispatch_prefix + "The_WP2_migration_moves_old_notifications_with_their_ids_and_passivations_and_Down_then_refuses",
+        }
         self.assertEqual(required, set(VERIFIER.BROAD_INVENTORY["work"]))
         for omitted in required:
             with self.subTest(omitted=omitted):
