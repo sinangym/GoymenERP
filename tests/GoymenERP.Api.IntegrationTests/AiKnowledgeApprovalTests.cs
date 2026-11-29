@@ -116,6 +116,44 @@ public sealed class AiKnowledgeApprovalTests
     }
 
     [Fact]
+    public async Task Original_approval_replays_after_group_withdrawal_without_returning_the_current_state_or_reactivating_it()
+    {
+        var harness = new Harness();
+        var first = await harness.Service(ErpPermissions.AiKnowledgeApprove)
+            .ApproveAsync(new("decision-index", DecisionSha), Meta("original"));
+        var withdrawal = await harness.ServiceIn(OtherCompany, ErpPermissions.AiKnowledgeApprove)
+            .WithdrawAsync(first.Approval.Id, new("1", "SENTETIK withdrawal"), Meta("withdrawal"));
+        var replay = await harness.Service(ErpPermissions.AiKnowledgeApprove)
+            .ApproveAsync(new("decision-index", DecisionSha), Meta("original", "retry-correlation"));
+        Assert.True(replay.IsReplay); Assert.Equal(first.Approval, replay.Approval);
+        Assert.Equal(first.OriginalCorrelationId, replay.OriginalCorrelationId);
+        var withdrawalReplay = await harness.ServiceIn(OtherCompany, ErpPermissions.AiKnowledgeApprove)
+            .WithdrawAsync(first.Approval.Id, new("1", "SENTETIK withdrawal"), Meta("withdrawal", "withdraw-retry"));
+        Assert.True(withdrawalReplay.IsReplay); Assert.Equal(withdrawal.Approval, withdrawalReplay.Approval);
+        Assert.Equal(withdrawal.OriginalCorrelationId, withdrawalReplay.OriginalCorrelationId);
+        await using var database = harness.Database();
+        var current = Assert.Single(await database.Approvals.ToArrayAsync());
+        Assert.Equal((int)AiKnowledgeApprovalStatusV1.Withdrawn, current.Status); Assert.Equal(2L, current.Version);
+        Assert.Equal(OtherCompany, current.WithdrawnOriginCompanyId);
+        Assert.Equal(2, await database.Attempts.CountAsync()); Assert.Equal(2, harness.Audit.Events.Count);
+        Assert.Equal(AiKnowledgeApprovalStateV1.NotApproved,
+            await new AiKnowledgeApprovalReaderV1(database).GetStateAsync(AiKnowledgeSourceKindV1.DecisionIndex, DecisionSha));
+    }
+
+    [Fact]
+    public async Task Original_approval_replay_still_requires_the_current_native_permission()
+    {
+        var harness = new Harness();
+        var request = new ApproveAiKnowledgePackageRequestV1("decision-index", DecisionSha);
+        await harness.Service(ErpPermissions.AiKnowledgeApprove).ApproveAsync(request, Meta("original"));
+        var refused = await Assert.ThrowsAsync<AiKnowledgeException>(() => harness.Service(null)
+            .ApproveAsync(request, Meta("original")));
+        Assert.Equal(403, refused.Status);
+        await using var database = harness.Database();
+        Assert.Single(await database.Attempts.ToArrayAsync()); Assert.Single(harness.Audit.Events);
+    }
+
+    [Fact]
     public async Task Approval_needs_the_company_wide_permission_a_user_and_a_reachable_company()
     {
         var harness = new Harness();

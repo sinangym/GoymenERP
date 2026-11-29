@@ -71,7 +71,7 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
         var command = AiKnowledgeCommandsV1.ApprovePackage;
         var requestHash = Hash(command, request.SourceKind, request.PackageSha256);
         var replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
-        if (replay is not null) return new(await ViewAsync(replay.TargetId, cancellationToken), true, replay.CorrelationId);
+        if (replay is not null) return new(await CommandViewAsync(scope, replay.TargetId, true, cancellationToken), true, replay.CorrelationId);
 
         if (!AiKnowledgeSourceKindsV1.TryParse(request.SourceKind, out var kind) || request.PackageSha256 is null
             || !Sha256Pattern().IsMatch(request.PackageSha256))
@@ -103,8 +103,8 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
         Audit(scope, metadata, "ai-knowledge.package.approved.v1", approvalId, "ApprovePackage", null, 1, "{}", ApprovalAudit(row),
             "Yapay zekâ bilgi paketi sürümü grup genelinde onaylandı.");
         var saved = await SaveAsync(scope, metadata, command, requestHash, cancellationToken);
-        if (saved is not null) return new(await ViewAsync(saved.TargetId, cancellationToken), true, saved.CorrelationId);
-        return new(await ViewAsync(approvalId, cancellationToken), false, metadata.CorrelationId);
+        if (saved is not null) return new(await CommandViewAsync(scope, saved.TargetId, true, cancellationToken), true, saved.CorrelationId);
+        return new(await CommandViewAsync(scope, approvalId, true, cancellationToken), false, metadata.CorrelationId);
     }
 
     public async Task<AiKnowledgeApprovalResponseV1> WithdrawAsync(Guid approvalId, WithdrawAiKnowledgeApprovalRequestV1 request,
@@ -118,7 +118,7 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
         var command = AiKnowledgeCommandsV1.WithdrawApproval;
         var requestHash = Hash(command, approvalId, request.ExpectedVersion, request.Reason);
         var replay = await FindReplayAsync(scope, metadata, command, requestHash, cancellationToken);
-        if (replay is not null) return new(await ViewAsync(replay.TargetId, cancellationToken), true, replay.CorrelationId);
+        if (replay is not null) return new(await CommandViewAsync(scope, replay.TargetId, false, cancellationToken), true, replay.CorrelationId);
         if (approvalId == Guid.Empty) throw new AiKnowledgeException(404, "not_found");
         if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > AiKnowledgeApprovalV1.ReasonMaximumLength)
             throw new AiKnowledgeException(422, AiKnowledgeProblemCodesV1.ValidationFailed);
@@ -148,8 +148,8 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
         Audit(scope, metadata, "ai-knowledge.approval.withdrawn.v1", approvalId, "WithdrawApproval", approval.Version - 1, approval.Version,
             before, ApprovalAudit(row), request.Reason);
         var saved = await SaveAsync(scope, metadata, command, requestHash, cancellationToken);
-        if (saved is not null) return new(await ViewAsync(saved.TargetId, cancellationToken), true, saved.CorrelationId);
-        return new(await ViewAsync(approvalId, cancellationToken), false, metadata.CorrelationId);
+        if (saved is not null) return new(await CommandViewAsync(scope, saved.TargetId, false, cancellationToken), true, saved.CorrelationId);
+        return new(await CommandViewAsync(scope, approvalId, false, cancellationToken), false, metadata.CorrelationId);
     }
 
     // ---- Fence -------------------------------------------------------------------------------------------------------------
@@ -292,12 +292,30 @@ public sealed partial class AiKnowledgeApprovalServiceV1(
         withdrawReasonLength = row.WithdrawReason?.Length,
     }, HashJson);
 
-    private async Task<AiKnowledgeApprovalViewV1> ViewAsync(Guid approvalId, CancellationToken cancellationToken)
+    private async Task<AiKnowledgeApprovalViewV1> CommandViewAsync(Scope scope, Guid approvalId, bool originalApproval,
+        CancellationToken cancellationToken)
     {
         var row = await database.Approvals.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == approvalId, cancellationToken)
             ?? throw new AiKnowledgeException(503, "service_unavailable");
-        return View(row);
+        if (row.ApprovedByUserId == Guid.Empty) throw new AiKnowledgeException(503, "service_unavailable");
+        var initial = AiKnowledgeApprovalV1.Approve(row.ApprovedByUserId);
+        // The native write guard preserves all approval fields and permits only one withdrawal.
+        // Reconstruct that immutable initial result, never the current activation state; no backfill
+        // or second approval is written when an old approval key is retried after withdrawal.
+        if (!(row.Status == (int)initial.Status && row.Version == initial.Version)
+            && !(row.Status == (int)AiKnowledgeApprovalStatusV1.Withdrawn && row.Version == initial.Version + 1))
+            throw new AiKnowledgeException(503, "service_unavailable");
+        if (!originalApproval && row.Status != (int)AiKnowledgeApprovalStatusV1.Withdrawn)
+            throw new AiKnowledgeException(503, "service_unavailable");
+        var view = View(row);
+        if (originalApproval) view = view with
+        {
+            Status = AiKnowledgeApprovalV1.WireStatus(initial.Status), Version = AiKnowledgeApprovalV1.WireVersion(initial.Version),
+            WithdrawnByUserId = null, WithdrawnOriginCompanyId = null, WithdrawnAtUtc = null, WithdrawReason = null,
+        };
+        await RequireStillPermissionAsync(scope, cancellationToken);
+        return view;
     }
 
     internal static AiKnowledgeApprovalViewV1 View(AiKnowledgeApprovalRow row) => new(row.Id, AiKnowledgeApprovalScopesV1.Group,
