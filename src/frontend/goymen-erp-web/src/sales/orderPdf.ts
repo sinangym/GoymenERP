@@ -9,13 +9,14 @@
  * (a read, nothing is stored). `X-Company-Id` is the committed shell company — request context, never a choice here.
  */
 
+import { developmentIdentityHeaderEnabled } from '../shell/authMode'
 import { salesDraftDetailPath } from './contract'
 
+export const salesDraftContractPdfPath = (id: string) => `${salesDraftDetailPath(id)}/contract-pdf`
 export const salesDraftPdfPath = (id: string) => `${salesDraftDetailPath(id)}/pdf`
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1'
 const DEV_USER = (import.meta.env.VITE_DEV_USER as string | undefined) ?? 'company-a-user'
-const DEV_IDENTITY_ENABLED = import.meta.env.DEV || import.meta.env.VITE_BOOTSTRAP_IDENTITY_ENABLED === 'true'
 const PDF_MEDIA_TYPE = 'application/pdf'
 
 export type OrderPdfOutcome =
@@ -25,12 +26,12 @@ export type OrderPdfOutcome =
   | { readonly type: 'failed' }
   | { readonly type: 'aborted' }
 
-export async function downloadOrderPdf(draftId: string, companyId: string, signal?: AbortSignal): Promise<OrderPdfOutcome> {
+export async function downloadOrderPdf(draftId: string, companyId: string, signal?: AbortSignal, variant: 'order' | 'contract' = 'order'): Promise<OrderPdfOutcome> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}${salesDraftPdfPath(draftId)}`, {
+    response = await fetch(`${API_BASE}${variant === 'contract' ? salesDraftContractPdfPath(draftId) : salesDraftPdfPath(draftId)}`, {
       headers: {
-        ...(DEV_IDENTITY_ENABLED ? { 'X-Development-User': DEV_USER } : {}),
+        ...(developmentIdentityHeaderEnabled() ? { 'X-Development-User': DEV_USER } : {}),
         'X-Company-Id': companyId,
         Accept: `${PDF_MEDIA_TYPE}, application/problem+json`,
       },

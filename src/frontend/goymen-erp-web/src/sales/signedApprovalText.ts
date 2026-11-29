@@ -1,0 +1,17 @@
+export const SIGNED_APPROVAL_TEXT = {
+  heading: 'İmzalı müşteri onayı', open: 'İmzalı onayları göster', refresh: 'Kaynakları yenile',
+  document: 'İmzalı belge', choose: 'Temiz PDF veya görsel seçin', record: 'İmzalı onayı kaydet',
+  sourceHint: 'Belge Kasası’na yüklenen, bu siparişe bağlı temiz PDF, PNG veya JPEG belgeler seçilebilir. Belge okuma yetkisi ayrıca gerekir.',
+  changed: 'Sipariş veya belge değişti. Kaynakları yenileyip belgeyi yeniden seçin; işlem kendiliğinden tekrarlanmaz.',
+  refused: 'İşlem kabul edilmedi. Sipariş durumunu, belgeyi ve gerekçeyi kontrol edin.',
+  unknown: 'İşlem sonucu doğrulanamadı. Aynı girişimi tekrar sorgulayın; yeni işlem başlatmayın.',
+  retry: 'Aynı girişimi tekrar dene', reset: 'Yeni işlem', sending: 'Gönderiliyor…', saved: 'İşlem kaydedildi.',
+  withdraw: 'İmzalı kaydı pasifleştir', reason: 'Pasifleştirme gerekçesi', active: 'Etkin', passive: 'Pasif',
+  withdrawn: 'Geri çekildi', superseded: 'Yeni belgeyle değiştirildi', empty: 'İmzalı kayıt bulunmuyor.',
+  current: 'Güncel revizyon için imzalı onay alındı.', missing: 'Güncel revizyonu kapsayan imzalı onay yok.',
+  old: 'Etkin belge eski revizyona aittir; güncel revizyonu karşılamaz.',
+  customerAccepted: 'Müşteri kabulü kayıtlı.', customerPending: 'Müşteri kabulü kayıtlı değil.',
+  revision: 'Revizyon', version: 'Belge sürümü', actor: 'Kaydeden', date: 'Kayıt zamanı', state: 'Durum',
+  readOnly: 'Kayıt veya pasifleştirme için müşteri kabulü kaydetme yetkisi gerekir.',
+  contractPdf: 'Sözleşme PDF’i indir', contractNote: 'Sözleşme mevcut sipariş revizyonundan sunucuda hazırlanır.',
+} as const

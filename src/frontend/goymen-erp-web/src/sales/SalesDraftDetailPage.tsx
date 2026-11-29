@@ -152,6 +152,7 @@ import { SalesOrderDocumentsWorkspace } from './SalesOrderDocumentsWorkspace'
 import { SalesOrderInvoices } from './SalesInvoiceFinalization'
 import { SubcontractInvoiceCreate } from './SubcontractInvoiceCreate'
 import { SubcontractInvoiceLifecycle } from './SubcontractInvoiceLifecycle'
+import { SalesOrderSignedApprovals } from './SalesOrderSignedApprovals'
 import { SalesOrderPdfAction } from './SalesOrderPdfAction'
 import styles from './SalesDraftDetailPage.module.css'
 import { KilogramsPerUnitConflictWarning } from './KilogramsPerUnitConflictWarning'
@@ -258,12 +259,16 @@ export function SalesDraftDetailPage() {
       onTabChange={changeTab}
       pdfAction={
         companyId !== null && outcome.data.draft.companyId === companyId ? (
-          <SalesOrderPdfAction
+          <><SalesOrderPdfAction
+            securityBinding={JSON.stringify(boundary.capture())}
             key={`pdf:${namespace ?? ''}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
             draftId={outcome.data.draft.id}
             companyId={companyId}
             documentNo={outcome.data.draft.documentNo}
-          />
+          /><SalesOrderPdfAction variant="contract"
+            securityBinding={JSON.stringify(boundary.capture())}
+            draftId={outcome.data.draft.id} companyId={companyId} documentNo={outcome.data.draft.documentNo}
+          /></>
         ) : null
       }
       invoices={
@@ -295,6 +300,8 @@ export function SalesDraftDetailPage() {
       }
       documents={
         namespace !== null && companyId !== null && outcome.data.draft.companyId === companyId ? (
+          <><SalesOrderSignedApprovals orderId={outcome.data.draft.id} companyId={companyId} namespace={namespace}
+            entryGeneration={shell.routeEntryGeneration} onRecorded={() => void queryClient.invalidateQueries({ queryKey })} />
           <SalesOrderDocumentsWorkspace
             key={`documents:${namespace}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
             orderId={outcome.data.draft.id}
@@ -304,7 +311,7 @@ export function SalesDraftDetailPage() {
             companyId={companyId}
             namespace={namespace}
             entryGeneration={shell.routeEntryGeneration}
-          />
+          /></>
         ) : null
       }
       statusAxes={
