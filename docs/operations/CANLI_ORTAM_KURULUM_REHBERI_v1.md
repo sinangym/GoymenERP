@@ -1,8 +1,8 @@
 # Canlı Ortam Kurulum Rehberi v1
 
-- **Tarih:** 2026-11-10
+- **Tarih:** 2026-11-10; dar kurulum kaynağı güncellemesi: 2026-11-29
 - **Okuyucu:** Sinan ve BT sorumlusu (uzman olmayan okuyucu için sade dil)
-- **İncelenen taban:** `main` / `78adcd68`
+- **İncelenen taban:** İlk rehber `main` / `78adcd68`; yalnız aşağıdaki kurulum/ilk yönetici/readiness farkları `ed76af16a` ve setup-status kaynağı `3fa028d31` üzerinden yenilendi. Diğer bölümler yeniden kabul edilmiş sayılmaz.
 - **Durum:** Rehber / hazırlık belgesi. Karar değildir; yeni `OPEN-*`, karar kimliği veya
   rol/izin ataması üretmez. `KARAR_SICILI.md` ve `docs/decisions/**` değişmez.
 
@@ -36,18 +36,22 @@ parola veya anahtar **yoktur**.
 
 ### 1.2 Önce bilinmesi gereken: canlıya geçişi bugün durduran eksikler
 
-Kodu inceledik. Aşağıdaki dört konu **kodda henüz yok**; bunlar tamamlanmadan sistem
-gerçek kullanıcılarla canlıya alınamaz. Rehberin ilgili adımları bu yüzden "bekliyor"
-olarak işaretlidir.
+Aşağıdaki durumlar kaynak varlığı ile gerçek ortam kabulünü ayırır. 29 Kasım güncellemesi
+servis, rol, bayrak veya production ortamı açmaz; fresh-DB SQL ve gerçek kullanıcı tarayıcı
+kurulum provası **NOT_RUN** olarak kalır.
 
-| # | Eksik | Kanıt | Ne gerekiyor |
-|---|---|---|---|
-| E1 | **Ön yüzde canlı giriş (OIDC oturum açma) yok.** Tarayıcı istemcisi yalnız geliştirme başlığı `X-Development-User` gönderiyor; `Authorization: Bearer` token göndermiyor. Canlı derlemede (`VITE_BOOTSTRAP_IDENTITY_ENABLED=false`) her API isteği 401 alır. | `src/frontend/goymen-erp-web/src/identity/api.ts:28`, `src/frontend/goymen-erp-web/src/sales/api.ts:134`, `src/frontend/goymen-erp-web/Dockerfile` | Kimlik sağlayıcı seçimi (`OPEN-013`) + ön yüz giriş akışı (Claude şeridi işi) |
-| E2 | **Canlıda veritabanı şeması ve ilk kayıtlar otomatik kurulmaz.** Uygulama migration ve seed'i yalnız `Development`/`Testing` ortamında başlangıçta çalıştırır. Canlı için ayrı bir migration paketi/betiği repoda yok. | `src/backend/GoymenERP.Api/Program.cs` (dosya sonundaki `Initialize…ModuleAsync` bloğu, `IsDevelopment() \|\| IsEnvironment("Testing")` koşulu) | Bölüm 4.2'deki elle uygulama yolu veya backend şeridinin (Codex) hazırlayacağı paket |
-| E3 | **Canlıda ilk kullanıcı ve şirket kaydını oluşturan bir yol yok.** Şirketler `Seed/organization-seed.json`, kullanıcı/rol/atamalar `Seed/identity-seed.json` dosyasından yalnız geliştirmede yüklenir. Kimlik seed'indeki kullanıcılar geliştirme hesaplarıdır (`urn:goymen:development-bootstrap`). | `src/backend/GoymenERP.Api/Seed/identity-seed.json`, `src/backend/GoymenERP.Api/Seed/organization-seed.json` | Canlı ilk kayıt (bootstrap) yöntemi kararı ve backend işi |
-| E4 | **Rol atama ekranı yok.** Ayarlar → "Kullanıcılar ve yetkiler" yalnız okuma ekranıdır; rol verme/geri alma bilerek kapalıdır. Sunucuda da yalnız okuma uçları (`GET /api/v1/identity/access/users` ve `GET /api/v1/identity/access/roles`) vardır. | `src/frontend/goymen-erp-web/src/identity/capabilities.ts` (NEEDS-SINAN #66 5738113623, `OPEN-013`), `src/backend/GoymenERP.Api/Endpoints/IdentityEndpoints.cs` | Sinan kararı + backend ve ekran işi |
+| # | Güncel durum | Mevcut kaynak / kalan kapı |
+|---|---|---|
+| E1 | Yerel hesap giriş ekranı ve oturum akışı vardır; "canlı giriş kodu hiç yok" eski tespiti geçersizdir. Bu, seçilmemiş OIDC sağlayıcısının hazır olduğu anlamına gelmez. | `identity/LoginPage.tsx`, `identity/loginApi.ts`; onaylı kimlik modu, MFA ve gerçek giriş kabulü insan kapısıdır. |
+| E2 | Production başlangıcı migration veya geliştirme seed'i çalıştırmaz. Bütün context'lerin tasarım zamanı fabrikaları mevcut; tek onaylı production uygulama/seed paketi ve provası teslim edilmiş değildir. | Bölüm 4.2; şema SQL'i üretmek veri/ilk rol kurmak değildir. |
+| E3 | `identity bootstrap-founder` ve şirket açma/ilk yönetici atama owner'ları vardır; "ilk kullanıcı yolu yok" eski tespiti geçersizdir. | Bölüm 4.5. Komut, önceden mevcut onaylı şirket/rol/politika kayıtlarını gerektirir; bunları kendisi yaratmaz. Fresh DB'ye bu asgari kayıtların yüklenme artefaktı/gerçek girdileri ve insan seçimi bekler. |
+| E4 | Mevcut `identity/AccessGrantPanel.tsx` ve Identity owner atama/onay akışları vardır; salt okuma iddiası geçersizdir. | Gerçek kişi–şirket–rol listesi, Critical/ikinci onay ve etkin atamalar insan kapısıdır; hazır ekran otomatik grant vermez. |
 
-Bu eksikler kapandığında rehber v2'ye güncellenmelidir.
+`/kurulum/sirketler` içindeki salt okunur durum paneli aynı açık group setup yetkisini
+kullanır: şirket yaşam döngüsü ile sunucunun ürün/outbox/muhasebe kabul anahtarlarını
+ayırır. Resmî tatil takvimini yalnız gerçekten erişilebilen etkin şirket bağlamında okur;
+öteki şirketlerde **doğrulanamadı** gösterir. Bu, tüm çalışma takvimlerinin, mesaj tesliminin,
+muhasebe kaydının veya işletme kabulünün tamamlandığı anlamına gelmez.
 
 ---
 
@@ -125,7 +129,7 @@ her ortamda farklı olmalı. Üretme ve saklama yöntemi: **Sinan/BT seçer**.
 | `BootstrapIdentity:*`, `VITE_BOOTSTRAP_IDENTITY_ENABLED=true`, `VITE_DEV_USER` | Geliştirme girişi. Canlıda açılmaz. |
 | `C01E2e:*`, `BrowserSuiteFixture:*`, `BrowserSuiteApi:*` | Test/E2E düzeneği anahtarları. |
 | `MSSQL_SA_PASSWORD` | Yalnız yerel Docker geliştirmesi (`infra/docker-compose.yml`). Uygulama `sa` hesabıyla bağlanmamalı. |
-| `Work:OutboxDispatcher:*` | Dağıtıcı bugün API'ye bağlanmamış (`AddWorkOutboxDispatcher` `Program.cs`'te çağrılmıyor); açılması insan kapısı ve değerleri NEEDS-SINAN (`WorkOutboxDispatcherOptions.cs`). |
+| `Work:OutboxDispatcher:*` | `Program.cs` artık `AddWorkOutboxDispatcher` çağırır; servis yalnız `Enabled=true` ve geçerli mevcut ayarlarla başlar. Açılması/değerleri insan kapısıdır; bu rehber açmaz (`WorkOutboxDispatcherOptions.cs`). |
 
 ### 3.4 Ön yüz derleme değişkenleri (derleme anında gömülür)
 
@@ -160,52 +164,79 @@ tekrarlayın (`DEPLOY_BACKUP_RPO_RTO.md` "Ortamlar").
 
 ### 4.2 Migration (şema) uygulama
 
-Canlıda uygulama şemayı **kendisi kurmaz** (E2). Şema, her modülün EF Core migration'larından
-elle uygulanır. Repoda araç hazır: `dotnet-tools.json` içinde `dotnet-ef 10.0.8` ve 18 DbContext'in
-17'si için `*DesignTimeDbContextFactory.cs`. `ProductPriceListDbContext` için fabrika yoktur;
-onun betiği `--startup-project src/backend/GoymenERP.Api` ile üretilmelidir. Bu yolda API
-host'u ayağa kalktığı için `DB_CONNECTION_STRING` ve ürün modülü ayarları (`ProductRuntime:Issuer*`)
-tanımlı olmalıdır; değilse komut hata ile durur (yanlış betik üretmez).
+Canlıda uygulama şemayı **kendisi kurmaz** (E2). `Program.cs` yalnız
+`Development`/`Testing` ve `DatabaseStartup:Mode=Initialize` birleşiminde
+`Initialize…ModuleAsync` çağırır. Production için `ValidateOnly` seçilerek bu davranış
+etkinleştirilemez; bu mod da yalnız geliştirme/test içindir.
 
-Önerilen güvenli yol (yöntem kesinleşene kadar; paket mi betik mi **Sinan/BT + Codex seçer**):
+Mevcut yeniden kullanım yolu EF Core migration kaynakları ve her context'in
+`*DesignTimeDbContextFactory.cs` dosyasıdır. Artık **ProductPriceList** için de fabrika
+vardır; SQL üretimi için API'yi/ürün issuer'ını açmak gerekmez. Aşağıdaki liste mevcut
+21 context'i kapsar; yayın adayının tam SHA'sında yeniden sayılmalıdır:
 
-1. Yayınlanacak **tam commit**'i belirleyin. İsteğe bağlı olarak sürüm manifestini üretin:
-   `python3 tools/generate_release_manifest.py --source-commit <40 karakterlik küçük harf tam SHA> > release-manifest.json`
-   (`HEAD` veya kısa SHA kabul edilmez; araç exit 2 ile durur)
-   (yalnız kaynak bilgisini yazar; derlemez, migration çalıştırmaz).
-2. O commit'te, her DbContext için **idempotent SQL betiği** üretin:
-   `dotnet tool restore` ve ardından her context için
-   `dotnet ef migrations script --idempotent --context <ContextAdı> --project <modül Infrastructure projesi> --output <dosya>.sql`
-   Betik üretimi veritabanına bağlanmaz.
-3. Betikleri bir DBA/BT gözden geçirir, önce **Test/UAT** veritabanında çalıştırır.
-4. Sıra önemlidir (yabancı anahtarlar). Uygulamanın geliştirmede kullandığı sıra
-   `Program.cs` sonundaki bloktadır: Organization → Settings → Identity → Audit →
-   Idempotency (CommandExecution) → Counterparty → Inventory → Product +
-   GroupSharedCommand → ProductPriceList (yalnız ürün modülü açıksa; `Program.cs`
-   `ProductRuntimeOptions.IsEnabled` koşulu) → Finance → Sales → Manufacturing → Logistics →
-   Purchasing → Accounting → Documents.
-5. **Work** modülünün migration'ı API başlangıç zincirinde çağrılmıyor
-   (`InitializeWorkModuleAsync` kullanılmıyor). Canlıda uygulanıp uygulanmayacağı backend
-   şeridine (Codex) sorulmalı — açık seçim.
-6. Uygulama başladıktan sonra `GET /health/ready` çağrısı, koddaki migration listesi ile
-   veritabanındaki listenin **birebir** aynı olduğunu **yalnız şu 14 context için** kontrol
-   eder (`Startup/DatabaseSchemaCompatibilityHealthCheck.cs`): Organization, Identity, Audit,
-   Idempotency, Counterparty, Inventory, Product, GroupSharedCommand, Finance, Sales,
-   Manufacturing, Logistics, Purchasing, Accounting. Ürün modülü kapalıysa Product ve
-   GroupSharedCommand da atlanır. 200 dönmüyorsa şema eksiktir.
-7. **Settings, ProductPriceList, Documents ve Work** bu kontrolde **yoktur**; `/health/ready`
-   bunlar eksikken de 200 dönebilir. Bu dört context için migration geçmiş tablosundaki
-   kayıtlar, `dotnet ef migrations list --context <ad> --no-connect` çıktısıyla **elle**
-   karşılaştırılmalıdır. Geçmiş tabloları: `settings.__EFMigrationsHistory`,
-   `product.__EFMigrationsHistory_PriceLists` (dikkat: `product.__EFMigrationsHistory`
-   ProductDbContext'indir), `documents.__EFMigrationsHistory`, `work.__EFMigrationsHistory`.
-   Tasarım zamanı fabrikalarında yerel (localdb) bağlantı dizesi gömülü olduğu için
-   `--no-connect` kullanılmalıdır.
+| Infrastructure modülü | Context adı (`--context`) |
+|---|---|
+| Organization | `OrganizationDbContext` |
+| Settings | `SettingsDbContext` |
+| Identity | `IdentityDbContext` |
+| Audit | `AuditDbContext` |
+| SecurityEvents | `SecurityEventsDbContext` |
+| Idempotency | `CommandExecutionDbContext`, `GroupSharedCommandDbContext` |
+| Counterparty | `CounterpartyDbContext` |
+| Inventory | `InventoryDbContext` |
+| Product | `ProductDbContext`, `ProductPriceListDbContext` |
+| Finance | `FinanceDbContext` |
+| Sales | `SalesDbContext` |
+| Manufacturing | `ManufacturingDbContext` |
+| Logistics | `LogisticsDbContext` |
+| Purchasing | `PurchasingDbContext` |
+| Accounting | `AccountingDbContext` |
+| Work | `WorkDbContext` |
+| Reporting | `ReportingDbContext` |
+| AiKnowledge | `AiKnowledgeDbContext` |
+| Documents | `DocumentsDbContext` |
 
-Geri alma: migration'ların bir kısmı veri kaybı riskinde `Down` adımını bilerek reddeder
-(`THROW 51xxx`, "forward fix"). Yani hatalı bir sürümden dönüş **geri sarma değil ileri
-düzeltme** veya yedekten geri yükleme ile yapılır. Bu yüzden her migration öncesi tam
-yedek alınmalıdır (Bölüm 5).
+1. Sabit yayın SHA'sını, paket bağımlılıklarını ve migration sırasını dondurun. Mevcut
+   `tools/generate_release_manifest.py --source-commit <40 karakterlik küçük harf tam SHA>`
+   yalnız kaynak manifesti üretir; bir deployment veya SQL kabulü değildir.
+2. Her satır için kaynak projeyi
+   `src/backend/Modules/<Modül>/GoymenERP.Modules.<Modül>.Infrastructure` olarak seçin;
+   **aynı Infrastructure projesini** startup-project yaparak mevcut tasarım zamanı
+   fabrikasını kullanın. Kökteki `dotnet-tools.json` (`dotnet-ef 10.0.8`) manifestini kullanarak `dotnet tool restore` sonrasında
+   örnek üretim şablonu:
+   `dotnet ef migrations script --idempotent --context <Context> --project <Infrastructure> --startup-project <Infrastructure> --output <onaylı-artefakt-yolu.sql>`.
+   Bu bir uygulanmış paket veya denenmiş komut iddiası değildir; bu tur üretilmedi/çalıştırılmadı.
+   Tasarım zamanı bağlantıları hedef canlı bağlantısı değildir; `database update` ile
+   örtülü hedef seçmeyin. Üretim artefaktlarına kaynak SHA/context ve dosya hash'leri bağlanmalıdır.
+3. DBA/BT SQL'i ve cross-context yabancı anahtarlarını inceler. Mevcut geliştirme sırası
+   Organization → Settings → Identity → Audit → SecurityEvents → CommandExecution →
+   Counterparty → Inventory → Product + GroupSharedCommand → ProductPriceList → Finance →
+   Sales → Manufacturing → Logistics → Purchasing → Accounting → Work → Reporting →
+   AiKnowledge → Documents'tır. Product grubunun çalışma zamanı kullanımı mevcut insan
+   kapısıyla koşulludur; kapalı bayrak SQL/seed bağımlılıkları incelenmeden açılmaz.
+4. Aynı SHA'nın gözden geçirilmiş şema artefaktı **izole fresh Test/UAT DB'de** uygulanır;
+   gerçek RCSI/constraint/migration-history, failure/rollback ve restore kanıtı alınır.
+   Seed ayrı işlemdir: geliştirme JSON'unu veya test hesaplarını production'a kopyalamayın.
+   Onaylı gerçek şirket/rol/politika referanslarını ve minimal yükleme artefaktını ayrıca
+   hazırlayıp gözden geçirmek halen gereken somut teslimdir; migration SQL'i bunu tamamlamaz.
+5. Work migration'ları artık mevcut başlangıç zincirindedir; önceki "çağrılmıyor" tespiti
+   geçersizdir. Reporting, AiKnowledge ve SecurityEvents de kaynak envanterinde atlanmamalıdır.
+6. `DatabaseSchemaCompatibilityHealthCheck` artık **18 context'i** birebir migration
+   geçmişiyle denetler: Organization, Settings, Identity, Audit, CommandExecution,
+   Counterparty, Inventory, Product, ProductPriceList, GroupSharedCommand, Finance, Sales,
+   Manufacturing, Logistics, Purchasing, Accounting, Documents, Work. Product runtime
+   kapalıyken yalnız Product/ProductPriceList/GroupSharedCommand atlanır.
+7. **SecurityEvents, Reporting ve AiKnowledge** bu health listesinin dışındadır; bunların
+   gerçek migration history'si de kaynak migration listesiyle ayrıca karşılaştırılır.
+   `dotnet ef migrations list --no-connect --context <Context> --project <Infrastructure> --startup-project <Infrastructure>`
+   mevcut fabrikayı kullanır; gerçek DB history'sini okuduğu veya kabul verdiği varsayılmaz.
+   History şeması/tablo adı her fabrikanın `MigrationsHistoryTable` ayarından alınır;
+   tek ortak history tablosu varsayılmaz. `/health/ready=200` bütün context/işletme kabulü değildir.
+
+Down bazı gerçek verileri korumak için ilk adımda `THROW` ile reddeder; sırf rollback
+kolaylaşsın diye guard kaldırılmaz. Uygulama/geri dönüş paketi ile migration öncesi tam
+backup ve gerçek restore provası beraber değerlendirilir. Bu rehber hiçbir DB'ye
+bağlanmadı; production migration/seed çalıştırmadı.
 
 ### 4.3 API yayını
 
@@ -233,42 +264,39 @@ yedek alınmalıdır (Bölüm 5).
    `src/frontend/goymen-erp-web/nginx.conf` — `/api/` isteklerini API'ye yönlendirir,
    SPA yollarını `index.html`'e düşürür. Canlıda bunun önüne **443/TLS** dinleyen bir
    blok ve gerçek alan adı eklenmelidir (örnek dosya yalnız port 80 dinler).
-4. **Not (E1):** Canlı girişi henüz ön yüzde olmadığı için bu adım sonunda ekran açılır
-   ama veriler gelmez (API 401 döner). Canlı kullanım E1 kapanınca mümkündür.
+4. Yerel hesap girişinin mevcut olması gerçek ortam kabulü değildir. Onaylı kimlik modu,
+   HTTPS/cookie, parola değişikliği, MFA ve şirketler arası olumsuz erişim gerçek kullanıcıyla
+   doğrulanır; OIDC veya başka sağlayıcı kendiliğinden açılmaz.
 
-### 4.5 İlk Admin kullanıcı ve şirket kaydı — **bekliyor (E2, E3)**
+### 4.5 İlk kurucu, şirketler ve ilk şirket yöneticisi
 
-Bugünkü kodda canlı için bu adımı yapan bir araç yoktur. Nasıl çalışacağı bilinmesi için
-mevcut tasarım:
+Mevcut native komut yayın paketinde `dotnet GoymenERP.Api.dll identity bootstrap-founder`
+olarak çalıştırılabilir; **bu rehber komutu çalıştırmaz**. `IdentityCommandLine.RunAsync`
+yalnız LocalAccount modu, gerçek etkileşimli konsol ve gerekli önkoşullarla yürütür; web
+host'unu başlatmaz. Parola argümana, dosyaya, sohbete veya log'a yazılmaz.
 
-- Kişi kimlik sağlayıcıda oturum açar; token'daki `iss` (sağlayıcı) + `sub` (kişi kimliği)
-  çifti ERP'deki **yerel kullanıcıya** eşlenir. Eşlenmemiş kişi reddedilir
-  (`ErpClaimsTransformation.cs`, `ADR-004`).
-- Şirketler, kullanıcılar, roller ve atamalar Identity/Organization tablolarında tutulur.
-  Geliştirmede bunlar `Seed/*.json` dosyalarından gelir; `organization-seed.json`
-  GDC, GSP ve GIN (yer tutucu) şirketlerini içerir.
-- `SYSTEM_ADMINISTRATOR` sistem rolü tanımlıdır; kime verileceği insan kapısıdır.
+`FounderBootstrapService.RunAsync/WriteAsync` onaylı `Identity:AdminRoleCode`, etkin/Critical
+rol, en az bir mevcut Identity şirketi, geçerli yerel parola politikası ve henüz kurucu
+olmaması koşullarını denetler. Transaction içinde kullanıcı/kimlik bilgisi, mevcut
+şirketler için rol ataması, tek seferlik marker ve audit/outbox oluşturur. **Rolü, şirketi
+veya gerçek politika girdisini yaratmaz.** Bu yüzden fresh DB'nin gerekli asgari
+Organization/Identity referanslarını onaylı veriden yükleyen gözden geçirilmiş artefakt
+ve ilk kişi seçimi hâlâ gereklidir; geliştirme seed'i bu teslimin yerine geçmez.
 
-Yapılacak karar (açık seçim): canlıda ilk Admin ve şirket kayıtları **hangi yolla**
-oluşturulacak (onaylı bir tek seferlik bootstrap komutu, gözden geçirilmiş SQL betiği,
-veya canlı seed dosyası) ve ilk Admin **kim** olacak. Karar sonrası backend şeridi aracı
-hazırlar; bu rehber o zaman güncellenir.
+Kurucudan sonraki şirket açma/ilk yönetici adımları mevcut `CompanySetupPage`,
+`OrganizationCompanyOpeningV1` ve `IdentityCompanySetupService` üzerinden yürür. Açma ve
+ilk yönetici seçme ayrı açık group setup yetkileridir; bir şirket rolü bunları otomatik
+kazandırmaz. Şirket olayının ilgili inbox'ta uygulanması ve yaşam döngüsünün tamamlanması
+ayrıca doğrulanır; sunucu outbox anahtarının açık olması teslim kanıtı değildir.
 
-### 4.6 Rollerin Ayarlar ekranından atanması — **bekliyor (E4)**
+### 4.6 Rol ataması — kod mevcut, gerçek atamalar insan kapısı
 
-Ayarlar → "Kullanıcılar ve yetkiler" ekranı (`/ayarlar/kullanicilar-ve-yetkiler`) bugün
-**yalnız kimin hangi role sahip olduğunu gösterir**; rol verme düğmesi yoktur ve bilerek
-eklenmemiştir (NEEDS-SINAN #66 5738113623, `OPEN-013`).
-
-Rol atama açıldığında hangi role hangi iznin verileceği için hazır öneriler:
-
-- **Satış:** `docs/delivery/SATIS_ROL_YETKI_ONERISI_v1.md` (SAT-D230 ile onaylı varsayılan
-  set; Yönetici / Satış Müdürü / Satış Personeli tabloları ve görev ayrılığı kuralları).
-- Genel persona kartı: `docs/security/PERSONA_GRANT_MATRISI_KARTI_v0.md`.
-- Yetki modeli ve görev ayrılığı: `docs/security/YETKI_MODELI.md`,
-  `docs/security/GOREV_AYRILIGI_ONAY.md`.
-
-Her atama yine Sinan'ın somut kararıdır (insan kapısı).
+Mevcut `identity/AccessGrantPanel.tsx` ve native Identity atama/onay/geri alma yolları
+kullanılır; ayrı bir seed veya ikinci yetki motoru geliştirilmez. Gerçek kişi–şirket–rol
+şablonları `docs/delivery/ROL_YETKI_TASLAGI_v1.md` ve güncel karar siciliyle eşleştirilir.
+Taslak grant değildir; Critical ve görev ayrılığı koşulları korunur. Her etkin atama yine
+Sinan'ın somut onayıdır. Setup-status ekranı rol ataması, genel şirket okuması veya diğer
+şirketlerin ticari/mali verilerini okuma yetkisi kazandırmaz.
 
 #### Satış izinleri kurulum kontrol listesi
 
@@ -276,7 +304,7 @@ Sinan aşağıdaki üç izin için somut rol kararını verdi (SAT-D282 —
 `docs/decisions/SINAN_KARARLARI_2026-11-10_SATIS_EK55.md`). İş rolleri ve satış izinleri için
 kodda rol tanımı/seed/grant yoktur. Ayrı rol tanımı adımı **Ayarlar ekranıdır** (Sinan cevabı
 2026-11-10, #66 6772460073; 6771735647'nin yerine geçer): EK54 SAT-D276 (3) gereği kurulum
-operatörü bu atamaları Ayarlar rol ekranından yapar. Ekran gelene kadar (E4) bu liste
+operatörü bu atamaları Ayarlar rol ekranından yapar. Gerçek atamalar onaylanıncaya kadar (E4) bu liste
 bekler; ilk rol dağılımının başka bir yolla verilmesi ayrıca Sinan kararıdır.
 
 - [ ] `sales.invoices.export` (satış faturalarını Excel'e aktarma, API-34): **Muhasebe,
@@ -351,13 +379,16 @@ Server ajan işleri (yedek başarı/başarısızlık), sertifika bitiş tarihi.
 ## 7. Canlıya geçiş öncesi kontrol listesi
 
 Her madde işaretlenmeden production aktivasyonu istenmez. Aktivasyon kararı Sinan'dadır.
+Mevcut iki veri aktarım provası ve tek gecelik toplu geçiş kararı korunur; şirket bazlı
+eğitim/prova bunu değiştirmez. Fresh-DB SQL, tarayıcı, iki prova ve gerçek restore bu
+belge güncellemesiyle yapılmış sayılmaz; **NOT_RUN / insan kapısı** olarak izlenir.
 
 **Engelleyiciler**
 
-- [ ] E1 kapandı: ön yüzde OIDC girişi var ve test ortamında gerçek kullanıcıyla denendi.
+- [ ] E1: onaylı kimlik moduyla mevcut giriş/MFA gerçek Test/UAT kullanıcısıyla denendi; sağlayıcı varsayılmadı.
 - [ ] E2 kapandı: migration uygulama yöntemi seçildi, Test/UAT'ta denendi.
-- [ ] E3 kapandı: ilk Admin ve şirket kaydı yöntemi seçildi ve uygulandı.
-- [ ] E4: rol atama yolu var **veya** ilk rollerin nasıl verileceği Sinan kararıyla yazıldı.
+- [ ] E3: onaylı asgari şirket/rol/politika yükleme artefaktı ve mevcut kurucu komutu izole fresh DB üzerinde doğrulandı.
+- [ ] E4: mevcut atama yolunda gerçek kişi–şirket–rol listesi ve gereken bağımsız onaylar doğrulandı.
 - [ ] `OPEN-013` (kimlik sağlayıcı, MFA, dış erişim) için Sinan kararı var.
 
 **Ortam ve güvenlik**
@@ -368,7 +399,7 @@ Her madde işaretlenmeden production aktivasyonu istenmez. Aktivasyon kararı Si
 - [ ] HTTPS çalışıyor; sertifika geçerli; HTTP → HTTPS yönlendirmesi ters vekilde.
 - [ ] `Cors:AllowedOrigins` ve `AllowedHosts` gerçek alan adına göre ayarlandı.
 - [ ] RCSI açık (`SQL_SERVER_RCSI_READINESS_RUNBOOK.md`).
-- [ ] `GET /health/ready` = 200 (14 context) **ve** Settings, ProductPriceList, Documents, Work migration geçmişi elle karşılaştırıldı (Bölüm 4.2 adım 7).
+- [ ] `GET /health/ready` = 200 (koşullu 18 context) **ve** SecurityEvents, Reporting, AiKnowledge dahil bütün migration geçmişleri kaynak SHA ile karşılaştırıldı (Bölüm 4.2).
 - [ ] Belge Kasası açılacaksa: klasör + Defender birlikte ayarlı, bir dosya yükleme/indirme denendi.
 
 **Veri**
