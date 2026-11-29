@@ -48,7 +48,8 @@ export function boundWorkApprovalAnswer(reply: AiAskAnswer, props: Props): AiCom
     || typeof owner.itemId !== 'string' || !same(owner.itemId, props.itemId) || owner.ownerVersion !== props.expectedVersion
     || typeof owner.module !== 'string' || !/^[a-z][a-z0-9.-]*$/.test(owner.module) || typeof owner.pending !== 'boolean'
     || typeof owner.waitingSinceUtc !== 'string' || !Number.isFinite(Date.parse(owner.waitingSinceUtc))
-    || typeof owner.awaitingPermission !== 'string' || !/^[a-z][a-z0-9.-]*$/.test(owner.awaitingPermission)
+    || typeof owner.awaitingPermission !== 'string' || owner.awaitingPermission.length > 128
+    || !/^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/.test(owner.awaitingPermission)
     || !codes(owner.ruleCodes) || !codes(owner.referenceRoles)) return null
   if (content.durationAvailable) {
     if (!exact(content.duration, ['ruleVersion', 'class', 'state', 'limit', 'dueAtUtc', 'isOverdue', 'policyVersion', 'holidayCalendar'])) return null

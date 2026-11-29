@@ -28,7 +28,7 @@ const exact = (value: Record<string, unknown>, names: readonly string[]) => Obje
 const guid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value) && value !== '00000000-0000-0000-0000-000000000000'
 const instant = (value: unknown): value is string => typeof value === 'string' && value.length <= 64 && /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(value) && Number.isFinite(Date.parse(value))
 const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= max
-const permission = (value: unknown): value is string => typeof value === 'string' && value.length <= 128 && /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/.test(value)
+const permission = (value: unknown): value is string => typeof value === 'string' && value.length <= 128 && /^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/.test(value)
 const kind = (value: unknown): value is string => typeof value === 'string' && value.length <= 160 && /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/.test(value)
 const appLink = (value: unknown): value is string => typeof value === 'string' && value.length <= 512 && /^\/[A-Za-z0-9/_\-?=&.%]*$/.test(value) && !value.includes('//')
 

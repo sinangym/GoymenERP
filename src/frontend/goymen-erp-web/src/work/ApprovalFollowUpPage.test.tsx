@@ -30,6 +30,17 @@ function mount() {
 }
 
 describe('WP2 approval follow-up decoder', () => {
+  it.each(['escalated', 'orphaned'] as const)('keeps legal-name and other owner rows in the %s page', (view) => {
+    const followUp = view === 'orphaned' ? { step: view, escalationPermission: null, dueAtUtc: null, recipientCount: 0 } : {}
+    const legal = item({ ...followUp, kind: 'counterparty.legal-name-change.v1',
+      approverPermission: 'counterparties.legal_name.approve' })
+    const ordinary = item(followUp)
+    expect(decodeApprovalFollowUpPage(page(view, [ordinary, legal]), COMPANY_A, view)?.items).toEqual([ordinary, legal])
+    for (const invalid of ['counterparties.legal name.approve', 'counterparties..approve', 'counterparties/legal_name/approve']) {
+      expect(decodeApprovalFollowUpPage(page(view, [{ ...legal, approverPermission: invalid }]), COMPANY_A, view)).toBeNull()
+    }
+  })
+
   it('accepts exact keys only and the view each item belongs to', () => {
     expect(decodeApprovalFollowUpPage(page('escalated', [item()]), COMPANY_A, 'escalated')?.items[0]?.itemId).toBe(ITEM)
     expect(decodeApprovalFollowUpPage(page('escalated', [item({ step: 'orphaned' })]), COMPANY_A, 'escalated')).toBeNull()

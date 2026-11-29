@@ -34,15 +34,27 @@ function install(answer: () => Response | Promise<Response> = () => json(reply()
     return undefined
   } })
 }
-function mount() {
+function mount(ownerKind: string = kind) {
   const router = createMemoryRouter([{ path: '/', element: <AppShell />, children: [
-    { path: 'evidence', element: <CapabilityRoute capability={[AI_PANEL_CAPABILITY]}><WorkApprovalEvidenceSummary companyId={COMPANY_A} kind={kind} itemId={itemId} expectedVersion="7" /></CapabilityRoute> },
+    { path: 'evidence', element: <CapabilityRoute capability={[AI_PANEL_CAPABILITY]}><WorkApprovalEvidenceSummary companyId={COMPANY_A} kind={ownerKind} itemId={itemId} expectedVersion="7" /></CapabilityRoute> },
     { path: 'next', element: <CapabilityRoute capability={[AI_PANEL_CAPABILITY]}><WorkApprovalEvidenceSummary companyId={COMPANY_A} kind={kind} itemId={itemId} expectedVersion="8" /></CapabilityRoute> },
   ] }], { initialEntries: ['/evidence'] })
   render(<ShellProvider queryClient={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 0 } } })}><RouterProvider router={router} /></ShellProvider>)
   return router
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); sessionStorage.clear(); Object.assign(IDENTITY, { authenticationSessionBinding: null }) })
+
+it('accepts the native legal-name approval permission vocabulary without granting access', async () => {
+  const legalKind = 'counterparty.legal-name-change.v1'
+  const value = reply()
+  value.toolResults[0]!.contentJson = JSON.stringify({ ...content, owner: { ...content.owner,
+    module: 'counterparty', kind: legalKind, awaitingPermission: 'counterparties.legal_name.approve' } })
+  const calls = install(() => json(value)); mount(legalKind)
+  fireEvent.click(await screen.findByRole('button', { name: T.request }))
+  expect(await screen.findByText(text)).toBeTruthy()
+  expect(calls.filter(call => call.url.endsWith('/ai/ask'))[0]!.body).toEqual({ question: T.question,
+    openRecordContext: { targetKind, targetId: itemId, workApproval: { kind: legalKind, expectedOwnerVersion: '7' } } })
+})
 
 it('binds actual owner kind and lossless version, uses the same gateway answer and real feedback receipt', async () => {
   const calls = install(); mount()
