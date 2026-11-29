@@ -64,8 +64,9 @@ public sealed partial class AccountingStore
             }
             catch (Exception failure)
             {
-                var deadlock = failure is SqlException { Number: 1205 } or DbUpdateException { InnerException: SqlException { Number: 1205 } }
-                    || commandName != NormalJournalCommandNamesV1.ApproveDraft && IsPeriodTransactionDeadlock(failure);
+                // EF's non-retrying SQL strategy also wraps a query/save 1205 in InvalidOperationException.
+                // Use the same strict 1205-only policy for normal drafts as for the other owned approvals.
+                var deadlock = IsPeriodTransactionDeadlock(failure);
                 var faults = new List<Exception>();
                 if (transaction is not null)
                 {

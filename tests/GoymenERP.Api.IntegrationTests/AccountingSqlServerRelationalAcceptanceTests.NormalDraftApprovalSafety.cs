@@ -79,7 +79,7 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task Normal_approval_controlled_save_failures_and_1205_abort_before_one_readonly_original_key_pass_without_mutation_retry()
     {
-        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider" })
+        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "ef-wrapped", "ef-save-wrapped", "completed-provider" })
         foreach (var winner in new[] { false, true })
         {
             await using var run = await Run.StartAsync(); var (id, period) = await NormalSafetyPrepare(run); var save = new NormalApprovalSave(id) { Fault = fault };
@@ -249,7 +249,11 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests
                 FinalAttempts++; if (Fault is not null)
                 { Injected = true; if (Fault == "completed-provider") db.Database.CurrentTransaction!.GetDbTransaction().Rollback();
                   if (Fault == "concurrency") throw new DbUpdateConcurrencyException("SENTETIK normal approval race");
-                  var error = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205); if (Fault == "wrapped") throw new DbUpdateException("SENTETIK 1205", error); throw error; }
+                  var error = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205);
+                  if (Fault == "wrapped") throw new DbUpdateException("SENTETIK 1205", error);
+                  if (Fault == "ef-wrapped") throw new InvalidOperationException("SENTETIK EF query wrapper", error);
+                  if (Fault == "ef-save-wrapped") throw new InvalidOperationException("SENTETIK EF save wrapper", new DbUpdateException("SENTETIK 1205", error));
+                  throw error; }
             }
             return ValueTask.FromResult(result);
         }
