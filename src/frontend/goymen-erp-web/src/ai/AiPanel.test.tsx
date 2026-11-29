@@ -11,6 +11,7 @@ import { AI_PANEL_CAPABILITY } from './aiCapabilities'
 import { AI_TEXT } from './aiText'
 import { DRAFT_TEXT } from './documentDraftText'
 import { AI_DEFINED_QUERY_TEXT as QUERY } from './aiDefinedQueryText'
+import { WORK_COMMAND_TEXT } from './workCommandText'
 
 const A_ID = 'aaaaaaaa-0000-0000-0000-000000000001'
 const B_ID = 'bbbbbbbb-0000-0000-0000-000000000002'
@@ -104,6 +105,18 @@ afterEach(() => {
 })
 
 describe('Plan AI-5 — sağ AI paneli', () => {
+  it('ortak panelde Work hazırlığını açar fakat doğrulanmış kayıt olmadan not hedefi veya komut üretmez', async () => {
+    const fetchMock = installFetch([AI_PANEL_CAPABILITY], { capabilities: () => json(READY) })
+    renderShell()
+    const panel = await openPanel()
+    await userEvent.click(await within(panel).findByRole('button', { name: WORK_COMMAND_TEXT.tab }))
+    expect(await within(panel).findByRole('heading', { name: WORK_COMMAND_TEXT.heading })).toBeTruthy()
+    expect(within(panel).getByText(WORK_COMMAND_TEXT.noRecord)).toBeTruthy()
+    expect(within(panel).getByRole('button', { name: WORK_COMMAND_TEXT.prepare }).hasAttribute('disabled')).toBe(true)
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('/ai/work-commands'))).toHaveLength(0)
+    expect(askCalls(fetchMock)).toHaveLength(0)
+  })
+
   it('her sayfada açma düğmesi var; panel kapalı başlar ve açılınca AI kapalı durumunu dürüstçe gösterir', async () => {
     const fetchMock = installFetch()
     renderShell()

@@ -477,6 +477,10 @@ builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.Contracts.IA
 builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.IAccountingFiscalClassificationSharesStoreV1, GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalClassificationSharesStoreV1>();
 builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.AccountingFiscalClassificationAdmissionV1>();
 builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.AccountingFiscalClassificationServiceV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.IAccountingFiscalCorrectionStoreV1, GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalCorrectionStoreV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.AccountingFiscalCorrectionServiceV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.IAccountingFiscalCorrectionPendingSourceReadV1, GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalCorrectionPendingSourceReadV1>();
+GoymenERP.Modules.Accounting.Infrastructure.WorkInbox.AccountingFiscalCorrectionWorkRegistrationV1.AddAccountingFiscalCorrectionWorkSourceV1(builder.Services);
 builder.Services.AddScoped<IProductPurchaseEligibilityPortV1, ProductPurchaseEligibilityPort>();
 builder.Services.AddScoped<IPurchaseUnorderedProductEligibilityPortV1, ProductUnorderedAcceptanceEligibilityPort>();
 // AK-3 (SAT-D437): a piece line's theoretical kg/piece is read from the Product owner at order approval and recorded on the line.
@@ -668,6 +672,7 @@ app.MapIdentityEndpoints();
 app.MapAuditEndpoints();
 app.MapSecurityEventsEndpoints();
 app.MapAiEndpoints();
+app.MapAiWorkCommandEndpoints();
 app.MapAiBankInstitutionPreparationEndpoints();
 app.MapAiCriticalRoleRequestPreparationEndpoints();
 app.MapAiRoleAssignmentFormPreparationEndpoints();
@@ -730,6 +735,7 @@ app.MapPurchaseServiceOrderEndpointsV1();
 app.MapPurchaseAdditionalCostEndpointsV1();
 app.MapPurchasingProductCandidateEndpoints();
 app.MapAccountingEndpoints();
+app.MapAccountingFiscalCorrectionsV1();
 app.MapAccountingSourceVouchersV1();
 app.MapAccountingInvoiceLineCogsEndpoints();
 app.MapAccountingPostingMappingWorkspaceV1();

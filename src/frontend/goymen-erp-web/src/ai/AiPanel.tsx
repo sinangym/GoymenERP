@@ -1,5 +1,7 @@
 import { BankInstitutionPreparationPanel } from './BankInstitutionPreparationPanel'
 import { BANK_PREPARATION_TEXT } from './bankInstitutionPreparationText'
+import { WorkCommandPreparationPanel, type WorkCommandRecord } from './WorkCommandPreparationPanel'
+import { WORK_COMMAND_TEXT } from './workCommandText'
 import { AiFeedbackPanel } from './AiFeedbackPanel'
 /**
  * Plan AI-5 — her sayfada sağ AI paneli; plan AI-3 — salt-okuma runtime'ı.
@@ -182,9 +184,23 @@ function AiPanelBody({ namespace, companyId, ...recordProps }: { readonly namesp
   return <PanelSections key={`${recordProps.routeKey}:${recordProps.recordAllowed}`} companyId={companyId} tools={outcome.data.tools} {...recordProps} />
 }
 
+const WORK_NOTE_RECORD_TYPES: Readonly<Partial<Record<AiOpenRecordScreen['context']['targetKind'], WorkCommandRecord['type']>>> = {
+  'sales.order.draft-summary': 'sales-order-draft',
+  'counterparty.party.summary': 'counterparty',
+  'purchasing.order.summary': 'purchase-order',
+  'purchasing.invoice.status': 'purchase-incoming-invoice',
+  'finance.receipt.summary': 'finance-manual-receipt',
+  'inventory.label.summary': 'stock-label',
+  'manufacturing.plan.summary': 'manufacturing-plan',
+  'manufacturing.order.summary': 'manufacturing-order',
+  'logistics.loading-instruction.shipment-status': 'loading-instruction',
+}
+
 function PanelSections({ companyId, tools, routeKey, recordScreen, recordAllowed, workUnavailable }: { readonly companyId: string; readonly tools: readonly AiToolCapability[] } & RecordProps) {
-  const [section, setSection] = useState<'ask' | 'draft' | 'settings'>('ask')
+  const [section, setSection] = useState<'ask' | 'draft' | 'settings' | 'commands'>('ask')
   const [mode, setMode] = useState<AiAskMode>(AI_ASK_MODE.erp)
+  const noteType = recordAllowed && recordScreen ? WORK_NOTE_RECORD_TYPES[recordScreen.context.targetKind] : undefined
+  const commandRecord = noteType && recordScreen ? { type: noteType, id: recordScreen.context.targetId } : undefined
   return (
     <>
       <div role="group" aria-label={DRAFT_TEXT.tabsLabel} className={styles.form}>
@@ -195,8 +211,9 @@ function PanelSections({ companyId, tools, routeKey, recordScreen, recordAllowed
           {DRAFT_TEXT.tabDraft}
         </button>
         <button type="button" aria-pressed={section === 'settings'} onClick={() => setSection('settings')}>{BANK_PREPARATION_TEXT.tab}</button>
+        <button type="button" aria-pressed={section === 'commands'} onClick={() => setSection('commands')}>{WORK_COMMAND_TEXT.tab}</button>
       </div>
-      {section === 'settings' ? <BankInstitutionPreparationPanel companyId={companyId} /> : section === 'draft' ? (
+      {section === 'commands' ? <WorkCommandPreparationPanel companyId={companyId} record={commandRecord} /> : section === 'settings' ? <BankInstitutionPreparationPanel companyId={companyId} /> : section === 'draft' ? (
         <DocumentDraftPanel companyId={companyId} />
       ) : <>
         <div role="group" aria-label={AI_TEXT.modesLabel} className={styles.form}>

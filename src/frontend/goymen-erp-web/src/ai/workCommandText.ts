@@ -1,4 +1,5 @@
 export const WORK_COMMAND_TEXT = {
+  tab: 'İşlem hazırla',
   heading: 'Work işlemi hazırlama', scope: 'Görev oluşturma, açık kayda not ekleme veya kendi görevini tamamlama. Ticari onay ve ödeme değildir. İşlem önce somut önizleme olarak hazırlanır; inceleyip ayrıca onaylamanız ve yürütmeniz gerekir.',
   family: 'İşlem', create: 'Görev oluştur', note: 'Açık kayda not ekle', complete: 'Kendi görevimi tamamla', choose: 'Açıkça seçin',
   personSearch: 'Kişi ara', title: 'Görev başlığı', details: 'Görev açıklaması', assignee: 'Görevin atanacağı kişi', due: 'Son tarih ve saat (yerel saat)', body: 'Not', task: 'Tamamlanacak açık görev',

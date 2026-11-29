@@ -35,7 +35,7 @@ function Body({ companyId, actorId, binding, record }: { readonly companyId: str
   const alive = useRef(true), sequence = useRef(0)
   const active = useRef({ binding, companyId, actorId })
   active.current = { binding, companyId, actorId }
-  useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++ } }, [])
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   function current(ticket: number) { return alive.current && ticket === sequence.current && active.current.binding === binding && active.current.companyId === companyId && active.current.actorId === actorId }
   function retain(id: string | null) {
     setRetainedId(id)
