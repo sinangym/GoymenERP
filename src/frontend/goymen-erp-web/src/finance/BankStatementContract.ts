@@ -5,6 +5,7 @@
 import { isBoundUuid, isInstant, isPositiveInt64Text } from './contract'
 import { isDateOnly as isDateOnlyText } from './dateOnly'
 import { isPositiveDecimalText } from './decimalText'
+import { isIbanShape } from '../cari/partyIban'
 
 export type StatementFormat = 'Csv' | 'Mt940' | 'Xlsx'
 export type StatementState = 'Reserved' | 'Parsed'
@@ -132,7 +133,7 @@ export function decodeDetail(value: unknown, companyId: string, importId: string
       || !isDateOnly(l.transactionOn) || !nullable(l.valueOn, isDateOnly) || !one(l.direction, ['Inflow', 'Outflow'] as const)
       || !isPositiveDecimalText(l.amount) || !nullable(l.balance, signedDecimal) || !nullable(l.currencyText, text)
       || !nullable(l.reference, text) || !text(l.description)
-      || !(l.counterpartyIban === null || (typeof l.counterpartyIban === 'string' && /^TR\d{24}$/.test(l.counterpartyIban)))) return null
+      || !(l.counterpartyIban === null || (typeof l.counterpartyIban === 'string' && isIbanShape(l.counterpartyIban)))) return null
     const s = suggestion(l.suggestion, companyId, l.id as string)
     if (s === null || (s.match !== null && s.match.importId !== importId)) return null
     lines.push({ ...(l as unknown as StatementLine), suggestion: s })

@@ -19,6 +19,30 @@ describe('bank statement decoders', () => {
     expect(decodeDetail({ ...detailBody, lines: [{ ...first, suggestion: { ...first.suggestion, candidate: null } }] }, company, importId)).toBeNull()
   })
 
+  it.each([
+    'TR130006200000000000000002',
+    'DE89370400440532013000',
+    'FR1420041010050500013M02606',
+    'RU0204452560040702810412345678901',
+  ])('preserves the canonical native registered counterparty IBAN %s', counterpartyIban => {
+    // Same native DE/FR/RU examples as the Finance CurrencyAndIban SQL fixture;
+    // use the shared FNS-D122 shape/check-digit reader, never a Turkish-only gate.
+    const lines = detailBody.lines.map((line, index) => index === 0 ? {...line, counterpartyIban} : line)
+    const decoded = decodeDetail({...detailBody, lines}, company, importId)
+    expect(decoded).not.toBeNull()
+    expect(decoded!.lines[0]!.counterpartyIban).toBe(counterpartyIban)
+  })
+
+  it.each([
+    '', 'DE88' + '370400440532013000', 'DE8937040044053201300',
+    'DE89 3704 0044 0532 0130 00', 'de89370400440532013000',
+    'FR1420041010050500013M0260!', 'RU02044525600407028104123456789010000',
+    'TR1300062000000000000000A2', 'TR130006200000000000000003', 42,
+  ])('refuses malformed, noncanonical or invalid-check-digit counterparty IBAN %s', counterpartyIban => {
+    const lines = detailBody.lines.map((line, index) => index === 0 ? {...line, counterpartyIban} : line)
+    expect(decodeDetail({...detailBody, lines}, company, importId)).toBeNull()
+  })
+
   it('a confirmed line carries its active match for the same line and record', () => {
     const [first] = detailBody.lines
     const confirmed = { ...first, suggestion: { status: 'Confirmed', manualReason: null, candidate: first.suggestion.candidate, match: confirmedMatch } }
