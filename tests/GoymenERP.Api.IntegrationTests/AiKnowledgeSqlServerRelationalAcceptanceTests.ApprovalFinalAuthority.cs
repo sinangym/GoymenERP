@@ -55,7 +55,8 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
                 await using var replayScope = new ApprovalFinalAuthorityScope(connection, false);
                 var replay = await replayScope.Service.ApproveAsync(new("decision-index", PackageSha), approve);
                 Assert.True(replay.IsReplay); Assert.Equal(id, replay.Approval.Id);
-                Assert.Equal(("onayli", "1"), (replay.Approval.Status, replay.Approval.Version));
+                Assert.Equal((AiKnowledgeApprovalV1.WireStatus(AiKnowledgeApprovalStatusV1.Approved), "1"),
+                    (replay.Approval.Status, replay.Approval.Version));
                 Assert.Null(replay.Approval.WithdrawnByUserId); Assert.Null(replay.Approval.WithdrawnAtUtc);
                 Assert.Null(replay.Approval.WithdrawnOriginCompanyId); Assert.Null(replay.Approval.WithdrawReason);
                 Assert.Equal(approve.CorrelationId, replay.OriginalCorrelationId);
