@@ -35,6 +35,10 @@ internal sealed class SettingsLegalDeadlineWorkSourceV1(
     /// <summary>Years after this one whose holiday calendar a due date can need (a yearly period plus up to 12 months).</summary>
     private const int HolidayYearsAhead = 3;
 
+    // Next starts its due-date search up to 13 months before today (maximum 12-month
+    // period plus one month). This can cross two calendar-year boundaries in January.
+    private const int HolidayYearsBehind = 2;
+
     private static string Adjustment(LegalDeadlineDueAdjustmentV1 adjustment) => adjustment switch
     {
         LegalDeadlineDueAdjustmentV1.None => WorkDeadlineAdjustmentsV1.None,
@@ -62,8 +66,9 @@ internal sealed class SettingsLegalDeadlineWorkSourceV1(
             var zone = TimeZoneInfo.FindSystemTimeZoneById(BusinessTimeZoneId);
             today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone).DateTime);
             // YOL-D32: the longest entry (yearly period + 12 months) falls due within the next HolidayYearsAhead years.
+            var firstYear = Math.Max(today.Year - HolidayYearsBehind, SettingsWorkHolidayCalendarLimitsV1.MinimumYear);
             var lastYear = Math.Min(today.Year + HolidayYearsAhead, SettingsWorkHolidayCalendarLimitsV1.MaximumYear);
-            holidayCalendars = await holidays.GetWorkHolidayCalendarsAsync(context.CompanyId, today.Year, lastYear, cancellationToken);
+            holidayCalendars = await holidays.GetWorkHolidayCalendarsAsync(context.CompanyId, firstYear, lastYear, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
