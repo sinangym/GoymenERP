@@ -13,7 +13,7 @@ export function decodeCriticalRequestHandoff(raw: unknown, company: string, acto
   if (!S.exact(p, ['userId', 'roleId', 'validFromUtc', 'validUntilUtc', 'reason']) || p.userId !== user || p.roleId !== role
     || !(p.validFromUtc === null || S.utc(p.validFromUtc)) || !(p.validUntilUtc === null || S.utc(p.validUntilUtc))
     || p.validUntilUtc !== null && (p.validFromUtc === null || String(p.validUntilUtc) <= String(p.validFromUtc))
-    || !S.text(p.reason) || p.reason.length > 500 || /[\u0000-\u001f\u007f]/.test(p.reason)
+    || !S.text(p.reason) || p.reason.length > 500 || Array.from(p.reason).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
     || !S.exact(s, ['companyId', 'actorId', 'sourceSha256', 'targetAssignments', 'otherEffectiveRoleHolderCount', 'impact']) || s.companyId !== company || s.actorId !== actor
     || typeof s.sourceSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(s.sourceSha256)
     || !Array.isArray(s.targetAssignments) || !s.targetAssignments.every(x => S.object(x) && S.exact(x, ['assignmentId', 'version']) && S.guid(x.assignmentId) && accessGrantVersion(x.version))

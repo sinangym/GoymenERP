@@ -158,14 +158,21 @@ public sealed class AiCriticalRoleRequestPreparationServiceV1(IIdentityAccessRea
             // instant, but cannot turn relative language into an invented validity policy.
             foreach (var field in new[] { "validFromUtc", "validUntilUtc" })
             {
-                var value = root.GetProperty(field);
+                if (!root.TryGetProperty(field, out var value)) return null;
                 if (value.ValueKind != JsonValueKind.Null && (value.ValueKind != JsonValueKind.String
-                    || value.GetString() is not { Length: > 0 } literal || !question.Contains(literal, StringComparison.Ordinal))) return null;
+                    || value.GetString() is not { Length: > 0 } literal || !HasExplicitOffset(literal)
+                    || !question.Contains(literal, StringComparison.Ordinal))) return null;
             }
             return root.Deserialize<ModelProposal>(Json);
         }
         catch (JsonException) { return null; }
     }
+    private static bool HasExplicitOffset(string value) => value.Length >= 20 && value[10] == 'T'
+        && (value.EndsWith("Z", StringComparison.Ordinal)
+            || value.Length >= 25 && (value[^6] is '+' or '-') && value[^3] == ':'
+                && value[^5..^3].All(character => character is >= '0' and <= '9')
+                && value[^2..].All(character => character is >= '0' and <= '9'));
+
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     private sealed record ModelProposal([property: JsonRequired] DateTimeOffset? ValidFromUtc,
         [property: JsonRequired] DateTimeOffset? ValidUntilUtc, [property: JsonRequired] string Reason);

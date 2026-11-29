@@ -25,7 +25,7 @@ async function read<T>(path: string, decode: (value: unknown) => T | null, signa
 }
 export const readSetupCapabilities = (signal?: AbortSignal) => read('/organization/company-setup/capabilities', decodeSetupCapabilities, signal)
 export const readPendingSetups = (signal?: AbortSignal) => read('/organization/company-setup/companies', decodeSetupCompanies, signal)
-export const readAdminCandidates = (search: string, signal?: AbortSignal) => read(`/identity/company-setup/candidates?search=${encodeURIComponent(search)}`, decodeSetupStatus, decodeAdminCandidates, signal)
+export const readAdminCandidates = (search: string, signal?: AbortSignal) => read(`/identity/company-setup/candidates?search=${encodeURIComponent(search)}`, decodeAdminCandidates, signal)
 export async function sendCompanySetup(kind: 'open' | 'assign', companyId: string, request: OpenCompanyRequest | SelectFirstAdminRequest, key: string): Promise<SetupCommandOutcome> {
   if (!navigator.onLine) return { type: 'unknown', state: { kind: 'offline' } }
   let response: Response

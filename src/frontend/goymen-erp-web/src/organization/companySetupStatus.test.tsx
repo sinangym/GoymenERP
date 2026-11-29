@@ -34,3 +34,12 @@ it('does not release an aborted old company observation', async () => {
   expect(screen.queryByText('SENTETIK — SENTETIK company')).toBeNull()
   expect(boundary.report).toHaveBeenCalledWith(403, {})
 })
+
+it('clears a previously loaded company observation immediately when the company changes', async () => {
+  vi.mocked(readSetupStatus).mockResolvedValueOnce({ kind: 'ready', data: decodeSetupStatus(value)! })
+    .mockImplementationOnce(() => new Promise(() => {}))
+  const mounted = render(<CompanySetupStatusPanel companyId={id} />)
+  expect(await screen.findByText('SENTETIK — SENTETIK company')).toBeTruthy()
+  mounted.rerender(<CompanySetupStatusPanel companyId="bbbbbbbb-0000-0000-0000-000000000002" />)
+  expect(screen.queryByText('SENTETIK — SENTETIK company')).toBeNull()
+})

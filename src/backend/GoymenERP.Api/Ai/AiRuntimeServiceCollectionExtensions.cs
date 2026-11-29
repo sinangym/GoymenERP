@@ -69,6 +69,7 @@ public static class AiRuntimeServiceCollectionExtensions
         services.AddScoped<AiAskService>();
         services.AddScoped<Preparation.AiBankInstitutionPreparationServiceV1>();
         services.AddScoped<Preparation.AiBankInstitutionNaturalPreparationServiceV1>();
+        services.AddScoped<Preparation.AiCriticalRoleRequestPreparationServiceV1>();
         services.AddScoped<IAiOwnerToolV1>(provider => new WorkRuntime.Ai.WorkApprovalEvidenceAiToolV1(
             provider.GetService<WorkRuntime.WorkDecisionHostV1>(),
             provider.GetService<WorkRuntime.WorkInboxReadQueryV1>(),

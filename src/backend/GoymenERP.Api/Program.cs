@@ -666,6 +666,7 @@ app.MapAuditEndpoints();
 app.MapSecurityEventsEndpoints();
 app.MapAiEndpoints();
 app.MapAiBankInstitutionPreparationEndpoints();
+app.MapAiCriticalRoleRequestPreparationEndpoints();
 app.MapAiExternalReadPilotEndpoints();
 app.MapAiRecordEmailEndpoints();
 app.MapAiKnowledgeEndpoints();

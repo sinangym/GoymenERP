@@ -73,6 +73,18 @@ public sealed class AiCriticalRoleRequestPreparationTests
         Assert.NotEqual(200, (await rig.Service.FromTextAsync(Request)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("2026-11-29")]
+    [InlineData("2026-11-29T12:00:00")]
+    public async Task A_literal_without_an_explicit_timezone_cannot_invent_a_validity_instant(string literal)
+    {
+        var rig = new Rig();
+        rig.Composer.Text = JsonSerializer.Serialize(new { validFromUtc = literal, validUntilUtc = (string?)null, reason = "SENTETIK" });
+        var result = await rig.Service.FromTextAsync(Request with { Question = "SENTETIK " + literal });
+        Assert.Equal(422, result.StatusCode);
+        Assert.Null(result.Handoff);
+    }
+
     [Fact]
     public async Task Human_preview_requires_the_same_actual_source_and_does_not_treat_empty_holders_as_safe_SoD()
     {
@@ -121,7 +133,7 @@ public sealed class AiCriticalRoleRequestPreparationTests
     }
     private sealed class ActorContext : ICurrentUser
     { public string Actor { get; set; } = "SyntheticActor"; public bool IsAuthenticated => true; public string UserId => Actor; public IReadOnlySet<Guid> AllowedCompanyIds => new HashSet<Guid>([Company]); public bool CanAccessCompany(Guid companyId) => companyId == Company; }
-    private sealed class Context : ICompanyContext { public bool IsResolved => true; public Guid CompanyId => Company; }
+    private sealed class Context : ICompanyContext { public bool IsResolved => CompanyId != Guid.Empty; public Guid CompanyId { get; private set; } = Company; public void Set(Guid id) => CompanyId = id; }
     private sealed class Authority : IErpAuthorityRevalidationService
     { public bool Allowed { get; set; } = true; public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default) => Task.FromResult(Allowed && companyId == Company ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied); }
     private sealed class Composer : IAiAnswerComposerV1
