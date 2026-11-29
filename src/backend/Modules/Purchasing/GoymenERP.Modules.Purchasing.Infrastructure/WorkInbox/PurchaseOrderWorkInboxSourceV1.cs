@@ -30,6 +30,7 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
 
     /// <summary>The order was approved, then reopened as a draft by a supplier revision and waits for approval again (ALS-D115).</summary>
     public const string SupplierRevisedRule = "purchasing.order-supplier-revised";
+    public const string ServicePriceRevisedRule = "purchasing.order-service-price-revised";
 
     public string Module => ModuleName;
 
@@ -106,8 +107,10 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
     {
         // An inconsistent history throws (the store's own rule) and makes the whole read unavailable.
         var history = PurchaseSupplierRevisionHistory.Read(row);
-        var waitingSince = history is null ? row.CreatedAtUtc : history.Revisions[^1].RecordedAtUtc;
-        return new(row, waitingSince.ToUniversalTime(), row.CurrentPreparedBy ?? row.CreatedBy, history is not null);
+        var latest = history?.Revisions.Select(x => (Version: x.OrderVersionAfter, At: x.RecordedAtUtc, Rule: SupplierRevisedRule))
+            .Concat((history.ServicePriceRevisions ?? []).Select(x => (Version: x.OrderVersionAfter, At: x.RecordedAtUtc,
+                Rule: ServicePriceRevisedRule))).OrderByDescending(x => x.Version).First();
+        return new(row, (latest?.At ?? row.CreatedAtUtc).ToUniversalTime(), row.CurrentPreparedBy ?? row.CreatedBy, latest?.Rule);
     }
 
     private static bool TryItem(WorkInboxSourceContextV1 context, Pending entry, out WorkInboxItemV1 item)
@@ -127,9 +130,9 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
         }
 
         var rules = new List<WorkApprovalRuleResultV1>(2) { new(ApprovalRequiredRule, null, null, null, null) };
-        if (entry.Revised)
+        if (entry.RevisionRule is { } revisionRule)
         {
-            rules.Add(new(SupplierRevisedRule, null, null, null, null));
+            rules.Add(new(revisionRule, null, null, null, null));
         }
 
         var references = new List<WorkApprovalReferenceV1>(2)
@@ -148,5 +151,5 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
         return true;
     }
 
-    private sealed record Pending(PurchaseOrderRow Row, DateTimeOffset WaitingSinceUtc, string PreparedBy, bool Revised);
+    private sealed record Pending(PurchaseOrderRow Row, DateTimeOffset WaitingSinceUtc, string PreparedBy, string? RevisionRule);
 }

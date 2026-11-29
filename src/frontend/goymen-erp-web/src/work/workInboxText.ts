@@ -85,6 +85,7 @@ export const WORK_INBOX_RULE_TEXT: Readonly<Record<string, string>> = {
   // Purchasing
   'purchasing.order-approval-required': 'Her satın alma siparişi hazırlayandan farklı bir kişinin onayını gerektirir',
   'purchasing.order-supplier-revised': 'Onaylı sipariş cari değişikliğiyle yeniden taslağa döndü; tekrar onay bekliyor',
+  'purchasing.order-service-price-revised': 'Karma sipariş hizmet fiyatı değişikliğiyle yeniden taslağa döndü; tekrar onay bekliyor',
   'purchasing.invoice-price-variance': 'Fatura satır tutarı kabul edilen tutardan tolerans dışında farklı',
   'purchasing.invoice-quantity-variance': 'Fatura miktarı kabul edilen miktarla aynı değil',
   'purchasing.invoice-exchange-rate-variance': 'Fatura kuru kabuldeki kontrol kurundan tolerans dışında farklı',

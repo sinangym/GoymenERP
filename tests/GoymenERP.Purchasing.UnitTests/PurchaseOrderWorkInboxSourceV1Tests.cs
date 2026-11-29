@@ -152,6 +152,30 @@ public sealed class PurchaseOrderWorkInboxSourceV1Tests
     private static PurchaseOrderWorkInboxSourceV1 Source(PurchasingWorkInboxTestWorld world) =>
         new(world.Context(CompanyA), world.Fence(CompanyA));
 
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Mixed_service_price_revision_waits_from_its_own_latest_version_with_or_without_a_supplier_revision(bool supplierRevised)
+    {
+        var world = new PurchasingWorkInboxTestWorld();
+        var row = Order(CompanyA, PurchaseOrderStatus.Draft, Start, "SENTETIK-MIXED-PRICE");
+        row.CurrentPreparedBy = "SENTETIK-price-reviser"; row.Version = 5;
+        var revisedAt = Start.AddDays(3);
+        row.SupplierRevisionHistoryJson = JsonSerializer.Serialize(new PurchaseSupplierRevisionHistory(CompanyA, row.Id,
+            supplierRevised ? [new(1, 3, Guid.NewGuid(), row.SupplierPartyId, Maker,
+                new(Approver, Start.AddDays(1)), 2, [], "SENTETIK-supplier-reviser", "SENTETIK supplier", Start.AddDays(2))] : [],
+            [], null, [new(4, 5, supplierRevised ? "SENTETIK-supplier-reviser" : Maker,
+                new(Approver, Start.AddDays(2)), 4, row.CurrentPreparedBy, "SENTETIK price", revisedAt)]));
+        await world.SeedAsync(CompanyA, db => db.Orders.Add(row));
+        var listed = await Source(world).ListPendingAsync(world.Caller(CompanyA), 5, default);
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Found, listed.Outcome);
+        var item = Assert.Single(listed.Items!);
+        Assert.Equal(revisedAt, item.WaitingSinceUtc); Assert.Equal(row.CurrentPreparedBy, item.PreparedBy);
+        Assert.Contains(item.Rules, x => x.RuleCode == PurchaseOrderWorkInboxSourceV1.ServicePriceRevisedRule);
+        Assert.DoesNotContain(item.Rules, x => x.RuleCode == PurchaseOrderWorkInboxSourceV1.SupplierRevisedRule);
+        var decision = await Source(world).ReadDecisionAsync(world.Caller(CompanyA), row.Id, default);
+        Assert.NotNull(decision); Assert.True(decision.Pending); Assert.Equal(revisedAt, decision.Item.WaitingSinceUtc);
+    }
+
     private static PurchaseOrderRow Order(Guid company, PurchaseOrderStatus status, DateTimeOffset createdAt, string? number) => new()
     {
         Id = Guid.NewGuid(), CompanyId = company, SupplierPartyId = Guid.NewGuid(), CompanyAccountId = Guid.NewGuid(),

@@ -3,12 +3,34 @@ using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Domain.Quantities;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
+using System.Text.Json;
 using static GoymenERP.Purchasing.UnitTests.PurchasingWorkInboxTestWorld;
 
 namespace GoymenERP.Purchasing.UnitTests;
 
 public sealed partial class PurchaseIncomingInvoiceVarianceWorkInboxSourceV1Tests
 {
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Frozen_goods_invoice_retains_its_original_order_approver_after_a_mixed_service_price_revision(bool reapproved)
+    {
+        var world = new PurchasingWorkInboxTestWorld();
+        var row = Order(CompanyA, "SENTETIK-MIXED-PRICE");
+        row.Version = reapproved ? 5 : 4; row.Status = (int)(reapproved ? PurchaseOrderStatus.Approved : PurchaseOrderStatus.Draft);
+        row.CurrentPreparedBy = "SENTETIK-price-reviser";
+        row.ApprovedBy = reapproved ? "SENTETIK-new-approver" : null;
+        row.ApprovedAtUtc = reapproved ? Start : null;
+        row.SupplierRevisionHistoryJson = JsonSerializer.Serialize(new PurchaseSupplierRevisionHistory(CompanyA, row.Id, [], [],
+            reapproved ? 5 : null, [new(3, 4, "SENTETIK-buyer", new("SENTETIK-original-approver", Start.AddDays(-3)),
+                3, row.CurrentPreparedBy, "SENTETIK mixed price", Start.AddDays(-2))]));
+        var (invoice, revisions) = Matched(CompanyA, "SENTETIK-MIXED-PRICE", row.Id, 50m, Start);
+        await world.SeedAsync(CompanyA, db => { db.Orders.Add(row); db.IncomingInvoiceRevisions.AddRange(revisions); });
+        var decision = await Source(world).ReadDecisionAsync(world.Caller(CompanyA), invoice.Id, default);
+        Assert.NotNull(decision); Assert.True(decision.Item.Excludes("SENTETIK-original-approver"));
+        Assert.False(decision.Item.Excludes("SENTETIK-new-approver"));
+        var listed = Assert.Single((await Source(world).ListPendingAsync(world.Caller(CompanyA), 5, default)).Items!);
+        Assert.Equal(decision.Item.ExcludedDeciders, listed.ExcludedDeciders);
+    }
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

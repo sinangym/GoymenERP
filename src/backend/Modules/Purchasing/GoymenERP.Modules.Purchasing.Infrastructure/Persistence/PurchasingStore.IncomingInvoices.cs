@@ -402,6 +402,9 @@ internal static class PurchaseInvoiceVarianceOrderProof
                     {
                         candidates.AddRange(history.Revisions.Where(x => x.PreviousApprovalVersion <= version && version < x.OrderVersionAfter)
                             .Select(x => x.PreviousApproval));
+                        candidates.AddRange((history.ServicePriceRevisions ?? [])
+                            .Where(x => x.PreviousApprovalVersion <= version && version < x.OrderVersionAfter)
+                            .Select(x => x.PreviousApproval));
                         if (history.CurrentApprovalVersion is { } current && current <= version && version <= row.Version)
                         {
                             if (row.ApprovedAtUtc is null || string.IsNullOrWhiteSpace(row.ApprovedBy)) return null;
