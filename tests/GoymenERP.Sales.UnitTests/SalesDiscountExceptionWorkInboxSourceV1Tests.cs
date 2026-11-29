@@ -139,7 +139,7 @@ public sealed class SalesDiscountExceptionWorkInboxSourceV1Tests
 
     private static SalesDiscountExceptionWorkInboxSourceV1 Source(Store store, Func<string, bool>? granted = null,
         string user = Approver) =>
-        new(store, new CompanyContext(Company), new User(user, Company), new Authority(granted ?? (_ => true)));
+        new(store, new CompanyContext(Company), new User(user, Company), new Authority(granted ?? (_ => true), user));
 
     private static DiscountLimitCheckSnapshot Check(DateTimeOffset checkedAt) =>
         new(Maker, checkedAt, "100", "12.5", null, "87.5", PriceList, 3, "100", "10", LimitProfile, 1, true);

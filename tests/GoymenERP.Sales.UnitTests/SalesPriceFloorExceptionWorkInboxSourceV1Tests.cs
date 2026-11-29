@@ -179,7 +179,7 @@ public sealed class SalesPriceFloorExceptionWorkInboxSourceV1Tests
 
     private static SalesPriceFloorExceptionWorkInboxSourceV1 Source(Store store, Func<string, bool>? granted = null,
         CompanyContext? company = null, string user = Approver) =>
-        new(store, company ?? new CompanyContext(Company), new User(user, Company), new Authority(granted ?? (_ => true)));
+        new(store, company ?? new CompanyContext(Company), new User(user, Company), new Authority(granted ?? (_ => true), user));
 
     private static PriceFloorExceptionSnapshot Exception(DateTimeOffset requestedAt) =>
         new(Maker, requestedAt, PriceList, 3, PriceUnit, "90.5", "90.5", "95");

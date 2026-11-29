@@ -77,7 +77,7 @@ internal static class SalesWorkInboxTestDoubles
         public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
     }
 
-    internal sealed class Authority(Func<string, bool> granted) : IErpAuthorityRevalidationService
+    internal sealed class Authority(Func<string, bool> granted, string actor = Approver) : IErpAuthorityRevalidationService
     {
         public List<string> Asked { get; } = [];
         public bool SupportsBatch { get; set; } = true;
@@ -89,7 +89,7 @@ internal static class SalesWorkInboxTestDoubles
             var scopes = permissions.ToDictionary(permission => permission,
                 permission => granted(permission) ? Granted() : PermissionScope.Denied, StringComparer.Ordinal);
             Asked.AddRange(permissions);
-            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, Approver,
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, actor,
                 new("SENTETIK-coherent", new HashSet<Guid> { companyId }, scopes)));
         }
 
