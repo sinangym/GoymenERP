@@ -59,6 +59,17 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             var target = await completing.ReadCommandTargetAsync(completion);
             Assert.Equal("work.personal-task", target.TargetKind);
             Assert.Equal("1", target.TargetVersion);
+            var premature = await completing.ExecuteCommandAsync(completion with { ExpectedVersion = "2" },
+                new("c2-task-wrong-version-key", "c2-task-wrong-version-correlation", null));
+            Assert.Equal("Refused", premature.Outcome);
+            Assert.Null(premature.ResultVersion);
+            await using (var unchanged = Db(connectionString, TestCompanyIds.CompanyA))
+            {
+                var open = await unchanged.Tasks.AsNoTracking().SingleAsync(row => row.Id == created.TargetId);
+                Assert.Equal(1L, open.Version);
+                Assert.Equal((int)WorkTaskStatusV1.Open, open.Status);
+                Assert.Null(open.ClosedAtUtc);
+            }
             var completed = await completing.ExecuteCommandAsync(completion, metadata);
             Assert.Equal("Applied", completed.Outcome);
             Assert.Equal("2", completed.ResultVersion);
@@ -85,7 +96,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             Assert.Equal(CollaborationWriter, task.ClosedByUserId);
             Assert.Equal(completed.RecordedAtUtc, task.ClosedAtUtc);
             Assert.Equal(1, await CountAsync(connectionString, "Tasks", TestCompanyIds.CompanyA));
-            Assert.Equal(3, await CountAsync(connectionString, "CollaborationAttempts", TestCompanyIds.CompanyA));
+            Assert.Equal(4, await CountAsync(connectionString, "CollaborationAttempts", TestCompanyIds.CompanyA));
             Assert.Equal(0, await CountAsync(connectionString, "Tasks", TestCompanyIds.CompanyB));
             Assert.Equal(0, await CountAsync(connectionString, "InboxNotifications", TestCompanyIds.CompanyA));
         });
