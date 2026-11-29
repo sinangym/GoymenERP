@@ -21212,6 +21212,18 @@ public sealed partial class OpenApiContractGenerationTests
                     pattern: "^2\\.0$");
             }
 
+            if (operation.OperationId == "ApproveCounterpartyPartyMergeV1")
+            {
+                const string seenImpact = "X-Counterparty-Merge-Seen-Impact";
+                expectedHeaderNames.Add(seenImpact);
+                AssertHeaderSchema(parameters, seenImpact, required: false, type: "string",
+                    minimumLength: 64, maximumLength: 64, pattern: "^[0-9A-F]{64}$");
+                var description = Assert.IsType<string>(parameters.Single(parameter => parameter.GetProperty("name").GetString() == seenImpact)
+                    .GetProperty("description").GetString());
+                Assert.Contains("purpose-preview", description, StringComparison.Ordinal);
+                Assert.Contains("original key and payload", description, StringComparison.Ordinal);
+            }
+
             Assert.Equal(
                 expectedHeaderNames.Order(StringComparer.Ordinal),
                 parameters.Where(parameter =>

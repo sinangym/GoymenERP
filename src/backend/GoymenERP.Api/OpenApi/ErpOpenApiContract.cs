@@ -798,6 +798,18 @@ public static partial class ErpOpenApiContract
                 canonicalMaximumLength: 128);
         }
 
+        if (operation.OperationId == "ApproveCounterpartyPartyMergeV1")
+        {
+            AddHeaderParameter(operation,
+                GoymenERP.Api.Endpoints.CounterpartyEndpoints.MergeSeenImpactHeader,
+                required: false,
+                "Required for a new merge: use the exact seenImpactDigest from a fresh purpose-preview "
+                + "for the same company, parties, versions and actor. Changed impact requires a new preview. "
+                + "May be omitted only when replaying an already retained command with its original key and payload; "
+                + "omitting it for a new command returns 400 without performing the merge.",
+                minimumLength: 64, maximumLength: 64, pattern: "^[0-9A-F]{64}$");
+        }
+
         if (string.Equals(
                 operation.OperationId,
                 "GetCounterpartiesV1",
