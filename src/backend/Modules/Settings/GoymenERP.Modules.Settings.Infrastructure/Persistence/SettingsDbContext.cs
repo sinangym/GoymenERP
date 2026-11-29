@@ -681,6 +681,8 @@ public sealed partial class SettingsDbContext(DbContextOptions<SettingsDbContext
             }
 
             if (entry.State == EntityState.Modified && entry.Entity is CompanyPolicyVersionRow or WorkHolidayCalendarVersionRow or WorkHolidayCalendarDayRow
+                or AiGatewayPolicyVersionRow or AiGatewayFeatureRow or AiGatewayModelRouteRow
+                or LegalDeadlineCalendarVersionRow or LegalDeadlineCalendarEntryRow
                 or PurchaseInvoiceVariancePolicyRow
                 or WarehouseTransferScaleVersionRow
                 or FinanceCreditAccountMappingVersionRow or ReferenceListEntryRow or ReferenceListEntryVersionRow

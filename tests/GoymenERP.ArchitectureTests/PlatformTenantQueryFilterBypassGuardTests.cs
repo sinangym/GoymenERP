@@ -850,7 +850,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (c7b896e7… -> a0575b35…).
                 // Re-fingerprinted for tren-1 W7: owner append-only schema changes; company filters retained; K3 review pending.
                 // Source candidate cf039b3eb: measured c027ac48 -> 43b7996c; semantic K3 acceptance remains pending.
-                "43b7996ca2aa68409114ee0613a50d06dde93756f553b4763b56824b262260e7",
+                "34c2f96638da932e6d4c863ba64759a55ff0d760d604e3cfb2832e38507d1a7a",
             // SALES-P2 (#315): company-scoped like Organization; every tenant row and AuditEvent carries the
             // CompanyId filter. A standard entry, not an exception.
             // Re-fingerprinted for DEC-SAL-003: the two delivery-schedule tables (DraftDeliverySchedules,
