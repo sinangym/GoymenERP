@@ -169,6 +169,13 @@ public sealed class WorkDecisionAuthorityV1(IErpAuthorityRevalidationService inn
         var scope = await inner.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken);
         return scope.IsGranted && !await fence.VerifyAsync(cancellationToken) ? PermissionScope.Denied : scope;
     }
+    public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+        Guid companyId, CancellationToken cancellationToken = default)
+    {
+        if (!await fence.VerifyAsync(cancellationToken)) return AuthorityRevalidationBatch.Denied(companyId);
+        // Delegation may read owners/re-enter authority; measure the native pair after that await.
+        return await inner.RevalidatePermissionScopesAsync(permissions, companyId, cancellationToken);
+    }
 }
 
 public static class WorkDecisionRegistrationV1

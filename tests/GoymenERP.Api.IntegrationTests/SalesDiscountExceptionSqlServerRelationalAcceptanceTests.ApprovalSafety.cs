@@ -404,7 +404,7 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
         if (interceptor is DiscountCleanupReleaseProbe cleanup) cleanup.Configure(builder);
         if (interceptor is DiscountDisposeFault disposal) disposal.Configure(builder);
         var db = new SalesDbContext(builder.Options, company); var store = new SalesStore(db, company, collector, TimeProvider.System, officialCancellationAuditWriter: writer);
-        var authority = new DiscountAuthority(); var user = new DiscountUser(actor);
+        var authority = new DiscountAuthority(); var user = new DiscountUser(actor); authority.BatchActor = () => user.Actor;
         // Approval consumes only the already-recorded native commercial facts; no new Cari/Product/Settings lookup is allowed.
         var service = new SalesDraftService(company, user, authority, new DiscountRoles(), new DiscountCorrelation(), null!, null!, null, store, new SalesDraftServiceBindings(), TimeProvider.System)
             .WithDiscountApprovalSafety();
@@ -421,6 +421,22 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
     private sealed class DiscountAuthority : IErpAuthorityRevalidationService
     {
         internal bool Granted = true; internal bool PriceGranted = true; internal int Reads; internal Func<string, Task>? AfterRead;
+        internal Func<string> BatchActor = () => throw new InvalidOperationException("Synthetic batch actor is not bound");
+        public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken token = default)
+        {
+            Assert.Equal(CompanyA, companyId); var actor = BatchActor();
+            // Synthetic authority cohort only. Actual SQL ownership remains the unchanged native store;
+            // the central Identity batch fixture separately tests the real single-query permission image.
+            foreach (var permission in permissions.Reverse())
+            {
+                Reads++;
+                await Task.Yield(); if (AfterRead is not null) await AfterRead(permission);
+            }
+            return new(companyId, actor, new AuthorizationSnapshot("SENTETIK-authority-cohort", new HashSet<Guid>([companyId]),
+                permissions.ToDictionary(p => p, p => new PermissionScope(Granted && (p != SalesPermissionManifestV1.OrdersPriceRead || PriceGranted), true,
+                    new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()))));
+        }
         public async Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         {
             Assert.Equal(CompanyA, companyId); Reads++; await Task.Yield(); if (AfterRead is not null) await AfterRead(permission);

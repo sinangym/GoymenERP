@@ -71,6 +71,8 @@ public sealed partial class SalesDraftServiceTests
     }
     [Theory]
     [InlineData(false, "approval")] [InlineData(true, "approval")]
+    [InlineData(false, "price-during-approval")] [InlineData(true, "price-during-approval")]
+    [InlineData(false, "unsupported")] [InlineData(true, "unsupported")]
     [InlineData(false, "actor")] [InlineData(true, "actor")]
     [InlineData(false, "company")] [InlineData(true, "company")]
     [InlineData(false, "authenticated")] [InlineData(true, "authenticated")]
@@ -95,6 +97,8 @@ public sealed partial class SalesDraftServiceTests
         world.Authority.OnRead = (permission, _) =>
         {
             if (permission == PriceReadPermission) prices++;
+            if (fault == "price-during-approval" && permission == SchedulePermission && prices == 3)
+            { fired = true; world.Authority.Denied.Add(PriceReadPermission); return; }
             if (prices != 3 || (fault == "final-approval-actor" ? permission != SchedulePermission : permission != PriceReadPermission)) return;
             fired = true;
             if (fault == "approval") world.Authority.Denied.Add(SchedulePermission);
@@ -102,18 +106,27 @@ public sealed partial class SalesDraftServiceTests
             if (fault == "company") world.User.Company = Guid.NewGuid();
             if (fault == "authenticated") world.User.Authenticated = false;
         };
+        world.Authority.BatchUnavailable = fault == "unsupported";
         var service = world.Service();
         Task<SalesOrderDraftResponse> Decide() => floor
             ? service.WithPriceFloorApprovalSafety().ApprovePriceFloorExceptionsAsync(draft.Draft.Id,
                 new(draft.Draft.Version, [new(draft.Lines[0].LineId, "SENTETIK source agreement")]), Metadata("SENTETIK-release-approve"))
             : service.WithDiscountApprovalSafety().ApproveDiscountExceptionsAsync(draft.Draft.Id,
                 DiscountApproval(draft.Draft.Version, draft.Lines[0].LineId), Metadata("SENTETIK-release-approve"));
-        var denied = await Assert.ThrowsAsync<SalesDraftServiceException>(Decide);
-        Assert.Equal(fault == "authenticated" ? 401 : 403, denied.Status);
-        Assert.True(fired); Assert.Equal(3, prices);
+        if (fault == "price-during-approval")
+        {
+            var withheld = await Decide();
+            Assert.All(withheld.Detail.Lines, line => { Assert.Equal(SalesPriceDisclosure.Withheld, line.PriceDisclosure); Assert.Null(line.UnitPrice); Assert.Null(line.PriceUnitId); Assert.Null(line.DiscountPercent); });
+        }
+        else
+        {
+            var denied = await Assert.ThrowsAsync<SalesDraftServiceException>(Decide);
+            Assert.Equal(fault == "unsupported" ? 503 : 403, denied.Status);
+        }
+        if (fault != "unsupported") { Assert.True(fired); Assert.Equal(3, prices); }
         Assert.Single(world.Store.Transitions, item => item.Command == (floor ? SalesDraftCommands.ApprovePriceFloorExceptionsV1 : SalesDraftCommands.ApproveDiscountExceptionsV1));
         Assert.Empty(world.Store.Refusals);
-        world.Authority.OnRead = null; world.Authority.Denied.Remove(SchedulePermission);
+        world.Authority.OnRead = null; world.Authority.Denied.Remove(SchedulePermission); world.Authority.Denied.Remove(PriceReadPermission); world.Authority.BatchUnavailable = false;
         world.User.Id = "SENTETIK independent-release-approver"; world.User.Company = Company; world.User.Authenticated = true;
         var replay = await Decide();
         Assert.True(replay.IsReplay);

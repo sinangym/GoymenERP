@@ -38,10 +38,20 @@ public sealed partial class SalesContractService
             await RequireStillAsync(scope, ApprovePermission, token); token.ThrowIfCancellationRequested();
             var firstDisclosure = await DiscloseAmountsAsync(scope, token); token.ThrowIfCancellationRequested();
             await RequireStillAsync(scope, ApprovePermission, token); token.ThrowIfCancellationRequested();
-            var finalDisclosure = await DiscloseAmountsAsync(scope, token); token.ThrowIfCancellationRequested();
-            // Optional price disclosure cannot be the last authority await for an approval result.
-            await RequireStillAsync(scope, ApprovePermission, token); token.ThrowIfCancellationRequested();
+            var finalAuthority = await authority.RevalidatePermissionScopesAsync([ApprovePermission, PriceReadPermission!], scope.CompanyId, token);
+            token.ThrowIfCancellationRequested();
             if (!Matches(scope.CompanyId, scope.ActorId)) throw new SalesDraftServiceException(403, "forbidden");
+            if (finalAuthority is { IsDenied: true } && finalAuthority.CompanyId == scope.CompanyId)
+                throw new SalesDraftServiceException(403, "forbidden");
+            if (finalAuthority is null || finalAuthority.IsDenied || finalAuthority.Snapshot is null
+                || finalAuthority.CompanyId != scope.CompanyId || finalAuthority.ActorId != scope.ActorId
+                || finalAuthority.Snapshot.PermissionScopes.Count != 2
+                || !finalAuthority.Snapshot.PermissionScopes.TryGetValue(ApprovePermission, out var finalApproval)
+                || !finalAuthority.Snapshot.PermissionScopes.TryGetValue(PriceReadPermission!, out var finalPriceScope))
+                throw new SalesDraftServiceException(503, "service_unavailable");
+            if (!finalApproval.IsGranted || !finalApproval.IsCompanyWide) throw new SalesDraftServiceException(403, "forbidden");
+            var finalDisclosure = finalPriceScope.IsGranted && finalPriceScope.IsCompanyWide
+                ? SalesPriceDisclosure.Visible : SalesPriceDisclosure.Withheld;
             // A late price grant never upgrades an already withheld native result; a late loss removes every amount/rate.
             if (firstDisclosure == SalesPriceDisclosure.Withheld || finalDisclosure == SalesPriceDisclosure.Withheld)
                 answer = answer with { Contract = answer.Contract with

@@ -1666,6 +1666,7 @@ public sealed partial class SalesDraftServiceTests
 
     private sealed class World
     {
+        public World() { Authority.BatchActor = () => User.UserId; }
         public FixedUser User { get; } = new();
         public FixedAuthority Authority { get; } = new();
         public FakeAccounts Accounts { get; init; } = new();
@@ -1854,6 +1855,24 @@ public sealed partial class SalesDraftServiceTests
         public (string Permission, int AfterCall)? LostLater { get; set; }
         public Action<string, int>? OnRead { get; set; }
         public List<string> Measured { get; } = [];
+
+        internal Func<string?> BatchActor = () => Actor;
+        internal bool BatchUnavailable;
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            // Synthetic coherent cohort, never a sequential invocation of the single-permission port.
+            if (BatchUnavailable) return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var actor = BatchActor();
+            foreach (var permission in permissions.Reverse())
+            {
+                Calls++; LastPermission = permission; Measured.Add(permission); OnRead?.Invoke(permission, Calls);
+            }
+            var scopes = permissions.ToDictionary(p => p, p => new PermissionScope(Granted && !Denied.Contains(p), CompanyWide,
+                new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, actor!, new AuthorizationSnapshot("SENTETIK-batch",
+                new HashSet<Guid>([companyId]), scopes)));
+        }
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         {

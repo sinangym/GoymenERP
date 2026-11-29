@@ -49,4 +49,20 @@ public interface IErpAuthorityRevalidationService
         string permission,
         Guid companyId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>One fresh owner rowset for all requested permissions. Null means this implementation
+    /// cannot provide a coherent batch; callers must not substitute sequential permission reads.</summary>
+    Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(
+        IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<AuthorityRevalidationBatch?>(null);
+
+}
+
+
+/// <summary>Company/actor-bound, immutable native permission image. Capability request snapshots remain separate.</summary>
+public sealed record AuthorityRevalidationBatch(Guid CompanyId, string ActorId, AuthorizationSnapshot Snapshot, bool IsDenied = false)
+{
+    /// <summary>An owner/delegation guard refused entry; no permission image is asserted.</summary>
+    public static AuthorityRevalidationBatch Denied(Guid companyId) => new(companyId, string.Empty,
+        new AuthorizationSnapshot("denied", new HashSet<Guid>(), new Dictionary<string, PermissionScope>()), true);
 }

@@ -45,10 +45,20 @@ public sealed partial class SalesDraftService
             scope = await RequireStillAsync(disclosure.Scope, permission, token); token.ThrowIfCancellationRequested();
             // The owned release and approval fences may revoke PriceRead after the native core chose its response.
             // Only reduce visibility; a newly granted PriceRead never upgrades the first Withheld answer.
-            var finalPrice = await DiscloseAsync(scope, token); token.ThrowIfCancellationRequested();
-            // Optional price disclosure cannot be the last authority await for an approval result.
-            scope = await RequireStillAsync(scope, permission, token); token.ThrowIfCancellationRequested();
+            var finalAuthority = await authority.RevalidatePermissionScopesAsync([permission!, bindings.PriceReadPermission!], scope.CompanyId, token);
+            token.ThrowIfCancellationRequested();
             if (!Matches(scope.CompanyId, scope.ActorId)) throw new SalesDraftServiceException(403, "forbidden");
+            if (finalAuthority is { IsDenied: true } && finalAuthority.CompanyId == scope.CompanyId)
+                throw new SalesDraftServiceException(403, "forbidden");
+            if (finalAuthority is null || finalAuthority.IsDenied || finalAuthority.Snapshot is null
+                || finalAuthority.CompanyId != scope.CompanyId || finalAuthority.ActorId != scope.ActorId
+                || finalAuthority.Snapshot.PermissionScopes.Count != 2
+                || !finalAuthority.Snapshot.PermissionScopes.TryGetValue(permission!, out var finalApproval)
+                || !finalAuthority.Snapshot.PermissionScopes.TryGetValue(bindings.PriceReadPermission!, out var finalPriceScope))
+                throw new SalesDraftServiceException(503, "service_unavailable");
+            if (!finalApproval.IsGranted || !finalApproval.IsCompanyWide) throw new SalesDraftServiceException(403, "forbidden");
+            var finalPrice = finalPriceScope.IsGranted && finalPriceScope.IsCompanyWide
+                ? SalesPriceDisclosure.Visible : SalesPriceDisclosure.Withheld;
             if (disclosure.Disclosure == SalesPriceDisclosure.Withheld || finalPrice == SalesPriceDisclosure.Withheld)
             {
                 var hidden = result.Detail with { Lines = result.Detail.Lines.Select(line => line with

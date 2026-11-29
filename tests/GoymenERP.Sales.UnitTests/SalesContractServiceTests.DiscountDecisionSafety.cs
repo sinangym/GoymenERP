@@ -104,12 +104,18 @@ public sealed partial class SalesContractServiceTests
     }
 
     [Theory]
-    [InlineData("price")] [InlineData("approval")] [InlineData("actor")] [InlineData("membership")] [InlineData("company")] [InlineData("cancel")]
+    [InlineData("price")] [InlineData("price-during-approval")] [InlineData("approval")] [InlineData("actor")] [InlineData("membership")] [InlineData("company")] [InlineData("cancel")]
     public async Task Final_price_callback_cannot_release_a_native_answer_under_changed_context_or_cancellation(string fault)
     {
         var f = ContractSafetyFixture(); using var cancellation = new CancellationTokenSource(); var fired = false;
         f.Authority.AfterRead = permission =>
         {
+            if (fault == "price-during-approval")
+            {
+                if (permission == SalesPermissionManifestV1.ContractsDiscountApprove && f.Authority.PriceReads == 3)
+                { fired = true; f.Authority.PriceGranted = false; }
+                return Task.CompletedTask;
+            }
             if (permission != SalesPermissionManifestV1.OrdersPriceRead || f.Authority.PriceReads != 3) return Task.CompletedTask;
             fired = true;
             if (fault == "actor") f.User.Actor = "SENTETIK another actor";
@@ -151,7 +157,7 @@ public sealed partial class SalesContractServiceTests
         : service.RejectContractDiscountAsync(ContractId, body, Metadata, token);
     private static (SalesContractService Service, Store Store, ContractProtocolBoundary Boundary, ContractSafetyAuthority Authority, ContractSafetyUser User, Accounts Accounts, ContractSafetyCompany Company) ContractSafetyFixture(string actor = Manager)
     {
-        var store = new Store { Stored = Pending() }; var boundary = new ContractProtocolBoundary(store); var authority = new ContractSafetyAuthority(); var user = new ContractSafetyUser(actor); var accounts = new Accounts(); var company = new ContractSafetyCompany();
+        var store = new Store { Stored = Pending() }; var boundary = new ContractProtocolBoundary(store); var authority = new ContractSafetyAuthority(); var user = new ContractSafetyUser(actor); authority.BatchActor = () => user.Actor; var accounts = new Accounts(); var company = new ContractSafetyCompany();
         var service = new SalesContractService(company, user, authority, new Correlation(), boundary, accounts, new Settings(), new IstanbulNoonClock()).WithContractDiscountDecisionSafety();
         return (service, store, boundary, authority, user, accounts, company);
     }
@@ -170,6 +176,20 @@ public sealed partial class SalesContractServiceTests
     private sealed class ContractSafetyAuthority : IErpAuthorityRevalidationService
     {
         internal bool Granted = true; internal bool PriceGranted = true; internal int PriceReads; internal Func<string, Task>? AfterRead; internal List<string> Asked = [];
+        internal Func<string> BatchActor = () => Manager;
+        public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken token = default)
+        {
+            var actor = BatchActor();
+            // One synthetic cohort: callbacks happen before BOTH scopes are sampled, not sequential permission reads.
+            PriceReads++; Asked.Add(SalesPermissionManifestV1.OrdersPriceRead);
+            await Task.Yield(); if (AfterRead is not null) await AfterRead(SalesPermissionManifestV1.OrdersPriceRead);
+            Asked.Add(SalesPermissionManifestV1.ContractsDiscountApprove);
+            if (AfterRead is not null) await AfterRead(SalesPermissionManifestV1.ContractsDiscountApprove);
+            return new(companyId, actor, new AuthorizationSnapshot("SENTETIK-coherent-pair", new HashSet<Guid>([companyId]),
+                permissions.ToDictionary(p => p, p => new PermissionScope(p == SalesPermissionManifestV1.OrdersPriceRead ? PriceGranted : Granted,
+                    true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()))));
+        }
         public async Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken cancellationToken = default)
         {
             Assert.Equal(Company, company); Asked.Add(permission); if (permission == SalesPermissionManifestV1.OrdersPriceRead) PriceReads++;

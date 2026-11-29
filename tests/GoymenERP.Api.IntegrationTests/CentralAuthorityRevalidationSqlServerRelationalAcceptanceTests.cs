@@ -15,7 +15,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// DI: no authorization double anywhere. One service scope stands for one request, which is what
 /// makes the cached answer and the refreshed one distinguishable (Business #66 5720113915).
 /// </summary>
-public sealed class CentralAuthorityRevalidationSqlServerRelationalAcceptanceTests
+public sealed partial class CentralAuthorityRevalidationSqlServerRelationalAcceptanceTests
 {
     private const string Permission = ErpPermissions.OrganizationLocationsRead;
     private const string UnregisteredPermission = "test.unregistered-permission.read";

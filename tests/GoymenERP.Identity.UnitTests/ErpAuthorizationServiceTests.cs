@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Identity.UnitTests;
 
-public sealed class ErpAuthorizationServiceTests
+public sealed partial class ErpAuthorizationServiceTests
 {
     [Fact]
     public async Task RolePermissionAndSiteScope_AreCombinedFailClosed()

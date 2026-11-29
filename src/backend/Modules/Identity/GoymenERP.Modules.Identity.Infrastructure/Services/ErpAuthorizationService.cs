@@ -270,6 +270,30 @@ internal sealed class ErpAuthorizationService(
         return await ReadAndCachePermissionScopeAsync((userId, companyId, permission), cancellationToken);
     }
 
+    public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(
+        IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        cancellationToken.ThrowIfCancellationRequested();
+        var requested = permissions.Order(StringComparer.Ordinal).ToArray();
+        if (requested.Length == 0 || requested.Any(p => string.IsNullOrWhiteSpace(p) || p != p.Trim() || !ErpPermissions.IsKnown(p))
+            || requested.Distinct(StringComparer.Ordinal).Count() != requested.Length)
+            return null;
+        var actor = currentUser.UserId;
+        bool SameActor() => currentUser.IsAuthenticated && currentUser.UserId == actor
+            && currentUser.CanAccessCompany(companyId);
+        if (companyId == Guid.Empty || !Guid.TryParse(actor, out var userId) || userId == Guid.Empty || !SameActor()) return null;
+        // Reuse the native single-statement/RCSI projection, never the cached capability rowset.
+        snapshotReadObserver?.ObserveDatabaseRead();
+        var rows = await ReadSnapshotRowsAsync(userId, DateTimeOffset.UtcNow, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!SameActor()) return null;
+        var snapshot = BuildSnapshot(userId, companyId, requested, rows);
+        foreach (var permission in requested)
+            _requestCache[(userId, companyId, permission)] = snapshot.PermissionScopes[permission];
+        return new(companyId, actor!, snapshot);
+    }
+
     /// <summary>
     /// Reads active role membership without joining RolePermissions. This is deliberately not part
     /// of the permission cache: persona fences need the assignment that stands now, including when

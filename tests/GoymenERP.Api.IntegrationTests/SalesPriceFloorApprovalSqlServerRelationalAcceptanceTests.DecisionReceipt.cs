@@ -164,14 +164,29 @@ public sealed partial class SalesPriceFloorApprovalSqlServerRelationalAcceptance
         }
     }
 
-    private static SalesDraftService FloorDecisionService(FloorScope safe, FloorDecisionAuthority authority) =>
-        new SalesDraftService(safe.Company, safe.User, authority, new FloorRoles(), new FloorCorrelation(), null!, null!, null,
+    private static SalesDraftService FloorDecisionService(FloorScope safe, FloorDecisionAuthority authority)
+    {
+        authority.BatchActor = () => safe.User.Actor;
+        return new SalesDraftService(safe.Company, safe.User, authority, new FloorRoles(), new FloorCorrelation(), null!, null!, null,
             new SalesStore(safe.Db, safe.Company, safe.Collector, TimeProvider.System, officialCancellationAuditWriter: safe.Writer),
             new SalesDraftServiceBindings(), TimeProvider.System).WithPriceFloorApprovalSafety();
+    }
     private sealed class FloorDecisionAuthority : IErpAuthorityRevalidationService
     {
         internal bool ApproveGranted = true; internal bool PriceGranted = true; internal List<string> Measured = [];
         internal Action<string>? AfterRead;
+        internal Func<string> BatchActor = () => throw new InvalidOperationException("Synthetic batch actor is not bound");
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken token = default)
+        {
+            Assert.Equal(Company, companyId); var actor = BatchActor();
+            // Sample BOTH outcomes after the cohort callbacks; do not sequentially reuse single-permission results.
+            foreach (var permission in permissions.Reverse()) { Measured.Add(permission); AfterRead?.Invoke(permission); }
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, actor,
+                new AuthorizationSnapshot("SENTETIK-floor-cohort", new HashSet<Guid>([companyId]),
+                    permissions.ToDictionary(p => p, p => new PermissionScope(p == SalesPermissionManifestV1.OrdersPriceRead ? PriceGranted : ApproveGranted,
+                        true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())))));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested(); Assert.Equal(Company, companyId); Measured.Add(permission);

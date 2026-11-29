@@ -18,6 +18,13 @@ internal sealed class CompanyLifecycleAuthorizationGate(ErpAuthorizationService 
         await ActiveAsync(companyId, cancellationToken) ? await inner.GetPermissionScopeAsync(permission, companyId, cancellationToken) : PermissionScope.Denied;
     public async Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
         await ActiveAsync(companyId, cancellationToken) ? await inner.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken) : PermissionScope.Denied;
+    public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+        Guid companyId, CancellationToken cancellationToken = default)
+    {
+        if (!await ActiveAsync(companyId, cancellationToken)) return AuthorityRevalidationBatch.Denied(companyId);
+        // The coherent permission image is the final authority await, after the lifecycle owner guard.
+        return await inner.RevalidatePermissionScopesAsync(permissions, companyId, cancellationToken);
+    }
     public async Task<IReadOnlySet<string>> GetActiveRoleCodesAsync(Guid companyId, CancellationToken cancellationToken = default) =>
         await ActiveAsync(companyId, cancellationToken) ? await inner.GetActiveRoleCodesAsync(companyId, cancellationToken) : new HashSet<string>(StringComparer.Ordinal);
     public async Task<AuthorizationSnapshot> GetAuthorizationSnapshotAsync(Guid companyId, IReadOnlyCollection<string> permissions,

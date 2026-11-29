@@ -276,7 +276,7 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
             safe.Authority.AfterRead = permission => { if (permission == SalesPermissionManifestV1.OrdersPriceRead && safe.Authority.PriceReads == 3) safe.Authority.PriceGranted = lateGrant; return Task.CompletedTask; };
             var result = await ContractDecision(safe, pending.Id, key, true); Assert.Equal(1, commit.Commits); Assert.Equal(SalesPriceDisclosure.Withheld, result.Contract.AmountDisclosure);
             Assert.Null(result.Contract.PlannedTotalAmount); Assert.Null(result.Contract.DiscountLimitPercent); Assert.All(result.Contract.Installments, x => Assert.Null(x.Amount)); Assert.All(result.Contract.DiscountRules, x => Assert.Null(x.RatePercent));
-            Assert.Equal(3, safe.Authority.PriceReads); Assert.Equal(SalesPermissionManifestV1.OrdersPriceRead, safe.Authority.Asked[^1]); Assert.DoesNotContain(SalesPermissionManifestV1.ContractsRead, safe.Authority.Asked); Assert.Equal((1, 1, 2L), await ContractDecisionFacts(run, pending.Id));
+            Assert.Equal(3, safe.Authority.PriceReads); Assert.Equal(SalesPermissionManifestV1.ContractsDiscountApprove, safe.Authority.Asked[^1]); Assert.DoesNotContain(SalesPermissionManifestV1.ContractsRead, safe.Authority.Asked); Assert.Equal((1, 1, 2L), await ContractDecisionFacts(run, pending.Id));
         }
     }
 
@@ -306,7 +306,7 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
         foreach (var interceptor in new[] { first, second, third }) if (interceptor is not null)
         { options.AddInterceptors(interceptor); if (interceptor is ContractCleanupProbe cleanup) cleanup.Configure(options); }
         var db = new SalesDbContext(options.Options, company); var store = new SalesStore(db, company, collector, TimeProvider.System, officialCancellationAuditWriter: withWriter ? writer : null);
-        var authority = new ContractAuthority(); var user = new ContractUser(actor);
+        var authority = new ContractAuthority(); var user = new ContractUser(actor); authority.BatchActor = () => user.Actor;
         // Decisions use retained native contract facts; no external account/Settings admission is called here.
         var service = new SalesContractService(company, user, authority, new ContractCorrelation(), store, null!, null!, TimeProvider.System).WithContractDiscountDecisionSafety();
         return new(scope, db, service, authority, user, writer, collector);
@@ -328,6 +328,22 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
     private sealed class ContractAuthority : IErpAuthorityRevalidationService
     {
         internal bool Granted = true; internal bool PriceGranted = true; internal int PriceReads; internal List<string> Asked = []; internal Func<string, Task>? AfterRead;
+        internal Func<string> BatchActor = () => throw new InvalidOperationException("Synthetic batch actor is not bound");
+        public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken token = default)
+        {
+            Assert.Equal(CompanyA, companyId); var actor = BatchActor();
+            // Synthetic authority cohort only. Actual SQL ownership remains the unchanged native store;
+            // the central Identity batch fixture separately tests the real single-query permission image.
+            foreach (var permission in permissions.Reverse())
+            {
+                Asked.Add(permission); if (permission == SalesPermissionManifestV1.OrdersPriceRead) PriceReads++;
+                await Task.Yield(); if (AfterRead is not null) await AfterRead(permission);
+            }
+            return new(companyId, actor, new AuthorizationSnapshot("SENTETIK-authority-cohort", new HashSet<Guid>([companyId]),
+                permissions.ToDictionary(p => p, p => new PermissionScope(p == SalesPermissionManifestV1.OrdersPriceRead ? PriceGranted : Granted, true,
+                    new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()))));
+        }
         public async Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken cancellationToken = default)
         {
             Assert.Equal(CompanyA, company); Asked.Add(permission); if (permission == SalesPermissionManifestV1.OrdersPriceRead) PriceReads++;
