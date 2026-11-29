@@ -133,3 +133,25 @@ it('retains exact C0, DEL and C1 reason rejection without widening the existing 
   // Actor identifiers previously excluded C0 and DEL only; this change does not select a new policy for C1.
   expect(isBaseReceiptAction({ ...request, actorId: `SENTETIK${String.fromCharCode(128)}actor` })).toBe(true)
 })
+
+
+it('settles the original create after a lost response using the native 200 replay and the unchanged key/body',async()=>{
+ const document=draft()
+ const request:BaseReceiptAction={transfer:transfer(),actorId:ACTOR,kind:'create',payload:{
+  documentId:DOC,transferId:ID,expectedTransferVersion:transfer().version,receivedAtUtc:AT,
+  lines:document.lines.map(line=>({documentLineId:line.documentLineId,transferLineId:line.transferLineId,receivedQuantity:line.receivedQuantity,buckets:line.buckets})),
+ }}
+ const reply={document,isReplay:true,originalCorrelationId:'SENTETIK-original'}
+ const headers={'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-original'}
+ const fetcher=vi.fn().mockRejectedValueOnce(new TypeError('lost native response')).mockResolvedValueOnce(json(reply,200,headers))
+ vi.stubGlobal('fetch',fetcher)
+ expect((await sendBaseReceiptAction(C,request,'SENTETIK-original-key')).type).toBe('unknown')
+ expect(await sendBaseReceiptAction(C,request,'SENTETIK-original-key')).toMatchObject({type:'applied',replayed:true,data:{kind:'document',document}})
+ expect(fetcher.mock.calls[0]).toEqual(fetcher.mock.calls[1])
+ for(const [status,isReplay] of [[201,true],[200,false]] as const){
+  fetcher.mockResolvedValueOnce(json({...reply,isReplay},status,isReplay?headers:undefined))
+  expect((await sendBaseReceiptAction(C,request,'SENTETIK-original-key')).type).toBe('unknown')
+ }
+ fetcher.mockResolvedValueOnce(json(reply,200,{'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-other'}))
+ expect((await sendBaseReceiptAction(C,request,'SENTETIK-original-key')).type).toBe('unknown')
+})

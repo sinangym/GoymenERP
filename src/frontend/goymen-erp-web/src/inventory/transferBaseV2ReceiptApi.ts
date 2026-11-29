@@ -71,7 +71,7 @@ export async function sendBaseReceiptAction(companyId: string, request: BaseRece
         const transfer = appliedAcceptance(raw, request); data = transfer === null ? null : { kind: 'transfer', transfer }
       } else {
         if (!baseObject(raw) || !baseExact(raw,['document','isReplay','originalCorrelationId']) || typeof raw.isReplay !== 'boolean'
-          || typeof raw.originalCorrelationId !== 'string' || !raw.originalCorrelationId.trim() || response.status !== (request.kind === 'create' ? 201 : 200)) return { type: 'unknown', reason: 'unexpected' }
+          || typeof raw.originalCorrelationId !== 'string' || !raw.originalCorrelationId.trim() || response.status !== (request.kind === 'create' && !raw.isReplay ? 201 : 200)) return { type: 'unknown', reason: 'unexpected' }
         replayed = raw.isReplay
         if (replayed && raw.originalCorrelationId !== correlation) return { type: 'unknown', reason: 'unexpected' }
         const document = appliedDocument(raw.document, request); data = document === null ? null : { kind: 'document', document }
