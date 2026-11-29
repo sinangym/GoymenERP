@@ -671,6 +671,12 @@ public sealed class AiWpA3cReadToolsTests
     {
         private readonly HashSet<string> grants = new(granted, StringComparer.Ordinal);
 
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default) => Task.FromResult<AuthorityRevalidationBatch?>(
+                new(companyId, Actor.ToString("D"), new AuthorizationSnapshot(
+                    string.Join(";", grants.Order(StringComparer.Ordinal)), new HashSet<Guid> { Company },
+                    permissions.ToDictionary(permission => permission, permission => ScopeOf(permission, companyId), StringComparer.Ordinal))));
+
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ScopeOf(permission, companyId));
 

@@ -213,7 +213,7 @@ public sealed partial class WorkDeadlineReadQueryV1Tests
             CompanyContext.Set(Company);
         }
 
-        public CompanyContext CompanyContext { get; } = new();
+        public MutableCompanyContext CompanyContext { get; } = new();
         public bool Authenticated { get; set; } = true;
         public string Actor { get; set; } = "SENTETIK-user";
         public bool HasCompanyAccess { get; set; } = true;
@@ -293,5 +293,14 @@ public sealed partial class WorkDeadlineReadQueryV1Tests
     private sealed class Clock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    // Explicit host-drift double: the production CompanyContext correctly refuses a second company.
+    private sealed class MutableCompanyContext : ICompanyContext
+    {
+        private Guid? company;
+        public bool IsResolved => company.HasValue;
+        public Guid CompanyId => company ?? throw new InvalidOperationException("SENTETIK unresolved company");
+        public void Set(Guid value) => company = value;
     }
 }
