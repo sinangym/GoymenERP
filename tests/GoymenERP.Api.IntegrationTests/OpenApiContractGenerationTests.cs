@@ -34,6 +34,9 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly IReadOnlyList<OperationExpectation> ExpectedOperations =
     [
+        new("get", "/api/v1/work/accounting-correction-follow-ups", "GetWorkAccountingCorrectionFollowUpsV1",
+            AuthenticatedResponses("200:application/json", "400:application/problem+json", "409:application/problem+json", "503:application/problem+json"),
+            ParameterValues: ["query:offset:false:type:integer|string;format:int32;pattern:^-?(?:0|[1-9]\\d*)$"]),
         new("get", "/api/v1/accounting/fiscal-corrections/sources", "ListAccountingFiscalCorrectionSourcesV1",
             AuthenticatedResponses("200:application/json", "400:application/problem+json", "503:application/problem+json", "409:application/problem+json"),
             ParameterValues: ["query:offset:false:type:integer|string;format:int32;pattern:^-?(?:0|[1-9]\\d*)$"]),
@@ -2791,6 +2794,7 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, string> ExpectedSuccessSchemas =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["GetWorkAccountingCorrectionFollowUpsV1"] = "ref:AccountingCorrectionFollowUpsWorkV1",
             ["ListAccountingFiscalCorrectionSourcesV1"] = "ref:AccountingFiscalCorrectionCandidatesV1",
             ["PreviewAccountingFiscalCorrectionV1"] = "ref:AccountingFiscalCorrectionSourceWireV1",
             ["ProposeAccountingFiscalCorrectionV1"] = "ref:AccountingFiscalCorrectionWriteWireV1",
@@ -3651,6 +3655,7 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> RequiredCompanyOperations =
     [
+        "GetWorkAccountingCorrectionFollowUpsV1",
         "ListAccountingFiscalCorrectionSourcesV1",
         "PreviewAccountingFiscalCorrectionV1",
         "ProposeAccountingFiscalCorrectionV1",
@@ -5383,6 +5388,7 @@ public sealed partial class OpenApiContractGenerationTests
 
     private static readonly HashSet<string> EmptyBodyPossible400Operations =
     [
+        "GetWorkAccountingCorrectionFollowUpsV1",
         "PreviewOwnAiWorkCommandV1",
         "ApproveOwnAiWorkCommandPreviewV1",
         "ExecuteOwnApprovedAiWorkCommandV1",
@@ -6773,6 +6779,8 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, string[]> AdditionalProblemCodes =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
+            ["GetWorkAccountingCorrectionFollowUpsV1:400"] = ["accounting_request_invalid"],
+            ["GetWorkAccountingCorrectionFollowUpsV1:409"] = ["accounting_concurrent_change"],
             ["ListAccountingFiscalCorrectionSourcesV1:409"] = ["accounting_concurrent_change"],
             ["PreviewAccountingFiscalCorrectionV1:409"] = ["accounting_concurrent_change"],
             ["PreviewAccountingFiscalCorrectionV1:422"] = ["accounting_amount_scale_exceeded", "accounting_money_profile_company_mismatch", "accounting_money_profile_invalid", "accounting_money_profile_not_in_effect", "settings_access_denied", "settings_money_profile_not_found", "settings_profile_invalid", "settings_provider_unavailable"],
@@ -8286,6 +8294,18 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, ComponentSchemaExpectation> ExpectedSuccessComponentSchemas =
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
+            ["AccountingCorrectionFollowUpsWorkV1"] = ObjectSchema(["companyId", "items", "nextOffset"],
+                ("companyId", "type:string;format:uuid"),
+                ("items", "type:array;items:ref:AccountingFiscalCorrectionExternalFollowUpV1"),
+                ("nextOffset", "type:integer|null|string;format:int32")),
+            ["AccountingFiscalCorrectionExternalFollowUpV1"] = ObjectSchema(["proposalId", "sourceJournalId", "correctionJournalId", "sourceReference", "waitingSinceUtc", "state", "link"],
+                ("correctionJournalId", "type:string;format:uuid"),
+                ("link", "type:string"),
+                ("proposalId", "type:string;format:uuid"),
+                ("sourceJournalId", "type:string;format:uuid"),
+                ("sourceReference", "type:string"),
+                ("state", "type:string"),
+                ("waitingSinceUtc", "type:string;format:date-time")),
             ["AccountingFiscalCorrectionCandidatesV1"] = ObjectSchema(["items", "nextOffset"],
                 ("items", "type:array;items:ref:AccountingFiscalCorrectionCandidateV1"),
                 ("nextOffset", "type:integer|null|string;format:int32")),
