@@ -360034,6 +360034,21 @@
           },
           "expectedOrderVersion": {
             "type": "string"
+          },
+          "expectedDocumentVersionNo": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "expectedDocumentSha256": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
