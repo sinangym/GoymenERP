@@ -16,9 +16,12 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { isValidElement } from 'react'
 import { matchPath, matchRoutes } from 'react-router'
 import { workRoutes } from '../work/workRoutes'
 import { shellRoutes } from './router'
+import { CapabilityRoute } from './CapabilityRoute'
+import { accountingRoutes } from '../accounting/accountingRoutes'
 import { WORK_INBOX_KINDS } from '../work/workInboxKinds'
 import { CAPABILITY, CAPABILITY_ROUTE, CAPABILITY_NAV_LABEL } from './capabilities'
 import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE, journalDetailPath } from '../accounting/capabilities'
@@ -214,8 +217,8 @@ it.each([
  expect(capability).toBe(kind.replace('.v1','.work-decision'));expect(ownerCap).toBe(capability);expect(ownerPath).toBe(path)
  expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
  expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
- expect(WORK_INBOX_KINDS.filter(row=>row.module==='accounting')).toHaveLength(12)
- expect(WORK_INBOX_KINDS).toHaveLength(70);expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(70)
+ expect(WORK_INBOX_KINDS.filter(row=>row.module==='accounting')).toHaveLength(13)
+ expect(WORK_INBOX_KINDS).toHaveLength(71);expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(71)
  const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
  expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-000000000055'))?.at(-1)?.route).toBe(mounted[0])
  expect(ACCOUNTING_ROUTE.invoicedShipmentApprove).toBe('/muhasebe/sevk-smm-onay')
@@ -229,7 +232,7 @@ it('pairs exactly one cancellation purpose without publishing another native app
  expect(capability).toBe('accounting.inventory-cost-cancellation.work-decision')
  expect(ACCOUNTING_ROUTE.inventoryCostCancellationWorkDecision).toBe(path);expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
  expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
- expect(WORK_INBOX_KINDS.filter(row=>row.module==='accounting')).toHaveLength(12);expect(WORK_INBOX_KINDS).toHaveLength(70);expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(70)
+ expect(WORK_INBOX_KINDS.filter(row=>row.module==='accounting')).toHaveLength(13);expect(WORK_INBOX_KINDS).toHaveLength(71);expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(71)
  const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
  expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-000000000056'))?.at(-1)?.route).toBe(mounted[0])
  expect(ACCOUNTING_ROUTE.invoicedShipmentReverseApprove).toBe('/muhasebe/sevk-smm-ters-kayit-onay')
@@ -242,9 +245,31 @@ it('pairs one source voucher purpose while retaining the native read route and t
  expect(cap).toBe('accounting.source-voucher.work-decision');expect(ACCOUNTING_ROUTE.sourceVoucherWorkDecision).toBe(path)
  expect(CAPABILITY_ROUTE[cap]).toBe(path);expect(CAPABILITY_NAV_LABEL[cap]).toBe('')
  expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability:cap}])
- expect(WORK_INBOX_KINDS.filter(row=>row.module==='accounting')).toHaveLength(12);expect(WORK_INBOX_KINDS).toHaveLength(70)
- expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(70)
+ expect(WORK_INBOX_KINDS.filter(row=>row.module==='accounting')).toHaveLength(13);expect(WORK_INBOX_KINDS).toHaveLength(71)
+ expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(71)
  const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
  expect(matchRoutes(shellRoutes,path.replace(':approvalId','ac570000-0000-4000-8000-000000000001'))?.at(-1)?.route).toBe(mounted[0])
  expect(ACCOUNTING_ROUTE.sourceVouchers).toBe('/muhasebe/kaynak-fisler');expect(CAPABILITY_ROUTE[CAPABILITY.accountingSourceVouchers]).toBe(ACCOUNTING_ROUTE.sourceVouchers)
+})
+
+
+it('mounts the added fiscal-correction kind only on its existing native Accounting approval route', () => {
+  const kind = 'accounting.fiscal-correction.v1'
+  const path = '/muhasebe/mali-duzeltme-onay'
+  const correctionId = 'cccccccc-0000-4000-8000-000000000057'
+  expect(WORK_INBOX_KINDS.filter(row => row.kind === kind)).toEqual([
+    { kind, module: 'accounting', capability: ACCOUNTING_CAPABILITY.normalDraftApprove },
+  ])
+  expect(WORK_INBOX_KINDS.filter(row => row.module === 'accounting')).toHaveLength(13)
+  expect(WORK_INBOX_KINDS).toHaveLength(71)
+  expect(new Set(WORK_INBOX_KINDS.map(row => row.kind)).size).toBe(71)
+  expect(workRoutes.filter(route => route.path === `onaylarim/${kind}/:approvalId`)).toHaveLength(0)
+  const native = accountingRoutes.filter(route => route.path === path.slice(1))
+  expect(native).toHaveLength(1)
+  expect(matchRoutes(shellRoutes, `${path}?duzeltme=${correctionId}`)?.at(-1)?.route).toBe(native[0])
+  const element = native[0].element
+  if (!isValidElement<{ capability: string }>(element)) throw new Error('The native route must retain its capability gate.')
+  expect(element.type).toBe(CapabilityRoute)
+  expect(element.props.capability).toBe(ACCOUNTING_CAPABILITY.normalDraftApprove)
+  expect(CAPABILITY_ROUTE[CAPABILITY.accountingNormalDraftApprove]).toBe(ACCOUNTING_ROUTE.normalDraftApprove)
 })
