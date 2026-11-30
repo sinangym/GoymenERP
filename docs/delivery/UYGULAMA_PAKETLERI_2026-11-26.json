@@ -9411,7 +9411,27 @@
       "observed_other_failures": "Modules observed9301PASS/3FAIL/0skip (10TRX, group completeness unknown):3 Inventory model/read-contract assertions. API-2 observed921PASS/2FAIL/36skip (15TRX, group completeness unknown):C5 captured authority discovery actor/company cases. Frontend shard1=4846PASS/1FAIL, shard2=3390/1, shard3=3210/2. Frontend final gate propagates shard failures, not an independent root cause.",
       "isolated_corrections": "071cb9872 decision-index1499/19PythonPASS;2a48d1374 Inventory model assertions reproduced3FAIL/7PASS then corrected10PASS0skip;5a8b03ca1 company-wide Inventory approval source scope45PASS0skip;8a5c46e98 actual native Rev.N assertions and genealogy table name/column scope. First frontend cohort145PASS1FAIL retained (next missing column-scope finding), audit corrected13PASS; remainder CI replay failure UNKNOWN despite first local pass, controlled generation fixture1a8f140a6 pending native validation. C5ed92c8a20 captured-scope fix pending API validation. WP14ad0c07fb9 untouched full chains78FinancePASS0skip, new native SQL case4c3a2bb9c registered, SQL NOT_RUN. These corrections are local only; no PR head movement whileSQLA/B/C run. Subsequent native validation: C5 captured authority and generic Work scope20PASS0skip; controlled remainder remount fixture22PASS; frontend tsc-b exit0. Native export still exact SHA2565507b7bebba3f711154b3166ba746322716cfceff4b35ad6d93c8c80513aba5f. Measured guard pins0006964f0:2007 risky sources,21contexts/423migrations/72stores; native recovery producer at exact0006964f0 exit0. Architecture357PASS1FAIL retained (removed scope DTO left stale construction count), corrected exact five sites6a780e13a targeted1PASS0skip. Recovery CI failure ai.feedback-identities is an exact CommandSchema alias test assumption, not producer drift; a4d6e77e4 narrow source/alias/table negative regression1PASS0skip, original failing cohort pending native validation. New label tool coherent-permission-image finding is under isolated remediation; no overall K3 approval.",
       "observed_recovery_failure": "RecoverySurfaceInventoryTests.test_store_evidence_binds_the_actual_company_setup_producers: ai.feedback-identities uses exact CommandSchema ai alias, old test recognizes only Schema ai or literal table schema. Original failure retained; narrow correction prepared.",
-      "browser_evidence_boundary": "C00646323558576 and C0146323558414 success at feee5d066 only; not whole business acceptance, not transferred to newer local candidate."
+      "browser_evidence_boundary": "C00646323558576 and C0146323558414 success at feee5d066 only; not whole business acceptance, not transferred to newer local candidate.",
+      "local_fault_family_validation": {
+        "source": "170fbe0f57cb8b82d102687371efc4951c4082e9",
+        "label_initial_source": "1abb9e1da4ab407c8f3d65880261a2bf033b433d",
+        "label_initial_tests": {
+          "passed": 86,
+          "failed": 0,
+          "skipped": 0
+        },
+        "combined_tests": {
+          "passed": 551,
+          "failed": 0,
+          "skipped": 0
+        },
+        "combined_scope": "Four AI record read tools, AiAskServiceTests, WorkSalesQuoteConversionDecisionHostTests; exact native coherent authority image, no sequential fallback for multiple permissions.",
+        "builds": "BuildingBlocks core and API affected-source builds exit0,0warnings/0errors. Dependency module sources match prior native complete API compile; bounded validation only, never whole-candidate acceptance.",
+        "recovery_actuals": "Exact clean170f:2007risky sources fingerprint599098830290ddeb26d76fa327cab07bc4aa31cc96ebc8ef7410b11f36e32da8;21contexts/423migrations; no drift.",
+        "native_original_recovery_failure": "Original test_store_evidence_binds_the_actual_company_setup_producers at exact6a780e13a PASS1,144.099s after native alias fix; full recovery cohort not repeated.",
+        "remaining_family": "Related Work priced previews and shared multi-permission decision fence are under isolated source/test remediation; not included in these551 passes.",
+        "evidence_boundary": "Local only. PR1209 remains feee5d066; SQLA/B/C and API3 still running, no cancellation/rerun/push. Frozen full reviews incomplete, no APPROVE."
+      }
     }
   }
 }
