@@ -157,7 +157,9 @@ public sealed partial class PurchasingStore : IPurchaseMixedServicePriceRevision
             && old.Money == current.Money && old.Materials.SequenceEqual(current.Materials) && old.ExpectedOutputs.SequenceEqual(current.ExpectedOutputs)
             && old.PriceRevision == current.PriceRevision && old.PartyVersion == current.PartyVersion && old.AccountVersion == current.AccountVersion
             && old.SupplierRevisionOrigin == current.SupplierRevisionOrigin
-            && (old with { Version = current.Version, UpdatedAtUtc = current.UpdatedAtUtc, Lines = current.Lines, Acceptances = current.Acceptances }) == current
+            // Record equality compares list members by reference; their contents are compared above and below.
+            && (old with { Version = current.Version, UpdatedAtUtc = current.UpdatedAtUtc, Lines = current.Lines, Materials = current.Materials,
+                ExpectedOutputs = current.ExpectedOutputs, Acceptances = current.Acceptances }) == current
             && old.Acceptances.All(x => current.Acceptances.Contains(x))
             && old.Lines.All(x => current.Lines.Single(line => line.LineId == x.LineId).AcceptedQuantity >= x.AcceptedQuantity);
 }

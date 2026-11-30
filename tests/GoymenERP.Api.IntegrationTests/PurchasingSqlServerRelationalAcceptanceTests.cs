@@ -576,6 +576,20 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             await command.ExecuteNonQueryAsync();
         }
 
+        // Test-only storage corruption: the append-only trigger correctly rejects every application write, so a
+        // tampered-evidence scenario must bypass it for exactly this statement and restore it in the same batch.
+        public Task TamperAuditEvidenceAsync(string sql, params (string Name, object Value)[] parameters) => ExecuteAsync($"""
+            ALTER TABLE [audit].[AuditEvents] DISABLE TRIGGER [TR_AuditEvents_RejectUpdateDelete];
+            BEGIN TRY
+                {sql};
+            END TRY
+            BEGIN CATCH
+                ALTER TABLE [audit].[AuditEvents] ENABLE TRIGGER [TR_AuditEvents_RejectUpdateDelete];
+                THROW;
+            END CATCH;
+            ALTER TABLE [audit].[AuditEvents] ENABLE TRIGGER [TR_AuditEvents_RejectUpdateDelete];
+            """, parameters);
+
         public async ValueTask DisposeAsync()
         {
             await Factory.DisposeAsync();

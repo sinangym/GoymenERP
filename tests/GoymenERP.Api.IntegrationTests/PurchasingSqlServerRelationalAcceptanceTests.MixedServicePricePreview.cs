@@ -81,7 +81,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync(); var f = await SupplierRevisionSourcesAsync(run);
         var count = await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseAttempts");
-        await run.ExecuteAsync("UPDATE audit.AuditEvents SET IntegrityHash=@bad WHERE CompanyId=@c AND EventType='purchasing.purchase-order.approved.v1' AND EntityId=@id",
+        await run.TamperAuditEvidenceAsync("UPDATE audit.AuditEvents SET IntegrityHash=@bad WHERE CompanyId=@c AND EventType='purchasing.purchase-order.approved.v1' AND EntityId=@id",
             ("@bad", new string('0', 64)), ("@c", CompanyA), ("@id", f.Parent.Order.Id.ToString("D")));
         await using var read = MixedApprovalScope(run);
         Assert.Equal(503, (await Assert.ThrowsAsync<PurchasingServiceException>(() => read.Store.ReadMixedServicePriceRevisionPreviewAsync(

@@ -137,12 +137,12 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync(); var f = await SupplierRevisionSourcesAsync(run);
         var entity = f.Parent.Order.Id.ToString("D");
         var original = await run.ScalarAsync<string>("SELECT AfterJson FROM audit.AuditEvents WHERE EntityId=@id AND EventType=N'purchasing.purchase-order.approved.v1'", ("@id", entity));
-        await run.ExecuteAsync("UPDATE audit.AuditEvents SET AfterJson=N'{}' WHERE EntityId=@id AND EventType=N'purchasing.purchase-order.approved.v1'", ("@id", entity));
+        await run.TamperAuditEvidenceAsync("UPDATE audit.AuditEvents SET AfterJson=N'{}' WHERE EntityId=@id AND EventType=N'purchasing.purchase-order.approved.v1'", ("@id", entity));
         var goods = MixedGoodsRequest(f, Guid.NewGuid(), "4"); var key = Envelope("mixed-corrupt-goods", "mixed-corrupt-original");
         var failure = await Assert.ThrowsAsync<PurchasingServiceException>(() => StageAndCommitAsync(run, CompanyA, goods, key));
         Assert.Equal(503, failure.Status);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseAcceptanceShares WHERE OrderId=@id", ("@id", f.Parent.Order.Id)));
-        await run.ExecuteAsync("UPDATE audit.AuditEvents SET AfterJson=@json WHERE EntityId=@id AND EventType=N'purchasing.purchase-order.approved.v1'", ("@json", original), ("@id", entity));
+        await run.TamperAuditEvidenceAsync("UPDATE audit.AuditEvents SET AfterJson=@json WHERE EntityId=@id AND EventType=N'purchasing.purchase-order.approved.v1'", ("@json", original), ("@id", entity));
         Assert.False((await StageAndCommitAsync(run, CompanyA, goods, key)).IsReplay);
         Assert.True((await StageAndCommitAsync(run, CompanyA, goods, key)).IsReplay);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseAcceptanceShares WHERE OrderId=@id", ("@id", f.Parent.Order.Id)));

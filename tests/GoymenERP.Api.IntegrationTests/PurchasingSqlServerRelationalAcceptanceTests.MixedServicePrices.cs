@@ -239,7 +239,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             Assert.Equal(PurchasingStoreCodes.SameKeyPayloadMismatch, (await Assert.ThrowsAsync<PurchasingStoreException>(() => MixedPriceRevise(changed, f,
                 actor ? body : body with { Reason = "SENTETIK other content" }, actor ? envelope with { ActorId = OrderApprover } : envelope))).Code);
         }
-        await run.ExecuteAsync("UPDATE audit.AuditEvents SET IntegrityHash=@bad WHERE CompanyId=@c AND EventType=@event AND EntityId=@id",
+        await run.TamperAuditEvidenceAsync("UPDATE audit.AuditEvents SET IntegrityHash=@bad WHERE CompanyId=@c AND EventType=@event AND EntityId=@id",
             ("@bad", new string('0', 64)), ("@c", CompanyA), ("@event", PurchaseMixedServicePriceIntentV1.Event), ("@id", f.Parent.Order.Id.ToString("D")));
         await using var corrupt = MixedApprovalScope(run);
         Assert.Equal(503, (await Assert.ThrowsAsync<PurchasingServiceException>(() => MixedPriceRevise(corrupt, f, body, envelope))).Status);

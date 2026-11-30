@@ -143,8 +143,13 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             if (invoiceActor is null || invoiceCompany is null) return Task.FromResult<AuthorityRevalidationBatch?>(null);
             Assert.Equal(invoiceCompany.Value, companyId);
             Assert.Equal(2, permissions.Count);
-            Assert.Contains(PurchaseIncomingInvoicePermissionNamesV1.Finalize, permissions);
+            // The workflow measures its own operation together with price read; matching, variance and finalization share this image.
             Assert.Contains(PurchasingPermissionManifestV1.OrdersPriceRead, permissions);
+            Assert.Contains(Assert.Single(permissions, name => name != PurchasingPermissionManifestV1.OrdersPriceRead), new[]
+            {
+                PurchaseIncomingInvoicePermissionNamesV1.Read, PurchaseIncomingInvoicePermissionNamesV1.Match,
+                PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance, PurchaseIncomingInvoicePermissionNamesV1.Finalize,
+            });
             var granted = Allowed;
             var scopes = permissions.ToDictionary(name => name, _ => new PermissionScope(granted, granted,
                 new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
