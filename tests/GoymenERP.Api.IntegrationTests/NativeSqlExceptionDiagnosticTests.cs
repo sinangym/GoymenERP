@@ -34,6 +34,29 @@ public sealed class NativeSqlExceptionDiagnosticTests
     }
 
     [Fact]
+    public void Incomplete_nine_known_type_chain_preserves_root_but_marks_the_emitted_leaf_unknown()
+    {
+        Exception error = SqlConcurrencyWrapperPolicyTests.SqlFailure(207);
+        error = new OverflowException("DO_NOT_EXPORT", error);
+        error = new TimeoutException("DO_NOT_EXPORT", error);
+        error = new NotSupportedException("DO_NOT_EXPORT", error);
+        error = new UnauthorizedAccessException("DO_NOT_EXPORT", error);
+        error = new System.IO.IOException("DO_NOT_EXPORT", error);
+        error = new FormatException("DO_NOT_EXPORT", error);
+        error = new ArgumentException("DO_NOT_EXPORT", error);
+        var complete = NativeSqlExceptionDiagnostic.CanonicalBlock(error);
+        Assert.Contains("Microsoft.Data.SqlClient.SqlException : redacted", complete);
+        error = new InvalidOperationException("DO_NOT_EXPORT", error);
+        var incomplete = NativeSqlExceptionDiagnostic.CanonicalBlock(error);
+        Assert.StartsWith("System.InvalidOperationException : redacted\n", incomplete);
+        Assert.EndsWith(new string('-', 28) + " System.Exception : redacted", incomplete);
+        Assert.DoesNotContain("System.OverflowException", incomplete);
+        Assert.DoesNotContain("Microsoft.Data.SqlClient.SqlException", incomplete);
+        Assert.DoesNotContain("DO_NOT_EXPORT", incomplete);
+        Assert.Equal("CI_SAFE_SQL_ERROR:sql_error_unknown", NativeSqlExceptionDiagnostic.Marker(error));
+    }
+
+    [Fact]
     public void Optional_logger_is_instance_local_and_never_formats_state_or_reads_text()
     {
         var left = new List<string>(); var right = new List<string>();

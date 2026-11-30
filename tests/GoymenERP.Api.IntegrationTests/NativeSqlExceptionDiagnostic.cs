@@ -105,10 +105,13 @@ internal static class NativeSqlExceptionDiagnostic
             chain.Add(current);
             if (current is AggregateException aggregate && aggregate.InnerExceptions.Count > 1) break;
         }
+        var incomplete = chain.Count == 8 && chain[^1].InnerException is not null;
         var lines = new List<string>();
         for (var index = 0; index < chain.Count; index++)
         {
             var type = chain[index].GetType().FullName ?? string.Empty;
+            // An incomplete chain cannot certify its last emitted exception as the actual leaf.
+            if (incomplete && index == chain.Count - 1) type = "System.Exception";
             if (!ExceptionTypes.Contains(type)) type = "System.Exception";
             lines.Add(string.Concat(Enumerable.Repeat("----", index)) + (index == 0 ? "" : " ") + type + " : redacted");
         }
