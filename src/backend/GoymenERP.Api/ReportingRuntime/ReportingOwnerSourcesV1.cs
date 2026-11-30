@@ -130,7 +130,7 @@ internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadSer
         do
         {
             var result = asOf is { } economicDate
-                ? await owner.ListAsOfAuthorizedAsync(context, economicDate, direction, new SourceListRequest(cursor), cancellationToken)
+                ? await owner.ListPositionsAsOfAuthorizedAsync(context, economicDate, direction, new SourceListRequest(cursor), cancellationToken)
                 : await owner.ListAuthorizedAsync(context, new SourceListRequest(cursor), cancellationToken);
             if (result.Outcome != ReadOutcome.Found || result.Resource is not { } page)
                 return new(result.Outcome == ReadOutcome.Denied ? ReportingSourceOutcomeV1.Denied : ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
@@ -144,7 +144,23 @@ internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadSer
                     return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
                 if (item.Status != FinanceOpenItemStatusV1.Open) continue;
                 if (money.CurrencyId != item.CurrencyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
-                items.Add(new ReportingPartyAgingItemV1(item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DueOn, money.Amount));
+                if (asOf is not null)
+                {
+                    if (item.HistoricalPositions is not { Count: > 0 } positions
+                        || positions.Select(position => position.CompanyAccountId).Distinct().Count() != positions.Count)
+                        return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                    foreach (var position in positions)
+                    {
+                        if (position.PartyId == Guid.Empty || position.CompanyAccountId == Guid.Empty
+                            || position.OutstandingAmount.Disclosure != AmountDisclosure.Visible
+                            || position.OutstandingAmount.Money is not { } value || value.CurrencyId != item.CurrencyId)
+                            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                        if (items.Count >= IReportingPartyAgingSourceV1.MaximumItems)
+                            return new(ReportingSourceOutcomeV1.Found, companyId, items, true);
+                        items.Add(new(position.PartyId, position.CompanyAccountId, item.CurrencyId, item.DueOn, value.Amount));
+                    }
+                }
+                else items.Add(new ReportingPartyAgingItemV1(item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DueOn, money.Amount));
             }
 
             cursor = page.NextCursor;

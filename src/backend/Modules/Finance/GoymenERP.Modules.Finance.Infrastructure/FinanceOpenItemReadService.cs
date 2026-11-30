@@ -39,8 +39,14 @@ public sealed partial class FinanceOpenItemReadService(
             ? Task.FromResult(Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable))
             : ListCoreAsync(context, request, asOf, direction, cancellationToken);
 
+    public Task<ReadResult<FinanceOpenItemPageV1>> ListPositionsAsOfAuthorizedAsync(FinanceContext context, DateOnly asOf,
+        FinanceOpenItemDirectionV1 direction, SourceListRequest request, CancellationToken cancellationToken) =>
+        asOf == default || !Enum.IsDefined(direction)
+            ? Task.FromResult(Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable))
+            : ListCoreAsync(context, request, asOf, direction, cancellationToken, includePositions: true);
+
     private async Task<ReadResult<FinanceOpenItemPageV1>> ListCoreAsync(FinanceContext context, SourceListRequest request,
-        DateOnly? asOf, FinanceOpenItemDirectionV1? direction, CancellationToken cancellationToken)
+        DateOnly? asOf, FinanceOpenItemDirectionV1? direction, CancellationToken cancellationToken, bool includePositions = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(request);
@@ -109,12 +115,14 @@ public sealed partial class FinanceOpenItemReadService(
                     .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
                     .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
                         value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
+                        value.AllocationPartyId, value.AllocationAccountId,
                         dbContext.ReceiptDrafts.Any(source => source.CompanyId == value.CompanyId && source.Id == value.SourceId
                             && source.CurrencyId == value.CurrencyId && source.Stage == ReceiptStages.Recorded))).ToList(),
                 dbContext.PaymentAllocations.AsNoTracking()
                     .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
                     .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
                         value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
+                        value.AllocationPartyId, value.AllocationAccountId,
                         dbContext.ManualBankPayments.Any(source => source.CompanyId == value.CompanyId && source.Id == value.PaymentId
                             && source.CurrencyId == value.CurrencyId && source.Status == ManualBankPaymentStatuses.Recorded)
                         && dbContext.OutgoingMoneyEvents.Any(source => source.CompanyId == value.CompanyId && source.PaymentId == value.PaymentId))).ToList(),
@@ -159,7 +167,7 @@ public sealed partial class FinanceOpenItemReadService(
             if (asOf is { } historicalDate)
             {
                 var evidence = history!.Single(item => item.Row.Id == row.Id);
-                if (!TryHistoricalView(evidence, historicalDate, disclosure, view, out view))
+                if (!TryHistoricalView(evidence, historicalDate, disclosure, view, out view, includePositions))
                     return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
             }
             views.Add(view);

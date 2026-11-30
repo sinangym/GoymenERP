@@ -36,7 +36,12 @@ public sealed record FinanceOpenItemViewV1(
     DateTimeOffset CreatedAtUtc,
     AmountView InitialAmount,
     AmountView OutstandingAmount,
-    FinanceOpenItemDirectionV1 Direction);
+    FinanceOpenItemDirectionV1 Direction,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<FinanceOpenItemHistoricalPositionV1>? HistoricalPositions = null);
+
+/// <summary>One real beneficiary of the same source open item; no new economic event or duplicated initial value.</summary>
+public sealed record FinanceOpenItemHistoricalPositionV1(Guid PartyId, Guid CompanyAccountId, AmountView OutstandingAmount);
 
 /// <summary>One stable page, newest admitted item first.</summary>
 public sealed record FinanceOpenItemPageV1(
@@ -53,6 +58,11 @@ public interface IFinanceOpenItemReadServiceV1
 {
     /// <summary>YOL-D45 economic-date owner read. Missing historical date/effect proof is unavailable, never today's balance.</summary>
     Task<ReadResult<FinanceOpenItemPageV1>> ListAsOfAuthorizedAsync(FinanceContext context, DateOnly asOf,
+        FinanceOpenItemDirectionV1 direction, SourceListRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(new ReadResult<FinanceOpenItemPageV1>(ReadOutcome.Unavailable, null));
+
+    /// <summary>Source-preserving dated positions. Unsupported owners cannot replace these with today's balances.</summary>
+    Task<ReadResult<FinanceOpenItemPageV1>> ListPositionsAsOfAuthorizedAsync(FinanceContext context, DateOnly asOf,
         FinanceOpenItemDirectionV1 direction, SourceListRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new ReadResult<FinanceOpenItemPageV1>(ReadOutcome.Unavailable, null));
 

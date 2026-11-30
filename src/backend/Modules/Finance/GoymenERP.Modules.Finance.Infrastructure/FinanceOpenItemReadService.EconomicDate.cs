@@ -10,12 +10,12 @@ public sealed partial class FinanceOpenItemReadService
         List<HistoricalAllocation> ReceiptAllocations, List<HistoricalAllocation> PaymentAllocations, List<HistoricalCancellation> Cancellations, List<HistoricalTransfer> Transfers);
     private sealed record HistoricalCancellation(FinanceInvoiceCancellationRow Row, Guid OpenItemId, string ReversedAmount);
     private sealed record HistoricalAllocation(Guid Id, Guid CompanyId, Guid CurrencyId, string Amount,
-        int Status, long Version, DateOnly? EconomicDate, DateOnly? ReleaseEconomicDate, Guid? ReleaseCancellationId, bool SourceRecorded);
+        int Status, long Version, DateOnly? EconomicDate, DateOnly? ReleaseEconomicDate, Guid? ReleaseCancellationId, Guid? PartyId, Guid? AccountId, bool SourceRecorded);
     private sealed record HistoricalCredit(Guid Id, Guid CompanyId, Guid InvoiceId, string InvoiceVersion, Guid PartyId,
         Guid CompanyAccountId, Guid CurrencyId, string SourceKind, DateOnly BusinessDate, string ReducedAmount);
 
     private static bool TryHistoricalView(HistoricalRow evidence, DateOnly asOf, AmountDisclosure disclosure,
-        FinanceOpenItemViewV1 current, out FinanceOpenItemViewV1 historical)
+        FinanceOpenItemViewV1 current, out FinanceOpenItemViewV1 historical, bool includePositions = false)
     {
         historical = null!;
         var row = evidence.Row;
@@ -27,9 +27,15 @@ public sealed partial class FinanceOpenItemReadService
         var partyId = row.PartyId;
         var accountId = row.CompanyAccountId;
         var transferCount = 0;
-        if (evidence.Transfers.Count != 0 && (evidence.Credits.Count != 0 || evidence.ReceiptAllocations.Count != 0
-            || evidence.PaymentAllocations.Count != 0 || evidence.Cancellations.Count != 0
-            || !TryHistoricalTransfers(evidence, asOf, out partyId, out accountId, out transferCount))) return false;
+        IReadOnlyList<FinanceOpenItemHistoricalPositionV1>? positions = null;
+        if (evidence.Transfers.Count != 0)
+        {
+            // Credit/cancellation ownership across a transfer is not yet proven by this bounded replay cohort.
+            if (evidence.Credits.Count != 0 || evidence.Cancellations.Count != 0
+                || !TryHistoricalPositions(evidence, asOf, disclosure, out positions, out transferCount)) return false;
+            if (!includePositions && positions.Count > 1) return false;
+            if (positions.Count == 1) { partyId = positions[0].PartyId; accountId = positions[0].CompanyAccountId; }
+        }
         FinanceExactDecimalText.TryParseNonNegative("0", out var all);
         FinanceExactDecimalText.TryParseNonNegative("0", out var throughDate);
         foreach (var credit in evidence.Credits)
@@ -105,9 +111,22 @@ public sealed partial class FinanceOpenItemReadService
         // Unknown legacy dates, releases without a verified own date, and unsupported beneficiary
         // transfer histories cannot pass this complete version/remaining proof, even when their current net effect is zero.
         var remainingThen = original.Subtract(effectiveThen);
+        if (positions is not null && disclosure == AmountDisclosure.Visible)
+        {
+            FinanceExactDecimalText.TryParseNonNegative("0", out var positionTotal);
+            foreach (var position in positions)
+            {
+                if (position.OutstandingAmount.Money is not { } money || money.CurrencyId != row.CurrencyId
+                    || !FinanceExactDecimalText.TryParseNonNegative(money.Amount, out var value)) return false;
+                positionTotal = positionTotal.Add(value);
+            }
+            if (!FinanceExactDecimalText.Equal(positionTotal.Text, remainingThen.Text)) return false;
+        }
         historical = current with
         {
-            PartyId = partyId, CompanyAccountId = accountId,
+            PartyId = includePositions ? row.PartyId : partyId, CompanyAccountId = includePositions ? row.CompanyAccountId : accountId,
+            HistoricalPositions = includePositions && disclosure == AmountDisclosure.Visible ? positions ?? [new(row.PartyId, row.CompanyAccountId,
+                Amount(disclosure, remainingThen.Text, row.CurrencyId))] : null,
             Status = disclosure == AmountDisclosure.Visible
                 ? cancellation?.Row.EconomicDate <= asOf ? FinanceOpenItemStatusV1.Cancelled
                     : remainingThen.IsZero ? FinanceOpenItemStatusV1.Closed : FinanceOpenItemStatusV1.Open : null,
