@@ -13,6 +13,18 @@ namespace GoymenERP.Api.IntegrationTests;
 /// <summary>Controlled owner port boundary, not native Sales/SQL acceptance or a configured production tool.</summary>
 public sealed class AiSalesLineMarginExplanationToolTests
 {
+    [Theory]
+    [InlineData(SalesPermissionManifestV1.DraftsRead)]
+    [InlineData(SalesPermissionManifestV1.OrdersPriceRead)]
+    [InlineData(SalesPermissionManifestV1.OrdersMarginRead)]
+    public async Task Final_coherent_margin_authority_measures_all_required_grants_together(string permission)
+    {
+        var f = new Fixture(); f.Authority.BeforeBatch = count => { if (count == 2) f.Authority.Revoke(permission); };
+        var result = await f.Tool.ReadAsync(new(f.Arguments), f.Context);
+        Assert.Equal(AiToolOutcomeV1.Denied, result.Outcome); Assert.Null(result.Source); Assert.Null(result.ContentJson);
+        Assert.Equal(1, f.Owner.Calls); Assert.Equal(2, f.Authority.Batches);
+    }
+
     [Fact]
     public async Task Copies_the_owner_margin_and_trace_exactly_without_source_free_text_or_new_arithmetic()
     {
@@ -188,7 +200,7 @@ public sealed class AiSalesLineMarginExplanationToolTests
         public string Arguments => JsonSerializer.Serialize(new { draftId = Draft, lineId = Line });
         public Fixture()
         {
-            Company.Set(TestCompanyIds.CompanyA); User = new(Company.CompanyId);
+            Company.Set(TestCompanyIds.CompanyA); User = new(Company.CompanyId); Authority.ActorSource = () => User.Actor;
             Service = DispatchProxy.Create<ISalesDraftService, MarginOwnerProxy>(); Owner = (MarginOwnerProxy)Service;
             Owner.Answer = Explanation(Draft, Line);
             Tool = new(Service, Company, User, Authority, TimeProvider.System);
@@ -233,7 +245,17 @@ public sealed class AiSalesLineMarginExplanationToolTests
     internal sealed class MarginAuthority : IErpAuthorityRevalidationService
     {
         private readonly HashSet<string> denied = [];
+        public Func<string>? ActorSource;
+        public Action<int>? BeforeBatch; public int Batches;
         public void Revoke(string permission) => denied.Add(permission);
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested(); BeforeBatch?.Invoke(++Batches);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, ActorSource?.Invoke() ?? string.Empty,
+                new AuthorizationSnapshot("SENTETIK-coherent-margin-authority", new HashSet<Guid> { companyId },
+                    permissions.ToDictionary(permission => permission, permission => denied.Contains(permission) ? PermissionScope.Denied
+                        : new PermissionScope(true, true, new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())))));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
             Task.FromResult(denied.Contains(permission) ? PermissionScope.Denied : new PermissionScope(true, true,
                 new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));

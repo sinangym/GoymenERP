@@ -12,6 +12,17 @@ namespace GoymenERP.Api.IntegrationTests;
 // Three exact native read interfaces. No lists, tables, commands or domain calculators are substituted for a read.
 public sealed class AiThreeRecordLifecycleToolTests
 {
+    [Fact]
+    public async Task Return_last_price_callback_cannot_release_an_earlier_revoked_return_read_grant()
+    {
+        var f = new Fixture("return");
+        f.Authority.OnProbe = (permission, count) =>
+        { if (permission == SalesPermissionManifestV1.OrdersPriceRead && count == 6) f.Authority.Revoke(SalesPermissionManifestV1.ReturnsRead); };
+        var result = await f.Tool.ReadAsync(new(f.Arguments), f.Context);
+        Assert.Equal(AiToolOutcomeV1.Denied, result.Outcome); Assert.Null(result.Source); Assert.Null(result.ContentJson);
+        Assert.Equal(1, f.Owner.Calls); Assert.Equal(6, f.Authority.Probes);
+    }
+
     [Theory]
     [InlineData("request")] [InlineData("service")] [InlineData("return")]
     public async Task Exact_native_owner_releases_only_closed_scalar_metadata_and_stable_source_digest(string family)
@@ -111,7 +122,7 @@ public sealed class AiThreeRecordLifecycleToolTests
             : Family == "service" ? PurchasingNeedAndServiceSummaryAiToolV1.ServiceTargetKind : SalesCustomerReturnSummaryAiToolV1.TargetKind;
         internal Fixture(string family, Guid? companyId = null)
         {
-            Family = family; Company.Set(companyId ?? TestCompanyIds.CompanyA); User = new(Company.CompanyId);
+            Family = family; Company.Set(companyId ?? TestCompanyIds.CompanyA); User = new(Company.CompanyId); Authority.ActorSource = () => User.Actor;
             var at = DateTimeOffset.UnixEpoch; var shipment = Guid.NewGuid();
             Request = new(new(Id,Company.CompanyId,"Submitted","9007199254740993",new(2026,11,29),at,at,1),
                 [new(Guid.NewGuid(),1,Guid.NewGuid(),"SENTETIK-PRIVATE-PRODUCT",Guid.NewGuid(),"9912345")]);

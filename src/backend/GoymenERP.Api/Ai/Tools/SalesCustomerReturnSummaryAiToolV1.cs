@@ -53,7 +53,7 @@ public sealed class SalesCustomerReturnSummaryAiToolV1(ISalesCustomerReturnServi
         async Task<AiToolOutcomeV1?> Fence()
         {
             token.ThrowIfCancellationRequested(); if (!Current()) return AiToolOutcomeV1.Denied;
-            var refusal = await AiOwnerReadFenceV1.RequireCompanyWideAsync(authority, Permissions, context.CompanyId, token);
+            var refusal = await AiOwnerReadFenceV1.RequireCompanyWideAsync(authority, Permissions, context.CompanyId, context.ActorId, token);
             token.ThrowIfCancellationRequested(); return Current() ? refusal : AiToolOutcomeV1.Denied;
         }
     }

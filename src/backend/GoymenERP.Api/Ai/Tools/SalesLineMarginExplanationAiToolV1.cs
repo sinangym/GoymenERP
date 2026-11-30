@@ -78,7 +78,7 @@ public sealed class SalesLineMarginExplanationAiToolV1(ISalesDraftService? sales
         {
             if (!Current()) return AiToolOutcomeV1.Denied;
             var refusal = authority is null ? AiToolOutcomeV1.Unavailable
-                : await AiOwnerReadFenceV1.RequireCompanyWideAsync(authority, Permissions, context.CompanyId, cancellationToken);
+                : await AiOwnerReadFenceV1.RequireCompanyWideAsync(authority, Permissions, context.CompanyId, context.ActorId, cancellationToken);
             return !Current() ? AiToolOutcomeV1.Denied : refusal;
         }
         bool Current() => context.CompanyId != Guid.Empty && company is { IsResolved: true } && company.CompanyId == context.CompanyId

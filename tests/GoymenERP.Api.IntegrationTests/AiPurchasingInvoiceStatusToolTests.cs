@@ -90,6 +90,16 @@ public sealed class AiPurchasingInvoiceStatusToolTests
         Assert.Equal(AiToolOutcomeV1.Denied, result.Outcome); Assert.Null(result.Source); Assert.Null(result.ContentJson);
     }
 
+    [Fact]
+    public async Task Last_price_authority_callback_cannot_retain_an_earlier_invoice_read_grant()
+    {
+        var f = new Fixture(); f.Authority.OnProbe = (permission, count) =>
+        { if (permission == PurchasingPermissionManifestV1.OrdersPriceRead && count == 6) f.Authority.Revoke(PurchaseIncomingInvoicePermissionNamesV1.Read); };
+        var result = await f.Tool.ReadAsync(new(f.Arguments), f.Context);
+        Assert.Equal(AiToolOutcomeV1.Denied, result.Outcome); Assert.Null(result.Source); Assert.Null(result.ContentJson);
+        Assert.Equal(1, f.Owner.Calls); Assert.Equal(6, f.Authority.Probes);
+    }
+
     [Theory]
     [InlineData(403, AiToolOutcomeV1.Denied)] [InlineData(404, AiToolOutcomeV1.NotFound)]
     [InlineData(409, AiToolOutcomeV1.Conflict)] [InlineData(503, AiToolOutcomeV1.Unavailable)]
@@ -134,7 +144,7 @@ public sealed class AiPurchasingInvoiceStatusToolTests
         internal readonly string Actor = "SENTETIK-current-actor";
         internal Fixture(PurchaseIncomingInvoiceStatus status = PurchaseIncomingInvoiceStatus.Matched, Guid? companyId = null)
         {
-            Company.Set(companyId ?? TestCompanyIds.CompanyA); User = new(Company.CompanyId) { Actor = Actor };
+            Company.Set(companyId ?? TestCompanyIds.CompanyA); User = new(Company.CompanyId) { Actor = Actor }; Authority.ActorSource = () => User.Actor;
             Service = DispatchProxy.Create<IPurchaseIncomingInvoiceWorkflowV1, InvoiceOwner>(); Owner = (InvoiceOwner)Service;
             Owner.Snapshot = Snapshot(Id, Company.CompanyId, status); Tool = new(Service, Company, User, Authority, TimeProvider.System);
         }
@@ -156,7 +166,18 @@ public sealed class AiPurchasingInvoiceStatusToolTests
     {
         private readonly HashSet<string> denied = [];
         internal Action<string, int>? OnProbe; internal int Probes;
+        public Func<string>? ActorSource;
         internal void Revoke(string permission) => denied.Add(permission);
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            // Synthetic owner callbacks settle before this one synchronous authority image is captured.
+            foreach (var permission in permissions) OnProbe?.Invoke(permission, ++Probes);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, ActorSource?.Invoke() ?? string.Empty,
+                new AuthorizationSnapshot("SENTETIK-coherent-owner-authority", new HashSet<Guid> { companyId },
+                    permissions.ToDictionary(permission => permission, permission => denied.Contains(permission) ? PermissionScope.Denied
+                        : new PermissionScope(true, true, new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())))));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested(); OnProbe?.Invoke(permission, ++Probes);

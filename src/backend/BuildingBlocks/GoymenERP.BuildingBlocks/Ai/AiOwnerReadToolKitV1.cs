@@ -154,6 +154,31 @@ public sealed class AiReadArgumentsV1
 
 public static class AiOwnerReadFenceV1
 {
+    /// <summary>Actor-bound company-wide permission set from one fresh native authority rowset; no sequential fallback.</summary>
+    public static async Task<AiToolOutcomeV1?> RequireCompanyWideAsync(IErpAuthorityRevalidationService authority,
+        IEnumerable<string> permissions, Guid companyId, string actorId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(authority); ArgumentNullException.ThrowIfNull(permissions);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (companyId == Guid.Empty || string.IsNullOrWhiteSpace(actorId)) return AiToolOutcomeV1.Denied;
+        var required = permissions.ToArray();
+        if (required.Length == 0 || required.Any(string.IsNullOrWhiteSpace)
+            || required.Distinct(StringComparer.Ordinal).Count() != required.Length) return AiToolOutcomeV1.Unavailable;
+        AuthorityRevalidationBatch? measured;
+        try { measured = await authority.RevalidatePermissionScopesAsync(required, companyId, cancellationToken); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        { cancellationToken.ThrowIfCancellationRequested(); return AiToolOutcomeV1.Unavailable; }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (measured is { IsDenied: true } && measured.CompanyId == companyId) return AiToolOutcomeV1.Denied;
+        if (measured is null || measured.IsDenied || measured.CompanyId != companyId || measured.ActorId != actorId
+            || measured.Snapshot is null || measured.Snapshot.PermissionScopes.Count != required.Length
+            || required.Any(permission => !measured.Snapshot.PermissionScopes.ContainsKey(permission))) return AiToolOutcomeV1.Unavailable;
+        if (!measured.Snapshot.AllowedCompanyIds.Contains(companyId)
+            || required.Any(permission => measured.Snapshot.PermissionScopes[permission] is not { IsGranted: true, IsCompanyWide: true }))
+            return AiToolOutcomeV1.Denied;
+        return null;
+    }
+
     /// <summary>
     /// Measures every permission NOW for the server-supplied company. Only a company-wide grant passes: a grant
     /// limited to a site, location or work center is refused (the owner reads behind these tools are company-wide

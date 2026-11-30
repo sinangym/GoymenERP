@@ -85,21 +85,9 @@ public sealed class InventoryLabelSummaryAiToolV1(IInventoryLabelDetailsV1? labe
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!Current()) return AiToolOutcomeV1.Denied;
-            AuthorityRevalidationBatch? measured;
-            try { measured = await authority.RevalidatePermissionScopesAsync(Permissions, context.CompanyId, cancellationToken); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            { return Current() ? AiToolOutcomeV1.Unavailable : AiToolOutcomeV1.Denied; }
+            var refusal = await AiOwnerReadFenceV1.RequireCompanyWideAsync(authority, Permissions, context.CompanyId, context.ActorId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!Current()) return AiToolOutcomeV1.Denied;
-            if (measured is { IsDenied: true } && measured.CompanyId == context.CompanyId) return AiToolOutcomeV1.Denied;
-            // A pair of sequential measurements is not a coherent image. Unsupported or mismatched proofs stay closed.
-            if (measured is null || measured.IsDenied || measured.CompanyId != context.CompanyId || measured.ActorId != context.ActorId
-                || measured.Snapshot is null || measured.Snapshot.PermissionScopes.Count != Permissions.Length
-                || Permissions.Any(permission => !measured.Snapshot.PermissionScopes.ContainsKey(permission))) return AiToolOutcomeV1.Unavailable;
-            if (!measured.Snapshot.AllowedCompanyIds.Contains(context.CompanyId)
-                || Permissions.Any(permission => measured.Snapshot.PermissionScopes[permission] is not { IsGranted: true, IsCompanyWide: true }))
-                return AiToolOutcomeV1.Denied;
-            return null;
+            return Current() ? refusal : AiToolOutcomeV1.Denied;
         }
     }
     private static bool Kg(string? text)
