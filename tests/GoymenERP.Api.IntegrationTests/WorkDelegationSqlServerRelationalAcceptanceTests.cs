@@ -59,6 +59,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             Assert.Equal(UserDirectoryOutcomeV1.Found, answer.Outcome);
             var holder = Assert.Single(answer.Holders, item => item.UserId == person);
             Assert.True(holder.IsGeneralManager);
+            Assert.True(holder.IsSystemAdministrator);
             Assert.True(holder.IsCompanyWide);
             Assert.False(holder.ModuleManagerScope!.IsCompanyWide);
             Assert.Equal(new[] { site }, holder.ModuleManagerScope.SiteIds);

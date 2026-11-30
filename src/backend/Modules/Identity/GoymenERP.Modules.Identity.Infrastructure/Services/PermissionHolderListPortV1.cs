@@ -53,6 +53,13 @@ internal sealed class PermissionHolderListPortV1(IdentityDbContext dbContext, IC
                         && (!other.ValidUntilUtc.HasValue || other.ValidUntilUtc > now)
                         && other.Scopes.Any() && dbContext.Roles.Any(role => role.Id == other.RoleId && role.IsActive
                             && role.Code == ErpPersonaRoleCodes.GeneralManager)),
+                    // ROL-D4 uses actual active persona membership, even if another role supplies this permission.
+                    IsSystemAdministrator = dbContext.RoleAssignments.Any(other => other.CompanyId == companyId && other.UserId == assignment.UserId
+                        && other.Status == RoleAssignmentStatus.Active && other.ValidFromUtc <= now
+                        && (!other.ValidUntilUtc.HasValue || other.ValidUntilUtc > now)
+                        && other.Scopes.Any(scope => scope.CompanyId == companyId)
+                        && dbContext.Roles.Any(role => role.Id == other.RoleId && role.IsActive
+                            && role.Code == ErpPersonaRoleCodes.SystemAdministrator)),
                     Scopes = assignment.Scopes.Select(scope => new { scope.ScopeType, scope.ScopeId }).ToList(),
                 })
                 .Take(PermissionHolderListLimitsV1.MaximumHolders * 4 + 1)
@@ -83,7 +90,8 @@ internal sealed class PermissionHolderListPortV1(IdentityDbContext dbContext, IC
                     return new PermissionHolderV1(group.Key, companyWide, Of(AccessScopeType.Site), Of(AccessScopeType.Location),
                         Of(AccessScopeType.WorkCenter), group.Any(assignment => assignment.IsGeneralManager),
                         managerScopes.Length == 0 ? null : new PermissionHolderScopeV1(managerWide, ManagerOf(AccessScopeType.Site),
-                            ManagerOf(AccessScopeType.Location), ManagerOf(AccessScopeType.WorkCenter)));
+                            ManagerOf(AccessScopeType.Location), ManagerOf(AccessScopeType.WorkCenter)),
+                        group.Any(assignment => assignment.IsSystemAdministrator));
                 })
                 .Where(holder => holder.UserId != Guid.Empty)
                 .OrderBy(holder => holder.UserId)

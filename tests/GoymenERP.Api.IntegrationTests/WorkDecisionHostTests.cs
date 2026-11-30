@@ -7,6 +7,8 @@ using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Work.Infrastructure.Delegations;
+using GoymenERP.Modules.Identity.Application.Contracts;
+using GoymenERP.Modules.Work.Infrastructure.ApprovalFollowUp;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -144,6 +146,47 @@ public sealed partial class WorkDecisionHostTests
             new("7", true, null, Guid.NewGuid()), "retained", default))).Status);
         Assert.True(run.Owner.Written);
         Assert.Equal(new[] { "lease.open", "owner.execute", "owner.fence", "owner.commit", "owner.dispose", "lease.dispose" }, run.Events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Identity_system_persona_survives_directory_and_native_lease_mapping_for_the_shared_general_manager_policy(bool systemRecipient)
+    {
+        var target = Guid.NewGuid();
+        var sender = new PermissionHolderV1(Actor, true, [], [], [], IsGeneralManager: true);
+        var receiver = new PermissionHolderV1(target, true, [], [], [],
+            ModuleManagerScope: new(true, [], [], []), IsSystemAdministrator: systemRecipient);
+        var port = new PersonaHolderPort([sender, receiver]);
+        var source = new Source("finance.cash-account.v1");
+        var directory = await new WorkIdentityPermissionHolderDirectoryV1(port).ListHoldersAsync(Company, source.ApproverPermission);
+        Assert.Equal(new PermissionHolderListRequestV1(Company, source.ApproverPermission), port.Request);
+        // The native transaction-bound lease calls this same map on the actual Identity participant proof.
+        var native = new WorkPermissionHoldersV1(true,
+            [WorkIdentityPermissionHolderDirectoryV1.Map(sender), WorkIdentityPermissionHolderDirectoryV1.Map(receiver)]);
+        foreach (var answer in new[] { directory, native })
+        {
+            var mapped = Assert.Single(answer.Holders, holder => holder.UserId == target);
+            Assert.Equal(systemRecipient, mapped.IsSystemAdministrator);
+            Assert.True(mapped.ModuleManagerScope!.IsCompanyWide);
+            if (systemRecipient)
+            {
+                var refusal = Assert.Throws<WorkDelegationException>(() =>
+                    WorkDelegationServiceV1.ValidateHolders(source, answer, Actor, target));
+                Assert.Equal((422, WorkDelegationCodesV1.MissingPermission), (refusal.Status, refusal.Code));
+            }
+            else Assert.Equal(target, WorkDelegationServiceV1.ValidateHolders(source, answer, Actor, target).Delegate.UserId);
+        }
+    }
+
+    private sealed class PersonaHolderPort(IReadOnlyList<PermissionHolderV1> holders) : IPermissionHolderListPortV1
+    {
+        public PermissionHolderListRequestV1? Request;
+        public Task<PermissionHolderListAnswerV1> ListAsync(PermissionHolderListRequestV1 request, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested(); Request = request;
+            return Task.FromResult(new PermissionHolderListAnswerV1(UserDirectoryOutcomeV1.Found, holders));
+        }
     }
 
     private sealed class Run

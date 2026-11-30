@@ -170,7 +170,9 @@ public sealed class WorkDelegationServiceV1(WorkDbContext db, ICompanyContext co
         var receiver = answer.Holders.SingleOrDefault(item => item.UserId == target);
         if (sender?.IsGeneralManager == true && receiver is not null)
         {
-            if (receiver.ModuleManagerScope is not { } manager) throw Error(422, WorkDelegationCodesV1.MissingPermission);
+            // ROL-D4 forbids SYS as the General Manager's recipient, including a combined SYS + manager member.
+            if (receiver.IsSystemAdministrator || receiver.ModuleManagerScope is not { } manager)
+                throw Error(422, WorkDelegationCodesV1.MissingPermission);
             // ROL-D4: another role's broader grant must not broaden the module manager's own eligible scope.
             receiver = receiver with { IsCompanyWide = manager.IsCompanyWide, SiteIds = manager.SiteIds,
                 LocationIds = manager.LocationIds, WorkCenterIds = manager.WorkCenterIds };

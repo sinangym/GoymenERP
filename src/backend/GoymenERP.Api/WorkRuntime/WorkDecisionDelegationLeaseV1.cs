@@ -156,16 +156,11 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
                 || !proof.Delegator.PermissionScopes.TryGetValue(source.ApproverPermission, out var senderScope) || !senderScope.IsGranted
                 || !proof.Delegate.PermissionScopes.TryGetValue(source.ApproverPermission, out var receiverScope) || !receiverScope.IsGranted)
                 throw new WorkDecisionException(403);
-            WorkPermissionHolderV1 Map(GoymenERP.Modules.Identity.Application.Contracts.PermissionHolderV1 holder) =>
-                new WorkPermissionHolderV1(holder.UserId, holder.IsCompanyWide, holder.SiteIds.ToHashSet(), holder.LocationIds.ToHashSet(),
-                    holder.WorkCenterIds.ToHashSet(), holder.IsGeneralManager,
-                    holder.ModuleManagerScope is { } scope ? new WorkPermissionHolderScopeV1(scope.IsCompanyWide,
-                        scope.SiteIds.ToHashSet(), scope.LocationIds.ToHashSet(), scope.WorkCenterIds.ToHashSet()) : null);
             (WorkPermissionHolderV1 Delegator, WorkPermissionHolderV1 Delegate) holders;
             try
             {
                 holders = WorkDelegationServiceV1.ValidateHolders(source,
-                    new WorkPermissionHoldersV1(true, [Map(proof.DelegatorHolder), Map(proof.DelegateHolder)]), row.DelegatorUserId, target);
+                    new WorkPermissionHoldersV1(true, [WorkIdentityPermissionHolderDirectoryV1.Map(proof.DelegatorHolder), WorkIdentityPermissionHolderDirectoryV1.Map(proof.DelegateHolder)]), row.DelegatorUserId, target);
             }
             catch (WorkDelegationException error) { throw new WorkDecisionException(error.Status == 422 ? 403 : error.Status, error.Code); }
             bool Covers(WorkPermissionHolderV1 holder) => holder.IsCompanyWide || source.AcceptsScopedApprovers

@@ -71,11 +71,15 @@ internal sealed class WorkIdentityPermissionHolderDirectoryV1(IPermissionHolderL
         var answer = await identity.ListAsync(new PermissionHolderListRequestV1(companyId, permission), cancellationToken);
         return answer.Outcome != UserDirectoryOutcomeV1.Found
             ? WorkPermissionHoldersV1.Unavailable
-            : new WorkPermissionHoldersV1(true, answer.Holders.Select(holder => new WorkPermissionHolderV1(holder.UserId,
-                holder.IsCompanyWide, holder.SiteIds.ToHashSet(), holder.LocationIds.ToHashSet(), holder.WorkCenterIds.ToHashSet(),
-                holder.IsGeneralManager, holder.ModuleManagerScope is { } manager ? new WorkPermissionHolderScopeV1(manager.IsCompanyWide,
-                    manager.SiteIds.ToHashSet(), manager.LocationIds.ToHashSet(), manager.WorkCenterIds.ToHashSet()) : null)).ToArray());
+            : new WorkPermissionHoldersV1(true, answer.Holders.Select(Map).ToArray());
     }
+
+    // The live decision lease and the holder directory preserve the same Identity-owned persona facts.
+    internal static WorkPermissionHolderV1 Map(PermissionHolderV1 holder) => new(holder.UserId,
+        holder.IsCompanyWide, holder.SiteIds.ToHashSet(), holder.LocationIds.ToHashSet(), holder.WorkCenterIds.ToHashSet(),
+        holder.IsGeneralManager, holder.ModuleManagerScope is { } manager ? new WorkPermissionHolderScopeV1(manager.IsCompanyWide,
+            manager.SiteIds.ToHashSet(), manager.LocationIds.ToHashSet(), manager.WorkCenterIds.ToHashSet()) : null,
+        holder.IsSystemAdministrator);
 }
 
 /// <summary>

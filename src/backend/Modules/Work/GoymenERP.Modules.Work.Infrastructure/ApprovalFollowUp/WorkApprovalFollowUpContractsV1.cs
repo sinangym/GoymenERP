@@ -13,7 +13,8 @@ public sealed record WorkPermissionHolderV1(
     IReadOnlySet<Guid> LocationIds,
     IReadOnlySet<Guid> WorkCenterIds,
     bool IsGeneralManager = false,
-    WorkPermissionHolderScopeV1? ModuleManagerScope = null);
+    WorkPermissionHolderScopeV1? ModuleManagerScope = null,
+    bool IsSystemAdministrator = false);
 
 public sealed record WorkPermissionHolderScopeV1(bool IsCompanyWide, IReadOnlySet<Guid> SiteIds,
     IReadOnlySet<Guid> LocationIds, IReadOnlySet<Guid> WorkCenterIds);

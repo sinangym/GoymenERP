@@ -61,7 +61,42 @@ public sealed class WorkDelegationServiceTests
             run.Service(Sender).CreateAsync(Input(), Metadata("narrow-manager")))).Status);
         run.People.Items[1] = Holder(Receiver) with { ModuleManagerScope = new(true,
             new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) };
+        run.People.Items[1] = run.People.Items[1] with { IsSystemAdministrator = true };
+        var combined = await Assert.ThrowsAsync<WorkDelegationException>(() =>
+            run.Service(Sender).CreateAsync(Input(), Metadata("combined-system-manager")));
+        Assert.Equal((422, WorkDelegationCodesV1.MissingPermission), (combined.Status, combined.Code));
+        Assert.Empty(await run.Db.Delegations.ToArrayAsync());
+        run.People.Items[1] = run.People.Items[1] with { IsSystemAdministrator = false };
         Assert.Equal("1", (await run.Service(Sender).CreateAsync(Input(), Metadata("manager"))).Delegation.Version);
+        Assert.Single(await run.Db.Delegations.ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task An_existing_general_manager_delegation_stops_when_its_manager_recipient_becomes_a_system_administrator()
+    {
+        await using var run = new Run();
+        run.People.Items[0] = Holder(Sender) with { IsGeneralManager = true };
+        run.People.Items[1] = Holder(Receiver) with { ModuleManagerScope = new(true,
+            new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) };
+        var created = await run.Service(Sender).CreateAsync(Input(), Metadata("manager-before-system"));
+        var item = new WorkInboxItemV1("sales", Kind, Guid.NewGuid(), "SENTETIK order", Now, "/satis/siparisler", null, [], []);
+        Assert.NotNull(await run.Service(Receiver).FindForActorAsync(created.Delegation.Id, item));
+        run.People.Items[1] = run.People.Items[1] with { IsSystemAdministrator = true };
+        Assert.Null(await run.Service(Receiver).FindForActorAsync(created.Delegation.Id, item));
+        Assert.Equal(WorkDelegationCodesV1.MissingPermission, Assert.Throws<WorkDelegationException>(() =>
+            WorkDelegationServiceV1.ValidateHolders(new Source(), new(true, run.People.Items.ToArray()), Sender, Receiver)).Code);
+        Assert.Equal("1", (await run.Service(Sender).ListAsync()).Items.Single().Version);
+        run.People.Items[1] = run.People.Items[1] with { IsSystemAdministrator = false };
+        Assert.NotNull(await run.Service(Receiver).FindForActorAsync(created.Delegation.Id, item));
+    }
+
+    [Fact]
+    public async Task The_general_manager_recipient_rule_does_not_add_a_system_persona_ban_to_other_delegations()
+    {
+        await using var run = new Run();
+        run.People.Items[1] = Holder(Receiver) with { IsSystemAdministrator = true };
+        var created = await run.Service(Sender).CreateAsync(Input(), Metadata("ordinary-approver"));
+        Assert.Equal("1", created.Delegation.Version);
         Assert.Single(await run.Db.Delegations.ToArrayAsync());
     }
 

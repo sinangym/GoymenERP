@@ -31,7 +31,8 @@ public sealed record PermissionHolderV1(
     IReadOnlyList<Guid> LocationIds,
     IReadOnlyList<Guid> WorkCenterIds,
     bool IsGeneralManager = false,
-    PermissionHolderScopeV1? ModuleManagerScope = null);
+    PermissionHolderScopeV1? ModuleManagerScope = null,
+    bool IsSystemAdministrator = false);
 
 /// <summary>ROL-D4: only the scope of permission grants held through an active module-manager template.
 /// A System Administrator holding a different grant is not automatically eligible. No role name leaves Identity.</summary>

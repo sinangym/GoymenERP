@@ -66,6 +66,61 @@ public sealed class WorkDelegationPermissionHolderTests
         Assert.Equal(UserDirectoryOutcomeV1.Denied, (await Port(db).ListAsync(new(Guid.NewGuid(), ErpPermissions.IdentityAccessApprove))).Outcome);
     }
 
+    [Theory]
+    [InlineData("active", true)]
+    [InlineData("site-scope", true)]
+    [InlineData("no-permission", true)]
+    [InlineData("other-company", false)]
+    [InlineData("expired", false)]
+    [InlineData("future", false)]
+    [InlineData("revoked", false)]
+    [InlineData("inactive-role", false)]
+    [InlineData("no-scope", false)]
+    [InlineData("ordinary-manager", false)]
+    public async Task System_persona_membership_is_measured_in_the_requested_company_independently_of_the_approval_grant(string state, bool expected)
+    {
+        await using var db = Database();
+        var actor = Guid.NewGuid();
+        Grant(db, actor, ErpPersonaRoleCodes.SalesManager, ErpPermissions.SalesOrdersApprove, AccessScopeType.Company, Company);
+        if (state != "ordinary-manager")
+        {
+            var role = new RoleDefinition(Guid.NewGuid(), ErpPersonaRoleCodes.SystemAdministrator, "SENTETIK system persona", false);
+            // The role need not supply the approval permission to make its actual membership relevant to ROL-D4.
+            if (state != "no-permission") role.AddPermission(ErpPermissions.OrganizationContextRead);
+            var companyId = state == "other-company" ? Guid.NewGuid() : Company;
+            var from = state == "future" ? At.AddMinutes(1) : At.AddDays(-1);
+            var assignment = new RoleAssignment(Guid.NewGuid(), actor, role.Id, companyId, from,
+                state == "expired" ? At : null, null);
+            if (state != "no-scope") assignment.AddScope(state == "site-scope" ? AccessScopeType.Site : AccessScopeType.Company,
+                state == "site-scope" ? Guid.NewGuid() : companyId);
+            if (state == "revoked") assignment.Revoke(actor, At.AddMinutes(-1));
+            db.Roles.Add(role); db.RoleAssignments.Add(assignment);
+            if (state == "inactive-role") db.Entry(role).Property(item => item.IsActive).CurrentValue = false;
+        }
+        await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        var answer = await Port(db).ListAsync(new(Company, ErpPermissions.SalesOrdersApprove));
+        Assert.Equal(UserDirectoryOutcomeV1.Found, answer.Outcome);
+        var holder = Assert.Single(answer.Holders);
+        Assert.True(holder.ModuleManagerScope!.IsCompanyWide);
+        Assert.Equal(expected, holder.IsSystemAdministrator);
+    }
+
+    [Fact]
+    public async Task System_persona_expiry_is_remeasured_while_the_existing_manager_permission_remains_active()
+    {
+        await using var db = Database();
+        var actor = Guid.NewGuid(); var expires = At.AddMinutes(1);
+        Grant(db, actor, ErpPersonaRoleCodes.SalesManager, ErpPermissions.SalesOrdersApprove, AccessScopeType.Company, Company);
+        Grant(db, actor, ErpPersonaRoleCodes.SystemAdministrator, ErpPermissions.OrganizationContextRead, AccessScopeType.Company, Company, expires);
+        await db.SaveChangesAsync();
+        var clock = new Clock(); var port = Port(db, clock);
+        Assert.True(Assert.Single((await port.ListAsync(new(Company, ErpPermissions.SalesOrdersApprove))).Holders).IsSystemAdministrator);
+        clock.Now = expires;
+        var holder = Assert.Single((await port.ListAsync(new(Company, ErpPermissions.SalesOrdersApprove))).Holders);
+        Assert.False(holder.IsSystemAdministrator);
+        Assert.True(holder.ModuleManagerScope!.IsCompanyWide);
+    }
+
     private static IdentityDbContext Database() => new(new DbContextOptionsBuilder<IdentityDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString("N")).Options);
     private static PermissionHolderListPortV1 Port(IdentityDbContext db, TimeProvider? clock = null)
