@@ -30,6 +30,19 @@ public sealed class PurchaseInvoiceImportDraftProofTests
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task Missing_native_document_hash_is_rejected_before_answer_receipt_read(string? sourceHash)
+    {
+        var world = new World();
+        // The native port is an untrusted boundary even when its DTO property is nonnullable.
+        world.Preview = world.Preview with { DocumentSha256 = sourceHash! };
+        Assert.Equal(400, (await Assert.ThrowsAsync<PurchasingServiceException>(() => world.Adapter.ReadAsync(CompanyId, Actor,
+            world.Preview, world.Input, _ => Task.CompletedTask))).Status);
+        Assert.Null(world.ReadIdentity);
+    }
+
+    [Theory]
     [InlineData("wrong-kind")]
     [InlineData("changed-fields")]
     [InlineData("source-hash")]
