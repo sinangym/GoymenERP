@@ -133,11 +133,11 @@ public sealed partial class FinanceOpenItemReadService(
         }
         else rows = await ordered.ToListAsync(cancellationToken);
 
-        var after = await ReadAuthorityAsync(context, null, cancellationToken);
-        if (after.Read != PermissionDecision.Allowed || !SameContext(context))
-            return Refused<FinanceOpenItemPageV1>(ReadRefusal(after.Read));
+        var authorityAfter = await ReadAuthorityAsync(context, null, cancellationToken);
+        if (authorityAfter.Read != PermissionDecision.Allowed || !SameContext(context))
+            return Refused<FinanceOpenItemPageV1>(ReadRefusal(authorityAfter.Read));
 
-        var disclosure = Disclosure(before.Amount, after.Amount);
+        var disclosure = Disclosure(before.Amount, authorityAfter.Amount);
         var pageRows = rows.Take(PageSize).ToArray();
         var views = new List<FinanceOpenItemViewV1>();
         foreach (var row in pageRows)
