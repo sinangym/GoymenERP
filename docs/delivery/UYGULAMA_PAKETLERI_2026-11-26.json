@@ -48,7 +48,7 @@
       "skip_reasons": "Five file-symlink and three directory-symlink cases cannot create symlinks in this Windows session; one case requires simultaneous case-variant filenames.",
       "source": "tests/dotnet_bootstrap_integrity/test_validate_dotnet_bootstrap_integrity.py",
       "ci_source": ".github/workflows/ci.yml already executes this suite on ubuntu-latest; unchanged.",
-      "fresh_hosted_result": "NOT_RUN; all mandatory cases still need terminal evidence at train close."
+      "fresh_hosted_result": "Existing hosted run46323558374 source feee5d066aa7293707f32ca916266f09169468b7 tested merge f60d3fd7687431622a1c241c64f5d7a57acb6f0b job141537042451 bootstrap preflight56PASS0skip, terminal OK at2026-11-29T23:29:21Z. All9 Windows filesystem-conditional cases ran; no skip waiver. Job later failed AI decision index preflight, so this is bootstrap-only evidence, not whole-job or newer-head acceptance."
     },
     "partial_package_closure_checkpoint": {
       "scope": "PARTIAL_PACKAGE_CLOSURE_NOT_INTEGRATED_ACCEPTANCE",
