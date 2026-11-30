@@ -31,17 +31,20 @@ public sealed class WorkPartyCreditLimitDecisionHostTests
     }
 
     [Theory]
-    [InlineData(true, false)] [InlineData(false, false)] [InlineData(true, true)] [InlineData(false, true)]
-    public async Task Native_decision_and_old_key_replay_forward_the_original_proposal_version_and_keep_the_immutable_result(bool approve, bool replay)
+    [InlineData(true, false, false)] [InlineData(false, false, false)] [InlineData(true, true, false)] [InlineData(false, true, false)]
+    [InlineData(true, false, true)] [InlineData(false, false, true)] [InlineData(true, true, true)] [InlineData(false, true, true)]
+    public async Task Native_decision_and_old_key_replay_forward_the_original_proposal_version_and_keep_the_immutable_result(bool approve, bool replay, bool delegated)
     {
         var run = new Rig(); run.Source.Pending = !replay; run.Source.Version = replay ? "3" : "1"; run.Owner.Answer = Answer(approve, replay);
         var preview = await run.Host.PreviewAsync(run.Source.Kind, Id, default);
         Assert.Equal(Human(), preview.PartyCreditLimit); Assert.False(preview.ApprovalReasonRequired); Assert.True(preview.RejectionSupported);
-        var result = await run.Host.DecideAsync(run.Source.Kind, Id, new("1", approve, approve ? null : Note), Key, default);
+        run.Owner.BeforeReturn = () => Assert.Equal(delegated, run.Delegations.Held);
+        var result = await run.Host.DecideAsync(run.Source.Kind, Id, new("1", approve, approve ? null : Note, delegated ? Guid.NewGuid() : null), Key, default);
         Assert.Equal((approve ? "Approved" : "Rejected", replay), (result.State, result.Replayed));
         Assert.Equal(Key, run.Owner.Key); Assert.Equal("1", run.Owner.Version); Assert.Equal(Id, run.Owner.Id);
         Assert.Equal(approve ? null : Note, run.Owner.Reason); Assert.Equal(1, run.Owner.Calls);
         Assert.Equal(run.Owner.Answer.OriginalCorrelationId, result.OriginalCorrelationId);
+        Assert.False(run.Delegations.Held); Assert.Equal(delegated ? 1 : 0, run.Delegations.Disposals);
     }
 
     [Theory]
@@ -131,7 +134,7 @@ public sealed class WorkPartyCreditLimitDecisionHostTests
             var company = new CompanyContext(); company.Set(Company); var correlation = new CorrelationContext(); correlation.Set("SENTETIK-work", null, "Web", null, null);
             var fence = new WorkDecisionExecutionFenceV1();
             Host = new(company, new WorkInventoryTransferLossDecisionHostTests.LossUser(Company, actor), correlation,
-                new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, partyCreditLimits: Owner);
+                new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, partyCreditLimits: Owner, delegationLeases: Delegations);
         }
     }
     private sealed class Source : IWorkApprovalDecisionSourceV1
@@ -163,16 +166,21 @@ public sealed class WorkPartyCreditLimitDecisionHostTests
         public Task<ReadResult<PartyCreditLimitHistoryPage>> HistoryAsync(FinanceContext c, Guid id, CancellationToken t) => throw new NotSupportedException();
         public Task<ReadResult<PartyCreditLimitCurrencyCandidates>> CurrencyCandidatesAsync(FinanceContext c, CancellationToken t) => throw new NotSupportedException();
     }
-    private sealed class Delegations : IWorkDelegationReaderV1
+    // Explicit lifetime protocol only; SQL read/range-lock evidence lives in the native limit fixtures.
+    private sealed class Delegations:IWorkDelegationReaderV1,IWorkDecisionDelegationLeaseFactoryV1
     {
-        public bool Live = true;
-        public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken t = default) =>
-            Task.FromResult<WorkDelegationViewV1?>(Live ? new(id, Company, item.Kind, ErpPermissions.FinanceCreditLimitsApprove, Guid.NewGuid(), Guid.NewGuid(), At, DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), At, "SENTETIK", null, null, null) : null);
-    }
-    private sealed class Authority : IErpAuthorityRevalidationService
-    {
-        public bool Allowed = true;
-        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken t = default)
-        { Assert.Equal(ErpPermissions.FinanceCreditLimitsApprove, permission); return Task.FromResult(new PermissionScope(Allowed, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
+        public bool Live=true;public bool Held;public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id,IWorkInboxSourceV1 source,WorkInboxItemV1 item,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();Assert.False(Held);if(!Live)throw new WorkDecisionException(403);
+            Held=true;return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner):IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token){token.ThrowIfCancellationRequested();Assert.True(owner.Held);if(!owner.Live)throw new WorkDecisionException(403);}
+            public void RequireOwnerCompleted(CancellationToken token)=>RequireCurrent(token);
+            public void Dispose(){Assert.True(owner.Held);owner.Held=false;owner.Disposals++;}
+        }
+        public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken t=default)=>Task.FromResult<WorkDelegationViewV1?>(Live?new(id,Company,item.Kind,ErpPermissions.FinanceCreditLimitsApprove,Guid.NewGuid(),Guid.NewGuid(),At,DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),At,"SENTETIK",null,null,null):null);
     }
 }

@@ -12,6 +12,7 @@ using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
 using GoymenERP.Modules.Work.Infrastructure.Delegations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -91,21 +92,23 @@ public sealed partial class FinanceCreditLimitSqlServerRelationalAcceptanceTests
         public FinanceDbContext Database { get; } public IAuditTransactionWriterV1 Writer { get; }
         public readonly LimitWorkAuthority Authority = new(); public FinancePartyCreditLimitWorkInboxSourceV1 Source { get; }
         public WorkDecisionHostV1 Host { get; }
-        public LimitWorkScope(Run run)
+        public LimitWorkScope(Run run, NativeFinanceDelegationProofV1? proof = null, params IInterceptor[] extra)
         {
             owner = run.Factory.Services.CreateScope(); var company = owner.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
-            var user = new FixedCurrentUser(Approver, CompanyA); var execution = new WorkDecisionExecutionFenceV1();
-            var authority = new WorkDecisionAuthorityV1(Authority, execution); var permissions = new FinancePermissionPort(authority, company, user);
+            var user = new FixedCurrentUser(proof?.Target.ToString("D") ?? Approver, CompanyA); var execution = new WorkDecisionExecutionFenceV1();
+            var authority = new WorkDecisionAuthorityV1(proof?.Authority ?? Authority, execution); var permissions = new FinancePermissionPort(authority, company, user);
             var collector = owner.ServiceProvider.GetRequiredService<AuditEventCollector>(); Writer = owner.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var options = new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString,
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema)).AddInterceptors(new AuditSaveChangesInterceptor(collector, company));
+            if (extra.Length > 0) options.AddInterceptors(extra);
             Database = new(options.Options, company);
             var core = new FinancePartyCreditLimitService(Database, company, user, permissions, new SyntheticCandidates(), new SyntheticParty(), collector,
                 new(new(ErpPermissions.FinanceCreditLimitsPropose, [], "Web"), new(ErpPermissions.FinanceCreditLimitsApprove, [], "Web")), TimeProvider.System);
             Source = new(Database, new FinanceWorkInboxFence(company, user, authority));
             var correlation = new CorrelationContext(); correlation.Set("limit-work-" + Guid.NewGuid().ToString("N"), null, "Web", null, null);
             Host = new(company, user, correlation, authority, [Source], new NoLimitWorkDelegations(), execution, null!, null!,
-                partyCreditLimits: new GuardedFinancePartyCreditLimitService(core, Writer));
+                partyCreditLimits: new GuardedFinancePartyCreditLimitService(core, Writer),
+                delegationLeases: proof?.Factory(company, user, correlation, Database));
         }
         public async ValueTask DisposeAsync() { try { await Database.DisposeAsync(); } finally { owner.Dispose(); } }
     }
