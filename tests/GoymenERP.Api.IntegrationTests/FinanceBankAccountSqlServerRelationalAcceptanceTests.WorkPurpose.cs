@@ -56,20 +56,21 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task Work_bank_post_save_delegation_revocation_rolls_back_actual_approval_command_and_audit_then_same_key_succeeds()
+    public async Task Work_bank_post_save_native_delegation_expiry_rolls_back_actual_approval_command_and_audit_then_same_key_succeeds()
     {
-        await using var run=await Run.StartAsync();var id=await BankSafetyProposal(run);var delegation=new BankWorkDelegations();var probe=new BankWorkRevokeAfterSave(delegation);
-        var execution=new WorkDecisionExecutionFenceV1();var authority=new WorkDecisionAuthorityV1(new BankWorkAllowedAuthority(),execution);
-        await using var scope=new BankWorkScope(run,Approver,authority,execution,delegation,probe);
-        var request=new WorkDecisionRequestV1("1",true,null,Guid.NewGuid());
-        Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>scope.Host.DecideAsync(WorkDecisionHostV1.BankAccount,id,request,"bank-work-revoked",default))).Status);
+        await using var run=await Run.StartAsync();var id=await BankSafetyProposal(run);
+        await using var proof=await NativeBankDelegationProof.CreateAsync(run,false);
+        var before=proof.Clock.Now;var probe=new BankLeaseSaved(()=>proof.Clock.Now=before.AddHours(2));
+        await using var scope=proof.Open(probe);
+        var request=new WorkDecisionRequestV1("1",true,null,proof.Id);
+        Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>scope.Host.DecideAsync(WorkDecisionHostV1.BankAccount,id,request,"bank-work-expired",default))).Status);
         Assert.True(probe.Saved);Assert.Empty(scope.Database.ChangeTracker.Entries());Assert.False(scope.Writer.HasPendingDrafts);
         Assert.Equal(1L,await run.ScalarAsync<long>("SELECT Version FROM finance.BankAccounts WHERE Id=@id",("@id",id)));
         Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.Commands WHERE CommandName=@c AND BankAccountId=@id",("@c",FinanceBankAccountService.ApproveCommand),("@id",id)));
         Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'finance.bank-account.approved.v1' AND EntityId=@id",("@id",id.ToString("D"))));
-        delegation.Live=true;probe.Enabled=false;
-        Assert.Equal("Approved",(await scope.Host.DecideAsync(WorkDecisionHostV1.BankAccount,id,request,"bank-work-revoked",default)).State);
-        Assert.True((await scope.Host.DecideAsync(WorkDecisionHostV1.BankAccount,id,request,"bank-work-revoked",default)).Replayed);
+        proof.Clock.Now=before;probe.Enabled=false;
+        Assert.Equal("Approved",(await scope.Host.DecideAsync(WorkDecisionHostV1.BankAccount,id,request,"bank-work-expired",default)).State);
+        Assert.True((await scope.Host.DecideAsync(WorkDecisionHostV1.BankAccount,id,request,"bank-work-expired",default)).Replayed);
     }
 
     // Existing real SQL fixture, owner, collector and transaction writer. Permission/currency/delegation availability
@@ -86,9 +87,12 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
             Database=new(options.Options,company);Context=new(CompanyA,actor,run.Correlation,null);
             Service=new(Database,company,user,new BankWorkPermissionBridge(authority),new SyntheticCandidates(),collector,
                 new(new(FinanceBankAccountService.ProposeCommand,["SENTETIK"],"Web"),new(FinanceBankAccountService.ApproveCommand,["SENTETIK"],"Web")),TimeProvider.System,Writer);
-            var source=new FinanceBankAccountWorkInboxSourceV1(Database,new FinanceWorkInboxFence(company,user,authority));
+            IWorkInboxSourceV1 source=delegations is NativeBankDelegationProof { IsIban:true }
+                ? new FinanceBankAccountIbanChangeWorkInboxSourceV1(Database,new FinanceWorkInboxFence(company,user,authority))
+                : new FinanceBankAccountWorkInboxSourceV1(Database,new FinanceWorkInboxFence(company,user,authority));
             var correlation=new CorrelationContext();correlation.Set(run.Correlation,null,"Web",null,null);
-            Host=new(company,user,correlation,authority,[source],delegations,execution,null!,null!,bankAccounts:Service);
+            Host=new(company,user,correlation,authority,[source],delegations,execution,null!,null!,bankAccounts:Service,
+                delegationLeases:(delegations as NativeBankDelegationProof)?.Factory(company,user,correlation,Database));
         }
         public async ValueTask DisposeAsync(){try{await Database.DisposeAsync();}finally{auditScope.Dispose();}}
     }
@@ -101,6 +105,5 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
     {public Task<PermissionScope> RevalidatePermissionScopeAsync(string p,Guid c,CancellationToken token=default)=>Task.FromResult(new PermissionScope(true,true,new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));}
     private sealed class BankWorkDelegations:IWorkDelegationReaderV1
     {public bool Live=true;public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken token=default)=>Task.FromResult<WorkDelegationViewV1?>(Live?new(id,CompanyA,item.Kind,ErpPermissions.FinanceBankAccountApprove,Guid.NewGuid(),Guid.NewGuid(),DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),DateTimeOffset.UtcNow,"SENTETIK",null,null,null):null);}
-    private sealed class BankWorkRevokeAfterSave(BankWorkDelegations delegation):SaveChangesInterceptor
-    {public bool Saved;public bool Enabled=true;public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData data,int result,CancellationToken token=default){Saved=true;if(Enabled)delegation.Live=false;return ValueTask.FromResult(result);}}
+
 }

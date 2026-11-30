@@ -19,16 +19,17 @@ public sealed class WorkBankAccountDecisionHostTests
     private static BankAccountView Value()=>new(Id,Company,Currency,"SENTETIK safe display",true,true,"2");
     private static BankAccountApprovalReceiptV1 Receipt()=>new(Company,Id,"finance.bank-account.approve",Actor,At.AddHours(1));
     [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public async Task Approve_and_old_key_replay_use_native_immutable_command_not_the_current_bank_revision(bool replay)
+    [InlineData(false,false)] [InlineData(true,false)] [InlineData(false,true)] [InlineData(true,true)]
+    public async Task Approve_and_old_key_replay_use_native_immutable_command_not_the_current_bank_revision(bool replay,bool delegated)
     {
         var run=new Rig();run.Source.Pending=!replay;run.Source.Version=replay?"4":"1";
         run.Owner.Answer=new(CommandOutcome.Succeeded,Value(),replay,replay?"SENTETIK-original":"SENTETIK-work",[],Receipt());
         var preview=await run.Host.PreviewAsync(run.Source.Kind,Id,default);Assert.False(preview.ApprovalReasonRequired);Assert.False(preview.RejectionSupported);
         Assert.Equal((Maker,At),(preview.BankAccount!.ProposedBy,preview.BankAccount.ProposedAtUtc));Assert.Equal(run.Source.Version,preview.BankAccount.Account.Version);
-        var result=await run.Host.DecideAsync(run.Source.Kind,Id,new("1",true,null),"original-key",default);
+        var result=await run.Host.DecideAsync(run.Source.Kind,Id,new("1",true,null,delegated?Guid.NewGuid():null),"original-key",default);
         Assert.Equal(("Approved",replay),(result.State,result.Replayed));Assert.Equal(new BankAccountApproveRequest(Id,"1"),run.Owner.Captured);
         Assert.Equal("original-key",run.Owner.Key);Assert.Equal(replay?"SENTETIK-original":"SENTETIK-work",result.OriginalCorrelationId);
+        Assert.False(run.Delegations.Held);Assert.Equal(delegated?1:0,run.Delegations.Disposals);
     }
     [Theory]
     [InlineData("proof")] [InlineData("company")] [InlineData("id")] [InlineData("currency")] [InlineData("name")] [InlineData("active")] [InlineData("version")]
@@ -77,7 +78,7 @@ public sealed class WorkBankAccountDecisionHostTests
         public readonly Source Source=new();public readonly Delegations Delegations=new();public readonly Owner Owner;public readonly WorkDecisionHostV1 Host;
         public Rig(string actor=Actor){var company=new CompanyContext();company.Set(Company);var correlation=new CorrelationContext();correlation.Set("SENTETIK-work",null,"Web",null,null);var execution=new WorkDecisionExecutionFenceV1();
             var authority=new WorkDecisionAuthorityV1(new WorkInventoryTransferLossDecisionHostTests.LossAuthority(),execution);Owner=new();
-            Host=new(company,new WorkInventoryTransferLossDecisionHostTests.LossUser(Company,actor),correlation,authority,[Source],Delegations,execution,null!,null!,bankAccounts:Owner);}
+            Host=new(company,new WorkInventoryTransferLossDecisionHostTests.LossUser(Company,actor),correlation,authority,[Source],Delegations,execution,null!,null!,bankAccounts:Owner,delegationLeases:Delegations);}
     }
     private sealed class Source:IWorkApprovalDecisionSourceV1
     {
@@ -95,6 +96,21 @@ public sealed class WorkBankAccountDecisionHostTests
         public Task<ReadResult<BankAccountMasterPage>> ListMasterAsync(FinanceContext c,CancellationToken t)=>throw new NotSupportedException();
         public Task<ReadResult<BankAccountCurrencyCandidates>> CurrencyCandidatesAsync(FinanceContext c,CancellationToken t)=>throw new NotSupportedException();
     }
-    private sealed class Delegations:IWorkDelegationReaderV1
-    {public bool Live=true;public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken t=default)=>Task.FromResult<WorkDelegationViewV1?>(Live?new(id,Company,item.Kind,ErpPermissions.FinanceBankAccountApprove,Guid.NewGuid(),Guid.NewGuid(),At,DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),At,"SENTETIK",null,null,null):null);}
+    // Explicit lifetime protocol only; SQL read/range-lock evidence lives in the native Bank fixture.
+    private sealed class Delegations:IWorkDelegationReaderV1,IWorkDecisionDelegationLeaseFactoryV1
+    {
+        public bool Live=true;public bool Held;public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id,IWorkInboxSourceV1 source,WorkInboxItemV1 item,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();Assert.False(Held);if(!Live)throw new WorkDecisionException(403);
+            Held=true;return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner):IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token){token.ThrowIfCancellationRequested();Assert.True(owner.Held);if(!owner.Live)throw new WorkDecisionException(403);}
+            public void RequireOwnerCompleted(CancellationToken token)=>RequireCurrent(token);
+            public void Dispose(){Assert.True(owner.Held);owner.Held=false;owner.Disposals++;}
+        }
+        public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken t=default)=>Task.FromResult<WorkDelegationViewV1?>(Live?new(id,Company,item.Kind,ErpPermissions.FinanceBankAccountApprove,Guid.NewGuid(),Guid.NewGuid(),At,DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),At,"SENTETIK",null,null,null):null);
+    }
 }

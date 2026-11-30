@@ -93,6 +93,7 @@ public sealed class WorkBankAccountIbanDecisionHostTests
         Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.PreviewAsync(WorkDecisionHostV1.BankAccountIbanChange, Id, default))).Status);
         var result = await run.Host.DecideAsync(WorkDecisionHostV1.BankAccountIbanChange, Id, new("3", true, null, Guid.NewGuid()), "old-key", default);
         Assert.True(result.Replayed); Assert.Equal(Maker, run.Delegations.Maker);
+        Assert.False(run.Delegations.Held); Assert.Equal(1, run.Delegations.Disposals);
         run.Delegations.Live = false;
         Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.DecideAsync(WorkDecisionHostV1.BankAccountIbanChange, Id, new("3", true, null, Guid.NewGuid()), "old-key", default))).Status);
     }
@@ -122,7 +123,7 @@ public sealed class WorkBankAccountIbanDecisionHostTests
             var correlation = new CorrelationContext(); correlation.Set("SENTETIK-work", null, "Web", null, null);
             var execution = new WorkDecisionExecutionFenceV1();
             Host = new(Company, User, correlation, new WorkDecisionAuthorityV1(Authority, execution), [Source], Delegations, execution,
-                null!, null!, bankAccounts: Owner, bankAccountCompanies: reader);
+                null!, null!, bankAccounts: Owner, bankAccountCompanies: reader, delegationLeases: Delegations);
         }
     }
     private sealed class Source : IWorkApprovalDecisionVersionSourceV1
@@ -168,9 +169,23 @@ public sealed class WorkBankAccountIbanDecisionHostTests
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string p, Guid company, CancellationToken token = default)
         { Permissions.Add(p); return Task.FromResult(new PermissionScope(Granted, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
     }
-    private sealed class Delegations : IWorkDelegationReaderV1
+    private sealed class Delegations : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
-        public bool Live = true; public string? Maker;
+        public bool Live = true; public string? Maker; public bool Held; public int Disposals;
+        // Synthetic lifetime contract; the existing historical maker assertion still binds the actual selected item.
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested(); Assert.False(Held); Maker = item.PreparedBy;
+            if (!Live) throw new WorkDecisionException(403);
+            Held = true; return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner) : IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token)
+            { token.ThrowIfCancellationRequested(); Assert.True(owner.Held); if (!owner.Live) throw new WorkDecisionException(403); }
+            public void RequireOwnerCompleted(CancellationToken token) => RequireCurrent(token);
+            public void Dispose() { Assert.True(owner.Held); owner.Held = false; owner.Disposals++; }
+        }
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken token = default)
         { Maker = item.PreparedBy; return Task.FromResult<WorkDelegationViewV1?>(Live ? new(id, Company, item.Kind, ErpPermissions.FinanceBankAccountApprove,
             Guid.NewGuid(), Guid.NewGuid(), At, DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), At, "SENTETIK", null, null, null) : null); }
