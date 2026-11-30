@@ -64,6 +64,10 @@ public sealed class SalesOrderHeaderRevisionSqlServerRelationalAcceptanceTests
             SalesPermissionManifestV1.DraftsCreate, SalesPermissionManifestV1.OrdersApprove, SalesPermissionManifestV1.OrdersHeaderWrite,
             SalesPermissionManifestV1.OrdersPriceRead);
         using var client = run.Client(subject, CompanyA);
+        // The real decision is made by a different synthetic Identity actor (YOL-D23).
+        var (checker, checkerId) = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SalesPermissionManifestV1.OrdersApprove);
+        Assert.NotEqual(actorId, checkerId);
+        using var decisionClient = run.Client(checker, CompanyA);
         var draftPath = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}";
         var terms = new SalesDueTermsV1([
             new SalesDueInstalmentV1(1, SalesDueBasisNamesV1.OrderDate, 30, "40"),
@@ -133,7 +137,7 @@ public sealed class SalesOrderHeaderRevisionSqlServerRelationalAcceptanceTests
             Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
         }
 
-        using (var approved = await client.SendAsync(State($"{draftPath}/approval", "SENTETIK-approve-rev1", "6")))
+        using (var approved = await decisionClient.SendAsync(State($"{draftPath}/approval", "SENTETIK-approve-rev1", "6")))
         {
             Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         }
@@ -152,13 +156,17 @@ public sealed class SalesOrderHeaderRevisionSqlServerRelationalAcceptanceTests
             SalesPermissionManifestV1.DraftsCreate, SalesPermissionManifestV1.OrdersApprove, SalesPermissionManifestV1.OrdersHeaderWrite,
             SalesPermissionManifestV1.OrdersPriceRead);
         using var client = run.Client(subject, CompanyA);
+        // The real decision is made by a different synthetic Identity actor (YOL-D23).
+        var (checker, checkerId) = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SalesPermissionManifestV1.OrdersApprove);
+        Assert.NotEqual(actorId, checkerId);
+        using var decisionClient = run.Client(checker, CompanyA);
         var draftPath = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}";
         var terms = new SalesDueTermsV1([new SalesDueInstalmentV1(1, SalesDueBasisNamesV1.OrderDate, 45, "100")]);
         SalesDraftHeaderRevisionRequest Body(string version, string reason, Guid? owner) => new(version, reason, draft.Header.PartyId,
             draft.Header.CompanyAccountId, Currency, null, null, owner, terms);
-        async Task SendAsync(HttpRequestMessage request)
+        async Task SendAsync(HttpRequestMessage request, HttpClient? sender = null)
         {
-            using var response = await client.SendAsync(request);
+            using var response = await (sender ?? client).SendAsync(request);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
@@ -167,7 +175,7 @@ public sealed class SalesOrderHeaderRevisionSqlServerRelationalAcceptanceTests
         // (b) A Preparing order's in-place change: its own reason, trimmed (v5 → v6).
         await SendAsync(Post($"{draftPath}/header-revision", "SENTETIK-r-preparing", Body("5", "  SENTETIK-HAZIRLIK-GEREKCESI  ", actorId)));
         await SendAsync(State($"{draftPath}/submission", "SENTETIK-r-submit", "6"));
-        await SendAsync(State($"{draftPath}/approval", "SENTETIK-r-approve", "7"));
+        await SendAsync(State($"{draftPath}/approval", "SENTETIK-r-approve", "7"), decisionClient);
         // (a) SAT-D126: the approved order (with an earlier archive) changes only its sales owner — in place, still approved (v8 → v9).
         await SendAsync(Post($"{draftPath}/header-revision", "SENTETIK-r-d126", Body("8", "SENTETIK-D126-GEREKCESI", null)));
         Assert.Equal(("Approved", 1, 1), (
