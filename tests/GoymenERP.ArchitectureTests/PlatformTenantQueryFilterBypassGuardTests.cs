@@ -608,7 +608,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured 5589a5a5 -> ae11fdc4; semantic K3 acceptance remains pending.
                 // Final release regressions: +2 native SQL facts; measured eed82ad2 -> b08acf77; SQL and K3 pending.
                 // Measured 5ba6e546 -> 3f3b8def: +1 native receipt rejection commit/dispose release regression; SQL NOT_RUN.
-                        "c645f0feebe94ba062721ef672373adc1ac277f6c910e0c8685e4c6df0e94fce",
+                // Repair wrapper regressions: +2 methods / +5 executions, ordinal-sorted (c645f0fe -> 56d2d0b4).
+                "56d2d0b486a4741eb0a4b9405b1c57fe975653518698c8a016be14bce67abc7c",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
