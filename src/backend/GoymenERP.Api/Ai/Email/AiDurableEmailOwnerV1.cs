@@ -132,6 +132,7 @@ public sealed class AiDurableEmailOwnerV1(IAiCommandLedgerV1 ledger, IDocumentRe
         _ = await ViewAsync(record, scope, token);
         await Fence(scope, token);
         var now = clock.GetUtcNow();
+        if (now >= record.ExpiresAtUtc) throw Failure(409, "email_preview_stale");
         var next = record with { State = AiCommandStateV1.Approved, Version = checked(record.Version + 1),
             ApprovalId = Guid.NewGuid(), ApprovedBy = scope.ActorId.ToString("D"), ApprovedAtUtc = now,
             ResultVersion = QueuedVersion };

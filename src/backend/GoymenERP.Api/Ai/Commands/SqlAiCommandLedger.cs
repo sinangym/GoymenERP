@@ -28,7 +28,8 @@ public sealed class SqlAiCommandLedger(IAiCommandPersistenceV1 persistence) : IA
             if (record.CompanyId != companyId || record.PreviewId != previewId || stored.CompanyId != companyId
                 || stored.PreviewId != previewId || record.State != (AiCommandStateV1)stored.State
                 || record.Version != stored.Version || record.Preview.Id != previewId
-                || record.ExpiresAtUtc != record.Preview.ExpiresAtUtc
+                || record.ExpiresAtUtc > record.Preview.ExpiresAtUtc
+                || record.ExpiresAtUtc <= record.Preview.CreatedAtUtc
                 || !string.Equals(record.ActorId, stored.ActorId, StringComparison.Ordinal)
                 || !string.Equals(Binding(record), stored.BindingSha256, StringComparison.Ordinal))
                 throw new JsonException("AI command stored identity does not match its state.");
