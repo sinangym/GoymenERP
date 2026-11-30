@@ -42,23 +42,23 @@ public sealed partial class ProductPriceListSqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task Price_list_Work_native_post_save_delegation_refusal_rolls_back_real_audit_attempt_and_publication_then_original_retry_has_one_effect()
     {
-        foreach (var fault in new[] { "delegation", "human-read" })
+        // Native expiry replaces the former boolean delegation observation, preserving rollback and original-key retry.
+        await ProductDelegationBoundaryAsync("save-expiry");
         {
             await using var run = await Run.StartAsync(); var id = await PublishSafetyPrepare(run);
             await using var scope = new PublishSafetyScope(run, Guid.NewGuid()); var rig = PricePurposeHost(scope);
             var target = await scope.Database.Versions.Where(row => row.PriceListId == id).Select(row => row.VersionId).SingleAsync();
-            var request = new WorkDecisionRequestV1("1", true, null, Guid.NewGuid()); var observed = false;
+            var request = new WorkDecisionRequestV1("1", true, null); var observed = false;
             scope.Authority.Before = () =>
             {
                 if (!scope.Probe.Saved) return;
                 observed = true;
-                if (fault == "delegation") rig.Delegations.Live = false;
-                else rig.Authority.ReadGranted = false;
+                rig.Authority.ReadGranted = false;
             };
             Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => rig.Host.DecideAsync(WorkDecisionHostV1.ProductPriceList,
                 target, request, "delegated-original", default))).Status);
             Assert.True(observed); scope.AssertClean(); await PublishSafetyDurable(run, id, false, 0, 0);
-            scope.Reset(); rig.Delegations.Live = true; rig.Authority.ReadGranted = true;
+            scope.Reset(); rig.Authority.ReadGranted = true;
             Assert.False((await rig.Host.DecideAsync(WorkDecisionHostV1.ProductPriceList, target, request, "delegated-original", default)).Replayed);
             await PublishSafetyDurable(run, id, true, 1, 1);
         }
@@ -67,7 +67,7 @@ public sealed partial class ProductPriceListSqlServerRelationalAcceptanceTests
     private static (WorkDecisionHostV1 Host, PricePurposeDelegations Delegations, PricePurposeSqlAuthority Authority) PricePurposeHost(PublishSafetyScope scope)
     {
         var execution = new WorkDecisionExecutionFenceV1(); var delegations = new PricePurposeDelegations();
-        var ownerAuthority = new PricePurposeSqlAuthority(scope.Authority);
+        var ownerAuthority = new PricePurposeSqlAuthority(scope.Authority, () => scope.User.UserId);
         var authority = new WorkDecisionAuthorityV1(ownerAuthority, execution);
         var service = new GuardedProductPriceListService(new(scope.ServiceCompany, scope.User, authority,
             new(scope.Database, scope.ServiceCompany, scope.Collector, TimeProvider.System), TimeProvider.System, null, _ => true), scope.Writer);
@@ -75,9 +75,17 @@ public sealed partial class ProductPriceListSqlServerRelationalAcceptanceTests
         var correlation = new CorrelationContext(); correlation.Set("SENTETIK-work-price", null, "Web", null, null);
         return (new(scope.ServiceCompany, scope.User, correlation, authority, [source], delegations, execution, null!, null!, productPriceLists: service), delegations, ownerAuthority);
     }
-    private sealed class PricePurposeSqlAuthority(IErpAuthorityRevalidationService publish) : IErpAuthorityRevalidationService
+    private sealed class PricePurposeSqlAuthority(IErpAuthorityRevalidationService publish, Func<string> actor) : IErpAuthorityRevalidationService
     {
         public bool ReadGranted = true;
+        public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid company, CancellationToken token = default)
+        {
+            var scopes = new Dictionary<string, PermissionScope>();
+            foreach (var permission in permissions)
+                scopes.Add(permission, await RevalidatePermissionScopeAsync(permission, company, token));
+            return new(company, actor(), new AuthorizationSnapshot("SENTETIK-price-purpose-authority", new HashSet<Guid> { company }, scopes));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken token = default) =>
             permission == ProductPriceListPermissionsV1.Publish ? publish.RevalidatePermissionScopeAsync(permission, company, token)
                 : permission == ProductPriceListPermissionsV1.Read ? Task.FromResult(ReadGranted ? GrantedScope() : PermissionScope.Denied)

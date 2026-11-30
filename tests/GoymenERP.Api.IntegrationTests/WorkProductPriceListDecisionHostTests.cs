@@ -97,16 +97,26 @@ public sealed class WorkProductPriceListDecisionHostTests
         Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => rig.Host.DecideAsync(WorkDecisionHostV1.ProductPriceList, Target, new("7", true, null), "other-key", default))).Status);
         Assert.Equal(1, rig.Owner.Publishes);
     }
+    [Fact]
+    public async Task Selected_delegation_uses_explicit_lifetime_lease_and_preserves_native_positive_result()
+    {
+        var rig = new Rig(); var delegation = Guid.NewGuid();
+        var result = await rig.Host.DecideAsync(WorkDecisionHostV1.ProductPriceList, Target, new("7", true, null, delegation), "SENTETIK-key", default);
+        Assert.False(result.Replayed); Assert.Equal(1, rig.Owner.Publishes);
+        Assert.Equal(delegation, rig.Lease.Opened); Assert.True(rig.Lease.Completed); Assert.True(rig.Lease.Disposed);
+    }
+
     private sealed class Rig
     {
         public readonly CompanyContextProbe Company = new(); public readonly User User = new(); public readonly Authority Authority = new(); public readonly Source Source = new();
         public readonly Owner Owner; public readonly WorkDecisionHostV1 Host;
+        public readonly ControlledLease Lease = new();
         public Rig()
         {
             Authority.ActorSource=()=>User.UserId;
             var service = DispatchProxy.Create<IProductPriceListServiceV1, Owner>(); Owner = (Owner)(object)service;
             var correlation = new CorrelationContext(); correlation.Set("corr", null, "Web", null, null); var execution = new WorkDecisionExecutionFenceV1();
-            Host = new(Company, User, correlation, new WorkDecisionAuthorityV1(Authority, execution), [Source], new Delegations(), execution, null!, null!, productPriceLists: service);
+            Host = new(Company, User, correlation, new WorkDecisionAuthorityV1(Authority, execution), [Source], new Delegations(), execution, null!, null!, productPriceLists: service, delegationLeases: Lease);
         }
     }
     private sealed class Source : IWorkApprovalDecisionVersionSourceV1
@@ -158,6 +168,16 @@ public sealed class WorkProductPriceListDecisionHostTests
         }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string p,Guid c,CancellationToken t=default)
         {Asked.Add(p);return Task.FromResult(new PermissionScope(p!=Denied || Narrow,!(p==Denied && Narrow),new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));}
+    }
+    // Synthetic host-only lease. SQL lock/expiry semantics are exercised by the Product native acceptance partial.
+    private sealed class ControlledLease : IWorkDecisionDelegationLeaseFactoryV1, IWorkDecisionDelegationLeaseV1
+    {
+        public Guid Opened; public bool Completed, Disposed;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        { Opened = id; return Task.FromResult<IWorkDecisionDelegationLeaseV1>(this); }
+        public void RequireCurrent(CancellationToken token) { token.ThrowIfCancellationRequested(); Assert.False(Disposed); }
+        public void RequireOwnerCompleted(CancellationToken token) { RequireCurrent(token); Completed = true; }
+        public void Dispose() { Assert.False(Disposed); Disposed = true; }
     }
     private sealed class Delegations : IWorkDelegationReaderV1 { public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken t = default) => Task.FromResult<WorkDelegationViewV1?>(null); }
 }
