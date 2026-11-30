@@ -73,7 +73,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("\\b(?:(?:entry|parent)\\s*\\.\\s*OriginalValues|original)\\s*\\.\\s*(?<api>GetValue)\\s*<|\\b(?:image|before|line|x)\\s*[!?]?\\s*\\[[^\\]]+\\]\\s*[!?]?\\s*\\.\\s*(?<api>GetValue)\\s*<", 7),
             ]),
             // System.Text.Json JsonElement/JsonNode scalar access; exact source pins its parse and receiver declarations.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.RemainderDecisionReceipt.cs"] = new("c490b81486cb2696298d5283ee0e892bb042a5aa7111ad694a9aeeb4ba116cd1",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.RemainderDecisionReceipt.cs"] = new("06b2d48e15324a897aa095d2a7d8f069c48901e7697bb63615c7bfaf767b28bc",
             [
                 new("\\b(?:doc\\s*\\.\\s*RootElement|link|root|callElement|element|source|scope|oldLine|line)\\s*\\.\\s*(?<api>GetProperty)\\s*\\(", 6),
             ]),

@@ -493,7 +493,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AK-7b (URT-D112): +1 counted output host fact, ordinal-sorted; SQL execution NOT_RUN (0be0493b… -> a93a2623…).
                 // Source candidate cf039b3eb: measured a93a2623 -> a4b2def3; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured a4b2def3 -> b0673b21; execution and K3 pending.
-                "b0673b219b36096e4fa67dfe8093ddc6cd42081b9826005ca2d8d7cd2be13b5c",
+                "212599fbb68be4d120555223aefa38ee03a4c2039964d0a49a1fe5d0f46278bb",
 
             // organization
             // ORG master edit: +2 OrganizationMasterDataSqlServerRelationalAcceptanceTests facts (6b504dac… -> 3bad6ad8…).
@@ -1563,8 +1563,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 3 }),
                 // Injected exact native owner context only; explicit holder DTO, no context construction or additional database bypass.
                 // Re-fingerprinted for native weighing/customer-return delegation: same database API counts; SQL and final K3 pending.
-                // Native owner cohort: Finance18, Product2, Logistics4 and Inventory2; injected exact contexts only, explicit holder DTO creation. SQL and final K3 pending.
-                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("dc4e583b2defacb7ffd26d9c2bea54a593168381a88fc2d9369946fdbf5f8ff6",
+                // Native owner cohort: Finance18, Product2, Logistics4, Inventory2 and Manufacturing plans; injected exact contexts only. SQL and final K3 pending.
+                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("e6f430a28d6c44176f5265d7ae8a0b96ca0700a28bd0e0b245f512036e6c888a",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["GetDbConnection"] = 1 }),
                 // B3 supplier confirmation: SqlClient classifies only unique-key/deadlock failures; no new connection or raw SQL; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("022e03a6efdf63b1708f64555c40ee562f2fe62ad3b3790c65b51fa55f0512b6",
@@ -1800,7 +1800,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialInvoiceImportApprovalServiceV1.ApprovalSafety.cs"] =
-                    new("295052cffad5fc5cf61c6c74b75cde6456eeade1bec817d1c2249427be1d2e03",
+                    new("ae869074e23f50caa34cef1848a7d829c5989819a1b3572d9116f191975f0c30",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceServiceV1.ApprovalSafety.cs"] =
@@ -1841,12 +1841,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryPurchaseInvoiceCostStoreV1.UnorderedBaseUnit.cs"] =
-                    new("33af55d43159f7fd822b7885cc1f32351f2a21e59a8c815e1bef1fdb26b955a2",
+                    new("e3fd4bfb8e7173bc53b3c0b58edb5c65dd97c26d3c326b1b67a3ce4872ce85ac",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryPurchaseInvoiceCostStoreV1.UnorderedBaseUnitShares.cs"] =
                     // A9: per-invoice-line frozen receipt shares, unchanged provider error classification; full K3 pending.
-                    new("b340e78e7b5ef8c7ee5110059294c4f621080ee522a6a9214e85d3c0e146e733",
+                    new("26444c48b5c5bde8b039498511928ff776bd3d4b41e087e0a6e97958afba8b5b",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationMasterDataService.CompanyTaxIdApprovalSafety.cs"] =
@@ -1867,7 +1867,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedOrderApproval.cs"] =
-                    new("b9a896a825b830a8d676c7b8065791172f7f59e9628535010fb04facdf5ad29f",
+                    new("e6d343fcc8f35e1d44ffc828eeb5c365348a08b8ccff8ebec5364bca8890b0ab",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ContractDiscountDecisionSafety.cs"] =
@@ -1899,7 +1899,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.RequestApprovalSafety.cs"] =
-                    new("ad9dfee2b81892197cb6e64b6d6bafe5c800d8a23bf582fd0800951176e55b5a",
+                    new("244711912385d00bc3160f6d4b367e18c8b98ed365b12c741396bc3824595232",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.RiskExceptionDecisionSafety.cs"] =
