@@ -8,11 +8,96 @@ using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
+    [CounterpartySqlServerTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_acceptance_two_physical_lines_keep_independent_invoice_capacity_cost_and_original_replay(bool sameInvoiceLine)
+    {
+        await using var run = await Run.StartAsync();
+        var first = await NativeBaseReceiptAsync(run, "ACCEPTANCE-LINE-A", 10m);
+        // Both are actual seeded company locations. Separate current pools preserve the existing virgin-pool prerequisite.
+        var secondLocation = await run.ScalarAsync<Guid>(
+            "SELECT TOP(1) Id FROM organization.Locations WHERE CompanyId=@company AND Id<>@first ORDER BY Id",
+            ("@company", CompanyA), ("@first", first.Request.LocationId));
+        var second = await NativeBaseReceiptAsync(run, "ACCEPTANCE-LINE-B", 10m,
+            acceptanceId: first.Request.Source.AcceptanceId, locationId: secondLocation);
+        Assert.Equal(first.Request.Source.AcceptanceId, second.Request.Source.AcceptanceId);
+        Assert.NotEqual(first.Request.Source.AcceptanceLineId, second.Request.Source.AcceptanceLineId);
+        Assert.NotEqual(first.Request.MovementId, second.Request.MovementId);
+        var firstPhysicalHash = await run.ScalarAsync<string>("SELECT PayloadHash FROM inventory.Movements WHERE Id=@id", ("@id", first.Request.MovementId));
+        var secondPhysicalHash = await run.ScalarAsync<string>("SELECT PayloadHash FROM inventory.Movements WHERE Id=@id", ("@id", second.Request.MovementId));
+        var prior = PartialBaseCostEvent(BaseReceiptCostEvent(first.Request, first.Result), 4m, 40m);
+        await ApplyInvoiceCostCore(run, prior, new FirstCostPrerequisites());
+        var whole = BaseReceiptCostEvent(first.Request, first.Result);
+        var invoice = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostSourceV1>(whole.PayloadJson, PurchaseCostJson)!;
+        var line = invoice.Lines![0];
+        var a = line.UnorderedGoodsCostSource! with { MatchedQuantity = 6m, AcceptedQuantity = 10m };
+        var other = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostSourceV1>(BaseReceiptCostEvent(second.Request, second.Result).PayloadJson, PurchaseCostJson)!.Lines![0];
+        var b = other.UnorderedGoodsCostSource! with { AcceptedQuantity = 10m };
+        var firstLine = line with { Net = 120m, UnorderedGoodsCostSource = null, UnorderedGoodsCostShares = [a],
+            QuantityProof = line.QuantityProof! with { Quantity = 6m } };
+        var secondLine = other with { LineNo = 2, Net = 300m, UnorderedGoodsCostSource = null, UnorderedGoodsCostShares = [b] };
+        invoice = invoice with { Net = 420m, Lines = sameInvoiceLine
+            ? [firstLine with { Net = 420m, UnorderedGoodsCostShares = [a, b], QuantityProof = firstLine.QuantityProof! with { Quantity = 16m } }]
+            : [firstLine, secondLine] };
+        var combined = whole with { PayloadJson = JsonSerializer.Serialize(invoice, PurchaseCostJson) };
+        // A different logical line cannot borrow another receipt's physical tuple, even in the same acceptance.
+        var aliased = invoice with { Net = 120m, Lines = [firstLine with {
+            UnorderedGoodsCostShares = [a with { AcceptanceLineId = b.AcceptanceLineId }] }] };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ApplyInvoiceCostCore(run,
+            combined with { PayloadJson = JsonSerializer.Serialize(aliased, PurchaseCostJson) }, new FirstCostPrerequisites()));
+        // The same native line remains capped across earlier and current invoice applications.
+        var excessive = invoice with { Net = 421m, Lines = [firstLine with { Net = 421m,
+            UnorderedGoodsCostShares = [a with { MatchedQuantity = 7m }], QuantityProof = firstLine.QuantityProof! with { Quantity = 7m } }] };
+        await Assert.ThrowsAsync<OutboxPermanentFailureException>(() => ApplyInvoiceCostCore(run,
+            combined with { PayloadJson = JsonSerializer.Serialize(excessive, PurchaseCostJson) }, new FirstCostPrerequisites()));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
+        await ApplyInvoiceCostCore(run, combined, new FirstCostPrerequisites());
+        var retained = await run.ScalarAsync<string>("SELECT ResultJson FROM inventory.PurchaseInvoiceCostApplications WHERE SourceEventId=@id", ("@id", combined.EventId));
+        var applied = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostApplicationResultV1>(retained, PurchaseCostJson)!;
+        Assert.Equal(2, applied.UnorderedBaseUnitInvoiceShares!.Count);
+        Assert.All(applied.UnorderedBaseUnitInvoiceShares, share => Assert.True(share.PoolRecognized));
+        Assert.Equal(sameInvoiceLine ? 1 : 2, applied.UnorderedBaseUnitInvoiceShares.Select(x => x.InvoiceLineId).Distinct().Count());
+        // Same fiscal line distributes its exact net by quantity; distinct lines retain their own exact net.
+        var firstValue = sameInvoiceLine ? 197.5m : 160m;
+        var secondValue = sameInvoiceLine ? 262.5m : 300m;
+        Assert.Equal(firstValue / 10m, await run.ScalarAsync<decimal>("SELECT AverageCostPerBaseUnit FROM inventory.ExactCostPools WHERE LocationId=@id AND ProductId=@product",
+            ("@id", first.Request.LocationId), ("@product", Product)));
+        Assert.Equal(secondValue / 10m, await run.ScalarAsync<decimal>("SELECT AverageCostPerBaseUnit FROM inventory.ExactCostPools WHERE LocationId=@id AND ProductId=@product",
+            ("@id", second.Request.LocationId), ("@product", Product)));
+        await ApplyInvoiceCostCore(run, prior, new FirstCostPrerequisites());
+        await ApplyInvoiceCostCore(run, combined, new FirstCostPrerequisites());
+        Assert.Equal(retained, await run.ScalarAsync<string>("SELECT ResultJson FROM inventory.PurchaseInvoiceCostApplications WHERE SourceEventId=@id", ("@id", combined.EventId)));
+        Assert.Equal("purchase_invoice_cost_source_conflict", (await Assert.ThrowsAsync<OutboxPermanentFailureException>(() =>
+            ApplyInvoiceCostCore(run, combined with { PayloadJson = JsonSerializer.Serialize(excessive, PurchaseCostJson) }, new FirstCostPrerequisites()))).Code);
+        Assert.Equal(3, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceCostApplications"));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", InventoryPurchaseInvoiceCostInboxV1.ConsumerName)));
+        Assert.Equal(firstPhysicalHash, await run.ScalarAsync<string>("SELECT PayloadHash FROM inventory.Movements WHERE Id=@id", ("@id", first.Request.MovementId)));
+        Assert.Equal(secondPhysicalHash, await run.ScalarAsync<string>("SELECT PayloadHash FROM inventory.Movements WHERE Id=@id", ("@id", second.Request.MovementId)));
+        var guard = Assert.IsType<SqlOperation>(new BindUnorderedBaseCostSharesToReceiptLines().DownOperations[0]).Sql;
+        if (sameInvoiceLine) Assert.Equal(52539, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+        else await run.ExecuteAsync(guard);
+        await using var scope = run.Factory.Services.CreateAsyncScope();
+        var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyB);
+        await using var foreignDb = new InventoryDbContext(new DbContextOptionsBuilder<InventoryDbContext>()
+            .UseSqlServer(run.Factory.DatabaseConnectionString).Options, company);
+        var foreignOwner = new InventoryPurchaseInvoiceCostStoreV1(foreignDb, company, scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(),
+            scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System, new FirstCostPrerequisites());
+        Assert.Equal("purchase_invoice_cost_company_mismatch", (await Assert.ThrowsAsync<OutboxPermanentFailureException>(() => foreignOwner.ApplyAsync(combined))).Code);
+        Assert.Equal(3, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
+    }
+
     [SqlServerFact]
     public Task One_native_base_receipt_values_two_invoice_lines_once_with_distinct_source_evidence_and_original_replay()
         => SplitBaseInvoiceCostSql(false);

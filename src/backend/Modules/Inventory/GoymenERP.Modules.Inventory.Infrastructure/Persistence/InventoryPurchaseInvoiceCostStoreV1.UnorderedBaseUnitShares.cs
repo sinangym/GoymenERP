@@ -42,14 +42,16 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
             if (await db.PurchaseInvoiceCostApplications.AnyAsync(x => x.InvoiceId == source.InvoiceId || x.AdmissionId == source.AdmissionId, token))
                 throw Invalid("purchase_invoice_cost_duplicate_invoice");
             var results = new List<InventoryUnorderedBaseUnitInvoiceShareV1>();
-            var stagedShares = new Dictionary<Guid, (InventoryUnorderedBaseUnitInvoiceShareV1 Last, ExactCostRatio Quantity, ExactCostRatio Value)>();
+            var stagedShares = new Dictionary<(Guid AcceptanceId, Guid AcceptanceLineId), (InventoryUnorderedBaseUnitInvoiceShareV1 Last, ExactCostRatio Quantity, ExactCostRatio Value)>();
             var plans = new List<(UnorderedBaseBasis Basis, InventoryUnorderedBaseUnitInvoiceShareV1 Result)>();
-            foreach (var share in source.UnorderedReceipts.OrderBy(x => x.Source.AcceptanceId).ThenBy(x => x.InvoiceLineNo).ThenBy(x => x.InvoiceLineId))
+            foreach (var share in source.UnorderedReceipts.OrderBy(x => x.Source.AcceptanceId).ThenBy(x => x.Source.AcceptanceLineId).ThenBy(x => x.InvoiceLineNo).ThenBy(x => x.InvoiceLineId))
             {
                 var accepted = share.Source.AcceptedQuantity!.Value;
                 var basis = await ReadUnorderedBaseUnitBasisAsync(source, share, accepted, true, token);
-                // This indexed acceptance range is the same native permanent quantity claim used by invoice costs.
-                var prior = await db.PurchaseInvoiceReceiptCostEffects.AsNoTracking().Where(x => x.AcceptanceId == share.Source.AcceptanceId)
+                // Keep the native acceptance range locked, but count only this immutable physical receipt line.
+                // ReadUnorderedBaseUnitBasisAsync binds its original command to AcceptanceLineId and movement line 1.
+                var prior = await db.PurchaseInvoiceReceiptCostEffects.AsNoTracking().Where(x => x.AcceptanceId == share.Source.AcceptanceId
+                    && x.MovementId == share.Source.MovementId && x.MovementLineNumber == 1)
                     .OrderBy(x => x.SourceEventId).ThenBy(x => x.InvoiceLineId).ToArrayAsync(token);
                 RequireCompany(source.CompanyId);
                 var batchQuantity = ExactCostRatio.Of(share.Source.MatchedQuantity); var batchValue = share.TlNetValue.Value();
@@ -73,13 +75,14 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                     InventoryPurchaseInvoiceCostApplicationResultV1? application;
                     try { application = JsonSerializer.Deserialize<InventoryPurchaseInvoiceCostApplicationResultV1>(app.ResultJson, Json); }
                     catch (JsonException) { throw BasePending(); }
-                    var retained = application?.UnorderedBaseUnitInvoiceShares?.SingleOrDefault(x => x.Source.AcceptanceId == row.AcceptanceId && x.InvoiceLineId == row.InvoiceLineId);
+                    var retained = application?.UnorderedBaseUnitInvoiceShares?.SingleOrDefault(x => x.Source.AcceptanceId == row.AcceptanceId && x.Source.AcceptanceLineId == share.Source.AcceptanceLineId
+                        && x.Source.MovementId == row.MovementId && x.InvoiceLineId == row.InvoiceLineId);
                     if (retained is null || JsonSerializer.Serialize(retained, Json) != row.ResultJson) throw BasePending();
                     quantity = quantity.Add(ExactCostRatio.Of(row.MatchedQuantity)); value = value.Add(saved.InvoiceValue.Value());
                 }
                 // Earlier fiscal lines in this same event are not yet in the database. They still
                 // consume the same receipt range and contribute value exactly once before recognition.
-                if (stagedShares.TryGetValue(share.Source.AcceptanceId, out var staged))
+                if (stagedShares.TryGetValue((share.Source.AcceptanceId, share.Source.AcceptanceLineId), out var staged))
                 {
                     if (!SameBaseReceipt(staged.Last.Source, share.Source) || staged.Last.PhysicalSourceJson != basis.PhysicalJson
                         || staged.Last.PhysicalSourceSha256 != basis.PhysicalHash || staged.Last.PoolRecognized || staged.Last.Recognition is not null)
@@ -95,7 +98,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                     accepted, share.Source.MatchedQuantity, share.TlNetValue, Ratio(quantity), Ratio(value), basis.PhysicalJson,
                     basis.PhysicalHash, complete, recognition);
                 results.Add(result); plans.Add((basis, result));
-                stagedShares[share.Source.AcceptanceId] = (result, batchQuantity, batchValue);
+                stagedShares[(share.Source.AcceptanceId, share.Source.AcceptanceLineId)] = (result, batchQuantity, batchValue);
             }
             // All actual source ranges and current pools are validated before any effect is staged.
             foreach (var plan in plans)

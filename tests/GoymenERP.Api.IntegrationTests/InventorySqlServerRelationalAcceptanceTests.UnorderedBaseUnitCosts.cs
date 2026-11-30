@@ -153,16 +153,16 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     private static async Task<(InventoryUnorderedGoodsReceiptRequestV2 Request, InventoryUnorderedGoodsReceiptResultV2 Result)> NativeBaseReceiptAsync(
-        Run run, string suffix, decimal quantity = 3m, string? heatNumber = null, string? coilNumber = null)
+        Run run, string suffix, decimal quantity = 3m, string? heatNumber = null, string? coilNumber = null, Guid? acceptanceId = null, Guid? locationId = null)
     {
         var settings = GoodsReceiptSettings(run); var day = DateOnly.FromDateTime(BaseReceiptTime.UtcDateTime);
         var profile = await settings.GetUnitProfileAsync(SettingsUnitIdentitiesV1.Piece, day);
         Assert.True(profile.IsActive && profile.EffectiveFrom <= day && (profile.EffectiveThrough is null || day <= profile.EffectiveThrough));
         var request = new InventoryUnorderedGoodsReceiptRequestV2(Guid.NewGuid(),
-            new(CompanyA, Guid.NewGuid(), Guid.NewGuid(), "1", Product, "1", profile.UnitId, profile.Profile.ProfileId,
+            new(CompanyA, acceptanceId ?? Guid.NewGuid(), Guid.NewGuid(), "1", Product, "1", profile.UnitId, profile.Profile.ProfileId,
                 profile.Profile.Version, quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), BaseReceiptTime, day), Guid.NewGuid(), Guid.NewGuid(), "SYN-BASE-COST-" + suffix,
             heatNumber, coilNumber, [], StockPartyKind.Company, CompanyA, StockPartyKind.Company, CompanyA,
-            await run.LocationOfAsync(CompanyA), BlockState.Free, Guid.NewGuid(), null, BaseQuantity: quantity);
+            locationId ?? await run.LocationOfAsync(CompanyA), BlockState.Free, Guid.NewGuid(), null, BaseQuantity: quantity);
         await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString); await connection.OpenAsync();
         await using var transaction = (DbTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
         await using var participant = await InventoryGoodsReceiptParticipant.EnlistAsync(connection, transaction, CompanyA, settings,

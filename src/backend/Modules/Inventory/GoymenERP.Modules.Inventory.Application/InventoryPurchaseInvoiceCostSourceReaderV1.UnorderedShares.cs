@@ -50,7 +50,7 @@ public static partial class InventoryPurchaseInvoiceCostSourceReaderV1
             }
             if (quantity.CompareTo(ExactCostRatio.Of(proof.Quantity)) != 0) throw UnorderedPending();
         }
-        foreach (var group in result.GroupBy(x => x.Source.AcceptanceId))
+        foreach (var group in result.GroupBy(x => (x.Source.AcceptanceId, x.Source.AcceptanceLineId)))
         {
             var first = group.First().Source;
             var claimed = ExactCostRatio.Of(0m);
@@ -64,7 +64,7 @@ public static partial class InventoryPurchaseInvoiceCostSourceReaderV1
         if (result.Count == 0 || total.CompareTo(ExactCostRatio.Of(source.Net!.Value)) != 0
             || functionalTotal.CompareTo(ExactCostRatio.Of(isTl ? source.Net!.Value : source.FunctionalNet!.Value)) != 0) throw UnorderedPending();
         return new(source.CompanyId, source.InvoiceId, source.Version, source.AdmissionId, source.InvoiceDate,
-            source.FinalizedBy!, source.OfficialDocument!, [], result.OrderBy(x => x.Source.AcceptanceId).ThenBy(x => x.InvoiceLineNo).ThenBy(x => x.InvoiceLineId).ToArray());
+            source.FinalizedBy!, source.OfficialDocument!, [], result.OrderBy(x => x.Source.AcceptanceId).ThenBy(x => x.Source.AcceptanceLineId).ThenBy(x => x.InvoiceLineNo).ThenBy(x => x.InvoiceLineId).ToArray());
     }
 
     private static bool SameUnorderedReceipt(InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1 first,

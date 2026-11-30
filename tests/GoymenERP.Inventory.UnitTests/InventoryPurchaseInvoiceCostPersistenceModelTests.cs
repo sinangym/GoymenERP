@@ -55,8 +55,8 @@ public sealed class InventoryPurchaseInvoiceCostPersistenceModelTests
             .SequenceEqual(["CompanyId", "InvoiceId"]));
         var effect = db.Model.FindEntityType(typeof(PurchaseInvoiceReceiptCostEffectRow))!;
         Assert.Contains(effect.GetIndexes(), index => index.IsUnique && index.Properties.Select(p => p.Name)
-            .SequenceEqual(["CompanyId", "AcceptanceId", "SourceEventId", "InvoiceLineId"]));
-        Assert.Equal(new[] { "CompanyId", "SourceEventId", "AcceptanceId", "InvoiceLineId" },
+            .SequenceEqual(["CompanyId", "AcceptanceId", "SourceEventId", "InvoiceLineId", "MovementId", "MovementLineNumber"]));
+        Assert.Equal(new[] { "CompanyId", "SourceEventId", "AcceptanceId", "InvoiceLineId", "MovementId", "MovementLineNumber" },
             effect.FindPrimaryKey()!.Properties.Select(x => x.Name));
     }
 
@@ -85,7 +85,9 @@ public sealed class InventoryPurchaseInvoiceCostPersistenceModelTests
     {
         using var db = Context();
         Assert.False(db.Database.HasPendingModelChanges());
-        Assert.Equal(new[] { "20261129150137_BindUnorderedBaseCostSharesToInvoiceLines", "20261129203930_BaseUnitTransferPhysicalLabelSplits" }, db.Database.GetMigrations().TakeLast(2));
+        var history = db.Database.GetMigrations().ToArray();
+        Assert.Equal(new[] { "20261129150137_BindUnorderedBaseCostSharesToInvoiceLines", "20261129203930_BaseUnitTransferPhysicalLabelSplits" }, history.TakeLast(3).Take(2));
+        Assert.EndsWith("_BindUnorderedBaseCostSharesToReceiptLines", history[^1], StringComparison.Ordinal);
         var migration = new BindUnorderedBaseCostSharesToInvoiceLines();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
@@ -95,6 +97,18 @@ public sealed class InventoryPurchaseInvoiceCostPersistenceModelTests
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
         Assert.Equal(new[] { "CompanyId", "SourceEventId", "AcceptanceId", "InvoiceLineId" },
             Assert.Single(migration.UpOperations.OfType<AddPrimaryKeyOperation>()).Columns);
+
+        var physical = new BindUnorderedBaseCostSharesToReceiptLines();
+        Assert.Empty(physical.UpOperations.OfType<SqlOperation>());
+        Assert.Empty(physical.UpOperations.OfType<AddColumnOperation>());
+        Assert.Empty(physical.UpOperations.OfType<AlterColumnOperation>());
+        var physicalGuard = Assert.IsType<SqlOperation>(physical.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52539", physicalGuard);
+        Assert.Contains("GROUP BY [CompanyId], [SourceEventId], [AcceptanceId], [InvoiceLineId]", physicalGuard);
+        Assert.Contains("UPDLOCK, HOLDLOCK", physicalGuard);
+        Assert.Single(physical.DownOperations.OfType<SqlOperation>());
+        Assert.Equal(new[] { "CompanyId", "SourceEventId", "AcceptanceId", "InvoiceLineId", "MovementId", "MovementLineNumber" },
+            Assert.Single(physical.UpOperations.OfType<AddPrimaryKeyOperation>()).Columns);
     }
 
     private static InventoryDbContext Context()

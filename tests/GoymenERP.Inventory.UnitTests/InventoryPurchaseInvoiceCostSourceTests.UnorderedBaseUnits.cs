@@ -34,6 +34,26 @@ public sealed partial class InventoryPurchaseInvoiceCostSourceTests
         Assert.Equal(new[] { 4m, 6m }, shares.Select(x => x.Source.MatchedQuantity));
         Assert.Equal(0, shares[0].TlNetValue.Value().CompareTo(ExactCostRatio.Of(40m)));
         Assert.Equal(0, shares[1].TlNetValue.Value().CompareTo(ExactCostRatio.Of(120m)));
+
+        // Distinct lines of one native acceptance have independent physical identity and capacity.
+        var firstLine = source.Lines![0]; var secondLine = source.Lines[1];
+        var firstReceipt = firstLine.UnorderedGoodsCostShares![0] with { AcceptedQuantity = 4m };
+        var secondReceipt = secondLine.UnorderedGoodsCostShares![0] with { AcceptanceLineId = Guid.NewGuid(),
+            ReceiptId = Guid.NewGuid(), MovementId = Guid.NewGuid(), LabelId = Guid.NewGuid(), AcceptedQuantity = 6m };
+        source = source with { Lines = [firstLine with { UnorderedGoodsCostShares = [firstReceipt] },
+            secondLine with { UnorderedGoodsCostShares = [secondReceipt] }] };
+        var independent = Read(source).UnorderedReceipts!;
+        Assert.Equal(2, independent.Select(x => (x.Source.AcceptanceId, x.Source.AcceptanceLineId)).Distinct().Count());
+        Assert.Single(independent.Select(x => x.Source.AcceptanceId).Distinct());
+        Assert.Equal(0, independent.Single(x => x.InvoiceLineId == firstLine.LineId).TlNetValue.Value().CompareTo(ExactCostRatio.Of(40m)));
+        Assert.Equal(0, independent.Single(x => x.InvoiceLineId == secondLine.LineId).TlNetValue.Value().CompareTo(ExactCostRatio.Of(120m)));
+
+        // One fiscal line may itself use both physical lines; the shared acceptance header is no duplicate.
+        source = source with { Lines = [firstLine with { Net = 160m, UnorderedGoodsCostShares = [firstReceipt, secondReceipt],
+            QuantityProof = firstLine.QuantityProof! with { Quantity = 10m } }] };
+        var oneLine = Read(source).UnorderedReceipts!;
+        Assert.Equal(2, oneLine.Count); Assert.Single(oneLine.Select(x => x.InvoiceLineId).Distinct());
+        Assert.Equal(0, oneLine.Aggregate(ExactCostRatio.Of(0m), (sum, value) => sum.Add(value.TlNetValue.Value())).CompareTo(ExactCostRatio.Of(160m)));
     }
 
     [Theory]
