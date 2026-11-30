@@ -1557,6 +1557,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         ReviewedRuntimeDatabaseBypassSources =
             new Dictionary<string, ReviewedRuntimeDatabaseBypassSource>(StringComparer.Ordinal)
             {
+                // Owned approval same-key serialization; K3 review pending. One fixed parameterized sp_getapplock
+                // (Exclusive, Transaction owner) on the owned transaction's own connection, before the original-key
+                // read; company-resolved resource, no business write, no session lock, released with the transaction.
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingStore.OwnedCommandKeyLock.cs"] = new("15e0e02151495cd75925b6a3943c66f1f448bd51c9aaa5a77ffc58c8fc61c671",
+                    new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["CreateCommand"] = 1 }),
                 // Native delegation source pin only; SQL and final K3 pending. Work-owned read-only Serializable session; one actual context plus one native view DTO; locks retained to disposal.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"] = new("5931937754ad1568043ea5c705b9439762ec0229c23fdef8ae0afa2defe9474b",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 3, ["GetDbConnection"] = 1 }),
@@ -1573,7 +1578,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("022e03a6efdf63b1708f64555c40ee562f2fe62ad3b3790c65b51fa55f0512b6",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; K3 acceptance pending. Same-company already-loaded tracked order by actual ID; no general or cross-company read.
-                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedServicePrices.cs"] = new("cfa93e936a9ad3eed4ba4ac76e68f9f11df34cb1752bc10961bf1c9d9a0c33f6",
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedServicePrices.cs"] = new("0f5e4a7891b50888ff3eb8cab6645c6bd51c84353a8e839d523ae2ef2fa3ce0a",
                     new Dictionary<string, int>(StringComparer.Ordinal) { [".Local"] = 1 }),
                 // Train-2 source pin only; K3 acceptance pending. Fully-qualified DbException fail-closed source handling only, no raw command or new connection.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryStockAgingReadPortV1.cs"] = new("64e3ca4a41906a6ed9c61eece684564984a93028fe605f54a00805fe8f29dd23",
@@ -1617,7 +1622,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesOrderWorkDecisionReadV1.cs"] = new("10ea43ff241ef5d3035b962023f51df0e8d70b26ae3b8b3dd29aed09193ba401", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesOrderInvoicedQuantityReadPortV1.cs"] = new("887e05aa0215389f84745d505f2942dbde676e14eea2c9a9c8a262ef2d1750b7", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesOrderInvoicedQuantityReadPortV1.cs"] = new("2d136b1f9d4195e505f3805b4382eba443c4194dccee59ce0d692533f618b177", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesFinalizedInvoiceIdentityReadPortV1.cs"] = new("34d86053b97a2ff597158abcb462d12cf83bf55b63f4b3ef0584ac39f024082e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -2453,7 +2458,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 [ReviewedAccountingStorePath] =
                     new(
                 // Source candidate cf039b3eb: measured f1bf12e1 -> c39bd567; semantic K3 acceptance remains pending.
-                        "c39bd567508e77e2fa2a7c1e82f20c7766750399b39d85c88f2cf6321b4f3a5b",
+                        "8ef76359ba99fb1ee170207c57afc7a72c14a2c9b2b5e2afe23c72ca9a7234fd",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3793,7 +3798,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for SAT-D426: the margin snapshot restore also reads the frozen approval sale rate (three
                         // nullable columns of the same filtered row); no SQL, connection or bypass added; SqlClient count unchanged.
                 // Source candidate cf039b3eb: measured 1c406892 -> be5d0a40; semantic K3 acceptance remains pending.
-                        "628cfe0ee191b6cceed8f80b0451d7dbdc1cd6d1d3aef9a227446c7df71610eb",
+                        "b5b859679a20d2c51aa63ec4608a14b5ca2d8a9954f4ad53ea1a2cc6ca7a6485",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                          {
                              ["Microsoft.Data.SqlClient"] = 1
