@@ -5,6 +5,7 @@ using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Sales.Infrastructure.WorkInbox;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -316,7 +317,7 @@ public sealed class NativeApprovalReadQueryV1Tests
             queryParameters);
         Assert.Equal([typeof(IFinanceOfficialInvoiceImportPendingApprovalReadServiceV1)],
             financeAdapterParameters);
-        Assert.Equal([typeof(ISalesOrderDraftPendingApprovalReadServiceV1)], salesAdapterParameters);
+        Assert.Equal([typeof(ISalesOrderDraftPendingApprovalReadServiceV1), typeof(SalesOrderWorkDecisionReadV1)], salesAdapterParameters);
         Assert.DoesNotContain(queryParameters, type => type.Namespace?.Contains(".Finance.", StringComparison.Ordinal) == true);
         Assert.DoesNotContain(queryParameters.Concat(financeAdapterParameters).Concat(salesAdapterParameters), type =>
             type.Name.Contains("DbContext", StringComparison.Ordinal)
