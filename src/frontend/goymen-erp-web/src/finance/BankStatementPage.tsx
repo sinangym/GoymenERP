@@ -44,7 +44,7 @@ function StatementScreen({ namespace, companyId, entry, canImport, canMatch }: {
   const boundary = useAuthBoundary()
   const client = useQueryClient()
   const mounted = useRef(true)
-  useEffect(() => () => { mounted.current = false }, [])
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const [selected, setSelected] = useState<string | null>(null)
   const [bankAccountId, setBankAccountId] = useState('')
   const [format, setFormat] = useState<StatementFormat>('Csv')
