@@ -7,7 +7,7 @@ namespace GoymenERP.Api.Ai.Gateway;
 /// <summary>
 /// WP-A1 "numbers only from tools": deterministic check of untrusted composed text against the sources it cites. The text
 /// must be non-empty, cite at least one existing source, cite each source once, and every number written in it (after the
-/// <c>[n]</c> citation markers are removed) must appear verbatim as a number in a cited source — its content, title, version
+/// valid <c>[n]</c> citation markers are removed) must appear verbatim, including its sign, as a number in a cited source — its content, title, version
 /// or as-of date. A number the sources do not contain (a total, a difference, a rounded or reformatted value) fails the
 /// check and the gateway answers "cannot answer". The model never adds, rounds or converts (data class §5a; calculators
 /// stay in the backend).
@@ -22,6 +22,15 @@ public static partial class AiGroundingValidator
 
         if (cited.Distinct().Count() != cited.Count || cited.Any(number => number < 1 || number > sources.Count))
             return false;
+
+        // Brackets are not an escape for unsupported numbers. Only canonical markers for the
+        // declared citations may be removed before checking the answer's numeric claims.
+        foreach (Match marker in CitationMarker().Matches(text))
+        {
+            var digits = marker.Value.AsSpan(1, marker.Value.Length - 2);
+            if (digits[0] == '0' || !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                || !cited.Contains(number)) return false;
+        }
 
         var allowed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var source in cited.Select(number => sources[number - 1]))
@@ -83,7 +92,7 @@ public static partial class AiGroundingValidator
         foreach (Match match in NumberToken().Matches(value)) allowed.Add(match.Value);
     }
 
-    [GeneratedRegex(@"\d+(?:[.,]\d+)*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[+\-\u2212]?\d+(?:[.,]\d+)*", RegexOptions.CultureInvariant)]
     private static partial Regex NumberToken();
 
     [GeneratedRegex(@"\[\d+\]", RegexOptions.CultureInvariant)]

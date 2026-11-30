@@ -45,6 +45,16 @@ public sealed partial class AiGatewayTests
     }
 
     [Fact]
+    public void A_marker_for_an_existing_but_uncited_source_is_not_removed()
+    {
+        AiComposeSourceV1[] sources = [new(1, "SENTETIK", "v1", AsOf, "{\"count\":42}"),
+            new(2, "SENTETIK", "v1", AsOf, "{\"count\":42}")];
+
+        Assert.False(AiGroundingValidator.IsSupported(new("[2] SENTETIK 42 adet.", [1], 0), sources));
+        Assert.True(AiGroundingValidator.IsSupported(new("[2] SENTETIK 42 adet.", [2], 0), sources));
+    }
+
+    [Fact]
     public async Task A_negative_source_number_does_not_support_an_unsigned_answer()
     {
         var store = new InMemoryAiGatewayStore(Company);
