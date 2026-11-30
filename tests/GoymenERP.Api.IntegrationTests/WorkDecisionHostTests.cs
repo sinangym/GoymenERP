@@ -163,9 +163,9 @@ public sealed partial class WorkDecisionHostTests
     }
     private sealed class RawAuthority : IErpAuthorityRevalidationService
     {
-        public bool Allowed = true; public int Calls; public Action? BeforeReturn;
+        public bool Allowed = true; public int Calls;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
-        { Calls++; BeforeReturn?.Invoke(); return Task.FromResult(Allowed ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied); }
+        { Calls++; return Task.FromResult(Allowed ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied); }
     }
     // Synthetic lifetime protocol only. SQL read/range-lock acceptance is covered separately.
     private sealed class FixtureDelegationLeaseFactory(Delegations reader, List<string> events) : IWorkDecisionDelegationLeaseFactoryV1
