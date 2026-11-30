@@ -163,6 +163,49 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
         }
     }
 
+    [SqlServerFact]
+    public async Task Account_and_IBAN_completed_commit_callback_failure_preserves_original_exception_and_original_key_replay()
+    {
+        await using var run = await Run.StartAsync();
+        foreach (var iban in new[] { false, true })
+        foreach (var resemblesSaveRace in new[] { false, true })
+        {
+            var id = iban ? await IbanSafetyPending(run) : await BankSafetyProposal(run);
+            Exception original = resemblesSaveRace
+                ? new DbUpdateConcurrencyException("SENTETIK committed callback concurrency-shaped fault")
+                : new InvalidOperationException("SENTETIK committed callback fault");
+            var probe = new BankSafetyCompletedFailure(original);
+            await using var scope = new BankSafetyScope(run, extra: probe);
+            var key = "SENTETIK-commit-fault-" + id.ToString("N");
+            Task<BankAccountCommandResult> Invoke() => iban ? IbanSafetyApprove(scope, id, key) : scope.Approve(id, key);
+            var caught = await Record.ExceptionAsync(Invoke);
+            Assert.Same(original, caught); Assert.Equal(1, probe.Commits);
+            Assert.Null(scope.Database.Database.CurrentTransaction); Assert.Empty(scope.Database.ChangeTracker.Entries());
+            Assert.False(scope.Writer.HasPendingDrafts);
+            await AssertBankLeaseEffectAsync(run, id, iban, iban ? 4L : 2L, 1);
+            var command = iban ? FinanceBankAccountService.ApproveIbanChangeCommand : FinanceBankAccountService.ApproveCommand;
+            var correlation = await run.ScalarAsync<string>(
+                "SELECT CorrelationId FROM finance.Commands WHERE CommandName=@command AND BankAccountId=@id",
+                ("@command", command), ("@id", id));
+            var replay = await Invoke();
+            Assert.Equal(CommandOutcome.Succeeded, replay.Outcome); Assert.True(replay.IsReplay);
+            Assert.Equal(correlation, replay.OriginalCorrelationId);
+            await AssertBankLeaseEffectAsync(run, id, iban, iban ? 4L : 2L, 1);
+        }
+    }
+
+    private sealed class BankSafetyCompletedFailure(Exception original) : DbTransactionInterceptor
+    {
+        public int Commits;
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData data,
+            CancellationToken token = default)
+        {
+            Assert.Null(transaction.Connection);
+            if (++Commits == 1) throw original;
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class BankSafetyFinalReleaseProbe : DbTransactionInterceptor
     {
         public bool Committed;

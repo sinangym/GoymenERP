@@ -328,8 +328,12 @@ public sealed partial class FinanceBankAccountService(
             }
             catch (Exception error)
             {
+                // A provider-completed transaction cannot be rolled back: SQL may already have
+                // committed before a committed interceptor failed, or aborted a deadlock victim.
+                // Preserve that original failure after cleanup; it is not a save-race retry signal.
+                var providerCompleted = owned.GetDbTransaction() is SqlTransaction { Connection: null };
                 // Both cleanup operations run even if rollback or dispose itself fails. Such failure never starts a replay.
-                try { await owned.RollbackAsync(CancellationToken.None); }
+                try { if (!providerCompleted) await owned.RollbackAsync(CancellationToken.None); }
                 finally
                 {
                     try { await owned.DisposeAsync(); }
@@ -339,6 +343,7 @@ public sealed partial class FinanceBankAccountService(
                         finally { approvalAuditWriter.DiscardPending(); }
                     }
                 }
+                if (providerCompleted) throw;
                 if (error is BankApprovalRefusal refused) return refused.Result;
                 if (error is DbUpdateException update && (update is DbUpdateConcurrencyException
                     || update.InnerException is SqlException { Number: 2601 or 2627 }))
