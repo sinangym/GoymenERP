@@ -53,6 +53,41 @@ public sealed class AccountingFiscalCorrectionServiceAuthorityTests
     }
 
     [Fact]
+    public async Task A_previously_approved_result_cannot_be_replayed_after_MUHM_is_revoked()
+    {
+        var role = ErpPersonaRoleCodes.AccountingManager;
+        var store = new Store();
+        var service = Service(new Authority(_ => Scope(role)), store);
+        var id = Guid.NewGuid(); var request = new DecideAccountingFiscalCorrectionV1(1, true, "SENTETIK approval");
+        Assert.Equal(AccountingApiStatus.Ok, (await service.DecideAsync(id, request, "SENTETIK-key")).Status);
+        store.Replay = true; role = "GM";
+
+        var result = await service.DecideAsync(id, request, "SENTETIK-key");
+
+        Assert.Equal(AccountingApiStatus.Denied, result.Status);
+        Assert.Null(result.Resource);
+        Assert.Equal(1, store.Entries);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("denied")]
+    [InlineData("scoped")]
+    public async Task MUHM_name_does_not_replace_a_current_company_wide_permission(string fault)
+    {
+        var store = new Store();
+        var scope = Scope(ErpPersonaRoleCodes.AccountingManager);
+        var authority = new Authority(_ => fault == "missing" ? null!
+            : scope with { IsGranted = fault != "denied", IsCompanyWide = fault != "scoped" });
+
+        var result = await Service(authority, store).DecideAsync(Guid.NewGuid(), new(1, true, "SENTETIK approval"), "SENTETIK-key");
+
+        Assert.Equal(AccountingApiStatus.Denied, result.Status);
+        Assert.Null(result.Resource);
+        Assert.Equal(0, store.Entries);
+    }
+
+    [Fact]
     public async Task A_non_MUHM_current_permission_holder_keeps_the_existing_rejection_path()
     {
         var store = new Store();

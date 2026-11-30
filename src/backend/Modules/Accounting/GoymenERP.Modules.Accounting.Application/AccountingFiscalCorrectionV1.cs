@@ -107,14 +107,20 @@ public sealed class AccountingFiscalCorrectionServiceV1(IAccountingFiscalCorrect
             (metadata, fence) => store.ProposeAsync(request, metadata, fence, token), token);
     public Task<AccountingApiResult<AccountingFiscalCorrectionWriteV1>> DecideAsync(Guid id, DecideAccountingFiscalCorrectionV1 request,
         string key, CancellationToken token = default) => Write(AccountingFiscalCorrectionRulesV1.ApprovePermission, key,
-            (metadata, fence) => store.DecideAsync(id, request, metadata, fence, token), token);
-    private async Task<AccountingApiResult<T>> Read<T>(string permission, Func<Func<CancellationToken, Task>, Task<T>> run, CancellationToken token) where T : class
+            (metadata, fence) => store.DecideAsync(id, request, metadata, fence, token), token,
+            requireAccountingManager: request is { Approve: true });
+    private static bool Allows(PermissionScope? scope, bool requireAccountingManager) =>
+        scope is { IsGranted: true, IsCompanyWide: true }
+        && (!requireAccountingManager || scope.RoleCodes is not null
+            && scope.RoleCodes.Any(role => string.Equals(role, ErpPersonaRoleCodes.AccountingManager, StringComparison.Ordinal)));
+    private async Task<AccountingApiResult<T>> Read<T>(string permission, Func<Func<CancellationToken, Task>, Task<T>> run,
+        CancellationToken token, bool requireAccountingManager = false) where T : class
     {
         var companyId = company.CompanyId; var actor = user.UserId;
         async Task Fence(CancellationToken ct) { var scope = await authority.RevalidatePermissionScopeAsync(permission, companyId, ct);
             ct.ThrowIfCancellationRequested(); if (!company.IsResolved || companyId == Guid.Empty || company.CompanyId != companyId
                 || !user.IsAuthenticated || user.UserId != actor || !Guid.TryParse(actor, out var id) || id == Guid.Empty
-                || !user.CanAccessCompany(companyId) || scope is not { IsGranted: true, IsCompanyWide: true }) throw new Denied(); }
+                || !user.CanAccessCompany(companyId) || !Allows(scope, requireAccountingManager)) throw new Denied(); }
         try { await Fence(token); var result = await run(Fence); await Fence(token); return new(AccountingApiStatus.Ok, result, false, null); }
         catch (Denied) { return new(AccountingApiStatus.Denied, default, false, AccountingApiCodes.AuthorityDenied); }
         catch (Missing) { return new(AccountingApiStatus.NotFound, default, false, null); }
@@ -124,15 +130,20 @@ public sealed class AccountingFiscalCorrectionServiceV1(IAccountingFiscalCorrect
         catch (AccountingAmountScaleException error) { return new(AccountingApiStatus.Unprocessable, default, false, error.Code); }
     }
     private async Task<AccountingApiResult<AccountingFiscalCorrectionWriteV1>> Write(string permission, string key,
-        Func<AccountingCommandMetadata, Func<CancellationToken, Task>, Task<AccountingFiscalCorrectionWriteV1>> run, CancellationToken token)
+        Func<AccountingCommandMetadata, Func<CancellationToken, Task>, Task<AccountingFiscalCorrectionWriteV1>> run,
+        CancellationToken token, bool requireAccountingManager = false)
     {
         var result = await Read(permission, async fence => {
             if (string.IsNullOrWhiteSpace(key) || key.Length > 128 || key != key.Trim() || key.Any(char.IsControl) || key.Contains(',')
                 || !correlation.IsResolved || string.IsNullOrWhiteSpace(correlation.CorrelationId)) throw new ArgumentException("Native command metadata required.");
-            var scope = await authority.RevalidatePermissionScopeAsync(permission, company.CompanyId, token); await fence(token);
+            var scope = await authority.RevalidatePermissionScopeAsync(permission, company.CompanyId, token);
+            // ROL-D26 / ALS-D134: an approval needs current Identity-owned MUHM evidence,
+            // including retries. Audit metadata alone never establishes this authority.
+            if (requireAccountingManager && !Allows(scope, true)) throw new Denied();
+            await fence(token);
             return await run(new(user.UserId!, permission, scope.RoleCodes.Order(StringComparer.Ordinal).ToArray(), correlation.CorrelationId,
                 correlation.CausationId, key, correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent), fence);
-        }, token);
+        }, token, requireAccountingManager);
         return result.Resource is { } resource ? result with { IsReplay = resource.IsReplay, OriginalCorrelationId = resource.OriginalCorrelationId } : result;
     }
 }
