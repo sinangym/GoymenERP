@@ -7,6 +7,7 @@ using GoymenERP.Modules.Identity.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Product.Infrastructure.PriceLists;
 using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using GoymenERP.Modules.Work.Infrastructure.ApprovalFollowUp;
 using GoymenERP.Modules.Work.Infrastructure.Delegations;
@@ -56,7 +57,9 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
         or WorkDecisionHostV1.ProductPriceList
         or WorkDecisionHostV1.ProductPackageStandard
         or WorkDecisionHostV1.LogisticsDispatchNote
-        or WorkDecisionHostV1.LogisticsPlanExcess;
+        or WorkDecisionHostV1.LogisticsPlanExcess
+        or WorkDecisionHostV1.InventoryStockCount
+        or WorkDecisionHostV1.InventoryStockScrap;
     private sealed class DeferredFactory(IServiceProvider provider) : IWorkDecisionDelegationLeaseFactoryV1
     {
         public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
@@ -77,7 +80,9 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
                     ? provider.GetService<ProductPriceListDbContext>()
                     : IsLogisticsOwner(item.Kind)
                         ? provider.GetService<LogisticsDbContext>()
-                        : provider.GetService<FinanceDbContext>();
+                        : IsInventoryOwner(item.Kind)
+                            ? provider.GetService<InventoryDbContext>()
+                            : provider.GetService<FinanceDbContext>();
             }
             catch (InvalidOperationException) { throw new WorkDecisionException(503); }
             if (configuration is null || company is null || user is null || correlation is null || clock is null || owner is null)
@@ -89,6 +94,7 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
 
     private static bool IsProductOwner(string kind) => kind is WorkDecisionHostV1.ProductPriceList or WorkDecisionHostV1.ProductPackageStandard;
     private static bool IsLogisticsOwner(string kind) => kind is WorkDecisionHostV1.LogisticsDispatchNote or WorkDecisionHostV1.LogisticsPlanExcess;
+    private static bool IsInventoryOwner(string kind) => kind is WorkDecisionHostV1.InventoryStockCount or WorkDecisionHostV1.InventoryStockScrap;
 
     public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source,
         WorkInboxItemV1 item, CancellationToken token)
@@ -99,7 +105,7 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
             throw new WorkDecisionException(503);
         if (!options.Value.Enabled) throw new WorkDecisionException(503, WorkDelegationCodesV1.Disabled);
         if (!(IsProductOwner(item.Kind) ? nativeOwner is ProductPriceListDbContext
-                : IsLogisticsOwner(item.Kind) ? nativeOwner is LogisticsDbContext : nativeOwner is FinanceDbContext)
+                : IsLogisticsOwner(item.Kind) ? nativeOwner is LogisticsDbContext : IsInventoryOwner(item.Kind) ? nativeOwner is InventoryDbContext : nativeOwner is FinanceDbContext)
             || !nativeOwner.Database.IsSqlServer() || nativeOwner.Database.CurrentTransaction is not null
             || System.Transactions.Transaction.Current is not null || nativeOwner.ChangeTracker.HasChanges())
             throw new WorkDecisionException(503);
