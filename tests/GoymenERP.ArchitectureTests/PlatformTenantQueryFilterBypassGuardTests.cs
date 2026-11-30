@@ -239,7 +239,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Reviewed the source delta and its timeout/redaction regression; re-fingerprinted with the house producer.
     // Exact discovery, skip0 and proof gates are unchanged; independent exact-head K3 review remains pending.
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "bcc3efd54a24c79e51ff4c36a48979f739405357ed7061b3d88dfc46cdbe7192";
+        "9a819d3b4f663bd7cef0c842b30dcb08b4e70784665d5c9117a5cee86c82cfa9";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
@@ -258,7 +258,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // negative coverage retains native failure, missing/duplicate/skip rejection and no partial proof.
     private const string ReviewedSqlServerRcsiVerifierTestsFingerprint =
         // Source-bound regression-only mode and three retained mandatory Work facts; full acceptance gates unchanged, K3 pending.
-        "1d1873bb9efa60683ae8cc648e091655b37e26d8ecc6cc41778a8514979e64a0";
+        "3f6c399dca8b37b62262a02f6b9db27b9199fefdc8a0e68c654edd87880f1fa2";
     // The broad relational inventory, one file per module (see RelationalInventoryDirectory). Each
     // pin is its own paragraph so that two modules re-pinning their own files change lines that are
     // not adjacent and combine cleanly; a file's owner is its module, the pin line is central.
@@ -266,8 +266,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Regression metadata is not a module FQN inventory and cannot produce full-shard acceptance.
     private const string ReviewedSqlRegressionManifestPath =
         "tools/relational_inventory/sql-regression-46323558374.json";
+    // Append three native regressions (+7 executions); retain all278 historical failures and every prior supplemental selection.
     private const string ReviewedSqlRegressionManifestFingerprint =
-        "dc31be31be0a3f16a398df32fd07ea1a45f4ea18eef58bf588c354f663ded3a0";
+        "f2d452a2a8a6bc6c7c5248b694071903ace5cf237d4cfb6650d8251c23a35b0f";
     private static readonly IReadOnlyDictionary<string, string> ReviewedRelationalInventoryFingerprints =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {

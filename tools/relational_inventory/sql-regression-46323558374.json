@@ -480,6 +480,11 @@
       "reason": "native_delegation_lease"
     },
     {
+      "testFqn": "GoymenERP.Api.IntegrationTests.FinancePaymentAllocationSqlServerRelationalAcceptanceTests.Release_before_known_allocation_date_refuses_without_poisoning_historical_SQL_snapshot",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinancePaymentAllocationSqlServerRelationalAcceptanceTests.EconomicDates.cs",
+      "reason": "historical_reporting"
+    },
+    {
       "testFqn": "GoymenERP.Api.IntegrationTests.FinancePaymentReversalSqlServerRelationalAcceptanceTests.Native_manual_bank_payment_reversal_delegation_expiry_after_commit_withholds_response_preserves_effect_and_original_replay",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinancePaymentReversalSqlServerRelationalAcceptanceTests.DelegationLease.cs",
       "reason": "native_delegation_lease"
@@ -508,6 +513,11 @@
       "testFqn": "GoymenERP.Api.IntegrationTests.FinanceRecordSqlServerRelationalAcceptanceTests.Native_manual_receipt_reversal_delegation_locks_both_actors_through_owned_commit_and_replays_original_decisions",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceRecordSqlServerRelationalAcceptanceTests.DelegationLease.cs",
       "reason": "native_delegation_lease"
+    },
+    {
+      "testFqn": "GoymenERP.Api.IntegrationTests.InventorySqlServerRelationalAcceptanceTests.Customer_return_native_lease_holds_both_owner_effects_and_authority_until_completion_and_replays_original_receipt",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/InventorySqlServerRelationalAcceptanceTests.CustomerReturnDelegationLease.cs",
+      "reason": "native_commit_authority"
     },
     {
       "testFqn": "GoymenERP.Api.IntegrationTests.InventorySqlServerRelationalAcceptanceTests.Customer_return_piece_mapping_moves_measured_kilograms_and_actual_pieces_once_on_the_original_shipment_trace",
@@ -553,6 +563,11 @@
       "testFqn": "GoymenERP.Api.IntegrationTests.LogisticsInstructionSqlServerRelationalAcceptanceTests.Logistics_native_delegation_holds_thirteen_Work_Identity_locks_through_actual_approval_commit_and_replays_original_receipt",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/LogisticsInstructionSqlServerRelationalAcceptanceTests.DelegationLease.cs",
       "reason": "native_delegation_lease"
+    },
+    {
+      "testFqn": "GoymenERP.Api.IntegrationTests.LogisticsInstructionSqlServerRelationalAcceptanceTests.Weighing_native_delegation_holds_authority_locks_through_owner_commit_and_restores_only_original_receipt",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/LogisticsInstructionSqlServerRelationalAcceptanceTests.DelegationLease.cs",
+      "reason": "native_commit_authority"
     },
     {
       "testFqn": "GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTests.Product_native_delegation_commit_expiry_withholds_response_preserves_receipt_and_original_key_replays",

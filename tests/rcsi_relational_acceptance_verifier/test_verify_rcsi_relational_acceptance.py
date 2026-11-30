@@ -1001,7 +1001,7 @@ class RegressionShardTests(unittest.TestCase):
         self.assertIn(VERIFIER.TEST_NAMESPACE + "SalesContractSqlServerRelationalAcceptanceTests."
                       "Owned_contract_postsave_and_precommit_authority_loss_or_cancel_rolls_back_then_same_key_decides_once", previous)
         union = {}
-        for shard, count in (("A", 148), ("B", 71), ("C", 112)):
+        for shard, count in (("A", 149), ("B", 73), ("C", 112)):
             selected, _ = VERIFIER.regression_executions(shard)
             self.assertEqual(count, len(selected))
             self.assertFalse(set(union) & set(selected))

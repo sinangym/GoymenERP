@@ -9809,10 +9809,11 @@
           "frozen_source": "2e0b7ba1cbd2ba13353bffbc347adda42b4d595a",
           "frozen_ci": {
             "run": "46380399155",
-            "status": "IN_PROGRESS",
+            "status": "IN_PROGRESS_WITH_FAILURES",
             "release_manifest": "PASS",
-            "sql_regression_A_B_C": "RUNNING_NOT_ACCEPTED",
-            "recovery": "PASS"
+            "sql_regression_A_B_C": "A10P138F0S;B31P40F0S;C46P69F0S. All native SQL executed; results observed, not full acceptance.",
+            "recovery": "PASS",
+            "non_sql": "Backend/frontend aggregate gates fail because build/static/test workers were skipped behind failed regression dependency; not new backend/frontend test-case failures. Release/recovery PASS."
           },
           "browser": {
             "C01": "46380399154 PASS on exact source2e: browser10 + SAB4 + activation1, skip0",
@@ -9847,7 +9848,7 @@
           },
           "wp14": "Economic inclusion/due-age/audit-entry date owner wiring inspected, unknown dates fail closed. Transfer+return/cancellation cohorts and same-day transfer/allocation ordering remain explicitly unsupported, not complete acceptance.",
           "review": "K3A-001/P2 and K3A-002/P1 source findings addressed in next batch, not frozen2e. K3-B Finance chronology addressed in next batch. Both full reviews NO_APPROVE: unread scope and mandatory SQL/full CI remain. Original reviewers do not approve own later implementation.",
-          "remaining": "Current CI results must finish before next remote candidate. Finish narrow source/test builds, frontend regressions, reference/hash/pin update at stable closure; then new exact-head full CI/SQL and two full independent K3. No main merge or activation.",
+          "remaining": "A/C/B source failures continue triage; safe closed diagnostics address unknown-cause evidence gap. K3A-004 receipt-line identity has reader/store and persistent PK issue: active schema owner prepares forward fix using existing immutable physical IDs, no legacy backfill. K3A-005 opening-cost final authorization image fix in separate branch. No next CI or main merge until coherent source/pins and necessary narrow proofs; no full K3 approval or activation.",
           "source_bytes": "55193d6ff:19 changed files byte-for-byte Git match;0CRLF; Windows proof only, no new Linux acceptance claim.",
           "component_pins": "568b346f2:2 targeted architecture facts PASS/0FAIL/0SKIP20s; exact finance/inventory/logistics inventory and native lease hashes, all predicates/API counts preserved.",
           "decision_index": {
@@ -9856,8 +9857,20 @@
             "after": "4e8fd0914 plus regenerated index:27PASS/0FAIL/0SKIP3.238s.",
             "generated": "1499 records unchanged IDs/text/status/masking;31 records changed only references/relations/superseded_by. SAT-D74 now receives SAT-D93 extension backlink. No business decision selected."
           },
-          "recovery_measurement": "568b346f2 backend:2012 risky files, SHA25694123e270601213f9e7b742fdba0072bb2e30220e710216aa644fa326d248485.21 DbContexts/424 migrations/49 Audit live files unchanged; aggregate pin updated only, no gate reduction. Full generator acceptance remains pending.",
-          "reference_catalog": "50references/41packages/0errors; runtime NOT_RUN. No catalog expansion or evidence promotion."
+          "recovery_measurement": "568b346f2 backend:2012 risky files, SHA25694123e270601213f9e7b742fdba0072bb2e30220e710216aa644fa326d248485.21 DbContexts/424 migrations/49 Audit live files unchanged; aggregate pin updated only, no gate reduction. Full generator acceptance remains pending. Full native generator atbc3dbd158 exited0; inventory artifact retained externally. Later test/tool-only edits do not change backend risky set; upcoming Inventory/Work source review fixes will require final remeasurement.",
+          "reference_catalog": "50references/41packages/0errors; runtime NOT_RUN. No catalog expansion or evidence promotion.",
+          "sql_reconciliation_46380399155": {
+            "source": "2e0b7ba1cbd2ba13353bffbc347adda42b4d595a",
+            "tested": "a6ac2b85b4f6032020b5c5418541814e48809583",
+            "equal_tree": "f529fda27ff2db97203d868e35c0c0f388cead45",
+            "A": "148 observed terminal FQNs:10P138F0S. Previous A144:135repeatFAIL/9PASS;4supplemental3F1P.",
+            "B": "71observed31P40F0S; previous B23:19repeatFAIL/4PASS;21other supplementalFAIL.",
+            "C": "115observed46P69F0S/112uniqueFQNs; previous C110:69repeatFAIL/41PASS;no newFAIL.",
+            "raw_evidence": "Completed job logs, safe summaries and per-FQN timing/terminal CSVs retained externally; raw failed TRX unavailable. Unknown native causes not guessed.",
+            "source_fixture_fixes": "12cd51d98 distinct posted correction mapping;6dfb8f875 exact66Finance tables retaining zero money assertion;49fc34185 separate checker also in native envelope;9deaab95f synthetic fiscal version bound to retained finalization, real3to4ack unchanged. Native SQL verification pending.",
+            "diagnostics": "c886b6570/40a067244 closed setup/13lock probe stages; exact WorkDecisionException alias/SQL1222. Original inner errors/assertions/timeouts retained. Python security suite124PASS134.033s. Existing468 path preserved, actual collation/468 cause NOT_PROVEN."
+          },
+          "regression_selection_update": "All278 old failure FQNs retained;65supplemental entries;334unique FQNs/341executions A149/151 B73/75 C112/115. Appended chronology+weighing+customer-return facts, no omission. Closed supplemental hash and source pins recomputed;58Python runner tests PASS24.399s."
         }
       }
     }
