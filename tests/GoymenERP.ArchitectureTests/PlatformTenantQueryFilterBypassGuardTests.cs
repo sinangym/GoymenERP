@@ -2048,7 +2048,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-measured for Product stock-display publication: one DI-only batch projection registration
                 // is gated by the existing Product runtime flag; database capability counts stay unchanged.
                 [ReviewedProductRuntimeExtensionsPath] =
-                    new("37ce44db3bddf4a215feece2dc2b11ca7dbb46c2c57954bf0e6d71805829f514",
+                    new("03fe98444b2482b614d5a643b66d26ff6f7a60f4fad57683e49b9d39d3dcc5a5",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["MigrateAsync"] = 2 }),
                 // Re-measured for PRD-UNIT-1: the Product participant gets Settings' unit-identity catalog
