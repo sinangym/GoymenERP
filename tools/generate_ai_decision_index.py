@@ -80,7 +80,7 @@ REFERENCE = re.compile(
     r"|BS-[0-9]+"
     r")(?![A-Za-z0-9])"
 )
-SHORTHAND = re.compile(r"\b([A-Z]{2,5})-D([0-9]+)((?:/D[0-9]+)+)")
+SHORTHAND = re.compile(r"(?<![A-Za-z0-9-])([A-Z]{2,5})-D([0-9]+)((?:/D[0-9]+)+)(?![A-Za-z0-9])")
 RANGE = re.compile(r"\b([A-Z]{2,5})-D([0-9]+)\s*(?:–|—|\.\.|…)\s*(?:\1-)?D([0-9]+)\b")
 FILE_DATE = re.compile(r"\ASINAN_KARARLARI_([0-9]{4}-[0-9]{2}-[0-9]{2})")
 MAXIMUM_RANGE = 60
@@ -147,7 +147,7 @@ def _is_separator(cells: list[str]) -> bool:
 def _references(text: str) -> list[str]:
     found: list[str] = []
     expanded = SHORTHAND.sub(
-        lambda m: m.group(0) + " " + " ".join(f"{m.group(1)}-{d[1:]}" for d in m.group(3).split("/")[1:]), text)
+        lambda m: m.group(0) + " " + " ".join(f"{m.group(1)}-{d}" for d in m.group(3).split("/")[1:]), text)
     for match in RANGE.finditer(expanded):
         prefix, start, end = match.group(1), int(match.group(2)), int(match.group(3))
         if start < end and end - start <= MAXIMUM_RANGE:
