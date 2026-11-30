@@ -156,6 +156,13 @@ public sealed class WorkDelegationServiceV1(WorkDbContext db, ICompanyContext co
     {
         var answer = await people.ListHoldersAsync(actor.CompanyId, source.ApproverPermission, token);
         Still(actor);
+        return ValidateHolders(source, answer, delegator, target);
+    }
+
+    // The transaction-bound reader reuses this exact ROL-D4 eligibility policy and native holder projection.
+    public static (WorkPermissionHolderV1 Delegator, WorkPermissionHolderV1 Delegate) ValidateHolders(
+        IWorkInboxSourceV1 source, WorkPermissionHoldersV1 answer, Guid delegator, Guid target)
+    {
         if (!answer.Available || answer.Holders.Any(item => item.UserId == Guid.Empty)
             || answer.Holders.Select(item => item.UserId).Distinct().Count() != answer.Holders.Count)
             throw Error(503, "service_unavailable");

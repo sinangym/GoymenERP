@@ -104,10 +104,14 @@ internal sealed class ErpAuthorizationService(
         return scope.IsGranted;
     }
 
-    private async Task<IReadOnlyList<AuthorizationSnapshotProjection>> ReadSnapshotRowsAsync(
-        Guid userId,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
+    private Task<IReadOnlyList<AuthorizationSnapshotProjection>> ReadSnapshotRowsAsync(
+        Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        ReadSnapshotRowsAsync(dbContext, userId, now, cancellationToken);
+
+    // The transaction-bound Identity owner uses the exact same native predicate/projection.
+    // Capability cache and canonical revision semantics remain unchanged.
+    internal static async Task<IReadOnlyList<AuthorizationSnapshotProjection>> ReadSnapshotRowsAsync(
+        IdentityDbContext dbContext, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         async Task<List<AuthorizationSnapshotProjection>> ReadAsync()
         {
@@ -139,7 +143,8 @@ internal sealed class ErpAuthorizationService(
                         role.Version,
                         role.Code,
                         scope.ScopeType,
-                        scope.ScopeId))
+                        scope.ScopeId,
+                        assignment.ValidUntilUtc))
                 .Distinct()
                 .ToListAsync(cancellationToken);
         }
@@ -152,7 +157,7 @@ internal sealed class ErpAuthorizationService(
         return await ReadAsync();
     }
 
-    private static AuthorizationSnapshot BuildSnapshot(
+    internal static AuthorizationSnapshot BuildSnapshot(
         Guid userId,
         Guid companyId,
         IReadOnlyCollection<string> requestedPermissions,
@@ -405,7 +410,7 @@ internal sealed class ErpAuthorizationService(
         AccessScopeType Type,
         Guid Id);
 
-    private sealed record AuthorizationSnapshotProjection(
+    internal sealed record AuthorizationSnapshotProjection(
         string? Permission,
         Guid CompanyId,
         Guid AssignmentId,
@@ -414,5 +419,6 @@ internal sealed class ErpAuthorizationService(
         long RoleVersion,
         string RoleCode,
         AccessScopeType ScopeType,
-        Guid ScopeId);
+        Guid ScopeId,
+        DateTimeOffset? ValidUntilUtc);
 }

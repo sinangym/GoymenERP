@@ -140,18 +140,20 @@ public sealed class WorkDecisionException(int status, string? code = null, bool 
 /// AsyncLocal confines the recursion guard to the current verification flow, not unrelated concurrent callers.</summary>
 public sealed class WorkDecisionExecutionFenceV1
 {
-    private Func<CancellationToken, Task<bool>>? check;
+    private sealed record Entry(Func<CancellationToken, Task<bool>> Verify, Action<CancellationToken>? RequireCurrent);
+    private Entry? check;
     private readonly AsyncLocal<int> depth = new();
-    public IDisposable Enter(Func<CancellationToken, Task<bool>> verify)
+    public IDisposable Enter(Func<CancellationToken, Task<bool>> verify, Action<CancellationToken>? requireCurrent = null)
     {
-        if (Interlocked.CompareExchange(ref check, verify, null) is not null) throw new WorkDecisionException(503);
+        if (Interlocked.CompareExchange(ref check, new Entry(verify, requireCurrent), null) is not null) throw new WorkDecisionException(503);
         return new Lease(() => Interlocked.Exchange(ref check, null));
     }
+    public void RequireCurrent(CancellationToken token) => check?.RequireCurrent?.Invoke(token);
     public async Task<bool> VerifyAsync(CancellationToken token)
     {
-        if (check is not { } verify || depth.Value != 0) return true;
+        if (check is not { } entry || depth.Value != 0) return true;
         depth.Value++;
-        try { return await verify(token); }
+        try { return await entry.Verify(token); }
         finally { depth.Value--; }
     }
     private sealed class Lease(Action release) : IDisposable
@@ -167,14 +169,19 @@ public sealed class WorkDecisionAuthorityV1(IErpAuthorityRevalidationService inn
     public async Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
     {
         var scope = await inner.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken);
-        return scope.IsGranted && !await fence.VerifyAsync(cancellationToken) ? PermissionScope.Denied : scope;
+        var allowed = !scope.IsGranted || await fence.VerifyAsync(cancellationToken);
+        fence.RequireCurrent(cancellationToken);
+        return allowed ? scope : PermissionScope.Denied;
     }
     public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
         Guid companyId, CancellationToken cancellationToken = default)
     {
         if (!await fence.VerifyAsync(cancellationToken)) return AuthorityRevalidationBatch.Denied(companyId);
         // Delegation may read owners/re-enter authority; measure the native pair after that await.
-        return await inner.RevalidatePermissionScopesAsync(permissions, companyId, cancellationToken);
+        var answer = await inner.RevalidatePermissionScopesAsync(permissions, companyId, cancellationToken);
+        // A native lock-bound lease has no further owner await: expiry/context are checked synchronously.
+        fence.RequireCurrent(cancellationToken);
+        return answer;
     }
 }
 
@@ -190,6 +197,7 @@ public static class WorkDecisionRegistrationV1
         services.AddScoped<WorkDecisionExecutionFenceV1>();
         services.AddScoped<IErpAuthorityRevalidationService>(provider => new WorkDecisionAuthorityV1(
             (IErpAuthorityRevalidationService)original.ImplementationFactory(provider), provider.GetRequiredService<WorkDecisionExecutionFenceV1>()));
+        services.AddScoped<IWorkDecisionDelegationLeaseFactoryV1>(WorkDecisionDelegationLeaseFactoryV1.Deferred);
         services.AddScoped<WorkDecisionHostV1>();
         return services;
     }
@@ -201,7 +209,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
     IErpAuthorityRevalidationService authority, IEnumerable<IWorkInboxSourceV1> sources,
     IWorkDelegationReaderV1 delegations, WorkDecisionExecutionFenceV1 executionFence,
     IFinanceCashAccountMaster cash, IInventoryOpeningCostCommandV1 openingCost,
-    ISalesDraftService? salesOrders = null, ISalesInvoiceService? salesInvoices = null, IPurchasingService? purchasing = null, ISalesSubcontractInvoiceLifecycleServiceV1? subcontractInvoices = null, IFinanceCreditAccountService? credits = null, IPurchaseServiceOrderServiceV1? purchasingServiceOrders = null, IPurchaseIncomingInvoiceWorkflowV1? purchaseInvoiceWorkflow = null, IPurchaseGoodsReceiptBatchServiceV1? goodsReceiptBatches = null, ManufacturingCommandService? manufacturingPlans = null, IInventoryTransferReceiptCommandV1? inventoryTransferReceipts = null, ICounterpartyTaxIdentityService? counterpartyTaxIdentity = null, ICounterpartyLegalNameService? counterpartyLegalName = null, ILogisticsPlanExcessServiceV1? logisticsPlanExcess = null, ILogisticsWeighingDifferenceServiceV1? logisticsWeighingDifferences = null, IPurchaseSupplierReturnServiceV1? supplierReturns = null, IInventoryStockCountCommandV1? stockCounts = null, IFinanceBankAccountMaster? bankAccounts = null, IInventoryStockScrapCommandV1? stockScraps = null, ILogisticsInstructionService? logisticsInstructions = null, ILogisticsCustomerReturnServiceV1? logisticsCustomerReturns = null, IManualBankPaymentService? manualBankPayments = null, GoymenERP.Modules.Organization.Application.Contracts.IOrganizationService? bankAccountCompanies = null, IProductPackageStandardServiceV3? productPackageStandards = null, IProductPriceListServiceV1? productPriceLists = null, IFinancePartyCreditLimitMaster? partyCreditLimits = null, IFinanceOfficialInvoiceImportApprovalServiceV1? officialInvoiceImports = null, IFinanceOfficialInvoiceImportPendingApprovalReadServiceV1? officialInvoiceImportReads = null, IFinanceOfficialSalesInvoiceServiceV1? officialSalesInvoices = null, IPaymentReversalProposalService? manualBankPaymentReversals = null, IReversalProposalService? manualReceiptReversals = null, IExpensePaymentService? expensePayments = null, IFinanceCreditLimitServiceV1? bankCreditLimits = null, IFinanceOpeningBalanceService? openingBalances = null, IFinanceCreditMovementServiceV1? creditMovements = null, ICashExchangeBookValueServiceV1? cashExchangeBookValues = null, NormalJournalDraftServiceV1? normalJournalDrafts = null, AccountingApiService? accountingPeriods = null, AccountingJournalReversalServiceV1? accountingJournalReversals = null, ApprovedAccountingSourceCatalogServiceV1? approvedSourceCatalogs = null, AccountingPostingAccountMappingServiceV1? postingAccountMappings = null, ManufacturingCostDifferenceServiceV1? manufacturingCostDifferences = null, InvoiceLineCogsCorrectionServiceV1? invoiceLineCogs = null, AccountingInventoryCostServiceV1? inventoryCosts = null, AccountingSourceVoucherServiceV1? sourceVouchers = null, IOrganizationCompanyTaxIdService? organizationCompanyTaxIds = null, ISalesRequestService? salesRequests = null, IIdentityAccessGrantDecisionV1? identityAccessDecisions = null, ISalesQuoteConversionDecisionReadV1? salesQuoteConversions = null, ISalesOverDeliveryRequestDecisionReadV1? salesOverDeliveryRequests = null, ISalesRiskExceptionService? salesRiskExceptions = null, ISalesContractService? salesContracts = null, ISalesCustomerReturnService? salesCustomerReturns = null)
+    ISalesDraftService? salesOrders = null, ISalesInvoiceService? salesInvoices = null, IPurchasingService? purchasing = null, ISalesSubcontractInvoiceLifecycleServiceV1? subcontractInvoices = null, IFinanceCreditAccountService? credits = null, IPurchaseServiceOrderServiceV1? purchasingServiceOrders = null, IPurchaseIncomingInvoiceWorkflowV1? purchaseInvoiceWorkflow = null, IPurchaseGoodsReceiptBatchServiceV1? goodsReceiptBatches = null, ManufacturingCommandService? manufacturingPlans = null, IInventoryTransferReceiptCommandV1? inventoryTransferReceipts = null, ICounterpartyTaxIdentityService? counterpartyTaxIdentity = null, ICounterpartyLegalNameService? counterpartyLegalName = null, ILogisticsPlanExcessServiceV1? logisticsPlanExcess = null, ILogisticsWeighingDifferenceServiceV1? logisticsWeighingDifferences = null, IPurchaseSupplierReturnServiceV1? supplierReturns = null, IInventoryStockCountCommandV1? stockCounts = null, IFinanceBankAccountMaster? bankAccounts = null, IInventoryStockScrapCommandV1? stockScraps = null, ILogisticsInstructionService? logisticsInstructions = null, ILogisticsCustomerReturnServiceV1? logisticsCustomerReturns = null, IManualBankPaymentService? manualBankPayments = null, GoymenERP.Modules.Organization.Application.Contracts.IOrganizationService? bankAccountCompanies = null, IProductPackageStandardServiceV3? productPackageStandards = null, IProductPriceListServiceV1? productPriceLists = null, IFinancePartyCreditLimitMaster? partyCreditLimits = null, IFinanceOfficialInvoiceImportApprovalServiceV1? officialInvoiceImports = null, IFinanceOfficialInvoiceImportPendingApprovalReadServiceV1? officialInvoiceImportReads = null, IFinanceOfficialSalesInvoiceServiceV1? officialSalesInvoices = null, IPaymentReversalProposalService? manualBankPaymentReversals = null, IReversalProposalService? manualReceiptReversals = null, IExpensePaymentService? expensePayments = null, IFinanceCreditLimitServiceV1? bankCreditLimits = null, IFinanceOpeningBalanceService? openingBalances = null, IFinanceCreditMovementServiceV1? creditMovements = null, ICashExchangeBookValueServiceV1? cashExchangeBookValues = null, NormalJournalDraftServiceV1? normalJournalDrafts = null, AccountingApiService? accountingPeriods = null, AccountingJournalReversalServiceV1? accountingJournalReversals = null, ApprovedAccountingSourceCatalogServiceV1? approvedSourceCatalogs = null, AccountingPostingAccountMappingServiceV1? postingAccountMappings = null, ManufacturingCostDifferenceServiceV1? manufacturingCostDifferences = null, InvoiceLineCogsCorrectionServiceV1? invoiceLineCogs = null, AccountingInventoryCostServiceV1? inventoryCosts = null, AccountingSourceVoucherServiceV1? sourceVouchers = null, IOrganizationCompanyTaxIdService? organizationCompanyTaxIds = null, ISalesRequestService? salesRequests = null, IIdentityAccessGrantDecisionV1? identityAccessDecisions = null, ISalesQuoteConversionDecisionReadV1? salesQuoteConversions = null, ISalesOverDeliveryRequestDecisionReadV1? salesOverDeliveryRequests = null, ISalesRiskExceptionService? salesRiskExceptions = null, ISalesContractService? salesContracts = null, ISalesCustomerReturnService? salesCustomerReturns = null, IWorkDecisionDelegationLeaseFactoryV1? delegationLeases = null)
 {
     public const string OrganizationCompanyTaxId = OrganizationCompanyTaxIdDecisionBindingV1.KindName;
     public const string SalesRequest = "sales.request.v1";
@@ -574,6 +582,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
     public async Task<WorkDecisionResultV1> DecideAsync(string kind, Guid id, WorkDecisionRequestV1 request, string key, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(delegations); // Retain the existing constructor contract; execution uses a lifetime participant.
         if (!ValidSalesCustomerReturnRequest(kind, request)
             || !ValidSalesContractDiscountRequest(kind, request)
             || !ValidSalesRemainderChangeRequest(kind, request)
@@ -659,6 +668,23 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             : kind == InventoryTransferOverage && MayReachHistoricalOverageReceipt(snapshot, request.InventoryTransferOverage?.RequestNumber, actor!)
                 ? snapshot.Item with { PreparedBy = snapshot.InventoryTransferOverageProof!.Requests.Single(row => row.RequestNumber == request.InventoryTransferOverage!.RequestNumber).PreparedBy }
                 : snapshot.Item;
+        IWorkDecisionDelegationLeaseV1? borrowed = null;
+        if (request.DelegationId is { } delegationId)
+        {
+            if (delegationLeases is null) throw new WorkDecisionException(503);
+            var owners = sources.Where(source => source.Kind == kind).ToArray();
+            if (owners.Length != 1) throw new WorkDecisionException(503);
+            borrowed = await delegationLeases.OpenAsync(delegationId, owners[0], verificationItem, token);
+        }
+        using var borrowedLifetime = borrowed;
+        var releasedResult = await ExecuteNativeAsync();
+        // The native owner has completed its own commit/rollback AND async cleanup. Read locks remain
+        // held here; the last release check performs no await and never rolls back a committed receipt.
+        borrowed?.RequireOwnerCompleted(token);
+        return releasedResult;
+
+        async Task<WorkDecisionResultV1> ExecuteNativeAsync()
+        {
         async Task<bool> Verify(CancellationToken ct)
         {
             // Preserve this purpose's existing human Read+Publish boundary at the native owned commit fences too.
@@ -668,11 +694,11 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
                 try { await RequireDecisionAuthorityAsync(kind, ProductPriceListPermissionsV1.Publish, snapshot.CompanyId, actor!, ct); }
                 catch (WorkDecisionException error) when (error.Status is 401 or 403) { return false; }
             }
-            return request.DelegationId is not { } delegation
-                || await delegations.FindForActorAsync(delegation, verificationItem, ct) is not null;
+            borrowed?.RequireCurrent(ct);
+            return request.DelegationId is null || borrowed is not null;
         }
         if (!await Verify(token)) throw new WorkDecisionException(403);
-        using var lease = executionFence.Enter(Verify);
+        using var lease = executionFence.Enter(Verify, borrowed is null ? null : borrowed.RequireCurrent);
         if (kind == SalesCustomerReturn)
             return await DecideSalesCustomerReturnAsync(id, request, key, snapshot, actor!, token);
         if (kind == SalesContractDiscount)
@@ -922,5 +948,6 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
                 result.Issues.FirstOrDefault()?.Code, result.IsReplay, result.OriginalCorrelationId);
         if (result.Resource is not { } account || account.CompanyId != snapshot.CompanyId || account.Id != id) throw new WorkDecisionException(503);
         return new(snapshot.CompanyId, kind, id, account.Status.ToString(), result.IsReplay, result.OriginalCorrelationId);
+        }
     }
 }

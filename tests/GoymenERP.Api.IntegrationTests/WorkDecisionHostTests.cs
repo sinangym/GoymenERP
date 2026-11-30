@@ -48,9 +48,8 @@ public sealed partial class WorkDecisionHostTests
         Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.DecideAsync(run.Source.Kind, ItemId,
             new("7", true, null, Guid.NewGuid()), "late", default))).Status);
         Assert.False(run.Owner.Written);
-        Assert.True(run.Delegations.Calls >= 2);
-        // Re-entrant Identity permission checks inside the delegation reader do not bypass the underlying authority or recurse forever.
-        Assert.True(run.Raw.Calls >= run.Delegations.Calls);
+        Assert.Equal(new[] { "lease.open", "owner.execute", "owner.fence", "owner.dispose", "lease.dispose" }, run.Events);
+        Assert.True(run.Raw.Calls > 0); // The participant is additional evidence, never a replacement for native authority.
     }
     [Fact]
     public async Task Maker_foreign_company_missing_authority_and_unknown_kinds_never_reach_an_owner_command()
@@ -71,7 +70,9 @@ public sealed partial class WorkDecisionHostTests
     {
         var run = new Run("finance.cash-account.v1"); run.Source.Pending = false;
         var result = await run.Host.DecideAsync(run.Source.Kind, ItemId, new("7", true, null, Guid.NewGuid()), "original-key", default);
-        Assert.True(result.Replayed); var checkedBefore = run.Delegations.Calls;
+        Assert.True(result.Replayed);
+        Assert.Equal(new[] { "lease.open", "owner.execute", "owner.fence", "owner.commit", "owner.dispose", "lease.dispose" }, run.Events);
+        var checkedBefore = run.Delegations.Calls;
         run.Delegations.Allowed = false;
         Assert.True((await run.Authority.RevalidatePermissionScopeAsync(run.Source.ApproverPermission, Company)).IsGranted);
         Assert.Equal(checkedBefore, run.Delegations.Calls);
@@ -90,27 +91,109 @@ public sealed partial class WorkDecisionHostTests
             Assert.False((await authority.RevalidatePermissionScopeAsync(ErpPermissions.FinanceCashAccountApprove, Company)).IsGranted);
         Assert.True((await authority.RevalidatePermissionScopeAsync(ErpPermissions.FinanceCashAccountApprove, Company)).IsGranted);
         Assert.Equal(1, factories); Assert.Equal(3, raw.Calls);
+        // A SQL-less composition can resolve the deferred participant without native resources.
+        var deferred = scope.ServiceProvider.GetRequiredService<IWorkDecisionDelegationLeaseFactoryV1>();
+        var source = new Source("finance.cash-account.v1");
+        var item = new WorkInboxItemV1("finance", source.Kind, ItemId, "SENTETIK", DateTimeOffset.UtcNow, "/", null, [], []);
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => deferred.OpenAsync(Guid.NewGuid(), source, item, default))).Status);
+        Assert.Equal(1, factories); Assert.Equal(3, raw.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delegation_lifetime_is_checked_after_the_last_native_single_or_paired_authority_await(bool paired)
+    {
+        var fence = new WorkDecisionExecutionFenceV1();
+        var valid = true;
+        var raw = new LeaseCallbackAuthority(() => valid = false);
+        var authority = new WorkDecisionAuthorityV1(raw, fence);
+        using (fence.Enter(_ => Task.FromResult(valid), _ => { if (!valid) throw new WorkDecisionException(403); }))
+        {
+            var error = await Assert.ThrowsAsync<WorkDecisionException>(async () =>
+            {
+                if (paired) await authority.RevalidatePermissionScopesAsync([ErpPermissions.FinanceCashAccountApprove], Company);
+                else await authority.RevalidatePermissionScopeAsync(ErpPermissions.FinanceCashAccountApprove, Company);
+            });
+            Assert.Equal(403, error.Status);
+            Assert.Equal(1, raw.Calls);
+        }
+        Assert.True((await authority.RevalidatePermissionScopeAsync(ErpPermissions.FinanceCashAccountApprove, Company)).IsGranted);
+    }
+
+    private sealed class LeaseCallbackAuthority(Action afterRead) : IErpAuthorityRevalidationService
+    {
+        public int Calls;
+        private static PermissionScope Granted() => new(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
+        public async Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
+        { Calls++; await Task.Yield(); afterRead(); return Granted(); }
+        public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken cancellationToken = default)
+        {
+            Calls++; await Task.Yield(); afterRead();
+            return new AuthorityRevalidationBatch(companyId, Actor.ToString("D"), new AuthorizationSnapshot("synthetic", new HashSet<Guid> { companyId },
+                permissions.ToDictionary(permission => permission, _ => Granted())));
+        }
+    }
+
+    [Fact]
+    public async Task Delegation_expiry_in_owner_cleanup_withholds_committed_result_and_disposes_lease_after_owner_cleanup()
+    {
+        var run = new Run("finance.cash-account.v1");
+        run.Owner.AfterDispose = () => run.Delegations.Allowed = false;
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.DecideAsync(run.Source.Kind, ItemId,
+            new("7", true, null, Guid.NewGuid()), "retained", default))).Status);
+        Assert.True(run.Owner.Written);
+        Assert.Equal(new[] { "lease.open", "owner.execute", "owner.fence", "owner.commit", "owner.dispose", "lease.dispose" }, run.Events);
     }
 
     private sealed class Run
     {
         public readonly RawAuthority Raw = new(); public readonly Delegations Delegations = new(); public readonly Source Source;
+        public readonly List<string> Events = [];
         public readonly Owner Owner; public readonly WorkDecisionAuthorityV1 Authority; public readonly WorkDecisionHostV1 Host;
         public Run(string kind, Guid? actualCompany = null, string? actualActor = null)
         {
             var company = new CompanyContext(); company.Set(actualCompany ?? Company);
             var correlation = new CorrelationContext(); correlation.Set("SENTETIK-correlation", null, "api", null, null);
             var fence = new WorkDecisionExecutionFenceV1(); Authority = new(Raw, fence); Delegations.Authority = Authority;
-            Source = new(kind) { CompanyId = actualCompany ?? Company }; Owner = new(Authority, Source);
-            Host = new(company, new User(actualActor, actualCompany), correlation, Authority, [Source], Delegations, fence, Owner, Owner);
+            Source = new(kind) { CompanyId = actualCompany ?? Company }; Owner = new(Authority, Source, Events);
+            Host = new(company, new User(actualActor, actualCompany), correlation, Authority, [Source], Delegations, fence, Owner, Owner,
+                delegationLeases: new FixtureDelegationLeaseFactory(Delegations, Events));
         }
     }
     private sealed class RawAuthority : IErpAuthorityRevalidationService
     {
-        public bool Allowed = true; public int Calls;
+        public bool Allowed = true; public int Calls; public Action? BeforeReturn;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
-        { Calls++; return Task.FromResult(Allowed ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied); }
+        { Calls++; BeforeReturn?.Invoke(); return Task.FromResult(Allowed ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied); }
     }
+    // Synthetic lifetime protocol only. SQL read/range-lock acceptance is covered separately.
+    private sealed class FixtureDelegationLeaseFactory(Delegations reader, List<string> events) : IWorkDecisionDelegationLeaseFactoryV1
+    {
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            if (await reader.FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
+            events.Add("lease.open");
+            return new FixtureLease(reader, events);
+        }
+        private sealed class FixtureLease(Delegations reader, List<string> events) : IWorkDecisionDelegationLeaseV1
+        {
+            private bool disposed;
+            public void RequireCurrent(CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                Assert.False(disposed);
+                if (!reader.Allowed) throw new WorkDecisionException(403);
+            }
+            public void RequireOwnerCompleted(CancellationToken token)
+            {
+                RequireCurrent(token);
+                Assert.Equal("owner.dispose", events.Last());
+            }
+            public void Dispose() { Assert.False(disposed); disposed = true; events.Add("lease.dispose"); }
+        }
+    }
+
     private sealed class Delegations : IWorkDelegationReaderV1
     {
         public bool Allowed = true; public int Calls; public IErpAuthorityRevalidationService Authority = null!;
@@ -145,18 +228,25 @@ public sealed partial class WorkDecisionHostTests
         public bool IsAuthenticated => true; public string? UserId => actorId ?? Actor.ToString("D");
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid>([companyId ?? Company]); public bool CanAccessCompany(Guid requestedCompany) => requestedCompany == (companyId ?? Company);
     }
-    private sealed class Owner(IErpAuthorityRevalidationService authority, Source source) : IFinanceCashAccountMaster, IInventoryOpeningCostCommandV1
+    private sealed class Owner(IErpAuthorityRevalidationService authority, Source source, List<string> events) : IFinanceCashAccountMaster, IInventoryOpeningCostCommandV1
     {
-        public (string, bool, string)? Command; public string? Key; public string? Correlation; public bool Written; public Action? BeforeLastFence;
+        public (string, bool, string)? Command; public string? Key; public string? Correlation; public bool Written; public Action? BeforeLastFence; public Action? AfterDispose;
         public InventoryOpeningCostDecisionKindV1 InventoryDecision; public CashAccountStateChange? Change;
         private async Task<CashAccountCommandResult> Decide(FinanceContext context, CommandMetadata metadata, string version, bool approve)
         {
-            Key = metadata.IdempotencyKey; Correlation = context.CorrelationId; Command = (source.Kind, approve, version);
-            BeforeLastFence?.Invoke();
-            if (!(await authority.RevalidatePermissionScopeAsync(source.ApproverPermission, context.CompanyId)).IsGranted)
-                return new(CommandOutcome.Denied, null, false, context.CorrelationId, []);
-            Written = true;
-            return new(CommandOutcome.Succeeded, new(ItemId, Company, Guid.NewGuid(), "SENTETIK cash", CashAccountStatus.Approved, true, null, null, "8"), true, "SENTETIK-original", []);
+            events.Add("owner.execute");
+            try
+            {
+                Key = metadata.IdempotencyKey; Correlation = context.CorrelationId; Command = (source.Kind, approve, version);
+                BeforeLastFence?.Invoke();
+                events.Add("owner.fence");
+                if (!(await authority.RevalidatePermissionScopeAsync(source.ApproverPermission, context.CompanyId)).IsGranted)
+                    return new(CommandOutcome.Denied, null, false, context.CorrelationId, []);
+                Written = true;
+                events.Add("owner.commit");
+                return new(CommandOutcome.Succeeded, new(ItemId, Company, Guid.NewGuid(), "SENTETIK cash", CashAccountStatus.Approved, true, null, null, "8"), true, "SENTETIK-original", []);
+            }
+            finally { events.Add("owner.dispose"); AfterDispose?.Invoke(); }
         }
         public Task<CashAccountCommandResult> ApproveAsync(FinanceContext c, CommandMetadata m, CashAccountApproveRequest r, CancellationToken t) => Decide(c,m,r.ExpectedVersion,true);
         public Task<CashAccountCommandResult> RejectAsync(FinanceContext c, CommandMetadata m, CashAccountRejectRequest r, CancellationToken t) => Decide(c,m,r.ExpectedVersion,false);
