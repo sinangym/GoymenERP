@@ -137,6 +137,9 @@ public sealed partial class PurchaseIncomingInvoice
             || source.OfficialNumber != source.OfficialNumber.Trim() || source.Sha256 is null || source.Sha256.Length != 64
             || source.Sha256.Any(character => !char.IsAsciiHexDigit(character)))
             throw new ArgumentException("Resmî belge kimliği, tarih, sürüm ve dosya özeti zorunludur.", nameof(source));
+        if (source.ImportProof?.DraftEvidence is { } draftEvidence
+            && (source.ImportProof.ImportId != id || !draftEvidence.Matches(companyId, recordedBy, source)))
+            throw new ArgumentException("AI taslak makbuzu faturanın şirketi, aktörü ve değişmez belge kaynağıyla uyuşmuyor.", nameof(source));
         var foreign = currencyId != functionalCurrencyId;
         if (foreign != (officialRate is > 0) || foreign != (functionalAmounts is not null) || (!foreign && officialRate is not null))
             throw new ArgumentException("Dövizli faturada resmî kur ve TL tutarlar birlikte gerekir.");

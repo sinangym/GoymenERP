@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
+import { AI_DOCUMENT_DRAFT_STATE_KEY, decodeDocumentDraftHandoff } from '../ai/documentDraftContract'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
@@ -71,12 +72,17 @@ export function IncomingInvoiceListPage() {
     : <InvoiceList key={`${binding.namespace}:${binding.entry}`} binding={binding} />
 }
 function InvoiceList({ binding }: { readonly binding: Binding }) {
+  const shell = useShellState(), location = useLocation()
+  const context = shell.activeContext?.scopeMode === 'single' && shell.activeContext.companyId === binding.company && shell.sessionBinding
+    ? { companyId: binding.company, actorId: shell.activeContext.userId, sessionEpoch: shell.sessionEpoch, sessionBinding: shell.sessionBinding } : null
+  const incoming = decodeDocumentDraftHandoff(location.state?.[AI_DOCUMENT_DRAFT_STATE_KEY], context, 'purchasing.invoices.import')
+  const draft = incoming?.draftKind === 'incoming-invoice' && incoming.answerId ? incoming : undefined
   const [text, setText] = useState(''), [search, setSearch] = useState(''), [page, setPage] = useState(0)
   const read = useInvoiceRead(binding, ['list', search, page], (signal) => fetchIncomingInvoices(binding.company, search, page, signal))
   const data = !read.isFetching && read.data?.type === 'ok-single' ? read.data.data : null
   return <section className={styles.page} aria-labelledby="incoming-invoices-heading">
     <h1 id="incoming-invoices-heading">{T.heading}</h1>
-    <InvoiceImportPanel binding={binding} />
+    <InvoiceImportPanel binding={binding} draft={draft} />
     <form onSubmit={(event) => { event.preventDefault(); setSearch(text.trim()); setPage(0) }} className={styles.actions}>
       <Field label={T.number}>{(props) => <input {...props} maxLength={128} value={text} onChange={(event) => setText(event.target.value)} />}</Field>
       <Button type="submit">{T.search}</Button>

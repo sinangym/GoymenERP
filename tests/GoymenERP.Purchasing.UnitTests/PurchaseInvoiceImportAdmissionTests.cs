@@ -8,7 +8,7 @@ using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Purchasing.UnitTests;
 
-public sealed class PurchaseInvoiceImportAdmissionTests
+public sealed partial class PurchaseInvoiceImportAdmissionTests
 {
     private static PurchaseInvoiceDuplicateCandidate SameNumber(PurchaseInvoiceDuplicateProbe probe) =>
         new(Guid.Parse("15000000-0000-0000-0001-000000000099"), probe.SupplierPartyId, " " + probe.OfficialNumber.ToLowerInvariant() + " ",
@@ -363,6 +363,8 @@ public sealed class PurchaseInvoiceImportAdmissionTests
         public PurchasingProductItemTypeOutcomeV1 ItemTypeOutcome { get; set; } = PurchasingProductItemTypeOutcomeV1.Found;
         public PurchasingProductItemTypeKindV1? ItemType { get; set; } = PurchasingProductItemTypeKindV1.Steel;
         public bool BeforeSave { get; set; }
+        public IPurchaseInvoiceImportDraftProofV1? DraftProof { get; set; }
+        public Action? AfterSave { get; set; }
         public bool ConcurrentWrite { get; set; }
         public bool ChangeTypeBeforeSave { get; set; }
         public bool DenyItemTypeBeforeSave { get; set; }
@@ -385,7 +387,7 @@ public sealed class PurchaseInvoiceImportAdmissionTests
                     [new("0015", "20", new("USD", "2"), new("USD", "10"), false)], [])], new("20.01", "4", "0"));
         }
         public PurchaseInvoiceImportAdmission Service => new(this, this, this, this, this, this, this, this, this, this, TimeProvider.System, this, this, this, this,
-            NoDuplicateSource ? null : this);
+            NoDuplicateSource ? null : this, DraftProof);
         public PurchaseInvoiceImportAdmissionRequestV1 Request => new(new("1", Id, 1, new string('a', 64), new(PurchaseInvoiceFileFormatV1.Csv)),
             "0", supplier, account, "1", "1", SettingsCurrencyIdentitiesV1.UnitedStatesDollar,
             [new("source-01", Guid.Parse("86f4a3cf-261b-4372-ae49-bbe8606a8a33"), product, "1", unit, "Steel", "resale", "0015", ExpectedItemTypeVersion: "7")],
@@ -432,7 +434,7 @@ public sealed class PurchaseInvoiceImportAdmissionTests
             if (ChangeTypeBeforeSave) ItemTypeVersion++;
             if (DenyItemTypeBeforeSave) ItemTypeOutcome = PurchasingProductItemTypeOutcomeV1.Denied;
             if (BeforeSave) Denied = PurchaseIncomingInvoicePermissionNamesV1.Import; await fence(cancellationToken); SavedEnvelope = envelope;
-            Saved = PurchaseIncomingInvoiceSnapshot.Capture(invoice); return new(Saved, null, false, envelope.CorrelationId); }
+            Saved = PurchaseIncomingInvoiceSnapshot.Capture(invoice); AfterSave?.Invoke(); return new(Saved, null, false, envelope.CorrelationId); }
         public Task<PurchasingIncomingInvoiceWriteResult?> MutateIncomingInvoiceAsync(Guid invoiceId, string command, PurchasingWriteEnvelope envelope, string hash,
             IReadOnlyList<Guid> ids, Func<PurchaseIncomingInvoice, CancellationToken, Task> mutate, Func<CancellationToken, Task> fence, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public async Task<PurchasingIncomingInvoiceWriteResult> RecordIncomingInvoiceRefusalAsync(string command, PurchasingWriteEnvelope envelope, string hash,

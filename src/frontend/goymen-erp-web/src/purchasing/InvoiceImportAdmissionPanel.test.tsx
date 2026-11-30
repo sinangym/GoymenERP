@@ -15,6 +15,7 @@ import { importRequestFixture, importTestId as id } from './invoiceImportFixture
 import { resetAdjustmentAttemptsForTests } from './useReceiptAdjustmentAttempt'
 import { INVOICE_IMPORT_TEXT as T } from './invoiceImportText'
 import { DUPLICATE_REASON_REQUIRED, INVOICE_DUPLICATE_TEXT as D } from './invoiceDuplicateText'
+import type { ImportDraftEvidence } from './invoiceImportAdmissionContract'
 
 let shell: ShellState
 const auth = vi.hoisted(() => ({ capture: vi.fn(() => ({ synthetic: true })), report: vi.fn() }))
@@ -23,10 +24,10 @@ vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => auth }))
 vi.mock('./invoiceImportAdmissionApi', () => ({ fetchImportMappingReferences: vi.fn(), fetchImportProducts: vi.fn(), resolveImportSupplier: vi.fn(), recordInvoiceImport: vi.fn() }))
 vi.mock('./api', () => ({ fetchPurchasingSupplierOptions: vi.fn() }))
 const clients: QueryClient[] = []
-function mount(binding = { company: id(2), namespace: 'synthetic-import:actor:company', entry: 1 }) {
+function mount(binding = { company: id(2), namespace: 'synthetic-import:actor:company', entry: 1 }, draft?: ImportDraftEvidence) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } } }); clients.push(client)
   return render(<MemoryRouter><QueryClientProvider client={client}><InvoiceImportAdmissionPanel binding={binding}
-    id={id(1)} source={importRequestFixture()} invoice={admissionFacts()} /></QueryClientProvider></MemoryRouter>)
+    id={id(1)} source={importRequestFixture()} invoice={admissionFacts()} draft={draft} /></QueryClientProvider></MemoryRouter>)
 }
 async function map() {
   fireEvent.click(screen.getByRole('button', { name: T.mapAndRecord }))
@@ -54,6 +55,20 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); clients.splice(0).forEach(x => x.clear()); resetAdjustmentAttemptsForTests() })
 describe('actual-reference invoice admission workspace', () => {
+  it('keeps the first frozen B3 answer and key after postcommit authority loss, including remount with a different handoff', async () => {
+    const draft = { answerId: id(77), draftJson: 'SENTETIK original answer' }
+    shell = { ...shell, sessionBinding: 'SENTETIK-real-session' }
+    vi.mocked(recordInvoiceImport).mockResolvedValue({ type: 'unknown', reason: 'network-error', status: 403 })
+    const view = mount(undefined, draft); await map(); fireEvent.click(screen.getByRole('button', { name: T.recordInvoice }))
+    await screen.findByText(T.unknown)
+    const first = vi.mocked(recordInvoiceImport).mock.calls[0]
+    expect(first[2].request.draft).toEqual(draft); expect(auth.report).toHaveBeenCalledWith(403, expect.anything())
+    view.unmount(); mount({ company: id(2), namespace: 'synthetic-import:reauthorized-generation', entry: 2 }, { answerId: id(78), draftJson: 'SENTETIK later answer' })
+    fireEvent.click(screen.getByRole('button', { name: T.mapAndRecord }))
+    fireEvent.click(await screen.findByRole('button', { name: T.retry }))
+    await waitFor(() => expect(recordInvoiceImport).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(recordInvoiceImport).mock.calls[1]).toEqual(first)
+  })
   it('requires the import control and an explicit open before reading source references', () => {
     shell = { ...shell, activeContext: { ...shell.activeContext!, capabilities: [] } }; mount()
     expect(screen.queryByRole('button', { name: T.mapAndRecord })).toBeNull(); expect(fetchImportMappingReferences).not.toHaveBeenCalled()

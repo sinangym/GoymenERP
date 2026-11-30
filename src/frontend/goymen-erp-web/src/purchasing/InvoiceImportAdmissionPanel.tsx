@@ -16,17 +16,19 @@ import { fetchPurchasingSupplierOptions } from './api'
 import type { PurchasingSupplierOption } from './contract'
 import { PURCHASING_CAPABILITY as C } from './capabilities'
 import { useReceiptAdjustmentAttempt } from './useReceiptAdjustmentAttempt'
+import { settingsAttemptStoreKey } from '../settings/useCommandAttempt'
 import type { ImportPreviewRequest, SourceInvoice, SourceLine } from './invoiceImportContract'
 import type { InvoiceCommandResponse } from './incomingInvoiceContract'
 import { fetchImportMappingReferences, fetchImportProducts, recordInvoiceImport, resolveImportSupplier } from './invoiceImportAdmissionApi'
 import { DUPLICATE_REASON_MAXIMUM_LENGTH, DUPLICATE_REASON_REQUIRED, INVOICE_DUPLICATE_TEXT as D } from './invoiceDuplicateText'
 import { importAmount, type ImportLineMapping, type ImportInstallment, type ImportMappingReferences, type ImportProduct,
-  type ImportReference, type ImportRecordSnapshot } from './invoiceImportAdmissionContract'
+  type ImportReference, type ImportRecordSnapshot, type ImportDraftEvidence } from './invoiceImportAdmissionContract'
 import { INVOICE_IMPORT_TEXT as T } from './invoiceImportText'
 import type { InvoiceImportBinding } from './InvoiceImportPanel'
 import styles from './IncomingInvoicePages.module.css'
 
-interface Props { readonly binding: InvoiceImportBinding; readonly id: string; readonly source: ImportPreviewRequest; readonly invoice: SourceInvoice }
+interface Props { readonly binding: InvoiceImportBinding; readonly id: string; readonly source: ImportPreviewRequest; readonly invoice: SourceInvoice
+  readonly draft?: ImportDraftEvidence }
 const EMPTY = '00000000-0000-0000-0000-000000000000'
 export function InvoiceImportAdmissionPanel(props: Props) {
   const [open, setOpen] = useState(false), shell = useShellState()
@@ -73,7 +75,10 @@ function Admission(props: Props) {
   const sourcePayments = frozenSourceAmounts ? invoice.payments.filter(x => x.amount !== null)
     : invoice.payments.filter(x => x.installmentDueOn !== null || x.dueOn !== null)
   const foreign = invoice.currency !== 'TRY'
-  const attempt = useReceiptAdjustmentAttempt<ImportRecordSnapshot, InvoiceCommandResponse>(JSON.stringify([binding.namespace, 'invoice-import-record', id]),
+  // Reauthorization changes capability/context generations, but the same real session/actor/company must recover its original command.
+  const retainedScope = shell.activeContext?.companyId === binding.company ? settingsAttemptStoreKey({ sessionBinding: shell.sessionBinding,
+    actorId: shell.activeContext.userId, companyId: binding.company }, `purchase-invoice-import-record:${id}`) : null
+  const attempt = useReceiptAdjustmentAttempt<ImportRecordSnapshot, InvoiceCommandResponse>(retainedScope ?? JSON.stringify([binding.namespace, 'invoice-import-record', id]),
     `${binding.namespace}:${binding.entry}`, (payload, key) => recordInvoiceImport(binding.company, id, payload, key),
     () => { void client.invalidateQueries({ queryKey: [binding.namespace, 'incoming-invoices'] }) })
   function setPlan(index: number, patch: Partial<ImportInstallment>) { setInstallments(values => values.map((x, i) => i === index ? { ...x, ...patch } : x)) }
@@ -90,7 +95,7 @@ function Admission(props: Props) {
       companyAccountId: actualSupplier.companyAccountId, expectedPartyVersion: actualSupplier.partyVersion, expectedAccountVersion: actualSupplier.accountVersion,
       currencyId: currency, lines: lines as ImportLineMapping[], installments: installments.map((x, index) => ({ ...x, sequence: index + 1,
         functionalAmount: foreign ? installments.length === 1 ? null : x.functionalAmount : null })),
-      ...(duplicateWarned ? { duplicateReason: reason } : {}) } })
+      ...(duplicateWarned ? { duplicateReason: reason } : {}), ...(props.draft ? { draft: props.draft } : {}) } })
   }
   const outcome = attempt.outcome
   if (!duplicateWarned && outcome?.type === 'failed' && outcome.status === 422 && outcome.code === DUPLICATE_REASON_REQUIRED) setDuplicateWarned(true)

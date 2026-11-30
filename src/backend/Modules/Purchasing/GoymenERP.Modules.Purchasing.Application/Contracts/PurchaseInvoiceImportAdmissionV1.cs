@@ -16,7 +16,23 @@ public sealed record PurchaseInvoiceImportAdmissionRequestV1(PurchaseInvoiceImpo
     // ALS-D125 (WP15): the actor's reason to record despite a duplicate warning; required only when the rule matches.
     // Left out of the request hash while null so earlier attempts replay unchanged.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? DuplicateReason = null);
+    string? DuplicateReason = null,
+    // B3: optional human-carried frozen draft; absent preserves every historical replay hash.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PurchaseInvoiceImportDraftV1? Draft = null);
+
+public sealed record PurchaseInvoiceImportDraftV1(Guid AnswerId, string DraftJson);
+
+/// <summary>The host verifies the AI owner's immutable receipt against the already verified native document preview.
+/// The Purchasing owner alone stores the returned evidence with its invoice snapshot.</summary>
+public interface IPurchaseInvoiceImportDraftProofV1
+{
+    Task<GoymenERP.Modules.Purchasing.Domain.Invoices.PurchaseInvoiceDraftEvidence> ReadAsync(Guid companyId,
+        string actorId, PurchaseInvoiceImportPreviewV1 source, PurchaseInvoiceImportDraftV1 draft,
+        Func<CancellationToken, Task> freshConsumerFence, CancellationToken token = default);
+    Task RequireStillAuthorizedAsync(Guid companyId, string actorId,
+        Func<CancellationToken, Task> freshConsumerFence, CancellationToken token = default);
+}
 
 /// <summary>Records immutable, owner-validated source facts. Matching, variance approval, finalization and Finance remain separate commands.</summary>
 public interface IPurchaseInvoiceImportAdmissionV1

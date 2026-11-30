@@ -52,8 +52,10 @@ public sealed partial class PurchasingHttpAcceptanceTests
         var body = await response.Content.ReadAsStringAsync(); Assert.DoesNotContain("partyVersion", body); Assert.DoesNotContain("accountVersion", body);
     }
 
-    [Fact]
-    public async Task Import_record_HTTP_preserves_terminal_replay_errors_and_original_correlation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Import_record_HTTP_preserves_terminal_replay_errors_and_original_correlation(bool withDraft)
     {
         var admission = new SyntheticImportRecordRefusal();
         using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -61,12 +63,14 @@ public sealed partial class PurchasingHttpAcceptanceTests
         using var client = CreateClient(host);
         var request = new PurchaseInvoiceImportAdmissionRequestV1(new("1", Guid.NewGuid(), 1, new string('a', 64), new(PurchaseInvoiceFileFormatV1.Csv)),
             "0", Guid.NewGuid(), Guid.NewGuid(), "1", "1", Guid.NewGuid(), [], []);
+        if (withDraft) request = request with { Draft = new(Guid.NewGuid(), "SENTETIK frozen incoming invoice") };
         using var response = await client.SendAsync(Post($"/api/v1/purchasing/invoice-imports/{Guid.NewGuid():D}/records", "SENTETIK-record-key",
             JsonSerializer.Serialize(request, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode); AssertPrivateNoStore(response);
         Assert.Equal("true", Assert.Single(response.Headers.GetValues("Idempotency-Replayed")));
         Assert.Equal("SENTETIK-original", Assert.Single(response.Headers.GetValues("Idempotency-Original-Correlation-Id")));
         Assert.Equal("SENTETIK-record-key", admission.Metadata!.IdempotencyKey);
+        Assert.Equal(request.Draft, admission.Request!.Draft);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("lines[0].expectedProductVersion", body.GetProperty("errors")[0].GetProperty("field").GetString());
     }
@@ -128,8 +132,9 @@ public sealed partial class PurchasingHttpAcceptanceTests
     private sealed class SyntheticImportRecordRefusal : IPurchaseInvoiceImportAdmissionV1
     {
         public PurchasingCommandMetadata? Metadata { get; private set; }
+        public PurchaseInvoiceImportAdmissionRequestV1? Request { get; private set; }
         public Task<PurchaseIncomingInvoiceOperationResultV1> RecordAsync(Guid id, PurchaseInvoiceImportAdmissionRequestV1 request, PurchasingCommandMetadata metadata, CancellationToken token = default)
-        { Metadata = metadata; throw new PurchasingServiceException(409, PurchasingProblemCodesV1.VersionConflict,
+        { Metadata = metadata; Request = request; throw new PurchasingServiceException(409, PurchasingProblemCodesV1.VersionConflict,
             [new("lines[0].expectedProductVersion", PurchasingProblemCodesV1.VersionConflict)], true, "SENTETIK-original"); }
     }
     private sealed class SyntheticImportMappingHttpOwner : IPurchaseInvoiceImportMappingV1

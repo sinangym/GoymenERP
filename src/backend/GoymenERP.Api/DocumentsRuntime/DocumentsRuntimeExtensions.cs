@@ -35,6 +35,8 @@ public static class DocumentsRuntimeExtensions
         // WP13 (YOL-D11): the Sales signed approval checks its vault document through this host adapter (actor's own vault read).
         services.AddScoped<GoymenERP.Modules.Sales.Application.Contracts.ISalesOrderSignedApprovalDocumentPortV1, SalesOrderSignedApprovalDocumentPort>();
         services.AddScoped<PurchaseSupplierConfirmationDocumentBridge>();
+        services.AddScoped<GoymenERP.Modules.Purchasing.Application.Contracts.IPurchaseInvoiceImportDraftProofV1,
+            GoymenERP.Api.PurchasingRuntime.PurchaseInvoiceImportDraftProof>();
         services.AddScoped<GoymenERP.Modules.Purchasing.Application.Contracts.IPurchaseSupplierConfirmationProofV1>(sp => sp.GetRequiredService<PurchaseSupplierConfirmationDocumentBridge>());
         return services.AddDocumentsModule(
             configuration,

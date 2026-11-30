@@ -26,6 +26,7 @@ export function useReceiptAdjustmentAttempt<TPayload, TAnswer>(scope: string, re
     if (live.current !== generation) { inFlight.current = false; return }
     inFlight.current = false; setSending(false)
     if (result.type === 'failed') boundary.report(result.status, auth)
+    if (result.type === 'unknown' && (result.status === 401 || result.status === 403)) boundary.report(result.status, auth)
     if (result.type === 'unknown' || result.type === 'failed' && wasUnknown && result.isReplay !== true) {
       setOutcome(result.type === 'unknown' ? result : { type: 'unknown', reason: 'network-error' }); return
     }

@@ -19,7 +19,8 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
     ISettingsUnitIdentityCatalogV1? unitCatalog = null, ISettingsMoneyCandidateReaderV2? moneyCatalog = null,
     IPurchaseInvoiceImportProductSearchV1? productSearch = null,
     IPurchasingProductItemTypePortV1? itemTypes = null,
-    IPurchasingInvoiceDuplicateCandidateSourceV1? duplicates = null) : IPurchaseInvoiceImportAdmissionV1, IPurchaseInvoiceImportMappingV1
+    IPurchasingInvoiceDuplicateCandidateSourceV1? duplicates = null,
+    IPurchaseInvoiceImportDraftProofV1? draftProof = null) : IPurchaseInvoiceImportAdmissionV1, IPurchaseInvoiceImportMappingV1
 {
     private sealed record Scope(Guid Company, string Actor, IReadOnlyCollection<string> Roles);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -36,13 +37,24 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
             || !Identity(metadata.IdempotencyKey, 200) || !Identity(metadata.CorrelationId, 128)
             || metadata.CausationId is { } cause && !Identity(cause, 128)
             || request.DuplicateReason is { } given && (string.IsNullOrWhiteSpace(given) || given != given.Trim()
-                || given.Length > PurchaseInvoiceDuplicateBehaviorV1.MaximumReasonLength || given.Any(char.IsControl))) throw Invalid();
+                || given.Length > PurchaseInvoiceDuplicateBehaviorV1.MaximumReasonLength || given.Any(char.IsControl))
+            || request.Draft is { } draft && (draft.AnswerId == Guid.Empty || string.IsNullOrWhiteSpace(draft.DraftJson)
+                || draft.DraftJson.Length > 1_048_576)) throw Invalid();
+        async Task DraftFence(CancellationToken ct)
+        {
+            if (request.Draft is null) return;
+            await FenceAsync(scope, ct);
+            await (draftProof ?? throw Unavailable()).RequireStillAuthorizedAsync(scope.Company, scope.Actor,
+                next => FenceAsync(scope, next), ct);
+        }
+        await DraftFence(token);
         var envelope = new PurchasingWriteEnvelope(scope.Actor, PurchaseIncomingInvoicePermissionNamesV1.Import, scope.Roles,
             metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey, correlation.SourceChannel,
             correlation.ClientIpAddress, correlation.UserAgent);
         var hash = PurchasingRequestHash.Compute(PurchaseIncomingInvoiceCommandsV1.Record, importId, request);
         var replay = await GuardAsync(scope, () => store.FindIncomingInvoiceAttemptAsync(PurchaseIncomingInvoiceCommandsV1.Record, envelope, hash, token), token);
-        if (replay is not null) return Result(replay, scope.Company, importId);
+        // Replay returns the original snapshot even after source/receipt expiry, with fresh permissions.
+        if (replay is not null) { await DraftFence(token); return Result(replay, scope.Company, importId); }
         var preview = await GuardAsync(scope, () => imports.PreviewAsync(importId, request.Source, token), token);
         if (preview is null || preview.CompanyId != scope.Company || preview.ImportId != importId || preview.Issues is null
             || preview.DocumentId != request.Source.DocumentId || preview.DocumentVersion != request.Source.DocumentVersion
@@ -50,6 +62,13 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
         if (preview.Invoice is not { } file || preview.Issues.Count != 0) throw Invalid();
         if (file.Lines is null || file.Lines.Any(x => x is null || x.Taxes is null || x.Net is null)
             || file.Totals is null || file.Taxes is null || file.Rates is null || file.Payments is null || file.Adjustments is null) throw Unavailable();
+        var draftEvidence = request.Draft is null ? null : await GuardAsync(scope,
+            () => (draftProof ?? throw Unavailable()).ReadAsync(scope.Company, scope.Actor, preview, request.Draft,
+                ct => FenceAsync(scope, ct), token), token);
+        if (request.Draft is not null && (draftEvidence is null || draftEvidence.AnswerId != request.Draft.AnswerId
+            || !draftEvidence.Matches(scope.Company, scope.Actor,
+                new(preview.DocumentId, preview.DocumentVersion, preview.DocumentSha256, file.Number, file.Ettn, file.InvoiceDate))))
+            throw Unavailable();
         try
         {
             var supplier = await GuardAsync(scope, () => parties.GetAuthorizedAsync(request.SupplierPartyId, request.CompanyAccountId, token), token);
@@ -167,7 +186,7 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
                 money.Profile.ProfileId, money.Profile.Version, functional.Profile.ProfileId, functional.Profile.Version,
                 JsonSerializer.Serialize(unitProofs, Json), ratePurpose,
                 typeProofs.Count == 0 ? null : JsonSerializer.Serialize(typeProofs, Json),
-                FiscalQuantityProofVersion: PurchaseInvoiceFiscalQuantityProofReaderV1.Version);
+                FiscalQuantityProofVersion: PurchaseInvoiceFiscalQuantityProofReaderV1.Version, DraftEvidence: draftEvidence);
             var auditNote = await DuplicateNoteAsync(scope, new(request.SupplierPartyId, file.Number, Guid.Empty, file.InvoiceDate,
                 money.CurrencyId, amountsTotal.Payable), request.DuplicateReason, token);
             var invoice = PurchaseIncomingInvoice.Record(importId, scope.Company, request.SupplierPartyId, request.CompanyAccountId,
@@ -175,7 +194,8 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
                 new(preview.DocumentId, preview.DocumentVersion, preview.DocumentSha256, file.Number, file.Ettn, file.InvoiceDate, proof),
                 amountsTotal, functionalTotal, lines, installments, scope.Actor, time.GetUtcNow());
             var result = await GuardAsync(scope, () => store.RecordIncomingInvoiceAsync(invoice, envelope, hash,
-                ct => FenceProductTypesAsync(scope, typeSources, ct), auditNote, token), token);
+                async ct => { await FenceProductTypesAsync(scope, typeSources, ct); await DraftFence(ct); }, auditNote, token), token);
+            await DraftFence(token);
             return Result(result, scope.Company, importId);
         }
         catch (PurchasingServiceException exception) when (exception.Status == 409 && exception.Code == PurchasingProblemCodesV1.VersionConflict)

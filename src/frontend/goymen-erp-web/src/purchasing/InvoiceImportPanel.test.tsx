@@ -11,6 +11,8 @@ import { INVOICE_IMPORT_TEXT as T } from './invoiceImportText'
 import { resetAdjustmentAttemptsForTests } from './useReceiptAdjustmentAttempt'
 import type { ViewOutcome } from '../shell/uiState'
 import type { ImportPreview } from './invoiceImportContract'
+import { decodeDocumentDraft, type DocumentDraft } from '../ai/documentDraftContract'
+import { draftBody } from '../test/aiDocumentDraftFixture'
 let shell: ShellState
 const auth = vi.hoisted(() => ({ capture: vi.fn(() => ({ synthetic: true })), report: vi.fn() }))
 vi.mock('../shell/shellContext', () => ({ useShellState: () => shell }))
@@ -19,9 +21,9 @@ vi.mock('../documents/DocumentsPanel', () => ({ DocumentsPanel: () => null }))
 vi.mock('../documents/api', async importOriginal => ({ ...await importOriginal<typeof import('../documents/api')>(), fetchDocuments: vi.fn() }))
 vi.mock('./invoiceImportApi', () => ({ reserveInvoiceImport: vi.fn(), previewInvoiceImport: vi.fn(), fetchInvoiceImports: vi.fn() }))
 const clients: QueryClient[] = []
-function mount() {
+function mount(draft?: DocumentDraft) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } } }); clients.push(client)
-  const content = (company = id(2)) => <QueryClientProvider client={client}><InvoiceImportPanel binding={{ company, namespace: `test:${company}`, entry: 1 }} /></QueryClientProvider>
+  const content = (company = id(2)) => <QueryClientProvider client={client}><InvoiceImportPanel binding={{ company, namespace: `test:${company}`, entry: 1 }} draft={draft} /></QueryClientProvider>
   const result = render(content())
   return { ...result, switchCompany: () => result.rerender(content(id(99))) }
 }
@@ -41,6 +43,14 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); resetAdjustmentAttemptsForTests() })
 describe('Purchase invoice source workspace (synthetic, NOT_ENV)', () => {
+  it.each([true, false])('offers native admission for B3 only when the selected immutable document matches the frozen source: %s', async matching => {
+    const original = decodeDocumentDraft(draftBody({ answerId: id(77) }))!
+    const draft = matching ? original : { ...original, source: { ...original.source, sha256: 'b'.repeat(64) } }
+    mount(draft); await chooseSource(); fireEvent.click(screen.getByRole('button', { name: T.preview }))
+    await screen.findByText('Sentetik kaynak malzeme')
+    if (matching) expect(await screen.findByRole('button', { name: T.mapAndRecord })).not.toBeNull()
+    else { expect(screen.getByText(T.aiSourceChanged)).not.toBeNull(); expect(screen.queryByRole('button', { name: T.mapAndRecord })).toBeNull() }
+  })
   it('does not fetch or reserve without the import control', () => {
     shell = { ...shell, activeContext: { ...shell.activeContext!, capabilities: ['purchasing.invoices.list'] } }; mount()
     expect(screen.queryByRole('button', { name: T.start })).toBeNull()

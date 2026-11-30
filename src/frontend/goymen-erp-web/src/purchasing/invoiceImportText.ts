@@ -5,6 +5,8 @@ export const INVOICE_IMPORT_TEXT = {
   hint: 'UBL-TR/XML, XLSX veya CSV belgesini yükleyin. Tablo dosyalarında dışarı aktarılan sütunları seçin.',
   reserved: 'Dosya yüklemek için kayıt hazır.', source: 'Okunacak dosya ve sürüm', choose: 'Dosya seçin',
   cleanRequired: 'Önizleme için güvenlik taraması tamamlanmış bir dosya seçin.',
+  aiSourceHint: 'AI taslağının kaynak dosyasını bu kayda yükleyip seçin. Fatura bilgileri aynı dosyanın mevcut içe aktarma akışında doğrulanır.',
+  aiSourceChanged: 'Seçilen dosya AI taslağının kaynağıyla uyuşmuyor. Taslağın kaynak dosyasını seçin.',
   version: 'Sürüm', format: 'Dosya biçimi', xml: 'UBL-TR / XML', csv: 'CSV', xlsx: 'XLSX',
   worksheet: 'Çalışma sayfası adı', worksheetHint: 'Birden çok sayfa varsa adını dosyadaki gibi yazın.',
   delimiter: 'Sütun ayırıcı', semicolon: 'Noktalı virgül (;)', comma: 'Virgül (,)', tab: 'Sekme',
