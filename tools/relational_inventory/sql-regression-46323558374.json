@@ -285,8 +285,23 @@
   ],
   "supplementalRegressions": [
     {
+      "testFqn": "GoymenERP.Api.IntegrationTests.AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests.Fiscal_classification_command_refuses_caller_work_introduced_by_first_awaited_fence_without_owning_or_cleaning_it",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests.FiscalEntryOwnership.cs",
+      "reason": "native_commit_authority"
+    },
+    {
+      "testFqn": "GoymenERP.Api.IntegrationTests.AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests.Fiscal_correction_read_and_command_refuse_caller_work_introduced_by_first_awaited_fence_without_owning_or_cleaning_it",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests.FiscalEntryOwnership.cs",
+      "reason": "native_commit_authority"
+    },
+    {
       "testFqn": "GoymenERP.Api.IntegrationTests.CounterpartyGroupCompanyLinkSqlServerRelationalAcceptanceTests.Group_company_link_requires_one_native_permission_image_and_fences_save_audit_commit_without_duplicate_effects",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/CounterpartyGroupCompanyLinkSqlServerRelationalAcceptanceTests.cs",
+      "reason": "native_commit_authority"
+    },
+    {
+      "testFqn": "GoymenERP.Api.IntegrationTests.FinanceBankAccountSqlServerRelationalAcceptanceTests.Account_and_IBAN_completed_commit_callback_failure_preserves_original_exception_and_original_key_replay",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceBankAccountSqlServerRelationalAcceptanceTests.ApprovalSafety.cs",
       "reason": "native_commit_authority"
     },
     {
@@ -306,6 +321,11 @@
     },
     {
       "testFqn": "GoymenERP.Api.IntegrationTests.FinanceBankStatementSqlServerRelationalAcceptanceTests.All_four_bank_commands_roll_back_rows_keys_and_audit_when_authority_changes_after_SQL_save_then_allow_same_key_and_replay",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceBankStatementSqlServerRelationalAcceptanceTests.CommitAuthority.cs",
+      "reason": "native_commit_authority"
+    },
+    {
+      "testFqn": "GoymenERP.Api.IntegrationTests.FinanceBankStatementSqlServerRelationalAcceptanceTests.Document_owner_refuses_disclosure_when_read_or_import_authority_changes_after_SQL_query_without_writes",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceBankStatementSqlServerRelationalAcceptanceTests.CommitAuthority.cs",
       "reason": "native_commit_authority"
     },
@@ -398,6 +418,11 @@
       "testFqn": "GoymenERP.Api.IntegrationTests.FinanceCreditLimitSqlServerRelationalAcceptanceTests.Native_party_limit_delegation_locks_both_actors_through_owned_commit_and_replays_original_decisions",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceCreditLimitSqlServerRelationalAcceptanceTests.DelegationLease.cs",
       "reason": "native_delegation_lease"
+    },
+    {
+      "testFqn": "GoymenERP.Api.IntegrationTests.FinanceExpensePaymentSqlServerRelationalAcceptanceTests.Book_value_precommit_refusal_remains_terminal_when_authority_returns_during_rollback_then_same_key_retries_once",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceExpensePaymentSqlServerRelationalAcceptanceTests.CashExchangeBookValueDecision.cs",
+      "reason": "native_commit_authority"
     },
     {
       "testFqn": "GoymenERP.Api.IntegrationTests.FinanceExpensePaymentSqlServerRelationalAcceptanceTests.Native_cash_exchange_book_value_delegation_expiry_after_commit_withholds_response_and_preserves_original_replay",

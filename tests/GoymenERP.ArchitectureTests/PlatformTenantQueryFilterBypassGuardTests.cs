@@ -240,7 +240,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Exact discovery, skip0 and proof gates are unchanged; independent exact-head K3 review remains pending.
     // Measured representative-only diagnosis: no full receipt or downstream acceptance; K3 pending.
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "4ae775035cfefb92c662878a57ea773992af5c52df7f28ff14667c6d73753d89";
+        "bfb20029531007b8a9fb27ae290562d0a69e02fa20ffdc6a0cf0ca37e2a934d6";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
@@ -260,7 +260,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Measured native +3 facts and representative-only rejection/receipt regressions; K3 pending.
     private const string ReviewedSqlServerRcsiVerifierTestsFingerprint =
         // Source-bound regression-only mode and three retained mandatory Work facts; full acceptance gates unchanged, K3 pending.
-        "9101ac443455be422d99525a97f3bb115252ad2288df5c8c0f6cc44c6f0b7a8e";
+        "3efbafaf4a956f0cce11e0689feff23ea16b0066fb66456c43784503bf8bd97c";
     // The broad relational inventory, one file per module (see RelationalInventoryDirectory). Each
     // pin is its own paragraph so that two modules re-pinning their own files change lines that are
     // not adjacent and combine cleanly; a file's owner is its module, the pin line is central.
@@ -271,7 +271,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Native receipt-line theory +2 executions; retain all278 historical failures and every prior supplemental selection.
     // Native Work deadlock +1 and signed-refusal authority +2; prior 278 failures and 66 supplements retained.
     private const string ReviewedSqlRegressionManifestFingerprint =
-        "f516b589c9dec501ea197f552cd911cd209c10bbff04deed393c8136a220cb24";
+        "abc04b5b56b03176530f0c2235ab8dd73df46c6ddd28e3065a201205380220cb";
     private static readonly IReadOnlyDictionary<string, string> ReviewedRelationalInventoryFingerprints =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -284,7 +284,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // W8 source repairs: producer-recomputed fingerprint; existing review scope retained.
             ["tools/relational_inventory/accounting.txt"] =
                 // Source candidate cf039b3eb: measured 745e8991 -> 317dab3a; semantic K3 acceptance remains pending.
-                "706bff1ee247dffea72aa3cb2a3e173172ef5de05405bca81d7ffcbe89b4bfc4",
+                "70863c0d310f95fa6d56dd5a7e8b1a79a8f11511ce69aefd507a831938c70b45",
 
             // counterparty
             // AT-009: +2 real-SQL fresh-authority interleavings (duplicate read and same-key winner replay).
@@ -365,7 +365,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
                 // YOL-D45: multi-source transfer chain SQL fact added; measured 82ca704b -> 916f1841; actual SQL pending.
                 // Native Finance delegation cohort: +36 facts and one retained FQN rename; measured ab2a75ab -> cac4e328. Actual SQL and final K3 pending.
-                "b8c8bebb86ef98fd1ebe5c0f339f7a22c8894b015808d69d76d13230a7001ae6",
+                "8aa2f4e6069984fe54e337673f4257f278e274a660e1791cbff90ed8c3329aa9",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).

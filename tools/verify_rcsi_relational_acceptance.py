@@ -103,7 +103,7 @@ INVENTORY_TEST_NAME = re.compile(
 INVENTORY_LINE = re.compile(r"(?P<name>\S+)(?:  x(?P<count>[0-9]+)  # (?P<reason>\S.*))?")
 REGRESSION_MANIFEST_NAME = "sql-regression-46323558374.json"
 PREVIOUS_FAILURE_MAP_HASH = "ff63db94584c22e460295e96380706f978449e1ed4b35e50fe87afd2d9ef0df9"
-REGRESSION_SUPPLEMENTAL_HASH = "c3317f46ca3d5c02d2be602d7b1692966e3db82b94f92a8a859b9551aad5174b"
+REGRESSION_SUPPLEMENTAL_HASH = "66d1b067463587aa50cd0198df1720f878e4b0b505c69ecbf57f5a3b4a5e2b11"
 # Closed representatives of observed native failure families in run 46380399155.
 # These are a prerequisite only: the complete regression inventory must run again.
 REGRESSION_REPRESENTATIVES = {
