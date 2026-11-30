@@ -104,6 +104,23 @@ INVENTORY_LINE = re.compile(r"(?P<name>\S+)(?:  x(?P<count>[0-9]+)  # (?P<reason
 REGRESSION_MANIFEST_NAME = "sql-regression-46323558374.json"
 PREVIOUS_FAILURE_MAP_HASH = "ff63db94584c22e460295e96380706f978449e1ed4b35e50fe87afd2d9ef0df9"
 REGRESSION_SUPPLEMENTAL_HASH = "ab1fa721e1b1a8c4097e14b88d8365195c3d8ab0272e23967b6949d685e54216"
+# Closed representatives of observed native failure families in run 46380399155.
+# These are a prerequisite only: the complete regression inventory must run again.
+REGRESSION_REPRESENTATIVES = {
+    "A": (
+        "InventorySqlServerRelationalAcceptanceTests.Base_allocation_and_scrap_still_refuse_multiple_live_positions_after_a_real_return",
+        "ManufacturingApiSqlServerRelationalAcceptanceTests.A_late_actual_inventory_generation_failure_rolls_back_the_HTTP_close_release_audit_and_key_then_the_same_key_succeeds",
+        "WorkOutboxDispatchSqlServerRelationalAcceptanceTests.Racing_overlapping_delegations_leave_one_record_one_attempt_and_one_owned_audit_then_restart_replays_it",
+    ),
+    "B": (
+        "AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests.Concurrent_partial_correction_approvals_cannot_exceed_the_same_original_quantity_or_value",
+        "FinanceBankAccountSqlServerRelationalAcceptanceTests.Native_bank_and_iban_delegation_lease_holds_Work_and_both_Identity_actor_locks_through_commit_and_original_replay",
+    ),
+    "C": (
+        "CounterpartyIdentityDecisionSafetySqlServerRelationalAcceptanceTests.Identity_decisions_roll_back_late_authority_actor_company_and_delegation_loss_then_retry_and_replay_the_original_204_legal_name_approve",
+        "SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests.A_signed_approval_is_recorded_in_one_save_superseded_by_a_newer_one_and_the_database_keeps_one_active_record_and_every_fact",
+    ),
+}
 
 
 def module_of(test_name: str) -> str:
@@ -905,6 +922,7 @@ def verify_sql_batch_trx(
 
 def run_sql_batches(
     repository_root: Path, trx_path: Path, expected: dict[str, int],
+    *, execution_deadline: float | None = None,
 ) -> dict[str, int]:
     batches = plan_sql_batches(expected)
     paths = tuple(trx_path.with_name(f"{trx_path.stem}.batch-{index:04d}.trx")
@@ -912,7 +930,8 @@ def run_sql_batches(
     if (any(path.exists() or path.is_symlink() for path in paths)
             or any(trx_path.parent.glob(f"{trx_path.stem}.batch-*.trx"))):
         raise RuntimeError("SQL batch TRX outputs must be fresh; existing evidence cannot be reused.")
-    deadline = time.monotonic() + SQL_SHARD_EXECUTION_TIMEOUT_SECONDS
+    deadline = (time.monotonic() + SQL_SHARD_EXECUTION_TIMEOUT_SECONDS
+                if execution_deadline is None else execution_deadline)
     executed: dict[str, int] = {}
     seen_execution_ids: set[str] = set()
     first_test_failure: NativeTestFailure | None = None
@@ -951,6 +970,29 @@ def run_sql_batches(
     if first_test_failure is not None:
         raise first_test_failure
     return executed
+
+
+def regression_representative_executions(shard: str, expected: dict[str, int]) -> dict[str, int]:
+    names = tuple(TEST_NAMESPACE + name for name in REGRESSION_REPRESENTATIVES[shard])
+    if not names or len(set(names)) != len(names) or not set(names) <= expected.keys():
+        raise RuntimeError("SQL regression representatives must be a closed subset of its exact current inventory.")
+    return {name: expected[name] for name in names}
+
+
+def run_regression_batches(
+    repository_root: Path, trx_path: Path, expected: dict[str, int], shard: str,
+) -> dict[str, int]:
+    deadline = time.monotonic() + SQL_SHARD_EXECUTION_TIMEOUT_SECONDS
+    representative_path = trx_path.with_name(f"{trx_path.stem}.representative.trx")
+    try:
+        representatives = regression_representative_executions(shard, expected)
+        run_sql_batches(repository_root, representative_path, representatives, execution_deadline=deadline)
+    except Exception:
+        print("SQLSERVER_REGRESSION_PHASE representative=FAIL fullRegression=NOT_RUN", flush=True)
+        raise
+    print("SQLSERVER_REGRESSION_PHASE representative=PASS fullRegression=RUNNING", flush=True)
+    # No subtraction, reuse of representative executions or renewed time budget.
+    return run_sql_batches(repository_root, trx_path, expected, execution_deadline=deadline)
 
 
 def main() -> int:
@@ -1128,7 +1170,8 @@ def main() -> int:
         else:
             expected = (BROAD_EXECUTIONS if args.broad else regression_executions(args.regression_shard)[0]
                         if args.regression_shard else shard_executions(args.shard))
-            executed = run_sql_batches(repository_root, trx_path, expected)
+            executed = (run_regression_batches(repository_root, trx_path, expected, args.regression_shard)
+                        if args.regression_shard else run_sql_batches(repository_root, trx_path, expected))
             if args.broad:
                 for module in INVENTORY_MODULES:
                     tests = BROAD_INVENTORY[module]

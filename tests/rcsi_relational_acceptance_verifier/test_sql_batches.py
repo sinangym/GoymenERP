@@ -450,6 +450,97 @@ class SqlBatchTests(unittest.TestCase):
             V.run_checked(arguments, ROOT, execution_deadline=321.0)
         run.assert_called_once_with(arguments, ROOT, execution_deadline=321.0)
 
+    def test_representatives_are_native_closed_current_shard_subsets_with_current_theory_counts(self) -> None:
+        for shard in V.SHARD_MODULES:
+            expected, _ = V.regression_executions(shard)
+            selected = V.regression_representative_executions(shard, expected)
+            self.assertTrue(selected)
+            self.assertEqual(selected, {name: expected[name] for name in selected})
+            # The current catalog owns multiplicity, never a hard-coded representative count.
+            changed = expected | {next(iter(selected)): 7}
+            self.assertEqual(7, V.regression_representative_executions(shard, changed)[next(iter(selected))])
+            with self.assertRaisesRegex(RuntimeError, "closed subset"):
+                V.regression_representative_executions(shard, {name: count for name, count in expected.items()
+                                                             if name != next(iter(selected))})
+
+    def test_representative_pass_runs_entire_map_again_in_separate_trxs_under_one_deadline(self) -> None:
+        expected, _ = V.regression_executions("A")
+        representatives = V.regression_representative_executions("A", expected)
+        calls = []
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(V, "run_bootstrap_preflight"), mock.patch.object(
+            V, "run_checked", side_effect=self.fake_runner(expected, calls)
+        ), mock.patch.object(V.time, "monotonic", return_value=100), contextlib.redirect_stdout(io.StringIO()) as output:
+            root = Path(directory)
+            self.assertEqual(expected, V.run_regression_batches(root, root / "regression-A.trx", expected, "A"))
+            first = list(root.glob("regression-A.representative.batch-*.trx"))
+            full = list(root.glob("regression-A.batch-*.trx"))
+            self.assertEqual(len(V.plan_sql_batches(representatives)), len(first))
+            self.assertEqual(len(V.plan_sql_batches(expected)), len(full))
+            self.assertIn("representative=PASS fullRegression=RUNNING", output.getvalue())
+        self.assertEqual({10900}, {kwargs["execution_deadline"] for _, kwargs in calls})
+        representative_calls = len(V.plan_sql_batches(representatives))
+        full_names = [name.removeprefix("FullyQualifiedName=") for args, _ in calls[representative_calls:]
+                      for name in args[args.index("--filter") + 1].split("|")]
+        self.assertEqual(set(expected), set(full_names))
+        self.assertEqual(len(expected), len(full_names))
+
+    def test_representative_native_failure_stays_sticky_and_full_regression_is_not_run(self) -> None:
+        expected, _ = V.regression_executions("A")
+        calls = []
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(V, "run_bootstrap_preflight"), mock.patch.object(
+            V, "run_checked", side_effect=self.diagnostic_runner(expected, calls)
+        ), contextlib.redirect_stdout(io.StringIO()) as output:
+            root = Path(directory)
+            with self.assertRaises(V.NativeTestFailure) as failure:
+                V.run_regression_batches(root, root / "regression-A.trx", expected, "A")
+            self.assertEqual(1, failure.exception.exit_code)
+            self.assertFalse(list(root.glob("regression-A.batch-*.trx")))
+            self.assertFalse(list(root.glob("*.json")))
+            self.assertTrue(list(root.glob("regression-A.representative.batch-*.trx")))
+        self.assertIn("representative=FAIL fullRegression=NOT_RUN", output.getvalue())
+        self.assertNotIn("representative=PASS", output.getvalue())
+
+    def test_representative_missing_stale_skipped_or_malformed_trx_cannot_start_full_phase(self) -> None:
+        expected, _ = V.regression_executions("A")
+        for mode in ("missing", "stale", "skipped", "malformed"):
+            calls = []
+            def run(arguments, root, **kwargs):
+                calls.append(arguments)
+                batch = {name.removeprefix("FullyQualifiedName="): expected[name.removeprefix("FullyQualifiedName=")]
+                         for name in arguments[arguments.index("--filter") + 1].split("|")}
+                path = Path(arguments[arguments.index("--results-directory") + 1]) / next(
+                    arg.split("=", 1)[1] for arg in arguments if arg.startswith("trx;LogFileName="))
+                if mode == "skipped": path.write_text(trx(batch, outcome="NotExecuted"), encoding="utf-8")
+                elif mode == "malformed": path.write_text("<TestRun>", encoding="utf-8")
+                return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory, mock.patch.object(
+                V, "run_bootstrap_preflight"
+            ), mock.patch.object(V, "run_checked", side_effect=run), contextlib.redirect_stdout(io.StringIO()) as output:
+                root = Path(directory)
+                if mode == "stale":
+                    (root / "regression-A.representative.batch-0001.trx").write_text("old-evidence", encoding="utf-8")
+                with self.assertRaises((RuntimeError, V.ET.ParseError)):
+                    V.run_regression_batches(root, root / "regression-A.trx", expected, "A")
+                self.assertEqual(0 if mode == "stale" else 1, len(calls))
+                self.assertFalse(list(root.glob("regression-A.batch-*.trx")))
+                self.assertIn("fullRegression=NOT_RUN", output.getvalue())
+
+    def test_representative_completion_cannot_renew_the_global_budget_for_full_regression(self) -> None:
+        expected, _ = V.regression_executions("A")
+        clock = [100.0]
+        calls = []
+        fake = self.fake_runner(expected, calls)
+        def run(arguments, root, **kwargs):
+            result = fake(arguments, root, **kwargs)
+            clock[0] = 100 + V.SQL_SHARD_EXECUTION_TIMEOUT_SECONDS
+            return result
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(V.time, "monotonic", side_effect=lambda: clock[0]), mock.patch.object(V, "run_bootstrap_preflight"), mock.patch.object(V, "run_checked", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
+            root = Path(directory)
+            with self.assertRaisesRegex(RuntimeError, "global deadline"):
+                V.run_regression_batches(root, root / "regression-A.trx", expected, "A")
+            self.assertFalse(list(root.glob("regression-A.batch-*.trx")))
+        self.assertEqual(1, len(calls))
+
     def test_rcsi_fourteen_keep_single_process_original_filter_and_trx(self) -> None:
         calls = []
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
