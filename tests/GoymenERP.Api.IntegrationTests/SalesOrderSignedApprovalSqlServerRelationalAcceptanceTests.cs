@@ -20,6 +20,7 @@ using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Xunit.Abstractions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -33,6 +34,8 @@ namespace GoymenERP.Api.IntegrationTests;
 /// </summary>
 public sealed class SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests
 {
+    private readonly ITestOutputHelper output;
+    public SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests(ITestOutputHelper output) => this.output = output;
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
     private static readonly DateOnly Day = new(2026, 11, 22);
@@ -240,9 +243,12 @@ public sealed class SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests
         // TR_OrderSignedApprovals_Guard: the pinned document never changes, a passive record never comes back, nothing is deleted.
         Assert.Equal(52261, (await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
             "UPDATE [sales].[OrderSignedApprovals] SET [DocumentVersionNo] = 9" + where, ("@id", second.Id)))).Number);
-        Assert.Equal(52261, (await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
+        var reactivation = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
             "UPDATE [sales].[OrderSignedApprovals] SET [State] = 1, [Version] = 1, [DeactivationKind] = NULL, [DeactivatedBy] = NULL, "
-            + "[DeactivatedAtUtc] = NULL, [SupersededById] = NULL" + where, ("@id", first.Id)))).Number);
+            + "[DeactivatedAtUtc] = NULL, [SupersededById] = NULL" + where, ("@id", first.Id)));
+        output.WriteLine("CI_SAFE_DIAGNOSTIC:signed_approval_reactivation");
+        NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, reactivation);
+        Assert.Equal(52261, reactivation.Number);
         Assert.Equal(52261, (await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
             "DELETE FROM [sales].[OrderSignedApprovals]" + where, ("@id", first.Id)))).Number);
         // TR_OrderSignedApprovalAttempts_Guard: the attempts are append-only.
