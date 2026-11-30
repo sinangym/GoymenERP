@@ -64,7 +64,8 @@ public sealed class AccountingFiscalCorrectionServiceAuthorityTests
     }
 
     private static PermissionScope Scope(string? role) => new(true, true,
-        role is null ? null! : new HashSet<string>(role.Length == 0 ? [] : [role], StringComparer.Ordinal), [], [], []);
+        role is null ? null! : new HashSet<string>(role.Length == 0 ? [] : [role], StringComparer.Ordinal),
+        new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
     private static AccountingFiscalCorrectionServiceV1 Service(Authority authority, Store store)
     {
         var company = new CompanyContext(); company.Set(Company);
