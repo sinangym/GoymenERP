@@ -782,7 +782,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Consumed role-draft Markdown re-included in both triggers only; jobs unchanged. Exact-head K3 pending.
         // Source-bound narrow SQL regression gate independently read; 35 Python contract methods passed.
         // No acceptance waiver; full exact-head K3/CI remain pending.
-        "4d71486824c3e153e6ece5f37fb2eaf36f97903365abcd14c252fc0e6801025d";
+        // 3b3b restored full prior-failure regression after the seven representative probes; workflow unchanged here. K3 pending.
+        "1ec4957ba1bf0b562887cee84ff6b34cf3078d1e662a5b80cb02791573b722e0";
     // Re-fingerprinted for the ORG master edit: the seeder's three existing IgnoreQueryFilters projections also read
     // the row id, so a seeded record a user renamed is recognised by its deterministic id and never re-added under
     // its old code. No new bypass, query or write path; the IgnoreQueryFilters reads are the same three.
@@ -3789,7 +3790,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for SAT-D426: the margin snapshot restore also reads the frozen approval sale rate (three
                         // nullable columns of the same filtered row); no SQL, connection or bypass added; SqlClient count unchanged.
                 // Source candidate cf039b3eb: measured 1c406892 -> be5d0a40; semantic K3 acceptance remains pending.
-                        "be5d0a409ba6bb0077c3701c44e642e59130b9cb1230abace190991659f65cc4",
+                        "628cfe0ee191b6cceed8f80b0451d7dbdc1cd6d1d3aef9a227446c7df71610eb",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                          {
                              ["Microsoft.Data.SqlClient"] = 1
