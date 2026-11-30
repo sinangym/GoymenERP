@@ -164,8 +164,25 @@ public sealed partial class WorkDecisionHostTests
     private sealed class RawAuthority : IErpAuthorityRevalidationService
     {
         public bool Allowed = true; public int Calls;
+        public bool Costs = true; public int ApprovalReads; public Action? BeforeFinalApproval; public Action? BeforeBatch;
+        public string? BatchFault; public IReadOnlyCollection<string>? BatchPermissions;
+        private PermissionScope Scope(string permission) => Allowed && (permission != ErpPermissions.InventoryAverageCostRead || Costs)
+            ? new(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied;
+        public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield(); cancellationToken.ThrowIfCancellationRequested(); BeforeBatch?.Invoke(); BatchPermissions = permissions;
+            if (BatchFault == "unsupported") return null;
+            return new(BatchFault == "company" ? Guid.NewGuid() : companyId,
+                BatchFault == "actor" ? "SENTETIK-other-actor" : Actor.ToString("D"),
+                new AuthorizationSnapshot("SENTETIK-opening-cost-current", new HashSet<Guid> { companyId },
+                    permissions.ToDictionary(permission => permission, Scope)));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
-        { Calls++; return Task.FromResult(Allowed ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied); }
+        {
+            Calls++;
+            if (permission == ErpPermissions.InventoryOpeningCostApprove && ++ApprovalReads == 3) BeforeFinalApproval?.Invoke();
+            return Task.FromResult(Scope(permission));
+        }
     }
     // Synthetic lifetime protocol only. SQL read/range-lock acceptance is covered separately.
     private sealed class FixtureDelegationLeaseFactory(Delegations reader, List<string> events) : IWorkDecisionDelegationLeaseFactoryV1
