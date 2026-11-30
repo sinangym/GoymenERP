@@ -235,12 +235,19 @@ public sealed class FinancePermissionPortTests
     [Fact]
     public async Task Company_drift_during_the_native_image_refuses_both_permissions_without_reusing_the_prior_context()
     {
-        var company = new CompanyContext(); company.Set(Company);
+        var company = new MutableCompany(Company);
         var authority = new FixedAuthority(true, true) { BeforeBatch = () => company.Set(Guid.NewGuid()) };
         var port = new FinancePermissionPort(authority, company, new FixedUser(Actor, Company));
         var pair = await port.CheckOpenItemReadAsync(Context(), null, default);
         Assert.Equal((PermissionDecision.Denied, PermissionDecision.Denied), (pair!.Read, pair.Amount));
         Assert.Empty(authority.Asked);
+    }
+
+    private sealed class MutableCompany(Guid companyId) : ICompanyContext
+    {
+        public bool IsResolved => true;
+        public Guid CompanyId { get; private set; } = companyId;
+        public void Set(Guid value) => CompanyId = value;
     }
 
     private static FinanceContext Context() => new FinanceContext(Company, Actor, "SENTETIK-correlation", null);
