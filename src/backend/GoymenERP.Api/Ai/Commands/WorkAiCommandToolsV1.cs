@@ -90,7 +90,7 @@ public abstract class WorkAiCommandToolV1(WorkAiCommandFamilyV1 family, IWorkAiC
         var result = receipt.Outcome switch
         {
             "Applied" when receipt.ResultVersion is not null && receipt.RefusalCode is null => new AiCommandResultV1(AiCommandOutcomeV1.Applied, receipt.ResultVersion, isReplay: replay),
-            "Refused" when receipt.ResultVersion is null && receipt.RefusalCode is not null => new AiCommandResultV1(AiCommandOutcomeV1.Refused, refusalCode: receipt.RefusalCode),
+            "Refused" when receipt.ResultVersion is null && receipt.RefusalCode is not null => new AiCommandResultV1(AiCommandOutcomeV1.Refused, refusalCode: receipt.RefusalCode, isReplay: replay),
             _ => throw new InvalidOperationException("Unsupported native Work receipt."),
         };
         return new(request, new(request.RequestIdentityJson, request.CommandContext.IdempotencyKey, Descriptor.OwnerModule,

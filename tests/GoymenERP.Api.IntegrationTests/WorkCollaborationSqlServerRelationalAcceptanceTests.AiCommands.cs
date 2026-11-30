@@ -63,6 +63,8 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                 new("c2-task-wrong-version-key", "c2-task-wrong-version-correlation", null));
             Assert.Equal("Refused", premature.Outcome);
             Assert.Null(premature.ResultVersion);
+            Assert.Equal(premature, await completing.FindCommandResultAsync(completion with { ExpectedVersion = "2" },
+                new("c2-task-wrong-version-key", "c2-task-wrong-version-correlation", null)));
             await using (var unchanged = Db(connectionString, TestCompanyIds.CompanyA))
             {
                 var open = await unchanged.Tasks.AsNoTracking().SingleAsync(row => row.Id == created.TargetId);

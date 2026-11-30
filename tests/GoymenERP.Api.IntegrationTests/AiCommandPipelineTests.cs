@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using GoymenERP.Api.Endpoints;
+using GoymenERP.Modules.Work.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -1033,6 +1034,71 @@ public sealed class AiCommandPipelineTests
         return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
 
+    private sealed class FixedCommandOptions(AiCommandOptions value) : IOptionsMonitor<AiCommandOptions>
+    {
+        public AiCommandOptions CurrentValue => value;
+        public AiCommandOptions Get(string? name) => value;
+        public IDisposable? OnChange(Action<AiCommandOptions, string?> listener) => null;
+    }
+
+    // Synthetic storage behind the real Work adapter. The existing SQL owner test separately pins
+    // native CollaborationAttempts 409 persistence; this fixture exposes that same immutable port contract.
+    private sealed class StoredWorkRefusal(Harness h, bool loseResponse) : IWorkAiCommandSourceV1
+    {
+        public WorkAiCommandReceiptV1? Receipt { get; private set; }
+        public WorkCommandMetadataV1? Metadata { get; private set; }
+        public int Writes { get; private set; }
+        public int Lookups { get; private set; }
+        public bool Denied { get; set; }
+        public Task<WorkAiCommandTargetV1> ReadCommandTargetAsync(WorkAiCommandInputV1 input, CancellationToken token = default)
+            => Task.FromResult(new WorkAiCommandTargetV1(Company, Guid.Parse(h.User.UserId!), "work.personal-task", Target, "1"));
+        public Task<WorkAiCommandReceiptV1> ExecuteCommandAsync(WorkAiCommandInputV1 input, WorkCommandMetadataV1 metadata, CancellationToken token = default)
+        {
+            Assert.IsType<WorkAiCompleteTaskV1>(input); Writes++; Metadata = metadata;
+            var stored = new WorkAiCommandReceiptV1(Company, Actor, WorkCollaborationCommandsV1.CompleteTask, new string('b', 64), "Refused", Target,
+                null, "synthetic_native_version_conflict", "work.collaboration-attempt:synthetic-stored-refusal", metadata.CorrelationId, h.Time.GetUtcNow());
+            Receipt = stored;
+            if (loseResponse) throw new TimeoutException("Synthetic response lost after native refusal storage.");
+            return Task.FromResult(stored);
+        }
+        public Task<WorkAiCommandReceiptV1?> FindCommandResultAsync(WorkAiCommandInputV1 input, WorkCommandMetadataV1 metadata, CancellationToken token = default)
+        {
+            Lookups++; Assert.IsType<WorkAiCompleteTaskV1>(input); Assert.Equal(Metadata, metadata);
+            if (Denied) throw new UnauthorizedAccessException("Synthetic current native source access denied.");
+            return Task.FromResult(Receipt);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Own_HTTP_read_releases_a_refusal_only_from_the_real_Work_adapter_verified_original_receipt(bool lostResponse, bool denyLookup)
+    {
+        const string toolId = "work.personal-task-complete.v1";
+        var h = new Harness(toolId: toolId, permission: WorkPermissionManifestV1.TasksComplete);
+        var owner = new StoredWorkRefusal(h, lostResponse); h.UseNativeWorkOwner(owner);
+        var input = System.Text.Json.JsonSerializer.Serialize(new { taskId = Target, expectedVersion = "1" });
+        var view = (await h.Service().ProposeAsync(Proposal(toolId: toolId, arguments: input))).Preview!;
+        var approval = await h.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        Assert.Equal(AiCommandStatusV1.SecondApproved, (await h.SecondApproveAsync(view, approval.ApprovalId!.Value)).Status);
+        await using var app = WorkEndpointApp(h); await app.StartAsync(); using var client = app.GetTestClient();
+        var route = $"/api/v1/ai/work-commands/{view.PreviewId:D}";
+        using var firstResponse = await client.PostAsJsonAsync(route + "/execute", new { previewHash = view.PreviewHash, approvalId = approval.ApprovalId });
+        var first = (await firstResponse.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!;
+        Assert.Equal(lostResponse ? "Unknown" : "Refused", first.Status); Assert.False(first.IsReplay);
+        owner.Denied = denyLookup;
+        using var response = await client.GetAsync(route);
+        var read = (await response.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!;
+        Assert.Null(read.Preview); Assert.Null(read.ApprovalId); Assert.Null(read.ResultVersion);
+        Assert.Equal(denyLookup ? "Unknown" : "Refused", read.Status);
+        Assert.Equal(!denyLookup, read.IsReplay);
+        if (!denyLookup) Assert.Equal(owner.Receipt!.RefusalCode, read.ReasonCode);
+        Assert.Equal(1, owner.Writes); Assert.Equal(1, owner.Lookups);
+        Assert.Equal(denyLookup ? AiCommandStateV1.Unknown : AiCommandStateV1.Refused,
+            (await h.Ledger.GetAsync(Company, view.PreviewId))!.State);
+    }
+
     private static WebApplication WorkEndpointApp(Harness harness)
     {
         var builder = WebApplication.CreateBuilder();
@@ -1119,12 +1185,20 @@ public sealed class AiCommandPipelineTests
         public ICompanyContext CompanyScope { get; set; } = new CompanyContext();
         public CorrelationContext Correlation { get; } = new();
 
+        private Func<IAiOwnerCommandToolV1>? OwnerFactory { get; set; }
+        public void UseNativeWorkOwner(IWorkAiCommandSourceV1 owner)
+        {
+            runtime.MaxDataClass = AiDataClassV1.Confidential;
+            OwnerFactory = () => new WorkCompletePersonalTaskAiToolV1(owner, CompanyScope, User, new FixedCommandOptions(commands), Time);
+            commands.AllowedTools.Single().DescriptionSha256 = AiToolDescriptionPinV1.Compute(OwnerFactory().Descriptor);
+        }
+
         public AiCommandPipeline Service() => new(
             Options.Create(runtime),
             Options.Create(commands),
             new TestHostEnvironment("Development"),
             Provider,
-            new AiCommandToolCatalog([Tool], Options.Create(commands)),
+            new AiCommandToolCatalog([OwnerFactory?.Invoke() ?? Tool], Options.Create(commands)),
             LedgerOverride ?? Ledger,
             StepUp,
             User,

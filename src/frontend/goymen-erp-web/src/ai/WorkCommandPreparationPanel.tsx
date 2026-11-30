@@ -48,7 +48,7 @@ function Body({ companyId, actorId, binding, record }: { readonly companyId: str
     // A denied read says nothing about a previously admitted command's outcome. Keep only its
     // recovery reference, never stale human facts, until the owner supplies a definitive receipt.
     const unresolvedRead = existingId !== null && (['Disabled', 'Unavailable', 'NotFound'].includes(reply.data.status)
-      || reply.data.status === 'Refused')
+      || reply.data.status === 'Refused' && !reply.data.isReplay)
     setReviewScope(scope); setResult(reply.data); setUnknown(unresolvedRead || reply.data.status === 'Unknown')
     if (unresolvedRead) { setNotice(T.unresolved); return }
     if (reply.data.preview) retain(reply.data.preview.previewId, scope)

@@ -441,7 +441,7 @@ public sealed class AiCommandPipeline(
         if (caller is null) return failure!;
         var (record, missing) = await LoadOwnRecordAsync(caller, previewId, cancellationToken);
         if (record is null) return missing!;
-        if (record.State is AiCommandStateV1.Executed or AiCommandStateV1.Executing or AiCommandStateV1.Unknown)
+        if (record.State is AiCommandStateV1.Executed or AiCommandStateV1.Executing or AiCommandStateV1.Unknown or AiCommandStateV1.Refused)
             return await LookupAsync(caller, record, cancellationToken);
         if (record.State is not (AiCommandStateV1.Previewed or AiCommandStateV1.Approved or AiCommandStateV1.SecondApproved))
             return await TerminalAsync(caller, record, cancellationToken);
@@ -626,7 +626,7 @@ public sealed class AiCommandPipeline(
         return lookup.Outcome switch
         {
             AiCommandOutcomeV1.Applied or AiCommandOutcomeV1.Refused => await SettleAsync(caller, record, tool.Descriptor,
-                lookup.Outcome, result?.ResultVersion, result?.RefusalCode, isReplay: true, cancellationToken),
+                lookup.Outcome, result?.ResultVersion, result?.RefusalCode, isReplay: lookup.Outcome == AiCommandOutcomeV1.Refused ? result?.IsReplay ?? false : true, cancellationToken),
             // Definitive owner evidence that the frozen request was not admitted and cannot take effect: the approval
             // is spent, the user prepares a new preview.
             AiCommandOutcomeV1.NotRecorded => await InvalidateAsync(caller, record, tool.Descriptor, AiCommandReasonCodesV1.OwnerFailed, cancellationToken),
@@ -692,8 +692,8 @@ public sealed class AiCommandPipeline(
         {
             AiCommandStateV1.Executed => new AiCommandPipelineResultV1(AiCommandStatusV1.Executed, Preview: View(record),
                 ApprovalId: record.ApprovalId, ResultVersion: resultVersion, IsReplay: isReplay),
-            AiCommandStateV1.Refused => await RefuseAsync(caller, null, descriptor, AiCommandStatusV1.Refused,
-                refusalCode ?? AiCommandReasonCodesV1.OwnerRefused, null, cancellationToken, recordLedger: false),
+            AiCommandStateV1.Refused => (await RefuseAsync(caller, null, descriptor, AiCommandStatusV1.Refused,
+                refusalCode ?? AiCommandReasonCodesV1.OwnerRefused, null, cancellationToken, recordLedger: false)) with { IsReplay = isReplay },
             _ => AiCommandPipelineResultV1.Of(AiCommandStatusV1.Unknown),
         };
     }

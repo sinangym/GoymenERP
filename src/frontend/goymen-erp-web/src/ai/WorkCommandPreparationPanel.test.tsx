@@ -145,6 +145,28 @@ describe('three native Work commands require concrete human review', () => {
     expect(vi.mocked(workCommandRequest).mock.calls.filter(call=>call[1].endsWith('/preview'))).toHaveLength(1)
     expect(vi.mocked(workCommandRequest).mock.calls.slice(4).every(call=>call[1]===`/${previewId}`&&call[2]===undefined)).toBe(true)
   })
+  it.each([false,true])('releases an original refused attempt only with verified native replay provenance=%s',async isReplay=>{
+    vi.mocked(workCommandRequest).mockResolvedValueOnce({type:'ok',data:noteResult()})
+      .mockResolvedValueOnce({type:'ok',data:noteResult('Approved')})
+      .mockResolvedValueOnce({type:'ok',data:noteResult('SecondApproved')})
+      .mockResolvedValueOnce({type:'unknown'})
+      .mockResolvedValueOnce({type:'ok',data:{companyId:company,status:'Refused',reasonCode:'synthetic_native_version_conflict',preview:null,approvalId:null,resultVersion:null,isReplay}})
+    render(<WorkCommandPreparationPanel companyId={company} record={record}/>);const user=await notePreview()
+    await user.click(screen.getByRole('button',{name:T.approve}));await user.click(screen.getByRole('button',{name:T.review}))
+    await user.click(await screen.findByRole('button',{name:T.execute}));await screen.findByText(T.unknown)
+    await user.click(screen.getByRole('button',{name:T.review}))
+    if(isReplay){
+      await screen.findByText(T.status.Refused);expect(Object.values(sessionStorage)).not.toContain(previewId)
+      expect(screen.queryByText(T.unknown)).toBeNull();expect(screen.getByRole('button',{name:T.reset})).toBeTruthy()
+    }else{
+      await screen.findByText(T.unresolved);expect(Object.values(sessionStorage)).toContain(previewId)
+      expect(screen.queryByRole('button',{name:T.reset})).toBeNull()
+      expect((screen.getByRole('button',{name:T.prepare}) as HTMLButtonElement).disabled).toBe(true)
+    }
+    expect(screen.queryByRole('button',{name:T.execute})).toBeNull()
+    expect(vi.mocked(workCommandRequest).mock.calls.filter(call=>call[1].endsWith('/execute'))).toHaveLength(1)
+    expect(vi.mocked(workCommandRequest).mock.calls.at(-1)?.slice(0,3)).toEqual([company,`/${previewId}`])
+  })
   it('does not display or act on a late preview after company or route binding changes', async () => {
     let resolve!: (result: WorkCommandReply) => void
     vi.mocked(workCommandRequest).mockReturnValueOnce(new Promise(done => { resolve = done }))
