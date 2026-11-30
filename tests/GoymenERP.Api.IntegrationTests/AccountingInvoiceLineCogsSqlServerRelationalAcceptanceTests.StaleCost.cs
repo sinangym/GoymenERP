@@ -74,7 +74,9 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         Assert.Equal(message, Assert.Single(await outbox.ReadAfterAsync(null, 10, default)));
         await Assert.ThrowsAsync<AccountingVersionConflictException>(() => store.PrepareAsync(closed.ProposalId, kind,
             CostPreparation(period) with { ExpectedVersion = 3 }, Maker, Fence, Metadata(Maker)));
-        scope.CompanyContext.Set(TestCompanyIds.CompanyB); Assert.Empty(await outbox.ReadAfterAsync(null, 10, default));
+        // A request's company context is immutable; read as company B through its own request scope.
+        await using (var other = run.Open(TestCompanyIds.CompanyB))
+            Assert.Empty(await new AccountingCostProposalStaleOutboxSourceV1(other.Db, other.CompanyContext).ReadAfterAsync(null, 10, default));
     }
     private sealed class StaleUser(Guid actor) : ICurrentUser
     {

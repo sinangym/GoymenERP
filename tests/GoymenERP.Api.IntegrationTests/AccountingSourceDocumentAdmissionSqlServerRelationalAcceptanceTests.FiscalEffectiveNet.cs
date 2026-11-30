@@ -102,7 +102,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(AccountingApiStatus.Ok, posted.Status);
         Assert.All(posted.Resource!.Lines, line => Assert.Equal("0.01", line.FunctionalAmount));
         Assert.Equal(2, posted.Resource.Lines.Count);
-        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.JournalLines WHERE CompanyId=@c AND Amount<=0", ("@c", CompanyA)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.JournalLines WHERE CompanyId=@c AND (Debit + Credit<=0 OR Debit<0 OR Credit<0)", ("@c", CompanyA)));
     }
 
     private static async Task<AccountingFiscalClassificationWorkspaceV1> ReadFiscalEffectiveWorkspace(Run run,
