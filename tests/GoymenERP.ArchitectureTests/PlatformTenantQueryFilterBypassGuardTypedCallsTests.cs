@@ -117,17 +117,20 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("\\b(?:catalog|decisionIndex|index|package|ReportingCatalogV1)(?<api>\\s*\\.\\s*Find)\\s*\\(", 1),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.SalesContractDiscount.cs"] = new("e02d0f8cb966adc53aea083a19036d8cf0ca83eca42ec3d006c757999311c45e",
+            // Coherent priced-preview authority helper; same one catch-type token, no database admission.
+            ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.SalesContractDiscount.cs"] = new("50136a56a1170ebffa763bdc16c55c68c26b6f3bd2ed56b8d8ac05be213512ee",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.SalesDiscount.cs"] = new("aa3f82c051949164e87b6cd0e5ed0a24fdd6f683b16a56e7f22a4989c2aee6a8",
+            // Coherent priced-preview authority helper; same one catch-type token, no database admission.
+            ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.SalesDiscount.cs"] = new("bb8f9937de58da40bbfbfeafc8fe43d1e59124071f7033daf8f92e7ef81665b7",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.SalesPriceFloor.cs"] = new("f3a67c9244e1028f67a5b50a84b3866d311791dd57467bbfaa2bd62ff56141cc",
+            // Coherent priced-preview authority helper; same one catch-type token, no database admission.
+            ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.SalesPriceFloor.cs"] = new("8f438f941da429d46f80816665bb449aca5f6d62b93b5ed1269fa3506e3fbe3a",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
             ]),
