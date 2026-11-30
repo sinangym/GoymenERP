@@ -104,6 +104,40 @@ public sealed class AiDurableEmailOwnerTests
             AiApprovedEmailServiceV1.Digest(f.Scope, f.Targets, f.Content, f.Vault with { VersionNo = 2 }));
     }
 
+    [Theory]
+    [InlineData("account")]
+    [InlineData("archive")]
+    [InlineData("authority")]
+    public async Task Expiry_during_final_async_validation_cannot_append_an_approval_or_queue_marker(string boundary)
+    {
+        var f = new Fixture(); var preview = await f.Preview();
+        void Expire() => f.Clock.Now = preview.ExpiresAtUtc;
+        if (boundary == "account")
+        {
+            var calls = 0;
+            f.Account.AfterRead = () => { if (++calls == 2) Expire(); };
+        }
+        else if (boundary == "archive")
+        {
+            var calls = 0;
+            f.Archive.AfterRead = () => { if (++calls == 2) Expire(); };
+        }
+        else
+        {
+            var initialReads = f.Archive.Reads;
+            f.Authority.AfterRead = () =>
+            {
+                if (f.Archive.Reads == initialReads + 2) Expire();
+            };
+        }
+        var error = await Assert.ThrowsAsync<AiEmailNativeException>(() =>
+            f.Service.ApproveAsync(f.Scope, f.Operation, 1, preview.PreviewHash));
+        Assert.Equal(409, error.StatusCode);
+        Assert.Equal(0, f.Ledger.Replaces);
+        Assert.Equal(AiCommandStateV1.Previewed, f.Ledger.Record!.State);
+        Assert.Equal([AiCommandEventKindV1.Previewed], f.Ledger.Events.Select(item => item.Kind).ToArray());
+    }
+
     private sealed class Fixture
     {
         public Guid Operation { get; } = Guid.NewGuid();
@@ -145,19 +179,24 @@ public sealed class AiDurableEmailOwnerTests
     private sealed class Authority : IAiEmailAuthorityV1
     {
         public bool Current { get; set; } = true;
-        public Task<bool> IsCurrentAsync(AiEmailScopeV1 scope, CancellationToken token) => Task.FromResult(Current);
+        public Action? AfterRead { get; set; }
+        public Task<bool> IsCurrentAsync(AiEmailScopeV1 scope, CancellationToken token)
+        { AfterRead?.Invoke(); return Task.FromResult(Current); }
     }
     private sealed class Account : IAiEmailAccountReadinessV1
     {
         public bool Ready { get; set; } = true;
-        public Task<bool> IsReadyAsync(AiEmailScopeV1 scope, CancellationToken token) => Task.FromResult(Ready);
+        public Action? AfterRead { get; set; }
+        public Task<bool> IsReadyAsync(AiEmailScopeV1 scope, CancellationToken token)
+        { AfterRead?.Invoke(); return Task.FromResult(Ready); }
     }
     private sealed class Archive(DocumentRecordEmailArchiveResultV1 source) : IDocumentRecordEmailArchiveV1
     {
         public DocumentRecordEmailArchiveResultV1 Source { get; set; } = source;
         public Action? AfterRead { get; set; }
+        public int Reads { get; private set; }
         public Task<DocumentRecordEmailArchiveResultV1> ReadAsync(DocumentRecordEmailArchiveReadV1 request, CancellationToken token = default)
-        { AfterRead?.Invoke(); return Task.FromResult(Source); }
+        { Reads++; AfterRead?.Invoke(); return Task.FromResult(Source); }
         public Task<DocumentRecordEmailArchiveResultV1> StoreAsync(DocumentRecordEmailArchiveRequestV1 request,
             DocumentCommandMetadata metadata, CancellationToken token = default) => throw new InvalidOperationException("Read-only preview fixture");
     }

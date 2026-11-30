@@ -48,6 +48,39 @@ public sealed class SqlAiCommandLedgerTests
     }
 
     [Fact]
+    public async Task A_restarted_adapter_preserves_the_pipeline_cap_when_the_owner_preview_lasts_longer()
+    {
+        var storage = new FakePersistence();
+        var record = Record(TimeSpan.FromHours(2)) with { ExpiresAtUtc = At.AddMinutes(15) };
+        var first = new SqlAiCommandLedger(storage);
+        Assert.True(await first.TryAddAsync(record, [Event(record)]));
+        var restarted = new SqlAiCommandLedger(storage);
+        var recovered = Assert.IsType<AiCommandRecordV1>(await restarted.GetAsync(Company, record.PreviewId));
+        Assert.Equal(At.AddMinutes(15), recovered.ExpiresAtUtc);
+        Assert.Equal(At.AddHours(2), recovered.Preview.ExpiresAtUtc);
+        Assert.Equal(record.PreviewHash, recovered.PreviewHash);
+        var approved = recovered with { State = AiCommandStateV1.Approved, Version = 2,
+            ApprovalId = Guid.NewGuid(), ApprovedBy = recovered.ActorId, ApprovedAtUtc = At.AddMinutes(1) };
+        Assert.True(await restarted.TryReplaceAsync(approved, 1, Event(approved) with { Kind = AiCommandEventKindV1.Approved }));
+        var secondRestart = Assert.IsType<AiCommandRecordV1>(await new SqlAiCommandLedger(storage).GetAsync(Company, record.PreviewId));
+        Assert.Equal(approved.ApprovalId, secondRestart.ApprovalId);
+        Assert.Equal(record.ExpiresAtUtc, secondRestart.ExpiresAtUtc);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(16)]
+    public async Task A_stored_lifetime_cannot_precede_creation_or_extend_the_owner_preview(int minutes)
+    {
+        var storage = new FakePersistence();
+        var record = Record() with { ExpiresAtUtc = At.AddMinutes(minutes) };
+        var ledger = new SqlAiCommandLedger(storage);
+        Assert.True(await ledger.TryAddAsync(record, [Event(record)]));
+        await Assert.ThrowsAsync<AiCommandPersistenceUnavailableException>(() => ledger.GetAsync(Company, record.PreviewId));
+    }
+
+    [Fact]
     public async Task Changing_a_frozen_command_changes_the_binding_that_the_owner_must_compare()
     {
         var storage = new FakePersistence(); var record = Record();
@@ -58,7 +91,7 @@ public sealed class SqlAiCommandLedgerTests
         Assert.NotEqual(initial, storage.Current!.BindingSha256);
     }
 
-    internal static AiCommandRecordV1 Record()
+    internal static AiCommandRecordV1 Record(TimeSpan? ownerPreviewLifetime = null)
     {
         var id = Guid.NewGuid();
         var context = new AiServerContextV1(Company, "SENTETIK-actor", "SENTETIK-session", "scope-1", "authority-1",
@@ -66,7 +99,7 @@ public sealed class SqlAiCommandLedgerTests
         var preview = new AiPreviewV1(id, "SENTETIK-target", Guid.NewGuid(), "1", "{\"name\":\"SENTETIK ürün\"}",
             "{\"before\":\"a\",\"after\":\"b\"}",
             [new AiSourceV1("test.read.v1", "1", "SENTETIK-target", Guid.NewGuid(), "SENTETIK kaynak", "1", At, AiDataClassV1.Internal)],
-            At, At.AddMinutes(15));
+            At, At + (ownerPreviewLifetime ?? TimeSpan.FromMinutes(15)));
         return new(id, context, "test.rename.v1", "1", "{\"name\":\"SENTETIK ürün\"}", preview,
             "{\"identity\":\"SENTETIK\"}", new string('a', 64), preview.ExpiresAtUtc, AiCommandStateV1.Previewed, 1);
     }
