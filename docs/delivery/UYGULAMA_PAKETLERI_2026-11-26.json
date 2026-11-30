@@ -9522,6 +9522,11 @@
         "C_additional_failed_fqn": "GoymenERP.Api.IntegrationTests.SalesContractSqlServerRelationalAcceptanceTests.Owned_contract_postsave_and_precommit_authority_loss_or_cancel_rolls_back_then_same_key_decides_once",
         "boundary": "Console observations include results from the final interrupted batch without completed retained TRX. They are additional diagnostics, never promoted to complete execution/acceptance proof. The extra C failure remains UNKNOWN, not closed or discarded. Earlier ci.observed counts explicitly cover complete retained TRX only."
       },
+      "tenant_fixture_family_followup": {
+        "source": "5db9fa3f220fd2a7fe0b4901c8d927f1ae11b02c",
+        "scope": "Targeted scan of explicit CompanyB switches in the41classes with failed SQL observations. Independent bounded checks confirmed three NOPO sites used by seven FQNs plus native receipt rejection; root also confirmed bank approval and three Logistics drift scenarios. First-time B assignments and already mutable fixtures left unchanged. Existing FaultInjectedCompanyContext reused; real DI Audit/database company remains write-once; default helper paths unchanged; all expected outcomes, tenant, economic-effect and rollback assertions preserved.",
+        "verification": "Affected full API/SQL-test source build at5db9fa3f2 exit0,0warnings/0errors,67.92seconds. Actual SQL NOT_RUN for this change; no old observed failure declared runtime-fixed. No production source, policy, permission, schema or migration change."
+      },
       "closure_blocker": "D1 selected-delegation final-authority race remains OPEN at7f: sequential Work and Identity awaits do not establish a single final validity guarantee. Existing feature flag stays closed. Narrow module-owned same-transaction proof remediation is isolated; no claim of feature completion, no automatic activation, no old positive tests changed to503.",
       "remaining": "Preserve frozen remote candidate; finish proven failures and native transaction safety, reconcile incomplete SQL observations, then publish one coherent acceptance candidate. Fresh exact-source full SQL/CI, browser, two independent full K3 and coordinator main freshness gates remain mandatory; real business data and activation stay human gates."
     }
