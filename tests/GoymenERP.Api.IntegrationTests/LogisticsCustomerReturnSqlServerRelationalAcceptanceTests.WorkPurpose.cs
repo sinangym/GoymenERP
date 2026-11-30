@@ -43,20 +43,24 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
     public async Task Customer_return_purpose_native_post_save_delegation_loss_rolls_back_real_rejection_receipt_and_audit()
     {
         await using var run = await Run.StartAsync(); var delivery = await run.CreateDeliveredSourceAsync(100);
-        var execution = new WorkDecisionExecutionFenceV1(); var delegations = new ReturnPurposeDelegations();
+        await using var proof = await NativeFinanceDelegationProofV1.CreateAsync(run.DelegationConnectionString, Company,
+            WorkDecisionHostV1.LogisticsCustomerReturn, LogisticsPermissionManifestV1.CustomerReturnsDecision);
+        var initialClock = proof.Clock.Now;
+        var execution = new WorkDecisionExecutionFenceV1();
         IErpAuthorityRevalidationService? nativeAuthority = null; var probe = new ReturnDecisionProbe();
         await using var frame = run.DecisionFrame(probe, decorate: inner => nativeAuthority = new WorkDecisionAuthorityV1(inner, execution));
         var id = Guid.NewGuid(); await frame.Service.RequestAsync(delivery.InstructionId, delivery.LineId,
             new(id, delivery.DeliveryId, "6", "5", "SYNTHETIC return", T0), ReturnMetadata("delegated-request"));
-        frame.User.Actor = "other-decider"; var source = new LogisticsCustomerReturnWorkInboxSourceV1(frame.Db,
+        frame.User.Actor = proof.Target.ToString("D"); var source = new LogisticsCustomerReturnWorkInboxSourceV1(frame.Db,
             new LogisticsWorkInboxFence(frame.Company, frame.User, nativeAuthority!));
         var correlation = new CorrelationContext(); correlation.Set("return-safety-correlation", null, "Web", null, null);
-        var host = new WorkDecisionHostV1(frame.Company, frame.User, correlation, nativeAuthority!, [source], delegations,
-            execution, null!, null!, logisticsCustomerReturns: frame.Service);
+        var host = new WorkDecisionHostV1(frame.Company, frame.User, correlation, nativeAuthority!, [source], proof,
+            execution, null!, null!, logisticsCustomerReturns: frame.Service, delegationLeases: proof.Factory(frame.Company, frame.User, correlation, frame.Db));
         var before = await run.CountsAsync(); var audits = await run.DecisionAuditCount();
-        probe.AfterSaved = () => delegations.Live = false;
+        // Actual native clock expiry after owner save; revocation lock resistance is tested separately.
+        probe.AfterSaved = () => proof.Clock.Now = initialClock.AddHours(2);
         Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(source.Kind, id,
-            new("1", false, null, Guid.NewGuid()), "delegated-reject", default))).Status);
+            new("1", false, null, proof.Id), "delegated-reject", default))).Status);
         Assert.Equal(1, probe.SavedDecisions); Assert.Equal(before, await run.CountsAsync()); Assert.Equal(audits, await run.DecisionAuditCount());
         Assert.Empty(frame.Db.ChangeTracker.Entries()); Assert.False(frame.Writer.HasPendingDrafts);
     }
@@ -84,6 +88,11 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
         Assert.False(terminal.Pending); Assert.Equal(DateTimeOffset.MinValue, terminal.LogisticsCustomerReturn!.OccurredAtUtc);
         Assert.Equal(rejected with { Replayed = true }, await host.DecideAsync(source.Kind, id, new("1", false, null), "minimum-date-reject", default));
         Assert.Equal((1, 2), await run.CountsAsync()); Assert.Equal(2, await run.DecisionAuditCount());
+    }
+
+    private sealed partial class Run
+    {
+        public string DelegationConnectionString => factory.DatabaseConnectionString;
     }
 
     // Controlled live WP3 seam, not the actual delegation reader/database acceptance. The native
