@@ -354,7 +354,7 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
     private sealed class ContractCorrelation : ICorrelationContext
     {
         public bool IsResolved => true; public string CorrelationId => "SENTETIK-contract-original"; public string? CausationId => null;
-        public string SourceChannel => "test"; public string? ClientIpAddress => null; public string? UserAgent => null;
+        public string SourceChannel => SourceChannels.Integration; public string? ClientIpAddress => null; public string? UserAgent => null;
         public void Set(string id, string? cause, string channel, string? ip, string? agent) => throw new NotSupportedException();
     }
     // Telemetry only: all audit writes/discards still go through the actual same-scope writer/collector.
@@ -403,5 +403,5 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
     }
     private static AuditEventDraft ContractCallerAudit() => new(CompanyA, "SENTETIK.contract.caller.v1", "Sales.Contract", "SENTETIK", "Caller", null, null,
         AuditActorTypes.User, Manager, SalesPermissionManifestV1.ContractsDiscountApprove, [], "{}", "{}", "SENTETIK caller", null, AuditAiInvolvement.None,
-        null, "test", null, null, "SENTETIK-caller", null, "SENTETIK-caller-key");
+        null, SourceChannels.Integration, null, null, "SENTETIK-caller", null, "SENTETIK-caller-key");
 }

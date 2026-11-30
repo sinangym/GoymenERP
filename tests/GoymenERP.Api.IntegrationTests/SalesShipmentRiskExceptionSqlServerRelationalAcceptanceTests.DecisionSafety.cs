@@ -332,7 +332,7 @@ public sealed partial class SalesShipmentRiskExceptionSqlServerRelationalAccepta
     private sealed class RiskDecisionCorrelation : ICorrelationContext
     {
         public bool IsResolved => true; public string CorrelationId => "SENTETIK-risk-original"; public string? CausationId => null;
-        public string SourceChannel => "test"; public string? ClientIpAddress => null; public string? UserAgent => null;
+        public string SourceChannel => SourceChannels.Integration; public string? ClientIpAddress => null; public string? UserAgent => null;
         public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress, string? userAgent) => throw new NotSupportedException();
     }
     private sealed class RiskDecisionUser : ICurrentUser
@@ -384,5 +384,5 @@ public sealed partial class SalesShipmentRiskExceptionSqlServerRelationalAccepta
         }
     }
     private static AuditEventDraft RiskDecisionCallerAudit() => new(CompanyA, "SENTETIK.risk.caller.v1", "Sales.ShipmentRiskException", "SENTETIK", "Caller", null, null,
-        AuditActorTypes.User, "SENTETIK", SalesPermissionManifestV1.OrdersRiskExceptionApprove, [], "{}", "{}", "SENTETIK caller", null, AuditAiInvolvement.None, null, "test", null, null, "SENTETIK", null, "SENTETIK-risk-caller");
+        AuditActorTypes.User, "SENTETIK", SalesPermissionManifestV1.OrdersRiskExceptionApprove, [], "{}", "{}", "SENTETIK caller", null, AuditAiInvolvement.None, null, SourceChannels.Integration, null, null, "SENTETIK", null, "SENTETIK-risk-caller");
 }

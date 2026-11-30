@@ -391,7 +391,7 @@ public sealed partial class SalesPriceFloorApprovalSqlServerRelationalAcceptance
     private sealed class FloorCorrelation : ICorrelationContext
     {
         public bool IsResolved => true; public string CorrelationId => "SENTETIK-floor-original"; public string? CausationId => null;
-        public string SourceChannel => "test"; public string? ClientIpAddress => null; public string? UserAgent => null;
+        public string SourceChannel => SourceChannels.Integration; public string? ClientIpAddress => null; public string? UserAgent => null;
         public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress, string? userAgent) => throw new NotSupportedException();
     }
     private sealed class FloorWriter(IAuditTransactionWriterV1 inner) : IAuditTransactionWriterV1
@@ -433,5 +433,5 @@ public sealed partial class SalesPriceFloorApprovalSqlServerRelationalAcceptance
     }
     private static AuditEventDraft FloorCallerAudit() => new(Company, "SENTETIK.caller.v1", "Sales.OrderDraft", "SENTETIK", "Caller", null, null,
         AuditActorTypes.User, Approver, SalesPermissionManifestV1.OrdersPriceFloorExceptionApprove, [], "{}", "{}", "SENTETIK caller", null,
-        AuditAiInvolvement.None, null, "test", null, null, "SENTETIK-floor-original", null, "SENTETIK-caller-key");
+        AuditAiInvolvement.None, null, SourceChannels.Integration, null, null, "SENTETIK-floor-original", null, "SENTETIK-caller-key");
 }

@@ -462,7 +462,7 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
     private sealed class DiscountCorrelation : ICorrelationContext
     {
         public bool IsResolved => true; public string CorrelationId => "SENTETIK-discount-original"; public string? CausationId => null;
-        public string SourceChannel => "test"; public string? ClientIpAddress => null; public string? UserAgent => null;
+        public string SourceChannel => SourceChannels.Integration; public string? ClientIpAddress => null; public string? UserAgent => null;
         public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress, string? userAgent) => throw new NotSupportedException();
     }
     private sealed class DiscountWriter(IAuditTransactionWriterV1 inner) : IAuditTransactionWriterV1
@@ -519,5 +519,5 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
     }
     private static AuditEventDraft DiscountCallerAudit() => new(CompanyA, "SENTETIK.caller.v1", "Sales.OrderDraft", "SENTETIK", "Caller", null, null,
         AuditActorTypes.User, DiscountApprover, SalesPermissionManifestV1.OrdersDiscountExceptionApprove, [], "{}", "{}", "SENTETIK caller", null,
-        AuditAiInvolvement.None, null, "test", null, null, "SENTETIK-discount-original", null, "SENTETIK-caller-key");
+        AuditAiInvolvement.None, null, SourceChannels.Integration, null, null, "SENTETIK-discount-original", null, "SENTETIK-caller-key");
 }

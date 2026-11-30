@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Observability;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -157,8 +158,8 @@ public sealed class FinanceOfficialInvoiceImportPendingApprovalSqlServerRelation
         new(db, company, new User(actor, Company), new FinanceOfficialInvoiceImportParserV1(), authority,
             new ReadAuthority(), collector ?? new NullAuditCollector(),
             new FinanceOfficialInvoiceImportAuditEnvelopesV1(
-                new FinanceAuditEnvelope(FinanceOfficialInvoiceImportPermissionNamesV1.Upload, ["SENTETIK-FINANCE"], "SQL"),
-                new FinanceAuditEnvelope(FinanceOfficialInvoiceImportPermissionNamesV1.Approve, ["SENTETIK-FINANCE"], "SQL")),
+                new FinanceAuditEnvelope(FinanceOfficialInvoiceImportPermissionNamesV1.Upload, ["SENTETIK-FINANCE"], SourceChannels.Integration),
+                new FinanceAuditEnvelope(FinanceOfficialInvoiceImportPermissionNamesV1.Approve, ["SENTETIK-FINANCE"], SourceChannels.Integration)),
             TimeProvider.System, writer);
 
     private static FinanceOfficialInvoiceImportPreviewRequestV1 Request(Guid batchId)
