@@ -189,7 +189,8 @@ public sealed class IdentityAccessGrantWorkDecisionHostTests
             Host = BuildHost(Port);
         }
         internal WorkDecisionHostV1 BuildHost(IIdentityAccessGrantDecisionV1? owner) => new(Company, User, correlation, scoped,
-            [new IdentityAccessGrantRequestWorkInboxSourceV1(db, Company, User, scoped, Port)], Delegations, execution, null!, null!, identityAccessDecisions: owner);
+            [new IdentityAccessGrantRequestWorkInboxSourceV1(db, Company, User, scoped, Port)], Delegations, execution, null!, null!, identityAccessDecisions: owner,
+                delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         internal WorkDecisionRequestV1 Request => new("1", true, null) { IdentityAccessGrant = new(Port.Detail.CurrentImpactDigest) };
         internal Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? request = null) => Host.DecideAsync(Kind, Id, request ?? Request, Key, default);
         public void Dispose() => db.Dispose();

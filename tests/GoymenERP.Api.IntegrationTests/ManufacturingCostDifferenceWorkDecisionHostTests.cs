@@ -209,12 +209,14 @@ public sealed class ManufacturingCostDifferenceWorkDecisionHostTests
             Port.Source = NewSource(version); authority = new(Authority, execution); Owner = new(Port, Port, authority, Company, User, correlation);
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("cost-work-" + Guid.NewGuid()).Options, Company);
             Source = new(new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(Company, User, authority), Owner));
-            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, manufacturingCostDifferences: inject ? Owner : null);
+            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, manufacturingCostDifferences: inject ? Owner : null,
+                delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request => new(Port.ExpectedVersion.ToString(CultureInfo.InvariantCulture), true, null);
         public Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(WorkDecisionHostV1.ManufacturingCostDifference, Id, default);
         public Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? request = null, CancellationToken token = default) => Host.DecideAsync(WorkDecisionHostV1.ManufacturingCostDifference, Id, request ?? Request, Key, token);
-        public WorkDecisionHostV1 HostWith(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, manufacturingCostDifferences: Owner);
+        public WorkDecisionHostV1 HostWith(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, manufacturingCostDifferences: Owner,
+                delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         public void Dispose() => db.Dispose();
     }
 

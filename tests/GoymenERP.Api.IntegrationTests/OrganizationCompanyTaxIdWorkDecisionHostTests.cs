@@ -265,7 +265,8 @@ public sealed class OrganizationCompanyTaxIdWorkDecisionHostTests
             Source = new(new OrganizationCompanyTaxIdChangeWorkInboxSourceV1(db, new(Company, User, scopedAuthority), Native)); Host = BuildHost(Native);
         }
         internal WorkDecisionRequestV1 Request => new("7", true, null);
-        internal WorkDecisionHostV1 BuildHost(IOrganizationCompanyTaxIdService? native, IWorkInboxSourceV1? source = null) => new(Company, User, correlation, scopedAuthority, [source ?? Source], Delegations, execution, null!, null!, organizationCompanyTaxIds: native);
+        internal WorkDecisionHostV1 BuildHost(IOrganizationCompanyTaxIdService? native, IWorkInboxSourceV1? source = null) => new(Company, User, correlation, scopedAuthority, [source ?? Source], Delegations, execution, null!, null!, organizationCompanyTaxIds: native,
+                delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         internal Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(Kind, Id, default);
         internal Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? request = null, CancellationToken token = default) => Host.DecideAsync(Kind, Id, request ?? Request, Key, token);
         public void Dispose() => db.Dispose();
