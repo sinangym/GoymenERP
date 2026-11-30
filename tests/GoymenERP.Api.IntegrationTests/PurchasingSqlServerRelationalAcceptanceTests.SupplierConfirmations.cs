@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
+using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations;
@@ -25,7 +26,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             var before = await run.OrderCountsAsync(id);
             await using var scope = run.Factory.Services.CreateAsyncScope();
             var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
-            var collector = scope.ServiceProvider.GetRequiredService<IAuditEventCollector>();
+            var collector = scope.ServiceProvider.GetRequiredService<AuditEventCollector>();
             var auditWriter = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var release = new PurchasingGuardedFinalReleaseProbe(phase);
             var authority = new SupplierConfirmationAuthority(run.Actor, () => !release.Lost);
