@@ -81,17 +81,20 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 await seed.Store.RecordStockScrapAsync(request, Metadata(run), static _ => Task.CompletedTask);
             var baseline = await ScrapEffectsAsync(run, source.LabelId);
             var probe = new StockScrapSafetySaveProbe(request.ScrapId);
-            await using var scope = run.Store(CompanyA, probe);
-            var allowRetry = false; var delegation = new StockScrapPurposeDelegations(() => allowRetry || !probe.Saved);
-            var host = StockScrapPurposeHost(scope, Guid.NewGuid().ToString("D"), new(), delegation);
-            var body = new WorkDecisionRequestV1("1", approve, "Gerçek hurda gerekçesi.", Guid.NewGuid());
+            await using var delegation = await NativeFinanceDelegationProofV1.CreateAsync(run.Factory.DatabaseConnectionString,
+                CompanyA, WorkDecisionHostV1.InventoryStockScrap, InventoryPermissionManifestV1.StockScrapApprove);
+            var before = delegation.Clock.Now;
+            var expiry = new FinanceDelegationLeaseSaved(() => delegation.Clock.Now = before.AddHours(2));
+            await using var scope = run.Store(CompanyA, probe, expiry);
+            var host = InventoryNativeLeaseHost(scope, delegation, false);
+            var body = new WorkDecisionRequestV1("1", approve, "Gerçek hurda gerekçesi.", delegation.Id);
             var key = "stock-scrap-native-late-" + Guid.NewGuid().ToString("N");
             Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(
                 WorkDecisionHostV1.InventoryStockScrap, request.ScrapId, body, key, default))).Status);
-            Assert.True(probe.Saved); Assert.True(delegation.Calls > 1);
+            Assert.True(probe.Saved); Assert.True(expiry.Saved); Assert.Equal(before.AddHours(2), delegation.Clock.Now);
             Assert.Equal(baseline, await ScrapEffectsAsync(run, source.LabelId));
             Assert.Empty(scope.DbContext.ChangeTracker.Entries()); Assert.False(scope.AuditWriter.HasPendingDrafts);
-            allowRetry = true;
+            expiry.Enabled = false; delegation.Clock.Now = before;
             var accepted = await host.DecideAsync(WorkDecisionHostV1.InventoryStockScrap, request.ScrapId, body, key, default);
             Assert.False(accepted.Replayed); Assert.Equal(approve ? "Approved" : "Rejected", accepted.State);
             var committed = await ScrapEffectsAsync(run, source.LabelId);

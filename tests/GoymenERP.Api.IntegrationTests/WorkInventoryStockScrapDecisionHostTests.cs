@@ -153,6 +153,19 @@ public sealed partial class WorkInventoryStockScrapDecisionHostTests
             => throw new NotSupportedException();
     }
 
+    [Theory]
+    [InlineData(true, false)] [InlineData(false, false)] [InlineData(true, true)] [InlineData(false, true)]
+    public async Task Selected_delegation_keeps_native_kg_or_typed_scrap_result_and_explicit_lease_lifetime(bool approve, bool baseUnit)
+    {
+        var r = new Rig(baseUnit); var delegation = Guid.NewGuid();
+        var answer = await r.Host.DecideAsync(WorkDecisionHostV1.InventoryStockScrap, Id,
+            new("1", approve, "Doğrulandı", delegation), "original-lease-key", default);
+        Assert.Equal((approve ? "Approved" : "Rejected", false), (answer.State, answer.Replayed));
+        Assert.Equal(new DecideInventoryStockScrapV1(approve ? InventoryStockScrapDecisionKindV1.Approve : InventoryStockScrapDecisionKindV1.Reject, "Doğrulandı"), r.Body);
+        Assert.Equal("original-lease-key", r.Metadata!.IdempotencyKey); Assert.Equal(Actor, r.Metadata.ActorId);
+        Assert.Equal(delegation, r.Lease.Opened); Assert.True(r.Lease.Completed); Assert.True(r.Lease.Disposed);
+    }
+
     private sealed class Rig
     {
         public Source Source { get; } = new(); public ScrapAuthority Authority { get; } = new();
@@ -160,6 +173,7 @@ public sealed partial class WorkInventoryStockScrapDecisionHostTests
         public InventoryStockScrapResultV1? Answer; public Func<InventoryStockScrapResultV1, InventoryStockScrapResultV1>? Transform;
         public Func<InventoryStockScrapResultV2, InventoryStockScrapResultV2>? TransformBase;
         public WorkDecisionHostV1 Host { get; }
+        public ControlledLease Lease { get; } = new();
         public Rig(bool baseUnit = false)
         {
             if (baseUnit) Source.Snapshot = BaseSnapshot(Source.Snapshot);
@@ -192,7 +206,7 @@ public sealed partial class WorkInventoryStockScrapDecisionHostTests
             };
             var company = new CompanyContext(); company.Set(Company);
             var correlation = new CorrelationContext(); correlation.Set("SENTETIK-work", null, "Web", null, null);
-            Host = new(company, new H.LossUser(Company, Actor), correlation, Authority, [Source], new ScrapDelegations(), new(), null!, null!, stockScraps: owner);
+            Host = new(company, new H.LossUser(Company, Actor), correlation, Authority, [Source], new ScrapDelegations(), new(), null!, null!, stockScraps: owner, delegationLeases: Lease);
         }
     }
     private sealed class Source : IWorkApprovalDecisionSourceV1
@@ -212,6 +226,16 @@ public sealed partial class WorkInventoryStockScrapDecisionHostTests
         public bool Granted = true, CompanyWide = true; public List<string> Calls = [];
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken token = default)
         { Calls.Add(permission); return Task.FromResult(new PermissionScope(Granted, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
+    }
+    // Controlled host-only lifetime; real native SQL lock/expiry evidence is in the Inventory lease partial.
+    private sealed class ControlledLease : IWorkDecisionDelegationLeaseFactoryV1, IWorkDecisionDelegationLeaseV1
+    {
+        public Guid Opened; public bool Completed, Disposed;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        { Opened = id; return Task.FromResult<IWorkDecisionDelegationLeaseV1>(this); }
+        public void RequireCurrent(CancellationToken token) { token.ThrowIfCancellationRequested(); Assert.False(Disposed); }
+        public void RequireOwnerCompleted(CancellationToken token) { RequireCurrent(token); Completed = true; }
+        public void Dispose() { Assert.False(Disposed); Disposed = true; }
     }
     private sealed class ScrapDelegations : IWorkDelegationReaderV1
     { public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken token = default) => Task.FromResult<WorkDelegationViewV1?>(null); }

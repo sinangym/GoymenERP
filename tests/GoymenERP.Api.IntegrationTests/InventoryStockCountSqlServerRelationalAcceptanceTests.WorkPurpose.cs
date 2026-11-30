@@ -81,17 +81,20 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 await seed.Store.RecordStockCountAsync(request, Metadata(run), static _ => Task.CompletedTask);
             var baseline = await CountEffectsAsync(run, source.LabelId);
             var probe = new StockCountSafetySaveProbe(request.CountId);
-            await using var scope = run.Store(CompanyA, probe);
-            var allowRetry = false; var delegation = new StockCountPurposeDelegations(() => allowRetry || !probe.Saved);
-            var host = StockCountPurposeHost(scope, Guid.NewGuid().ToString("D"), new(), delegation);
-            var body = new WorkDecisionRequestV1("1", approve, "Gerçek sayım gerekçesi.", Guid.NewGuid());
+            await using var delegation = await NativeFinanceDelegationProofV1.CreateAsync(run.Factory.DatabaseConnectionString,
+                CompanyA, WorkDecisionHostV1.InventoryStockCount, InventoryPermissionManifestV1.StockCountApprove);
+            var before = delegation.Clock.Now;
+            var expiry = new FinanceDelegationLeaseSaved(() => delegation.Clock.Now = before.AddHours(2));
+            await using var scope = run.Store(CompanyA, probe, expiry);
+            var host = InventoryNativeLeaseHost(scope, delegation, true);
+            var body = new WorkDecisionRequestV1("1", approve, "Gerçek sayım gerekçesi.", delegation.Id);
             var key = "stock-count-native-late-" + Guid.NewGuid().ToString("N");
             Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(
                 WorkDecisionHostV1.InventoryStockCount, request.CountId, body, key, default))).Status);
-            Assert.True(probe.Saved); Assert.True(delegation.Calls > 1);
+            Assert.True(probe.Saved); Assert.True(expiry.Saved); Assert.Equal(before.AddHours(2), delegation.Clock.Now);
             Assert.Equal(baseline, await CountEffectsAsync(run, source.LabelId));
             Assert.Empty(scope.DbContext.ChangeTracker.Entries()); Assert.False(scope.AuditWriter.HasPendingDrafts);
-            allowRetry = true;
+            expiry.Enabled = false; delegation.Clock.Now = before;
             var accepted = await host.DecideAsync(WorkDecisionHostV1.InventoryStockCount, request.CountId, body, key, default);
             Assert.False(accepted.Replayed); Assert.Equal(approve ? "Approved" : "Rejected", accepted.State);
             var committed = await CountEffectsAsync(run, source.LabelId);

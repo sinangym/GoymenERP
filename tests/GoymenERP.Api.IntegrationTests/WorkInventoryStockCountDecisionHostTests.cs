@@ -127,12 +127,26 @@ public sealed class WorkInventoryStockCountDecisionHostTests
         Assert.DoesNotContain("inventoryStockCount", JsonSerializer.Serialize(new WorkDecisionRequestV1("1", true, "Doğrulandı"), json));
     }
 
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public async Task Selected_delegation_keeps_native_count_result_and_explicit_lease_lifetime(bool approve)
+    {
+        var r = new Rig(); var delegation = Guid.NewGuid();
+        var answer = await r.Host.DecideAsync(WorkDecisionHostV1.InventoryStockCount, Id,
+            new("1", approve, "Doğrulandı", delegation), "original-lease-key", default);
+        Assert.Equal((approve ? "Approved" : "Rejected", false), (answer.State, answer.Replayed));
+        Assert.Equal(new DecideInventoryStockCountV1(approve ? InventoryStockCountDecisionKindV1.Approve : InventoryStockCountDecisionKindV1.Reject, "Doğrulandı"), r.Body);
+        Assert.Equal("original-lease-key", r.Metadata!.IdempotencyKey); Assert.Equal(Actor, r.Metadata.ActorId);
+        Assert.Equal(delegation, r.Lease.Opened); Assert.True(r.Lease.Completed); Assert.True(r.Lease.Disposed);
+    }
+
     private sealed class Rig
     {
         public Source Source { get; } = new(); public CountAuthority Authority { get; } = new();
         public bool Replay; public Guid CapturedId; public DecideInventoryStockCountV1? Body; public InventoryCommandMetadata? Metadata;
         public InventoryStockCountResultV1? Answer; public Func<InventoryStockCountResultV1, InventoryStockCountResultV1>? Transform;
         public WorkDecisionHostV1 Host { get; }
+        public ControlledLease Lease { get; } = new();
         public Rig()
         {
             var owner = DispatchProxy.Create<IInventoryStockCountCommandV1, H.OwnerProxy>();
@@ -150,7 +164,7 @@ public sealed class WorkInventoryStockCountDecisionHostTests
             };
             var company = new CompanyContext(); company.Set(Company);
             var correlation = new CorrelationContext(); correlation.Set("SENTETIK-work", null, "Web", null, null);
-            Host = new(company, new H.LossUser(Company, Actor), correlation, Authority, [Source], new CountDelegations(), new(), null!, null!, stockCounts: owner);
+            Host = new(company, new H.LossUser(Company, Actor), correlation, Authority, [Source], new CountDelegations(), new(), null!, null!, stockCounts: owner, delegationLeases: Lease);
         }
     }
     private sealed class Source : IWorkApprovalDecisionSourceV1
@@ -170,6 +184,16 @@ public sealed class WorkInventoryStockCountDecisionHostTests
         public bool Granted = true, CompanyWide = true; public List<string> Calls = [];
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken token = default)
         { Calls.Add(permission); return Task.FromResult(new PermissionScope(Granted, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
+    }
+    // Controlled host-only lifetime; real native SQL lock/expiry evidence is in the Inventory lease partial.
+    private sealed class ControlledLease : IWorkDecisionDelegationLeaseFactoryV1, IWorkDecisionDelegationLeaseV1
+    {
+        public Guid Opened; public bool Completed, Disposed;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        { Opened = id; return Task.FromResult<IWorkDecisionDelegationLeaseV1>(this); }
+        public void RequireCurrent(CancellationToken token) { token.ThrowIfCancellationRequested(); Assert.False(Disposed); }
+        public void RequireOwnerCompleted(CancellationToken token) { RequireCurrent(token); Completed = true; }
+        public void Dispose() { Assert.False(Disposed); Disposed = true; }
     }
     private sealed class CountDelegations : IWorkDelegationReaderV1
     { public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken token = default) => Task.FromResult<WorkDelegationViewV1?>(null); }
