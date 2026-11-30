@@ -32,7 +32,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// active and a delete (TR 52261), any change of an attempt (TR 52262), and the migration refuses to roll back over a recorded
 /// signed approval (THROW 52260, forward fix). No other module's table is written. SENTETIK / NOT_ENV.
 /// </summary>
-public sealed class SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests
+public sealed partial class SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests
 {
     private readonly ITestOutputHelper output;
     public SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests(ITestOutputHelper output) => this.output = output;
