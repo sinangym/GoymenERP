@@ -151,7 +151,7 @@ TRX_EVIDENCE_SCOPE = {
 SQL_PROVIDER_HEADER = "Microsoft.Data.SqlClient.SqlException (0x80131904)"
 SQL_XUNIT_PROVIDER_HEADER = re.compile(r"(?m)^(?:(?:----)+ )?Microsoft\.Data\.SqlClient\.SqlException : ")
 
-SQL_ERROR_NUMBERS = frozenset({"468", "207", "208", "547", "2601", "2627", "2714", "1776", "1205", "1222", "-2", "4060", "18456"})
+SQL_ERROR_NUMBERS = frozenset({"156", "468", "207", "208", "547", "2601", "2627", "2714", "1776", "1205", "1222", "-2", "4060", "18456"})
 SQL_ERROR_RECORD = re.compile(
     r"(?m)^Error Number:(-?(?:0|[1-9][0-9]{0,9})),State:(0|[1-9][0-9]{0,2}),Class:(0|[1-9][0-9]{0,2})[ \t]*\r?$"
 )
