@@ -29,9 +29,10 @@ VERIFIER_SPEC.loader.exec_module(VERIFIER)
 # every job remains byte-identical. Exact-head independent K3 acceptance is pending.
 # Re-measured for 11a27618c: source-bound A/B/C prior-failure regression precedes
 # full acceptance entry jobs; regression receipts remain separate diagnostic evidence.
-# Diagnostic mode blocks full acceptance; normal mode is restored only after all seven are verified PASS.
+# Normal regression restored after native 7/7 PASS on 20bb4f045 in CI 46417914335.
+# Representatives still run first; full acceptance requires separate complete proofs.
 REVIEWED_CONTINUOUS_INTEGRATION_WORKFLOW_FINGERPRINT = (
-    "4d71486824c3e153e6ece5f37fb2eaf36f97903365abcd14c252fc0e6801025d"
+    "1ec4957ba1bf0b562887cee84ff6b34cf3078d1e662a5b80cb02791573b722e0"
 )
 REVIEWED_RECOVERY_SURFACE_INVENTORY_JOB_FINGERPRINT = (
     "d04b7794ab2a9a180539258568d3d810ec2437ee468657e27574a50db4c04459"
@@ -1106,7 +1107,6 @@ class SafeTrxSummaryTests(unittest.TestCase):
                 "python3 -I -S -B tools/validate_dotnet_bootstrap_integrity.py",
                 "python3 -I -S -B tools/verify_rcsi_relational_acceptance.py \\",
                 '--regression-shard "${{ matrix.shard }}" \\',
-                '--representative-only \\',
                 '--trx-output "artifacts/ci-test-results/sql-regression/broad-${{ matrix.shard }}.trx" \\',
                 '--regression-output "artifacts/ci-sql-regression-receipts/regression-${{ matrix.shard }}.json" \\',
                 '--source-head "${{ github.event.pull_request.head.sha || github.sha }}" \\',
@@ -1152,7 +1152,7 @@ class SafeTrxSummaryTests(unittest.TestCase):
             ("source mismatch", '--source-head "${{ github.event.pull_request.head.sha || github.sha }}"', '--source-head "${{ github.sha }}"'),
             ("commit mismatch", '--tested-commit "$(git rev-parse HEAD)"', '--tested-commit "${{ github.sha }}"'),
             ("full mode masquerade", "--regression-shard", "--shard"),
-            ("early broad regression", "--representative-only", ""),
+            ("diagnostic mode blocks full acceptance", '--regression-shard "${{ matrix.shard }}"', '--regression-shard "${{ matrix.shard }}" --representative-only'),
             ("acceptance proof masquerade", "--regression-output", "--proof-output"),
             ("acceptance artifact masquerade", "name: ci-sql-regression-receipt-${{ matrix.shard }}", "name: ci-relational-shard-proof-${{ matrix.shard }}"),
             ("receipt path masquerade", "path: artifacts/ci-sql-regression-receipts/regression-${{ matrix.shard }}.json", "path: artifacts/ci-relational-proofs/proof-${{ matrix.shard }}.json"),

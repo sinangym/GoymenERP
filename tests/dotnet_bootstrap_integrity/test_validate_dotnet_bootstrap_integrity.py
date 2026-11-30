@@ -1121,8 +1121,8 @@ class WorkflowOrderingTests(unittest.TestCase):
         # #789/#794 replaced cloud transfer with local, run/attempt/head-bound
         # evidence. Keep exact job pins as well as the semantic/mutation guards.
         expected_job_fingerprints = {
-            # Measured representative-only admission; exit2 blocks full acceptance and publishes no regression proof.
-            "sql-regression": "93a62cf0087d522f15d61fa149851c5ecc8ace4ff09f0610601773445774dc89",
+            # Native 7/7 verified on 20bb4f045; normal regression retains representatives before the full prior-failure set.
+            "sql-regression": "7d1dd6ebf264b94dfa564938c4c558eb3d5b75d22005e73e93c138fd202bb2dd",
             # WP16: two offline preflight steps (AI knowledge base, credential scan + action pin audit).
             "backend-build": "68d798479976db9ef967ed504b663106f85fcd29ba2f6b5a2d4a43d8f30afe77",
             "backend-test-group": "653c7bd329fd1925ba9b5df8de962b9c903a752123809639424ccd1405f284cd",
