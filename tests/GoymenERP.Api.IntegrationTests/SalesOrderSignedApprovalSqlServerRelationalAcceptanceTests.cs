@@ -243,6 +243,17 @@ public sealed partial class SalesOrderSignedApprovalSqlServerRelationalAcceptanc
         // TR_OrderSignedApprovals_Guard: the pinned document never changes, a passive record never comes back, nothing is deleted.
         Assert.Equal(52261, (await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
             "UPDATE [sales].[OrderSignedApprovals] SET [DocumentVersionNo] = 9" + where, ("@id", second.Id)))).Number);
+        // Keep the single-active assertion before native withdrawal. Otherwise its unique index masks the passive-row trigger.
+        await using (var own = run.SalesStore(CompanyA))
+        {
+            var history = await own.Store.ListSignedApprovalsAsync(order.Id, SalesOrderSignedApprovalApiV1.MaximumListed);
+            Assert.Single(history, item => item.State == SalesOrderSignedApprovalState.Active);
+            var withdrawn = await own.Store.DeactivateSignedApprovalAsync(run.Envelope("k-signed-withdraw-second"),
+                Hash("k-signed-withdraw-second"), order.Id, second.Id,
+                (approval, now) => approval.Withdraw(1, Recorder, "SENTETIK trigger guard isolation", now),
+                new("sales.order-signed-approval.withdrawn.v1", "WithdrawSignedApproval", "SENTETIK native withdrawal"));
+            Assert.NotNull(withdrawn);
+        }
         var reactivation = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
             "UPDATE [sales].[OrderSignedApprovals] SET [State] = 1, [Version] = 1, [DeactivationKind] = NULL, [DeactivatedBy] = NULL, "
             + "[DeactivatedAtUtc] = NULL, [SupersededById] = NULL" + where, ("@id", first.Id)));
@@ -272,7 +283,7 @@ public sealed partial class SalesOrderSignedApprovalSqlServerRelationalAcceptanc
         {
             var history = await own.Store.ListSignedApprovalsAsync(order.Id, SalesOrderSignedApprovalApiV1.MaximumListed);
             Assert.Equal(2, history.Count);
-            Assert.Single(history, item => item.State == SalesOrderSignedApprovalState.Active);
+            Assert.All(history, item => Assert.Equal(SalesOrderSignedApprovalState.Passive, item.State));
         }
     }
 
