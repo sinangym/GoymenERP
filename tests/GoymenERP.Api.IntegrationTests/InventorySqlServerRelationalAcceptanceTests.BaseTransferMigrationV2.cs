@@ -103,6 +103,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var previous = context.Database.GetMigrations().Single(x => x.EndsWith("_AddInventoryBaseUnitAllocations", StringComparison.Ordinal));
             var error = await Assert.ThrowsAsync<SqlException>(() => context.GetService<IMigrator>().MigrateAsync(previous));
             Assert.Equal(52380, error.Number);
+            // EF Core commits each migration. Later migrations whose own evidence is absent may roll back first;
+            // the V2 forward-fix barrier must still hold, so everything up to V2 stays applied.
+            var throughV2 = applied.TakeWhile(x => !x.EndsWith("_InventoryBaseUnitTransfersV2", StringComparison.Ordinal))
+                .Concat(applied.Where(x => x.EndsWith("_InventoryBaseUnitTransfersV2", StringComparison.Ordinal))).ToArray();
+            Assert.Equal(throughV2, (await context.Database.GetAppliedMigrationsAsync()).ToArray());
+            Assert.Contains(throughV2, x => x.EndsWith("_InventoryBaseUnitTransfersV2", StringComparison.Ordinal));
+            await context.GetService<IMigrator>().MigrateAsync(); // Restore the later schema; the proofs below must be byte-identical.
             Assert.Equal(applied, (await context.Database.GetAppliedMigrationsAsync()).ToArray());
         }
         for (var index = 0; index < proofQueries.Length; index++) Assert.Equal(before[index], await run.ScalarAsync<string>(proofQueries[index]));

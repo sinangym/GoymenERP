@@ -143,7 +143,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             new CorrectionCandidateSqlSources(dbContext, currentCompany, [request, split]),
             scope.ServiceProvider.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(),
             new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),
-            scope.ServiceProvider.GetRequiredService<AccountingStore>(), scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(),
+            // Same synthetic money profile as the preview: the real unauthenticated Settings read rightly refuses.
+            FiscalCorrectionPostingStore(scope.ServiceProvider, currentCompany), scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(),
             scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System);
         var candidates = await candidateOwner.CandidatesAsync(0, _ => Task.CompletedTask);
         Assert.Equal(3, candidates.Items.Count);

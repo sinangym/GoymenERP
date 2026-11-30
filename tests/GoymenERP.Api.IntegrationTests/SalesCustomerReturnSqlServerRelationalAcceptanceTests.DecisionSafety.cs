@@ -245,7 +245,7 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
     private sealed class ReturnKeyProbe : DbCommandInterceptor
     { internal int Reads; internal Func<Task>? First;
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand c, CommandEventData d, InterceptionResult<DbDataReader> r, CancellationToken token = default)
-        { if (c.CommandText.Contains("CustomerReturnAttempts", StringComparison.Ordinal) && ++Reads == 1 && First is not null) await First(); return r; } }
+        { if (SalesKeyReadProbe.IsKeyRead(c, "CustomerReturnAttempts") && ++Reads == 1 && First is not null) await First(); return r; } }
     private sealed class ReturnRecordingCollector : IAuditEventCollector
     { internal readonly List<AuditEventDraft> Entries = []; public void Enqueue(AuditEventDraft entry) => Entries.Add(entry); }
     private sealed class ReturnEntryWriter(ReturnRecordingCollector collector) : IAuditTransactionWriterV1

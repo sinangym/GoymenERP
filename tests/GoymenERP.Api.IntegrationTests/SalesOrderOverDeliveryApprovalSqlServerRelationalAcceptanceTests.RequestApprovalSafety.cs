@@ -378,7 +378,7 @@ public sealed partial class SalesOrderOverDeliveryApprovalSqlServerRelationalAcc
     {
         internal int Reads; internal Func<Task>? BeforeFirst;
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData data, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        { if (command.CommandText.Contains("ApprovalRequestAttempts", StringComparison.Ordinal) && ++Reads == 1 && BeforeFirst is not null) await BeforeFirst(); return result; }
+        { if (SalesKeyReadProbe.IsKeyRead(command, "ApprovalRequestAttempts") && ++Reads == 1 && BeforeFirst is not null) await BeforeFirst(); return result; }
     }
     private static AuditEventDraft OverRequestCallerAudit() => new(CompanyA, "SENTETIK.over.caller.v1", "Sales.ApprovalRequest", "SENTETIK", "Caller", null, null,
         AuditActorTypes.User, "SENTETIK", SalesPermissionManifestV1.OrdersOverDeliveryApprove, [], "{}", "{}", "SENTETIK caller", null, AuditAiInvolvement.None, null, "test", null, null, "SENTETIK", null, "SENTETIK-over-caller");

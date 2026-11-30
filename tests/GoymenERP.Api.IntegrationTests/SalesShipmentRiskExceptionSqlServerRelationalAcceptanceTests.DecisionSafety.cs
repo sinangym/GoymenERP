@@ -379,7 +379,7 @@ public sealed partial class SalesShipmentRiskExceptionSqlServerRelationalAccepta
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData data, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             if (command.CommandText.Contains("FROM [sales].[Drafts]", StringComparison.Ordinal)) OrderReads++;
-            if (command.CommandText.Contains("ShipmentRiskExceptionAttempts", StringComparison.Ordinal) && ++Reads == 1 && BeforeFirst is not null) await BeforeFirst();
+            if (SalesKeyReadProbe.IsKeyRead(command, "ShipmentRiskExceptionAttempts") && ++Reads == 1 && BeforeFirst is not null) await BeforeFirst();
             return result;
         }
     }
