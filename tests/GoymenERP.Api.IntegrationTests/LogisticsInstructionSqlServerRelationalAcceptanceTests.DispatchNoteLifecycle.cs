@@ -45,14 +45,18 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     public async Task A_dispatch_note_is_approved_with_the_next_company_number_cancelled_with_its_lines_released_and_its_shipment_put_on_a_new_note()
     {
         await using var run = await Run.StartAsync();
+        const string approver = "SENTETIK-dispatch-note-approver";
+        // DraftedInstructionAsync retains run.Actor as preparer; the native write must name its distinct checker.
+        Assert.NotEqual(run.Actor, approver);
         var owners = Owners.For(CompanyA);
         var (id, note, shipments) = await DraftedInstructionAsync(run, owners);
 
         await using (var a = run.Store(CompanyA))
         {
-            var approved = await a.Store.MutateInstructionAsync(run.Envelope("k-approve"), Hash("approve-10"), LogisticsCommands.ApproveDispatchNoteV1, id,
-                (instruction, now) => instruction.ApproveDispatchNote(10, note, "SENTETIK-dispatch-note-approver", now), Approved);
+            var approved = await a.Store.MutateInstructionAsync(run.Envelope("k-approve", actor: approver), Hash("approve-10"), LogisticsCommands.ApproveDispatchNoteV1, id,
+                (instruction, now) => instruction.ApproveDispatchNote(10, note, approver, now), Approved);
             var numbered = Assert.Single(approved!.Instruction.Instruction.DispatchNotes);
+            Assert.Equal(run.Actor, numbered.CreatedBy); Assert.Equal(approver, numbered.ApprovedBy);
             Assert.Equal((11L, DispatchNoteStatus.Approved, "IRS-000001"), (approved.Instruction.Instruction.Version, numbered.Status, numbered.Number!.Text));
         }
 
@@ -97,8 +101,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             // Correction = a new draft from the released shipment, then its approval: the next number, gap-free.
             await a.Store.MutateInstructionAsync(run.Envelope("k-redraft"), Hash("redraft-13"), LogisticsCommands.CreateDispatchNoteV1, id,
                 (instruction, now) => instruction.CreateDispatchNoteDraft(13, correction, [shipments[0]], run.Actor, now), Drafted);
-            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-2"), Hash("approve-14"), LogisticsCommands.ApproveDispatchNoteV1, id,
-                (instruction, now) => instruction.ApproveDispatchNote(14, correction, "SENTETIK-dispatch-note-approver", now), Approved);
+            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-2", actor: approver), Hash("approve-14"), LogisticsCommands.ApproveDispatchNoteV1, id,
+                (instruction, now) => instruction.ApproveDispatchNote(14, correction, approver, now), Approved);
 
             // The rebuild replays every step in its order and reaches the stored state.
             var rebuilt = (await a.Store.FindInstructionAsync(id))!.Instruction;
@@ -123,8 +127,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         var (idB, noteB, _) = await DraftedInstructionAsync(run, ownersB);
         await using (var b = run.Store(CompanyB))
         {
-            var approvedB = await b.Store.MutateInstructionAsync(run.Envelope("k-approve-b"), Hash("approve-b"), LogisticsCommands.ApproveDispatchNoteV1, idB,
-                (instruction, now) => instruction.ApproveDispatchNote(10, noteB, "SENTETIK-dispatch-note-approver", now), Approved);
+            var approvedB = await b.Store.MutateInstructionAsync(run.Envelope("k-approve-b", actor: approver), Hash("approve-b"), LogisticsCommands.ApproveDispatchNoteV1, idB,
+                (instruction, now) => instruction.ApproveDispatchNote(10, noteB, approver, now), Approved);
             Assert.Equal("IRS-000001", approvedB!.Instruction.Instruction.DispatchNotes[0].Number!.Text);
             Assert.Empty(await b.Store.ListSalesOrderDispatchNotesAsync(owners.Order, 101));
         }
@@ -193,6 +197,9 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     public async Task A_note_id_or_an_e_dispatch_number_taken_on_another_instruction_is_the_terminal_refusal_not_a_concurrent_change()
     {
         await using var run = await Run.StartAsync();
+        const string approver = "SENTETIK-dispatch-note-approver";
+        // DraftedInstructionAsync retains run.Actor as preparer; the native write must name its distinct checker.
+        Assert.NotEqual(run.Actor, approver);
         var owners = Owners.For(CompanyA);
         var (firstId, firstNote, _) = await DraftedInstructionAsync(run, owners);
         var (secondId, _, secondShipments) = await DraftedInstructionAsync(run, owners);
@@ -213,10 +220,10 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         var secondNote = (await run.ScalarAsync<Guid>("SELECT DispatchNoteId FROM logistics.DispatchNotes WHERE InstructionId = @id", ("@id", secondId)));
         await using (var a = run.Store(CompanyA))
         {
-            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-1"), Hash("approve-1"), LogisticsCommands.ApproveDispatchNoteV1, firstId,
-                (instruction, now) => instruction.ApproveDispatchNote(10, firstNote, "SENTETIK-dispatch-note-approver", now), Approved);
-            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-2"), Hash("approve-2"), LogisticsCommands.ApproveDispatchNoteV1, secondId,
-                (instruction, now) => instruction.ApproveDispatchNote(10, secondNote, "SENTETIK-dispatch-note-approver", now), Approved);
+            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-1", actor: approver), Hash("approve-1"), LogisticsCommands.ApproveDispatchNoteV1, firstId,
+                (instruction, now) => instruction.ApproveDispatchNote(10, firstNote, approver, now), Approved);
+            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-2", actor: approver), Hash("approve-2"), LogisticsCommands.ApproveDispatchNoteV1, secondId,
+                (instruction, now) => instruction.ApproveDispatchNote(10, secondNote, approver, now), Approved);
             await a.Store.MutateInstructionAsync(run.Envelope("k-e-1"), Hash("e-1"), LogisticsCommands.SetEDispatchNumberV1, firstId,
                 (instruction, now) => instruction.SetEDispatchNumber(11, firstNote, "GYM2026000000007", run.Actor, now), EDispatchRecorded);
 
