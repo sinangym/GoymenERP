@@ -217,7 +217,9 @@ public sealed class WorkInventoryTransferLossDecisionHostTests
         IWorkInboxSourceV1 source, IInventoryTransferReceiptCommandV1 owner, WorkDecisionExecutionFenceV1? execution = null, IWorkDelegationReaderV1? delegations = null)
     {
         var correlation = new CorrelationContext(); correlation.Set("SENTETIK-work", null, "Web", null, null);
-        return new(company, user, correlation, authority, [source], delegations ?? new NoDelegations(), execution ?? new(), null!, null!, inventoryTransferReceipts: owner);
+        var reader = delegations ?? new NoDelegations();
+        return new(company, user, correlation, authority, [source], reader, execution ?? new(), null!, null!,
+            inventoryTransferReceipts: owner, delegationLeases: reader as IWorkDecisionDelegationLeaseFactoryV1);
     }
     public class OwnerProxy : DispatchProxy
     {
@@ -248,7 +250,7 @@ public sealed class WorkInventoryTransferLossDecisionHostTests
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PermissionScope(true, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
     }
-    private sealed class MakerAwareDelegation : IWorkDelegationReaderV1
+    private sealed class MakerAwareDelegation : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
         public bool Allowed = true; public List<WorkInboxItemV1> Items = [];
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken cancellationToken = default)
@@ -258,9 +260,30 @@ public sealed class WorkInventoryTransferLossDecisionHostTests
                 InventoryPermissionManifestV1.StockTransferLossApprove, Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(-1),
                 DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), DateTimeOffset.UtcNow, "SENTETIK live delegation", null, null, null) : null);
         }
+        // Controlled host lifetime only; proof is read once so historical-maker routing remains observable.
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (await FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
+            var lease = new Lease(this, item); lease.RequireCurrent(token); return lease;
+        }
+        private sealed class Lease(MakerAwareDelegation reader, WorkInboxItemV1 item) : IWorkDecisionDelegationLeaseV1
+        {
+            private bool disposed;
+            public void RequireCurrent(CancellationToken token)
+            { token.ThrowIfCancellationRequested(); Assert.False(disposed); if (!reader.Allowed || item.Excludes(Actor)) throw new WorkDecisionException(403); }
+            public void RequireOwnerCompleted(CancellationToken token) => RequireCurrent(token);
+            public void Dispose() { Assert.False(disposed); disposed = true; }
+        }
     }
-    private sealed class NoDelegations : IWorkDelegationReaderV1
+    private sealed class NoDelegations : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken cancellationToken = default) => Task.FromResult<WorkDelegationViewV1?>(null);
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            _ = await FindForActorAsync(id, item, token);
+            throw new WorkDecisionException(403);
+        }
     }
 }

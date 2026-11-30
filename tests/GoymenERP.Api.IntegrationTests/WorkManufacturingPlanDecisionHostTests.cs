@@ -211,7 +211,8 @@ public sealed partial class WorkManufacturingPlanDecisionHostTests
             ((Proxy)(object)lifecycle).Handler = (method, args) => method.Name == "ExecutePlanRejectionAsync" ? Guard(args) : throw new NotSupportedException();
             var native = new ManufacturingCommandService(plans, orders, commands, new ManufacturingMassVerifier(null!), authority,
                 company, user, correlation, TimeProvider.System, planLifecycle: lifecycle);
-            Host = new(company, user, correlation, authority, [Source], Delegations, execution, null!, null!, manufacturingPlans: native);
+            Host = new(company, user, correlation, authority, [Source], Delegations, execution, null!, null!,
+                manufacturingPlans: native, delegationLeases: Delegations);
         }
     }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -246,12 +247,27 @@ public sealed partial class WorkManufacturingPlanDecisionHostTests
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         { Asked.Add(permission); return Task.FromResult(new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
     }
-    private sealed class Delegations : IWorkDelegationReaderV1
+    private sealed class Delegations : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
         public bool Allowed = true;
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken cancellationToken = default) =>
             Task.FromResult<WorkDelegationViewV1?>(Allowed ? new(id, Company, item.Kind, ManufacturingPermissionManifestV1.PlansApprove,
                 Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), DateTimeOffset.UtcNow,
                 "SENTETIK", null, null, null) : null);
+        // Controlled lifetime checks retain the native owner fence; this does not model SQL locks.
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (await FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
+            var lease = new Lease(this); lease.RequireCurrent(token); return lease;
+        }
+        private sealed class Lease(Delegations reader) : IWorkDecisionDelegationLeaseV1
+        {
+            private bool disposed;
+            public void RequireCurrent(CancellationToken token)
+            { token.ThrowIfCancellationRequested(); Assert.False(disposed); if (!reader.Allowed) throw new WorkDecisionException(403); }
+            public void RequireOwnerCompleted(CancellationToken token) => RequireCurrent(token);
+            public void Dispose() { Assert.False(disposed); disposed = true; }
+        }
     }
 }

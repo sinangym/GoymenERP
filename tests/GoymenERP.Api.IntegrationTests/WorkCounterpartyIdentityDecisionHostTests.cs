@@ -200,7 +200,7 @@ public sealed class WorkCounterpartyIdentityDecisionHostTests
             }
             ((Owner)(object)taxOwner).Execute = Execute; ((Owner)(object)legalOwner).Execute = Execute;
             Host = new(company, new User(), correlation, authority, [Source], Delegations, fence, null!, null!,
-                counterpartyTaxIdentity: taxOwner, counterpartyLegalName: legalOwner);
+                counterpartyTaxIdentity: taxOwner, counterpartyLegalName: legalOwner, delegationLeases: Delegations);
         }
     }
     public class Owner : DispatchProxy
@@ -241,11 +241,30 @@ public sealed class WorkCounterpartyIdentityDecisionHostTests
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid>([Company]);
         public bool CanAccessCompany(Guid companyId) => companyId == Company;
     }
-    private sealed class Delegations(Source source) : IWorkDelegationReaderV1
+    private sealed class Delegations(Source source) : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
-        public bool Allowed = true; public int Calls;
+        // Calls includes the original proof read and fresh synchronous lifetime checks, not repeated reader callbacks.
+        public bool Allowed = true; public int Calls, LifetimeChecks;
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken token = default)
         { Calls++; return Task.FromResult<WorkDelegationViewV1?>(Allowed ? new(id, Company, source.Kind, source.ApproverPermission,
             Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), DateTimeOffset.UtcNow, "SENTETIK", null, null, null) : null); }
+        // Synthetic host protocol; real Identity/Work row locks are covered by native SQL acceptance.
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 owner, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (await FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
+            var lease = new Lease(this); lease.RequireCurrent(token); return lease;
+        }
+        private sealed class Lease(Delegations reader) : IWorkDecisionDelegationLeaseV1
+        {
+            private bool disposed;
+            public void RequireCurrent(CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested(); Assert.False(disposed); reader.Calls++; reader.LifetimeChecks++;
+                if (!reader.Allowed) throw new WorkDecisionException(403);
+            }
+            public void RequireOwnerCompleted(CancellationToken token) => RequireCurrent(token);
+            public void Dispose() { Assert.False(disposed); disposed = true; }
+        }
     }
 }
