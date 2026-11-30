@@ -130,6 +130,8 @@ TRX_EVIDENCE_SCOPE = {
 }
 # This is a closed numeric projection, never a SQL message or a root-cause claim.
 SQL_PROVIDER_HEADER = "Microsoft.Data.SqlClient.SqlException (0x80131904)"
+SQL_XUNIT_PROVIDER_HEADER = re.compile(r"(?m)^(?:(?:----)+ )?Microsoft\.Data\.SqlClient\.SqlException : ")
+
 SQL_ERROR_NUMBERS = frozenset({"468", "207", "208", "547", "2601", "2627", "2714", "1776", "1205", "-2", "4060", "18456"})
 SQL_ERROR_RECORD = re.compile(
     r"(?m)^Error Number:(-?(?:0|[1-9][0-9]{0,9})),State:(0|[1-9][0-9]{0,2}),Class:(0|[1-9][0-9]{0,2})[ \t]*\r?$"
@@ -547,10 +549,31 @@ class RepositorySourceResolver:
 
 def closed_sql_error_code(message: str) -> str | None:
     """Project a provider record only; all unreviewed/ambiguous values stay closed."""
-    if SQL_PROVIDER_HEADER not in message:
+    native_header = SQL_PROVIDER_HEADER in message
+    # xUnit 2.9.3's ExceptionUtility.GetMessage omits HResult and prefixes a child
+    # with four hyphens plus a space. Use the already bounded linear-chain proof;
+    # quoted, branching, unknown-leaf or mixed-format headers assert no SQL number.
+    xunit_headers = list(SQL_XUNIT_PROVIDER_HEADER.finditer(message))
+    if not native_header and not xunit_headers:
         return None
+    if native_header:
+        if xunit_headers or message.count(SQL_PROVIDER_HEADER) != 1:
+            return "sql_error_unknown"
+    else:
+        if len(xunit_headers) != 1 or message.count("Microsoft.Data.SqlClient.SqlException") != 1:
+            return "sql_error_unknown"
+        lines = [line.removesuffix("\r") for line in message.split("\n") if line.strip()]
+        root = XUNIT_CAUSE_HEADER.match(lines[0]) if lines else None
+        if root is not None and root[1] == "Microsoft.Data.SqlClient.SqlException":
+            if any(EXCEPTION_HEADER.match(line.strip()) or line.lstrip(" \t").startswith(("----", "--->")) for line in lines[1:]):
+                return "sql_error_unknown"
+        elif closed_cause_kind(message) != "sql_client":
+            return "sql_error_unknown"
+        if any((ord(char) < 32 and char not in "\r\n\t") or 127 <= ord(char) <= 159
+               or char in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for char in message):
+            return "sql_error_unknown"
     records = list(SQL_ERROR_RECORD.finditer(message))
-    if message.count(SQL_PROVIDER_HEADER) != 1 or message.count("Error Number:") != 1 or len(records) != 1:
+    if message.count("Error Number:") != 1 or len(records) != 1:
         return "sql_error_unknown"
     number, state, severity = records[0].groups()
     if number not in SQL_ERROR_NUMBERS or int(state) > 255 or int(severity) > 255:

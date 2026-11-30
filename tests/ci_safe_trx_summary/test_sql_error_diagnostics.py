@@ -50,6 +50,39 @@ class SqlErrorDiagnosticTests(unittest.TestCase):
             with self.subTest(chunk=chunk):
                 self.assertEqual("sql_error_468", self.code(message, chunk=chunk))
 
+    def test_xunit_formatter_root_and_linear_cause_keep_only_the_reviewed_sql_number(self):
+        # The same xUnit 2.9.3 ExceptionUtility.GetMessage format already covered by
+        # ClosedAssertionDiagnosticsTests: each child adds exactly four hyphens.
+        root = "Microsoft.Data.SqlClient.SqlException : private-table private-host C:/private-path"
+        messages = (root, "System.InvalidOperationException : DO_NOT_EXPORT\n---- " + root,
+                    "Private.OwnerException : DO_NOT_EXPORT\n---- Microsoft.EntityFrameworkCore.DbUpdateException : private-table\n-------- " + root)
+        for message in messages:
+            for chunk in (1, 17, 1024 * 1024):
+                with self.subTest(message=message.splitlines()[0], chunk=chunk):
+                    self.assertEqual("sql_error_547", self.code(message + "\nError Number:547,State:0,Class:16", chunk=chunk))
+
+    def test_xunit_sql_header_cannot_certify_branched_mixed_quoted_or_unknown_leaf_records(self):
+        sql = "Microsoft.Data.SqlClient.SqlException : private-table"
+        bad = (
+            "System.InvalidOperationException : DO_NOT_EXPORT\n---- " + sql + "\n---- System.FormatException : private-table",
+            "System.InvalidOperationException : DO_NOT_EXPORT\n---- " + sql + "\n-------- Private.UnknownException : private-table",
+            "System.InvalidOperationException : DO_NOT_EXPORT\n-------- " + sql,
+            "System.InvalidOperationException : DO_NOT_EXPORT\n ---- " + sql,
+            sql + "\nSystem.FormatException : private-table",
+            sql + "\n" + sql,
+            HEADER + "\n" + sql,
+            "DO_NOT_EXPORT\n" + sql,
+            "System.InvalidOperationException : DO_NOT_EXPORT\n---- " + sql + "\n-------- " + sql,
+            sql + "\n\u202aprivate-table",
+        )
+        for message in bad:
+            with self.subTest(message=message):
+                # Noncanonical headers may be omitted; none may publish a known number.
+                self.assertIn(self.code(message + "\nError Number:547,State:0,Class:16"), (None, "sql_error_unknown"))
+        for number in ("12345", "0547", "987654321987654321"):
+            self.assertEqual("sql_error_unknown", self.code(sql + "\nError Number:" + number + ",State:0,Class:16"))
+        self.assertEqual("sql_error_unknown", self.code(sql + "\nError Number:547,State:0,Class:16\nError Number:547,State:0,Class:16"))
+
     def test_all_reviewed_codes_are_fixed_categories(self):
         for number in SUMMARY.SQL_ERROR_NUMBERS:
             with self.subTest(number=number):
