@@ -101,7 +101,7 @@ public sealed partial class PurchasingStore : IPurchaseMixedOrderMembershipStore
                 join revision in owner.MixedDatabase.ServiceOrderRevisions on new { header.CompanyId, header.OrderId, header.Version }
                     equals new { revision.CompanyId, revision.OrderId, revision.Version }
                 where header.CompanyId == company && ids.Contains(header.OrderId)
-                select revision).ToArrayAsync(token), Fence, token);
+                select revision).AsTracking().ToArrayAsync(token), Fence, token);
             if (revisions.Length != ids.Length || revisions.Select(x => x.OrderId).Distinct().Count() != ids.Length)
                 throw new PurchasingServiceException(503, "service_unavailable");
             var selected = new List<PurchaseServiceOrderState>();

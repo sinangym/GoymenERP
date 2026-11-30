@@ -317,7 +317,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     // Legacy/corruption negative only; never a claimed native transition.
     private static Task ClearVarianceOrderApprovalProofAsync(Run run, Guid id) => run.ExecuteAsync(
         "UPDATE purchasing.PurchaseOrders SET ApprovedBy=NULL, ApprovedAtUtc=NULL WHERE Id IN "
-        + "(SELECT OrderId FROM purchasing.InvoiceOrderBindings WHERE InvoiceId=@id)", ("@id", id));
+        + "(SELECT OrderId FROM purchasing.PurchaseInvoiceOrderBindings WHERE InvoiceId=@id)", ("@id", id));
 
     private static AuditEventDraft VariancePendingAudit(Run run, Guid id) => new(CompanyA, "purchasing.synthetic-variance-caller.v1",
         "Purchasing.SyntheticVarianceCaller", id.ToString("D"), "prepared", null, 1, AuditActorTypes.User, run.Actor,

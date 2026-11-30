@@ -14,6 +14,45 @@ namespace GoymenERP.Api.IntegrationTests;
 
 public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Mixed_deadlock_policy_accepts_only_1205_in_the_four_reviewed_query_and_save_shapes(int shape)
+    {
+        foreach (var number in new[] { 1205, 1222, 2601, 547, -2 })
+        {
+            var sql = SqlConcurrencyWrapperPolicyTests.SqlFailure(number);
+            Exception failure = shape switch
+            {
+                0 => sql,
+                1 => new DbUpdateException("SENTETIK save", sql),
+                2 => new InvalidOperationException("SENTETIK query", sql),
+                3 => new InvalidOperationException("SENTETIK query/save", new DbUpdateException("SENTETIK save", sql)),
+                _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+            };
+            Assert.Equal(number == 1205, PurchasingStore.MixedDeadlock(failure));
+        }
+    }
+
+    [Fact]
+    public void Mixed_deadlock_policy_preserves_cancellation_domain_errors_and_unreviewed_wrappers()
+    {
+        var sql = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205);
+        Exception[] failures =
+        [
+            new InvalidOperationException("SENTETIK domain invariant"),
+            new DbUpdateException("SENTETIK non-SQL save"),
+            new OperationCanceledException("SENTETIK cancellation", sql),
+            new UnauthorizedAccessException("SENTETIK authority", sql),
+            new AggregateException(sql),
+            new InvalidOperationException("SENTETIK wrong wrapper", new UnauthorizedAccessException("SENTETIK authority", sql)),
+            new InvalidOperationException("SENTETIK extra depth", new InvalidOperationException("SENTETIK nested", sql)),
+        ];
+        Assert.All(failures, failure => Assert.False(PurchasingStore.MixedDeadlock(failure)));
+    }
+
     // Actual SQL native parent transaction/membership/immutable revisions/scoped Audit writer.
     // Only the existing projection callback and authority fence are controlled; not HTTP or complete business acceptance.
     [SqlServerFact]

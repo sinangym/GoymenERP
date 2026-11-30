@@ -1,4 +1,7 @@
+using System.Text.Json;
 using GoymenERP.Api.WorkRuntime;
+using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
@@ -94,12 +97,28 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             Assert.Null(error.OriginalCorrelationId); // Native first terminal refusal adds the original correlation only on replay.
         }
         var terminal = await BatchRejectCountsAsync(run, seed.BatchId);
-        Assert.Equal((before.Version, before.Attempts + 1, before.Audits, before.Released), terminal);
+        Assert.Equal(before, terminal); // A terminal refusal is original-key scoped, without a successful batch identity.
+        var keyHash = PurchasingStore.IdempotencyKeyHash("batch-purpose-version");
+        PurchaseGoodsReceiptBatchAttemptRow originalReceipt;
+        await using (var receipt = BatchRejectScopeFor(run, CompanyA))
+        {
+            originalReceipt = Assert.Single(await receipt.Database.GoodsReceiptBatchAttempts.AsNoTracking()
+                .Where(row => row.CompanyId == CompanyA && row.CommandName == PurchaseGoodsReceiptBatchCommandsV1.RejectV1
+                    && row.IdempotencyKeyHash == keyHash).ToArrayAsync());
+            Assert.Null(originalReceipt.BatchId); Assert.Equal(2, originalReceipt.Outcome);
+            Assert.Equal(OrderApprover, originalReceipt.ActorId);
+            Assert.Equal("SENTETIK-version-first", originalReceipt.CorrelationId);
+            Assert.Equal(409, JsonSerializer.Deserialize<PurchasingTerminalRefusal>(originalReceipt.RefusalJson!, PurchasingJson.Options)!.Status);
+        }
         await using var replay = BatchRejectScopeFor(run, CompanyA);
         var repeated = await Assert.ThrowsAsync<WorkDecisionException>(() => BatchPurposeHost(replay, OrderApprover, new(), "SENTETIK-version-second")
             .DecideAsync(WorkDecisionHostV1.PurchaseGoodsReceiptBatch, seed.BatchId, new("99", false, "SENTETIK red"), "batch-purpose-version", default));
         Assert.Equal((409, true, "SENTETIK-version-first"), (repeated.Status, repeated.Replayed, repeated.OriginalCorrelationId));
         Assert.Equal(terminal, await BatchRejectCountsAsync(run, seed.BatchId));
+        var replayedReceipt = Assert.Single(await replay.Database.GoodsReceiptBatchAttempts.AsNoTracking()
+            .Where(row => row.CompanyId == CompanyA && row.CommandName == PurchaseGoodsReceiptBatchCommandsV1.RejectV1
+                && row.IdempotencyKeyHash == keyHash).ToArrayAsync());
+        Assert.Equal(JsonSerializer.Serialize(originalReceipt), JsonSerializer.Serialize(replayedReceipt));
     }
 
     private static WorkDecisionHostV1 BatchPurposeHost(BatchRejectScope scope, string actor, BatchPurposeDelegations delegations, string correlationId)

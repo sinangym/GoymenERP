@@ -68,8 +68,10 @@ public sealed partial class PurchasingStore : IPurchaseMixedOrderApprovalStoreV1
 
     internal static ApprovePurchaseOrderRequest FreezeMixedRequest(ApprovePurchaseOrderRequest request) => PurchaseMixedOrderApprovalIntentV1.Freeze(request);
     private static long RequireMixedVersion(string text) => PurchaseMixedOrderApprovalIntentV1.Version(text);
-    private static bool MixedDeadlock(Exception failure) => failure is SqlException { Number: 1205 }
-        || failure is DbUpdateException { InnerException: SqlException { Number: 1205 } };
+    internal static bool MixedDeadlock(Exception failure) => failure is SqlException { Number: 1205 }
+        || failure is DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        || failure is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        || failure is InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
     private static bool MixedWinnerFailure(Exception failure) => MixedDeadlock(failure) || failure is DbUpdateConcurrencyException
         || failure is DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } }
         || failure is PurchasingStoreException { Code: PurchasingStoreCodes.ConcurrentChange };

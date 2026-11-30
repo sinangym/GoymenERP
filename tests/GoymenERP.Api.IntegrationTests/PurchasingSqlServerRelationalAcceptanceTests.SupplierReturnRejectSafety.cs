@@ -164,7 +164,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     public async Task Supplier_return_rejection_captured_company_change_after_save_rolls_back_receipt_and_audit()
     {
         await using var run = await Run.StartAsync(); var (order, id) = await SeedRejectionReturnAsync(run);
-        await using var scope = new ReturnRejectScope(run);
+        await using var scope = new ReturnRejectScope(run, new FaultInjectedCompanyContext(), true);
         var changed = false;
         await Assert.ThrowsAsync<PurchasingStoreException>(() => scope.RejectAsync(order, id,
             run.Envelope("return-company", actor: Guid.NewGuid().ToString("D")), _ =>
@@ -200,9 +200,13 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public PurchasingDbContext Database { get; }
         public PurchaseSupplierReturnStore Store { get; }
         public ReturnRejectScope(Run run, bool interceptAudit = true, params IInterceptor[] extra)
+            : this(run, null, interceptAudit, extra) { }
+        public ReturnRejectScope(Run run, ICompanyContext? injectedCompany, bool interceptAudit, params IInterceptor[] extra)
         {
             auditScope = run.Factory.Services.CreateScope();
-            Company = auditScope.ServiceProvider.GetRequiredService<ICompanyContext>(); Company.Set(CompanyA);
+            var realCompany = auditScope.ServiceProvider.GetRequiredService<ICompanyContext>(); realCompany.Set(CompanyA);
+            Company = injectedCompany ?? realCompany;
+            if (injectedCompany is not null) Company.Set(CompanyA);
             Collector = auditScope.ServiceProvider.GetRequiredService<AuditEventCollector>();
             Writer = auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var options = new DbContextOptionsBuilder<PurchasingDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString,
