@@ -42,27 +42,32 @@ public sealed class WorkExpensePaymentDecisionHostTests
     }
 
     [Theory]
-    [InlineData("1")] [InlineData("4")] [InlineData("9223372036854775806")]
-    public async Task Expense_approve_uses_native_N_to_N_plus_one_without_reason_reject_record_or_extra_human_POST_read(string expected)
+    [InlineData("1", false)] [InlineData("4", false)] [InlineData("9223372036854775806", false)]
+    [InlineData("1", true)] [InlineData("4", true)] [InlineData("9223372036854775806", true)]
+    public async Task Expense_approve_uses_native_N_to_N_plus_one_without_reason_reject_record_or_extra_human_POST_read(string expected, bool delegated)
     {
         using var run = new Rig(expected); var preview = await run.Host.PreviewAsync(WorkDecisionHostV1.ExpensePayment, Id, default);
         Assert.Equal(run.Owner.Header, preview.ExpensePayment); Assert.Equal(expected, preview.SourceVersion);
         Assert.False(preview.RejectionSupported); Assert.False(preview.ApprovalReasonRequired);
-        var reads = run.Owner.Reads; var result = await run.Decide();
+        var reads = run.Owner.Reads; run.Owner.BeforeReturn = () => Assert.Equal(delegated, run.Delegations.Held);
+        var result = await run.Decide(delegated ? Guid.NewGuid() : null);
         Assert.Equal("Approved", result.State); Assert.False(result.Replayed); Assert.Equal(Correlation, result.OriginalCorrelationId);
         Assert.Equal(reads + 1, run.Owner.Reads); Assert.Equal((Id, expected, Key, 1, 0), (run.Owner.LastId, run.Owner.Version, run.Owner.Key, run.Owner.Approvals, run.Owner.Records));
+        Assert.False(run.Delegations.Held); Assert.Equal(delegated ? 1 : 0, run.Delegations.Disposals);
     }
 
     [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public async Task Original_key_replay_keeps_original_approved_result_when_current_source_is_approved_or_later_recorded(bool recorded)
+    [InlineData(false, false)] [InlineData(true, false)] [InlineData(false, true)] [InlineData(true, true)]
+    public async Task Original_key_replay_keeps_original_approved_result_when_current_source_is_approved_or_later_recorded(bool recorded, bool delegated)
     {
         using var run = new Rig("4", replay: true, recorded: recorded); run.Owner.HumanChange = _ => throw new InvalidOperationException("POST must not make a second human read");
-        var result = await run.Decide(); Assert.True(result.Replayed); Assert.Equal("Approved", result.State);
+        run.Owner.BeforeReturn = () => Assert.Equal(delegated, run.Delegations.Held);
+        var result = await run.Decide(delegated ? Guid.NewGuid() : null); Assert.True(result.Replayed); Assert.Equal("Approved", result.State);
         Assert.Equal("SENTETIK-original-correlation", result.OriginalCorrelationId);
         Assert.Equal(recorded ? "6" : "5", run.Owner.Header.Payment.Version); Assert.Equal("4", run.Owner.Version);
         Assert.Equal("5", run.Owner.Result.Resource!.Version); Assert.False(run.Owner.Result.Resource.PaymentConfirmed); Assert.Null(run.Owner.Result.Resource.DocumentNumber);
         Assert.Equal(1, run.Owner.Reads); Assert.Equal(1, run.Owner.Approvals); Assert.Equal(0, run.Owner.Records);
+        Assert.False(run.Delegations.Held); Assert.Equal(delegated ? 1 : 0, run.Delegations.Disposals);
     }
 
     [Theory]
@@ -235,7 +240,7 @@ public sealed class WorkExpensePaymentDecisionHostTests
             db = new(new DbContextOptionsBuilder<FinanceDbContext>().UseInMemoryDatabase("expense-work-" + Guid.NewGuid()).Options, Company);
             Source = new(new FinanceExpensePaymentWorkInboxSourceV1(db, new(Company, user, Authority), Owner));
             var correlation = new CorrelationContext(); correlation.Set(Correlation, null, "Web", null, null); var fence = new WorkDecisionExecutionFenceV1();
-            Host = new(Company, user, correlation, new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, expensePayments: Owner);
+            Host = new(Company, user, correlation, new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, expensePayments: Owner, delegationLeases: Delegations);
             Owner.CommitFence = ct => fence.VerifyAsync(ct);
         }
         public Task<WorkDecisionResultV1> Decide(Guid? delegation = null) => Host.DecideAsync(WorkDecisionHostV1.ExpensePayment, Id, new(expected, true, null, delegation), Key, default);
@@ -280,10 +285,21 @@ public sealed class WorkExpensePaymentDecisionHostTests
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken t = default)
         { Assert.Equal(Permission, permission); return Task.FromResult(new PermissionScope(Allowed, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
     }
-    private sealed class Delegations : IWorkDelegationReaderV1
+    // Explicit lifetime protocol only; SQL read/range-lock evidence lives in the native expense/credit movement fixtures.
+    private sealed class Delegations:IWorkDelegationReaderV1,IWorkDecisionDelegationLeaseFactoryV1
     {
-        public bool Live = true;
-        public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken t = default) => Task.FromResult<WorkDelegationViewV1?>(Live
-            ? new(id, Company, item.Kind, FinancePermissionNames.ExpensePaymentApprove, Guid.NewGuid(), Guid.NewGuid(), At, DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), At, "SENTETIK", null, null, null) : null);
+        public bool Live=true;public bool Held;public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id,IWorkInboxSourceV1 source,WorkInboxItemV1 item,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();Assert.False(Held);if(!Live)throw new WorkDecisionException(403);
+            Held=true;return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner):IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token){token.ThrowIfCancellationRequested();Assert.True(owner.Held);if(!owner.Live)throw new WorkDecisionException(403);}
+            public void RequireOwnerCompleted(CancellationToken token)=>RequireCurrent(token);
+            public void Dispose(){Assert.True(owner.Held);owner.Held=false;owner.Disposals++;}
+        }
+        public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken t=default)=>Task.FromResult<WorkDelegationViewV1?>(Live?new(id,Company,item.Kind,FinancePermissionNames.ExpensePaymentApprove,Guid.NewGuid(),Guid.NewGuid(),At,DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),At,"SENTETIK",null,null,null):null);
     }
 }
