@@ -1295,7 +1295,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryStockCountWorkInboxSourceV1.cs"] = ("InventoryDbContext", 6),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
-                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryOpeningCostWorkInboxSourceV1.cs"] = ("InventoryDbContext", 6),
+                // Company-wide preview removes its target-typed scope DTO; five owner-result constructions remain, no new DbContext.
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/WorkInbox/InventoryOpeningCostWorkInboxSourceV1.cs"] = ("InventoryDbContext", 5),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventorySubcontractOrderDeliveryProofReadPortV1.cs"] = ("InventoryDbContext", 4),
                 // Native owner result DTO constructions, not new DbContext; exact sites and source fingerprint, K3 pending.
