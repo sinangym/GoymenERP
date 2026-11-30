@@ -203,7 +203,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var admission=await run.AdmitAsync(CompanyA,request);var posted=await ApproveVoucher(run,admission.VoucherDraftId!.Value,_=>Task.CompletedTask);
         var period=await run.ScalarAsync<Guid>("SELECT PeriodId FROM accounting.Journals WHERE CompanyId=@c AND Id=@id",("@c",CompanyA),("@id",posted.JournalId!.Value));
         var owner=new AccountingFiscalCorrectionStoreV1(db,company,native.Host,services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(),
-            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),services.GetRequiredService<AccountingStore>(),
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),FiscalCorrectionPostingStore(services, company),
             services.GetRequiredService<IAuditEventCollector>(),services.GetRequiredService<IAuditTransactionWriterV1>(),TimeProvider.System);
         var selection=new AccountingFiscalCorrectionSelectionV1(invoice.Id,line.Id,"3",2m,"production-input");var first=await owner.PreviewAsync(selection,_=>Task.CompletedTask);
         var proposal=await owner.ProposeAsync(new(Guid.NewGuid(),selection,first.PreparationVersion,period,invoice.Source.InvoiceDate,"SENTETIK first partial"),CorrectionMetadata(Guid.Parse("f0420000-0000-4000-8000-000000000001"),"ack-first",false),_=>Task.CompletedTask);
@@ -252,6 +252,11 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var db = services.GetRequiredService<AccountingDbContext>();
             var line = await db.JournalLines.AsNoTracking().SingleAsync(x => x.JournalId == posted.JournalId
                 && x.AccountId == Inventory150 && x.Debit > 0m);
+            // Reproduce the original preparation mismatch without weakening the real Settings guard.
+            Assert.False(services.GetRequiredService<GoymenERP.BuildingBlocks.Security.ICurrentUser>().IsAuthenticated);
+            var unavailableProfile = await Assert.ThrowsAsync<AccountingAmountScaleException>(() =>
+                services.GetRequiredService<AccountingAmountScaleVerifier>().ReadProfileAsync(CompanyA, request.CurrencyId, DocumentDate));
+            Assert.Equal("settings_access_denied", unavailableProfile.Code);
             var nativeEmptySide = Array.Empty<decimal>().Sum();
             Assert.Equal(nativeEmptySide, line.Credit);
             Assert.NotEqual(decimal.GetBits(nativeEmptySide)[3], decimal.GetBits(line.Credit)[3]);
@@ -334,7 +339,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var db = services.GetRequiredService<AccountingDbContext>();
             var candidateOwner = new AccountingFiscalCorrectionStoreV1(db, company, new CorrectionCandidateSqlSources(db, company, [request, split]),
                 services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(), new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),
-                services.GetRequiredService<AccountingStore>(), services.GetRequiredService<IAuditEventCollector>(), services.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System);
+                FiscalCorrectionPostingStore(services, company), services.GetRequiredService<IAuditEventCollector>(), services.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System);
             var candidate = Assert.Single((await candidateOwner.CandidatesAsync(0, _ => Task.CompletedTask)).Items,
                 x => x.SourceId == splitInvoice && x.CurrentPurpose == "production-input");
             splitSelection = new(splitInvoice, candidate.SourceLineId, FiscalSqlSourceVersion(split), 4m, "resale", candidate.Origin);
@@ -391,13 +396,22 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     private static AccountingCommandMetadata CorrectionMetadata(Guid actor, string key, bool approve) => new(actor.ToString("D"),
         approve ? AccountingFiscalCorrectionRulesV1.ApprovePermission : AccountingFiscalCorrectionRulesV1.PreparePermission,
         ["SENTETIK-CORRECTION"], "SENTETIK-correction-" + key, null, "SENTETIK-correction-" + key, "Integration");
+    // The native source-voucher fixture already posts this synthetic currency through this profile.
+    // A direct service scope has no HTTP identity; its real Settings provider must continue to deny reads.
+    // Bind correction preview and the REAL posting store to the same explicit fixture money boundary.
+    private static AccountingStore FiscalCorrectionPostingStore(IServiceProvider services, ICompanyContext company) =>
+        new(services.GetRequiredService<AccountingDbContext>(), company,
+            services.GetRequiredService<IAuditEventCollector>(), TimeProvider.System,
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),
+            normalApprovalAuditWriter: services.GetRequiredService<IAuditTransactionWriterV1>());
+
     private static AccountingFiscalCorrectionStoreV1 FiscalCorrectionOwner(IServiceProvider services, ICompanyContext company,
         AccountingSourceDocumentAdmissionRequestV1 request, bool failAudit = false)
     {
         var db = services.GetRequiredService<AccountingDbContext>(); var writer = services.GetRequiredService<IAuditTransactionWriterV1>();
         return new(db, company, new CorrectionSqlSource(db, company, request), services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(),
             new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),
-            services.GetRequiredService<AccountingStore>(), services.GetRequiredService<IAuditEventCollector>(),
+            FiscalCorrectionPostingStore(services, company), services.GetRequiredService<IAuditEventCollector>(),
             failAudit ? new FailAfterFiscalAudit(writer) : writer, TimeProvider.System);
     }
 }
