@@ -2162,11 +2162,11 @@
           "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
           "line": 96,
           "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
-          "sha256": "3ab63d1f8a166420d793f94bcc36e28f1a64b04e26c54279fc0b01e580222712",
-          "git_blob": "7fcca6c9c5b3c200476688f785f21bfd8e6d6e8b"
+          "sha256": "f99f5069279340639f3ad479df1c70d4fbe17e554731fc60193fec7c8de54044",
+          "git_blob": "11800ec486d0ea5f550decbb254791f5bc9054e4"
         }
       ],
-      "source_commit": "a024180d6feaa5dc2838d5d0c9018dc63ef62399",
+      "source_commit": "ff9d6f87a306400e9ac3be5c8e507390a0a6cad7",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -2276,9 +2276,32 @@
               "git_blob": "769928a2a5928934448b2350d87053430b3612e9"
             }
           ]
+        },
+        {
+          "source_commit": "a024180d6feaa5dc2838d5d0c9018dc63ef62399",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/GoymenERP.Api/Ai/Commands/AiCommandPipeline.cs",
+              "line": 67,
+              "anchor": "public Task<AiCommandPipelineResultV1> ExecuteAsync(Guid previewId, string? previewHash, Guid approvalId, CancellationToken cancellationToken = default) =>",
+              "sha256": "f37da5c8d22bba159e7d3e96cc9a851f3cfde410e9921e7d6dc2874b0b2d0e62",
+              "git_blob": "9821649f33dbb56adb3dae8500d29d958f960518"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
+              "line": 96,
+              "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
+              "sha256": "3ab63d1f8a166420d793f94bcc36e28f1a64b04e26c54279fc0b01e580222712",
+              "git_blob": "7fcca6c9c5b3c200476688f785f21bfd8e6d6e8b"
+            }
+          ]
         }
       ],
-      "local_verification": "Source-only rebind to committed root source a024180d6feaa5dc2838d5d0c9018dc63ef62399: current SHA-256, Git blob and unique existing symbol/test line. Prior bindings retained in source_refresh_history; no new test execution, SQL, CI or runtime acceptance is asserted."
+      "local_verification": "Source-only rebind to committed root source ff9d6f87a306400e9ac3be5c8e507390a0a6cad7: current SHA-256, Git blob and unique existing symbol/test line after the narrow fixture/contract corrections. Prior bindings retained in source_refresh_history; this catalog update executes no ERP tests and asserts no new SQL, CI or runtime acceptance."
     },
     {
       "id": "REF-AI-03",
@@ -3676,11 +3699,11 @@
           "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
           "line": 96,
           "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
-          "sha256": "3ab63d1f8a166420d793f94bcc36e28f1a64b04e26c54279fc0b01e580222712",
-          "git_blob": "7fcca6c9c5b3c200476688f785f21bfd8e6d6e8b"
+          "sha256": "f99f5069279340639f3ad479df1c70d4fbe17e554731fc60193fec7c8de54044",
+          "git_blob": "11800ec486d0ea5f550decbb254791f5bc9054e4"
         }
       ],
-      "source_commit": "a024180d6feaa5dc2838d5d0c9018dc63ef62399",
+      "source_commit": "ff9d6f87a306400e9ac3be5c8e507390a0a6cad7",
       "runtime_acceptance": "NOT_RUN",
       "sql_evidence": "NOT_VERIFIED_FOR_NEW_USE",
       "invariants": [
@@ -3791,9 +3814,32 @@
               "git_blob": "769928a2a5928934448b2350d87053430b3612e9"
             }
           ]
+        },
+        {
+          "source_commit": "a024180d6feaa5dc2838d5d0c9018dc63ef62399",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/GoymenErpApiFactory.cs",
+              "line": 33,
+              "anchor": "public sealed class GoymenErpApiFactory : WebApplicationFactory<Program>",
+              "sha256": "470c1d444cf04033c60a738c8716404ea85569e0013cf0b50318b134fe917cb1",
+              "git_blob": "a35218c3bdc8252e08c23ece82a599d3b883d7a4"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Api.IntegrationTests/AiCommandPipelineTests.cs",
+              "line": 96,
+              "anchor": "public async Task Preview_approval_and_execution_run_the_owner_command_once_with_the_frozen_request()",
+              "sha256": "3ab63d1f8a166420d793f94bcc36e28f1a64b04e26c54279fc0b01e580222712",
+              "git_blob": "7fcca6c9c5b3c200476688f785f21bfd8e6d6e8b"
+            }
+          ]
         }
       ],
-      "local_verification": "Source-only rebind to committed root source a024180d6feaa5dc2838d5d0c9018dc63ef62399: current SHA-256, Git blob and unique existing symbol/test line. Prior bindings retained in source_refresh_history; no new test execution, SQL, CI or runtime acceptance is asserted."
+      "local_verification": "Source-only rebind to committed root source ff9d6f87a306400e9ac3be5c8e507390a0a6cad7: current SHA-256, Git blob and unique existing symbol/test line after the narrow fixture/contract corrections. Prior bindings retained in source_refresh_history; this catalog update executes no ERP tests and asserts no new SQL, CI or runtime acceptance."
     },
     {
       "id": "REF-RESTORE-01",
