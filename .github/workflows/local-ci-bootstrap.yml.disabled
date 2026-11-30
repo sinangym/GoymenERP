@@ -67,6 +67,7 @@ jobs:
           python3 -I -S -B tools/validate_dotnet_bootstrap_integrity.py
           python3 -I -S -B tools/verify_rcsi_relational_acceptance.py \
           --regression-shard "${{ matrix.shard }}" \
+          --representative-only \
           --trx-output "artifacts/ci-test-results/sql-regression/broad-${{ matrix.shard }}.trx" \
           --regression-output "artifacts/ci-sql-regression-receipts/regression-${{ matrix.shard }}.json" \
           --source-head "${{ github.event.pull_request.head.sha || github.sha }}" \

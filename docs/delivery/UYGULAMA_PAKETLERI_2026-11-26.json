@@ -9964,7 +9964,17 @@
               "operative_core_binding": "3bounded source testsPASS after final measured risky/full-blob pins; unused intact core and erased append remain rejected."
             },
             "admission": "Existing A/B/C jobs run only seven representatives. Success exits2 as incomplete; no full regression receipt or downstream broad acceptance. Normal regression mode is restored only after all seven have verified native PASS.",
-            "acceptance": "Native seven-test rerun pending. No package status promotion; full SQL, browser, full CI and two independent exact-head K3 approvals remain mandatory."
+            "acceptance": "Native seven-test rerun pending. No package status promotion; full SQL, browser, full CI and two independent exact-head K3 approvals remain mandatory.",
+            "preflight_followup": {
+              "source": "28fbb9c32d242fd91e1cf7aaaa601c9177f9d114",
+              "CI": 46406403054,
+              "native_sql": "NOT_RUN;all three jobs stopped in bootstrap preflight before package restore/native execution",
+              "cause": "Representative-only workflow change left the independent exact job-body pin and disabled canonical bootstrap template stale. No production application change is needed.",
+              "repair": "Measured exact sql-regression job hash93a62cf0; disabled canonical template kept disabled and equal to active job bodies. Semantic dependency/proof-masquerade guards unchanged.",
+              "local": "144safe-summary testsPASS/0FAIL/0SKIP;16template-family testsPASS;57bootstrap tests:48PASS/9Windows capability skips. All57 must pass on Linux CI.",
+              "source_boundaries": "Proof098f6faad:3canonical path/privacy/traversal testsPASS/0FAIL/0SKIP after Manufacturing/Finance frame admission.",
+              "admission": "Only representative diagnosis may run; full regression and full acceptance remain blocked. All seven still require actual native SQL execution."
+            }
           }
         }
       }
