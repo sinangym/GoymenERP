@@ -1111,6 +1111,45 @@ class RegressionShardTests(unittest.TestCase):
             self.assertFalse(list(root.glob("proof-*.json")))
             self.assertEqual(2 + 2 * len(VERIFIER.plan_sql_batches(selected)), len(calls))
 
+    def test_invalid_manifest_or_commit_clears_only_the_bounded_old_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); receipt = root / "regression-A.json"
+            sibling = root / "regression-B.json"; sibling.write_text("other-shard")
+            manifest = root / VERIFIER.REGRESSION_MANIFEST_NAME
+            cases = (("missing", self.SOURCE, self.TESTED), ("corrupt", self.SOURCE, self.TESTED),
+                     ("valid", "bad-head", self.TESTED), ("valid", self.SOURCE, "bad-tested"))
+            for content, source, tested in cases:
+                if content == "missing": manifest.unlink(missing_ok=True)
+                else: manifest.write_text("{" if content == "corrupt" else json.dumps(self.manifest()), encoding="utf-8")
+                receipt.write_text("stale-PASS")
+                with (self.subTest(content=content, source=source, tested=tested),
+                      mock.patch.object(VERIFIER, "INVENTORY_DIRECTORY", root),
+                      mock.patch.object(VERIFIER, "resolve_regression_path", return_value=receipt),
+                      mock.patch.object(VERIFIER, "run_checked") as runner,
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", "regression-A.json", "--trx-output", "regression-A.trx", "--source-head", source, "--tested-commit", tested]),
+                      mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"})):
+                    with self.assertRaises(RuntimeError): VERIFIER.main()
+                    self.assertFalse(receipt.exists()); runner.assert_not_called()
+                    self.assertEqual("other-shard", sibling.read_text())
+
+    def test_invalid_output_cannot_clear_existing_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory(dir=REPOSITORY_ROOT) as inside_directory:
+            root = Path(directory); outside = root / "regression-A.json"
+            inside = Path(inside_directory)
+            wrong_name = inside / "proof-A.json"; other_shard = inside / "regression-B.json"
+            for target in (outside, wrong_name, other_shard): target.write_text("preserved-PASS")
+            for target in (outside, wrong_name, other_shard):
+                with (self.subTest(target=target),
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", str(target), "--trx-output", "regression-A.trx", "--source-head", "bad-head", "--tested-commit", self.TESTED]),
+                      mock.patch.object(VERIFIER, "run_checked") as runner,
+                      mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"})):
+                    with self.assertRaises(RuntimeError): VERIFIER.main()
+                    self.assertEqual("preserved-PASS", target.read_text()); runner.assert_not_called()
+            # A wrong basename inside the allowed root is rejected independently of containment.
+            with self.assertRaisesRegex(RuntimeError, "distinct"):
+                VERIFIER.resolve_regression_path(inside, Path("proof-A.json"), "A")
+            self.assertEqual("preserved-PASS", wrong_name.read_text())
+
     def test_failure_clears_old_receipt_and_cannot_write_full_proof_or_pass(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             receipt = Path(directory) / "regression-A.json"; receipt.write_text("stale")

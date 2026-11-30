@@ -1004,15 +1004,20 @@ def main() -> int:
     regression_receipt = None
     regression_path = None
     if args.regression_shard:
+        if args.regression_output is None:
+            raise RuntimeError("Regression mode requires its bounded diagnostic output.")
+        # A failed invocation must not leave an earlier PASS receipt, even when its
+        # source manifest or commit arguments are invalid. Validate the bounded target
+        # before clearing only this shard's diagnostic artifact.
+        regression_path = resolve_regression_path(repository_root, args.regression_output, args.regression_shard)
+        regression_path.parent.mkdir(parents=True, exist_ok=True)
+        regression_path.unlink(missing_ok=True)
         if (args.regression_output is None or args.trx_output is None
                 or args.source_head is None or args.tested_commit is None
                 or any(value is not None for value in (args.proof_output, args.proof_directory,
                                                        args.worker_result, args.rcsi_result))):
             raise RuntimeError("Regression mode requires only exact source-bound diagnostic outputs.")
         regression_receipt = expected_regression_receipt(args.regression_shard, args.source_head, args.tested_commit)
-        regression_path = resolve_regression_path(repository_root, args.regression_output, args.regression_shard)
-        regression_path.parent.mkdir(parents=True, exist_ok=True)
-        regression_path.unlink(missing_ok=True)
     elif args.shard:
         if (args.proof_output is None or args.source_head is None or args.tested_commit is None
                 or args.proof_directory is not None or args.worker_result is not None
