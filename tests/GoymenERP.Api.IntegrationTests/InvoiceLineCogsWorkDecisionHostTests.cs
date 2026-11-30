@@ -221,12 +221,12 @@ public sealed class InvoiceLineCogsWorkDecisionHostTests
             Owner = new(Port, Port, Port, Port, authority, Company, User, correlation);
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("cogs-host-" + Guid.NewGuid()).Options, Company);
             Source = new(new AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1(db, new(Company, User, authority), Owner));
-            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, invoiceLineCogs: inject ? Owner : null);
+            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, invoiceLineCogs: inject ? Owner : null, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request => new("1", true, null);
         public Task<WorkDecisionPreviewV1> Preview(CancellationToken token = default) => Host.PreviewAsync(WorkDecisionHostV1.InvoiceLineCogs, Id, token);
         public Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? request = null, CancellationToken token = default) => Host.DecideAsync(WorkDecisionHostV1.InvoiceLineCogs, Id, request ?? Request, Key, token);
-        public WorkDecisionHostV1 WithSource(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, invoiceLineCogs: Owner);
+        public WorkDecisionHostV1 WithSource(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, invoiceLineCogs: Owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         public void Dispose() => db.Dispose();
     }
     private sealed class Protocol : IInvoiceLineCogsCorrectionStoreV1, IInvoiceLineCogsDecisionStoreV1, IAccountingCommandLog, IAccountingFinalizedInvoiceLineSourceV1, IAccountingInvoiceLineProductReferenceV1

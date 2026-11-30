@@ -237,12 +237,12 @@ public sealed class InventoryCostCancellationWorkDecisionHostTests
             Port=new(Facts(outer,cancellation));owner=new(Port,Port,authority,Company,User,correlation);
             db=new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("cancellation-host-"+Guid.NewGuid()).Options,Company);
             Source=new(new AccountingInventoryCostCancellationWorkInboxSourceV1(db,new(Company,User,authority),owner));
-            Host=new(Company,User,correlation,authority,[Source],Delegations,execution,null!,null!,inventoryCosts:inject?owner:null);
+            Host=new(Company,User,correlation,authority,[Source],Delegations,execution,null!,null!,inventoryCosts:inject?owner:null, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request=>new(Port.Original.PreparedCancellation.Version.ToString(CultureInfo.InvariantCulture),true,null){InventoryCostCancellation=new(Port.Original.OriginalProposal.Version.ToString(CultureInfo.InvariantCulture))};
         public Task<WorkDecisionPreviewV1> Preview(CancellationToken token=default)=>Host.PreviewAsync(Kind,Id,token);
         public Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? request=null,CancellationToken token=default)=>Host.DecideAsync(Kind,Id,request??Request,Key,token);
-        public WorkDecisionHostV1 WithSource(IWorkInboxSourceV1 source)=>new(Company,User,correlation,authority,[source],Delegations,execution,null!,null!,inventoryCosts:owner);
+        public WorkDecisionHostV1 WithSource(IWorkInboxSourceV1 source)=>new(Company,User,correlation,authority,[source],Delegations,execution,null!,null!,inventoryCosts:owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         public void Dispose()=>db.Dispose();
     }
     private sealed class Protocol(AccountingInventoryCostCancellationDecisionDetailV1 original):IAccountingInventoryCostStoreV1,IAccountingInventoryCostCancellationDecisionStoreV1,IAccountingCommandLog

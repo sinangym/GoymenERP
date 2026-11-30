@@ -199,12 +199,12 @@ public sealed class InventoryCostWorkDecisionHostTests
             db=new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("inventory-cost-host-"+Guid.NewGuid()).Options,Company);
             IWorkApprovalDecisionSourceV1 source=purchase?new AccountingPurchaseCostDifferenceWorkInboxSourceV1(db,new(Company,User,authority),Owner)
                 :new AccountingInvoicedShipmentCostWorkInboxSourceV1(db,new(Company,User,authority),Owner);
-            Source=new(source);Host=new(Company,User,correlation,authority,[Source],Delegations,execution,null!,null!,inventoryCosts:inject?Owner:null);
+            Source=new(source);Host=new(Company,User,correlation,authority,[Source],Delegations,execution,null!,null!,inventoryCosts:inject?Owner:null, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request=>new("7",true,null);
         public Task<WorkDecisionPreviewV1> Preview(CancellationToken token=default)=>Host.PreviewAsync(Kind,Id,token);
         public Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? request=null,CancellationToken token=default)=>Host.DecideAsync(Kind,Id,request??Request,Key,token);
-        public WorkDecisionHostV1 WithSource(IWorkInboxSourceV1 source)=>new(Company,User,correlation,authority,[source],Delegations,execution,null!,null!,inventoryCosts:Owner);
+        public WorkDecisionHostV1 WithSource(IWorkInboxSourceV1 source)=>new(Company,User,correlation,authority,[source],Delegations,execution,null!,null!,inventoryCosts:Owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         public void Dispose()=>db.Dispose();
     }
     private sealed class Protocol(AccountingInventoryCostDecisionSourceV1 original) : IAccountingInventoryCostStoreV1,IAccountingInventoryCostDecisionStoreV1,IAccountingCommandLog
