@@ -9514,7 +9514,14 @@
         },
         "reconciliation": "Five SQL-C200-to403 observations directly match the same-maker Sales revision fixture. Runtime roots of other observations remain UNKNOWN where closed artifacts lack native exception/stack. No failure erased or assigned to a source fix without fresh SQL evidence. Existing B and AC FQN reconciliation artifacts retained; no cancellation, rerun, remote-head change or original MSSQL alteration."
       },
-      "independent_pre_review": "Two source-only preliminary reviews atbc3 REQUEST_CHANGES, not approvals. Root7f addresses source counterparts for D2-D5 and recovery inventory omission; source delta reviews requested independently, without author reasoning. Full exact-head K3, current SQL/fullCI/browser acceptance still required.",
+      "independent_pre_review": "Two independent source-only delta reviews at7f2d97f7b907babe6bfd3582a1612023728a079b: each17required files FULL_DIFF_READ and1author delivery metadata excluded; no new concrete findings, D2-D5 source counterparts and recovery fix checked. D1 remains open, REQUEST_CHANGES/NO_APPROVE. Execution NOT_RUN by reviewers. Full exact-head K3, current SQL/fullCI/browser acceptance still required.",
+      "incomplete_sql_console_observations": {
+        "A": { "passed": 687, "failed": 144, "skipped": 0, "total": 831 },
+        "B": { "passed": 537, "failed": 23, "skipped": 0, "total": 560 },
+        "C": { "passed": 629, "failed": 111, "skipped": 0, "total": 740 },
+        "C_additional_failed_fqn": "GoymenERP.Api.IntegrationTests.SalesContractSqlServerRelationalAcceptanceTests.Owned_contract_postsave_and_precommit_authority_loss_or_cancel_rolls_back_then_same_key_decides_once",
+        "boundary": "Console observations include results from the final interrupted batch without completed retained TRX. They are additional diagnostics, never promoted to complete execution/acceptance proof. The extra C failure remains UNKNOWN, not closed or discarded. Earlier ci.observed counts explicitly cover complete retained TRX only."
+      },
       "closure_blocker": "D1 selected-delegation final-authority race remains OPEN at7f: sequential Work and Identity awaits do not establish a single final validity guarantee. Existing feature flag stays closed. Narrow module-owned same-transaction proof remediation is isolated; no claim of feature completion, no automatic activation, no old positive tests changed to503.",
       "remaining": "Preserve frozen remote candidate; finish proven failures and native transaction safety, reconcile incomplete SQL observations, then publish one coherent acceptance candidate. Fresh exact-source full SQL/CI, browser, two independent full K3 and coordinator main freshness gates remain mandatory; real business data and activation stay human gates."
     }
