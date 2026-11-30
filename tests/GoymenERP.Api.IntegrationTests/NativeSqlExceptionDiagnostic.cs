@@ -159,7 +159,7 @@ internal static class NativeSqlExceptionDiagnostic
             if (current is not SqlException sql) continue;
             var candidate = sql.Number switch
             {
-                468 or 207 or 208 or 547 or 2601 or 2627 or 2714 or 1776 or 1205 or 1222 or 4060 or 18456
+                156 or 468 or 207 or 208 or 547 or 2601 or 2627 or 2714 or 1776 or 1205 or 1222 or 4060 or 18456
                     => "sql_error_" + sql.Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 -2 => "sql_error_timeout",
                 _ => "sql_error_unknown",
@@ -176,12 +176,45 @@ internal static class NativeSqlExceptionDiagnostic
         {
             write(CanonicalBlock(error));
             if (Marker(error) is { } marker) write(marker);
+            write("CI_SAFE_FRAMEWORK_ORIGIN:" + FrameworkOrigin(error));
         }
         catch (Exception)
         {
             // Diagnostics must never replace the original failure (including an expired xUnit sink).
         }
     }
+
+    internal static string FrameworkOrigin(Exception error)
+    {
+        var leaf = error;
+        for (var depth = 0; depth < 8; depth++)
+        {
+            if (leaf is AggregateException aggregate && aggregate.InnerExceptions.Count > 1) return "unknown";
+            if (leaf.InnerException is not { } inner) break;
+            if (depth == 7) return "unknown";
+            leaf = inner;
+        }
+        // Only the actual leaf's first frame identifies its origin. An outer DI
+        // activation frame must not relabel a failure thrown by application code.
+        var type = new System.Diagnostics.StackTrace(leaf, false).GetFrame(0)?.GetMethod()?.DeclaringType;
+        return FrameworkOrigin(type?.Assembly.GetName().Name, type?.FullName);
+    }
+
+    internal static string FrameworkOrigin(string? assembly, string? type) => (assembly, type) switch
+    {
+        ("Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteFactory"
+            or "Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteChain"
+            or "Microsoft.Extensions.DependencyInjection.ServiceLookup.ThrowHelper") => "dependency_injection",
+        ("Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.DependencyInjection.ActivatorUtilities"
+            or "Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions") => "dependency_injection",
+        ("Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor"
+            or "Microsoft.EntityFrameworkCore.Query.QueryCompilationContext"
+            or "Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler") => "ef_query",
+        ("Microsoft.EntityFrameworkCore.Relational", "Microsoft.EntityFrameworkCore.Query.RelationalSqlTranslatingExpressionVisitor"
+            or "Microsoft.EntityFrameworkCore.Query.RelationalQueryableMethodTranslatingExpressionVisitor") => "ef_query",
+        ("System.Text.Json", "System.Text.Json.ThrowHelper") => "json",
+        _ => "unknown",
+    };
 }
 
 internal sealed class NativeSqlDiagnosticLoggerProvider(Action<string> write) : ILoggerProvider

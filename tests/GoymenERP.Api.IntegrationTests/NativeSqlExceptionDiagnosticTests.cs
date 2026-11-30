@@ -2,13 +2,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 public sealed class NativeSqlExceptionDiagnosticTests
 {
     [Theory]
-    [InlineData(468)] [InlineData(207)] [InlineData(208)] [InlineData(547)]
+    [InlineData(156)] [InlineData(468)] [InlineData(207)] [InlineData(208)] [InlineData(547)]
     [InlineData(2601)] [InlineData(2627)] [InlineData(2714)] [InlineData(1776)]
     [InlineData(1205)] [InlineData(1222)] [InlineData(4060)] [InlineData(18456)]
     public void Typed_sql_number_projects_only_a_closed_alias(int number)
@@ -69,7 +70,7 @@ public sealed class NativeSqlExceptionDiagnosticTests
         var error = new TextMustNotBeReadException(SqlConcurrencyWrapperPolicyTests.SqlFailure(208));
         logger.Log(LogLevel.Error, new EventId(987654321), "DO_NOT_EXPORT SELECT secret",
             error, (_, _) => throw new InvalidOperationException("Formatter must not run."));
-        Assert.Equal(2, left.Count);
+        Assert.Equal(3, left.Count);
         Assert.Equal("CI_SAFE_SQL_ERROR:sql_error_208", left[1]);
         Assert.Contains("Microsoft.Data.SqlClient.SqlException : redacted", left[0]);
         Assert.DoesNotContain("DO_NOT_EXPORT", string.Join("\n", left));
@@ -78,7 +79,7 @@ public sealed class NativeSqlExceptionDiagnosticTests
         logger.Log(LogLevel.Information, default, "private", error, (_, _) => throw new Exception());
         leftProvider.Dispose();
         logger.Log(LogLevel.Error, default, "private", error, (_, _) => throw new Exception());
-        Assert.Equal(2, left.Count);
+        Assert.Equal(3, left.Count);
     }
 
     [Theory]
@@ -94,7 +95,7 @@ public sealed class NativeSqlExceptionDiagnosticTests
 
         Assert.False(await observer.TryHandleAsync(context, error, default));
         Assert.Equal(500, context.Response.StatusCode);
-        Assert.Equal(captures ? 2 : 0, lines.Count);
+        Assert.Equal(captures ? 3 : 0, lines.Count);
         Assert.DoesNotContain("DO_NOT_EXPORT", string.Join("\n", lines));
         if (captures) Assert.Equal("CI_SAFE_SQL_ERROR:sql_error_208", lines[1]);
     }
@@ -109,9 +110,9 @@ public sealed class NativeSqlExceptionDiagnosticTests
         Assert.False(await observer.TryHandleAsync(new DefaultHttpContext(), error, default));
         diagnostics.CreateLogger("private").Log(LogLevel.Error, default, "private", error,
             (_, _) => throw new InvalidOperationException("Formatter must not run."));
-        Assert.Equal(3, lines.Count);
+        Assert.Equal(4, lines.Count);
         Assert.Single(lines, value => value.StartsWith("System.InvalidOperationException : redacted", StringComparison.Ordinal));
-        Assert.Equal("CI_SAFE_SQL_ERROR:sql_error_207", lines[2]);
+        Assert.Equal("CI_SAFE_SQL_ERROR:sql_error_207", lines[3]);
         Assert.DoesNotContain("DO_NOT_EXPORT", string.Join("\n", lines));
     }
 
@@ -129,6 +130,55 @@ public sealed class NativeSqlExceptionDiagnosticTests
             }
         }));
         Assert.Same(original, caught);
+    }
+
+    [Theory]
+    [InlineData("Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteFactory", "dependency_injection")]
+    [InlineData("Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteChain", "dependency_injection")]
+    [InlineData("Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.DependencyInjection.ServiceLookup.ThrowHelper", "dependency_injection")]
+    [InlineData("Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.DependencyInjection.ActivatorUtilities", "dependency_injection")]
+    [InlineData("Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions", "dependency_injection")]
+    [InlineData("Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Query.QueryableMethodTranslatingExpressionVisitor", "ef_query")]
+    [InlineData("Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Query.QueryCompilationContext", "ef_query")]
+    [InlineData("Microsoft.EntityFrameworkCore", "Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler", "ef_query")]
+    [InlineData("Microsoft.EntityFrameworkCore.Relational", "Microsoft.EntityFrameworkCore.Query.RelationalSqlTranslatingExpressionVisitor", "ef_query")]
+    [InlineData("Microsoft.EntityFrameworkCore.Relational", "Microsoft.EntityFrameworkCore.Query.RelationalQueryableMethodTranslatingExpressionVisitor", "ef_query")]
+    [InlineData("System.Text.Json", "System.Text.Json.ThrowHelper", "json")]
+    [InlineData("private-host", "System.Text.Json.ThrowHelper", "unknown")]
+    [InlineData("System.Text.Json", "System.Text.Json.ThrowHelper.Private", "unknown")]
+    [InlineData("Microsoft.Extensions.DependencyInjection", "Private.CallSiteFactory", "unknown")]
+    [InlineData(null, null, "unknown")]
+    public void Framework_origin_uses_only_exact_closed_assembly_and_type_pairs(string? assembly, string? type, string expected)
+    {
+        Assert.Equal(expected, NativeSqlExceptionDiagnostic.FrameworkOrigin(assembly, type));
+    }
+
+    [Fact]
+    public void Actual_DI_origin_is_distinct_from_an_application_failure_during_activation()
+    {
+        var services = new ServiceCollection();
+        services.AddTransient<NeedsMissingDependency>();
+        services.AddTransient<MissingDependency>(_ => throw new InvalidOperationException("DO_NOT_EXPORT private-host SELECT private"));
+        using (var provider = services.BuildServiceProvider())
+        {
+            var applicationError = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<MissingDependency>());
+            Assert.Equal("unknown", NativeSqlExceptionDiagnostic.FrameworkOrigin(applicationError));
+        }
+        services.RemoveAt(services.Count - 1);
+        using var missingProvider = services.BuildServiceProvider();
+        var missing = Assert.Throws<InvalidOperationException>(() => missingProvider.GetRequiredService<NeedsMissingDependency>());
+        var wrapped = new TextMustNotBeReadException(missing);
+        Assert.Equal("dependency_injection", NativeSqlExceptionDiagnostic.FrameworkOrigin(wrapped));
+        var lines = new List<string>();
+        NativeSqlExceptionDiagnostic.WriteFailure(lines.Add, wrapped);
+        Assert.Equal("CI_SAFE_FRAMEWORK_ORIGIN:dependency_injection", lines[^1]);
+        Assert.DoesNotContain("MissingDependency", string.Join("\n", lines));
+        Assert.DoesNotContain("DO_NOT_EXPORT", string.Join("\n", lines));
+        Assert.Equal("unknown", NativeSqlExceptionDiagnostic.FrameworkOrigin(new TextMustNotBeReadException(null)));
+        Assert.Equal("unknown", NativeSqlExceptionDiagnostic.FrameworkOrigin(new AggregateException(missing, missing)));
+        Exception deep = missing;
+        for (var depth = 0; depth < 8; depth++) deep = new TextMustNotBeReadException(deep);
+        Assert.Equal("unknown", NativeSqlExceptionDiagnostic.FrameworkOrigin(deep));
     }
 
     [Theory]
@@ -155,6 +205,13 @@ public sealed class NativeSqlExceptionDiagnosticTests
     {
         public override string Message => throw new InvalidOperationException("Do not read Message.");
         public override string ToString() => throw new InvalidOperationException("Do not read ToString.");
+    }
+
+    private sealed class MissingDependency { }
+
+    private sealed class NeedsMissingDependency(MissingDependency dependency)
+    {
+        public MissingDependency Dependency { get; } = dependency;
     }
 
     private sealed class DiagnosticEnvironment(string name) : IHostEnvironment
