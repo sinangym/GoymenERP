@@ -494,13 +494,6 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
         var actor = user.UserId;
         var snapshot = await SnapshotAsync(kind, id, token);
         var rules = snapshot.Item.Rules;
-        if (kind == OpeningCost && rules.Any(rule => rule.RuleCode == "inventory.opening-cost-unit-cost"))
-        {
-            var scope = await authority.RevalidatePermissionScopeAsync(ErpPermissions.InventoryAverageCostRead, snapshot.CompanyId, token);
-            if (!scope.IsGranted || !scope.IsCompanyWide) rules = rules.Where(rule => rule.RuleCode != "inventory.opening-cost-unit-cost").ToArray();
-            if (!user.IsAuthenticated || user.UserId != actor || !company.IsResolved || company.CompanyId != snapshot.CompanyId || !user.CanAccessCompany(snapshot.CompanyId))
-                throw new WorkDecisionException(403);
-        }
         await RequireDecisionAuthorityAsync(kind,sources.Single(source => source.Kind == kind).ApproverPermission,snapshot.CompanyId,actor!,token);
         // SnapshotAsync validated the immutable binding; only this authorized human GET exposes the proposal.
         var logisticsPreview = snapshot.LogisticsPlanExcessProof is { } proposal && snapshot.LogisticsPlanExcess is { } logisticsOptions
@@ -542,6 +535,13 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
         var customerReturnPreview = kind == SalesCustomerReturn ? await SalesCustomerReturnHumanPreviewAsync(snapshot, actor!, token) : null;
         var contractDiscountPreview = kind == SalesContractDiscount ? await SalesContractDiscountHumanPreviewAsync(snapshot, actor!, token) : null;
         var remainderPreview = kind == SalesRemainderChange ? await SalesRemainderChangeHumanPreviewAsync(snapshot, actor!, token) : null;
+        if (kind == OpeningCost && rules.Any(rule => rule.RuleCode == "inventory.opening-cost-unit-cost"))
+        {
+            // This exact-kind native image is the final await before releasing the optional cost row.
+            if (!await ReadPricedDecisionDisclosureAsync(sources.Single(source => source.Kind == kind).ApproverPermission,
+                ErpPermissions.InventoryAverageCostRead, snapshot.CompanyId, actor!, token))
+                rules = rules.Where(rule => rule.RuleCode != "inventory.opening-cost-unit-cost").ToArray();
+        }
         if (kind == SupplierReturnCostException)
         {
             var disclosed = await ReadPricedDecisionDisclosureAsync(sources.Single(source => source.Kind == kind).ApproverPermission,
