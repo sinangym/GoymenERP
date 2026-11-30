@@ -253,6 +253,7 @@ public sealed class WorkCreditMovementDecisionHostTests
     public async Task Noncash_full_native_preview_and_decision_keep_actual_bank_and_original_debt_separate(string mode, bool approve)
     {
         using var run = new Rig(approve, nonCash: mode);
+        Assert.Empty(FinanceCreditMovementPolicyV1.Validate(run.Owner.Header.Movement.Source));
         var preview = await run.Host.PreviewAsync(WorkDecisionHostV1.CreditMovement, Id, default);
         Assert.Equal(run.Owner.Header, preview.CreditMovement);
         Assert.Equal(run.Owner.Header.Movement.Source.NonCashActual, preview.CreditMovement!.Movement.Source.NonCashActual);
@@ -287,6 +288,8 @@ public sealed class WorkCreditMovementDecisionHostTests
                 var movement = Owner.Header.Movement with { OpeningPeriodVersion = null, Source = Owner.Header.Movement.Source with
                 {
                     Kind = repayment ? CreditMovementKindV1.NonCashRepayment : CreditMovementKindV1.NonCashCompensation,
+                    // A repayment principal must be backed by its actual bank outflow.
+                    Components = repayment ? [new("principal", "00095.00", null)] : Owner.Header.Movement.Source.Components,
                     BankEffect = nonCash == "BankOwnFunds" ? null : new(Guid.NewGuid(), "00095.00", "SENTETIK actual bank debit"),
                     NonCashActual = new("SENTETIK actual occurrence", repayment ? null : Enum.Parse<CreditNonCashFundingV1>(nonCash),
                         repayment ? new(Guid.NewGuid(), "2") : null, nonCash == "CompanyDirectDebit" ? "40.00" : null),
