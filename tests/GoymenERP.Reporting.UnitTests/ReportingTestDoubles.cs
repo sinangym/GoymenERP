@@ -29,14 +29,19 @@ internal sealed class ReportingHarness
     public Action? SavedExport { get; set; }
     public ReportingNotConnectedSourcesV1 NotConnected { get; } = new();
     public FakeAuthority? LastAuthority { get; private set; }
+    public FixedCompany? LastCompany { get; private set; }
+    public FakeUser? LastUser { get; private set; }
 
     public ReportingServiceV1 Service(Guid actor, params string[] permissions) => Service(actor, Company, new FakeAuthority(permissions));
 
-    public ReportingServiceV1 Service(Guid actor, Guid companyId, FakeAuthority authority)
+    public ReportingServiceV1 Service(Guid actor, Guid companyId, IErpAuthorityRevalidationService authority)
     {
-        LastAuthority = authority;
+        LastAuthority = authority as FakeAuthority;
+        if (authority is FakeAuthority fake) fake.ActorId = actor.ToString("D");
         var company = new FixedCompany(companyId);
-        return new ReportingServiceV1(Database(company), company, new FakeUser(actor, companyId), authority, StockAging, NotConnected, Recall,
+        var user = new FakeUser(actor, companyId);
+        LastCompany = company; LastUser = user;
+        return new ReportingServiceV1(Database(company), company, user, authority, StockAging, NotConnected, Recall,
             Intercompany, TrialBalance, PartyAging, Audit, new FakeCorrelation(), new FixedTime());
     }
 
@@ -71,10 +76,12 @@ internal sealed class FixedCompany(Guid companyId) : ICompanyContext
 
 internal sealed class FakeUser(Guid userId, Guid companyId) : ICurrentUser
 {
-    public bool IsAuthenticated => true;
-    public string? UserId => userId.ToString("D");
+    public bool Authenticated = true, Access = true;
+    public string ActorId = userId.ToString("D");
+    public bool IsAuthenticated => Authenticated;
+    public string? UserId => ActorId;
     public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { companyId };
-    public bool CanAccessCompany(Guid value) => AllowedCompanyIds.Contains(value);
+    public bool CanAccessCompany(Guid value) => Access && AllowedCompanyIds.Contains(value);
 }
 
 /// <summary>Grants exactly the listed permissions company-wide; <see cref="RevokeAfter"/> takes everything away after N measurements.</summary>
@@ -85,9 +92,31 @@ internal sealed class FakeAuthority(params string[] granted) : IErpAuthorityReva
     public List<string> AskedPermissions { get; } = [];
     public void Revoke(string permission) => permissions.Remove(permission);
     public int? RevokeAfter { get; set; }
+    public string ActorId = string.Empty;
+    public int BatchCalls;
+    public Action<string>? BeforeSingle;
+    public Action<IReadOnlyCollection<string>>? BeforeBatch;
+    public Func<AuthorityRevalidationBatch?, AuthorityRevalidationBatch?>? TransformBatch;
+
+    // An explicit synthetic coherent image: read all current grants together, never call the single-read method.
+    public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> required,
+        Guid companyId, CancellationToken cancellationToken = default)
+    {
+        BatchCalls++;
+        BeforeBatch?.Invoke(required);
+        Calls += required.Count; AskedPermissions.AddRange(required);
+        var scopes = required.ToDictionary(permission => permission, permission =>
+            permissions.Contains(permission) && !(RevokeAfter is { } limit && Calls > limit)
+                ? new PermissionScope(true, true, new HashSet<string>(["ROLE-TEST"], StringComparer.Ordinal), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                : PermissionScope.Denied, StringComparer.Ordinal);
+        AuthorityRevalidationBatch? image = new(companyId, ActorId,
+            new AuthorizationSnapshot("SENTETIK-batch", new HashSet<Guid> { companyId }, scopes));
+        return Task.FromResult(TransformBatch is null ? image : TransformBatch(image));
+    }
 
     public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
     {
+        BeforeSingle?.Invoke(permission);
         Calls++; AskedPermissions.Add(permission);
         if (RevokeAfter is { } limit && Calls > limit) return Task.FromResult(PermissionScope.Denied);
         return Task.FromResult(permissions.Contains(permission)
@@ -187,6 +216,9 @@ internal sealed class FakePartyAging : IReportingPartyAgingSourceV1
 internal sealed class FakeIntercompany : IReportingIntercompanySourceV1
 {
     public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.NotConnected;
+    public Action? AfterRead;
+    public List<ReportingIntercompanySourceRowV1> Rows { get; } = [];
     public Task<ReportingIntercompanySourcePageV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page, int pageSize,
-        CancellationToken cancellationToken = default) => Task.FromResult(new ReportingIntercompanySourcePageV1(Outcome, companyId, [], false));
+        CancellationToken cancellationToken = default)
+    { AfterRead?.Invoke(); return Task.FromResult(new ReportingIntercompanySourcePageV1(Outcome, companyId, Rows, false)); }
 }

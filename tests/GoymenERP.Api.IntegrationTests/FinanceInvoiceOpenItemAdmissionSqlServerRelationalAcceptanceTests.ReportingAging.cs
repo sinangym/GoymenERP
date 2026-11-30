@@ -108,7 +108,7 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
             var audit = new AuditEventCollector();
             await using var reporting = ReportingDatabase(audit);
             var disconnected = new ReportingNotConnectedSourcesV1();
-            var service = new ReportingServiceV1(reporting, company, user, new Wp14ExportPermission(),
+            var service = new ReportingServiceV1(reporting, company, user, new Wp14ExportPermission(reader),
                 disconnected, disconnected, disconnected, disconnected, disconnected, source, audit, correlation, TimeProvider.System);
             var table = await service.RunAsync(ReportingCatalogV1.PartyAging, parameters, null, null);
             var row = Assert.Single(table.Rows);
@@ -135,11 +135,18 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId, CancellationToken token)
             => throw new InvalidOperationException("The dated owner must use its coherent read-authority image.");
     }
-    private sealed class Wp14ExportPermission : IErpAuthorityRevalidationService
+    private sealed class Wp14ExportPermission(string actorId) : IErpAuthorityRevalidationService
     {
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken token = default)
+            => Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, actorId,
+                new AuthorizationSnapshot("SENTETIK-WP14", new HashSet<Guid> { CompanyA },
+                    permissions.ToDictionary(permission => permission, permission => Scope(permission, companyId), StringComparer.Ordinal))));
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
-            => Task.FromResult(new PermissionScope(companyId == CompanyA && permission is (ErpPermissions.FinanceOpenItemsRead
+            => Task.FromResult(Scope(permission, companyId));
+        private static PermissionScope Scope(string permission, Guid companyId) =>
+            new(companyId == CompanyA && permission is (ErpPermissions.FinanceOpenItemsRead
                 or ErpPermissions.FinanceOpenItemsAmountRead or ErpPermissions.ReportingExport), true,
-                new HashSet<string> { "SENTETIK-WP14" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+                new HashSet<string> { "SENTETIK-WP14" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
     }
 }

@@ -105,6 +105,17 @@ public sealed class ReportingSqlServerRelationalAcceptanceTests
     private sealed class ExportAuthority : IErpAuthorityRevalidationService
     {
         public bool Revoked { get; set; }
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            var revoked = Revoked;
+            var scopes = permissions.ToDictionary(permission => permission, permission =>
+                !revoked && companyId == TestCompanyIds.CompanyA && permission == ErpPermissions.ReportingAuditorPackageExport
+                    ? new PermissionScope(true, true, new HashSet<string> { "SENTETIK-REPORT-EXPORT" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
+                    : PermissionScope.Denied, StringComparer.Ordinal);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, Owner.ToString("D"),
+                new AuthorizationSnapshot("SENTETIK-export-authority", new HashSet<Guid> { TestCompanyIds.CompanyA }, scopes)));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
             Task.FromResult(!Revoked && companyId == TestCompanyIds.CompanyA && permission == ErpPermissions.ReportingAuditorPackageExport
                 ? new PermissionScope(true, true, new HashSet<string> { "SENTETIK-REPORT-EXPORT" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);

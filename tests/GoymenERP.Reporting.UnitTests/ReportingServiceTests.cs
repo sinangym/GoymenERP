@@ -406,6 +406,166 @@ public sealed class ReportingServiceTests
         Assert.Equal(1, authority.AskedPermissions.Count(x => x == ErpPermissions.AccountingJournalsRead));
     }
 
+    [Theory]
+    [InlineData("party-aging", false)]
+    [InlineData("party-aging", true)]
+    [InlineData("intercompany", false)]
+    [InlineData("intercompany", true)]
+    public async Task Final_multi_permission_fence_does_not_release_rows_or_bytes_from_sequentially_stale_grants(string reportId, bool export)
+    {
+        var harness = SensitiveOwnerRows();
+        var required = ReportingCatalogV1.Find(reportId)!.RequiredPermissions;
+        var permissions = export ? required.Append(ErpPermissions.ReportingExport).ToArray() : required.ToArray();
+        var authority = new FakeAuthority(permissions);
+        var armed = false; var revoked = false; var saved = false; var afterSaveImages = 0; var lateSingles = 0;
+        // Run has one final image after the owner read. Export has a post-save image inside RecordExport
+        // AND a final image after it returns: revoke only during that last image, immediately before byte release.
+        // An earlier grant was already returned when the LAST sequential permission measurement revokes it.
+        authority.BeforeSingle = permission =>
+        {
+            if (export && saved && permission == permissions[0]) armed = ++afterSaveImages == 2;
+            if (!armed) return;
+            lateSingles++;
+            if (permission == permissions[^1]) { authority.Revoke(permissions[0]); revoked = true; }
+        };
+        // The fake provides one explicit immutable image of its current state; it does not establish native SQL atomicity.
+        authority.BeforeBatch = requested =>
+        {
+            if (export && saved) armed = ++afterSaveImages == 2;
+            if (armed && requested.Contains(permissions[^1])) { authority.Revoke(permissions[0]); revoked = true; }
+        };
+        harness.PartyAging.AfterRead = _ => { if (!export) armed = true; };
+        harness.Intercompany.AfterRead = () => { if (!export) armed = true; };
+        harness.SavedExport = () => saved = true;
+        var service = harness.Service(Reader, ReportingHarness.Company, authority);
+        var error = export
+            ? await Assert.ThrowsAsync<ReportingException>(() => service.ExportAsync(reportId,
+                new("csv", SensitiveParameters(reportId), 1, 100, null)))
+            : await Assert.ThrowsAsync<ReportingException>(() => service.RunAsync(reportId, SensitiveParameters(reportId), null, null));
+        Assert.True(armed); Assert.True(revoked); Assert.Equal(403, error.StatusCode);
+        Assert.Equal(0, lateSingles); Assert.True(authority.BatchCalls > 0);
+        if (export) { Assert.True(saved); Assert.Equal(2, afterSaveImages); }
+        // Export's unit provider proves fail-closed byte release after SaveChanges, not durable SQL rollback.
+    }
+
+    [Theory]
+    [InlineData("null", 503)]
+    [InlineData("missing", 503)]
+    [InlineData("extra", 503)]
+    [InlineData("replacement", 503)]
+    [InlineData("foreign-company", 503)]
+    [InlineData("foreign-actor", 503)]
+    [InlineData("foreign-denial", 503)]
+    [InlineData("failure", 503)]
+    [InlineData("denied", 403)]
+    [InlineData("permission-denied", 403)]
+    [InlineData("partial-scope", 403)]
+    [InlineData("no-company", 403)]
+    [InlineData("changed-actor", 403)]
+    [InlineData("changed-company", 403)]
+    [InlineData("changed-membership", 403)]
+    [InlineData("changed-authentication", 403)]
+    public async Task Final_batch_requires_the_exact_actor_company_and_permission_image_without_falling_back(string fault, int status)
+    {
+        var harness = SensitiveOwnerRows();
+        var authority = new FakeAuthority(ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead);
+        authority.TransformBatch = image =>
+        {
+            Assert.NotNull(image);
+            var scopes = image.Snapshot.PermissionScopes.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            switch (fault)
+            {
+                case "null": return null;
+                case "missing": scopes.Remove(ErpPermissions.FinanceOpenItemsRead); break;
+                case "extra": scopes.Add(ErpPermissions.ReportingExport, scopes.Values.First()); break;
+                case "replacement": scopes.Remove(ErpPermissions.FinanceOpenItemsRead); scopes.Add(ErpPermissions.ReportingExport, scopes.Values.First()); break;
+                case "foreign-company": return image with { CompanyId = ReportingHarness.OtherCompany };
+                case "foreign-actor": return image with { ActorId = Other.ToString("D") };
+                case "foreign-denial": return AuthorityRevalidationBatch.Denied(ReportingHarness.OtherCompany);
+                case "failure": throw new InvalidOperationException("SENTETIK unavailable authority owner");
+                case "denied": return AuthorityRevalidationBatch.Denied(ReportingHarness.Company);
+                case "permission-denied": scopes[ErpPermissions.FinanceOpenItemsRead] = PermissionScope.Denied; break;
+                case "partial-scope": scopes[ErpPermissions.FinanceOpenItemsRead] = scopes[ErpPermissions.FinanceOpenItemsRead] with { IsCompanyWide = false }; break;
+                case "no-company": return image with { Snapshot = new AuthorizationSnapshot("SENTETIK-no-company", new HashSet<Guid>(), scopes) };
+                case "changed-actor": harness.LastUser!.ActorId = Other.ToString("D"); break;
+                case "changed-company": harness.LastCompany!.Set(ReportingHarness.OtherCompany); break;
+                case "changed-membership": harness.LastUser!.Access = false; break;
+                case "changed-authentication": harness.LastUser!.Authenticated = false; break;
+            }
+            return image with { Snapshot = new AuthorizationSnapshot("SENTETIK-batch-fault", image.Snapshot.AllowedCompanyIds, scopes) };
+        };
+        var error = await Assert.ThrowsAsync<ReportingException>(() => harness.Service(Reader, ReportingHarness.Company, authority)
+            .RunAsync("party-aging", SensitiveParameters("party-aging"), null, null));
+        Assert.Equal(status, error.StatusCode);
+        Assert.Equal(status == 403 ? "forbidden" : ReportingProblemCodesV1.SourceUnavailable, error.Code);
+        Assert.Equal(1, authority.BatchCalls);
+        Assert.Equal(new[] { ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead,
+            ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead }, authority.AskedPermissions.ToArray());
+        await using var database = harness.Database(); Assert.Empty(await database.Exports.ToListAsync());
+        Assert.Empty(harness.Audit.Events);
+    }
+
+    [Fact]
+    public async Task Final_fence_rejects_a_legacy_single_permission_provider_instead_of_releasing_a_report()
+    {
+        var harness = SensitiveOwnerRows();
+        var authority = new SingleOnlyReportingAuthority();
+        var error = await Assert.ThrowsAsync<ReportingException>(() => harness.Service(Reader, ReportingHarness.Company, authority)
+            .RunAsync("party-aging", SensitiveParameters("party-aging"), null, null));
+        Assert.Equal((503, ReportingProblemCodesV1.SourceUnavailable), (error.StatusCode, error.Code));
+        Assert.Equal(2, authority.Calls);
+    }
+
+    [Fact]
+    public async Task Final_coherent_grant_image_releases_the_actual_owner_rows_and_measures_both_permissions_together()
+    {
+        var harness = SensitiveOwnerRows();
+        var authority = new FakeAuthority(ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead);
+        var service = harness.Service(Reader, ReportingHarness.Company, authority);
+        var table = await service.RunAsync("party-aging", SensitiveParameters("party-aging"), null, null);
+        Assert.Contains("123.45", Assert.Single(table.Rows));
+        Assert.Equal(1, authority.BatchCalls);
+        Assert.Equal(new[] { ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead,
+            ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead }, authority.AskedPermissions.ToArray());
+    }
+
+    [Fact]
+    public async Task Final_batch_preserves_cancellation_and_releases_no_rows()
+    {
+        var harness = SensitiveOwnerRows();
+        using var cancellation = new CancellationTokenSource();
+        var authority = new FakeAuthority(ErpPermissions.FinanceOpenItemsRead, ErpPermissions.FinanceOpenItemsAmountRead);
+        authority.BeforeBatch = _ => cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => harness.Service(Reader, ReportingHarness.Company, authority)
+            .RunAsync("party-aging", SensitiveParameters("party-aging"), null, null, cancellation.Token));
+        Assert.Equal(1, authority.BatchCalls);
+        Assert.Empty(harness.Audit.Events);
+    }
+
+    private sealed class SingleOnlyReportingAuthority : IErpAuthorityRevalidationService
+    {
+        public int Calls;
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
+        {
+            Calls++;
+            return Task.FromResult(new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+        }
+    }
+
+    private static ReportingHarness SensitiveOwnerRows()
+    {
+        var harness = new ReportingHarness();
+        harness.PartyAging.Receivables.Add(new(Product, Location, Label, new DateOnly(2026, 11, 1), "123.45"));
+        harness.Intercompany.Outcome = ReportingSourceOutcomeV1.Found;
+        harness.Intercompany.Rows.Add(new(new DateOnly(2026, 11, 1), "invoice", Label, Product,
+            ReportingHarness.OtherCompany, "receivable", Location, "123.45", "123.45", "open"));
+        return harness;
+    }
+
+    private static Dictionary<string, string?> SensitiveParameters(string reportId) => reportId == "party-aging"
+        ? new() { ["asOf"] = "2026-11-22", ["direction"] = "receivable" }
+        : new() { ["from"] = "2026-01-01", ["to"] = "2026-11-22" };
+
     private static async Task<(int, string)> Code(Func<Task> action)
     {
         var exception = await Assert.ThrowsAsync<ReportingException>(action);

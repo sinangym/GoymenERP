@@ -933,11 +933,29 @@ public sealed class ReportingServiceV1(
     private async Task RequireAllAgainAsync(Scope scope, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
     {
         RequireStill(scope);
-        foreach (var permission in permissions)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (permissions.Any(permission => !ErpPermissions.IsKnown(permission)))
+            throw new ReportingException(503, ReportingProblemCodesV1.PermissionUnregistered);
+        AuthorityRevalidationBatch? image;
+        try { image = await authority.RevalidatePermissionScopesAsync(permissions, scope.CompanyId, cancellationToken); }
+        catch (Exception error) when (error is not OperationCanceledException)
         {
-            var granted = await authority.RevalidatePermissionScopeAsync(permission, scope.CompanyId, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             RequireStill(scope);
-            if (granted is not { IsGranted: true, IsCompanyWide: true }) throw new ReportingException(403, "forbidden");
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
         }
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireStill(scope);
+        if (image is { IsDenied: true } && image.CompanyId == scope.CompanyId)
+            throw new ReportingException(403, "forbidden");
+        if (image is null || image.IsDenied || image.CompanyId != scope.CompanyId || image.ActorId != scope.ActorId
+            || image.Snapshot is null || image.Snapshot.PermissionScopes.Count != permissions.Count
+            || permissions.Distinct(StringComparer.Ordinal).Count() != permissions.Count
+            || permissions.Any(permission => !image.Snapshot.PermissionScopes.ContainsKey(permission)))
+            throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        if (!image.Snapshot.AllowedCompanyIds.Contains(scope.CompanyId)) throw new ReportingException(403, "forbidden");
+        foreach (var permission in permissions)
+            if (image.Snapshot.PermissionScopes[permission] is not { IsGranted: true, IsCompanyWide: true })
+                throw new ReportingException(403, "forbidden");
     }
 }
