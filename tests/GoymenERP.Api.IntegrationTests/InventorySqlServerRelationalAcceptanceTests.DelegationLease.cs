@@ -2,6 +2,7 @@ using GoymenERP.Api.WorkRuntime;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure;
