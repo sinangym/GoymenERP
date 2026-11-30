@@ -1,14 +1,14 @@
-# SQL Server relational acceptance inventory: Product.
-# Owner: the Product module owner (single writer). The guard pin of this file is central (CARİ).
+# Native price-list Publish owned boundary: +7 SQL source facts; actual SQL NOT_RUN.
 # One fully qualified test name per line, sorted. A test that executes n > 1 times (theory rows)
-# is written `<name>  x<n>  # <reason>`. Read by tools/verify_rcsi_relational_acceptance.py.
+# Owner: the Product module owner (single writer). The guard pin of this file is central (CARİ).
+# Package-standard post-commit release fences: +2 SQL source facts compiled; actual SQL NOT_RUN.
+# SQL Server relational acceptance inventory: Product.
 # Tren-1 W6: +1 source facts; execution NOT_RUN.
 # W8: compiled discovery aligned; six decision-backed renamed facts retained under their current names. SQL execution NOT_RUN.
 # WP8 native package-standard owned approval safety: +6 SQL source facts; actual SQL NOT_RUN.
-# Package-standard post-commit release fences: +2 SQL source facts compiled; actual SQL NOT_RUN.
 # WP8 package-standard purpose: +1 native-owner Work SQL source fact; actual SQL NOT_RUN.
-# Native price-list Publish owned boundary: +7 SQL source facts; actual SQL NOT_RUN.
 # WP8 price-list purpose +2 and ROL-D18 immutable legacy refusal +1 SQL source facts; obsolete maker-policy fact renamed, actual SQL NOT_RUN.
+# is written `<name>  x<n>  # <reason>`. Read by tools/verify_rcsi_relational_acceptance.py.
 GoymenERP.Api.IntegrationTests.ProductActivationSqlServerRelationalAcceptanceTests.A_stale_version_or_a_card_that_is_not_a_draft_is_refused_and_an_active_card_is_not_edited
 GoymenERP.Api.IntegrationTests.ProductActivationSqlServerRelationalAcceptanceTests.An_activated_card_is_listed_as_active_and_a_draft_stays_a_draft
 GoymenERP.Api.IntegrationTests.ProductActivationSqlServerRelationalAcceptanceTests.An_approver_activates_a_draft_once_and_the_same_key_replays_it
@@ -100,6 +100,8 @@ GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTest
 GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTests.Price_list_publish_release_denial_keeps_committed_receipt_and_original_snapshot_after_later_draft_and_terminal_refusal_replay
 GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTests.Price_list_publish_rollback_failure_still_cleans_owned_tracker_and_actual_audit_without_starting_a_replay
 GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTests.Price_list_publish_rolls_back_actual_audit_attempt_and_state_on_late_authority_loss_then_same_key_has_one_effect
+GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTests.Product_native_delegation_commit_expiry_withholds_response_preserves_receipt_and_original_key_replays
+GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTests.Product_native_delegation_holds_thirteen_Work_Identity_locks_through_commit_and_replays_original_receipt
 GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTests.Rol_D18_guarded_publish_accepts_authorized_creator_and_editor_but_still_requires_current_permission
 GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTests.Rol_D18_new_preparer_permission_never_reexecutes_a_stored_legacy_maker_refusal_key
 GoymenERP.Api.IntegrationTests.ProductPriceListSqlServerRelationalAcceptanceTests.The_dimension_migrations_Down_passes_on_an_empty_store_and_refuses_while_a_dimension_row_exists

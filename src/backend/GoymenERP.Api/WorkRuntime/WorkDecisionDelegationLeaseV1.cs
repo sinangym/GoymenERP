@@ -51,7 +51,9 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
         or "finance.manual-receipt-reversal.v1"
         or "finance.official-sales-invoice.v1"
         or "finance.official-invoice-import.v1"
-        or "finance.cash-exchange-book-value.v1";
+        or "finance.cash-exchange-book-value.v1"
+        or WorkDecisionHostV1.ProductPriceList
+        or WorkDecisionHostV1.ProductPackageStandard;
     private sealed class DeferredFactory(IServiceProvider provider) : IWorkDecisionDelegationLeaseFactoryV1
     {
         public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
