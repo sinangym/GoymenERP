@@ -387,6 +387,29 @@ def closed_exception_kind(message: str) -> str | None:
     return EXCEPTION_KINDS.get(header[1], "unknown") if header is not None else None
 
 
+def closed_stdout_exception_block(stdout: str) -> str | None:
+    """One bounded native exception block, never arbitrary log text or multiple failures.
+
+    A logger may precede/indent the exception. Only its closed aliases, provider
+    number and tracked source frame can be projected; its text is never emitted.
+    """
+    if any((ord(char) < 32 and char not in "\r\n\t") or 127 <= ord(char) <= 159
+           or char in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for char in stdout):
+        return None
+    lines = stdout.splitlines()
+    roots = [index for index, line in enumerate(lines)
+             if not line.lstrip().startswith(("--->", "----"))
+             and EXCEPTION_HEADER.match(line.lstrip()) is not None]
+    if len(roots) != 1:
+        return None
+    block = "\n".join([lines[roots[0]].lstrip(), *lines[roots[0] + 1:]])
+    if SQL_PROVIDER_HEADER in block and re.search(
+        r"(?m)^[ \t]*(?:---> )?" + re.escape(SQL_PROVIDER_HEADER) + r"(?:[ \t]*:|[ \t]*$)", block
+    ) is None:
+        return None  # A provider name quoted inside log/message text is not a header.
+    return block
+
+
 def closed_assertion_kind(message: str) -> str | None:
     if not re.search(r"(?m)^Assert\.", message):
         return None
@@ -775,6 +798,9 @@ class ResultCollector:
         self.stdout_chars = 0
         self.stdout_overflow = False
         self.stdout_has_unexpected_child = False
+        self.stdout_parts: list[str] = []
+        self.stdout_count = 0
+        self.stdout_exception_block: str | None = None
         self.exception_kind: str | None = None
         self.cause_kind: str | None = None
         self.assertion_kind: str | None = None
@@ -816,6 +842,9 @@ class ResultCollector:
             self.stdout_chars = 0
             self.stdout_overflow = False
             self.stdout_has_unexpected_child = False
+            self.stdout_parts = []
+            self.stdout_count = 0
+            self.stdout_exception_block = None
             self.exception_kind = None
             self.cause_kind = None
             self.assertion_kind = None
@@ -859,6 +888,9 @@ class ResultCollector:
             and _depth == self.output_depth + 1
         ):
             self.stdout_depth = _depth
+            self.stdout_count += 1
+            self.stdout_parts = []
+            self.stdout_exception_block = None
             self.stdout_scanner = ClosedDiagnosticMarkerScanner()
             self.stdout_chars = 0
             self.stdout_overflow = False
@@ -918,6 +950,10 @@ class ResultCollector:
                 self._reject_diagnostic()
             else:
                 self._accept_diagnostic(code)
+            if (self.stdout_count == 1 and not self.stdout_overflow
+                    and not self.stdout_has_unexpected_child):
+                self.stdout_exception_block = closed_stdout_exception_block("".join(self.stdout_parts))
+            self.stdout_parts = []
             self.stdout_depth = None
             self.stdout_scanner = None
             self.stdout_chars = 0
@@ -986,8 +1022,27 @@ class ResultCollector:
                 elif self.stack_source_frame is not None:
                     self.source_path, self.source_line = self.stack_source_frame
                     self.source_frame_scope = "repository_source"
+                # ErrorInfo remains primary. Failed native StdOut can fill a
+                # missing closed diagnostic, but cannot certify a job or cause.
+                block = (self.stdout_exception_block if self.stdout_count == 1
+                         and category == "assertion_or_test_failure" else None)
+                if block is not None:
+                    exception = closed_exception_kind(block)
+                    cause = closed_cause_kind(block)
+                    if self.exception_kind in (None, "unknown") and exception in EXCEPTION_KINDS.values():
+                        self.exception_kind = exception
+                    if self.cause_kind in (None, "unknown") and cause in EXCEPTION_KINDS.values():
+                        self.cause_kind = cause
+                    sql_code = closed_sql_error_code(block)
+                    if sql_code is not None:
+                        self.sql_error_code = (sql_code if self.sql_error_code in (None, sql_code)
+                                               else "sql_error_unknown")
+                    if self.source_path is None and (frame := self.repository_sources.frame(block)) is not None:
+                        self.source_path, self.source_line = frame
+                        self.source_frame_scope = "repository_stdout_frame"
                 http_expected = http_actual = None
-                if self.http_status_names is not None and self.source_path is not None and self.source_line is not None:
+                if (self.http_status_names is not None and self.source_path is not None and self.source_line is not None
+                        and self.source_frame_scope != "repository_stdout_frame"):
                     expected_name, actual_name = self.http_status_names
                     if self.repository_sources.http_expected_at(self.source_path, self.source_line) == expected_name:
                         http_expected, http_actual = HTTP_STATUS_CODES[expected_name], HTTP_STATUS_CODES[actual_name]
@@ -1005,6 +1060,8 @@ class ResultCollector:
             self.stdout_chars = 0
             self.stdout_overflow = False
             self.stdout_has_unexpected_child = False
+            self.stdout_parts = []
+            self.stdout_exception_block = None
             self.diagnostic_code = None
             self.diagnostic_ambiguous = False
 
@@ -1027,6 +1084,7 @@ class ResultCollector:
                 if text:
                     self.stdout_overflow = True
                 return
+            self.stdout_parts.append(text[:remaining])
             consumed = self.stdout_scanner.feed(text, remaining)
             self.stdout_chars += consumed
             if consumed < len(text):

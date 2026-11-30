@@ -18,11 +18,16 @@ HEADER = "Microsoft.Data.SqlClient.SqlException (0x80131904)"
 
 
 class SqlErrorDiagnosticTests(unittest.TestCase):
-    def summarize(self, message: str, *, outcome: str = "Failed", raw: bool = False, chunk: int = 17):
+    def summarize(self, message: str, *, outcome: str = "Failed", raw: bool = False, chunk: int = 17,
+                  stdout: str | None = None, output: str | None = None):
         content = message if raw else escape(message)
+        if output is None:
+            output = '<ErrorInfo><Message>' + content + '</Message></ErrorInfo>'
+            if stdout is not None:
+                output += '<StdOut>' + escape(stdout) + '</StdOut>'
         source = (
             '<TestRun><Results><UnitTestResult testId="one" outcome="' + outcome + '">'
-            '<Output><ErrorInfo><Message>' + content + '</Message></ErrorInfo></Output>'
+            '<Output>' + output + '</Output>'
             '</UnitTestResult></Results><TestDefinitions><UnitTest id="one">'
             '<TestMethod className="GoymenERP.Tests.SqlFixture" name="Failure" />'
             '</UnitTest></TestDefinitions></TestRun>'
@@ -138,6 +143,82 @@ class SqlErrorDiagnosticTests(unittest.TestCase):
         self.assertEqual({"total": 1, "passed": 0, "failed": 1, "skipped": 0}, result["totals"])
         self.assertEqual("mfg_customer_arrange", result["failureGroups"][0]["diagnosticCode"])
         self.assertEqual("sql_error_207", result["failureGroups"][0]["sqlErrorCode"])
+
+    def test_failed_native_stdout_projects_only_closed_exception_sql_and_tracked_frame(self):
+        relative = "tests/GoymenERP.Api.IntegrationTests/SqlServerTestDatabase.cs"
+        stdout = ("fail: DO_NOT_EXPORT private-host private-table\n  " + HEADER
+                  + ": DO_NOT_EXPORT 987654321987654321\nError Number:468,State:9,Class:16\n"
+                  + " at Private.Owner() in C:/private-path/checkout/" + relative + ":line 1")
+        for chunk in (1, 17, 1024 * 1024):
+            with self.subTest(chunk=chunk):
+                result = self.summarize("Assert.True() Failure", stdout=stdout, chunk=chunk)
+                group = result["failureGroups"][0]
+                self.assertEqual("sql_client", group["exceptionKind"])
+                self.assertEqual("sql_error_468", group["sqlErrorCode"])
+                self.assertEqual(relative, group["sourcePath"])
+                self.assertEqual(1, group["sourceLine"])
+                self.assertEqual("repository_stdout_frame", group["sourceFrameScope"])
+                self.assertNotIn("Private.Owner", json.dumps(result))
+                self.assertEqual({"total": 1, "passed": 0, "failed": 1, "skipped": 0}, result["totals"])
+
+    def test_stdout_preserves_error_info_primary_exception_and_marks_sql_conflict_unknown(self):
+        message = "System.InvalidOperationException: DO_NOT_EXPORT"
+        stdout = HEADER + ": private-table\nError Number:468,State:0,Class:16"
+        group = self.summarize(message, stdout=stdout)["failureGroups"][0]
+        self.assertEqual("invalid_operation", group["exceptionKind"])
+        self.assertEqual("sql_error_468", group["sqlErrorCode"])
+        message = HEADER + ": private-table\nError Number:547,State:0,Class:16"
+        self.assertEqual("sql_error_unknown", self.summarize(message, stdout=stdout)["failureGroups"][0]["sqlErrorCode"])
+
+    def test_failed_stdout_exception_fallback_rejects_duplicate_nested_overflow_control_and_multiple_roots(self):
+        native = escape(HEADER + ": private-table\nError Number:468,State:0,Class:16")
+        outputs = (
+            '<StdOut>' + native + '</StdOut><StdOut>' + native + '</StdOut>',
+            '<Foreign><StdOut>' + native + '</StdOut></Foreign>',
+            '<StdOut><Foreign>' + native + '</Foreign></StdOut>',
+            '<StdOut>' + native + 'x' * 16384 + '</StdOut>',
+            '<StdOut>' + native + '\u202a</StdOut>',
+            '<StdOut>' + native + '\nSystem.TimeoutException: private-host</StdOut>',
+            '<StdOut>System.InvalidOperationException: DO_NOT_EXPORT\nquoted ' + native + '</StdOut>',
+        )
+        for output in outputs:
+            with self.subTest(output=output[:35]):
+                group = self.summarize("", output=output)["failureGroups"][0]
+                self.assertFalse(set(group) & {"exceptionKind", "causeKind", "sqlErrorCode", "sourcePath", "sourceLine"})
+
+    def test_stdout_fallback_never_projects_passed_or_skipped_output_and_untracked_paths(self):
+        stdout = HEADER + ": private-table\nError Number:547,State:0,Class:16"
+        for outcome in ("Passed", "NotExecuted", "Skipped"):
+            self.assertEqual([], self.summarize("", stdout=stdout, outcome=outcome)["failureGroups"])
+        for outcome in ("Error", "Timeout", "Aborted", "Unknown"):
+            group = self.summarize("", stdout=stdout, outcome=outcome)["failureGroups"][0]
+            self.assertFalse(set(group) & {"exceptionKind", "causeKind", "sqlErrorCode", "sourcePath"})
+        group = self.summarize("", stdout=stdout + "\n at Private.Owner() in C:/private-path/tests/Untracked.cs:line 1")["failureGroups"][0]
+        self.assertNotIn("sourcePath", group)
+        self.assertNotIn("Private.Owner", json.dumps(group))
+
+    def test_stdout_unknown_sql_number_and_linear_public_cause_remain_closed(self):
+        stdout = ("System.InvalidOperationException : DO_NOT_EXPORT\n"
+                  "---- Microsoft.Data.SqlClient.SqlException : private-table\n"
+                  "Error Number:987654321987654321,State:0,Class:16")
+        group = self.summarize("", stdout=stdout)["failureGroups"][0]
+        self.assertEqual("invalid_operation", group["exceptionKind"])
+        self.assertEqual("sql_client", group["causeKind"])
+        self.assertEqual("sql_error_unknown", group["sqlErrorCode"])
+
+    def test_error_info_source_frame_precedes_stdout_and_stdout_cannot_prove_http_pair(self):
+        relative = "tests/GoymenERP.Api.IntegrationTests/SqlServerTestDatabase.cs"
+        frame = " at Private.Owner() in C:/private-path/" + relative + ":line "
+        message = "System.InvalidOperationException: DO_NOT_EXPORT\n" + frame + "2"
+        stdout = HEADER + ": private-table\n" + frame + "1"
+        group = self.summarize(message, stdout=stdout)["failureGroups"][0]
+        self.assertEqual(2, group["sourceLine"])
+        self.assertEqual("repository_message_frame", group["sourceFrameScope"])
+        message = "Assert.Equal() Failure: Values differ\nExpected: Created\nActual:   InternalServerError"
+        with mock.patch.object(SUMMARY.RepositorySourceResolver, "http_expected_at", return_value="Created") as lookup:
+            group = self.summarize(message, stdout=stdout)["failureGroups"][0]
+        lookup.assert_not_called()
+        self.assertNotIn("httpExpectedStatus", group)
 
 
 if __name__ == "__main__":
