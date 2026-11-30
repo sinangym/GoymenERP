@@ -22,7 +22,7 @@ MAX_TEST_RESULTS = 2_000_000
 MAX_METADATA_CHARS = 4096
 MAX_XML_DEPTH = 256
 MAX_DIAGNOSTIC_SCAN_CHARS = 16 * 1024
-MAX_DIAGNOSTIC_CODE_CHARS = 64
+MAX_DIAGNOSTIC_CODE_CHARS = 96
 STREAM_CHUNK_BYTES = 1024 * 1024
 DEFAULT_FAILURE_GROUP_LIMIT = 200
 HEAD_PATTERN = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -58,6 +58,19 @@ FINANCE_WORK_LEGACY_DIAGNOSTIC_CODES = frozenset(
         "finance_work_legacy_command_insert",
     }
 )
+SELECTED_FAILURE_DIAGNOSTIC_CODES = frozenset(
+    {f"counterparty_identity_legal_name_approve_{stage}_{fault}_{outcome}"
+     for stage in ("pending_audit", "saved")
+     for fault in ("permission", "actor", "company", "delegation")
+     for outcome in ("exception", "returned")}
+    | {f"bank_delegation_{stage}" for stage in (
+        "startup", "bank_pending", "iban_pending", "bank_proof", "iban_proof", "bank_first",
+        "iban_first", "bank_replay", "iban_replay", "bank_effect", "iban_effect", "money_effect")}
+    | {f"inventory_multiple_positions_{stage}" for stage in ("arrange", "accept", "return", "allocation", "scrap")}
+    | {f"fiscal_correction_race_{first}_{second}"
+       for first in ("success", "accounting", "sql", "invalid_operation", "other")
+       for second in ("success", "accounting", "sql", "invalid_operation", "other")}
+)
 NATIVE_DELEGATION_DIAGNOSTIC_CODES = frozenset(
     {"native_delegation_seed", "native_delegation_work_migrate"}
     | {f"native_delegation_lock_probe_{number}" for number in range(1, 14)}
@@ -86,6 +99,7 @@ DIAGNOSTIC_CODES = frozenset(
         "inventory_return_stock_arrange",
         "inventory_return_stock_stage",
         "inventory_return_stock_replay",
+        "signed_approval_reactivation",
         "work_delegation_arrange",
         "work_delegation_create",
         "work_delegation_revoke",
@@ -124,7 +138,7 @@ DIAGNOSTIC_CODES = frozenset(
         "product_technical_release_rollback_unreferenced",
         "product_technical_release_rollback_reapply",
     }
-).union(FINANCE_WORK_LEGACY_DIAGNOSTIC_CODES, NATIVE_DELEGATION_DIAGNOSTIC_CODES)
+).union(FINANCE_WORK_LEGACY_DIAGNOSTIC_CODES, NATIVE_DELEGATION_DIAGNOSTIC_CODES, SELECTED_FAILURE_DIAGNOSTIC_CODES)
 # TRX files cannot establish discovery equivalence, verifier success, or whether
 # subsequent batches ran. These additive fields deliberately never certify a job.
 TRX_EVIDENCE_SCOPE = {
@@ -721,7 +735,13 @@ class DefinitionCollector:
 class ClosedDiagnosticMarkerScanner:
     """Recognize one closed marker without retaining surrounding message text."""
 
-    def __init__(self) -> None:
+    def __init__(self, prefix: str = DIAGNOSTIC_MARKER_PREFIX,
+                 codes: frozenset[str] = DIAGNOSTIC_CODES, *, repeated_same: bool = False,
+                 reject_unknown: bool = False) -> None:
+        self.prefix = prefix
+        self.codes = codes
+        self.repeated_same = repeated_same
+        self.reject_unknown = reject_unknown
         self.prefix_index = 0
         self.code: list[str] = []
         self.collecting = False
@@ -753,28 +773,50 @@ class ClosedDiagnosticMarkerScanner:
                 return
             self._finish_code()
 
-        expected = DIAGNOSTIC_MARKER_PREFIX[self.prefix_index]
+        expected = self.prefix[self.prefix_index]
         if character == expected:
             self.prefix_index += 1
-            if self.prefix_index == len(DIAGNOSTIC_MARKER_PREFIX):
+            if self.prefix_index == len(self.prefix):
                 self.prefix_index = 0
                 self.collecting = True
                 self.discarding = False
                 self.code = []
             return
-        self.prefix_index = 1 if character == DIAGNOSTIC_MARKER_PREFIX[0] else 0
+        self.prefix_index = 1 if character == self.prefix[0] else 0
 
     def _finish_code(self) -> None:
         candidate = "" if self.discarding else "".join(self.code)
-        if candidate in DIAGNOSTIC_CODES:
+        if candidate in self.codes:
             if self.found is None and not self.ambiguous:
                 self.found = candidate
-            else:
+            elif not (self.repeated_same and candidate == self.found and not self.ambiguous):
                 self.found = None
                 self.ambiguous = True
+        elif self.reject_unknown:
+            self.found = None
+            self.ambiguous = True
         self.collecting = False
         self.discarding = False
         self.code = []
+
+
+SQL_MARKER_PREFIX = "CI_SAFE_SQL_ERROR:"
+SQL_MARKER_CODES = frozenset({"sql_error_" + n for n in SQL_ERROR_NUMBERS if n != "-2"}
+                             | {"sql_error_timeout", "sql_error_unknown"})
+
+
+def closed_sql_marker(text: str) -> str | None:
+    # Reuse the bounded closed scanner independently of stage diagnostics.
+    if SQL_MARKER_PREFIX not in text:
+        return None
+    if any((ord(c) < 32 and c not in "\r\n\t") or 127 <= ord(c) <= 159
+           or c in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for c in text):
+        return "sql_error_unknown"
+    scanner = ClosedDiagnosticMarkerScanner(SQL_MARKER_PREFIX, SQL_MARKER_CODES,
+                                            repeated_same=True, reject_unknown=True)
+    scanner.feed(text, MAX_DIAGNOSTIC_SCAN_CHARS)
+    code = scanner.finish()
+    return "sql_error_unknown" if scanner.ambiguous else code
 
 
 class ResultCollector:
@@ -817,6 +859,9 @@ class ResultCollector:
         self.source_frame_scope: str | None = None
         self.stack_count = 0
         self.sql_error_code: str | None = None
+        self.sql_marker_code: str | None = None
+        self.sql_record_conflict = False
+        self.sql_marker_rejected = False
         self.diagnostic_code: str | None = None
         self.diagnostic_ambiguous = False
 
@@ -861,6 +906,9 @@ class ResultCollector:
             self.source_frame_scope = None
             self.stack_count = 0
             self.sql_error_code = None
+            self.sql_marker_code = None
+            self.sql_record_conflict = False
+            self.sql_marker_rejected = False
             self.diagnostic_code = None
             self.diagnostic_ambiguous = False
         elif self.stack_depth is not None and _depth > self.stack_depth:
@@ -953,6 +1001,11 @@ class ResultCollector:
             if (self.stdout_count == 1 and not self.stdout_overflow
                     and not self.stdout_has_unexpected_child):
                 self.stdout_exception_block = closed_stdout_exception_block("".join(self.stdout_parts))
+                self._accept_sql_marker(closed_sql_marker("".join(self.stdout_parts)))
+            elif self.stdout_count != 1 or self.stdout_overflow or self.stdout_has_unexpected_child:
+                self.sql_marker_rejected = True
+                if self.sql_marker_code is not None or SQL_MARKER_PREFIX in "".join(self.stdout_parts):
+                    self._accept_sql_marker("sql_error_unknown")
             self.stdout_parts = []
             self.stdout_depth = None
             self.stdout_scanner = None
@@ -978,6 +1031,7 @@ class ResultCollector:
             kind = None
             if not self.message_overflow and not self.message_has_unexpected_child:
                 message = "".join(self.message_parts)
+                self._accept_sql_marker(closed_sql_marker(message))
                 if self.message_count == 1:
                     self.message_source_frame = self.repository_sources.frame(message)
                 kind = closed_assertion_kind(message)
@@ -991,8 +1045,14 @@ class ResultCollector:
             if not self.message_overflow and not self.message_has_unexpected_child:
                 sql_code = closed_sql_error_code("".join(self.message_parts))
                 if sql_code is not None:
+                    if ((sql_code == "sql_error_unknown" and "Error Number:" in "".join(self.message_parts))
+                            or self.sql_error_code not in (None, sql_code)):
+                        self.sql_record_conflict = True
                     self.sql_error_code = sql_code if self.sql_error_code is None else "sql_error_unknown"
             if self.message_count != 1 or self.message_overflow or self.message_has_unexpected_child:
+                self.sql_marker_rejected = True
+                if self.sql_marker_code is not None or SQL_MARKER_PREFIX in "".join(self.message_parts):
+                    self._accept_sql_marker("sql_error_unknown")
                 self.message_source_frame = None
                 self.cause_kind = None
                 self.http_status_names = None
@@ -1035,11 +1095,20 @@ class ResultCollector:
                         self.cause_kind = cause
                     sql_code = closed_sql_error_code(block)
                     if sql_code is not None:
+                        if ((sql_code == "sql_error_unknown" and "Error Number:" in block)
+                                or (self.sql_error_code not in (None, "sql_error_unknown", sql_code))):
+                            self.sql_record_conflict = True
                         self.sql_error_code = (sql_code if self.sql_error_code in (None, sql_code)
                                                else "sql_error_unknown")
                     if self.source_path is None and (frame := self.repository_sources.frame(block)) is not None:
                         self.source_path, self.source_line = frame
                         self.source_frame_scope = "repository_stdout_frame"
+                if category == "assertion_or_test_failure" and self.sql_marker_code is not None:
+                    # Missing native ToString records are not contradictory numbers.
+                    # Known ErrorInfo/StdOut records must agree with the typed marker.
+                    self.sql_error_code = (self.sql_marker_code
+                        if not self.sql_record_conflict and self.sql_error_code in (None, "sql_error_unknown", self.sql_marker_code)
+                        else "sql_error_unknown")
                 http_expected = http_actual = None
                 if (self.http_status_names is not None and self.source_path is not None and self.source_line is not None
                         and self.source_frame_scope != "repository_stdout_frame"):
@@ -1101,6 +1170,11 @@ class ResultCollector:
             self.message_chars += consumed
             if consumed < len(text):
                 self.message_overflow = True
+
+    def _accept_sql_marker(self, code: str | None) -> None:
+        if code is not None:
+            self.sql_marker_code = (code if not self.sql_marker_rejected and self.sql_marker_code in (None, code)
+                                    else "sql_error_unknown")
 
     def _accept_diagnostic(self, code: str | None) -> None:
         if code is None:

@@ -63,7 +63,7 @@ internal static class ManufacturingHttpClientExtensions
 /// real company-scoped Inventory labels with physical positions and exact label versions. A positive
 /// answer here is API evidence, not a production outcome.
 /// </summary>
-public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
+public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const string Base = "/api/v1/manufacturing";
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
@@ -1303,7 +1303,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         public DateOnly UtcToday => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
         public static async Task<Run> StartAsync(bool useSqlSettings = false, DateTimeOffset? clockAt = null,
-            bool seedUnservedCompany = false)
+            bool seedUnservedCompany = false, Action<string>? safeDiagnosticOutput = null)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(
                 SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
@@ -1351,7 +1351,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
                     services.AddSingleton<ISettingsManufacturingToleranceProviderV1,
                         SyntheticManufacturingToleranceProvider>();
                 }
-            }, databaseName: databaseName);
+            }, databaseName: databaseName, safeDiagnosticOutput: safeDiagnosticOutput);
             var run = new Run(baseConnectionString, factory, clock);
             // The host migrates Organization first and Manufacturing after it.
             using var client = factory.CreateClient();

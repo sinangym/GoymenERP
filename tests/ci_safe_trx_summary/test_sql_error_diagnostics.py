@@ -90,6 +90,84 @@ class SqlErrorDiagnosticTests(unittest.TestCase):
                 self.assertNotIn("executionPhaseTotals", result)
                 self.assertEqual(1, result["totals"]["failed"])
 
+    def test_typed_marker_fills_missing_xunit_provider_number_without_losing_stage(self):
+        message = "System.InvalidOperationException : stage\n---- Microsoft.Data.SqlClient.SqlException : DO_NOT_EXPORT"
+        result = self.summarize(message, stdout=("CI_SAFE_DIAGNOSTIC:work_delegation_create\n"
+                                                "CI_SAFE_SQL_ERROR:sql_error_207"))
+        group = result["failureGroups"][0]
+        self.assertEqual("sql_error_207", group["sqlErrorCode"])
+        self.assertEqual("work_delegation_create", group["diagnosticCode"])
+        self.assertEqual("sql_client", group["causeKind"])
+        self.assertEqual("not_evaluated", result["jobAcceptance"])
+        self.assertEqual("sql_error_208", self.code("CI_SAFE_SQL_ERROR:sql_error_208"))
+
+    def test_typed_marker_projects_only_closed_aliases_and_native_failed_results(self):
+        for number in SUMMARY.SQL_ERROR_NUMBERS:
+            alias = "sql_error_timeout" if number == "-2" else "sql_error_" + number
+            self.assertEqual(alias, self.code("", stdout="CI_SAFE_SQL_ERROR:" + alias))
+        for outcome in ("Passed", "NotExecuted", "Skipped", "Error", "Timeout", "Aborted"):
+            self.assertIsNone(self.code("", stdout="CI_SAFE_SQL_ERROR:sql_error_208", outcome=outcome))
+        for code in ("sql_error_99999", "sql_error_0207", "sql_error_207suffix", "sql_error_207_private_path"):
+            self.assertEqual("sql_error_unknown", self.code("", stdout="CI_SAFE_SQL_ERROR:" + code))
+
+    def test_repeated_typed_alias_agrees_but_marker_and_native_record_conflicts_fail_closed(self):
+        marker = "CI_SAFE_SQL_ERROR:sql_error_207"
+        self.assertEqual("sql_error_207", self.code(marker, stdout=marker + "\n" + marker))
+        for stdout in (marker + "\nCI_SAFE_SQL_ERROR:sql_error_208",
+                       marker + "\nCI_SAFE_SQL_ERROR:sql_error_unknown",
+                       marker + "\nCI_SAFE_SQL_ERROR:sql_error_99999"):
+            self.assertEqual("sql_error_unknown", self.code("", stdout=stdout))
+        for message in (HEADER + "\nError Number:468,State:0,Class:16",
+                        HEADER + "\nError Number:0207,State:0,Class:16",
+                        HEADER + "\nError Number:207,State:0,Class:16\nError Number:208,State:0,Class:16"):
+            self.assertEqual("sql_error_unknown", self.code(message, stdout=marker))
+        self.assertEqual("sql_error_207", self.code(HEADER + "\nError Number:207,State:0,Class:16", stdout=marker))
+
+    def test_typed_marker_rejects_overflow_foreign_children_duplicate_stdout_and_controls(self):
+        marker = "CI_SAFE_SQL_ERROR:sql_error_208"
+        for output in ("<StdOut>" + marker + "<Foreign>private-host</Foreign></StdOut>",
+                       "<StdOut>" + marker + "</StdOut><StdOut>" + marker + "</StdOut>",
+                       "<StdOut>" + marker + "\n" + "x" * 16384 + "</StdOut>"):
+            result = self.summarize("", output=output)
+            self.assertEqual("sql_error_unknown", result["failureGroups"][0]["sqlErrorCode"])
+        self.assertEqual("sql_error_unknown", self.code("", stdout=marker + "\u202aprivate-host"))
+        result = self.summarize("", output="<Foreign><StdOut>" + marker + "</StdOut></Foreign>")
+        self.assertNotIn("sqlErrorCode", result["failureGroups"][0])
+
+    def test_signed_approval_closed_stage_survives_sql_projection(self):
+        result = self.summarize("", stdout="CI_SAFE_DIAGNOSTIC:signed_approval_reactivation\nCI_SAFE_SQL_ERROR:sql_error_547")
+        self.assertEqual("signed_approval_reactivation", result["failureGroups"][0]["diagnosticCode"])
+        self.assertEqual("sql_error_547", result["failureGroups"][0]["sqlErrorCode"])
+
+    def test_selected_failure_stages_are_closed_and_independent_of_sql_marker(self):
+        self.assertEqual(58, len(SUMMARY.SELECTED_FAILURE_DIAGNOSTIC_CODES))
+        for stage in SUMMARY.SELECTED_FAILURE_DIAGNOSTIC_CODES:
+            with self.subTest(stage=stage):
+                result = self.summarize("", stdout="CI_SAFE_DIAGNOSTIC:" + stage + "\nCI_SAFE_SQL_ERROR:sql_error_208")
+                group = result["failureGroups"][0]
+                self.assertEqual(stage, group["diagnosticCode"])
+                self.assertEqual("sql_error_208", group["sqlErrorCode"])
+        for stage in ("counterparty_identity_legal_name_approve_saved_secret_exception",
+                      "inventory_multiple_positions_private", "fiscal_correction_race_third_sql"):
+            result = self.summarize("", stdout="CI_SAFE_DIAGNOSTIC:" + stage)
+            self.assertNotIn("diagnosticCode", result["failureGroups"][0])
+
+    def test_canonical_redacted_type_chain_and_actual_owner_frame_reuse_existing_consumer(self):
+        relative = "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"
+        stdout = ("System.InvalidOperationException : redacted\n"
+                  "---- Microsoft.Data.SqlClient.SqlException : redacted\n"
+                  "   at SafeDiagnostic.Frame() in " + relative + ":line 25\n"
+                  "CI_SAFE_SQL_ERROR:sql_error_208")
+        group = self.summarize("", stdout=stdout)["failureGroups"][0]
+        self.assertEqual("invalid_operation", group["exceptionKind"])
+        self.assertEqual("sql_client", group["causeKind"])
+        self.assertEqual("sql_error_208", group["sqlErrorCode"])
+        self.assertEqual(relative, group["sourcePath"])
+        self.assertEqual(25, group["sourceLine"])
+        self.assertEqual("repository_stdout_frame", group["sourceFrameScope"])
+        group = self.summarize("", stdout=stdout.replace(":line 25", ":line 999999"))["failureGroups"][0]
+        self.assertNotIn("sourcePath", group)
+
     def code(self, message: str, **kwargs):
         groups = self.summarize(message, **kwargs)["failureGroups"]
         return groups[0].get("sqlErrorCode") if groups else None

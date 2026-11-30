@@ -53,7 +53,7 @@ internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAs
             RecordedByUserId=value.Sender,RecordedAtUtc=value.Clock.Now.AddMinutes(-1),Reason="SENTETIK limit lease"});await work.SaveChangesAsync();
         value.Authority=new ErpAuthorizationService(value.identity,new LeaseUser(value.Target.ToString("D"),companyId));return value;
         }
-        catch(Exception error) { throw new InvalidOperationException(phase,error); }
+        catch(Exception error) { throw new InvalidOperationException(phase + "\n" + NativeSqlExceptionDiagnostic.Marker(error),error); }
     }
     public IWorkDecisionDelegationLeaseFactoryV1 Factory(ICompanyContext currentCompany,ICurrentUser user,ICorrelationContext correlation,DbContext nativeOwner)
     {
@@ -95,7 +95,8 @@ internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAs
                 {
                     // The loop is the fixed thirteen-probe source list above. Never include SQL, parameters or messages.
                     throw new InvalidOperationException("CI_SAFE_DIAGNOSTIC:native_delegation_lock_probe_"
-                        +(checkedLocks+1).ToString(System.Globalization.CultureInfo.InvariantCulture),error);
+                        +(checkedLocks+1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        +"\n"+NativeSqlExceptionDiagnostic.Marker(error),error);
                 }
             }
         Assert.Equal(13,checkedLocks);

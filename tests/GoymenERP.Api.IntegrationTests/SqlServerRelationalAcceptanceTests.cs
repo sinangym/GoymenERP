@@ -22,6 +22,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -1174,6 +1175,7 @@ public sealed class SqlServerFactAttribute : FactAttribute
 internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _databaseConnectionString;
+    private readonly Action<string>? _safeDiagnosticOutput;
     private readonly Action<IServiceCollection>? _configureServices;
     private readonly bool _applyTestCompanyBTopologyTemplates;
     private readonly IReadOnlyDictionary<string, string?> _configurationOverrides;
@@ -1184,9 +1186,11 @@ internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Prog
         bool applyTestCompanyBTopologyTemplates = true,
         string? databaseName = null,
         IReadOnlyDictionary<string, string?>? configurationOverrides = null,
-        SqlServerTestDatabase? testDatabase = null)
+        SqlServerTestDatabase? testDatabase = null,
+        Action<string>? safeDiagnosticOutput = null)
     {
         _configureServices = configureServices;
+        _safeDiagnosticOutput = safeDiagnosticOutput;
         _applyTestCompanyBTopologyTemplates = applyTestCompanyBTopologyTemplates;
         _configurationOverrides = configurationOverrides
             ?? new Dictionary<string, string?>();
@@ -1238,6 +1242,9 @@ internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Prog
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        if (_safeDiagnosticOutput is not null)
+            builder.ConfigureLogging(logging => logging.AddProvider(
+                new NativeSqlDiagnosticLoggerProvider(_safeDiagnosticOutput)));
         builder.UseSetting("DB_CONNECTION_STRING", _databaseConnectionString);
         foreach (var (key, value) in _configurationOverrides)
         {

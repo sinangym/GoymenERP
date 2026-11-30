@@ -102,9 +102,10 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                 Assert.Empty(await other.Delegations.ToArrayAsync());
             });
         }
-        catch
+        catch (Exception error)
         {
             output.WriteLine(phase);
+            NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, error);
             throw;
         }
     }
@@ -128,9 +129,10 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                 Assert.False(scope.Audit.HasPendingDrafts);
             });
         }
-        catch
+        catch (Exception error)
         {
             output.WriteLine(phase);
+            NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, error);
             throw;
         }
     }
@@ -163,9 +165,10 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                 Assert.Equal("2", await ScalarAsync(connection, "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [EntityType] = 'Work.ApprovalDelegation'"));
             });
         }
-        catch
+        catch (Exception error)
         {
             output.WriteLine(phase);
+            NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, error);
             throw;
         }
     }
