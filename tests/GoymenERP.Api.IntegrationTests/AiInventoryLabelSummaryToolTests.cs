@@ -126,6 +126,39 @@ public sealed class AiInventoryLabelSummaryToolTests
         Assert.Null(answer.ContentJson); Assert.Null(answer.Source); Assert.Equal(1, f.Owner.Calls);
     }
 
+    [Theory]
+    [InlineData(ErpPermissions.InventoryLabelsRead)] [InlineData(ErpPermissions.InventoryBalancesRead)]
+    public async Task Final_coherent_measurement_observes_either_grant_loss_without_releasing_prior_label_evidence(string permission)
+    {
+        var f = new Fixture(); f.Authority.After = stage => { if (stage == 3) f.Authority.DeniedPermission = permission; };
+        var result = await f.Read(); Assert.Equal(AiToolOutcomeV1.Denied, result.Outcome);
+        Assert.Null(result.ContentJson); Assert.Null(result.Source); Assert.Equal(1, f.Owner.Calls);
+        Assert.Equal(3, f.Authority.Calls); Assert.Equal(0, f.Authority.SingleCalls);
+    }
+
+    [Theory]
+    [InlineData("unsupported")] [InlineData("actor")] [InlineData("company")]
+    [InlineData("missing-permission")] [InlineData("extra-permission")] [InlineData("provider")]
+    public async Task Unavailable_or_incoherent_batch_never_falls_back_to_sequential_permission_reads(string fault)
+    {
+        foreach (var stage in new[] { 1, 2, 3 })
+        {
+            var f = new Fixture(); f.Authority.BatchFault = fault; f.Authority.FaultAt = stage;
+            var result = await f.Read(); Assert.Equal(AiToolOutcomeV1.Unavailable, result.Outcome);
+            Assert.Null(result.Source); Assert.Null(result.ContentJson);
+            Assert.Equal(stage == 1 ? 0 : 1, f.Owner.Calls); Assert.Equal(0, f.Authority.SingleCalls);
+        }
+    }
+
+    [Theory]
+    [InlineData("denied")] [InlineData("membership")]
+    public async Task A_coherent_denied_owner_or_missing_company_never_releases_label_facts(string fault)
+    {
+        var f = new Fixture(); f.Authority.BatchFault = fault; f.Authority.FaultAt = 3;
+        var result = await f.Read(); Assert.Equal(AiToolOutcomeV1.Denied, result.Outcome);
+        Assert.Null(result.Source); Assert.Null(result.ContentJson); Assert.Equal(0, f.Authority.SingleCalls);
+    }
+
     [Fact]
     public async Task Foreign_server_context_never_reaches_inventory_owner()
     {
@@ -139,8 +172,8 @@ public sealed class AiInventoryLabelSummaryToolTests
     { var f = new Fixture(); f.Owner.After = () => f.Drift(fault); Assert.Equal(AiToolOutcomeV1.Denied, (await f.Read()).Outcome); Assert.Equal(1, f.Owner.Calls); }
 
     [Theory]
-    [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)]
-    public async Task Every_permission_callback_is_followed_by_captured_context_and_cancellation_fence(int stage)
+    [InlineData(1)] [InlineData(2)] [InlineData(3)]
+    public async Task Every_coherent_authority_callback_is_followed_by_captured_context_and_cancellation_fence(int stage)
     {
         var f = new Fixture(); f.Authority.After = n => { if (n == stage) f.Drift("actor"); };
         Assert.Equal(AiToolOutcomeV1.Denied, (await f.Read()).Outcome); Assert.Equal(stage, f.Authority.Calls);
@@ -153,7 +186,7 @@ public sealed class AiInventoryLabelSummaryToolTests
     {
         var f = new Fixture(); var positions = f.Owner.Answer.Balances.Positions.ToList();
         f.Owner.Answer = f.Owner.Answer with { Balances = f.Owner.Answer.Balances with { Positions = positions } };
-        f.Authority.After = n => { if (n == 3) positions.Clear(); };
+        f.Authority.After = n => { if (n == 2) positions.Clear(); };
         var answer = await f.Read(); Assert.Equal(AiToolOutcomeV1.Succeeded, answer.Outcome); Assert.Empty(positions);
         Assert.Equal(2, JsonSerializer.Deserialize<InventoryLabelSummaryAiContentV1>(answer.ContentJson!, Json)!.Balances.Positions.Count);
     }
@@ -162,7 +195,7 @@ public sealed class AiInventoryLabelSummaryToolTests
     [InlineData(401, AiToolOutcomeV1.Denied)] [InlineData(403, AiToolOutcomeV1.Denied)]
     [InlineData(404, AiToolOutcomeV1.NotFound)] [InlineData(409, AiToolOutcomeV1.Conflict)] [InlineData(503, AiToolOutcomeV1.Unavailable)]
     public async Task Native_outcome_is_preserved_after_fresh_authority(int status, AiToolOutcomeV1 outcome)
-    { var f = new Fixture(); f.Owner.Failure = new InventoryLabelDetailException(status, "native"); Assert.Equal(outcome, (await f.Read()).Outcome); Assert.Equal(4, f.Authority.Calls); }
+    { var f = new Fixture(); f.Owner.Failure = new InventoryLabelDetailException(status, "native"); Assert.Equal(outcome, (await f.Read()).Outcome); Assert.Equal(2, f.Authority.Calls); }
 
     [Fact]
     public async Task Missing_owner_authority_failure_and_owner_exception_stay_closed()
@@ -171,7 +204,7 @@ public sealed class AiInventoryLabelSummaryToolTests
         Assert.Equal(AiToolOutcomeV1.Unavailable, (await tool.ReadAsync(new(f.Arguments), f.Context)).Outcome);
         f.Authority.Failure = new InvalidOperationException("controlled"); Assert.Equal(AiToolOutcomeV1.Unavailable, (await f.Read()).Outcome); Assert.Equal(0, f.Owner.Calls);
         f = new Fixture(); f.Owner.Failure = new InvalidOperationException("controlled");
-        Assert.Equal(AiToolOutcomeV1.Unavailable, (await f.Read()).Outcome); Assert.Equal(4, f.Authority.Calls);
+        Assert.Equal(AiToolOutcomeV1.Unavailable, (await f.Read()).Outcome); Assert.Equal(2, f.Authority.Calls);
     }
 
     [Fact]
@@ -204,7 +237,7 @@ public sealed class AiInventoryLabelSummaryToolTests
         private readonly string actor;
         public string Arguments => JsonSerializer.Serialize(new { labelId = Id });
         public AiServerContextV1 Context => new(TestCompanyIds.CompanyA, actor, "session", "scope", "authority", "correlation", null, null, null);
-        public Fixture() { actor = User.Actor; Owner.Answer = Detail(Id, TestCompanyIds.CompanyA); Tool = new(Owner, Company, User, Authority, TimeProvider.System); }
+        public Fixture() { actor = User.Actor; Authority.Actor = actor; Owner.Answer = Detail(Id, TestCompanyIds.CompanyA); Tool = new(Owner, Company, User, Authority, TimeProvider.System); }
         public Task<AiReadResultV1> Read(string? args = null, CancellationToken token = default) => Tool.ReadAsync(new(args ?? Arguments), Context, token);
         public void Drift(string fault)
         { if (fault == "actor") User.Actor = Guid.NewGuid().ToString(); if (fault == "company") Company.Set(TestCompanyIds.CompanyB); if (fault == "logout") User.IsAuthenticated = false; if (fault == "membership") User.Access = false; }
@@ -217,14 +250,29 @@ public sealed class AiInventoryLabelSummaryToolTests
     }
     internal sealed class NativeAuthority : IErpAuthorityRevalidationService
     {
-        public string? DeniedPermission, ScopedPermission; public int Calls; public Action<int>? After; public Exception? Failure;
+        public string? DeniedPermission, ScopedPermission, BatchFault; public int Calls, SingleCalls; public Action<int>? After; public Exception? Failure;
+        public string Actor = string.Empty;
+        public int FaultAt = 1;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
+        { SingleCalls++; throw new InvalidOperationException("Label summary requires a native coherent batch, never sequential fallback."); }
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId,
+            CancellationToken cancellationToken = default)
         {
-            Assert.Contains(permission, new[] { ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead }); Assert.Equal(TestCompanyIds.CompanyA, companyId); Calls++;
-            if (Failure is { } error) return Task.FromException<PermissionScope>(error);
-            var scope = new PermissionScope(permission != DeniedPermission, permission != ScopedPermission,
-                new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
-            After?.Invoke(Calls); return Task.FromResult(scope);
+            Assert.Equal(new[] { ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead }, permissions);
+            Assert.Equal(TestCompanyIds.CompanyA, companyId); Calls++;
+            if (Failure is { } error) return Task.FromException<AuthorityRevalidationBatch?>(error);
+            After?.Invoke(Calls);
+            var fault = Calls == FaultAt ? BatchFault : null;
+            if (fault == "unsupported") return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            if (fault == "provider") return Task.FromException<AuthorityRevalidationBatch?>(new InvalidOperationException("controlled batch outage"));
+            if (fault == "denied") return Task.FromResult<AuthorityRevalidationBatch?>(AuthorityRevalidationBatch.Denied(companyId));
+            var scopes = permissions.ToDictionary(permission => permission, permission => new PermissionScope(
+                permission != DeniedPermission, permission != ScopedPermission, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            if (fault == "missing-permission") scopes.Remove(ErpPermissions.InventoryLabelsRead);
+            if (fault == "extra-permission") scopes.Add("unexpected.permission", PermissionScope.Denied);
+            var snapshot = new AuthorizationSnapshot("SENTETIK-coherent-label-authority", fault == "membership" ? new HashSet<Guid>() : new HashSet<Guid> { companyId }, scopes);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(fault == "company" ? TestCompanyIds.CompanyB : companyId,
+                fault == "actor" ? "other-actor" : Actor, snapshot));
         }
     }
 }
