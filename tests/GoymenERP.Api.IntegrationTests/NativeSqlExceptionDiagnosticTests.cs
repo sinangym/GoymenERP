@@ -131,8 +131,11 @@ public sealed class NativeSqlExceptionDiagnosticTests
         Assert.Same(original, caught);
     }
 
-    [Fact]
-    public void Canonical_transport_never_reads_private_text_and_frames_use_only_admitted_paths()
+    [Theory]
+    [InlineData("src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs")]
+    [InlineData("src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Application/ManufacturingApiV1.cs")]
+    [InlineData("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankAccountService.cs")]
+    public void Canonical_transport_never_reads_private_text_and_frames_use_only_admitted_paths(string source)
     {
         var block = NativeSqlExceptionDiagnostic.CanonicalBlock(new TextMustNotBeReadException(
             new InvalidOperationException("DO_NOT_EXPORT private-host SELECT private", SqlConcurrencyWrapperPolicyTests.SqlFailure(207))));
@@ -140,7 +143,6 @@ public sealed class NativeSqlExceptionDiagnosticTests
         Assert.DoesNotContain("DO_NOT_EXPORT", block);
         Assert.DoesNotContain("private-host", block);
         Assert.DoesNotContain("SELECT", block);
-        const string source = "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs";
         Assert.Equal("   at SafeDiagnostic.Frame() in " + source + ":line 42",
             NativeSqlExceptionDiagnostic.SourceFrame("C:/private-host/" + source, 42));
         Assert.Null(NativeSqlExceptionDiagnostic.SourceFrame("C:/private-host/private.cs", 42));
