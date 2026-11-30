@@ -58,9 +58,28 @@ public sealed class WorkSalesDecisionHostTests
     [InlineData(WorkDecisionHostV1.SalesSubcontractInvoice)]
     public async Task A_delegation_revoked_inside_the_native_command_is_seen_at_its_next_authority_fence(string kind)
     {
-        var run=new Run(kind);run.BeforeFence=()=>run.Delegation.Allowed=false;
+        var run=new Run(kind);run.BeforeFence=()=>{Assert.True(run.Delegation.Held);run.Delegation.Allowed=false;};
         Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>run.Host.DecideAsync(run.Source.Kind,Item,new("7",true,null,Guid.NewGuid()),"key",default))).Status);
         Assert.False(run.NativeEffect);Assert.True(run.Delegation.Reads>=2);
+        Assert.Single(run.Calls);Assert.False(run.Delegation.Held);Assert.False(run.Delegation.Completed);Assert.Equal(1,run.Delegation.Disposals);
+    }
+    [Theory]
+    [InlineData(WorkDecisionHostV1.SalesInvoice,false)] [InlineData(WorkDecisionHostV1.SalesInvoice,true)]
+    [InlineData(WorkDecisionHostV1.SalesSubcontractInvoice,false)] [InlineData(WorkDecisionHostV1.SalesSubcontractInvoice,true)]
+    public async Task Delegated_owner_requires_an_explicit_lifetime_and_releases_it_only_after_completion(string kind,bool provideLifetime)
+    {
+        var run=new Run(kind,provideLifetime);run.BeforeFence=()=>Assert.True(run.Delegation.Held);
+        if(provideLifetime)
+        {
+            Assert.Equal("Approved",(await run.Host.DecideAsync(kind,Item,new("7",true,null,Guid.NewGuid()),"live",default)).State);
+            Assert.True(run.NativeEffect);Assert.Single(run.Calls);Assert.True(run.Delegation.Completed);
+        }
+        else
+        {
+            Assert.Equal(503,(await Assert.ThrowsAsync<WorkDecisionException>(()=>run.Host.DecideAsync(kind,Item,new("7",true,null,Guid.NewGuid()),"missing",default))).Status);
+            Assert.Empty(run.Calls);Assert.False(run.NativeEffect);Assert.False(run.Delegation.Completed);Assert.Equal(0,run.Delegation.Reads);
+        }
+        Assert.False(run.Delegation.Held);Assert.Equal(provideLifetime?1:0,run.Delegation.Disposals);
     }
     [Theory]
     [InlineData(WorkDecisionHostV1.SalesInvoice,"approve",403)] [InlineData(WorkDecisionHostV1.SalesSubcontractInvoice,"approve",403)]
@@ -83,7 +102,7 @@ public sealed class WorkSalesDecisionHostTests
         public readonly RawAuthority Raw=new();public readonly Source Source;public readonly Delegation Delegation=new();
         public readonly List<(string Method,Guid Id,SalesDraftStateCommandRequest Body,SalesCommandMetadata Metadata)> Calls=[];
         public Action? BeforeFence;public bool NativeEffect;public readonly WorkDecisionHostV1 Host;
-        public Run(string kind)
+        public Run(string kind,bool provideLifetime=true)
         {
             Source=new(kind);var company=new CompanyContext();company.Set(Company);var correlation=new CorrelationContext();correlation.Set("SENTETIK-correlation",null,"api",null,null);
             var fence=new WorkDecisionExecutionFenceV1();var authority=new WorkDecisionAuthorityV1(Raw,fence);
@@ -100,7 +119,7 @@ public sealed class WorkSalesDecisionHostTests
             ((NativeOwnerProxy)(object)orders).Handler=(method,args)=>Answer(method,args,OrderResult);
             ((NativeOwnerProxy)(object)invoices).Handler=(method,args)=>Answer(method,args,InvoiceResult);
             ((NativeOwnerProxy)(object)subcontract).Handler=(method,args)=>Answer(method,args,SubcontractResult);
-            Host=new(company,new User(),correlation,authority,[Source],Delegation,fence,null!,null!,orders,invoices,subcontractInvoices:subcontract);
+            Host=new(company,new User(),correlation,authority,[Source],Delegation,fence,null!,null!,orders,invoices,subcontractInvoices:subcontract,delegationLeases:provideLifetime?Delegation:null);
         }
     }
     public class NativeOwnerProxy:DispatchProxy
@@ -146,9 +165,28 @@ public sealed class WorkSalesDecisionHostTests
         public bool IsAuthenticated=>true;public string? UserId=>Actor;public IReadOnlySet<Guid> AllowedCompanyIds {get;}=new HashSet<Guid>([Company]);
         public bool CanAccessCompany(Guid companyId)=>companyId==Company;
     }
-    private sealed class Delegation:IWorkDelegationReaderV1
+    // Synthetic lifetime protocol, not native SQL lock or runtime-purpose admission evidence.
+    private sealed class Delegation:IWorkDelegationReaderV1,IWorkDecisionDelegationLeaseFactoryV1
     {
-        public bool Allowed=true;public int Reads;
+        public bool Allowed=true;public int Reads;public bool Held,Completed;public int Disposals;
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id,IWorkInboxSourceV1 source,WorkInboxItemV1 item,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();Assert.False(Held);
+            if(await FindForActorAsync(id,item,token) is null)throw new WorkDecisionException(403);
+            Held=true;return new Lifetime(this);
+        }
+        private sealed class Lifetime(Delegation owner):IWorkDecisionDelegationLeaseV1
+        {
+            private bool disposed;
+            public void RequireCurrent(CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();Assert.False(disposed);Assert.True(owner.Held);
+                // Reads counts current controlled proof checks, including synchronous native-owner fences.
+                owner.Reads++;if(!owner.Allowed)throw new WorkDecisionException(403);
+            }
+            public void RequireOwnerCompleted(CancellationToken token){RequireCurrent(token);owner.Completed=true;}
+            public void Dispose(){Assert.False(disposed);Assert.True(owner.Held);disposed=true;owner.Held=false;owner.Disposals++;}
+        }
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken cancellationToken=default)
         {Reads++;return Task.FromResult<WorkDelegationViewV1?>(Allowed?new(id,Company,item.Kind,"sales.invoices.approve",Guid.NewGuid(),Guid.NewGuid(),DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),DateTimeOffset.UtcNow,"SENTETIK",null,null,null):null);}
     }

@@ -79,10 +79,32 @@ public sealed partial class WorkPurchasingRequestDecisionHostTests
     [Fact]
     public async Task Delegation_revocation_inside_native_owner_is_denied_at_the_owners_fence()
     {
-        var run = new Run(); run.BeforeFence = () => run.Delegations.Allowed = false;
+        var run = new Run(); run.BeforeFence = () => { Assert.True(run.Delegations.Held); run.Delegations.Allowed = false; };
         Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.DecideAsync(WorkDecisionHostV1.PurchaseRequest,
             Item, new("7", true, null, Guid.NewGuid()), "late", default))).Status);
         Assert.False(run.NativeEffect); Assert.True(run.Delegations.Reads >= 2);
+        Assert.Single(run.Calls); Assert.False(run.Delegations.Held); Assert.False(run.Delegations.Completed); Assert.Equal(1, run.Delegations.Disposals);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delegated_request_requires_an_explicit_lifetime_and_releases_it_only_after_completion(bool provideLifetime)
+    {
+        var run = new Run(provideLifetime: provideLifetime); run.BeforeFence = () => Assert.True(run.Delegations.Held);
+        if (provideLifetime)
+        {
+            Assert.Equal("Approved", (await run.Host.DecideAsync(WorkDecisionHostV1.PurchaseRequest, Item,
+                new("7", true, null, Guid.NewGuid()), "live", default)).State);
+            Assert.True(run.NativeEffect); Assert.Single(run.Calls); Assert.True(run.Delegations.Completed);
+        }
+        else
+        {
+            Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.DecideAsync(WorkDecisionHostV1.PurchaseRequest,
+                Item, new("7", true, null, Guid.NewGuid()), "missing", default))).Status);
+            Assert.Empty(run.Calls); Assert.False(run.NativeEffect); Assert.False(run.Delegations.Completed); Assert.Equal(0, run.Delegations.Reads);
+        }
+        Assert.False(run.Delegations.Held); Assert.Equal(provideLifetime ? 1 : 0, run.Delegations.Disposals);
     }
 
     private sealed class Run
@@ -100,7 +122,7 @@ public sealed partial class WorkPurchasingRequestDecisionHostTests
         public string OrderState = "Approved";
         public Guid? BatchOrderArgument;
         public Func<PurchaseGoodsReceiptBatchViewV1, PurchaseGoodsReceiptBatchViewV1>? BatchTransform;
-        public Run(bool order = false, bool ownerAvailable = true, bool serviceOrder = false, bool invoiceVariance = false, bool goodsReceiptBatch = false)
+        public Run(bool order = false, bool ownerAvailable = true, bool serviceOrder = false, bool invoiceVariance = false, bool goodsReceiptBatch = false, bool provideLifetime = true)
         {
             Source = new(goodsReceiptBatch ? WorkDecisionHostV1.PurchaseGoodsReceiptBatch : invoiceVariance ? WorkDecisionHostV1.PurchaseInvoiceVariance : serviceOrder ? WorkDecisionHostV1.PurchaseServiceOrder : order ? WorkDecisionHostV1.PurchaseOrder : WorkDecisionHostV1.PurchaseRequest);
             Delegations = new(Source.ApproverPermission);
@@ -174,7 +196,7 @@ public sealed partial class WorkPurchasingRequestDecisionHostTests
                 return new(BatchTransform?.Invoke(batch) ?? batch, true, "SENTETIK-original");
             }
             ((NativeOwnerProxy)(object)batchOwner).Handler = (method, args) => AnswerBatch(method, args);
-            Host = new(company, new User(), correlation, authority, [Source], Delegations, fence, null!, null!, purchasing: ownerAvailable ? owner : null, purchasingServiceOrders: ownerAvailable ? serviceOwner : null, purchaseInvoiceWorkflow: ownerAvailable ? invoiceOwner : null, goodsReceiptBatches: ownerAvailable ? batchOwner : null);
+            Host = new(company, new User(), correlation, authority, [Source], Delegations, fence, null!, null!, purchasing: ownerAvailable ? owner : null, purchasingServiceOrders: ownerAvailable ? serviceOwner : null, purchaseInvoiceWorkflow: ownerAvailable ? invoiceOwner : null, goodsReceiptBatches: ownerAvailable ? batchOwner : null, delegationLeases: provideLifetime ? Delegations : null);
         }
     }
     public class NativeOwnerProxy : DispatchProxy
@@ -218,9 +240,28 @@ public sealed partial class WorkPurchasingRequestDecisionHostTests
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid>([Company]);
         public bool CanAccessCompany(Guid companyId) => companyId == Company;
     }
-    private sealed class Delegations(string permission) : IWorkDelegationReaderV1
+    // Synthetic lifetime protocol only; the native SQL lease fixtures retain lock/transaction acceptance ownership.
+    private sealed class Delegations(string permission) : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
-        public bool Allowed = true; public int Reads;
+        public bool Allowed = true; public int Reads; public bool Held, Completed; public int Disposals;
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested(); Assert.False(Held);
+            if (await FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
+            Held = true; return new Lifetime(this);
+        }
+        private sealed class Lifetime(Delegations owner) : IWorkDecisionDelegationLeaseV1
+        {
+            private bool disposed;
+            public void RequireCurrent(CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested(); Assert.False(disposed); Assert.True(owner.Held);
+                // Reads includes synchronous checks of the current controlled proof at native-owner fences.
+                owner.Reads++; if (!owner.Allowed) throw new WorkDecisionException(403);
+            }
+            public void RequireOwnerCompleted(CancellationToken token) { RequireCurrent(token); owner.Completed = true; }
+            public void Dispose() { Assert.False(disposed); Assert.True(owner.Held); disposed = true; owner.Held = false; owner.Disposals++; }
+        }
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken cancellationToken = default)
         { Reads++; return Task.FromResult<WorkDelegationViewV1?>(Allowed ? new(id, Company, item.Kind, permission,
             Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), DateTimeOffset.UtcNow, "SENTETIK", null, null, null) : null); }
