@@ -1566,7 +1566,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Injected exact native owner context only; explicit holder DTO, no context construction or additional database bypass.
                 // Re-fingerprinted for native weighing/customer-return delegation: same database API counts; SQL and final K3 pending.
                 // Native owner cohort: Finance18, Product2, Logistics4, Inventory2 and Manufacturing plans; injected exact contexts only. SQL and final K3 pending.
-                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("e6f430a28d6c44176f5265d7ae8a0b96ca0700a28bd0e0b245f512036e6c888a",
+                // ROL-D4: preserve Identity SYS exclusion through the shared holder mapping; token counts unchanged.
+                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("0b62869931dc5ebcf251c1ec3d45bc6c40a6f3e3d74756756a7efb5e8ce26d31",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["GetDbConnection"] = 1 }),
                 // B3 supplier confirmation: SqlClient classifies only unique-key/deadlock failures; no new connection or raw SQL; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("022e03a6efdf63b1708f64555c40ee562f2fe62ad3b3790c65b51fa55f0512b6",
