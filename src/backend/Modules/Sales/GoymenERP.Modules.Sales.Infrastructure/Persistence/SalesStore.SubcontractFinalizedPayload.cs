@@ -6,7 +6,10 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence;
 public sealed partial class SalesStore
 {
     // Same versioned event as dispatch invoices; all amounts are frozen calculator values.
-    internal static string FinalizedSubcontractPayload(SalesSubcontractServiceInvoice invoice, SalesInvoiceFinalization finalization)
+    // Readers rebuild the original event with its finalized version directly: re-encoding through a DOM would
+    // re-escape embedded source-proof text and drift byte-for-byte from the stored payload.
+    internal static string FinalizedSubcontractPayload(SalesSubcontractServiceInvoice invoice, SalesInvoiceFinalization finalization,
+        long? eventVersion = null)
     {
         var totals = invoice.Totals;
         var functionalTotals = invoice.FunctionalTotals;
@@ -15,7 +18,7 @@ public sealed partial class SalesStore
             invoiceId = invoice.Id,
             officialInvoiceNo = invoice.Match!.OfficialNo,
             invoice.DocumentNo,
-            version = invoice.Version,
+            version = eventVersion ?? invoice.Version,
             finalization.AdmissionId,
             invoice.Header.PartyId,
             invoice.Header.CompanyAccountId,
