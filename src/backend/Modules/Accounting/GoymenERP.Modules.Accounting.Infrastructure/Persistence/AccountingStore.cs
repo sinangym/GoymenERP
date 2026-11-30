@@ -782,6 +782,7 @@ public sealed partial class AccountingStore(
         CancellationToken cancellationToken = default)
     {
         RequireResolvedCompany();
+        await SerializeOwnedCommandKeyAsync(commandName, idempotencyKeyHash, cancellationToken);
         var row = await dbContext.Commands.AsNoTracking().SingleOrDefaultAsync(
             candidate => candidate.CommandName == commandName && candidate.IdempotencyKeyHash == idempotencyKeyHash,
             cancellationToken);
