@@ -100,6 +100,7 @@ public sealed class AiAccountingJournalSummaryToolTests
         internal Fixture()
         {
             Company.Set(TestCompanyIds.CompanyA); User = new(Company.CompanyId); Owner = new(Id);
+            Authority.ActorSource = () => User.Actor;
             Tool = new(Owner, Company, User, Authority);
         }
         internal string Arguments => JsonSerializer.Serialize(new { journalId = Id });
