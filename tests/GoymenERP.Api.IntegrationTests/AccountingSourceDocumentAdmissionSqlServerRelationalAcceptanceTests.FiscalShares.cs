@@ -38,7 +38,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var workspace = await owner.WorkspaceAsync(0, _ => Task.CompletedTask);
             Assert.Equal(CompanyA, workspace.CompanyId); Assert.Null(workspace.NextOffset);
             var line = Assert.Single(workspace.Lines);
-            Assert.Equal((request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, "5", "1", "1", "10", "AdmissionWaiting"),
+            Assert.Equal((request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, FiscalSqlSourceVersion(request), "1", "1", "10", "AdmissionWaiting"),
                 (line.SourceId, line.SourceLineId, line.SourceVersion, line.AdmissionVersion, line.ClassificationVersion, line.SourceQuantity, line.State));
             Assert.Equal(new[] { new AccountingFiscalClassificationWorkspaceShareV1("production-input", "7"), new("resale", "3") }, line.Shares);
         }
@@ -144,6 +144,13 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             AccountingCommandMetadata metadata, Func<CancellationToken, Task> fence, CancellationToken token = default) => throw new NotSupportedException();
     }
 
+    // This synthetic boundary represents the retained finalized invoice, without a later Finance acknowledgement.
+    private static string FiscalSqlSourceVersion(AccountingSourceDocumentAdmissionRequestV1 request)
+    {
+        Assert.True(request.FinalizedVersion > 0);
+        return request.FinalizedVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     private static AccountingSourceDocumentAdmissionRequestV1 FiscalSqlPurchase()
     {
         var request = Request(CompanyA);
@@ -167,7 +174,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(), new VoucherCurrencies(),
             new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)));
         var proof = request.Lines[0].QuantityProof!;
-        var command = new RecordAccountingFiscalClassificationSharesV1(request.InvoiceId, proof.SourceLineId, "5", admissionVersion, classificationVersion,
+        var command = new RecordAccountingFiscalClassificationSharesV1(request.InvoiceId, proof.SourceLineId, FiscalSqlSourceVersion(request), admissionVersion, classificationVersion,
             [new("production-input", quantity), new("resale", 10m - quantity)], voucherVersion);
         var metadata = new AccountingCommandMetadata(VoucherChecker.ToString("D"), AccountingFiscalClassificationPermissionNamesV1.Manage,
             ["SENTETIK-FISCAL"], "SENTETIK-fiscal-correlation-" + key, null, key, "Integration");
@@ -196,7 +203,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             if (companyId != request.CompanyId || sourceId != request.InvoiceId || sourceLineId != proof.SourceLineId) return null;
             var state = await new AccountingFiscalClassificationPostingStateReaderV1(db, company)
                 .ReadAsync(companyId, sourceId, request.FinalizedVersion, request.SourceDocumentId, token);
-            return state is null ? null : new(companyId, sourceId, sourceLineId, "5", proof.UnitId, proof.UnitProfileId,
+            return state is null ? null : new(companyId, sourceId, sourceLineId, FiscalSqlSourceVersion(request), proof.UnitId, proof.UnitProfileId,
                 proof.UnitProfileVersion, proof.QuantityScale, proof.Quantity, request.DocumentDate, "goods", "production-input",
                 request.SourceDocumentId, request.FinalizedVersion, state, proof, request.Lines[0].LineNumber, request.OfficialInvoiceNo);
         }

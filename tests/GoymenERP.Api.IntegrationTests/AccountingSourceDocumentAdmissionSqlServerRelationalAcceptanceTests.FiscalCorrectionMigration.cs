@@ -33,7 +33,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         company.Set(CompanyA);
         var owner = FiscalCorrectionOwner(services, company, request);
         var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId,
-            request.Lines[0].QuantityProof!.SourceLineId, "5", 2m, "resale");
+            request.Lines[0].QuantityProof!.SourceLineId, FiscalSqlSourceVersion(request), 2m, "resale");
         var source = await owner.PreviewAsync(selection, _ => Task.CompletedTask);
         var command = new ProposeAccountingFiscalCorrectionV1(Guid.NewGuid(), selection, source.PreparationVersion,
             period, DocumentDate, "SENTETIK migration retention guard");

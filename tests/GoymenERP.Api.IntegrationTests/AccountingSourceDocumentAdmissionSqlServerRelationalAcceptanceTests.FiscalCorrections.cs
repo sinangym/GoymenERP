@@ -22,7 +22,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         services.GetRequiredService<ICompanyContext>().Set(CompanyA);
         ICompanyContext company = new FaultInjectedCompanyContext(); company.Set(CompanyA);
         var owner = FiscalCorrectionOwner(services, company, request);
-        var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, "5", 2m, "resale");
+        var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, FiscalSqlSourceVersion(request), 2m, "resale");
         var source = await owner.PreviewAsync(selection, _ => Task.CompletedTask);
         Assert.Equal(200m, source.SelectedValue); Assert.Equal(1000m, source.SourceNet);
         var propose = new ProposeAccountingFiscalCorrectionV1(Guid.NewGuid(), selection, source.PreparationVersion, period, DocumentDate, "SENTETIK 2/10 miktar düzeltmesi");
@@ -54,7 +54,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await using var scope = run.Factory.Services.CreateAsyncScope(); var services = scope.ServiceProvider;
         var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
         var healthy = FiscalCorrectionOwner(services, company, request);
-        var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, "5", 2m, "resale");
+        var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, FiscalSqlSourceVersion(request), 2m, "resale");
         var source = await healthy.PreviewAsync(selection, _ => Task.CompletedTask);
         var command = new ProposeAccountingFiscalCorrectionV1(Guid.NewGuid(), selection, source.PreparationVersion, period, DocumentDate, "SENTETIK rollback");
         var metadata = CorrectionMetadata(Guid.Parse("f0420000-0000-4000-8000-000000000001"), "rollback", false);
@@ -74,7 +74,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await using var scope = run.Factory.Services.CreateAsyncScope(); var services = scope.ServiceProvider;
         var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
         var owner = FiscalCorrectionOwner(services, company, request);
-        var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, "5", 1m, "resale");
+        var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, FiscalSqlSourceVersion(request), 1m, "resale");
         var source = await owner.PreviewAsync(selection, _ => Task.CompletedTask);
         for (var i = 0; i < 26; i++)
             await owner.ProposeAsync(new(Guid.NewGuid(),selection,source.PreparationVersion,period,DocumentDate,"SENTETIK bounded paging"),
@@ -97,7 +97,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 services.GetRequiredService<IAuditEventCollector>(),services.GetRequiredService<IAuditTransactionWriterV1>(),TimeProvider.System,
                 services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(),new VoucherCurrencies(),
                 new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)));
-            await owner.RecordAsync(new(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,"5",1,0,
+            await owner.RecordAsync(new(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,FiscalSqlSourceVersion(request),1,0,
                 [new("resale",10m)],admission.VoucherDraftId is null ? null : 1),
                 new(VoucherChecker.ToString("D"),AccountingFiscalClassificationPermissionNamesV1.Manage,["SENTETIK"],"whole-purpose",null,"whole-purpose","Integration"),_=>Task.CompletedTask);
         }
@@ -106,7 +106,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await OpenVoucherPeriod(run); await ApproveVoucher(run,admission.VoucherDraftId!.Value,_=>Task.CompletedTask);
         await using var scope = run.Factory.Services.CreateAsyncScope(); var currentCompany=scope.ServiceProvider.GetRequiredService<ICompanyContext>(); currentCompany.Set(CompanyA);
         var correction = await FiscalCorrectionOwner(scope.ServiceProvider,currentCompany,request).PreviewAsync(
-            new(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,"5",2m,"production-input"),_=>Task.CompletedTask);
+            new(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,FiscalSqlSourceVersion(request),2m,"production-input"),_=>Task.CompletedTask);
         Assert.Equal("resale",correction.CurrentPurpose); Assert.Equal("production-input",correction.TargetPurpose); Assert.Equal(200m,correction.SelectedValue);
 
         // A separate genuinely posted invoice keeps its approved 7/3 purpose split. It is not silently
@@ -135,7 +135,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var resale = Assert.Single(candidates.Items, x => x.SourceId == split.InvoiceId && x.CurrentPurpose == "resale");
         Assert.Equal("7", production.SourceQuantity); Assert.Equal("3", resale.SourceQuantity);
         Assert.NotNull(production.Origin); Assert.NotNull(resale.Origin);
-        var selected = new AccountingFiscalCorrectionSelectionV1(split.InvoiceId, split.Lines[0].QuantityProof!.SourceLineId, "5", 2m, "resale", production.Origin);
+        var selected = new AccountingFiscalCorrectionSelectionV1(split.InvoiceId, split.Lines[0].QuantityProof!.SourceLineId, FiscalSqlSourceVersion(split), 2m, "resale", production.Origin);
         var originPreview = await candidateOwner.PreviewAsync(selected, _ => Task.CompletedTask);
         Assert.Equal((10m, 1000m, 7m, 700m, 200m), (originPreview.SourceQuantity, originPreview.SourceNet,
             originPreview.Origin!.Quantity, originPreview.Origin.Net, originPreview.SelectedValue));
@@ -144,7 +144,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await Assert.ThrowsAsync<ArgumentException>(() => candidateOwner.PreviewAsync(selected with { Quantity = 8m }, _ => Task.CompletedTask));
         Assert.Null(candidates.NextOffset);
         await Assert.ThrowsAsync<AccountingStoreException>(() => candidateOwner.PreviewAsync(
-            new(split.InvoiceId, split.Lines[0].QuantityProof!.SourceLineId, "5", 2m, "resale"), _ => Task.CompletedTask));
+            new(split.InvoiceId, split.Lines[0].QuantityProof!.SourceLineId, FiscalSqlSourceVersion(split), 2m, "resale"), _ => Task.CompletedTask));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalCorrections WHERE CompanyId=@c", ("@c", CompanyA)));
         // Unverified or corrupt retained evidence is not downgraded to the known-unsupported split case.
         var revisionHash = await run.ScalarAsync<string>("SELECT RecordHash FROM accounting.FiscalClassificationRevisions WHERE CompanyId=@c AND SourceDocumentId=@d",
@@ -222,7 +222,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var period=await run.ScalarAsync<Guid>("SELECT PeriodId FROM accounting.Journals WHERE CompanyId=@c AND Id=@id",("@c",CompanyA),("@id",posted.JournalId!.Value));
         await using var scope=run.Factory.Services.CreateAsyncScope();var services=scope.ServiceProvider;var company=services.GetRequiredService<ICompanyContext>();company.Set(CompanyA);
         var owner=FiscalCorrectionOwner(services,company,request);var db=services.GetRequiredService<AccountingDbContext>();
-        var selection=new AccountingFiscalCorrectionSelectionV1(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,"5",2m,"resale");
+        var selection=new AccountingFiscalCorrectionSelectionV1(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,FiscalSqlSourceVersion(request),2m,"resale");
         var source=await owner.PreviewAsync(selection,_=>Task.CompletedTask);var proposal=Guid.NewGuid();
         await owner.ProposeAsync(new(proposal,selection,source.PreparationVersion,period,DocumentDate,"SENTETIK late authority"),CorrectionMetadata(Guid.Parse("f0420000-0000-4000-8000-000000000001"),"late-prepare",false),_=>Task.CompletedTask);
         var decision=new DecideAccountingFiscalCorrectionV1(1,true,"SENTETIK late authority");var metadata=CorrectionMetadata(VoucherChecker,"late-approve",true);
@@ -257,7 +257,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             Assert.NotEqual(decimal.GetBits(nativeEmptySide)[3], decimal.GetBits(line.Credit)[3]);
             var owner = FiscalCorrectionOwner(services, company, request);
             var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId,
-                request.Lines[0].QuantityProof!.SourceLineId, "5", 6m, "resale");
+                request.Lines[0].QuantityProof!.SourceLineId, FiscalSqlSourceVersion(request), 6m, "resale");
             Assert.Equal(600m, (await owner.PreviewAsync(selection, _ => Task.CompletedTask)).SelectedValue);
             // These are deliberate corruption probes in this test's isolated synthetic database only.
             // Each preserves valid SQL scalar values but must fail the original posting's exact proof.
@@ -284,7 +284,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await using(var scope=run.Factory.Services.CreateAsyncScope())
         {
             var services=scope.ServiceProvider;var company=services.GetRequiredService<ICompanyContext>();company.Set(CompanyA);var owner=FiscalCorrectionOwner(services,company,request);
-            var selection=new AccountingFiscalCorrectionSelectionV1(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,"5",6m,"resale");
+            var selection=new AccountingFiscalCorrectionSelectionV1(request.InvoiceId,request.Lines[0].QuantityProof!.SourceLineId,FiscalSqlSourceVersion(request),6m,"resale");
             var source=await owner.PreviewAsync(selection,_=>Task.CompletedTask);
             for(var i=0;i<proposals.Length;i++)await owner.ProposeAsync(new(proposals[i],selection,source.PreparationVersion,period,DocumentDate,"SENTETIK shared source quantity"),CorrectionMetadata(Guid.Parse("f0420000-0000-4000-8000-000000000001"),"race-prepare-"+i,false),_=>Task.CompletedTask);
         }
@@ -321,7 +321,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 services.GetRequiredService<AccountingStore>(), services.GetRequiredService<IAuditEventCollector>(), services.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System);
             var candidate = Assert.Single((await candidateOwner.CandidatesAsync(0, _ => Task.CompletedTask)).Items,
                 x => x.SourceId == splitInvoice && x.CurrentPurpose == "production-input");
-            splitSelection = new(splitInvoice, candidate.SourceLineId, "5", 4m, "resale", candidate.Origin);
+            splitSelection = new(splitInvoice, candidate.SourceLineId, FiscalSqlSourceVersion(split), 4m, "resale", candidate.Origin);
             var preview = await candidateOwner.PreviewAsync(splitSelection, _ => Task.CompletedTask);
             foreach (var id in splitProposals)
                 await candidateOwner.ProposeAsync(new(id, splitSelection, preview.PreparationVersion, period, DocumentDate, "SENTETIK split race"),
