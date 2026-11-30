@@ -49,7 +49,7 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
                 if (previous.ActorId != scope.Actor || previous.OrderId != orderId || previous.Id != request.ConfirmationId || previous.RequestHash != requestHash) throw Fail(409);
                 var retained = Restore(previous);
                 committing = true; await tx.CommitAsync(token);
-                return new(retained, true, previous.CorrelationId);
+                return new PurchaseSupplierConfirmationWriteV1(retained, true, previous.CorrelationId);
             }
             var order = await Order(scope, orderId, request.ExpectedOrderVersion, token);
             var source = await Proof(scope, orderId, request.Document, request.Draft, token);
@@ -58,7 +58,7 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
                 scope.Actor, clock.GetUtcNow());
             if (!record.IsValid()) throw Fail(503);
             var json = JsonSerializer.Serialize(record, PurchasingJson.Options);
-            rows.Add(new() { CompanyId = scope.Company, Id = record.Id, OrderId = orderId, OrderVersion = order.Version,
+            rows.Add(new PurchaseSupplierConfirmationRow { CompanyId = scope.Company, Id = record.Id, OrderId = orderId, OrderVersion = order.Version,
                 RecordJson = json, RecordHash = Hash(json), KeyHash = key, RequestHash = requestHash, ActorId = scope.Actor, CorrelationId = metadata.CorrelationId });
             await Fence(scope, token); await db.SaveChangesAsync(token); await Fence(scope, token);
             audit.Enqueue(new AuditEventDraft(scope.Company, PurchaseSupplierConfirmationV1.Command,
@@ -69,7 +69,7 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
             await auditWriter.WritePendingAsync(tx.GetDbTransaction(), token); await Fence(scope, token);
             if (auditWriter.HasPendingDrafts) throw Fail(503);
             committing = true; await tx.CommitAsync(token);
-            return new(record, false, metadata.CorrelationId);
+            return new PurchaseSupplierConfirmationWriteV1(record, false, metadata.CorrelationId);
         }
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 or 1205 })
         { deadlock = error.InnerException is SqlException { Number: 1205 }; throw Fail(409); }
@@ -149,7 +149,7 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
         if (measured is null || measured.IsDenied || measured.CompanyId != id || measured.ActorId != actor || measured.Snapshot is null
             || measured.Snapshot.PermissionScopes.Count != permissions.Length || permissions.Any(x => !measured.Snapshot.PermissionScopes.ContainsKey(x))) throw Fail(503);
         if (!measured.Snapshot.AllowedCompanyIds.Contains(id) || permissions.Any(x => measured.Snapshot.PermissionScopes[x] is not { IsGranted: true, IsCompanyWide: true })) throw Fail(403);
-        return new(id, actor, measured.Snapshot.PermissionScopes.Values.SelectMany(x => x.RoleCodes).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(), ai);
+        return new Scope(id, actor, measured.Snapshot.PermissionScopes.Values.SelectMany(x => x.RoleCodes).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(), ai);
     }
     private async Task Fence(Scope expected, CancellationToken token)
     { var current = await Require(expected.Ai, token); if (current.Company != expected.Company || current.Actor != expected.Actor) throw Fail(403); }
@@ -163,6 +163,6 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
     private static bool Digest(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     private static bool Text(string? value) => value is { Length: > 0 and <= 128 } && value == value.Trim() && !value.Any(char.IsControl);
     private sealed record Scope(Guid Company, string Actor, IReadOnlyList<string> Roles, bool Ai);
-    private static PurchasingServiceException Fail(int status) => new(status, status == 400 ? "validation_failed" : status == 401 ? "unauthorized"
+    private static PurchasingServiceException Fail(int status) => new PurchasingServiceException(status, status == 400 ? "validation_failed" : status == 401 ? "unauthorized"
         : status == 403 ? "forbidden" : status == 404 ? "not_found" : status == 409 ? "version_conflict" : "service_unavailable");
 }
