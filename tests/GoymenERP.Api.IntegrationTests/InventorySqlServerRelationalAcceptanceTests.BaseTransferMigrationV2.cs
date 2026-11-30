@@ -67,16 +67,16 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2-DOWN-BASE");
         var plan = new PlanInventoryTransferV2(Guid.NewGuid(), receipt.Request.LocationId, "Company", CompanyA,
-            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
-            [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]); var dispatch = TransferDispatch();
+            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, BaseReceiptTime,
+            [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]); var dispatch = BaseTransferDispatch();
         await using (var stock = run.Store(CompanyA))
         {
             await stock.Store.PlanBaseAsync(plan, Metadata(run), Authorized);
             await stock.Store.DispatchBaseAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
         }
-        var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(2), [new(1, "1")]);
+        var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", BaseReceiptTime.AddHours(2), [new(1, "1")]);
         await using (var stock = run.Store(CompanyA)) await stock.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, Metadata(run), Authorized);
-        var second = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", At.AddHours(3), [new(1, "1")]);
+        var second = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", BaseReceiptTime.AddHours(3), [new(1, "1")]);
         await using (var stock = run.Store(CompanyA)) await stock.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, second, Metadata(run), Authorized);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferAcceptances WHERE TransferId=@id AND Sequence=2 AND AcceptedBucketsJson IS NOT NULL", ("@id", plan.TransferId)));
         var proofQueries = new[]
