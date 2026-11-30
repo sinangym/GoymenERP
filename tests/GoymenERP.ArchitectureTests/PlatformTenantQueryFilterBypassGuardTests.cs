@@ -349,6 +349,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // Stack merge of API-23 + API-30 (#1095, #1109) and F-005 D1 (#1102): all three fact sets are present;
             // recomputed over the union, ordinal-sorted (e549e2b4… + cff641d7… -> bfdc3f20…).
             // Re-fingerprinted for tren-1 wave 2 (trial integration): +20/-2 lines, ordinal-sorted (50273987… -> 09b1b156…).
+            // Re-fingerprinted for acceptance closure: +1 native allocation-release chronology fact (1d996247 -> b8c8bebb); existing cases retained.
             ["tools/relational_inventory/finance.txt"] =
                 // Re-fingerprinted for tren-1 wave 1: +15 facts, ordinal-sorted (bfdc3f20… -> 50273987…).
                 // Re-fingerprinted for tren-1 wave 3 (integration): +12/-2 lines, ordinal-sorted (09b1b156… -> eb0d35db…).
@@ -360,7 +361,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
                 // YOL-D45: multi-source transfer chain SQL fact added; measured 82ca704b -> 916f1841; actual SQL pending.
                 // Native Finance delegation cohort: +36 facts and one retained FQN rename; measured ab2a75ab -> cac4e328. Actual SQL and final K3 pending.
-                "1d996247c9a36f6587900bc1b9e1cc21d81cb6439203b4b114ba442db1ab597d",
+                "b8c8bebb86ef98fd1ebe5c0f339f7a22c8894b015808d69d76d13230a7001ae6",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -392,6 +393,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // GOY-UX-TEXT-FILTER-01: +1 typed-filter pre-pagination and cursor-resume SQL fact.
             // SAT-D12 force-close: +1 active-allocation-blocks SQL fact, kept ordinal-sorted.
             // Re-fingerprinted for tren-1 wave 2 (trial integration): +9 facts, ordinal-sorted (f9b96739… -> b9a25cb6…).
+            // Re-fingerprinted for acceptance closure: +1 customer-return native delegation theory x3 (0e6b280b -> 405ccd93); existing cases retained.
             ["tools/relational_inventory/inventory.txt"] =
                 // Re-fingerprinted for B-01: six plan-input allocation SQL acceptance tests added to the inventory.
                 // SAT-D262..D267: +4 average-cost ledger/port SQL facts (c005163c... -> 0b766916...), kept ordinal-sorted.
@@ -412,7 +414,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
-                "0e6b280bf258767e6248f2ffa49679ff9abca8373bfad6aa937d92bdfd6c6874",
+                "405ccd93c1050397139b384e4c69594eafaea6afa62b8a121bb83aa9091f1225",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -427,13 +429,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // company refusal) and one renamed fact, kept ordinal-sorted (991fa70f... -> 15a22a9f...).
             // RCSI deadlock-victim read closure: +3 SQL facts (the aggregate instructed and loaded SUM reads, one transfer
             // outgoing-document Serializable read), kept ordinal-sorted (15a22a9f... -> 82e1c19f...).
+            // Re-fingerprinted for acceptance closure: +1 weighing native delegation theory x3 (de87e148 -> e30a9bc0); existing cases retained.
             ["tools/relational_inventory/logistics.txt"] =
                 // Re-fingerprinted for tren-1 wave 3 (integration, stok_lojistik): +5 facts, ordinal-sorted (82e1c19f… -> 3d8ec0f2…).
                 // Re-fingerprinted for tren-1 W5 (integration): token change since the wave-4 merge (stale pin), same fact count; value from guard_fingerprint.py (3d8ec0f2… -> 2b3edb43…).
                 // AK-4 (KLN-D119): +1 piece-line kilogram fact (stored, rebuilt, 52052 Down refusal), ordinal-sorted (17b267a5… -> 04a01300…).
                 // Source candidate cf039b3eb: measured 4df55e37 -> 9e24b41f; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
-                "de87e148d1a043bd7697b6a8cd436ffb7d5b19389c1195515848790a01f6ab7e",
+                "e30a9bc0a53e74204bfa8b401b0ec3ee91819d4c651d1320d59df21b7f863dbc",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -1553,8 +1556,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityDecisionAuthorityReadSessionV1.cs"] = new("cd826fc39553041ef1033b8987b6a7b3a3e27b50fd95fb9fe63f06c56031e3d2",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 3 }),
                 // Injected exact native owner context only; explicit holder DTO, no context construction or additional database bypass.
-                // Native owner cohort: Finance18, Product2, Logistics2 and Inventory2; injected exact contexts only, explicit holder DTO creation. SQL and final K3 pending.
-                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("4d87cf2314623a952de8171e9a21bc3a0683c02a5e7288a5be8367dd06dfa5d0",
+                // Re-fingerprinted for native weighing/customer-return delegation: same database API counts; SQL and final K3 pending.
+                // Native owner cohort: Finance18, Product2, Logistics4 and Inventory2; injected exact contexts only, explicit holder DTO creation. SQL and final K3 pending.
+                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("dc4e583b2defacb7ffd26d9c2bea54a593168381a88fc2d9369946fdbf5f8ff6",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["GetDbConnection"] = 1 }),
                 // B3 supplier confirmation: SqlClient classifies only unique-key/deadlock failures; no new connection or raw SQL; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("022e03a6efdf63b1708f64555c40ee562f2fe62ad3b3790c65b51fa55f0512b6",
