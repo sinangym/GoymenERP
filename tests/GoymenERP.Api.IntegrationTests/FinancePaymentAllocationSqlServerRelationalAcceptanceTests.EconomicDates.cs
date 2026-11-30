@@ -9,6 +9,30 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanceTests
 {
     [SqlServerFact]
+    public async Task Release_before_known_allocation_date_refuses_without_poisoning_historical_SQL_snapshot()
+    {
+        await using var run = await Run.StartAsync();
+        var invoice = await run.AdmitDatedAsync(FinanceInvoiceProducerV1.Purchasing, new(2026, 11, 1), "500.00");
+        var payment = await run.RecordPaymentAsync("800.00");
+        var request = Allocate(payment, invoice.Installments[0].OpenItemId, "300.00") with { EconomicDate = new(2026, 11, 30) };
+        Assert.Equal(CommandOutcome.Succeeded, (await run.CreateAsync("chronology-create", request)).Outcome);
+        var release = new ReleaseFinanceAllocationRequest(request.AllocationId, "1", "2", "SENTETIK", new(2026, 11, 29));
+
+        Assert.Equal(CommandOutcome.ValidationFailed, (await run.ReleaseAsync("chronology-invalid-release", release)).Outcome);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.PaymentAllocations WHERE Version=1 AND ReleaseEconomicDate IS NULL"));
+        var historical = await run.AsOfAsync(new(2026, 11, 30));
+        Assert.Equal(ReadOutcome.Found, historical.Outcome);
+        Assert.Equal("200.00", Assert.Single(historical.Resource!.Items).OutstandingAmount.Money!.Amount);
+
+        var valid = release with { EconomicDate = new(2026, 11, 30) };
+        Assert.Equal(CommandOutcome.Succeeded, (await run.ReleaseAsync("chronology-valid-release", valid)).Outcome);
+        Assert.True((await run.ReleaseAsync("chronology-valid-release", valid)).IsReplay);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutgoingMoneyEvents"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.PaymentAllocations WHERE Version=2 AND ReleaseEconomicDate='2026-11-30'"));
+        Assert.Equal("500.00", Assert.Single((await run.AsOfAsync(new(2026, 11, 30))).Resource!.Items).OutstandingAmount.Money!.Amount);
+    }
+
+    [SqlServerFact]
     public async Task Verified_allocation_and_release_economic_dates_reconstruct_one_native_SQL_snapshot_and_replay_without_changing_money_or_legacy_dates()
     {
         await using var run = await Run.StartAsync();
