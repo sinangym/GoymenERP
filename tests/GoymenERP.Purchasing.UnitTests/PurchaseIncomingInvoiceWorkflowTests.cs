@@ -1,4 +1,4 @@
-﻿using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application;

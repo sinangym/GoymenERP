@@ -1,4 +1,4 @@
-﻿using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
 
 namespace GoymenERP.Purchasing.UnitTests;
 
