@@ -214,7 +214,7 @@ public sealed class WorkSalesCustomerReturnDecisionHostTests
         internal Func<string>? ActorSource;internal Action<int>? BeforeBatch;internal int Batches;
         public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid c,CancellationToken ct=default)
         {
-            ct.ThrowIfCancellationRequested();Permissions.AddRange(permissions);BeforeBatch?.Invoke(++Batches);
+            ct.ThrowIfCancellationRequested();Permissions.AddRange(permissions);Batches++;BeforeBatch?.Invoke(Batches);
             return Task.FromResult<AuthorityRevalidationBatch?>(new(c,ActorSource!(),new AuthorizationSnapshot("SENTETIK-coherent-customer-return-authority",
                 new HashSet<Guid>{c},permissions.ToDictionary(p=>p,p=>new PermissionScope(!Denied.Contains(p)&&(Extra.Contains(p)||p is SalesPermissionManifestV1.ReturnsApprove or SalesPermissionManifestV1.OrdersPriceRead),CompanyWide,
                     new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>())))));
