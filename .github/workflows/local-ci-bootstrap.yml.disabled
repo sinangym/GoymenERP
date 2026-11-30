@@ -13,7 +13,102 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  sql-regression:
+    name: Prior SQL failure regression (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [A, B, C]
+    env:
+      GOYMEN_ERP_TEST_SQLSERVER_CONNECTION: >-
+        Server=localhost,1433;Database=master;User Id=sa;Password=Ci_Relational_Only_2026;Encrypt=True;TrustServerCertificate=True
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: Ci_Relational_Only_2026
+          MSSQL_MEMORY_LIMIT_MB: "2048"
+        ports:
+          - 1433:1433
+        # Keep readiness strict while allowing a bounded startup grace.
+        # Successful probes admit the service before this grace ends.
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Ci_Relational_Only_2026' -C -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 300s
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: .NET bootstrap integrity preflight
+        run: |
+          python3 -I -S -B tools/validate_dotnet_bootstrap_integrity.py
+          python3 -I -S -B -m unittest discover -s tests/dotnet_bootstrap_integrity -p "test_*.py" -v
+          python3 -I -S -B -m unittest discover -s tests/ci_safe_trx_summary -p "test_*.py" -v
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore relational test packages
+        run: |
+          python3 -I -S -B tools/validate_dotnet_bootstrap_integrity.py
+          dotnet restore tests/GoymenERP.Api.IntegrationTests/GoymenERP.Api.IntegrationTests.csproj \
+          -noAutoResponse \
+          --configfile NuGet.Config
+
+      - name: Run source-bound prior SQL failures before full acceptance
+        run: |
+          python3 -I -S -B tools/validate_dotnet_bootstrap_integrity.py
+          python3 -I -S -B tools/verify_rcsi_relational_acceptance.py \
+          --regression-shard "${{ matrix.shard }}" \
+          --trx-output "artifacts/ci-test-results/sql-regression/broad-${{ matrix.shard }}.trx" \
+          --regression-output "artifacts/ci-sql-regression-receipts/regression-${{ matrix.shard }}.json" \
+          --source-head "${{ github.event.pull_request.head.sha || github.sha }}" \
+          --tested-commit "$(git rev-parse HEAD)"
+
+      - name: Upload source-bound SQL regression receipt
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-sql-regression-receipt-${{ matrix.shard }}
+          path: artifacts/ci-sql-regression-receipts/regression-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Produce secret-free SQL regression summary
+        if: always() && hashFiles('artifacts/ci-test-results/sql-regression/*.trx') != ''
+        run: |
+          python3 -I -S -B tools/ci/summarize_trx.py \
+          --trx-directory artifacts/ci-test-results/sql-regression \
+          --output "artifacts/ci-safe-test-summary/regression-${{ matrix.shard }}.json" \
+          --source-head "${{ github.event.pull_request.head.sha || github.sha }}" \
+          --tested-commit "$(git rev-parse HEAD)" \
+          --job sql-regression \
+          --phase sql-regression
+
+      - name: Log per-class test durations (measurement only)
+        if: always() && hashFiles('artifacts/ci-test-results/sql-regression/*.trx') != ''
+        run: |
+          python3 -I -S -B tools/ci/trx_durations.py \
+          --trx-directory artifacts/ci-test-results/sql-regression \
+          --label "regression-${{ matrix.shard }}"
+
+      - name: Upload secret-free SQL regression summary
+        if: always() && hashFiles('artifacts/ci-safe-test-summary/regression-*.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-test-summary-sql-regression-${{ matrix.shard }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/ci-safe-test-summary/regression-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 7
+
   backend-build:
+    needs: [sql-regression]
     name: Backend full build, vulnerability and migrations
     runs-on: ubuntu-latest
     steps:
@@ -147,6 +242,7 @@ jobs:
           --output artifacts/idempotency-migration.sql
 
   backend-test-group:
+    needs: [sql-regression]
     name: Backend test group (${{ matrix.unit }})
     runs-on: ubuntu-latest
     strategy:
@@ -424,6 +520,7 @@ jobs:
           printf 'release_manifest_bytes=%s\n' "$(wc -c < "$first_manifest" | tr -d '[:space:]')"
 
   frontend-static:
+    needs: [sql-regression]
     name: Frontend audit, lint and build
     runs-on: ubuntu-latest
     outputs:
@@ -453,6 +550,7 @@ jobs:
           echo "test_file_count=$count" >> "$GITHUB_OUTPUT"
 
   frontend-test:
+    needs: [sql-regression]
     name: Frontend test (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     strategy:
@@ -526,6 +624,7 @@ jobs:
           test "$total" -eq "$EXPECTED"
 
   relational-shard:
+    needs: [sql-regression]
     name: SQL Server relational shard (${{ matrix.shard }})
     runs-on: ubuntu-latest
     strategy:
@@ -620,6 +719,7 @@ jobs:
           retention-days: 7
 
   relational-rcsi:
+    needs: [sql-regression]
     name: Exact RCSI relational acceptance
     runs-on: ubuntu-latest
     env:
@@ -720,6 +820,7 @@ jobs:
           --rcsi-result "${{ needs.relational-rcsi.result }}"
 
   contract-drift:
+    needs: [sql-regression]
     name: OpenAPI contract drift
     runs-on: ubuntu-latest
     steps:
