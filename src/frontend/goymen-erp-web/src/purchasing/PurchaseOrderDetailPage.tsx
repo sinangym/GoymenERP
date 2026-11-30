@@ -1,3 +1,4 @@
+import { SupplierConfirmationPanel } from './SupplierConfirmationPanel'
 import { RecordNotesSection } from '../work/RecordNotesSection'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -426,6 +427,7 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
       namespace={namespace}
       entryGeneration={shell.routeEntryGeneration}
     /> : null}
+    {isCurrentDetail && namespace !== null ? <SupplierConfirmationPanel companyId={companyId} orderId={order.id} orderVersion={order.version} namespace={namespace} /> : null}
     {canApprove ? outcomeNotice : null}
     {canApprove && (order.status === 'Draft' || unresolved) ? <section className={styles.section}><h2>{T.approvalHeading}</h2><p>{T.approvalNote}</p>{attempt.phase === 'unknown' ? <p role="alert" className={styles.warning}>{T.approvalUnknown}</p> : null}<Button type="button" variant="primary" disabled={attempt.phase === 'submitting'} onClick={() => void sendApproval(attempt.phase === 'unknown' ? attempt.snapshot : undefined)}>{attempt.phase === 'submitting' ? T.approvalSending : attempt.phase === 'unknown' ? T.approvalRetry : T.approve}</Button></section> : null}
     {isCurrentDetail && namespace !== null && actorId !== null

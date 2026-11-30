@@ -89,6 +89,18 @@ public sealed partial class AiAnswerReceiptTests
         var stopped = new Capture(); await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new AiAnswerReceiptWriterV1(stopped, new Clock()).RecordDocumentDraftAsync(
             Company, "actor", "correlation", Document(), "7", _ => Task.CompletedTask, cts.Token)); Assert.Empty(stopped.Values);
     }
+    [Fact]
+    public async Task Native_owner_handoff_verifies_the_same_frozen_answer_hash_and_cannot_replace_company_policy_or_draft_fields()
+    {
+        var store = new Capture(); var draft = Document();
+        var id = await new AiAnswerReceiptWriterV1(store, new Clock()).RecordDocumentDraftAsync(Company, "actor", "correlation", draft, "7", _ => Task.CompletedTask);
+        var retained = Assert.Single(store.Values);
+        Assert.Equal(retained.AnswerSha256, AiAnswerReceiptWriterV1.DocumentDraftHash(Company, "7", draft with { AnswerId = id }));
+        Assert.NotEqual(retained.AnswerSha256, AiAnswerReceiptWriterV1.DocumentDraftHash(Guid.NewGuid(), "7", draft));
+        Assert.NotEqual(retained.AnswerSha256, AiAnswerReceiptWriterV1.DocumentDraftHash(Company, "8", draft));
+        Assert.NotEqual(retained.AnswerSha256, AiAnswerReceiptWriterV1.DocumentDraftHash(Company, "7", draft with { Source = draft.Source with { Sha256 = new string('c', 64) } }));
+        Assert.Null(AiAnswerReceiptWriterV1.DocumentDraftHash(Company, "7", draft with { CreatesRecord = true }));
+    }
     private static string DocumentHash(object value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
         AiCanonicalJson.Canonicalize(JsonSerializer.Serialize(value, new JsonSerializerOptions(JsonSerializerDefaults.Web))))));
     private static AiDocumentDraftResponseV1 Document()

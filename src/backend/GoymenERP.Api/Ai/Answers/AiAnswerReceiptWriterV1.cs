@@ -62,6 +62,14 @@ public sealed class AiAnswerReceiptWriterV1(IAiAnswerReceiptPersistenceV1? persi
         QuarantineFindings = Array.AsReadOnly(draft.QuarantineFindings.ToArray()),
     };
 
+    // Shared by native owner handoff: caller-provided structured data is evidence only when
+    // its exact frozen fingerprint equals the retained own answer receipt.
+    internal static string? DocumentDraftHash(Guid companyId, string policyVersion, AiDocumentDraftResponseV1 draft)
+    {
+        if (companyId == Guid.Empty || !AiAnswerReceiptRulesV1.Token(policyVersion) || draft is null || !ValidDocumentDraft(draft)) return null;
+        return Hash(JsonSerializer.Serialize(new { producer = "document-draft.v1", companyId, policyVersion, draft = FreezeDocumentDraft(draft) }, Json));
+    }
+
     private static bool ValidDocumentDraft(AiDocumentDraftResponseV1 draft) => !draft.CreatesRecord
         && AiDocumentDraftKindsV1.All.Contains(draft.DraftKind, StringComparer.Ordinal) && Tier(draft.ReadingTier)
         && draft.Source is { ByteLength: > 0 } source && AiAnswerReceiptRulesV1.Hash(source.Sha256)

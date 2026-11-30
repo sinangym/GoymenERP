@@ -49,6 +49,7 @@ public static class PurchasingModuleExtensions
         });
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PurchasingStore>();
+        services.AddScoped<IPurchaseSupplierConfirmationServiceV1, PurchaseSupplierConfirmationServiceV1>();
         services.AddScoped<PurchaseUnorderedAcceptanceStoreV1>();
         services.AddScoped<IPurchaseUnorderedAcceptanceStoreV1>(sp => sp.GetRequiredService<PurchaseUnorderedAcceptanceStoreV1>());
         services.AddScoped<IPurchaseUnorderedAcceptanceSourceV1>(sp => sp.GetRequiredService<PurchaseUnorderedAcceptanceStoreV1>());

@@ -23,6 +23,8 @@
  * Filters set in one company/actor context are dropped from the address when the context changes.
  */
 
+import { AI_DOCUMENT_DRAFT_STATE_KEY, decodeDocumentDraftHandoff } from '../ai/documentDraftContract'
+import { SUPPLIER_CONFIRMATION_TEXT } from './supplierConfirmationText'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useSearchParams } from 'react-router'
@@ -157,6 +159,9 @@ function PurchaseOrderList({ namespace }: { readonly namespace: string | null })
   const cards = useSyncExternalStore(subscribeCards, readCards, () => false)
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const draftContext = companyId && shell.activeContext && shell.sessionBinding ? { companyId, actorId: shell.activeContext.userId, sessionEpoch: shell.sessionEpoch, sessionBinding: shell.sessionBinding } : null
+  const draft = decodeDocumentDraftHandoff(location.state?.[AI_DOCUMENT_DRAFT_STATE_KEY], draftContext, 'purchasing.orders.list')
+  const handoff = draft?.draftKind === 'supplier-confirmation' && draftContext ? { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...draftContext, draft } } : undefined
   const entry = filterEntryStateOf(location.state)
   /** Filters that were set in another company/actor context are not this context's: they are not read, and are removed. */
   const foreignFilters = namespace !== null && entry !== null && entry.namespace !== namespace
@@ -291,6 +296,7 @@ function PurchaseOrderList({ namespace }: { readonly namespace: string | null })
     <header className={styles.header}>
       <div className={styles.titleRow}>
         <h1 id={HEADING_ID} className={styles.title}>{LIST_TEXT.heading}</h1>
+        {handoff ? <p>{SUPPLIER_CONFIRMATION_TEXT.selectOrder}</p> : null}
         {/* A link styled as the primary action: it navigates, so it stays a link (no button inside it). */}
         {canCreate
           ? <Link className={styles.createLink} to={PURCHASING_ROUTE[PURCHASING_CAPABILITY.orderCreate]}>{LIST_TEXT.create}</Link>
@@ -356,7 +362,7 @@ function PurchaseOrderList({ namespace }: { readonly namespace: string | null })
 
   // The cells the table and the cards share, so both say exactly the same thing.
   const orderCell = (row: PurchaseOrderSummary) => canOpen
-    ? <Link className={styles.orderLink} to={purchaseOrderDetailPath(row.id)}>{row.documentNumber ?? `…${row.id.slice(-8)}`}</Link>
+    ? <Link className={styles.orderLink} to={purchaseOrderDetailPath(row.id)} state={handoff}>{row.documentNumber ?? `…${row.id.slice(-8)}`}</Link>
     : <span className={styles.orderId}>{row.documentNumber ?? `…${row.id.slice(-8)}`}</span>
   // A2a-2 (ALS-D18): "fiyat bekliyor" beside the status, only when the server says so (a holder of the price read); never inferred.
   const statusCell = (row: PurchaseOrderSummary) => (

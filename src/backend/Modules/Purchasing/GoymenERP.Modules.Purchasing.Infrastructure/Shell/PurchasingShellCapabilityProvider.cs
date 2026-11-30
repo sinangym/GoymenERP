@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Shell;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 
 namespace GoymenERP.Modules.Purchasing.Infrastructure.Shell;
@@ -46,8 +47,9 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Shell;
 public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "PURCHASING";
+    public const string SupplierConfirmationCapabilityId = "purchasing.supplier-confirmation.record";
     // WP8 1.19: standalone purpose declarations preserve each native decision permission; invoice variance also requires its existing price read.
-    public const string OwnerContractVersion = "1.26";
+    public const string OwnerContractVersion = "1.27";
     // 1.26 ALS-D133: independent service acceptance purpose route; registration grants nothing.
     public const string UnorderedServiceControlCapabilityId = "purchasing.unordered-service-control.decide";
     public const string UnorderedCommercialReviewCapabilityId = "purchasing.unordered-commercial-review.decide";
@@ -236,6 +238,11 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
                 ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide, [PurchasingPermissionManifestV1.OrdersCreate], ImplementationAvailable: true),
             detail,
+            detail with
+            {
+                CapabilityId = SupplierConfirmationCapabilityId, ParentCapabilityId = DetailCapabilityId,
+                RequiredPermissions = [PurchasingPermissionManifestV1.OrdersRead, ErpPermissions.DocumentsFilesRead, PurchaseSupplierConfirmationV1.Permission],
+            },
             detail with
             {
                 CapabilityId = ApproveCapabilityId,

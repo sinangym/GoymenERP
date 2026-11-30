@@ -234,6 +234,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         ConfigureRequests(modelBuilder);
         ConfigureRequestLines(modelBuilder);
         ConfigureOrders(modelBuilder);
+        ConfigureSupplierConfirmations(modelBuilder);
         ConfigureOrderLines(modelBuilder);
         ConfigureAcceptances(modelBuilder);
         ConfigureDeliverySlices(modelBuilder);
@@ -921,6 +922,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
     {
         PurchasingAuditEventTenantGuard.Validate(this, companyContext);
         GuardSupplierRevisionHistory();
+        GuardSupplierConfirmations();
         GuardIncomingInvoiceSnapshots();
         GuardServiceOrders();
         GuardServiceMemberships();

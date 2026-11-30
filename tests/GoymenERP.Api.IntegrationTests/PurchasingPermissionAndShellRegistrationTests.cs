@@ -55,6 +55,20 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
     }
 
     [Fact]
+    public void Optional_supplier_confirmation_has_only_existing_native_order_document_and_confirmation_permissions_and_no_AI_activation_requirement()
+    {
+        var declaration = Assert.Single(new PurchasingShellCapabilityProvider().GetDeclarations(), x => x.CapabilityId == PurchasingShellCapabilityProvider.SupplierConfirmationCapabilityId);
+        Assert.Equal(PurchasingShellCapabilityProvider.DetailCapabilityId, declaration.ParentCapabilityId);
+        Assert.Equal(PurchasingShellCapabilityProvider.DetailRoutePath, declaration.RoutePath);
+        Assert.True(declaration.ImplementationAvailable);
+        Assert.Equal(new[] { ErpPermissions.PurchasingOrdersRead, ErpPermissions.DocumentsFilesRead, ErpPermissions.AiDocumentDraftsSupplierConfirmation }, declaration.RequiredPermissions);
+        Assert.Equal(ErpPermissions.AiDocumentDraftsSupplierConfirmation, PurchaseSupplierConfirmationV1.Permission);
+        Assert.DoesNotContain(ErpPermissions.AiPanelUse, declaration.RequiredPermissions);
+        Assert.DoesNotContain(ErpPermissions.DocumentsFilesUpload, declaration.RequiredPermissions);
+        Assert.False(ErpPermissions.IsCritical(PurchaseSupplierConfirmationV1.Permission));
+    }
+
+    [Fact]
     public void Every_owner_name_is_registered_and_nothing_else_under_purchasing()
     {
         Assert.Equal(PurchasingPermissionManifestV1.Names.Order(StringComparer.Ordinal),
@@ -94,7 +108,7 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
         var purchasing = registry.Registrations
             .Where(item => item.Owner == PurchasingShellCapabilityProvider.OwnerId)
             .ToArray();
-        Assert.Equal(36, purchasing.Length);
+        Assert.Equal(37, purchasing.Length);
         string[] published =
         [
             PurchasingShellCapabilityProvider.AdditionalCostReadCapabilityId,
@@ -124,6 +138,7 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
             PurchasingShellCapabilityProvider.ServiceOrderDetailCapabilityId,
             PurchasingShellCapabilityProvider.ServiceOrderListCapabilityId,
             PurchasingShellCapabilityProvider.ServiceOrderRevisePricesCapabilityId,
+            PurchasingShellCapabilityProvider.SupplierConfirmationCapabilityId,
             PurchasingShellCapabilityProvider.SupplierReturnWorkDecisionCapabilityId,
             PurchasingShellCapabilityProvider.SupplierReturnCapabilityId,
             PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId,

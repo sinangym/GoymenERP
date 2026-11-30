@@ -1,4 +1,5 @@
 export const PURCHASING_CAPABILITY = {
+  supplierConfirmationRecord: 'purchasing.supplier-confirmation.record',
   unorderedServiceControlDecide: 'purchasing.unordered-service-control.decide',
   unorderedCommercialReviewDecide: 'purchasing.unordered-commercial-review.decide',
   unorderedAcceptanceRecord: 'purchasing.unordered-acceptances.record',

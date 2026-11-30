@@ -43,6 +43,7 @@ public static partial class PurchasingEndpoints
     {
         MapRequests(endpoints);
         MapOrders(endpoints);
+        MapSupplierConfirmations(endpoints);
         MapSupplierRevisions(endpoints);
         MapMixedOrders(endpoints);
         MapIncomingInvoices(endpoints);
