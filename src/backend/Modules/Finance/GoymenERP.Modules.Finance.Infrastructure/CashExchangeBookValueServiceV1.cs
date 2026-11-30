@@ -228,8 +228,11 @@ public sealed partial class CashExchangeBookValueServiceV1(FinanceDbContext db, 
                 if (beforeCommit is not null) ct.ThrowIfCancellationRequested();
                 if (result.Outcome != CommandOutcome.Succeeded || !await Allowed(context, permission, ct))
                 {
+                    // A successful result/receipt is provisional until commit. Authority restored
+                    // during rollback cannot make the discarded native effect successful.
+                    var refusal = result.Outcome == CommandOutcome.Succeeded ? Failure(context, CommandOutcome.Denied) : result;
                     await tx.RollbackAsync(CancellationToken.None);
-                    return await Allowed(context, permission, ct) ? result : Failure(context, CommandOutcome.Denied);
+                    return await Allowed(context, permission, ct) ? refusal : Failure(context, CommandOutcome.Denied);
                 }
                 await tx.CommitAsync(ct); committed = true;
                 if (beforeCommit is not null)

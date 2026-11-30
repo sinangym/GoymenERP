@@ -104,6 +104,49 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
     }
 
     [SqlServerFact]
+    public async Task Book_value_precommit_refusal_remains_terminal_when_authority_returns_during_rollback_then_same_key_retries_once()
+    {
+        foreach (var approve in new[] { false, true })
+        {
+            await using var run = await Run.StartAsync(); var transfer = await run.RecordBookValueExchangeAsync(); CashExchangeBookValueViewV1 pending;
+            await using (var maker = run.OpenBookValue("SENTETIK-book-maker")) pending = (await maker.Service.ProposeAsync(maker.Context, Key("book-terminal-p"), BookRequest(transfer), default)).Resource!;
+            var authority = new BookAuthority(); var saved = false; var calls = 0; var revokedAt = 0;
+            // postSave(1), audit-scope(2), postAudit(3), receipt fences(4/5/6), precommit(7).
+            authority.BeforeRead = _ => { if (saved && ++calls == 7) { revokedAt = calls; authority.Granted = false; } };
+            var rollback = new BookRollbackRestore(() => authority.Granted = true);
+            var request = new DecideCashExchangeBookValueV1(pending.Id, "1", approve, approve ? null : "SENTETIK ret");
+            var key = Key("book-terminal");
+            await using (var checker = run.OpenBookValue("SENTETIK-book-checker", authority: authority,
+                interceptors: [new BookSavedLoss(() => saved = true), rollback]))
+            {
+                var refused = await checker.Service.DecideAsync(checker.Context, key, request, default);
+                Assert.True(saved); Assert.Equal(7, revokedAt); Assert.True(rollback.Count > 0); Assert.True(authority.Granted);
+                Assert.Equal(CommandOutcome.Denied, refused.Outcome); Assert.Null(refused.Resource); Assert.Null(refused.DecisionReceipt); Assert.False(refused.IsReplay);
+                Assert.Null(checker.Db.Database.CurrentTransaction); Assert.Empty(checker.Db.ChangeTracker.Entries());
+            }
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueDecisions"));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueCommands WHERE Command=@command AND KeyHash=@key",
+                ("@command", CashExchangeBookValueServiceV1.DecideCommand), ("@key", FinanceCommandKeys.Hash(key.IdempotencyKey))));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueCommands"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Finance.CashExchangeBookValue'"));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType=N'finance.cash-exchange.book-value-approved.v1'"));
+
+            await using var retry = run.OpenBookValue("SENTETIK-book-checker");
+            var first = await retry.Service.DecideAsync(retry.Context, key, request, default);
+            Assert.Equal(CommandOutcome.Succeeded, first.Outcome); Assert.False(first.IsReplay); Assert.NotNull(first.DecisionReceipt);
+            Assert.Equal(approve ? CashExchangeBookValueStatusV1.Approved : CashExchangeBookValueStatusV1.Rejected, first.Resource!.Status);
+            var replay = await retry.Service.DecideAsync(retry.Context with { CorrelationId = "SENTETIK-terminal-replay" }, key, request, default);
+            Assert.Equal(CommandOutcome.Succeeded, replay.Outcome); Assert.True(replay.IsReplay); Assert.Equal(first.Resource, replay.Resource);
+            Assert.Equal(first.DecisionReceipt, replay.DecisionReceipt); Assert.Equal(first.OriginalCorrelationId, replay.OriginalCorrelationId);
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueDecisions"));
+            Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashExchangeBookValueCommands"));
+            Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Finance.CashExchangeBookValue'"));
+            Assert.Equal(approve ? 1 : 0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType=N'finance.cash-exchange.book-value-approved.v1'"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashTransfers"));
+        }
+    }
+
+    [SqlServerFact]
     public async Task Book_value_postcommit_authority_loss_suppresses_response_without_claiming_the_decision_was_rolled_back()
     {
         foreach (var phase in new[] { "commit", "dispose" })
@@ -178,6 +221,13 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             if (Armed && phase == "commit") { Lost = true; loseAuthority(); }
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class BookRollbackRestore(Action restoreAuthority) : DbTransactionInterceptor
+    {
+        public int Count;
+        public override Task TransactionRolledBackAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken ct = default)
+        { Count++; restoreAuthority(); return Task.CompletedTask; }
     }
 
     private sealed class BookDecisionCommitted(Action action) : DbTransactionInterceptor
