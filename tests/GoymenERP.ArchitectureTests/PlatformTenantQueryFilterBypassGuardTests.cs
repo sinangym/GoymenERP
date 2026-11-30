@@ -239,7 +239,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Reviewed the source delta and its timeout/redaction regression; re-fingerprinted with the house producer.
     // Exact discovery, skip0 and proof gates are unchanged; independent exact-head K3 review remains pending.
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "7982b720bc2a38c988edfed745fba0c53a0654cc657af1140a43f2be6b2c2ae8";
+        "3a9a13db0be156aacbae536c048be4015d06773c548f8ab5a6c160b9852b0fa9";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
@@ -257,8 +257,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // W8: synthetic broad/shard fixtures now emit numbered, identity-bound batch TRX files;
     // negative coverage retains native failure, missing/duplicate/skip rejection and no partial proof.
     private const string ReviewedSqlServerRcsiVerifierTestsFingerprint =
-        // Measured closure source: 6241c9d2 -> 39ae41c2; existing API counts retained; full K3 pending.
-        "39ae41c2b1addacadb0f78c3a3a2f91f0e9815aa3f59434fea39122590cb85c7";
+        // Source-bound regression-only mode and three retained mandatory Work facts; full acceptance gates unchanged, K3 pending.
+        "8eafc7bd95da125c5c46cb021823e59eb738bc457166943c46a924dae35a8837";
     // The broad relational inventory, one file per module (see RelationalInventoryDirectory). Each
     // pin is its own paragraph so that two modules re-pinning their own files change lines that are
     // not adjacent and combine cleanly; a file's owner is its module, the pin line is central.
