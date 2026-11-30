@@ -712,11 +712,16 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             phase = "inventory_multiple_positions_accept";
             await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accept, Metadata(run), Authorized);
             var source = (await owner.Movements.ReadMovementsAsync(receipt.Request.LabelId)).Single(x => x.Kind == StockMovementKind.Receipt).Lines.Single();
+            // Return to a second block bucket at the CURRENT physical location. Returning to the
+            // emptied origin would violate the ledger's one-physical-place invariant before the guards under test.
+            var returnPosition = source.Position.Relocate(source.Position.Custodian, plan.DestinationLocationId).WithBlock(BlockState.Blocked);
             var returned = new StockMovement(Guid.NewGuid(), CompanyA, StockMovementKind.Return, BaseReceiptTime.AddHours(3),
                 new StockSourceReference("test.actual-unused-return", Guid.NewGuid()),
-                [StockMovementLine.InBaseUnit(source.Position, StockDirection.In, source.PhysicalQuantity.Binding!, 1m)]);
+                [StockMovementLine.InBaseUnit(returnPosition, StockDirection.In, source.PhysicalQuantity.Binding!, 1m)]);
             phase = "inventory_multiple_positions_return";
             await owner.Movements.RecordMovementAsync(returned, Metadata(run));
+            Assert.Equal(2, await owner.DbContext.PhysicalBalances.OfType<BaseUnitBalanceRow>()
+                .CountAsync(row => row.LabelId == receipt.Request.LabelId && row.BaseQuantity > 0m));
             var version = (await owner.DbContext.Labels.SingleAsync(x => x.Id == receipt.Request.LabelId)).Version.ToString(CultureInfo.InvariantCulture);
             var allocation = new CreatePhysicalSalesAllocationV2(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), receipt.Request.Source.ProductId,
                 receipt.Request.Source.ExpectedProductVersion, receipt.Request.LabelId, version, "1", "SENTETIK multiple live positions", null);
