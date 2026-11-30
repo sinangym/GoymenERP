@@ -2910,10 +2910,13 @@ it.each([
  {kind:excessKind,cap:excessCap,preview:excessPreview,reason:null,packageDate:false},
  {kind:countKind,cap:countCap,preview:countPreview,reason:'SENTETIK count decision',packageDate:false},
  {kind:scrapKind,cap:scrapCap,preview:scrapPreview,reason:'SENTETIK scrap decision',packageDate:false},
-])('retains selected delegation original body/key after first403, renewal and remount for $kind',async owner=>{
+].flatMap(owner=>[404,503].map(unavailableStatus=>({...owner,unavailableStatus}))))('retains selected delegation original body/key after first403, renewal and remount for $kind with unavailable preview $unavailableStatus',async owner=>{
  Object.assign(IDENTITY,{authenticationSessionBinding:'SENTETIK-selected-delegation-postcommit403'})
  const capabilities=[owner.cap],ownerPath=`/work/decisions/${owner.kind}/${id}`,route=`/onaylarim/${owner.kind}/${id}`
  const delegation='dddddddd-0000-4000-8000-0000000000f1';let posts=0
+ let phase:'initial'|'renewed-remount'|'retry'='initial'
+ const ownerTimeline:{phase:string;method:string;url:string}[]=[]
+ const expectedTimeline=(...steps:readonly [string,string][])=>steps.map(([phase,method])=>({phase,method,url:ownerTimeline[0]!.url}))
  const calls=installFetch({capabilities,respond:(url,init)=>{
   if(url.includes('/work/delegations?'))return json({companyId:COMPANY_A,page:0,hasMore:false,people:[],items:[{
    id:delegation,companyId:COMPANY_A,kind:owner.kind,approverPermission:'SENTETIK-native-approver',
@@ -2921,7 +2924,9 @@ it.each([
    version:'1',recordedByUserId:COMPANY_B,recordedAtUtc:'2026-11-27T00:00:00Z',reason:'SENTETIK selected delegation',
    revokedByUserId:null,revokedAtUtc:null,revocationReason:null}]})
   if(!url.includes(ownerPath))return undefined
-  if(init?.method!=='POST')return json(owner.preview)
+  ownerTimeline.push({phase,method:init?.method??'GET',url})
+  // The native pending preview is unavailable after commit. Restored receipt replay must not need it.
+  if(init?.method!=='POST')return posts===0?json(owner.preview):problem(owner.unavailableStatus)
   if(++posts===1){capabilities.splice(0);return problem(403)}
   return json({companyId:COMPANY_A,kind:owner.kind,itemId:id,state:'Approved',replayed:true,originalCorrelationId:'SENTETIK-retained'},200,
    {'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-retained'})
@@ -2933,12 +2938,15 @@ it.each([
  const choice=await screen.findByRole('combobox',{name:T.delegationChoice})
  await screen.findByRole('option',{name:/SENTETIK selected delegation/})
  fireEvent.change(choice,{target:{value:delegation}})
+ expect(ownerTimeline).toHaveLength(1);expect(ownerTimeline[0]!.url.endsWith(ownerPath)).toBe(true)
+ expect(ownerTimeline).toEqual(expectedTimeline(['initial','GET']))
  fireEvent.click(screen.getByRole('button',{name:T.approve}))
  await waitFor(()=>expect(document.querySelector('[data-state="not-found"]')).not.toBeNull())
  expect(screen.queryByText(T.done)).toBeNull();expect(screen.queryByRole('button',{name:T.retry})).toBeNull()
  const first=calls.filter(c=>c.url.includes(ownerPath)&&c.method==='POST');expect(first).toHaveLength(1)
  expect(first[0]!.body).toMatchObject({expectedVersion:owner.preview.sourceVersion,approve:true,reason:owner.reason,delegationId:delegation})
- cleanup();capabilities.push(owner.cap);let currentShell:ShellState|null=null
+ expect(ownerTimeline).toEqual(expectedTimeline(['initial','GET'],['initial','POST']))
+ cleanup();capabilities.push(owner.cap);phase='renewed-remount';let currentShell:ShellState|null=null
  mount(route,false,undefined,state=>{currentShell=state})
  await waitFor(()=>{
   expect(currentShell).not.toBeNull();const state=currentShell!
@@ -2947,11 +2955,15 @@ it.each([
   expect(state.routeEntryKey).toBe(route);expect(state.verifiedEntryGeneration).toBe(state.routeEntryGeneration)
   expect(capabilityFailClosed(state)).toBe(false);expect(hasCapability(state,owner.cap)).toBe(true)
  })
- await screen.findByText(T.unknown)
- expect(calls.filter(c=>c.url.includes(ownerPath)&&c.method==='GET')).toHaveLength(1)
+ await screen.findByText(T.unknown);await screen.findByText(T.priorDecisionPending)
+ expect(screen.getByText(`${T.version}: ${owner.preview.sourceVersion}`)).toBeTruthy()
+ expect(screen.queryByRole('button',{name:T.approve})).toBeNull();expect(screen.queryByRole('button',{name:T.reject})).toBeNull()
+ expect(ownerTimeline).toEqual(expectedTimeline(['initial','GET'],['initial','POST']))
+ phase='retry'
  fireEvent.click(screen.getByRole('button',{name:T.retry}));await screen.findByText(T.done)
  const writes=calls.filter(c=>c.url.includes(ownerPath)&&c.method==='POST');expect(writes).toHaveLength(2)
  expect(writes[1]!.body).toEqual(writes[0]!.body)
  expect(writes[1]!.headers['Idempotency-Key']).toBe(writes[0]!.headers['Idempotency-Key'])
- expect(calls.filter(c=>c.url.includes(ownerPath)&&c.method==='GET')).toHaveLength(1)
+ await screen.findByText(T.priorDecisionResolved)
+ expect(ownerTimeline).toEqual(expectedTimeline(['initial','GET'],['initial','POST'],['retry','POST']))
 })
