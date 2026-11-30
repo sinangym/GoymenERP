@@ -158,7 +158,8 @@ public sealed partial class WorkDecisionHostTests
             var fence = new WorkDecisionExecutionFenceV1(); Authority = new(Raw, fence); Delegations.Authority = Authority;
             Source = new(kind) { CompanyId = actualCompany ?? Company }; Owner = new(Authority, Source, Events);
             Host = new(company, new User(actualActor, actualCompany), correlation, Authority, [Source], Delegations, fence, Owner, Owner,
-                delegationLeases: new FixtureDelegationLeaseFactory(Delegations, Events));
+                delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Allowed,
+                    Events.Add, () => Assert.Equal("owner.dispose", Events.Last())));
         }
     }
     private sealed class RawAuthority : IErpAuthorityRevalidationService
@@ -184,33 +185,6 @@ public sealed partial class WorkDecisionHostTests
             return Task.FromResult(Scope(permission));
         }
     }
-    // Synthetic lifetime protocol only. SQL read/range-lock acceptance is covered separately.
-    private sealed class FixtureDelegationLeaseFactory(Delegations reader, List<string> events) : IWorkDecisionDelegationLeaseFactoryV1
-    {
-        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
-        {
-            if (await reader.FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
-            events.Add("lease.open");
-            return new FixtureLease(reader, events);
-        }
-        private sealed class FixtureLease(Delegations reader, List<string> events) : IWorkDecisionDelegationLeaseV1
-        {
-            private bool disposed;
-            public void RequireCurrent(CancellationToken token)
-            {
-                token.ThrowIfCancellationRequested();
-                Assert.False(disposed);
-                if (!reader.Allowed) throw new WorkDecisionException(403);
-            }
-            public void RequireOwnerCompleted(CancellationToken token)
-            {
-                RequireCurrent(token);
-                Assert.Equal("owner.dispose", events.Last());
-            }
-            public void Dispose() { Assert.False(disposed); disposed = true; events.Add("lease.dispose"); }
-        }
-    }
-
     private sealed class Delegations : IWorkDelegationReaderV1
     {
         public bool Allowed = true; public int Calls; public IErpAuthorityRevalidationService Authority = null!;
