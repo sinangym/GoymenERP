@@ -198,6 +198,7 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
   const expensePayment = kind === 'finance.expense-payment.v1'
   const reversal = isWorkReversalKind(kind)
   const delegatedReleaseReceipt = hasDelegatedPostCommitRelease(kind)
+    && typeof attempt.pendingPayload?.delegationId === 'string'
   const receiptRetryKind = delegatedReleaseReceipt || salesCustomerReturn || salesContractDiscount || salesRemainderChange || salesRiskException || salesOverDeliveryRequest || salesDiscount || salesPriceFloor || identityAccessGrant || salesQuoteConversion || salesRequest || organizationCompanyTaxId || sourceVoucher || inventoryCostCancellation || inventoryCost || invoiceLineCogs || manufacturingCost || mapping || catalog || journalReversal || accountingPeriod || normalJournal || nativeFinance || expensePayment || reversal || officialSales || officialImport || partyCreditLimit || priceList || ibanChange || kind === 'inventory.transfer-loss.v1' || kind === 'inventory.transfer-overage.v1'
   const historicalRetry = receiptRetryKind && attempt.hasPendingRetry
   const [reconcilingHistorical, setReconcilingHistorical] = useState(historicalRetry)
