@@ -1475,6 +1475,8 @@ it.each([
 
 // Only the native owners with a postcommit release fence keep a first 403 ambiguous.
 const releaseFencedCommands = [
+ {kind:'sales.invoice.v1',request},
+ {kind:'sales.subcontract-invoice.v1',request},
  {kind:priceKind,request},
  {kind:'purchasing.goods-receipt-batch.v1',request:{...request,approve:false,reason:'SENTETIK native receipt rejection'}},
  {kind:'sales.request.v1',request},
@@ -1500,7 +1502,7 @@ describe('native owner postcommit authorization boundary',()=>{
   expect((await sendWorkDecision(company,ownerKind,id,command,'SENTETIK-frozen',report)).type).toBe('refused')
   expect(report).not.toHaveBeenCalled() // Existing scoped-attempt observer reports ordinary refused401.
  })
- it.each(['sales.order-draft.v1','sales.invoice.v1','sales.subcontract-invoice.v1','finance.cash-account.v1'] as const)('preserves first403 refusal for unrelated %s',async ownerKind=>{
+ it.each(['sales.order-draft.v1','finance.cash-account.v1'] as const)('preserves first403 refusal for unrelated %s',async ownerKind=>{
   const report=vi.fn();vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}',{status:403})))
   expect((await sendWorkDecision(company,ownerKind,id,request,'SENTETIK-unrelated',report)).type).toBe('refused');expect(report).not.toHaveBeenCalled()
  })

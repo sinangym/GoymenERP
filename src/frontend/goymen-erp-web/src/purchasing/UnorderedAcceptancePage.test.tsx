@@ -54,6 +54,15 @@ async function fill() {
   fireEvent.change(screen.getByLabelText(T.reason),{target:{value:'SENTETIK acil teslim'}})
   return user
 }
+function knownOccurrence() {
+  return { source: { companyId: COMPANY_A, acceptanceId: id(20), acceptanceLineId: id(21), version: 1,
+    supplierPartyId: supplier.partyId, companyAccountId: supplier.companyAccountId,
+    subject: { kind: 'Goods', productId: product.productId, productVersion: product.productVersion }, unitId: unit.unitId,
+    acceptedQuantity: '2', uninvoicedQuantity: '2', occurredAtUtc: '2026-11-28T06:00:00Z',
+    evidence: { documentId: document.id, documentVersion: 2, sha256: document.sha256, sourceLineId: 'SENTETIK-line' }, controlEvidence: [],
+    declaration: { businessDate: '2026-11-27', reason: null } }, partyVersion: supplier.partyVersion, accountVersion: supplier.accountVersion,
+    unitProfile: { profileId: unit.profileId, version: 8 }, recordedBy: IDENTITY.userId, recordedAtUtc: '2026-11-28T06:01:00Z' }
+}
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();sessionStorage.clear();Object.assign(IDENTITY,{authenticationSessionBinding:null})})
 it('records only a real occurrence with native owner versions/document provenance and preserves the unknown original retry',async()=>{
   let sends=0
@@ -94,13 +103,7 @@ it('does not read or write under a missing NOPO route capability',async()=>{
 })
 
 it('reloads a known occurrence using only receipt authority without opening broad master pickers', async () => {
-  const occurrence = { source: { companyId: COMPANY_A, acceptanceId: id(20), acceptanceLineId: id(21), version: 1,
-    supplierPartyId: supplier.partyId, companyAccountId: supplier.companyAccountId,
-    subject: { kind: 'Goods', productId: product.productId, productVersion: product.productVersion }, unitId: unit.unitId,
-    acceptedQuantity: '2', uninvoicedQuantity: '2', occurredAtUtc: '2026-11-28T06:00:00Z',
-    evidence: { documentId: document.id, documentVersion: 2, sha256: document.sha256, sourceLineId: 'SENTETIK-line' }, controlEvidence: [],
-    declaration: { businessDate: '2026-11-27', reason: null } }, partyVersion: supplier.partyVersion, accountVersion: supplier.accountVersion,
-    unitProfile: { profileId: unit.profileId, version: 8 }, recordedBy: IDENTITY.userId, recordedAtUtc: '2026-11-28T06:01:00Z' }
+  const occurrence = knownOccurrence()
   const calls = installFetch({ capabilities: [C.unorderedAcceptanceRecord], respond: url => url.endsWith('/physical-options')
     ? json({ occurrence, locations: [], searchWindowFull: false, baseUnit: { unitId: unit.unitId, unitProfileId: unit.profileId, unitProfileVersion: 8, scale: 0 } }) : undefined })
   mount(`/nopo-test?acceptanceId=${id(20)}&lineId=${id(21)}`)
@@ -108,4 +111,37 @@ it('reloads a known occurrence using only receipt authority without opening broa
   expect(screen.queryByLabelText(P.kg)).toBeNull()
   expect(calls.filter(c => c.url.includes('/physical-options'))).toHaveLength(1)
   expect(calls.some(c => /form-suppliers|product-candidates|form-units/.test(c.url))).toBe(false)
+})
+
+
+it.each([[409,'concurrent_change'],[422,'validation_failed']] as const)('retains physical receipt retry after unknown and %s/%s without another stock attempt',async(status,code)=>{
+ const occurrence=knownOccurrence();let count=0
+ const calls=installFetch({capabilities:[C.unorderedAcceptanceRecord],respond:(url,init)=>{
+  if(url.endsWith('/physical-options'))return json({occurrence,locations:[{locationId:id(30),locationCode:'DEP-1',locationName:'SENTETIK depo',siteName:'SENTETIK tesis'}],searchWindowFull:false})
+  if(url.endsWith('/physical-receipt')&&init?.method==='POST'){
+   count++;if(count===1)return problem(403);if(count===2)return problem(status,{code})
+   const physical=JSON.parse(String(init.body))
+   return json({record:{occurrence,physical,recordedBy:IDENTITY.userId,recordedAtUtc:'2026-11-28T06:02:00Z',stock:{
+    companyId:COMPANY_A,receiptId:physical.receiptId,acceptanceId:occurrence.source.acceptanceId,acceptanceLineId:occurrence.source.acceptanceLineId,
+    acceptanceVersion:'1',productId:product.productId,productVersion:product.productVersion,unitId:unit.unitId,
+    unitProfileId:unit.profileId,unitProfileVersion:8,acceptedQuantity:'2',businessDate:'2026-11-27',occurredAtUtc:occurrence.source.occurredAtUtc,
+    lotId:physical.lotId,labelId:physical.labelId,labelVersion:'1',movementId:physical.movementId,quantityKg:physical.measuredQuantityKg,pieceCount:null,originalCorrelationId:'SENTETIK-original'
+   }},isReplay:true,originalCorrelationId:'SENTETIK-original'},201,{'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-original'})
+  }
+  return undefined
+ }})
+ mount(`/nopo-test?acceptanceId=${id(20)}&lineId=${id(21)}`)
+ const user=userEvent.setup()
+ await screen.findByRole('option',{name:'SENTETIK tesis — DEP-1 — SENTETIK depo'})
+ await user.selectOptions(screen.getByRole('combobox',{name:P.location}),id(30))
+ fireEvent.change(screen.getByLabelText(P.label),{target:{value:'SENTETIK-physical-retry'}})
+ fireEvent.change(screen.getByLabelText(P.kg),{target:{value:'2'}})
+ await user.click(screen.getByRole('button',{name:P.save}));await screen.findByText(P.unknown)
+ await user.click(screen.getByRole('button',{name:P.retry}));await waitFor(()=>expect(count).toBe(2))
+ expect(screen.getByText(P.unknown)).not.toBeNull();expect(screen.getByLabelText(P.label).matches(':disabled')).toBe(true)
+ await user.click(screen.getByRole('button',{name:P.retry}));await screen.findByText(P.done)
+ const writes=calls.filter(c=>c.url.endsWith('/physical-receipt'))
+ expect(writes).toHaveLength(3)
+ expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
+ for(const write of writes){expect(write.headers['Idempotency-Key']).toBe(writes[0].headers['Idempotency-Key']);expect(write.body).toEqual(writes[0].body)}
 })

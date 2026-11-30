@@ -120,3 +120,17 @@ it.each([[409,'same_key_payload_mismatch'],[409,'unknown-conflict'],[422,'unknow
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify({code}),{status})))
  expect((await recordUnorderedPhysicalReceipt(scope,source,request,'SENTETIK',()=>scope)).type).toBe('unknown')
 })
+
+
+it.each([[409,'concurrent_change'],[422,'validation_failed']] as const)('keeps unknown replay %s/%s bound to its original body and key',async(status,code)=>{
+ const replay={...receipt(),isReplay:true}
+ const fetcher=vi.fn().mockResolvedValueOnce(new Response('{}',{status:403}))
+  .mockResolvedValueOnce(new Response(JSON.stringify({code}),{status}))
+  .mockResolvedValueOnce(new Response(JSON.stringify(replay),{status:201,headers:{'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-original'}}))
+ vi.stubGlobal('fetch',fetcher)
+ const key='SENTETIK-original-unknown'
+ expect((await recordUnorderedPhysicalReceipt(scope,source,request,key,()=>scope)).type).toBe('unknown')
+ expect((await recordUnorderedPhysicalReceipt(scope,source,request,key,()=>scope,true)).type).toBe('unknown')
+ expect(await recordUnorderedPhysicalReceipt(scope,source,request,key,()=>scope,true)).toMatchObject({type:'applied',replayed:true})
+ for(const call of fetcher.mock.calls){expect(call[1].headers['Idempotency-Key']).toBe(key);expect(JSON.parse(call[1].body)).toEqual(request)}
+})

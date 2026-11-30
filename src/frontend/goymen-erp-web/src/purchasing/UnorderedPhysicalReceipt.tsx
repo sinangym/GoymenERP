@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useScopedCommandAttempt } from '../settings/useCommandAttempt'
 import { Field } from '../ui/Field'
@@ -34,12 +34,14 @@ export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendi
     enabled: initialOptions === undefined, retry: false, gcTime: 0, staleTime: 0,
     queryFn: ({ signal }) => fetchUnorderedPhysicalOptions(scope, occurrence, readScope, signal),
   })
+  const unknownRetry = useRef(false)
   const attempt = useScopedCommandAttempt<UnorderedPhysicalRequest, Receipt>(
     `purchasing.unordered-physical-receipt:${source.acceptanceId}:${source.acceptanceLineId}`,
     (request, key) => {
       const current = live.current
-      return recordUnorderedPhysicalReceipt(current.scope, current.occurrence, request, key, current.readScope)
+      return recordUnorderedPhysicalReceipt(current.scope, current.occurrence, request, key, current.readScope, unknownRetry.current)
     }, isUnorderedPhysicalRequest)
+  useLayoutEffect(() => { unknownRetry.current = attempt.status.kind === 'unknown' }, [attempt.status.kind])
   useEffect(() => { onPendingChange(attempt.hasPendingRetry || attempt.status.kind === 'busy') }, [attempt.hasPendingRetry, attempt.status.kind, onPendingChange])
   const data = initialOptions ?? (options.data?.type === 'ok-single' && !options.isFetching ? options.data.data : null)
   const frozen = attempt.status.kind === 'busy' || attempt.hasPendingRetry || attempt.status.kind === 'applied' || data?.existingReceipt !== undefined

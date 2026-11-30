@@ -134,7 +134,8 @@ export async function fetchUnorderedPhysicalOptionsById(scope: UnorderedAcceptan
   } catch { return current(scope, readScope, signal) ? { type: 'network-error' } : { type: 'fence-stale' } }
 }
 export async function recordUnorderedPhysicalReceipt(scope: UnorderedAcceptanceScope, original: UnorderedAcceptanceRecord,
-  request: UnorderedPhysicalRequest, key: string, readScope: () => UnorderedAcceptanceScope | null): Promise<CommandOutcome<UnorderedPhysicalReceipt>> {
+  request: UnorderedPhysicalRequest, key: string, readScope: () => UnorderedAcceptanceScope | null,
+  unknownRetry = false): Promise<CommandOutcome<UnorderedPhysicalReceipt>> {
   if (!current(scope, readScope) || scope.companyId !== original.source.companyId || !isUnorderedPhysicalRequest(request)
     || request.expectedAcceptanceVersion !== String(original.source.version)) return { type: 'unknown', reason: 'unexpected' }
   try {
@@ -149,6 +150,8 @@ export async function recordUnorderedPhysicalReceipt(scope: UnorderedAcceptanceS
     }
     // A late response authority fence can follow a committed transaction. Keep the original key and body.
     if ([401, 403].includes(response.status)) return { type: 'unknown', reason: 'unexpected' }
+    // Replay lookup can fail without disproving an earlier committed attempt.
+    if (unknownRetry && [409, 422].includes(response.status)) return { type: 'unknown', reason: 'unexpected' }
     // These native host refusals precede commit and leave no physical receipt. A known refusal
     // must release the form so a duplicate label or invalid quantity can be corrected.
     // Same-key payload mismatch and unrecognized conflicts cannot settle an unknown attempt.
