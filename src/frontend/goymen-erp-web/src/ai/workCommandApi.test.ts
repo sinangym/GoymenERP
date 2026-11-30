@@ -5,7 +5,7 @@ const previewId = '33333333-3333-4333-8333-333333333333'
 const response = () => ({ companyId: company, status: 'Previewed', reasonCode: null, approvalId: null, resultVersion: null, isReplay: false,
   preview: { previewId, previewHash: 'a'.repeat(64), toolId: WORK_COMMAND_TOOLS.complete, toolVersion: '1', targetKind: 'work.personal-task',
     targetId: task, targetVersion: '9007199254740993', canonicalCommandJson: JSON.stringify({ taskId: task, expectedVersion: '9007199254740993' }),
-    differenceJson: '{}', expiresAtUtc: '2026-12-01T08:00:00Z', requiresSecondApproval: false, requiresStepUp: false } })
+    differenceJson: '{}', expiresAtUtc: '2026-12-01T08:00:00Z', requiresSecondApproval: true, requiresStepUp: true } })
 describe('strict human Work command transport', () => {
   it('retains an actual task version beyond JavaScript integer precision', () => {
     expect(decodeWorkCommandResult(response(), company)?.preview?.targetVersion).toBe('9007199254740993')

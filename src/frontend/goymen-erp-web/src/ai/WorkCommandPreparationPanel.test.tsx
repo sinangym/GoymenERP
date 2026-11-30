@@ -17,10 +17,10 @@ vi.mock('./workCommandApi', async importOriginal => ({ ...await importOriginal<t
 beforeEach(() => { sessionStorage.clear(); state.companyId = company; state.generation = 1; state.capabilities = ['ai.panel.use'] })
 afterEach(() => { cleanup(); vi.resetAllMocks(); sessionStorage.clear() })
 function noteResult(status: WorkCommandResult['status'] = 'Previewed'): WorkCommandResult {
-  return { companyId: company, status, reasonCode: null, approvalId: status === 'Approved' || status === 'Executed' ? approval : null,
+  return { companyId: company, status, reasonCode: null, approvalId: status === 'Approved' || status === 'SecondApproved' || status === 'Executed' ? approval : null,
     resultVersion: status === 'Executed' ? '1' : null, isReplay: false, preview: { previewId, previewHash: 'a'.repeat(64), toolId: WORK_COMMAND_TOOLS.note,
       toolVersion: '1', targetKind: 'work.record-note', targetId: parent, targetVersion: 'append:' + 'b'.repeat(64), canonicalCommandJson: JSON.stringify({ recordType: 'sales-order-draft', recordId: parent, body: 'SENTETIK' }),
-      differenceJson: '{}', expiresAtUtc: '2026-12-01T08:00:00Z', requiresSecondApproval: false, requiresStepUp: false } }
+      differenceJson: '{}', expiresAtUtc: '2026-12-01T08:00:00Z', requiresSecondApproval: true, requiresStepUp: true } }
 }
 async function notePreview() {
   const user = userEvent.setup()
@@ -39,15 +39,17 @@ describe('three native Work commands require concrete human review', () => {
   })
   it('binds the actual parent and uses separate human approval and execution with original hash', async () => {
     vi.mocked(workCommandRequest).mockResolvedValueOnce({ type: 'ok', data: noteResult() })
-      .mockResolvedValueOnce({ type: 'ok', data: noteResult('Approved') }).mockResolvedValueOnce({ type: 'ok', data: noteResult('Executed') })
+      .mockResolvedValueOnce({ type: 'ok', data: noteResult('Approved') }).mockResolvedValueOnce({ type: 'ok', data: noteResult('SecondApproved') }).mockResolvedValueOnce({ type: 'ok', data: noteResult('Executed') })
     render(<WorkCommandPreparationPanel companyId={company} record={record} />)
     const user = await notePreview()
     expect(workCommandRequest).toHaveBeenCalledOnce()
     expect(JSON.parse((vi.mocked(workCommandRequest).mock.calls[0][2] as { argumentsJson: string }).argumentsJson)).toEqual({ recordType: record.type, recordId: parent, body: 'SENTETIK' })
     await user.click(screen.getByRole('button', { name: T.approve }))
+    expect((await screen.findByRole('button', { name: T.execute }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: T.review }))
     await user.click(await screen.findByRole('button', { name: T.execute }))
     await screen.findByText(T.status.Executed)
-    expect(vi.mocked(workCommandRequest).mock.calls[2].slice(0, 3)).toEqual([company, `/${previewId}/execute`, { previewHash: 'a'.repeat(64), approvalId: approval }])
+    expect(vi.mocked(workCommandRequest).mock.calls[3].slice(0, 3)).toEqual([company, `/${previewId}/execute`, { previewHash: 'a'.repeat(64), approvalId: approval }])
     expect(fetchMyTasks).not.toHaveBeenCalled(); expect(searchWorkPeople).not.toHaveBeenCalled()
   })
   it('creates a preview only from actual company people selection without implicit execution', async () => {
@@ -89,17 +91,59 @@ describe('three native Work commands require concrete human review', () => {
   })
   it('after an unknown execution only reads the original durable preview across remount', async () => {
     vi.mocked(workCommandRequest).mockResolvedValueOnce({ type: 'ok', data: noteResult() }).mockResolvedValueOnce({ type: 'ok', data: noteResult('Approved') })
-      .mockResolvedValueOnce({ type: 'unknown' }).mockResolvedValueOnce({ type: 'unknown' }).mockResolvedValueOnce({ type: 'ok', data: noteResult('Executed') })
+      .mockResolvedValueOnce({ type: 'ok', data: noteResult('SecondApproved') }).mockResolvedValueOnce({ type: 'unknown' }).mockResolvedValueOnce({ type: 'unknown' }).mockResolvedValueOnce({ type: 'ok', data: noteResult('Executed') })
     const view = render(<WorkCommandPreparationPanel companyId={company} record={record} />)
-    const user = await notePreview(); await user.click(screen.getByRole('button', { name: T.approve })); await user.click(await screen.findByRole('button', { name: T.execute }))
+    const user = await notePreview(); await user.click(screen.getByRole('button', { name: T.approve })); await user.click(screen.getByRole('button', { name: T.review })); await user.click(await screen.findByRole('button', { name: T.execute }))
     await screen.findByText(T.unknown)
     expect(screen.queryByRole('button', { name: T.execute })).toBeNull()
     view.unmount(); render(<WorkCommandPreparationPanel companyId={company} record={record} />)
-    await waitFor(() => expect(workCommandRequest).toHaveBeenCalledTimes(4))
+    await waitFor(() => expect(workCommandRequest).toHaveBeenCalledTimes(5))
     expect((screen.getByRole('button', { name: T.prepare }) as HTMLButtonElement).disabled).toBe(true)
     await user.click(screen.getByRole('button', { name: T.review }))
     await screen.findByText(T.status.Executed)
-    expect(vi.mocked(workCommandRequest).mock.calls.slice(3).map(call => call.slice(0, 3))).toEqual([[company, `/${previewId}`], [company, `/${previewId}`]])
+    expect(vi.mocked(workCommandRequest).mock.calls.slice(4).map(call => call.slice(0, 3))).toEqual([[company, `/${previewId}`], [company, `/${previewId}`]])
+  })
+  it('uses the authorized second-human read and own password without persisting the password or enabling execution', async () => {
+    vi.mocked(workCommandRequest).mockResolvedValueOnce({ type:'ok',data:noteResult('Approved') })
+      .mockResolvedValueOnce({ type:'ok',data:noteResult('SecondApproved') })
+    render(<WorkCommandPreparationPanel companyId={company} record={record} />)
+    const user=userEvent.setup()
+    await user.type(screen.getByRole('textbox',{name:T.secondReference}),previewId)
+    await user.click(screen.getByRole('button',{name:T.secondReview}))
+    const input=await screen.findByLabelText(T.password)
+    expect(input.getAttribute('type')).toBe('password')
+    await user.type(input,'SyntheticOnly!Password')
+    await user.click(screen.getByRole('button',{name:T.secondApprove}))
+    await screen.findByText(T.status.SecondApproved)
+    expect(vi.mocked(workCommandRequest).mock.calls.map(call=>call.slice(0,3))).toEqual([
+      [company,`/${previewId}/second-review`],
+      [company,`/${previewId}/second-approve`,{previewHash:'a'.repeat(64),approvalId:approval,password:'SyntheticOnly!Password'}],
+    ])
+    expect(Object.values(sessionStorage).join('')).not.toContain('SyntheticOnly!Password')
+    expect(screen.queryByRole('button',{name:T.execute})).toBeNull()
+    expect(screen.queryByLabelText(T.password)).toBeNull()
+  })
+  it.each(['permission_missing','session_invalid','owner_failed'])('preserves unresolved original recovery reference after own read refusal %s and remount',async reasonCode=>{
+    vi.mocked(workCommandRequest).mockResolvedValueOnce({type:'ok',data:noteResult()})
+      .mockResolvedValueOnce({type:'ok',data:noteResult('Approved')})
+      .mockResolvedValueOnce({type:'ok',data:noteResult('SecondApproved')})
+      .mockResolvedValueOnce({type:'unknown'})
+      .mockResolvedValue({type:'ok',data:{companyId:company,status:'Refused',reasonCode,preview:null,approvalId:null,resultVersion:null,isReplay:false}})
+    const view=render(<WorkCommandPreparationPanel companyId={company} record={record}/>),user=await notePreview()
+    await user.click(screen.getByRole('button',{name:T.approve}));await user.click(screen.getByRole('button',{name:T.review}))
+    await user.click(await screen.findByRole('button',{name:T.execute}));await screen.findByText(T.unknown)
+    await user.click(screen.getByRole('button',{name:T.review}));await screen.findByText(T.unresolved)
+    expect(Object.values(sessionStorage)).toContain(previewId)
+    expect(screen.queryByRole('region',{name:T.preview})).toBeNull()
+    expect(screen.queryByRole('button',{name:T.reset})).toBeNull()
+    expect((screen.getByRole('button',{name:T.prepare}) as HTMLButtonElement).disabled).toBe(true)
+    view.unmount();render(<WorkCommandPreparationPanel companyId={company} record={record}/>)
+    await screen.findByText(T.unresolved);expect(Object.values(sessionStorage)).toContain(previewId)
+    expect((screen.getByRole('button',{name:T.prepare}) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('button',{name:T.execute})).toBeNull()
+    expect(vi.mocked(workCommandRequest).mock.calls.filter(call=>call[1].endsWith('/execute'))).toHaveLength(1)
+    expect(vi.mocked(workCommandRequest).mock.calls.filter(call=>call[1].endsWith('/preview'))).toHaveLength(1)
+    expect(vi.mocked(workCommandRequest).mock.calls.slice(4).every(call=>call[1]===`/${previewId}`&&call[2]===undefined)).toBe(true)
   })
   it('does not display or act on a late preview after company or route binding changes', async () => {
     let resolve!: (result: WorkCommandReply) => void

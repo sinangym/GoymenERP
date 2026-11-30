@@ -275,9 +275,10 @@ public sealed class AiCommandPipelineTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Own_HTTP_read_reconciles_the_actual_execution_receipt_after_a_lost_response(bool lostOwnerResponse)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Own_HTTP_read_reconciles_the_actual_execution_receipt_after_a_lost_response(bool lostOwnerResponse, bool denyRead)
     {
         // The real endpoint and pipeline share this ledger and synthetic owner, rather than returning
         // an impossible mocked GET receipt. No SQL/production provider or command activation occurs.
@@ -287,24 +288,7 @@ public sealed class AiCommandPipelineTests
         var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
         await harness.SecondApproveAsync(view, approval.ApprovalId!.Value);
         harness.Tool.ThrowAfterApplying = lostOwnerResponse;
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
-        builder.Services.AddAuthentication();
-        builder.Services.AddAuthorization(options => options.AddPolicy(ErpPermissions.AiPanelUse,
-            policy => policy.RequireAuthenticatedUser()));
-        builder.Services.AddSingleton(harness.Service());
-        builder.Services.AddSingleton<IAiCommandLedgerV1>(harness.Ledger);
-        builder.Services.AddSingleton<ICompanyContext>(harness.CompanyScope);
-        builder.Services.AddSingleton<ICurrentUser>(harness.User);
-        builder.Services.AddSingleton<IErpAuthorityRevalidationService>(harness.Authority);
-        await using var app = builder.Build();
-        app.Use(async (http, next) =>
-        {
-            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Actor.ToString("D"))], "Synthetic"));
-            await next();
-        });
-        app.UseAuthorization();
-        app.MapAiWorkCommandEndpoints();
+        await using var app = WorkEndpointApp(harness);
         await app.StartAsync();
         using var client = app.GetTestClient();
         var route = $"/api/v1/ai/work-commands/{view.PreviewId:D}";
@@ -315,9 +299,21 @@ public sealed class AiCommandPipelineTests
         // The browser lost this response. Current source version no longer matches the preview;
         // only the exact original receipt may reconcile it.
         harness.Tool.TargetVersion = "rv-after-native-effect";
+        if (denyRead) harness.Authority.Revoke(ToolPermission);
         using var reconciliation = await client.GetAsync(route);
         Assert.Equal(HttpStatusCode.OK, reconciliation.StatusCode);
         var recovered = (await reconciliation.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!;
+        if (denyRead)
+        {
+            // This is the actual endpoint body the Panel must keep unresolved, not a business refusal.
+            Assert.Equal("Refused", recovered.Status);
+            Assert.Equal(AiCommandReasonCodesV1.PermissionMissing, recovered.ReasonCode);
+            Assert.Null(recovered.Preview); Assert.Null(recovered.ApprovalId); Assert.Null(recovered.ResultVersion);
+            Assert.False(recovered.IsReplay);
+            Assert.Equal(AiCommandStateV1.Unknown, (await harness.Ledger.GetAsync(Company, view.PreviewId))!.State);
+            Assert.Single(harness.Tool.Executions); Assert.Empty(harness.Tool.Lookups);
+            return;
+        }
         Assert.Equal("Executed", recovered.Status);
         Assert.True(recovered.IsReplay);
         Assert.Equal("rv-2", recovered.ResultVersion);
@@ -330,6 +326,97 @@ public sealed class AiCommandPipelineTests
         Assert.Equal(command.CommandContext.IdempotencyKey, lookup.CommandContext.IdempotencyKey);
         Assert.Single(harness.Ledger.Events, item => item.Kind == AiCommandEventKindV1.Executed);
         await app.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("Previewed")]
+    [InlineData("Approved")]
+    [InlineData("SecondApproved")]
+    public async Task Own_read_restores_each_unexecuted_preview_state_under_the_original_binding(string state)
+    {
+        var h = new Harness(); var view = (await h.Service().ProposeAsync(Proposal())).Preview!;
+        if (state != "Previewed")
+        {
+            var first = await h.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+            if (state == "SecondApproved") await h.SecondApproveAsync(view, first.ApprovalId!.Value);
+        }
+        var read = await h.Service().ReadOwnAsync(view.PreviewId);
+        Assert.Equal(state, read.Status.ToString()); Assert.Equal(view.PreviewHash, read.Preview!.PreviewHash);
+        Assert.Empty(h.Tool.Executions); Assert.Empty(h.Tool.Lookups);
+    }
+
+    [Fact]
+    public async Task HTTP_second_human_reads_the_native_preview_and_verifies_own_password_before_preparer_execution()
+    {
+        const string workTool = "work.record-note-add.v1";
+        var h = new Harness(toolId: workTool);
+        var view = (await h.Service().ProposeAsync(Proposal(toolId: workTool))).Preview!;
+        var first = await h.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        await using var app = WorkEndpointApp(h); await app.StartAsync(); using var client = app.GetTestClient();
+        var route = $"/api/v1/ai/work-commands/{view.PreviewId:D}";
+        using var self = await client.PostAsJsonAsync(route + "/second-approve", new { previewHash = view.PreviewHash, approvalId = first.ApprovalId, password = "SENTETIK-dogru" });
+        Assert.Equal(AiCommandReasonCodesV1.SamePerson, (await self.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!.ReasonCode);
+        h.User = new TestUser(OtherActor, Company, OtherCompany);
+        using var own = await client.GetAsync(route); Assert.Equal(HttpStatusCode.NotFound, own.StatusCode);
+        using var review = await client.GetAsync(route + "/second-review");
+        var seen = (await review.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!;
+        Assert.Equal("Approved", seen.Status); Assert.Equal(view.PreviewHash, seen.Preview!.PreviewHash);
+        Assert.Equal(view.CanonicalCommandJson, seen.Preview.CanonicalCommandJson);
+        using var wrong = await client.PostAsJsonAsync(route + "/second-approve", new { previewHash = view.PreviewHash, approvalId = first.ApprovalId, password = "SENTETIK-wrong" });
+        Assert.Equal(AiCommandReasonCodesV1.StepUpRequired, (await wrong.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!.ReasonCode);
+        using var second = await client.PostAsJsonAsync(route + "/second-approve", new { previewHash = view.PreviewHash, approvalId = first.ApprovalId, password = "SENTETIK-dogru" });
+        var approved = (await second.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!;
+        Assert.Equal("SecondApproved", approved.Status);
+        Assert.True(approved.Preview!.RequiresSecondApproval); Assert.True(approved.Preview.RequiresStepUp);
+        Assert.Empty(h.Tool.Executions);
+        using var reread = await client.GetAsync(route + "/second-review");
+        Assert.Equal("SecondApproved", (await reread.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!.Status);
+        h.User = new TestUser(Actor, Company, OtherCompany);
+        using var preparer = await client.GetAsync(route);
+        Assert.Equal("SecondApproved", (await preparer.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!.Status);
+        using var execute = await client.PostAsJsonAsync(route + "/execute", new { previewHash = view.PreviewHash, approvalId = first.ApprovalId });
+        Assert.Equal("Executed", (await execute.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!.Status);
+        Assert.Single(h.Tool.Executions); Assert.Single(h.StepUp.VerifiedActors);
+    }
+
+    [Theory]
+    [InlineData("company")]
+    [InlineData("permission")]
+    [InlineData("record")]
+    [InlineData("hash")]
+    [InlineData("approval")]
+    [InlineData("expiry")]
+    public async Task HTTP_second_approval_preserves_existing_company_permission_owner_hash_approval_and_expiry_fences(string loss)
+    {
+        const string workTool = "work.record-note-add.v1";
+        var h = new Harness(toolId: workTool);
+        var view = (await h.Service().ProposeAsync(Proposal(toolId: workTool))).Preview!;
+        var first = await h.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        h.User = new TestUser(OtherActor, Company, OtherCompany);
+        switch (loss)
+        {
+            case "company": ((CompanyContext)h.CompanyScope).Set(OtherCompany); break;
+            case "permission": h.Authority.Revoke(ToolPermission); break;
+            case "record": h.Tool.CanRead = false; break;
+            case "expiry": h.Time.Advance(TimeSpan.FromMinutes(15)); break;
+        }
+        await using var app = WorkEndpointApp(h); await app.StartAsync(); using var client = app.GetTestClient();
+        var route = $"/api/v1/ai/work-commands/{view.PreviewId:D}";
+        using var response = await client.PostAsJsonAsync(route + "/second-approve", new
+        {
+            previewHash = loss == "hash" ? new string('f', 64) : view.PreviewHash,
+            approvalId = loss == "approval" ? Guid.NewGuid() : first.ApprovalId!.Value,
+            password = "SENTETIK-dogru",
+        });
+        if (loss == "company") Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        else
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var result = (await response.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!;
+            Assert.Contains(result.Status, new[] { "Refused", "Invalidated" });
+            Assert.Null(result.Preview); Assert.Null(result.ApprovalId);
+        }
+        Assert.Empty(h.Tool.Executions); Assert.Empty(h.StepUp.VerifiedActors);
     }
 
     [Theory]
@@ -944,6 +1031,29 @@ public sealed class AiCommandPipelineTests
         }
 
         return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
+    }
+
+    private static WebApplication WorkEndpointApp(Harness harness)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddAuthentication();
+        builder.Services.AddAuthorization(options => options.AddPolicy(ErpPermissions.AiPanelUse,
+            policy => policy.RequireAuthenticatedUser()));
+        builder.Services.AddScoped(_ => harness.Service());
+        builder.Services.AddSingleton<IAiCommandLedgerV1>(harness.Ledger);
+        builder.Services.AddSingleton<ICompanyContext>(harness.CompanyScope);
+        builder.Services.AddScoped<ICurrentUser>(_ => harness.User);
+        builder.Services.AddSingleton<IErpAuthorityRevalidationService>(harness.Authority);
+        var app = builder.Build();
+        app.Use(async (http, next) =>
+        {
+            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, harness.User.UserId!)], "Synthetic"));
+            await next();
+        });
+        app.UseAuthorization();
+        app.MapAiWorkCommandEndpoints();
+        return app;
     }
 
     private sealed class Harness

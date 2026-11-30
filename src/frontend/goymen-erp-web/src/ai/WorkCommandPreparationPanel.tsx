@@ -31,36 +31,44 @@ function Body({ companyId, actorId, binding, record }: { readonly companyId: str
   const [title, setTitle] = useState(''), [details, setDetails] = useState(''), [assignee, setAssignee] = useState(''), [due, setDue] = useState(''), [body, setBody] = useState(''), [taskId, setTaskId] = useState('')
   const [result, setResult] = useState<WorkCommandResult | null>(null), [busy, setBusy] = useState(false), [unknown, setUnknown] = useState(false), [notice, setNotice] = useState<string | null>(null)
   const [retainedId, setRetainedId] = useState<string | null>(null), [storageFailed, setStorageFailed] = useState(false)
+  const [reviewScope, setReviewScope] = useState<'own' | 'second'>('own'), [secondReference, setSecondReference] = useState(''), [password, setPassword] = useState('')
   const storage = `goymen.ai.work-command.v1:${binding}`
   const alive = useRef(true), sequence = useRef(0)
   const active = useRef({ binding, companyId, actorId })
   active.current = { binding, companyId, actorId }
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   function current(ticket: number) { return alive.current && ticket === sequence.current && active.current.binding === binding && active.current.companyId === companyId && active.current.actorId === actorId }
-  function retain(id: string | null) {
+  function retain(id: string | null, scope = reviewScope) {
     setRetainedId(id)
-    try { if (id === null) sessionStorage.removeItem(storage); else sessionStorage.setItem(storage, id) }
+    try { if (id === null) sessionStorage.removeItem(storage); else sessionStorage.setItem(storage, scope === 'own' ? id : JSON.stringify({ id, scope })) }
     catch { setStorageFailed(true); setNotice(T.storage) }
   }
-  function receive(reply: WorkCommandReply, existingId: string | null) {
-    if (reply.type !== 'ok') { setUnknown(existingId !== null); setNotice(reply.type === 'http' && (reply.status === 401 || reply.status === 403) ? T.forbidden : T.unavailable); return }
-    setResult(reply.data); setUnknown(reply.data.status === 'Unknown')
-    if (reply.data.preview) retain(reply.data.preview.previewId)
-    if (terminal(reply.data)) retain(null)
+  function receive(reply: WorkCommandReply, existingId: string | null, scope = reviewScope) {
+    if (reply.type !== 'ok') { setResult(null); setUnknown(existingId !== null); setNotice(reply.type === 'http' && (reply.status === 401 || reply.status === 403) ? T.forbidden : T.unavailable); return }
+    // A denied read says nothing about a previously admitted command's outcome. Keep only its
+    // recovery reference, never stale human facts, until the owner supplies a definitive receipt.
+    const unresolvedRead = existingId !== null && (['Disabled', 'Unavailable', 'NotFound'].includes(reply.data.status)
+      || reply.data.status === 'Refused')
+    setReviewScope(scope); setResult(reply.data); setUnknown(unresolvedRead || reply.data.status === 'Unknown')
+    if (unresolvedRead) { setNotice(T.unresolved); return }
+    if (reply.data.preview) retain(reply.data.preview.previewId, scope)
+    if (terminal(reply.data) || scope === 'second' && reply.data.status === 'SecondApproved') retain(null)
   }
-  async function review(id = retainedId) {
+  async function review(id = retainedId, scope = reviewScope, recovering = true) {
     if (!id || busy) return
     const ticket = ++sequence.current, snapshot = boundary.capture(); setBusy(true); setNotice(null)
-    const answer = await workCommandRequest(companyId, `/${encodeURIComponent(id)}`)
+    const answer = await workCommandRequest(companyId, `/${encodeURIComponent(id)}${scope === 'second' ? '/second-review' : ''}`)
     if (!current(ticket)) return
     setBusy(false); if (answer.type === 'http') boundary.report(answer.status, snapshot)
     if (answer.type === 'ok' && answer.data.preview && answer.data.preview.previewId !== id) { receive({ type: 'unknown' }, id); return }
-    receive(answer, id)
+    receive(answer, recovering ? id : null, scope)
   }
   useEffect(() => {
     let id: string | null = null
     try { id = sessionStorage.getItem(storage) } catch { setStorageFailed(true); setNotice(T.storage) }
-    if (id !== null && isWellFormedId(id) && id !== '00000000-0000-0000-0000-000000000000') { setRetainedId(id); setUnknown(true); setNotice(T.restored); void review(id) }
+    let scope: 'own' | 'second' = 'own'
+    if (id?.startsWith('{')) { try { const saved = JSON.parse(id); id = saved.scope === 'second' ? saved.id : null; scope = 'second' } catch { id = null } }
+    if (typeof id === 'string' && isWellFormedId(id) && id !== '00000000-0000-0000-0000-000000000000') { setRetainedId(id); setUnknown(true); setNotice(T.restored); setReviewScope(scope); void review(id, scope) }
     // One mount is one exact actor/company/route binding; it is replaced when that binding changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -109,14 +117,15 @@ function Body({ companyId, actorId, binding, record }: { readonly companyId: str
       const returned = workCommandArguments(reply.data.preview.toolId, reply.data.preview.canonicalCommandJson)
       if (reply.data.preview.toolId !== toolId || returned === null || !sameFields(returned, fields)) { receive({ type: 'unknown' }, null); return }
     }
-    receive(reply, null)
+    receive(reply, null, 'own')
   }
-  async function act(action: 'approve' | 'execute' | 'reject') {
+  async function act(action: 'approve' | 'execute' | 'reject' | 'second-approve') {
     const preview = result?.preview
-    if (busy || unknown || storageFailed || !preview || action === 'execute' && (!result?.approvalId || result.status !== 'Approved' && result.status !== 'SecondApproved')) return
+    if (busy || unknown || storageFailed || !preview || action === 'second-approve' && (reviewScope !== 'second' || !password || result?.status !== 'Approved' || !result.approvalId) || action === 'execute' && (reviewScope !== 'own' || (preview.requiresSecondApproval || preview.requiresStepUp) && result?.status !== 'SecondApproved') || action === 'execute' && (!result?.approvalId || result.status !== 'Approved' && result.status !== 'SecondApproved')) return
     const ticket = ++sequence.current, snapshot = boundary.capture(); setBusy(true); setNotice(null)
     // The immutable server preview ID/hash and approval ID are reused; edited form inputs never enter execution.
-    const request = action === 'execute' ? { previewHash: preview.previewHash, approvalId: result!.approvalId } : { previewHash: preview.previewHash }
+    const request = action === 'second-approve' ? { previewHash: preview.previewHash, approvalId: result!.approvalId, password } : action === 'execute' ? { previewHash: preview.previewHash, approvalId: result!.approvalId } : { previewHash: preview.previewHash }
+    setPassword('')
     const reply = await workCommandRequest(companyId, `/${preview.previewId}/${action}`, request)
     if (!current(ticket)) return
     setBusy(false); if (reply.type === 'http') boundary.report(reply.status, snapshot)
@@ -127,6 +136,10 @@ function Body({ companyId, actorId, binding, record }: { readonly companyId: str
   }
   const preview = result?.preview, fields = preview ? workCommandArguments(preview.toolId, preview.canonicalCommandJson) : null
   return <section aria-label={T.heading}><h3>{T.heading}</h3><p>{T.scope}</p><p>{T.sourceOnly}</p>
+    <form onSubmit={event => { event.preventDefault(); if (!busy && !retainedId && isWellFormedId(secondReference)) void review(secondReference, 'second', false) }}><fieldset disabled={busy || retainedId !== null}>
+      <Field label={T.secondReference}>{props => <input {...props} value={secondReference} onChange={event => setSecondReference(event.target.value)} />}</Field>
+      <Button type="submit" disabled={!isWellFormedId(secondReference)}>{T.secondReview}</Button>
+    </fieldset></form>
     <form onSubmit={event => void prepare(event)}><fieldset disabled={locked}>
       <Field label={T.family}>{props => <select {...props} value={family} onChange={event => { setFamily(event.target.value as typeof family); setAssignee(''); setTaskId(''); setNotice(null) }}>
         {createAllowed && <option value="create">{T.create}</option>}<option value="note">{T.note}</option>{completeAllowed && <option value="complete">{T.complete}</option>}
@@ -143,14 +156,19 @@ function Body({ companyId, actorId, binding, record }: { readonly companyId: str
       {partial && <p>{T.partial}</p>}<Button type="submit" disabled={locked || loading || family === 'note' && !record}>{T.prepare}</Button>
     </fieldset></form>
     {busy && <p role="status">{T.busy}</p>}{notice && <p role="alert">{notice}</p>}{unknown && <p role="status">{T.unknown}</p>}
-    {result && <p role="status">{T.status[result.status]}</p>}
+    {result && !unknown && <p role="status">{T.status[result.status]}</p>}
     {preview && fields && <section aria-label={T.preview}><h4>{T.preview}</h4><dl>{Object.entries(fields).map(([key, value]) => <div key={key}><dt>{T.fields[key as keyof typeof T.fields]}</dt><dd>{value ?? '—'}</dd></div>)}
       <dt>{T.expires}</dt><dd>{preview.expiresAtUtc}</dd><dt>{T.hash}</dt><dd>{preview.previewHash}</dd></dl>
       {(preview.requiresSecondApproval || preview.requiresStepUp) && <p>{T.second}</p>}
-      {result?.status === 'Previewed' && !unknown && <><Button type="button" disabled={busy || storageFailed} onClick={() => void act('approve')}>{T.approve}</Button><Button type="button" disabled={busy || storageFailed} onClick={() => void act('reject')}>{T.reject}</Button></>}
-      {(result?.status === 'Approved' || result?.status === 'SecondApproved') && !unknown && <Button type="button" disabled={busy || storageFailed || preview.requiresSecondApproval && result.status !== 'SecondApproved' || preview.requiresStepUp} onClick={() => void act('execute')}>{T.execute}</Button>}
+      {reviewScope === 'own' && result?.status === 'Previewed' && !unknown && <><Button type="button" disabled={busy || storageFailed} onClick={() => void act('approve')}>{T.approve}</Button><Button type="button" disabled={busy || storageFailed} onClick={() => void act('reject')}>{T.reject}</Button></>}
+      <Field label={T.shareReference}>{props => <input {...props} readOnly value={preview.previewId} />}</Field>
+      {reviewScope === 'second' && result?.status === 'Approved' && !unknown && <form onSubmit={event => { event.preventDefault(); void act('second-approve') }}><fieldset disabled={busy || storageFailed}>
+        <Field label={T.password}>{props => <input {...props} type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} />}</Field>
+        <Button type="submit" disabled={!password}>{T.secondApprove}</Button>
+      </fieldset></form>}
+      {reviewScope === 'own' && (result?.status === 'Approved' || result?.status === 'SecondApproved') && !unknown && <Button type="button" disabled={busy || storageFailed || (preview.requiresSecondApproval || preview.requiresStepUp) && result.status !== 'SecondApproved'} onClick={() => void act('execute')}>{T.execute}</Button>}
     </section>}
     {retainedId && <Button type="button" disabled={busy} onClick={() => void review()}>{T.review}</Button>}
-    {result && terminal(result) && !storageFailed && <Button type="button" onClick={() => { setResult(null); setUnknown(false); setNotice(null); setTaskId(''); setRefresh(value => value + 1) }}>{T.reset}</Button>}
+    {result && (terminal(result) || reviewScope === 'second' && result.status === 'SecondApproved') && !unknown && !storageFailed && <Button type="button" onClick={() => { setResult(null); setUnknown(false); setNotice(null); setReviewScope('own'); setPassword(''); setSecondReference(''); setTaskId(''); setRefresh(value => value + 1) }}>{T.reset}</Button>}
   </section>
 }

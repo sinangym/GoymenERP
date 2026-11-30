@@ -472,13 +472,15 @@ public sealed class AiCommandPipeline(
             return missing!;
         }
 
-        if (record.State != AiCommandStateV1.Approved)
+        if (record.State != AiCommandStateV1.Approved
+            && !(record.State == AiCommandStateV1.SecondApproved && string.Equals(record.SecondApprovedBy, caller.ActorId, StringComparison.Ordinal)))
             return await TerminalAsync(caller, record, cancellationToken);
 
         // Tool permission alone does not grant access to the target record's content.
         var (_, bindingFailure) = await CheckBindingAsync(caller, record,
             bindToPreparer: string.Equals(caller.ActorId, record.ActorId, StringComparison.Ordinal), cancellationToken);
-        return bindingFailure ?? new AiCommandPipelineResultV1(AiCommandStatusV1.Approved,
+        return bindingFailure ?? new AiCommandPipelineResultV1(
+            record.State == AiCommandStateV1.SecondApproved ? AiCommandStatusV1.SecondApproved : AiCommandStatusV1.Approved,
             Preview: View(record), ApprovalId: record.ApprovalId);
     }
 

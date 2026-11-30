@@ -10,7 +10,10 @@ export const WORK_COMMAND_TEXT = {
   noRecord: 'Not eklemek için desteklenen gerçek bir ERP kaydı açık olmalıdır.', partial: 'Kaynak listesi sınırlı bir sayfadır; görünmeyen kayıtlar tamamlanmış sayılmaz.',
   restored: 'Kayıtlı önizleme ve sonucu sunucudan yeniden okunuyor.', storage: 'Önizlemenin yeniden açılma kaydı tutulamadı; sonucu doğrulamadan yeni işlem başlatmayın.',
   sourceOnly: 'Kişi ve görevler mevcut şirketin yetkili Work kaynaklarından seçilir. Serbest kayıt kimliği girilmez.',
-  expires: 'Önizleme son kullanımı', hash: 'Görülen işlem parmak izi', second: 'Bu işlem ek insan doğrulaması istiyor; mevcut hazırlık ekranı bunu otomatik tamamlamaz.',
+  expires: 'Önizleme son kullanımı', hash: 'Görülen işlem parmak izi', second: 'Hazırlayandan ve ilk onaylayandan farklı, yetkili kişi kendi parolasıyla ikinci onayı verir. Ardından hazırlayan kayıtlı sonucu kontrol edip yürütür.',
+  secondReference: 'İkinci onay için paylaşılan önizleme referansı', secondReview: 'Paylaşılan önizlemeyi incele',
+  shareReference: 'İkinci onaylayana iletilecek önizleme referansı', password: 'Kendi hesabınızın parolası', secondApprove: 'Parolamla ikinci onayı ver',
+  unresolved: 'Güncel erişim veya kaynak doğrulanamadı; önceki işlemin sonucu hâlâ belirsiz. Aynı kayıtlı referans korunur, yeni işlem başlatılamaz.',
   fields: { title: 'Başlık', details: 'Açıklama', assigneeUserId: 'Atanan kişi kimliği', dueAtUtc: 'Son tarih (UTC)', recordType: 'Bağlı kayıt türü', recordId: 'Bağlı kayıt kimliği', body: 'Not', taskId: 'Görev kimliği', expectedVersion: 'Beklenen sürüm' },
   status: { Disabled: 'AI komut hattı kapalı', Unavailable: 'Kaynak kullanılamıyor', Refused: 'İşlem reddedildi', Invalid: 'Hazırlık geçersiz', NotFound: 'Kayıt bulunamadı', Previewed: 'İnceleme bekliyor', Approved: 'Önizleme onaylandı', SecondApproved: 'İkinci onay kaydedildi', Executed: 'Work işlemi kaydedildi', Rejected: 'Önizleme iptal edildi', Invalidated: 'Önizleme geçerliliğini yitirdi', Unknown: 'Sonuç doğrulanamadı' },
 } as const
