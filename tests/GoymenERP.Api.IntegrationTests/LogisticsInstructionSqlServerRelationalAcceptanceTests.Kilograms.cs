@@ -136,7 +136,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             source.EnteredBy.Append(run.Actor), source.EnteredByComplete, run.Actor, DateTimeOffset.UtcNow, allocation);
     }
 
-    private static KilogramStoreScope KilogramStore(Run run, Guid companyId, bool interceptAudit = true, bool injectCompanyDrift = false)
+    private static KilogramStoreScope KilogramStore(Run run, Guid companyId, bool interceptAudit = true, bool injectCompanyDrift = false, params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] extra)
     {
         var auditScope = run.Factory.Services.CreateScope();
         var realCompany = auditScope.ServiceProvider.GetRequiredService<ICompanyContext>(); realCompany.Set(companyId);
@@ -147,6 +147,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         var options = new DbContextOptionsBuilder<LogisticsDbContext>()
             .UseSqlServer(run.Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", LogisticsDbContext.Schema));
         if (interceptAudit) options.AddInterceptors(new AuditSaveChangesInterceptor(collector, company));
+        if (extra.Length > 0) options.AddInterceptors(extra);
         var context = new LogisticsDbContext(options.Options, company);
         return new(context, new LogisticsWeighingDifferenceStore(context, company, collector, TimeProvider.System, writer), auditScope, company);
     }

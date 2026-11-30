@@ -58,6 +58,7 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
         or WorkDecisionHostV1.ProductPackageStandard
         or WorkDecisionHostV1.LogisticsDispatchNote
         or WorkDecisionHostV1.LogisticsPlanExcess
+        or WorkDecisionHostV1.LogisticsWeighingDifference
         or WorkDecisionHostV1.InventoryStockCount
         or WorkDecisionHostV1.InventoryStockScrap;
     private sealed class DeferredFactory(IServiceProvider provider) : IWorkDecisionDelegationLeaseFactoryV1
@@ -93,7 +94,7 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
     }
 
     private static bool IsProductOwner(string kind) => kind is WorkDecisionHostV1.ProductPriceList or WorkDecisionHostV1.ProductPackageStandard;
-    private static bool IsLogisticsOwner(string kind) => kind is WorkDecisionHostV1.LogisticsDispatchNote or WorkDecisionHostV1.LogisticsPlanExcess;
+    private static bool IsLogisticsOwner(string kind) => kind is WorkDecisionHostV1.LogisticsDispatchNote or WorkDecisionHostV1.LogisticsPlanExcess or WorkDecisionHostV1.LogisticsWeighingDifference;
     private static bool IsInventoryOwner(string kind) => kind is WorkDecisionHostV1.InventoryStockCount or WorkDecisionHostV1.InventoryStockScrap;
 
     public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source,

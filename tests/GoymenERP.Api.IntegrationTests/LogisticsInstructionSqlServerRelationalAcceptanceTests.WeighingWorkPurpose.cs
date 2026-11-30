@@ -48,25 +48,24 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     public async Task Work_weighing_delegation_revoked_after_actual_owner_save_rolls_back_native_approval_receipt_and_audit()
     {
         await using var run = await Run.StartAsync(); var note = await KilogramNoteAsync(run);
-        await using var scope = KilogramStore(run, CompanyA);
+        await using var proof = await NativeFinanceDelegationProofV1.CreateAsync(run.Factory.DatabaseConnectionString, CompanyA,
+            WorkDecisionHostV1.LogisticsWeighingDifference, LogisticsPermissionManifestV1.WeighingDifferencesApprove);
+        var initialClock = proof.Clock.Now;
+        var saved = new FinanceDelegationLeaseSaved(() => proof.Clock.Now = initialClock.AddHours(2)) { Enabled = false };
+        await using var scope = KilogramStore(run, CompanyA, extra: [saved]);
         var source = (await scope.Store.ReadSourceAsync(note))!; var record = WeighingPurposePendingRecord(run, source);
         await scope.Store.StoreAsync(run.Envelope("weigh-work-revoke-record"), Hash("weigh-work-revoke-record"), record, source, _ => Task.CompletedTask);
-        var saved = false;
-        bool Allowed()
-        {
-            if (scope.Context.ChangeTracker.Entries<WeighingDifferenceRecordRow>().Any(row => row.Entity.RecordId == record.RecordId
-                && row.Entity.Status == 3 && row.State == EntityState.Unchanged)) saved = true;
-            return !saved;
-        }
-        var user = new PlanExcessWorkUser(); var host = WeighingPurposeHost(scope, user, Allowed);
-        var body = new WorkDecisionRequestV1("1", true, null, Guid.NewGuid()); var key = "weigh-work-revoke-approve";
+        saved.Saved = false; saved.Enabled = true;
+        var user = new PlanExcessWorkUser { UserId = proof.Target.ToString("D") }; var host = WeighingPurposeHost(scope, user, () => true, proof: proof);
+        var body = new WorkDecisionRequestV1("1", true, null, proof.Id); var key = "weigh-work-revoke-approve";
         Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.LogisticsWeighingDifference,
             record.RecordId, body, key, default))).Status);
-        Assert.True(saved); Assert.Empty(scope.Context.ChangeTracker.Entries()); Assert.False(scope.Writer.HasPendingDrafts);
+        Assert.True(saved.Saved); Assert.Empty(scope.Context.ChangeTracker.Entries()); Assert.False(scope.Writer.HasPendingDrafts);
         Assert.Null(scope.Context.Database.CurrentTransaction);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM logistics.WeighingDifferenceAttempts WHERE RecordId=@id", ("@id", record.RecordId)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Logistics.WeighingDifference' AND EntityId=@id", ("@id", record.RecordId.ToString("D"))));
-        var retry = WeighingPurposeHost(scope, user, () => true);
+        proof.Clock.Now = initialClock; saved.Enabled = false;
+        var retry = WeighingPurposeHost(scope, user, () => true, proof: proof);
         Assert.Equal("Approved", (await retry.DecideAsync(WorkDecisionHostV1.LogisticsWeighingDifference, record.RecordId, body, key, default)).State);
     }
 
@@ -105,7 +104,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     }
 
     private static WorkDecisionHostV1 WeighingPurposeHost(KilogramStoreScope scope, PlanExcessWorkUser user,
-        Func<bool> delegationAllowed, Func<bool>? permissionAllowed = null)
+        Func<bool> delegationAllowed, Func<bool>? permissionAllowed = null, NativeFinanceDelegationProofV1? proof = null)
     {
         var correlation = new CorrelationContext(); correlation.Set("SENTETIK-weigh-work", null, "Web", null, null);
         var execution = new WorkDecisionExecutionFenceV1(); var authority = new WorkDecisionAuthorityV1(new PlanApprovalAuthority(permissionAllowed ?? (() => true)), execution);
@@ -113,8 +112,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         var native = new LogisticsWeighingDifferenceService(new LogisticsWeighingDifferenceScope(scope.Company, user, authority), scope.Store,
             new(LogisticsPermissionManifestV1.WeighingDifferencesRecord, LogisticsPermissionManifestV1.WeighingDifferencesApprove, LogisticsPermissionManifestV1.WeighingDifferencesRead),
             new UnavailableLogisticsWeighingDifferencePolicyReadPort(), new UnavailableLogisticsWeighingDifferenceStockReadPort(), correlation, TimeProvider.System);
-        return new(scope.Company, user, correlation, authority, [ownerSource], new WeighingWorkDelegation(delegationAllowed), execution,
-            null!, null!, logisticsWeighingDifferences: native);
+        return new(scope.Company, user, correlation, authority, [ownerSource], (IWorkDelegationReaderV1?)proof ?? new WeighingWorkDelegation(delegationAllowed), execution,
+            null!, null!, logisticsWeighingDifferences: native, delegationLeases: proof?.Factory(scope.Company, user, correlation, scope.Context));
     }
     private sealed class WeighingWorkDelegation(Func<bool> allowed) : IWorkDelegationReaderV1
     {

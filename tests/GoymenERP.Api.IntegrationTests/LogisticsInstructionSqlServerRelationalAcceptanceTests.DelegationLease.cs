@@ -114,6 +114,59 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         }
     }
 
+    [SqlServerTheory]
+    [InlineData("commit")]
+    [InlineData("save-expiry")]
+    [InlineData("commit-expiry")]
+    public async Task Weighing_native_delegation_holds_authority_locks_through_owner_commit_and_restores_only_original_receipt(string boundary)
+    {
+        await using var run = await Run.StartAsync(); var note = await KilogramNoteAsync(run);
+        Guid id;
+        await using (var preparation = KilogramStore(run, CompanyA))
+        {
+            var source = (await preparation.Store.ReadSourceAsync(note))!;
+            var record = WeighingPurposePendingRecord(run, source); id = record.RecordId;
+            await preparation.Store.StoreAsync(run.Envelope("weigh-native-lease-record"), Hash("weigh-native-lease-record"), record, source, _ => Task.CompletedTask);
+        }
+        await using var proof = await NativeFinanceDelegationProofV1.CreateAsync(run.Factory.DatabaseConnectionString, CompanyA,
+            WorkDecisionHostV1.LogisticsWeighingDifference, LogisticsPermissionManifestV1.WeighingDifferencesApprove);
+        var initialClock = proof.Clock.Now; var approvalCommits = 0;
+        var saved = new FinanceDelegationLeaseSaved(() => proof.Clock.Now = initialClock.AddHours(2)) { Enabled = boundary == "save-expiry" };
+        var committed = new FinanceDelegationLeaseCommitted(async () =>
+        {
+            if (!saved.Saved) return;
+            await proof.AssertNativeLocksAsync(); approvalCommits++;
+            if (boundary == "commit-expiry") proof.Clock.Now = initialClock.AddHours(2);
+        });
+        var request = new WorkDecisionRequestV1("1", true, null, proof.Id);
+        const string key = "SENTETIK-weighing-native-lease", correlation = "SENTETIK-logistics-native-lease-original";
+        await using (var owner = new LogisticsNativeLeaseScope(run, proof, false, true, saved, committed))
+        {
+            if (boundary == "commit")
+                Assert.Equal(("Approved", false, correlation), Result(await owner.Host.DecideAsync(WorkDecisionHostV1.LogisticsWeighingDifference, id, request, key, default)));
+            else Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => owner.Host.DecideAsync(WorkDecisionHostV1.LogisticsWeighingDifference, id, request, key, default))).Status);
+            Assert.True(saved.Saved); owner.AssertClean();
+        }
+        Assert.Equal(boundary == "save-expiry" ? 0 : 1, approvalCommits);
+        await Durable(boundary != "save-expiry");
+        proof.Clock.Now = initialClock;
+        await using (var restarted = new LogisticsNativeLeaseScope(run, proof, false, true))
+        {
+            var first = await restarted.Host.DecideAsync(WorkDecisionHostV1.LogisticsWeighingDifference, id, request, key, default);
+            Assert.Equal(("Approved", boundary != "save-expiry", correlation), Result(first));
+            Assert.Equal(first with { Replayed = true }, await restarted.Host.DecideAsync(WorkDecisionHostV1.LogisticsWeighingDifference, id, request, key, default));
+            restarted.AssertClean();
+        }
+        await Durable(true);
+        static (string, bool, string) Result(WorkDecisionResultV1 result) => (result.State, result.Replayed, result.OriginalCorrelationId);
+        async Task Durable(bool effect)
+        {
+            Assert.Equal(effect ? 2 : 1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM logistics.WeighingDifferenceAttempts WHERE RecordId=@id", ("@id", id)));
+            Assert.Equal(effect ? 2 : 1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Logistics.WeighingDifference' AND EntityId=@id", ("@id", id.ToString("D"))));
+            Assert.Equal(effect ? 2 : 1, await run.ScalarAsync<int>("SELECT Version FROM logistics.WeighingDifferences WHERE RecordId=@id", ("@id", id)));
+        }
+    }
+
     private sealed class LogisticsNativeLeaseScope : IAsyncDisposable
     {
         private readonly IServiceScope auditScope;
@@ -121,6 +174,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         public IAuditTransactionWriterV1 Writer { get; }
         public WorkDecisionHostV1 Host { get; }
         public LogisticsNativeLeaseScope(Run run, NativeFinanceDelegationProofV1 proof, bool plan, params IInterceptor[] extra)
+            : this(run, proof, plan, false, extra) { }
+        public LogisticsNativeLeaseScope(Run run, NativeFinanceDelegationProofV1 proof, bool plan, bool weighing, params IInterceptor[] extra)
         {
             auditScope = run.Factory.Services.CreateScope();
             var company = auditScope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
@@ -137,11 +192,15 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             var runner = new LogisticsRealizationTransactionRunner(Database, auditScope.ServiceProvider, TimeProvider.System);
             var correlation = new CorrelationContext(); correlation.Set("SENTETIK-logistics-native-lease-original", null, "Web", null, null);
             var service = new LogisticsInstructionService(company, user, authority, correlation, null!, null!, null!, store, new(), TimeProvider.System, runner);
-            IWorkInboxSourceV1 source = plan
+            var weighingService = weighing ? new LogisticsWeighingDifferenceService(new LogisticsWeighingDifferenceScope(company, user, authority),
+                new LogisticsWeighingDifferenceStore(Database, company, collector, TimeProvider.System, Writer),
+                new(LogisticsPermissionManifestV1.WeighingDifferencesRecord, LogisticsPermissionManifestV1.WeighingDifferencesApprove, LogisticsPermissionManifestV1.WeighingDifferencesRead),
+                new UnavailableLogisticsWeighingDifferencePolicyReadPort(), new UnavailableLogisticsWeighingDifferenceStockReadPort(), correlation, TimeProvider.System) : null;
+            IWorkInboxSourceV1 source = weighing ? new LogisticsWeighingDifferenceWorkInboxSourceV1(Database, new LogisticsWorkInboxFence(company, user, authority)) : plan
                 ? new LogisticsPlanExcessWorkInboxSourceV1(Database, new LogisticsWorkInboxFence(company, user, authority))
                 : new LogisticsDispatchNoteWorkInboxSourceV1(Database, new LogisticsWorkInboxFence(company, user, authority));
             Host = new(company, user, correlation, authority, [source], proof, execution, null!, null!,
-                logisticsInstructions: plan ? null : service, logisticsPlanExcess: plan ? service : null,
+                logisticsInstructions: plan || weighing ? null : service, logisticsPlanExcess: plan ? service : null, logisticsWeighingDifferences: weighingService,
                 delegationLeases: proof.Factory(company, user, correlation, Database));
         }
         public void AssertClean()

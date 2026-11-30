@@ -827,7 +827,7 @@ export const fetchWorkDecision = (company: string, kind: WorkDecisionKind, id: s
 // These owners borrow a delegation lease whose final release can fail after the native commit.
 const delegatedPostCommitReleaseOwners: ReadonlySet<WorkDecisionKind> = new Set([
  'finance.cash-account.v1', 'finance.cash-account-passivation.v1', 'finance.cash-account-reactivation.v1', 'finance.credit-account.v1',
- 'product.package-standard-version.v1', 'logistics.dispatch-note.v1', 'logistics.plan-excess.v1',
+ 'product.package-standard-version.v1', 'logistics.dispatch-note.v1', 'logistics.plan-excess.v1', 'logistics.weighing-difference.v1',
  'inventory.stock-count.v1', 'inventory.stock-scrap.v1',
 ])
 

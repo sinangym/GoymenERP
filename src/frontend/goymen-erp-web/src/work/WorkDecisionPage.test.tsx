@@ -1158,25 +1158,27 @@ it('shows the immutable server evaluation and product rows with no editable numb
  expect(sent).toHaveLength(1);expect(sent[0]!.body).toEqual({expectedVersion:'1',approve:true,reason:null,delegationId:null})
  expect(sent[0]!.headers['X-Company-Id']).toBe(COMPANY_A)
 })
-it('keeps the original weighing approval version and key after a terminal version two preview on unknown remount',async()=>{
+it('keeps the original weighing approval version and key without depending on an unavailable native preview on unknown remount',async()=>{
  Object.assign(IDENTITY,{authenticationSessionBinding:'SENTETIK-weighing-bound-session'})
  let reads=0,posts=0
  const calls=installFetch({capabilities:[weighingCap],respond:(url,init)=>{
   if(!url.includes(weighingPath))return undefined
   if(init?.method==='POST')return ++posts===1?problem(503):json({companyId:COMPANY_A,kind:weighingKind,itemId:id,state:'Approved',replayed:true,originalCorrelationId:'original'},200,{'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'original'})
-  return json(++reads===1?weighingPreview:{...weighingPreview,sourceVersion:'2',pending:false})
+  return ++reads===1?json(weighingPreview):problem(404)
  }})
  mountWeighing();await screen.findByRole('heading',{name:T.weighingEvaluation})
  fireEvent.click(screen.getByRole('button',{name:T.approve}));await screen.findByText(T.unknown)
  const journal=Object.values(sessionStorage).join('')
  for(const value of [weighingEvaluation.recordedBy,'SENTETIK-scale-user',weighingEvaluation.scaleKg,weighingEvaluation.totalExcessKg,weighingProduct,weighingNote,weighingInstruction])expect(journal).not.toContain(value)
- cleanup();mountWeighing();await screen.findByText(T.unknown);await screen.findByText(T.closed)
+ cleanup();mountWeighing();await screen.findByText(T.unknown);await screen.findByText(T.priorDecisionPending)
+ expect(reads).toBe(1)
  expect(screen.queryByRole('button',{name:T.approve})).toBeNull()
  fireEvent.click(screen.getByRole('button',{name:T.retry}));await screen.findByText(T.done)
  const sent=calls.filter(call=>call.method==='POST'&&call.url.includes(weighingPath))
  expect(sent).toHaveLength(2);expect(sent[0]!.body).toEqual(sent[1]!.body)
  expect(sent[0]!.headers['Idempotency-Key']).toBe(sent[1]!.headers['Idempotency-Key'])
  expect(sent[1]!.body).toEqual({expectedVersion:'1',approve:true,reason:null,delegationId:null})
+ expect(reads).toBe(1)
 })
 it.each([{companyId:COMPANY_B},{sourceVersion:'2147483648'},{rejectionSupported:true},{logisticsWeighingDifference:null},
  {logisticsWeighingDifference:{...weighingEvaluation,dispatchNoteId:id}},{logisticsWeighingDifference:{...weighingEvaluation,enteredByComplete:false}},
@@ -2905,6 +2907,7 @@ it('mounts Purchasing source-bound summary after native evidence and before the 
 
 // Real common Work route + shell scope: delegation release may fail after its owner committed.
 it.each([
+ {kind:weighingKind,cap:weighingCap,preview:weighingPreview,reason:null,packageDate:false},
  {kind:packageKind,cap:packageCap,preview:packagePreview,reason:'SENTETIK package decision',packageDate:true},
  {kind:dispatchKind,cap:dispatchCap,preview:dispatchPreview,reason:null,packageDate:false},
  {kind:excessKind,cap:excessCap,preview:excessPreview,reason:null,packageDate:false},
