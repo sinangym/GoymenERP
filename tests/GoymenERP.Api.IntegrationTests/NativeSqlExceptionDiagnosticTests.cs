@@ -59,7 +59,7 @@ public sealed class NativeSqlExceptionDiagnosticTests
     public void Expired_sink_cannot_replace_the_original_failure()
     {
         var original = new InvalidOperationException("DO_NOT_EXPORT", SqlConcurrencyWrapperPolicyTests.SqlFailure(207));
-        var caught = Assert.Throws<InvalidOperationException>(() =>
+        var caught = Assert.Throws<InvalidOperationException>((Action)(() =>
         {
             try { throw original; }
             catch (Exception error)
@@ -67,7 +67,7 @@ public sealed class NativeSqlExceptionDiagnosticTests
                 NativeSqlExceptionDiagnostic.WriteFailure(_ => throw new Exception("expired sink"), error);
                 throw;
             }
-        });
+        }));
         Assert.Same(original, caught);
     }
 

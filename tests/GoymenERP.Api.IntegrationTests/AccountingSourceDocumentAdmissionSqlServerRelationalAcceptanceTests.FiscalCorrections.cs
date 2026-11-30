@@ -300,7 +300,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             {
                 null => "success",
                 AccountingStoreException => "accounting",
-                SqlException => "sql",
+                Microsoft.Data.SqlClient.SqlException => "sql",
                 InvalidOperationException => "invalid_operation",
                 _ => "other"
             };
