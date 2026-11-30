@@ -390,13 +390,13 @@ public sealed class AiCommandPipelineTests
     public async Task HTTP_second_approval_preserves_existing_company_permission_owner_hash_approval_and_expiry_fences(string loss)
     {
         const string workTool = "work.record-note-add.v1";
-        var h = new Harness(toolId: workTool);
+        var h = new Harness(toolId: workTool, injectCompanyDrift: loss == "company");
         var view = (await h.Service().ProposeAsync(Proposal(toolId: workTool))).Preview!;
         var first = await h.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
         h.User = new TestUser(OtherActor, Company, OtherCompany);
         switch (loss)
         {
-            case "company": ((CompanyContext)h.CompanyScope).Set(OtherCompany); break;
+            case "company": h.CompanyScope.Set(OtherCompany); break;
             case "permission": h.Authority.Revoke(ToolPermission); break;
             case "record": h.Tool.CanRead = false; break;
             case "expiry": h.Time.Advance(TimeSpan.FromMinutes(15)); break;
@@ -428,7 +428,7 @@ public sealed class AiCommandPipelineTests
     [InlineData("unavailable")]
     public async Task Own_read_never_relabels_an_unknown_command_without_its_authorized_owner_receipt(string loss)
     {
-        var harness = new Harness();
+        var harness = new Harness(injectCompanyDrift: loss == "company");
         var view = (await harness.Service().ProposeAsync(Proposal())).Preview!;
         var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
         await harness.SecondApproveAsync(view, approval.ApprovalId!.Value);
@@ -439,7 +439,7 @@ public sealed class AiCommandPipelineTests
         {
             case "permission": harness.Authority.Revoke(ToolPermission); break;
             case "session": harness.Session.SessionId = "v1.other-session-sentetik"; break;
-            case "company": ((CompanyContext)harness.CompanyScope).Set(OtherCompany); break;
+            case "company": harness.CompanyScope.Set(OtherCompany); break;
             case "actor": harness.User = new TestUser(OtherActor, Company, OtherCompany); break;
             case "unavailable": harness.Tool.CanRead = false; break;
         }
@@ -1134,7 +1134,8 @@ public sealed class AiCommandPipelineTests
             string permission = ToolPermission,
             bool declareEffects = true,
             bool allowlisted = true,
-            Action<AiCommandOptions>? configureCommands = null)
+            Action<AiCommandOptions>? configureCommands = null,
+            bool injectCompanyDrift = false)
         {
             runtime = new AiRuntimeOptions
             {
@@ -1167,6 +1168,7 @@ public sealed class AiCommandPipelineTests
                 entry.DescriptionSha256 = AiToolDescriptionPinV1.Compute(descriptor);
             }
             Authority = new FakeAuthority(() => User.UserId, ErpPermissions.AiPanelUse, permission);
+            if (injectCompanyDrift) CompanyScope = new FaultInjectedCompanyContext();
             CompanyScope.Set(Company);
             Correlation.Set("corr-ai-komut-sentetik", null, SourceChannels.Web, null, null);
         }

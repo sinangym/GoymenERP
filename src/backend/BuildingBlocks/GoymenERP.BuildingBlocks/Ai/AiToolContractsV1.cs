@@ -213,7 +213,7 @@ public sealed partial record AiCommandResultV1
         if (outcome is not (AiCommandOutcomeV1.Applied or AiCommandOutcomeV1.Refused or AiCommandOutcomeV1.Unknown)
             || (outcome == AiCommandOutcomeV1.Applied) != (resultVersion is not null)
             || (outcome == AiCommandOutcomeV1.Refused) != (refusalCode is not null)
-            || (isReplay && outcome != AiCommandOutcomeV1.Applied)) throw new ArgumentException("Invalid owner execution result.");
+            || (isReplay && outcome is not (AiCommandOutcomeV1.Applied or AiCommandOutcomeV1.Refused))) throw new ArgumentException("Invalid owner execution result.");
         if (resultVersion is not null) AiContractGuard.Text(resultVersion);
         // A refusal is a closed code, never free text that could carry record content.
         if (refusalCode is not null && !RefusalCodePattern().IsMatch(refusalCode)) throw new ArgumentException("Invalid owner execution result.");
