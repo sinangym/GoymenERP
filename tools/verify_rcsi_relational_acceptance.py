@@ -449,7 +449,7 @@ def regression_executions(shard: str) -> tuple[dict[str, int], str]:
     for entry in extras:
         if (not isinstance(entry, dict) or set(entry) != {"testFqn", "fixturePath", "reason"}
                 or not all(isinstance(value, str) for value in entry.values())
-                or entry["reason"] not in {"native_audit_channel", "native_delegation_lease", "native_commit_authority", "historical_reporting"}
+                or entry["reason"] not in {"native_audit_channel", "native_delegation_lease", "native_commit_authority", "historical_reporting", "native_receipt_identity"}
                 or INVENTORY_TEST_NAME.fullmatch(entry["testFqn"]) is None):
             raise RuntimeError("SQL regression supplemental entry is unknown or malformed.")
         name = entry["testFqn"]
@@ -998,7 +998,7 @@ def run_regression_batches(
 def main() -> int:
     repository_root = Path(__file__).resolve().parent.parent
     if not (repository_root / "GoymenERP.slnx").is_file():
-        raise RuntimeError("Göymen ERP repository root could not be resolved.")
+        raise RuntimeError("GÃ¶ymen ERP repository root could not be resolved.")
 
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)

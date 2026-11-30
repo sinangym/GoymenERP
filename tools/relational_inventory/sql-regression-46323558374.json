@@ -555,6 +555,11 @@
       "reason": "native_delegation_lease"
     },
     {
+      "testFqn": "GoymenERP.Api.IntegrationTests.InventorySqlServerRelationalAcceptanceTests.One_acceptance_two_physical_lines_keep_independent_invoice_capacity_cost_and_original_replay",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/InventorySqlServerRelationalAcceptanceTests.UnorderedBaseUnitPartialCosts.cs",
+      "reason": "native_receipt_identity"
+    },
+    {
       "testFqn": "GoymenERP.Api.IntegrationTests.LogisticsInstructionSqlServerRelationalAcceptanceTests.Logistics_native_delegation_commit_expiry_withholds_response_preserves_native_effect_and_original_receipt_replay",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/LogisticsInstructionSqlServerRelationalAcceptanceTests.DelegationLease.cs",
       "reason": "native_delegation_lease"
