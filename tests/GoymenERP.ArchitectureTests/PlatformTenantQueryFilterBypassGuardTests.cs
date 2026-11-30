@@ -1577,14 +1577,14 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; K3 acceptance pending. Fully-qualified DbException failure classification only, no raw command or new connection.
                 // Native Settings currency fence; same exception API count, no new raw SQL or connection. Full K3 pending.
-                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankStatementImportServiceV1.cs"] = new("7fe747be24e8537514589ad31c821763a566de00198407291490e2e4f5e39443",
+                ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankStatementImportServiceV1.cs"] = new("0efe6c8834fb384c0edce49f322f417059617d645e595f70a46666fce5ab8b6b",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 3 }),
                 // Train-2 source pin only; K3 acceptance pending. Fully-qualified SqlException rollback/deadlock/conflict classification only; native Serializable owner transaction.
                 // Native producer repin: immutable fiscal origin and preserved SQL causes; API occurrence counts unchanged; full K3 pending.
-                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalCorrectionStoreV1.cs"] = new("50e810baacdb15d6c01195f9e21f1a0c876a7f3cc03fd30f1d40e05c4e62b057",
-                    new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 3 }),
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalCorrectionStoreV1.cs"] = new("ec0177ea4025b3b0ef5c7ccb7587682bdfd1fc71c82c9a4866066e081bf9e612",
+                    new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 2 }),
                 // Train-2 source pin only; K3 acceptance pending. Fully-qualified SqlException provider failure classification only, no raw command or new connection.
-                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalClassificationSharesStoreV1.cs"] = new("4ae0410e6cf159bd75af48af65412f747a44489187c60c83419365378a3cfb55",
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingFiscalClassificationSharesStoreV1.cs"] = new("9899d06d37def2080e8f9553e020bb93bd27f83d2bae168c0b832f5384e35d9f",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 2 }),
                 // Train-2 source pin only; K3 acceptance pending. Fixed SELECT MIN_ACTIVE_ROWVERSION() only, no caller SQL/data; native company-filtered bounded outbox rows below commit horizon.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingCostProposalStaleOutboxSourceV1.cs"] = new("df0b4fdec0b9b802344088c349b2663e682cdd6ddca1f17ae06b1274471d9f61",
@@ -3190,7 +3190,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceBankAccountService.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured dfa5d4d6 -> b6ab8523; semantic K3 acceptance remains pending.
-                        "14f285e8602712075069228fcb0cd04cc91d1b24837f7df0298c005fad4ca0d9",
+                        "d43c680f39976bda7b6a78afb811f1daf4070c88445d3696744fb96f4ec955a5",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -4191,7 +4191,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashExchangeBookValueServiceV1.cs"] =
                 // Source candidate cf039b3eb: measured 7f2dd2aa -> 07258aa4; semantic K3 acceptance remains pending.
                     // Measured closure source: 07258aa4 -> 74e8bc98; API counts unchanged; SQL/full K3 pending.
-                    new("74e8bc98292b7938eaf6e44da967c5a3e61f5c51b0454b0fd43461937f479ef0",
+                    new("db856590ac8da3c137c721f61cc0d52e2bdda078187cec040c35ed43513c589c",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["System.Data.Common"] = 1,
