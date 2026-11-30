@@ -188,6 +188,42 @@ public sealed partial class FinanceBankStatementImportServiceTests
         Assert.Equal(ReadOutcome.NotFound, await run.Service.CheckDocumentOwnerAsync(run.Context, Guid.NewGuid(), default));
     }
 
+    [Theory]
+    [InlineData(false, PermissionDecision.Denied, PermissionDecision.Denied)]
+    [InlineData(false, PermissionDecision.Unavailable, PermissionDecision.Unavailable)]
+    [InlineData(false, PermissionDecision.Denied, PermissionDecision.Unavailable)]
+    [InlineData(false, PermissionDecision.Unavailable, PermissionDecision.Denied)]
+    [InlineData(true, PermissionDecision.Denied, PermissionDecision.Denied)]
+    [InlineData(true, PermissionDecision.Unavailable, PermissionDecision.Unavailable)]
+    [InlineData(true, PermissionDecision.Denied, PermissionDecision.Unavailable)]
+    [InlineData(true, PermissionDecision.Unavailable, PermissionDecision.Denied)]
+    public async Task Document_owner_rechecks_read_or_import_authority_before_disclosing_existence(bool importOnly,
+        PermissionDecision readRefusal, PermissionDecision importRefusal)
+    {
+        await using var run = new Run();
+        await run.ReserveAsync("SENTETIK-owner-fence");
+        var allowed = importOnly ? FinanceAction.ImportBankStatement : FinanceAction.ReadBankStatements;
+        run.Permissions.Denied.Add(importOnly ? FinanceAction.ReadBankStatements : FinanceAction.ImportBankStatement);
+        Assert.Equal(ReadOutcome.Found, await run.Service.CheckDocumentOwnerAsync(run.Context, run.ImportId, default));
+        Assert.Equal(ReadOutcome.NotFound, await run.Service.CheckDocumentOwnerAsync(run.Context, Guid.NewGuid(), default));
+        var initialChecks = importOnly ? 2 : 1;
+        foreach (var importId in new[] { run.ImportId, Guid.NewGuid() })
+        {
+            var calls = 0;
+            run.Permissions.CheckOverride = action => ++calls <= initialChecks
+                ? action == allowed ? PermissionDecision.Allowed : PermissionDecision.Denied
+                : action == FinanceAction.ReadBankStatements ? readRefusal : importRefusal;
+            Assert.Equal(readRefusal == PermissionDecision.Unavailable && importRefusal == PermissionDecision.Unavailable
+                    ? ReadOutcome.Unavailable : ReadOutcome.Denied,
+                await run.Service.CheckDocumentOwnerAsync(run.Context, importId, default));
+            Assert.Equal(initialChecks + 2, calls);
+        }
+        Assert.Single(await run.Db.BankStatementImports.ToListAsync()); Assert.Single(await run.Db.BankStatementCommands.ToListAsync());
+        Assert.Single(run.Audit.Events); Assert.Empty(await run.Db.BankStatementLines.ToListAsync());
+        Assert.Empty(await run.Db.MoneyEvents.ToListAsync()); Assert.Empty(await run.Db.OutgoingMoneyEvents.ToListAsync());
+        Assert.Empty(await run.Db.CashTransfers.ToListAsync()); Assert.False(run.Db.ChangeTracker.HasChanges());
+    }
+
     [Fact]
     public async Task Detail_suggests_exact_amount_records_with_their_counterparty_check_and_creates_nothing()
     {
@@ -526,9 +562,10 @@ public sealed partial class FinanceBankStatementImportServiceTests
     {
         public PermissionDecision Decision { get; set; } = PermissionDecision.Allowed;
         public HashSet<FinanceAction> Denied { get; } = [];
+        public Func<FinanceAction, PermissionDecision>? CheckOverride { get; set; }
 
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id, CancellationToken token) =>
-            Task.FromResult(Denied.Contains(action) ? PermissionDecision.Denied
+            Task.FromResult(CheckOverride is not null ? CheckOverride(action) : Denied.Contains(action) ? PermissionDecision.Denied
                 : action is FinanceAction.ImportBankStatement or FinanceAction.ReadBankStatements or FinanceAction.MatchBankStatement
                     ? Decision : PermissionDecision.Denied);
     }

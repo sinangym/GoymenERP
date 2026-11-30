@@ -331,26 +331,31 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!Same(context)) return ReadOutcome.Denied;
-        var read = await permissions.CheckAsync(context, FinanceAction.ReadBankStatements, null, cancellationToken);
-        var import = read == PermissionDecision.Allowed
-            ? read
-            : await permissions.CheckAsync(context, FinanceAction.ImportBankStatement, null, cancellationToken);
-        if (!Same(context)) return ReadOutcome.Denied;
-        if (import != PermissionDecision.Allowed)
-            return read == PermissionDecision.Unavailable && import == PermissionDecision.Unavailable
-                ? ReadOutcome.Unavailable : ReadOutcome.Denied;
+        if (await CheckOwnerAuthorityAsync() is { } refusal) return refusal;
         if (importId == Guid.Empty) return ReadOutcome.NotFound;
         try
         {
             var exists = await database.BankStatementImports.AsNoTracking()
                 .AnyAsync(x => x.Id == importId && x.CompanyId == context.CompanyId, cancellationToken);
-            if (!Same(context)) return ReadOutcome.Denied;
+            if (await CheckOwnerAuthorityAsync() is { } lateRefusal) return lateRefusal;
             return exists ? ReadOutcome.Found : ReadOutcome.NotFound;
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.Data.Common.DbException)
         {
             return ReadOutcome.Unavailable;
+        }
+
+        async Task<ReadOutcome?> CheckOwnerAuthorityAsync()
+        {
+            if (!Same(context)) return ReadOutcome.Denied;
+            var read = await permissions.CheckAsync(context, FinanceAction.ReadBankStatements, null, cancellationToken);
+            var import = read == PermissionDecision.Allowed
+                ? read
+                : await permissions.CheckAsync(context, FinanceAction.ImportBankStatement, null, cancellationToken);
+            if (!Same(context)) return ReadOutcome.Denied;
+            return import == PermissionDecision.Allowed ? null
+                : read == PermissionDecision.Unavailable && import == PermissionDecision.Unavailable
+                    ? ReadOutcome.Unavailable : ReadOutcome.Denied;
         }
     }
 
