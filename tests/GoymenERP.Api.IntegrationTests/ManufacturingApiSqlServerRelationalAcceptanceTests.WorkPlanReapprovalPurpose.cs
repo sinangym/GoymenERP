@@ -36,6 +36,8 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         {
             services.RemoveAll<ICurrentUser>(); services.AddScoped<ICurrentUser>(_ => new FirstPurposeActor(actor));
             services.RemoveAll<IWorkDelegationReaderV1>(); services.AddScoped<IWorkDelegationReaderV1>(_ => delegation);
+            services.RemoveAll<IWorkDecisionDelegationLeaseFactoryV1>();
+            services.AddScoped<IWorkDecisionDelegationLeaseFactoryV1>(_ => delegation);
             services.RemoveAll<IErpAuthorityRevalidationService>();
             services.AddScoped<IErpAuthorityRevalidationService>(provider => new WorkDecisionAuthorityV1(raw,
                 provider.GetRequiredService<WorkDecisionExecutionFenceV1>()));

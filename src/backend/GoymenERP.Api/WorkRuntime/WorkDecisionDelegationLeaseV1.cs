@@ -1,4 +1,5 @@
 using System.Data.Common;
+using GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
@@ -61,7 +62,8 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
         or WorkDecisionHostV1.LogisticsWeighingDifference
         or WorkDecisionHostV1.LogisticsCustomerReturn
         or WorkDecisionHostV1.InventoryStockCount
-        or WorkDecisionHostV1.InventoryStockScrap;
+        or WorkDecisionHostV1.InventoryStockScrap
+        or WorkDecisionHostV1.ManufacturingPlan;
     private sealed class DeferredFactory(IServiceProvider provider) : IWorkDecisionDelegationLeaseFactoryV1
     {
         public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
@@ -84,7 +86,9 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
                         ? provider.GetService<LogisticsDbContext>()
                         : IsInventoryOwner(item.Kind)
                             ? provider.GetService<InventoryDbContext>()
-                            : provider.GetService<FinanceDbContext>();
+                            : item.Kind == WorkDecisionHostV1.ManufacturingPlan
+                                ? provider.GetService<ManufacturingDbContext>()
+                                : provider.GetService<FinanceDbContext>();
             }
             catch (InvalidOperationException) { throw new WorkDecisionException(503); }
             if (configuration is null || company is null || user is null || correlation is null || clock is null || owner is null)
@@ -107,7 +111,8 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
             throw new WorkDecisionException(503);
         if (!options.Value.Enabled) throw new WorkDecisionException(503, WorkDelegationCodesV1.Disabled);
         if (!(IsProductOwner(item.Kind) ? nativeOwner is ProductPriceListDbContext
-                : IsLogisticsOwner(item.Kind) ? nativeOwner is LogisticsDbContext : IsInventoryOwner(item.Kind) ? nativeOwner is InventoryDbContext : nativeOwner is FinanceDbContext)
+                : IsLogisticsOwner(item.Kind) ? nativeOwner is LogisticsDbContext : IsInventoryOwner(item.Kind) ? nativeOwner is InventoryDbContext
+                : item.Kind == WorkDecisionHostV1.ManufacturingPlan ? nativeOwner is ManufacturingDbContext : nativeOwner is FinanceDbContext)
             || !nativeOwner.Database.IsSqlServer() || nativeOwner.Database.CurrentTransaction is not null
             || System.Transactions.Transaction.Current is not null || nativeOwner.ChangeTracker.HasChanges())
             throw new WorkDecisionException(503);

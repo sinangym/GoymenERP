@@ -39,6 +39,8 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         {
             services.RemoveAll<ICurrentUser>(); services.AddScoped<ICurrentUser>(_ => new FirstPurposeActor(actor));
             services.RemoveAll<IWorkDelegationReaderV1>(); services.AddScoped<IWorkDelegationReaderV1>(_ => delegation);
+            services.RemoveAll<IWorkDecisionDelegationLeaseFactoryV1>();
+            services.AddScoped<IWorkDecisionDelegationLeaseFactoryV1>(_ => delegation);
             services.RemoveAll<IErpAuthorityRevalidationService>();
             services.AddScoped<IErpAuthorityRevalidationService>(provider =>
                 new WorkDecisionAuthorityV1(raw, provider.GetRequiredService<WorkDecisionExecutionFenceV1>()));
@@ -87,13 +89,28 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
                 new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
         }
     }
-    private sealed class FirstPurposeDelegation : IWorkDelegationReaderV1
+    private sealed class FirstPurposeDelegation : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
         public readonly Guid Id = Guid.NewGuid(); public bool Allowed = true;
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken cancellationToken = default) =>
             Task.FromResult<WorkDelegationViewV1?>(Allowed && id == Id ? new(Id, CompanyA, item.Kind,
                 ManufacturingPermissionManifestV1.PlansApprove, Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(-1),
                 DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), DateTimeOffset.UtcNow, "SENTETIK", null, null, null) : null);
+        // Explicit synthetic lifetime only. Native SQL locks are covered by the separate native-lease fixture.
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (await FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
+            var lease = new ControlledLease(this); lease.RequireCurrent(token); return lease;
+        }
+        private sealed class ControlledLease(FirstPurposeDelegation reader) : IWorkDecisionDelegationLeaseV1
+        {
+            private bool disposed;
+            public void RequireCurrent(CancellationToken token)
+            { token.ThrowIfCancellationRequested(); Assert.False(disposed); if (!reader.Allowed) throw new WorkDecisionException(403); }
+            public void RequireOwnerCompleted(CancellationToken token) => RequireCurrent(token);
+            public void Dispose() { Assert.False(disposed); disposed = true; }
+        }
     }
     private sealed class FirstPurposeApprovalSaved(Action afterSave) : SaveChangesInterceptor
     {
