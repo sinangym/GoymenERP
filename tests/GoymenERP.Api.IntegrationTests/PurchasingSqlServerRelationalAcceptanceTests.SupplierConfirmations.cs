@@ -25,7 +25,10 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             var (id, _, version) = await InvoiceCostRateOrderAsync(run, SupplierRevisionMoney(), Day);
             var before = await run.OrderCountsAsync(id);
             await using var scope = run.Factory.Services.CreateAsyncScope();
-            var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+            // Keep the real Audit owner's write-once company; only the explicitly injected
+            // command/read context drifts to B after all writes, as in the native safety fixtures.
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+            ICompanyContext company = new FaultInjectedCompanyContext(); company.Set(CompanyA);
             var collector = scope.ServiceProvider.GetRequiredService<AuditEventCollector>();
             var auditWriter = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var release = new PurchasingGuardedFinalReleaseProbe(phase);
