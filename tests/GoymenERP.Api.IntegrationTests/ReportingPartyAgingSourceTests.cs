@@ -18,6 +18,16 @@ public sealed class ReportingPartyAgingSourceTests
     private static readonly DateOnly AsOf = new(2026,11,30);
 
     [Fact]
+    public void Native_historical_positions_do_not_extend_the_existing_open_item_http_response()
+    {
+        var item = Item();
+        using var json = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(item,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+        Assert.False(json.RootElement.TryGetProperty("historicalPositions", out _));
+        Assert.Equal(2, item.HistoricalPositions!.Count);
+    }
+
+    [Fact]
     public async Task Dated_report_consumes_two_real_beneficiaries_of_one_source_without_repeating_its_initial_amount()
     {
         var item = Item(); var owner = new PositionsOwner(item);

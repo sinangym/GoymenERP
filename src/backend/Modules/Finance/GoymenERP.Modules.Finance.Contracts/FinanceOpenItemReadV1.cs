@@ -37,7 +37,8 @@ public sealed record FinanceOpenItemViewV1(
     AmountView InitialAmount,
     AmountView OutstandingAmount,
     FinanceOpenItemDirectionV1 Direction,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    // Native owner-to-report projection only; the existing HTTP list/detail contract is unchanged.
+    [property: JsonIgnore]
     IReadOnlyList<FinanceOpenItemHistoricalPositionV1>? HistoricalPositions = null);
 
 /// <summary>One real beneficiary of the same source open item; no new economic event or duplicated initial value.</summary>
