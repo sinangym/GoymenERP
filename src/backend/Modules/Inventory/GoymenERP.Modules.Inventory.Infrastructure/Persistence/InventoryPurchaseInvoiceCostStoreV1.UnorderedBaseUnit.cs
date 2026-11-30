@@ -20,6 +20,13 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
 {
     private const string UnorderedBaseRecognitionVersion = "inventory.unordered-base-first-cost.v1";
 
+    // Closed native query/save wrapper policy: only SQL Server deadlock 1205 is a retryable pending source.
+    internal static bool IsUnorderedBaseUnitDeadlock(Exception error) => error is SqlException { Number: 1205 }
+        || error is DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException
+            { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
+
     private async Task ApplyWholeUnorderedBaseUnitAsync(WorkInboxEventV1 envelope,
         InventoryPurchaseInvoiceCostProjectionV1 source, CancellationToken token)
     {
@@ -76,8 +83,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
             if (auditWriter.HasPendingDrafts) throw BasePending();
             committing = true; await transaction.CommitAsync(token);
         }
-        catch (SqlException error) when (error.Number == 1205) { knownDeadlock = true; throw BasePending(); }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 1205 }) { knownDeadlock = true; throw BasePending(); }
+        catch (Exception error) when (IsUnorderedBaseUnitDeadlock(error)) { knownDeadlock = true; throw BasePending(); }
         finally
         {
             try

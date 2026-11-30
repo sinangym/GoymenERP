@@ -136,8 +136,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
             if (auditWriter.HasPendingDrafts) throw BasePending();
             committing = true; await transaction.CommitAsync(token);
         }
-        catch (SqlException error) when (error.Number == 1205) { deadlock = true; throw BasePending(); }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 1205 }) { deadlock = true; throw BasePending(); }
+        catch (Exception error) when (IsUnorderedBaseUnitDeadlock(error)) { deadlock = true; throw BasePending(); }
         finally
         {
             try
