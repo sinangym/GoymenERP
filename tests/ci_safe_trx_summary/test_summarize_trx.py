@@ -29,7 +29,7 @@ VERIFIER_SPEC.loader.exec_module(VERIFIER)
 # every job remains byte-identical. Exact-head independent K3 acceptance is pending.
 # Re-measured for 11a27618c: source-bound A/B/C prior-failure regression precedes
 # full acceptance entry jobs; regression receipts remain separate diagnostic evidence.
-# Representative-only diagnosis intentionally blocks full acceptance until all seven pass.
+# Diagnostic mode blocks full acceptance; normal mode is restored only after all seven are verified PASS.
 REVIEWED_CONTINUOUS_INTEGRATION_WORKFLOW_FINGERPRINT = (
     "4d71486824c3e153e6ece5f37fb2eaf36f97903365abcd14c252fc0e6801025d"
 )
