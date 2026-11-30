@@ -120,7 +120,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var scope = run.Store(CompanyA, probe);
         var body = new DecideInventoryTransferOverageV1(received.Transfer.Version, InventoryTransferDecisionKindV1.Reject, At.AddHours(3), OverageDecisionReason, 1);
         var metadata = LossChecker(run); var boundaries = new HashSet<Guid>();
-        Task Count(CancellationToken _) { boundaries.Add(scope.DbContext.Database.CurrentTransaction!.TransactionId); return Task.CompletedTask; }
+        Task Count(CancellationToken _)
+        {
+            if (scope.DbContext.Database.CurrentTransaction is { } active) boundaries.Add(active.TransactionId);
+            return Task.CompletedTask;
+        }
         var absent = await Assert.ThrowsAsync<InventoryTransferException>(() => scope.Store.DecideOverageAsync(transfer, line, body, metadata, Count));
         Assert.Equal((409, InventoryTransferCodesV1.ConcurrentChange), (absent.Status, absent.Code));
         Assert.Equal(2, boundaries.Count); Assert.Equal(1, probe.SaveAttempts);

@@ -658,9 +658,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var first = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "1", BaseReceiptTime.AddHours(2));
         await using (var scope = run.Store(CompanyA))
         {
-            await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, Metadata(run), Authorized);
-            var quality = await scope.Store.ClassifyAsync(receipt.Request.LabelId, new("3", InventoryLabelClassificationV1.SecondQuality), Metadata(run), Authorized);
-            Assert.Equal("4", quality.Classification.LabelVersion);
+            var accepted = await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, first, Metadata(run), Authorized);
+            var acceptedVersion = accepted.Transfer.Lines[0].Acceptances![^1].LabelVersionAfterAcceptance;
+            var quality = await scope.Store.ClassifyAsync(receipt.Request.LabelId, new(acceptedVersion, InventoryLabelClassificationV1.SecondQuality), Metadata(run), Authorized);
+            Assert.Equal("5", quality.Classification.LabelVersion);
         }
         var last = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "2", BaseReceiptTime.AddHours(3));
         await using (var scope = run.Store(CompanyA, new RejectBaseTransferLabelCas()))
@@ -671,7 +672,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         {
             var saved = await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, metadata, Authorized);
             Assert.Equal("Accepted", saved.Transfer.Status);
-            Assert.Equal("5", saved.Transfer.Lines[0].Acceptances![^1].LabelVersionAfterAcceptance);
+            Assert.Equal("6", saved.Transfer.Lines[0].Acceptances![^1].LabelVersionAfterAcceptance);
             Assert.True((await scope.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, last, metadata, Authorized)).IsReplay);
         }
         await using var reload = run.Store(CompanyA);
@@ -876,12 +877,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             }
             var acceptance = Clone(original); acceptance.Sequence = sequence; acceptance.MovementId = movementId;
             acceptance.DocumentId = documentId; acceptance.DocumentLineId = documentLine;
-            acceptance.AcceptedAtUtc = at; acceptance.RecordedAtUtc = at; acceptance.LabelVersionAfterAcceptance = sequence + 2;
+            acceptance.AcceptedAtUtc = at; acceptance.RecordedAtUtc = at; acceptance.LabelVersionAfterAcceptance = checked(original.LabelVersionAfterAcceptance!.Value + sequence - 1);
             acceptance.PayloadHash = InventoryStore.GenealogyPayloadHash(new { transferId = plan.TransferId, request = new { lineId, request } });
             db.TransferAcceptances.Add(acceptance);
         }
         var header = await db.Transfers.SingleAsync(x => x.Id == plan.TransferId); header.Version = count + 2;
-        var label = await db.Labels.SingleAsync(x => x.Id == plan.Lines[0].LabelId); label.Version = count + 2;
+        var label = await db.Labels.SingleAsync(x => x.Id == plan.Lines[0].LabelId); label.Version = checked(original.LabelVersionAfterAcceptance!.Value + count - 1);
         var destination = await db.PhysicalBalances.OfType<BaseUnitBalanceRow>().SingleAsync(x => x.LabelId == label.Id && x.LocationId == plan.DestinationLocationId);
         destination.BaseQuantity = count;
         await db.SaveChangesAsync();

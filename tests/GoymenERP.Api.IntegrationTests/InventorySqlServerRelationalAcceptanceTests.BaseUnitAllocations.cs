@@ -18,7 +18,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         // A native full transfer leaves its source position at zero in the same ledger.
         // Suggestions and the allocation writer must agree on the remaining live destination.
         var transfer = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
-        var incoming = await BaseIncomingDocumentAsync(run, transfer.TransferId, transfer.Lines[0].LineId, "3", At.AddHours(2));
+        var incoming = await BaseIncomingDocumentAsync(run, transfer.TransferId, transfer.Lines[0].LineId, "3", BaseReceiptTime.AddHours(2));
         await using (var transferred = run.Store(CompanyA))
             await transferred.Store.AcceptBaseAsync(transfer.TransferId, transfer.Lines[0].LineId, incoming, Metadata(run), Authorized);
         Assert.Equal(0m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",

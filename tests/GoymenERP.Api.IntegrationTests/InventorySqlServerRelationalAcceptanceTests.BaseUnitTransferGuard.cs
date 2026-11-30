@@ -21,7 +21,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Inventory.Transfer' AND EntityId=@id", ("@id", plan.TransferId.ToString("D"))));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE SourceId=@id", ("@id", plan.TransferId)));
         Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT BaseQuantity FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
-        Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
+        Assert.Equal(long.Parse(receipt.Result.LabelVersion, System.Globalization.CultureInfo.InvariantCulture),
+            await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
         // The exact existing KG plan/hash/key replay continues on the same mixed-unit database.
         var kg = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-KG-PLAN-GUARD", 5m);
         var kgPlan = TransferPlan(kg, sourceLocation, destination, "5"); var metadata = Metadata(run);

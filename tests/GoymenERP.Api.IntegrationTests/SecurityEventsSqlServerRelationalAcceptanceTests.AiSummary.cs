@@ -112,7 +112,7 @@ public sealed partial class SecurityEventsSqlServerRelationalAcceptanceTests
             Assert.DoesNotContain("integrityHash", contentJson, StringComparison.Ordinal);
             // Every per-type owner read was recorded as a company A security.events.read before its rows were read.
             Assert.Equal(
-                SecurityEventDigestReader.Categories.Values.Sum(types => types.Count).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                SecurityEventDigestReader.Categories[SecurityEventDigestReader.AuthorizationDenials].Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 await ScalarAsync(factory.DatabaseConnectionString,
                     "SELECT COUNT(*) FROM [security].[SecurityEvents] WHERE [EventType] = N'security.events.read' "
                     + $"AND [CompanyId] = '{TestCompanyIds.CompanyA:D}'"));

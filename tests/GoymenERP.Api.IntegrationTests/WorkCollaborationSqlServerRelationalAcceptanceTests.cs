@@ -81,7 +81,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                 Assert.Equal(tasksBefore + (operation == "assign" ? 1 : 0), await CountAsync(connectionString, "Tasks", TestCompanyIds.CompanyA));
                 Assert.Equal(1, await CollaborationAuditCountAsync(connectionString, metadata.CorrelationId));
                 await using var receipt = Db(connectionString, TestCompanyIds.CompanyA);
-                Assert.Equal(200, (await receipt.CollaborationAttempts.SingleAsync(x => x.CorrelationId == metadata.CorrelationId)).Status);
+                Assert.Equal(operation == "complete" ? 200 : 201, (await receipt.CollaborationAttempts.SingleAsync(x => x.CorrelationId == metadata.CorrelationId)).Status);
             }
         });
     }

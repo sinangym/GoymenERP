@@ -19,6 +19,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             current = context.Database.GetMigrations().Single(x => x.EndsWith("_InventoryBaseUnitTransfersV2", StringComparison.Ordinal));
             await context.GetService<IMigrator>().MigrateAsync(previous);
             await context.GetService<IMigrator>().MigrateAsync(current);
+            // Current native owners require the complete current EF schema, including physical-label split columns.
+            await context.GetService<IMigrator>().MigrateAsync();
         }
         var source = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-TRANSFER-V2-DOWN-KG", 5m);
         var plan = TransferPlan(source, await run.LocationOfAsync(CompanyA), await TransferLocationAsync(run, CompanyA, 1), "5");
@@ -50,6 +52,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.DoesNotContain(current, await context.Database.GetAppliedMigrationsAsync());
             for (var index = 0; index < proofQueries.Length; index++) Assert.Equal(before[index], await run.ScalarAsync<string>(proofQueries[index]));
             await context.GetService<IMigrator>().MigrateAsync(current);
+            // Current native owners require the complete current EF schema, including physical-label split columns.
+            await context.GetService<IMigrator>().MigrateAsync();
         }
         for (var index = 0; index < proofQueries.Length; index++) Assert.Equal(before[index], await run.ScalarAsync<string>(proofQueries[index]));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferAcceptances WHERE TransferId=@id AND QuantityKind=1 AND Sequence=1 AND AcceptedBucketsJson IS NULL", ("@id", plan.TransferId)));

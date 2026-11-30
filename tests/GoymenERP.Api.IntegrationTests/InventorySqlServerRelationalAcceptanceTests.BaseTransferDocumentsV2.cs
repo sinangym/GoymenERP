@@ -10,14 +10,14 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-V2-DOC-READ");
         var plan = new PlanInventoryTransferV2(Guid.NewGuid(), receipt.Request.LocationId, "Company", CompanyA,
-            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, At,
-            [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]); var dispatch = TransferDispatch();
+            await TransferLocationAsync(run, CompanyA, 1), "Company", CompanyA, BaseReceiptTime,
+            [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]); var dispatch = BaseTransferDispatch();
         await using (var stock = run.Store(CompanyA))
         {
             await stock.Store.PlanBaseAsync(plan, Metadata(run), Authorized);
             await stock.Store.DispatchBaseAsync(plan.TransferId, dispatch, EffectiveOutgoing(plan.TransferId, dispatch, plan.Lines[0].LineId), InventoryTransferSourceScaleSetting.Off, Metadata(run), Authorized);
         }
-        var create = new CreateInventoryTransferReceiptDocumentV2(Guid.NewGuid(), plan.TransferId, "2", At.AddHours(2),
+        var create = new CreateInventoryTransferReceiptDocumentV2(Guid.NewGuid(), plan.TransferId, "2", BaseReceiptTime.AddHours(2),
             [new(Guid.NewGuid(), plan.Lines[0].LineId, "1", [new(1, "1")])]);
         await using (var docs = ReceiptDocumentScope(run))
             await docs.Owner.CreateBaseAsync(create, ReceiptDocumentMetadata(run, Guid.NewGuid().ToString("N")));

@@ -214,7 +214,7 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
         public bool IsResolved => true;
         public string CorrelationId => "corr-sql";
         public string? CausationId => null;
-        public string SourceChannel => "api";
+        public string SourceChannel => GoymenERP.BuildingBlocks.Observability.SourceChannels.Web;
         public string? ClientIpAddress => null;
         public string? UserAgent => null;
         public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress, string? userAgent) { }

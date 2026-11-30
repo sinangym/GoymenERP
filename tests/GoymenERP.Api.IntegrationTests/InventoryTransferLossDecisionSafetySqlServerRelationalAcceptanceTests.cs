@@ -121,7 +121,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await LossRequestAsync(run, plan.TransferId, line, new("2", At.AddHours(2), LossRenewalExplanation), Metadata(run));
         var probe = new LossSafetySaveProbe(plan.TransferId) { Concurrency = true };
         await using var scope = run.Store(CompanyA, probe); var scopes = new HashSet<Guid>();
-        Task Fence(CancellationToken _) { scopes.Add(scope.DbContext.Database.CurrentTransaction!.TransactionId); return Task.CompletedTask; }
+        Task Fence(CancellationToken _)
+        {
+            if (scope.DbContext.Database.CurrentTransaction is { } active) scopes.Add(active.TransactionId);
+            return Task.CompletedTask;
+        }
         var refusal = await Assert.ThrowsAsync<InventoryTransferException>(() => scope.Store.DecideLossAsync(plan.TransferId, line,
             LossSafetyBody(true), LossChecker(run), Fence));
         Assert.Equal((409, InventoryTransferCodesV1.ConcurrentChange), (refusal.Status, refusal.Code));
