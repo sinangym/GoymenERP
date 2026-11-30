@@ -108,7 +108,7 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
         var purchasing = registry.Registrations
             .Where(item => item.Owner == PurchasingShellCapabilityProvider.OwnerId)
             .ToArray();
-        Assert.Equal(37, purchasing.Length);
+        Assert.Equal(39, purchasing.Length);
         string[] published =
         [
             PurchasingShellCapabilityProvider.AdditionalCostReadCapabilityId,
@@ -142,13 +142,15 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
             PurchasingShellCapabilityProvider.SupplierReturnWorkDecisionCapabilityId,
             PurchasingShellCapabilityProvider.SupplierReturnCapabilityId,
             PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId,
+            PurchasingShellCapabilityProvider.UnorderedServiceControlCapabilityId,
         ];
         Assert.Equal(published, purchasing.Where(item => item.Declaration.ImplementationAvailable)
             .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
         string[] staged = [PurchasingShellCapabilityProvider.InvoiceApproveVarianceCapabilityId,
             PurchasingShellCapabilityProvider.InvoiceDetailCapabilityId, PurchasingShellCapabilityProvider.InvoiceFinalizeCapabilityId,
             PurchasingShellCapabilityProvider.InvoiceImportCapabilityId,
-            PurchasingShellCapabilityProvider.InvoiceListCapabilityId, PurchasingShellCapabilityProvider.InvoiceMatchCapabilityId];
+            PurchasingShellCapabilityProvider.InvoiceListCapabilityId, PurchasingShellCapabilityProvider.InvoiceMatchCapabilityId,
+            PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId];
         Assert.Equal(staged, purchasing.Where(item => !item.Declaration.ImplementationAvailable)
             .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
         Assert.All(purchasing.Where(item => !item.Declaration.ImplementationAvailable), item =>
