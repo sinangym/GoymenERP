@@ -9915,10 +9915,10 @@
             "source_fixes": [
               "Base-unit transfer fixtures now derive movement chronology from the receipt approved unit profile period; legacy kilogram clock is unchanged."
             ],
-            "safe_diagnostics": "Typed native SQL number, bounded exception kind and admitted source frame; per-test stage and paired fiscal race outcome kinds; original assertions and exceptions retained.",
+            "safe_diagnostics": "Typed native SQL number, bounded exception kind and admitted source frame; per-test stage and paired fiscal race outcome kinds; original assertions and exceptions retained. Incomplete exception chains keep an unknown cause.",
             "local_proofs": {
               "diagnostic_csharp": {
-                "passed": 16,
+                "passed": 17,
                 "failed": 0,
                 "skipped": 0
               },
