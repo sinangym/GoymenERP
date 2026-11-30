@@ -57,23 +57,32 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Company context changed.");
         }
         await Fence(cancellationToken);
-        await using var owned = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        try
+        var answer = await RunOwnedAsync();
+        // The command/attempt/audit may already be committed. A disclosure refusal here must
+        // never enter the owned rollback/clear catch, and disposal must finish before this fence.
+        await Fence(cancellationToken);
+        return answer;
+
+        async Task<T> RunOwnedAsync()
         {
-            rejectionDecisionFence = Fence;
-            var result = await operation(cancellationToken);
-            await Fence(cancellationToken);
-            await decisionAuditWriter.WritePendingAsync(owned.GetDbTransaction(), cancellationToken);
-            await Fence(cancellationToken);
-            await owned.CommitAsync(cancellationToken);
-            return result;
+            await using var owned = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                rejectionDecisionFence = Fence;
+                var result = await operation(cancellationToken);
+                await Fence(cancellationToken);
+                await decisionAuditWriter.WritePendingAsync(owned.GetDbTransaction(), cancellationToken);
+                await Fence(cancellationToken);
+                await owned.CommitAsync(cancellationToken);
+                return result;
+            }
+            catch
+            {
+                dbContext.ChangeTracker.Clear();
+                throw;
+            }
+            finally { rejectionDecisionFence = null; decisionAuditWriter.DiscardPending(); }
         }
-        catch
-        {
-            dbContext.ChangeTracker.Clear();
-            throw;
-        }
-        finally { rejectionDecisionFence = null; decisionAuditWriter.DiscardPending(); }
     }
 
     // ---- reads ----------------------------------------------------------------------------------

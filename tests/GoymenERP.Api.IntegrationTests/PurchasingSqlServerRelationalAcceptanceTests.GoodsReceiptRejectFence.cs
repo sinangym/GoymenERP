@@ -1,6 +1,7 @@
 using GoymenERP.Api.WorkRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
@@ -202,7 +203,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             Assert.NotNull(await reader.Store.FindAsync(seed.PurchaseOrderId, receipt!.BatchId!.Value, token));
             return receipt;
         }, _ => { checks++; return Task.CompletedTask; });
-        Assert.Equal(run.Correlation, replay!.OriginalCorrelationId); Assert.Equal(3, checks);
+        Assert.Equal(run.Correlation, replay!.OriginalCorrelationId); Assert.Equal(4, checks);
         var allowed = true;
         await Assert.ThrowsAsync<PurchasingServiceException>(() => reader.Store.ExecuteRejectionGuardedAsync(async token =>
         {
@@ -284,6 +285,56 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         Assert.Same(tracked, Assert.Single(caller.Database.ChangeTracker.Entries()).Entity);
     }
 
+    [SqlServerFact]
+    public async Task Receipt_reject_commit_and_dispose_authority_loss_withholds_the_result_but_preserves_one_original_receipt()
+    {
+        await using var run = await Run.StartAsync();
+        foreach (var phase in new[] { "commit", "dispose" })
+        {
+            var seed = await BatchRejectSeedAsync(run); var before = await BatchRejectCountsAsync(run, seed.BatchId);
+            var probe = new PurchasingGuardedFinalReleaseProbe(phase);
+            await using var writer = BatchRejectScopeFor(run, CompanyA, probe);
+            var service = BatchRejectServiceFor(writer, OrderApprover, new BatchRejectReleaseAuthority(probe, writer.Database));
+            var request = new DecidePurchaseGoodsReceiptBatchV1("1", "SENTETIK ret");
+            var metadata = new PurchasingCommandMetadata("batch-final-release-" + phase, "SENTETIK-original-" + phase, null, DateTimeOffset.UtcNow);
+            probe.Armed = true;
+            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => service.RejectGoodsReceiptBatchAsync(
+                seed.PurchaseOrderId, seed.BatchId, request, metadata))).Status);
+            Assert.True(probe.Lost); Assert.Null(writer.Database.Database.CurrentTransaction);
+            Assert.False(writer.AuditWriter.HasPendingDrafts);
+            // The final refusal is outside owned cleanup; it must not clear already-committed native state.
+            Assert.Contains(writer.Database.ChangeTracker.Entries(), entry => entry.Entity is PurchaseGoodsReceiptBatchRow);
+            var committed = await BatchRejectCountsAsync(run, seed.BatchId);
+            Assert.Equal((2L, before.Attempts + 1, before.Audits + 1, 1), committed);
+
+            // A read-only same-key replay has its own final commit/dispose fence too.
+            probe.Lost = false;
+            Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => service.RejectGoodsReceiptBatchAsync(
+                seed.PurchaseOrderId, seed.BatchId, request, metadata with { CorrelationId = "SENTETIK-reconcile-denied" }))).Status);
+            Assert.True(probe.Lost); Assert.Equal(committed, await BatchRejectCountsAsync(run, seed.BatchId));
+
+            probe.Armed = false; probe.Lost = false;
+            var replay = await service.RejectGoodsReceiptBatchAsync(seed.PurchaseOrderId, seed.BatchId, request,
+                metadata with { CorrelationId = "SENTETIK-reconcile-authorized" });
+            Assert.Equal(("Rejected", "2", true, metadata.CorrelationId),
+                (replay.Batch.Status, replay.Batch.Version, replay.IsReplay, replay.OriginalCorrelationId));
+            Assert.Equal(committed, await BatchRejectCountsAsync(run, seed.BatchId));
+        }
+    }
+
+    // Native service authority is controlled; commit, disposal, attempts and Audit use real SQL owner paths.
+    private sealed class BatchRejectReleaseAuthority(PurchasingGuardedFinalReleaseProbe probe, PurchasingDbContext database)
+        : IErpAuthorityRevalidationService
+    {
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            if (probe.Lost) Assert.Null(database.Database.CurrentTransaction);
+            return Task.FromResult(new PermissionScope(!probe.Lost, !probe.Lost, new HashSet<string> { "SENTETIK" },
+                new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+        }
+    }
+
     private static async Task<PurchaseGoodsReceiptBatchDraft> BatchRejectSeedAsync(Run run)
     {
         var owners = Owners.For(CompanyA); var order = Order(owners, null, null, 10m);
@@ -322,6 +373,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", PurchasingDbContext.Schema));
         if (attachAuditInterceptor) options.AddInterceptors(new AuditSaveChangesInterceptor(collector, company));
         if (extra is not null) options.AddInterceptors(extra);
+        if (extra is PurchasingGuardedFinalReleaseProbe release)
+            options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
         var context = new PurchasingDbContext(options.Options, company);
         return new(scope, context, company, collector, writer, new(context, company, collector, TimeProvider.System, writer));
     }
@@ -338,13 +391,13 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public async ValueTask DisposeAsync() { await database.DisposeAsync(); await scope.DisposeAsync(); }
     }
 
-    private static PurchasingService BatchRejectServiceFor(BatchRejectScope scope, string actor)
+    private static PurchasingService BatchRejectServiceFor(BatchRejectScope scope, string actor, IErpAuthorityRevalidationService? authority = null)
     {
         var services = scope.Services;
         var correlation = services.GetRequiredService<ICorrelationContext>();
         correlation.Set("SENTETIK-batch-native-service", null, "Web", null, null);
         // Native service, Purchasing store and real Audit owner; authority remains explicitly synthetic.
-        return new PurchasingService(scope.Company, new NumberTestUser { UserId = actor }, new NumberTestAuthority(), correlation,
+        return new PurchasingService(scope.Company, new NumberTestUser { UserId = actor }, authority ?? new NumberTestAuthority(), correlation,
             services.GetRequiredService<IPurchasingPartyAccountPortV1>(), services.GetService<IProductPurchaseEligibilityPortV1>(),
             services.GetRequiredService<PurchaseUnitVerifier>(), services.GetRequiredService<IPurchasingStore>(),
             new PurchasingServiceBindings(), TimeProvider.System, batchStore: scope.Store);
