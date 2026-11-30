@@ -194,11 +194,35 @@ public sealed class WorkSalesContractDiscountDecisionHostTests
         source.Foreign=SalesContractDiscountDecisionBindingV1.Proof(Facts());Assert.Equal(503,(await Assert.ThrowsAsync<WorkDecisionException>(()=>host.PreviewAsync(kind,Id,default))).Status);Assert.Equal(0,r.Native.Calls);
     }
 
+    [Theory]
+    [InlineData("approve",403)] [InlineData("price",503)] [InlineData("actor",403)] [InlineData("company",403)]
+    [InlineData("unsupported",503)] [InlineData("missing",503)] [InlineData("foreign-actor",503)] [InlineData("foreign-company",503)]
+    public async Task Final_priced_preview_refuses_revoked_cross_permission_and_incoherent_authority(string fault,int status)
+    {
+        var r=new Rig();r.Authority.BatchFault=fault;r.Authority.BeforeBatch=()=>{
+            if(fault=="approve")r.Authority.Allowed=false;
+            if(fault=="price")r.Authority.Prices=false;
+            if(fault=="actor")r.User.ActorId=Maker;
+            if(fault=="company")r.Company.Set(Guid.NewGuid());
+        };
+        Assert.Equal(status,(await Assert.ThrowsAsync<WorkDecisionException>(()=>r.Preview())).Status);
+        Assert.Equal(0,r.Native.Calls);Assert.Equal(0,r.Native.Effects);
+    }
+
+    [Fact]
+    public async Task Final_priced_preview_cancellation_withholds_the_captured_owner_card()
+    {
+        var r=new Rig();using var cancellation=new CancellationTokenSource();r.Authority.BeforeBatch=cancellation.Cancel;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>r.Host.PreviewAsync(Kind,Id,cancellation.Token));
+        Assert.Equal(0,r.Native.Calls);Assert.Equal(0,r.Native.Effects);
+    }
+
     private sealed class Rig
     {
         internal readonly MutableCompany Company=new();internal readonly MutableUser User=new();internal readonly Authority Authority=new();internal readonly Delegations Delegations=new();
         internal readonly Native Native;internal readonly SourceProxy Source;internal WorkDecisionHostV1 Host;private CorrelationContext correlation=new();private readonly WorkDecisionExecutionFenceV1 execution=new();private readonly WorkDecisionAuthorityV1 decorated;
-        internal Rig(){Company.Set(WorkSalesContractDiscountDecisionPreviewV1Tests.Company);correlation.Set(Corr,"SENTETIK-cause","Web",null,null);decorated=new(Authority,execution);Native=new(this,decorated);Source=new(new SalesContractDiscountWorkInboxSourceV1(null!,Company,User,decorated,Native));Host=BuildHost(Native);}
+        internal Rig(){
+            Authority.ActorSource = () => User.UserId;Company.Set(WorkSalesContractDiscountDecisionPreviewV1Tests.Company);correlation.Set(Corr,"SENTETIK-cause","Web",null,null);decorated=new(Authority,execution);Native=new(this,decorated);Source=new(new SalesContractDiscountWorkInboxSourceV1(null!,Company,User,decorated,Native));Host=BuildHost(Native);}
         internal WorkDecisionHostV1 BuildHost(ISalesContractService? owner,IEnumerable<IWorkInboxSourceV1>? sources=null)=>new(Company,User,correlation,decorated,sources??[Source],Delegations,execution,null!,null!,salesContracts:owner);
         internal void SetCorrelation(string value){correlation=new();correlation.Set(value,"SENTETIK-cause","Web",null,null);Host=BuildHost(Native);}
         internal Task<WorkDecisionPreviewV1> Preview()=>Host.PreviewAsync(Kind,Id,default);
@@ -282,6 +306,19 @@ public sealed class WorkSalesContractDiscountDecisionHostTests
     private sealed class Authority:IErpAuthorityRevalidationService
     {
         internal bool Allowed=true,CompanyWide=true,Prices=true;internal int PriceReads;internal Action<int>? OnPriceRead;internal readonly List<string> Permissions=[];internal readonly HashSet<string> Additional=new(StringComparer.Ordinal);
+        internal Func<string>? ActorSource;internal Action? BeforeBatch;internal string? BatchFault;
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid c,CancellationToken ct=default)
+        {
+            ct.ThrowIfCancellationRequested();foreach(var p in permissions){Permissions.Add(p);if(p==SalesPermissionManifestV1.OrdersPriceRead){PriceReads++;OnPriceRead?.Invoke(PriceReads);}}
+            BeforeBatch?.Invoke();
+            if(BatchFault=="unsupported")return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var scopes=permissions.ToDictionary(p=>p,p=>new PermissionScope(p==SalesPermissionManifestV1.OrdersPriceRead?Prices:Allowed&&(p==SalesPermissionManifestV1.ContractsDiscountApprove||Additional.Contains(p)),CompanyWide,
+                new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));
+            if(BatchFault=="missing")scopes.Remove(SalesPermissionManifestV1.OrdersPriceRead);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(BatchFault=="foreign-company"?Guid.NewGuid():c,
+                BatchFault=="foreign-actor"?Maker.ToString("D"):ActorSource!(),
+                new AuthorizationSnapshot("SENTETIK-coherent-priced-preview",new HashSet<Guid>{c},scopes)));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string p,Guid company,CancellationToken ct=default)
         {Permissions.Add(p);if(p==SalesPermissionManifestV1.OrdersPriceRead){PriceReads++;OnPriceRead?.Invoke(PriceReads);}return Task.FromResult(new PermissionScope(p==SalesPermissionManifestV1.OrdersPriceRead?Prices:Allowed&&(p==SalesPermissionManifestV1.ContractsDiscountApprove||Additional.Contains(p)),CompanyWide,new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));}
     }

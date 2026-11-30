@@ -103,6 +103,7 @@ public sealed class WorkProductPriceListDecisionHostTests
         public readonly Owner Owner; public readonly WorkDecisionHostV1 Host;
         public Rig()
         {
+            Authority.ActorSource=()=>User.UserId;
             var service = DispatchProxy.Create<IProductPriceListServiceV1, Owner>(); Owner = (Owner)(object)service;
             var correlation = new CorrelationContext(); correlation.Set("corr", null, "Web", null, null); var execution = new WorkDecisionExecutionFenceV1();
             Host = new(Company, User, correlation, new WorkDecisionAuthorityV1(Authority, execution), [Source], new Delegations(), execution, null!, null!, productPriceLists: service);
@@ -146,6 +147,17 @@ public sealed class WorkProductPriceListDecisionHostTests
     private sealed class CompanyContextProbe : ICompanyContext { public Guid Value = Company; public Guid CompanyId => Value; public bool IsResolved => true; public void Set(Guid id) => Value = id; }
     private sealed class User : ICurrentUser { public string Value = Actor; public bool IsAuthenticated => true; public string UserId => Value; public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { Company }; public bool CanAccessCompany(Guid id) => id == Company; }
     private sealed class Authority : IErpAuthorityRevalidationService
-    { public string? Denied; public bool Narrow; public List<string> Asked = []; public Task<PermissionScope> RevalidatePermissionScopeAsync(string p, Guid c, CancellationToken t = default) { Asked.Add(p); return Task.FromResult(new PermissionScope(p != Denied || Narrow, !(p == Denied && Narrow), new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); } }
+    {
+        public string? Denied;public bool Narrow;public List<string> Asked=[];public Func<string>? ActorSource;
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid c,CancellationToken t=default)
+        {
+            t.ThrowIfCancellationRequested();Asked.AddRange(permissions);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(c,ActorSource!(),new AuthorizationSnapshot("SENTETIK-coherent-price-list-authority",
+                new HashSet<Guid>{c},permissions.ToDictionary(p=>p,p=>new PermissionScope(p!=Denied || Narrow,!(p==Denied && Narrow),
+                    new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>())))));
+        }
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string p,Guid c,CancellationToken t=default)
+        {Asked.Add(p);return Task.FromResult(new PermissionScope(p!=Denied || Narrow,!(p==Denied && Narrow),new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));}
+    }
     private sealed class Delegations : IWorkDelegationReaderV1 { public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken t = default) => Task.FromResult<WorkDelegationViewV1?>(null); }
 }

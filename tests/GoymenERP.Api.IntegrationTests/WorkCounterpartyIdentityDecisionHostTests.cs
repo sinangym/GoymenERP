@@ -225,6 +225,13 @@ public sealed class WorkCounterpartyIdentityDecisionHostTests
     private sealed class RawAuthority : IErpAuthorityRevalidationService
     {
         public HashSet<string> Denied = []; public List<string> Asked = [];
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid companyId,CancellationToken token=default)
+        {
+            token.ThrowIfCancellationRequested();Asked.AddRange(permissions);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId,Actor,new AuthorizationSnapshot("SENTETIK-coherent-work-authority",
+                new HashSet<Guid>{companyId},permissions.ToDictionary(p=>p,p=>new PermissionScope(!Denied.Contains(p),true,
+                    new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>())))));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         { Asked.Add(permission); return Task.FromResult(Denied.Contains(permission) ? PermissionScope.Denied : new(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
     }

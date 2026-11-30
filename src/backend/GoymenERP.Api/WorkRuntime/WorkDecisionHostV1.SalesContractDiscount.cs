@@ -44,18 +44,8 @@ public sealed partial class WorkDecisionHostV1
         if (!SalesContractDiscountDecisionBindingV1.MatchesDecisionSnapshot(s, detail)) throw new WorkDecisionException(503);
         if (view.Contract.AmountDisclosure == SalesPriceDisclosure.Visible)
         {
-            // Last async measurement; a reduced disclosure requires a fresh card, never a stale captured amount.
-            var disclosed = false;
-            try
-            {
-                var price = await authority.RevalidatePermissionScopeAsync(SalesPermissionManifestV1.OrdersPriceRead, s.CompanyId, token);
-                disclosed = price.IsGranted && price.IsCompanyWide;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception failure) when (failure is InvalidOperationException or TimeoutException or System.Data.Common.DbException) { }
-            token.ThrowIfCancellationRequested();
-            if (!company.IsResolved || company.CompanyId != s.CompanyId || !user.IsAuthenticated || user.UserId != actor || !user.CanAccessCompany(s.CompanyId)) throw new WorkDecisionException(403);
-            if (!disclosed) throw new WorkDecisionException(503);
+            if (!await ReadPricedDecisionDisclosureAsync(SalesPermissionManifestV1.ContractsDiscountApprove,
+                SalesPermissionManifestV1.OrdersPriceRead, s.CompanyId, actor, token)) throw new WorkDecisionException(503);
         }
         return view;
         Task Fence(CancellationToken ct) => SalesContractDiscountFenceAsync(s, actor, ct);

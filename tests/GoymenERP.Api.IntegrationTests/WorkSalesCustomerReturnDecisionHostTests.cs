@@ -149,11 +149,20 @@ public sealed class WorkSalesCustomerReturnDecisionHostTests
     }
     public interface IReturnOwner:ISalesCustomerReturnService,ISalesCustomerReturnDecisionReadV1{}
     public class OwnerProxy:DispatchProxy { internal Func<MethodInfo,object?[],object?> Handler=(_,_)=>throw new NotSupportedException("No unrelated native command/general read");protected override object? Invoke(MethodInfo? m,object?[]? a)=>Handler(m!,a!); }
+    [Theory] [InlineData(SalesPermissionManifestV1.ReturnsApprove)] [InlineData(SalesPermissionManifestV1.OrdersPriceRead)]
+    public async Task Final_customer_return_authority_image_withholds_a_cross_permission_revoked_by_its_last_callback(string permission)
+    {
+        var baseline=new Rig();await baseline.Preview();var finalBatch=baseline.Authority.Batches;Assert.True(finalBatch>0);
+        var r=new Rig();r.Authority.BeforeBatch=n=>{if(n==finalBatch)r.Authority.Denied.Add(permission);};
+        Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>r.Preview())).Status);
+        Assert.Equal(0,r.Native.Calls);Assert.Equal(0,r.Native.Effects);
+    }
+
     private sealed class Rig
     {
         internal readonly MutableCompany Company=new();internal readonly MutableUser User=new();internal readonly Authority Authority=new();internal readonly Delegations Delegations=new();internal readonly Protocol Native;internal readonly SourceProxy Source;internal readonly IReturnOwner Owner;internal WorkDecisionHostV1 Host;
         private CorrelationContext correlation=new();private readonly WorkDecisionExecutionFenceV1 execution=new();private readonly WorkDecisionAuthorityV1 decorated;
-        internal Rig(){Company.Set(WorkSalesCustomerReturnDecisionPreviewV1Tests.Company);correlation.Set(Corr,"SENTETIK-cause","Web",null,null);decorated=new(Authority,execution);Native=new(this,decorated);Owner=DispatchProxy.Create<IReturnOwner,OwnerProxy>();
+        internal Rig(){Authority.ActorSource=()=>User.UserId;Company.Set(WorkSalesCustomerReturnDecisionPreviewV1Tests.Company);correlation.Set(Corr,"SENTETIK-cause","Web",null,null);decorated=new(Authority,execution);Native=new(this,decorated);Owner=DispatchProxy.Create<IReturnOwner,OwnerProxy>();
             ((OwnerProxy)(object)Owner).Handler=(m,a)=>m.Name switch { nameof(ISalesCustomerReturnDecisionReadV1.ReadCustomerReturnDecisionAsync)=>Native.Read((Guid)a[0]!, (Func<CancellationToken,Task>)a[1]!, (CancellationToken)a[2]!),
                 nameof(ISalesCustomerReturnDecisionReadV1.ReadCustomerReturnOriginalVersionAsync)=>Native.History((Guid)a[0]!, (string)a[1]!, (Func<CancellationToken,Task>)a[2]!, (CancellationToken)a[3]!),
                 nameof(ISalesCustomerReturnService.ApproveCustomerReturnAsync)=>Native.Decide((Guid)a[0]!, (SalesDraftStateCommandRequest)a[1]!, (SalesCommandMetadata)a[2]!,true,(CancellationToken)a[3]!),
@@ -202,6 +211,14 @@ public sealed class WorkSalesCustomerReturnDecisionHostTests
     private sealed class MutableCompany:ICompanyContext{public Guid CompanyId{get;private set;}public bool IsResolved=>CompanyId!=Guid.Empty;public void Set(Guid id)=>CompanyId=id;}
     private sealed class MutableUser:ICurrentUser{internal Guid ActorId=Actor;internal bool Member=true;public bool IsAuthenticated=>true;public string UserId=>ActorId.ToString("D");public IReadOnlySet<Guid> AllowedCompanyIds{get;}=new HashSet<Guid>([WorkSalesCustomerReturnDecisionPreviewV1Tests.Company]);public bool CanAccessCompany(Guid c)=>Member&&c==WorkSalesCustomerReturnDecisionPreviewV1Tests.Company;}
     private sealed class Authority:IErpAuthorityRevalidationService{internal bool CompanyWide=true;internal readonly HashSet<string> Denied=[],Extra=[];internal readonly List<string> Permissions=[];
+        internal Func<string>? ActorSource;internal Action<int>? BeforeBatch;internal int Batches;
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid c,CancellationToken ct=default)
+        {
+            ct.ThrowIfCancellationRequested();Permissions.AddRange(permissions);BeforeBatch?.Invoke(++Batches);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(c,ActorSource!(),new AuthorizationSnapshot("SENTETIK-coherent-customer-return-authority",
+                new HashSet<Guid>{c},permissions.ToDictionary(p=>p,p=>new PermissionScope(!Denied.Contains(p)&&(Extra.Contains(p)||p is SalesPermissionManifestV1.ReturnsApprove or SalesPermissionManifestV1.OrdersPriceRead),CompanyWide,
+                    new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>())))));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string p,Guid c,CancellationToken ct=default){Permissions.Add(p);return Task.FromResult(new PermissionScope(!Denied.Contains(p)&&(Extra.Contains(p)||p is SalesPermissionManifestV1.ReturnsApprove or SalesPermissionManifestV1.OrdersPriceRead),CompanyWide,new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));}}
     private sealed class Delegations:IWorkDelegationReaderV1{internal bool Live=true;public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken ct=default)=>Task.FromResult<WorkDelegationViewV1?>(Live?new(id,Company,Kind,SalesPermissionManifestV1.ReturnsApprove,Maker,Actor,At.AddYears(-1),At.AddYears(1),"1",Maker,At,"SENTETIK",null,null,null):null);}
 }

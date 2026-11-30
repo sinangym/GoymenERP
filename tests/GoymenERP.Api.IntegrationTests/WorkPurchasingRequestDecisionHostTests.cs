@@ -187,6 +187,13 @@ public sealed partial class WorkPurchasingRequestDecisionHostTests
         public bool Allowed = true;
         public List<string> Asked = [];
         public HashSet<string> Denied = [];
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid companyId,CancellationToken cancellationToken=default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();Asked.AddRange(permissions);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId,Actor,new AuthorizationSnapshot("SENTETIK-coherent-work-authority",
+                new HashSet<Guid>{companyId},permissions.ToDictionary(p=>p,p=>new PermissionScope(Allowed && !Denied.Contains(p),true,
+                    new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>())))));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         { Asked.Add(permission); return Task.FromResult(Allowed && !Denied.Contains(permission) ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied); }
     }

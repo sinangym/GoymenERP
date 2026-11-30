@@ -269,15 +269,52 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
 
     private async Task RequireDecisionAuthorityAsync(string kind,string permission,Guid companyId,string actor,CancellationToken token)
     {
-        foreach(var required in kind is CounterpartyTaxIdentity or CounterpartyLegalName ? new[]{kind == CounterpartyTaxIdentity ? CounterpartyTaxIdentityPermissionsV1.Approve : CounterpartyLegalNamePermissionsV1.Approve, ErpPermissions.CounterpartyPartiesRead}
+        var permissions = kind is CounterpartyTaxIdentity or CounterpartyLegalName ? new[]{kind == CounterpartyTaxIdentity ? CounterpartyTaxIdentityPermissionsV1.Approve : CounterpartyLegalNamePermissionsV1.Approve, ErpPermissions.CounterpartyPartiesRead}
             : kind == ProductPriceList ? new[]{ProductPriceListPermissionsV1.Read,ProductPriceListPermissionsV1.Publish}
             : kind == PurchaseInvoiceVariance ? new[]{PurchasingPermissionManifestV1.OrdersPriceRead,permission}
-            : (kind is SalesCustomerReturn or SalesInvoice or SalesSubcontractInvoice)?new[]{permission,SalesPermissionManifestV1.OrdersPriceRead}:new[]{permission})
+            : (kind is SalesCustomerReturn or SalesInvoice or SalesSubcontractInvoice)?new[]{permission,SalesPermissionManifestV1.OrdersPriceRead}:new[]{permission};
+        if (permissions.Length > 1)
+        {
+            var image = await ReadDecisionAuthorityImageAsync(permissions, companyId, actor, token);
+            // Same native company-wide requirement as each original single-scope measurement.
+            if (permissions.Any(required => image.PermissionScopes[required] is not { IsGranted: true, IsCompanyWide: true })) throw new WorkDecisionException(403);
+            return;
+        }
+        foreach(var required in permissions)
         {
             var scope=await authority.RevalidatePermissionScopeAsync(required,companyId,token);
             if(!scope.IsGranted||!scope.IsCompanyWide||!user.IsAuthenticated||user.UserId!=actor
                 ||!company.IsResolved||company.CompanyId!=companyId||!user.CanAccessCompany(companyId))throw new WorkDecisionException(403);
         }
+    }
+
+    // Work remains independent of AI. Decorators finish their owner/delegation awaits before the native batch.
+    private async Task<AuthorizationSnapshot> ReadDecisionAuthorityImageAsync(IReadOnlyCollection<string> permissions,
+        Guid companyId, string actor, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!Current()) throw new WorkDecisionException(403);
+        AuthorityRevalidationBatch? image;
+        try { image = await authority.RevalidatePermissionScopesAsync(permissions, companyId, token); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        { if (!Current()) throw new WorkDecisionException(403); throw new WorkDecisionException(503); }
+        token.ThrowIfCancellationRequested();
+        if (!Current() || image is { IsDenied: true }) throw new WorkDecisionException(403);
+        if (image is null || image.CompanyId != companyId || image.ActorId != actor || image.Snapshot is not { } snapshot
+            || snapshot.PermissionScopes.Count != permissions.Count || permissions.Any(permission => !snapshot.PermissionScopes.ContainsKey(permission)))
+            throw new WorkDecisionException(503);
+        if (!snapshot.AllowedCompanyIds.Contains(companyId)) throw new WorkDecisionException(403);
+        return snapshot;
+        bool Current() => company.IsResolved && company.CompanyId == companyId && user.IsAuthenticated
+            && user.UserId == actor && user.CanAccessCompany(companyId);
+    }
+
+    private async Task<bool> ReadPricedDecisionDisclosureAsync(string approvePermission, string pricePermission,
+        Guid companyId, string actor, CancellationToken token)
+    {
+        var image = await ReadDecisionAuthorityImageAsync([approvePermission, pricePermission], companyId, actor, token);
+        if (image.PermissionScopes[approvePermission] is not { IsGranted: true, IsCompanyWide: true }) throw new WorkDecisionException(403);
+        return image.PermissionScopes[pricePermission] is { IsGranted: true, IsCompanyWide: true };
     }
 
     private async Task<WorkApprovalDecisionSnapshotV1> SnapshotAsync(string kind, Guid id, CancellationToken token, int? selectedLossRequestNumber = null, int? selectedOverageRequestNumber = null, string? selectedOwnerVersion = null)
@@ -456,20 +493,6 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             if (!user.IsAuthenticated || user.UserId != actor || !company.IsResolved || company.CompanyId != snapshot.CompanyId || !user.CanAccessCompany(snapshot.CompanyId))
                 throw new WorkDecisionException(403);
         }
-        if (kind == SupplierReturnCostException)
-        {
-            var disclosed = false;
-            try
-            {
-                var prices = await authority.RevalidatePermissionScopeAsync(PurchasingPermissionManifestV1.OrdersPriceRead, snapshot.CompanyId, token);
-                disclosed = prices.IsGranted && prices.IsCompanyWide;
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch { /* The owner's price-read failure withholds costs; it never grants or blocks a decision. */ }
-            if (!disclosed)
-                rules = rules.Select(rule => rule.RuleCode == "purchasing.supplier-return-manual-cost" ? rule with { Actual = null, Unit = null } : rule).ToArray();
-            snapshot = snapshot with { Item = snapshot.Item with { Rules = rules } };
-        }
         await RequireDecisionAuthorityAsync(kind,sources.Single(source => source.Kind == kind).ApproverPermission,snapshot.CompanyId,actor!,token);
         // SnapshotAsync validated the immutable binding; only this authorized human GET exposes the proposal.
         var logisticsPreview = snapshot.LogisticsPlanExcessProof is { } proposal && snapshot.LogisticsPlanExcess is { } logisticsOptions
@@ -511,6 +534,14 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
         var customerReturnPreview = kind == SalesCustomerReturn ? await SalesCustomerReturnHumanPreviewAsync(snapshot, actor!, token) : null;
         var contractDiscountPreview = kind == SalesContractDiscount ? await SalesContractDiscountHumanPreviewAsync(snapshot, actor!, token) : null;
         var remainderPreview = kind == SalesRemainderChange ? await SalesRemainderChangeHumanPreviewAsync(snapshot, actor!, token) : null;
+        if (kind == SupplierReturnCostException)
+        {
+            var disclosed = await ReadPricedDecisionDisclosureAsync(sources.Single(source => source.Kind == kind).ApproverPermission,
+                PurchasingPermissionManifestV1.OrdersPriceRead, snapshot.CompanyId, actor!, token);
+            if (!disclosed)
+                rules = rules.Select(rule => rule.RuleCode == "purchasing.supplier-return-manual-cost" ? rule with { Actual = null, Unit = null } : rule).ToArray();
+            snapshot = snapshot with { Item = snapshot.Item with { Rules = rules } };
+        }
         return new(snapshot.CompanyId, kind, id, snapshot.Item.DocumentLabel, snapshot.SourceVersion, snapshot.Pending,
             kind is ProductPackageStandard or InventoryStockScrap or InventoryStockCount or OpeningCost or PurchaseServiceOrder or PurchaseInvoiceVariance or InventoryTransferLoss or InventoryTransferOverage, snapshot.Item.References, rules, kind == SalesCustomerReturn ? customerReturnPreview!.RejectionSupported : kind == SalesContractDiscount ? contractDiscountPreview!.RejectionSupported : kind == SalesRemainderChange ? remainderPreview!.RejectionSupported : kind == SalesRiskException ? riskExceptionPreview!.RejectionSupported : kind == SalesOverDeliveryRequest ? overDeliveryPreview!.RejectionSupported && snapshot.SalesOverDeliveryRequestProof!.RequestVersion < long.MaxValue : kind == IdentityAccessGrant ? snapshot.Pending : kind == SalesQuoteConversion ? salesQuoteConversionPreview!.RejectionSupported && SalesQuoteConversionDecisionBindingV1.TryVersion(snapshot.SalesQuoteConversionProof!.RequestVersion, out var quoteRejectVersion) && quoteRejectVersion < long.MaxValue : kind == SalesRequest ? salesRequestPreview!.RejectionSupported : kind is not (SalesDiscount or SalesPriceFloor or SourceVoucher or InventoryCostCancellation or InvoicedShipmentCost or PurchaseCostDifference or InvoiceLineCogs or ManufacturingCostDifference or PostingAccountMapping or ApprovedSourceCatalog or JournalReversal or AccountingPeriodOpening or AccountingPeriodReopening or NormalJournalDraft or ExpensePayment or OfficialInvoiceImport or PurchaseOrder or PurchaseServiceOrder or PurchaseInvoiceVariance or LogisticsPlanExcess or LogisticsWeighingDifference or LogisticsDispatchNote or BankAccount or BankAccountIbanChange or ManualBankPayment or ProductPriceList)
                 && !(kind == ManufacturingPlan && rules.Any(rule => rule.RuleCode == "manufacturing.plan-reapproval-after-order-cancel")),

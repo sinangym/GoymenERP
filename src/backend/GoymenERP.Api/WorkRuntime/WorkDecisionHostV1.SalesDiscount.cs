@@ -50,20 +50,8 @@ public sealed partial class WorkDecisionHostV1
         if (!SalesDiscountDecisionBindingV1.MatchesDecisionSnapshot(s, detail)) throw new WorkDecisionException(503);
         if (view.PriceDisclosure == SalesPriceDisclosure.Visible)
         {
-            // This is the last await. Withholding a changed card requires a fresh GET; no price authority is a co-grant.
-            var disclosed = false;
-            try
-            {
-                var price = await authority.RevalidatePermissionScopeAsync(SalesPermissionManifestV1.OrdersPriceRead, s.CompanyId, token);
-                disclosed = price.IsGranted && price.IsCompanyWide;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception failure) when (failure is InvalidOperationException or TimeoutException or System.Data.Common.DbException)
-            { /* An unreadable optional disclosure cannot release previously captured prices. */ }
-            token.ThrowIfCancellationRequested();
-            if (!company.IsResolved || company.CompanyId != s.CompanyId || !user.IsAuthenticated || user.UserId != actor || !user.CanAccessCompany(s.CompanyId))
-                throw new WorkDecisionException(403);
-            if (!disclosed) throw new WorkDecisionException(503);
+            if (!await ReadPricedDecisionDisclosureAsync(SalesPermissionManifestV1.OrdersDiscountExceptionApprove,
+                SalesPermissionManifestV1.OrdersPriceRead, s.CompanyId, actor, token)) throw new WorkDecisionException(503);
         }
         return view;
         Task Fence(CancellationToken ct) => SalesDiscountFenceAsync(s, actor, ct);

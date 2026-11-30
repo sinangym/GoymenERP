@@ -62,6 +62,22 @@ public sealed class WorkSalesDecisionHostTests
         Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>run.Host.DecideAsync(run.Source.Kind,Item,new("7",true,null,Guid.NewGuid()),"key",default))).Status);
         Assert.False(run.NativeEffect);Assert.True(run.Delegation.Reads>=2);
     }
+    [Theory]
+    [InlineData(WorkDecisionHostV1.SalesInvoice,"approve",403)] [InlineData(WorkDecisionHostV1.SalesSubcontractInvoice,"approve",403)]
+    [InlineData(WorkDecisionHostV1.SalesInvoice,"price",403)] [InlineData(WorkDecisionHostV1.SalesSubcontractInvoice,"price",403)]
+    [InlineData(WorkDecisionHostV1.SalesInvoice,"unsupported",503)] [InlineData(WorkDecisionHostV1.SalesSubcontractInvoice,"missing",503)]
+    [InlineData(WorkDecisionHostV1.SalesInvoice,"actor",503)] [InlineData(WorkDecisionHostV1.SalesSubcontractInvoice,"company",503)]
+    public async Task Invoice_preview_never_releases_a_stale_or_incoherent_required_permission_pair(string kind,string fault,int status)
+    {
+        var r=new Run(kind);r.Raw.BatchFault=fault;r.Raw.BeforeBatch=()=>{
+            if(r.Raw.BatchCalls!=3)return;
+            if(fault=="approve")r.Raw.Denied=r.Source.ApproverPermission;
+            if(fault=="price")r.Raw.Denied=SalesPermissionManifestV1.OrdersPriceRead;
+        };
+        Assert.Equal(status,(await Assert.ThrowsAsync<WorkDecisionException>(()=>r.Host.PreviewAsync(kind,Item,default))).Status);
+        Assert.Empty(r.Calls);Assert.False(r.NativeEffect);
+    }
+
     private sealed class Run
     {
         public readonly RawAuthority Raw=new();public readonly Source Source;public readonly Delegation Delegation=new();
@@ -102,6 +118,17 @@ public sealed class WorkSalesDecisionHostTests
     private sealed class RawAuthority:IErpAuthorityRevalidationService
     {
         public string? Denied;public List<string> Asked=[];
+        public Action? BeforeBatch;public int BatchCalls;public string? BatchFault;
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid companyId,CancellationToken token=default)
+        {
+            token.ThrowIfCancellationRequested();Asked.AddRange(permissions);BatchCalls++;BeforeBatch?.Invoke();
+            if(BatchFault=="unsupported")return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var scopes=permissions.ToDictionary(p=>p,p=>p==Denied?PermissionScope.Denied:new PermissionScope(true,true,
+                new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));
+            if(BatchFault=="missing")scopes.Remove(SalesPermissionManifestV1.OrdersPriceRead);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(BatchFault=="company"?Guid.NewGuid():companyId,BatchFault=="actor"?"SENTETIK-other":Actor,
+                new AuthorizationSnapshot("SENTETIK-coherent-invoice-authority",new HashSet<Guid>{companyId},scopes)));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission,Guid companyId,CancellationToken cancellationToken=default)
         {Asked.Add(permission);return Task.FromResult(permission==Denied?PermissionScope.Denied:new PermissionScope(true,true,new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));}
     }

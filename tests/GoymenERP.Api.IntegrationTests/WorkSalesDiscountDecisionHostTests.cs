@@ -292,6 +292,29 @@ public sealed class WorkSalesDiscountDecisionHostTests
         protected override object? Invoke(MethodInfo? method, object?[]? args) => Handler(method!, args!);
     }
 
+    [Theory]
+    [InlineData("approve",403)] [InlineData("price",503)] [InlineData("actor",403)] [InlineData("company",403)]
+    [InlineData("unsupported",503)] [InlineData("missing",503)] [InlineData("foreign-actor",503)] [InlineData("foreign-company",503)]
+    public async Task Final_priced_preview_refuses_revoked_cross_permission_and_incoherent_authority(string fault,int status)
+    {
+        var r=new Rig();r.Authority.BatchFault=fault;r.Authority.BeforeBatch=()=>{
+            if(fault=="approve")r.Authority.Allowed=false;
+            if(fault=="price")r.Authority.Prices=false;
+            if(fault=="actor")r.User.ActorId=Maker;
+            if(fault=="company")r.Company.Set(Guid.NewGuid());
+        };
+        Assert.Equal(status,(await Assert.ThrowsAsync<WorkDecisionException>(()=>r.Preview())).Status);
+        Assert.Equal(0,r.Native.Calls);Assert.Equal(0,r.Native.Effects);
+    }
+
+    [Fact]
+    public async Task Final_priced_preview_cancellation_withholds_the_captured_owner_card()
+    {
+        var r=new Rig();using var cancellation=new CancellationTokenSource();r.Authority.BeforeBatch=cancellation.Cancel;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>r.Host.PreviewAsync(Kind,Id,cancellation.Token));
+        Assert.Equal(0,r.Native.Calls);Assert.Equal(0,r.Native.Effects);
+    }
+
     private sealed class Rig
     {
         internal readonly MutableCompany Company = new(); internal readonly MutableUser User = new(); internal readonly Authority Authority = new();
@@ -300,6 +323,7 @@ public sealed class WorkSalesDiscountDecisionHostTests
         private readonly WorkDecisionAuthorityV1 decorated;
         internal Rig(bool listed = true)
         {
+            Authority.ActorSource = () => User.UserId;
             Company.Set(WorkSalesDiscountDecisionPreviewV1Tests.Company); correlation.Set(Corr, "SENTETIK-cause", "Web", null, null);
             decorated = new(Authority, execution); Native = new(this, decorated); Native.Current = WorkSalesDiscountDecisionPreviewV1Tests.Source(listed: listed); Owner = DispatchProxy.Create<IDiscountOwner, OwnerProxy>();
             ((OwnerProxy)(object)Owner).Handler = (m, a) => m.Name switch
@@ -408,6 +432,19 @@ public sealed class WorkSalesDiscountDecisionHostTests
     private sealed class Authority : IErpAuthorityRevalidationService
     {
         internal bool Allowed = true, Prices = true; internal Action<string>? OnRead; internal readonly List<string> Permissions = [];
+        internal Func<string>? ActorSource;internal Action? BeforeBatch;internal string? BatchFault;
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid c,CancellationToken ct=default)
+        {
+            ct.ThrowIfCancellationRequested();foreach(var p in permissions){Permissions.Add(p);OnRead?.Invoke(p);}
+            BeforeBatch?.Invoke();
+            if(BatchFault=="unsupported")return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var scopes=permissions.ToDictionary(p=>p,p=>new PermissionScope(Allowed && (p==SalesPermissionManifestV1.OrdersDiscountExceptionApprove || p==SalesPermissionManifestV1.OrdersPriceRead && Prices || p==SalesPermissionManifestV1.OrdersApprove),true,
+                new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));
+            if(BatchFault=="missing")scopes.Remove(SalesPermissionManifestV1.OrdersPriceRead);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(BatchFault=="foreign-company"?Guid.NewGuid():c,
+                BatchFault=="foreign-actor"?Maker.ToString("D"):ActorSource!(),
+                new AuthorizationSnapshot("SENTETIK-coherent-priced-preview",new HashSet<Guid>{c},scopes)));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string p, Guid c, CancellationToken ct = default)
         { Permissions.Add(p); OnRead?.Invoke(p); return Task.FromResult(new PermissionScope(Allowed && (p == SalesPermissionManifestV1.OrdersDiscountExceptionApprove || p == SalesPermissionManifestV1.OrdersPriceRead && Prices || p == SalesPermissionManifestV1.OrdersApprove), true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
     }

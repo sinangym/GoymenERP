@@ -132,10 +132,27 @@ public sealed class WorkSupplierReturnCostExceptionDecisionHostTests
         Assert.True(cap.ImplementationAvailable);Assert.Null(cap.ParentCapabilityId);Assert.Equal([PurchasingPermissionManifestV1.OrdersApprove],cap.RequiredPermissions);
     }
 
+    [Theory] [InlineData(true)] [InlineData(false)]
+    public async Task Final_supplier_return_image_preserves_approval_and_optional_cost_redaction(bool revokeApproval)
+    {
+        var r=new Rig();r.Source.Cost="12.3456";r.Raw.BeforeBatch=()=>{
+            if(revokeApproval)r.Raw.Approved=false;else r.Raw.Prices=false;
+        };
+        if(revokeApproval)Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>r.Host.PreviewAsync(r.Source.Kind,Id,default))).Status);
+        else
+        {
+            var preview=await r.Host.PreviewAsync(r.Source.Kind,Id,default);
+            Assert.Null(preview.SupplierReturnCostException!.UnitCostTryPerKg);
+            Assert.Equal(PurchasingPriceDisclosureV1.Withheld,preview.SupplierReturnCostException.PriceDisclosure);
+            Assert.Null(preview.Rules.Single(rule=>rule.RuleCode=="purchasing.supplier-return-manual-cost").Actual);
+        }
+        Assert.Null(r.Owner.Captured);
+    }
+
     private sealed class Rig
     {
         public readonly RawAuthority Raw = new(); public readonly Source Source=new();public readonly Delegations Delegations=new();public readonly Owner Owner;public readonly WorkDecisionHostV1 Host;
-        public Rig(string actor=Actor){var company=new CompanyContext();company.Set(Company);var correlation=new CorrelationContext();correlation.Set("SENTETIK-work",null,"Web",null,null);var execution=new WorkDecisionExecutionFenceV1();
+        public Rig(string actor=Actor){Raw.Actor=actor;var company=new CompanyContext();company.Set(Company);var correlation=new CorrelationContext();correlation.Set("SENTETIK-work",null,"Web",null,null);var execution=new WorkDecisionExecutionFenceV1();
             var authority=new WorkDecisionAuthorityV1(Raw,execution);Owner=new(authority);
             Host=new(company,new WorkInventoryTransferLossDecisionHostTests.LossUser(Company,actor),correlation,authority,[Source],Delegations,execution,null!,null!,supplierReturns:Owner);}
     }
@@ -149,6 +166,15 @@ public sealed class WorkSupplierReturnCostExceptionDecisionHostTests
     private sealed class RawAuthority : IErpAuthorityRevalidationService
     {
         public bool Prices = true;
+        internal string Actor=string.Empty;internal bool Approved=true;internal Action? BeforeBatch;internal string? BatchFault;
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid c,CancellationToken token=default)
+        {
+            token.ThrowIfCancellationRequested();BeforeBatch?.Invoke();
+            if(BatchFault=="unsupported")return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(c,Actor,new AuthorizationSnapshot("SENTETIK-coherent-supplier-return",
+                new HashSet<Guid>{c},permissions.ToDictionary(p=>p,p=>new PermissionScope(p==PurchasingPermissionManifestV1.OrdersPriceRead?Prices:Approved,
+                    true,new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>())))));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken token = default) =>
             Task.FromResult(new PermissionScope(permission != PurchasingPermissionManifestV1.OrdersPriceRead || Prices, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
     }

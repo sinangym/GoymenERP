@@ -1,6 +1,5 @@
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Work;
-using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.ApprovalRequests;
 using GoymenERP.Modules.Sales.Infrastructure.WorkInbox;
@@ -50,26 +49,11 @@ public sealed partial class WorkDecisionHostV1
         var view = WorkSalesQuoteConversionDecisionPreviewV1.FromNative(detail);
         if (view.Quote.DueTermsDisclosure == "Visible")
         {
-            // All awaited decision/delegation fences finish before one fresh native authority image.
-            // An optional price probe must not leave the mandatory approval grant stale.
-            string[] permissions = [SalesPermissionManifestV1.QuotesExpiredConversionApprove, SalesPermissionManifestV1.OrdersPriceRead];
-            AuthorityRevalidationBatch? image;
-            try { image = await authority.RevalidatePermissionScopesAsync(permissions, s.CompanyId, token); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            { if (!Current()) throw new WorkDecisionException(403); throw new WorkDecisionException(503); }
-            token.ThrowIfCancellationRequested();
-            if (!Current() || image is { IsDenied: true }) throw new WorkDecisionException(403);
-            if (image is null || image.CompanyId != s.CompanyId || image.ActorId != actor
-                || image.Snapshot is not { } snapshot || snapshot.PermissionScopes.Count != permissions.Length
-                || permissions.Any(permission => !snapshot.PermissionScopes.ContainsKey(permission))) throw new WorkDecisionException(503);
-            if (!snapshot.AllowedCompanyIds.Contains(s.CompanyId)
-                || snapshot.PermissionScopes[permissions[0]] is not { IsGranted: true, IsCompanyWide: true }) throw new WorkDecisionException(403);
-            if (snapshot.PermissionScopes[permissions[1]] is not { IsGranted: true, IsCompanyWide: true }) throw new WorkDecisionException(503);
+            if (!await ReadPricedDecisionDisclosureAsync(SalesPermissionManifestV1.QuotesExpiredConversionApprove,
+                SalesPermissionManifestV1.OrdersPriceRead, s.CompanyId, actor, token)) throw new WorkDecisionException(503);
         }
         return view;
         Task Fence(CancellationToken ct) => SalesQuoteConversionFenceAsync(s, actor, ct);
-        bool Current() => company.IsResolved && company.CompanyId == s.CompanyId && user.IsAuthenticated
-            && user.UserId == actor && user.CanAccessCompany(s.CompanyId);
     }
 
     private async Task<WorkDecisionResultV1> DecideSalesQuoteConversionAsync(Guid id, WorkDecisionRequestV1 request,
