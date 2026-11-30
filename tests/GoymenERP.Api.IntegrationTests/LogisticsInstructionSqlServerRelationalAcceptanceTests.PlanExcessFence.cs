@@ -192,10 +192,12 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     {
         public async ValueTask DisposeAsync() { await Db.DisposeAsync(); Scope.Dispose(); }
     }
-    private static PlanApprovalFrame OwnedPlanExcessFrame(Run run, IInterceptor? extra = null)
+    private static PlanApprovalFrame OwnedPlanExcessFrame(Run run, IInterceptor? extra = null, bool injectCompanyDrift = false)
     {
         // Reuse the existing SQL factory and its actual Audit registration, collector and writer scope.
-        var scope = run.Factory.Services.CreateScope(); var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var scope = run.Factory.Services.CreateScope(); var realCompany = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); realCompany.Set(CompanyA);
+        ICompanyContext company = injectCompanyDrift ? new FaultInjectedCompanyContext() : realCompany;
+        if (injectCompanyDrift) company.Set(CompanyA);
         var collector = scope.ServiceProvider.GetRequiredService<AuditEventCollector>(); var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         var options = new DbContextOptionsBuilder<LogisticsDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString)
             .AddInterceptors(new AuditSaveChangesInterceptor(collector, company));

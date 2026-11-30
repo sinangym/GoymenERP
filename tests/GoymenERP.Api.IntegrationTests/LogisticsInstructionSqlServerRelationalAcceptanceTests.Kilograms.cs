@@ -136,25 +136,27 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             source.EnteredBy.Append(run.Actor), source.EnteredByComplete, run.Actor, DateTimeOffset.UtcNow, allocation);
     }
 
-    private static KilogramStoreScope KilogramStore(Run run, Guid companyId, bool interceptAudit = true)
+    private static KilogramStoreScope KilogramStore(Run run, Guid companyId, bool interceptAudit = true, bool injectCompanyDrift = false)
     {
         var auditScope = run.Factory.Services.CreateScope();
-        var company = auditScope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(companyId);
+        var realCompany = auditScope.ServiceProvider.GetRequiredService<ICompanyContext>(); realCompany.Set(companyId);
+        ICompanyContext company = injectCompanyDrift ? new FaultInjectedCompanyContext() : realCompany;
+        if (injectCompanyDrift) company.Set(companyId);
         var collector = auditScope.ServiceProvider.GetRequiredService<AuditEventCollector>();
         var writer = auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         var options = new DbContextOptionsBuilder<LogisticsDbContext>()
             .UseSqlServer(run.Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", LogisticsDbContext.Schema));
         if (interceptAudit) options.AddInterceptors(new AuditSaveChangesInterceptor(collector, company));
         var context = new LogisticsDbContext(options.Options, company);
-        return new(context, new LogisticsWeighingDifferenceStore(context, company, collector, TimeProvider.System, writer), auditScope);
+        return new(context, new LogisticsWeighingDifferenceStore(context, company, collector, TimeProvider.System, writer), auditScope, company);
     }
-    private sealed class KilogramStoreScope(LogisticsDbContext context, LogisticsWeighingDifferenceStore store, IServiceScope auditScope) : IAsyncDisposable
+    private sealed class KilogramStoreScope(LogisticsDbContext context, LogisticsWeighingDifferenceStore store, IServiceScope auditScope, ICompanyContext company) : IAsyncDisposable
     {
         public LogisticsDbContext Context => context;
         public LogisticsWeighingDifferenceStore Store => store;
         public IAuditTransactionWriterV1 Writer => auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         public AuditEventCollector Collector => auditScope.ServiceProvider.GetRequiredService<AuditEventCollector>();
-        public ICompanyContext Company => auditScope.ServiceProvider.GetRequiredService<ICompanyContext>();
+        public ICompanyContext Company => company;
         public async ValueTask DisposeAsync() { await context.DisposeAsync(); auditScope.Dispose(); }
     }
 }

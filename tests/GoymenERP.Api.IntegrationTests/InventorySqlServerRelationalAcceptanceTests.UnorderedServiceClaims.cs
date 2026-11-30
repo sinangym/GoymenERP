@@ -53,7 +53,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         await using var scope = run.Factory.Services.CreateAsyncScope();
-        var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        // Keep the real database/Audit scope write-once; explicitly fault only the owner-facing context.
+        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+        ICompanyContext company = new FaultInjectedCompanyContext(); company.Set(CompanyA);
         var db = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>(); await db.Database.MigrateAsync();
         var downGuard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
             new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddPurchaseUnorderedServiceAndMaterialShares().DownOperations[0]).Sql;

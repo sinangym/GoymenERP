@@ -44,7 +44,7 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
         await using var run=await Run.StartAsync();
         foreach(var fault in new[]{"before-audit","after-audit","after-save","company","actor"})
         {
-            var id=await BankSafetyProposal(run);var probe=new BankSafetySaveProbe(id);await using var scope=new BankSafetyScope(run,probe:probe);
+            var id=await BankSafetyProposal(run);var probe=new BankSafetySaveProbe(id);await using var scope=new BankSafetyScope(run,probe:probe,injectCompanyDrift:fault=="company");
             var deny=true;var observed=false;
             scope.Permissions.BeforeRead=()=>
             {
@@ -184,9 +184,10 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
     {
         private readonly IServiceScope auditScope;public ICompanyContext Company{get;}public FinanceDbContext Database{get;}public AuditEventCollector Collector{get;}public IAuditTransactionWriterV1 Writer{get;}
         public readonly BankSafetyUser User=new();public readonly BankSafetyPermissions Permissions=new();public FinanceBankAccountService Service{get;}private readonly string correlation="bank-safety-"+Guid.NewGuid().ToString("N");
-        public BankSafetyScope(Run run,bool missingWriter=false,BankSafetySaveProbe? probe=null,IInterceptor? extra=null)
+        public BankSafetyScope(Run run,bool missingWriter=false,BankSafetySaveProbe? probe=null,IInterceptor? extra=null,bool injectCompanyDrift=false)
         {
-            auditScope=run.Factory.Services.CreateScope();Company=auditScope.ServiceProvider.GetRequiredService<ICompanyContext>();Company.Set(CompanyA);
+            auditScope=run.Factory.Services.CreateScope();var realCompany=auditScope.ServiceProvider.GetRequiredService<ICompanyContext>();realCompany.Set(CompanyA);
+            Company=injectCompanyDrift?new FaultInjectedCompanyContext():realCompany;if(injectCompanyDrift)Company.Set(CompanyA);
             Collector=auditScope.ServiceProvider.GetRequiredService<AuditEventCollector>();Writer=auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var options=new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString,sql=>sql.MigrationsHistoryTable("__EFMigrationsHistory",FinanceDbContext.Schema));
             options.AddInterceptors(new AuditSaveChangesInterceptor(Collector,Company));if(probe is not null)options.AddInterceptors(probe);if(extra is not null)options.AddInterceptors(extra);

@@ -65,7 +65,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     [SqlServerFact]
     public async Task Work_plan_excess_foreign_company_maker_and_current_authority_refusals_do_not_write()
     {
-        await using var run = await Run.StartAsync(); await using var frame = OwnedPlanExcessFrame(run);
+        await using var run = await Run.StartAsync(); await using var frame = OwnedPlanExcessFrame(run, injectCompanyDrift: true);
         var (instruction, exception) = await SeedOwnedPlanException(run, frame); var before = await run.CountsAsync(instruction);
         var user = new PlanExcessWorkUser(); var allowed = true;
         var host = PlanExcessWorkHost(frame, () => true, "SENTETIK-work-refused", user, () => allowed);

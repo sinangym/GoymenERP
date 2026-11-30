@@ -95,7 +95,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     public async Task Weighing_captured_company_change_after_save_rolls_back_without_leaking_audit()
     {
         await using var run = await Run.StartAsync(); var note = await KilogramNoteAsync(run);
-        await using var scope = KilogramStore(run, CompanyA);
+        await using var scope = KilogramStore(run, CompanyA, injectCompanyDrift: true);
         var source = (await scope.Store.ReadSourceAsync(note))!; var record = KilogramRecord(run, source);
         var changed = false;
         await Assert.ThrowsAsync<LogisticsStoreException>(() => scope.Store.StoreAsync(run.Envelope("weigh-company"), Hash("company"), record, source,

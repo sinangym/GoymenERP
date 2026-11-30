@@ -123,7 +123,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var before = await BatchRejectCountsAsync(run, seed.BatchId);
         BatchRejectScope? writer = null;
         var saved = new RequestDecisionSavedInterceptor(() => writer!.Company.Set(CompanyB));
-        await using (writer = BatchRejectScopeFor(run, CompanyA, saved))
+        await using (writer = BatchRejectScopeFor(run, CompanyA, saved, injectCompanyDrift: true))
         {
             var denied = await Assert.ThrowsAsync<PurchasingStoreException>(() => writer.Store.ExecuteRejectionGuardedAsync(
                 token => SaveBatchRejectAsync(run, writer.Store, seed, "batch-company-drift", token), _ => Task.CompletedTask));
@@ -362,10 +362,12 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType=N'Purchasing.GoodsReceiptBatch' AND EntityId=@id", ("@id", id.ToString("D"))),
             await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseGoodsReceiptBatchLabels WHERE BatchId=@id AND Released=1", ("@id", id)));
 
-    private static BatchRejectScope BatchRejectScopeFor(Run run, Guid companyId, IInterceptor? extra = null, Action? afterAudit = null, bool attachAuditInterceptor = false)
+    private static BatchRejectScope BatchRejectScopeFor(Run run, Guid companyId, IInterceptor? extra = null, Action? afterAudit = null, bool attachAuditInterceptor = false, bool injectCompanyDrift = false)
     {
         var scope = run.Factory.Services.CreateAsyncScope();
-        var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(companyId);
+        var realCompany = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); realCompany.Set(companyId);
+        ICompanyContext company = injectCompanyDrift ? new FaultInjectedCompanyContext() : realCompany;
+        if (injectCompanyDrift) company.Set(companyId);
         var collector = scope.ServiceProvider.GetRequiredService<AuditEventCollector>();
         var nativeWriter = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         IAuditTransactionWriterV1 writer = afterAudit is null ? nativeWriter : new ServiceDecisionAuditWriter(nativeWriter, afterAudit);

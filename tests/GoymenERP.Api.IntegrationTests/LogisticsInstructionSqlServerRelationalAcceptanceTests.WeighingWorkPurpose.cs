@@ -74,7 +74,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     public async Task Work_weighing_company_recorder_and_current_permission_refusals_never_create_an_approval_attempt()
     {
         await using var run = await Run.StartAsync(); var note = await KilogramNoteAsync(run);
-        await using var scope = KilogramStore(run, CompanyA);
+        await using var scope = KilogramStore(run, CompanyA, injectCompanyDrift: true);
         var source = (await scope.Store.ReadSourceAsync(note))!; var record = WeighingPurposePendingRecord(run, source);
         await scope.Store.StoreAsync(run.Envelope("weigh-work-refuse-record"), Hash("weigh-work-refuse-record"), record, source, _ => Task.CompletedTask);
         var user = new PlanExcessWorkUser(); var allowed = true; var host = WeighingPurposeHost(scope, user, () => true, () => allowed);
