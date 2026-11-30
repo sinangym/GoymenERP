@@ -191,7 +191,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             token.ThrowIfCancellationRequested();
             Assert.Equal(2, permissions.Count);
             Assert.Contains(PurchasingPermissionManifestV1.OrdersPriceRead, permissions);
-            Assert.Single(permissions.Where(name => name is PurchaseIncomingInvoicePermissionNamesV1.Match or PurchaseIncomingInvoicePermissionNamesV1.Finalize));
+            Assert.Single(permissions, name => name is PurchaseIncomingInvoicePermissionNamesV1.Match or PurchaseIncomingInvoicePermissionNamesV1.Finalize);
             var granted = Granted && companyId == CompanyA && actor.IsAuthenticated && actor.CanAccessCompany(companyId);
             var scopes = permissions.ToDictionary(name => name, _ => granted ? new PermissionScope(true, true,
                 new HashSet<string> { "SYNTHETIC-INVOICE" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
