@@ -194,6 +194,20 @@ public sealed class WorkCashExchangeBookValueDecisionHostTests
         using var result=JsonDocument.Parse(JsonSerializer.Serialize(await run.Decide(),json)); Assert.Equal(6,result.RootElement.EnumerateObject().Count());
     }
 
+    [Theory]
+    [InlineData(true, false, false)] [InlineData(false, false, false)] [InlineData(true, true, false)] [InlineData(false, true, false)]
+    [InlineData(true, false, true)] [InlineData(false, false, true)] [InlineData(true, true, true)] [InlineData(false, true, true)]
+    public async Task Native_delegation_lifetime_is_held_through_owner_and_disposed_after_success_or_expiry(bool approve, bool expire, bool replay)
+    {
+        using var run = new Rig(approve: approve, replay: replay);
+        run.Owner.BeforeReturn = () => { Assert.True(run.Delegations.Held); if (expire) run.Delegations.Live = false; };
+        if (expire)
+            Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Decide(Guid.NewGuid()))).Status);
+        else
+            Assert.Equal(approve ? "Approved" : "Rejected", (await run.Decide(Guid.NewGuid())).State);
+        Assert.Equal(1, run.Owner.Decisions); Assert.False(run.Delegations.Held); Assert.Equal(1, run.Delegations.Disposals);
+    }
+
     private sealed class Rig : IDisposable
     {
         public Owner Owner {get;} public SourceProxy Source {get;} public Authority Authority {get;}=new(); public Delegations Delegations {get;}=new();
@@ -207,7 +221,7 @@ public sealed class WorkCashExchangeBookValueDecisionHostTests
             db=new(new DbContextOptionsBuilder<FinanceDbContext>().UseInMemoryDatabase("book-work-"+Guid.NewGuid()).Options,Company);
             Source=new(new FinanceCashExchangeBookValueWorkInboxSourceV1(db,new(Company,User,Authority),Owner));
             var correlation=new CorrelationContext(); correlation.Set(Correlation,null,"Web",null,null); var fence=new WorkDecisionExecutionFenceV1();
-            Host=new(Company,User,correlation,new WorkDecisionAuthorityV1(Authority,fence),[Source],Delegations,fence,null!,null!,cashExchangeBookValues:inject?Owner:null);
+            Host=new(Company,User,correlation,new WorkDecisionAuthorityV1(Authority,fence),[Source],Delegations,fence,null!,null!,cashExchangeBookValues:inject?Owner:null,delegationLeases:Delegations);
             Owner.CommitFence=ct=>fence.VerifyAsync(ct);
         }
         public Task<WorkDecisionResultV1> Decide(Guid? delegation=null)=>Host.DecideAsync(WorkDecisionHostV1.CashExchangeBookValue,Id,new("1",approve,Reason,delegation),Key,default);
@@ -248,7 +262,22 @@ public sealed class WorkCashExchangeBookValueDecisionHostTests
     private sealed class Authority:IErpAuthorityRevalidationService
     {public bool Allowed=true,CompanyWide=true;public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission,Guid company,CancellationToken t=default)
         {Assert.Equal(CashExchangeBookValuePermissionsV1.Approve,permission);return Task.FromResult(new PermissionScope(Allowed,CompanyWide,new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));}}
-    private sealed class Delegations:IWorkDelegationReaderV1
-    {public bool Live=true;public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken t=default)=>Task.FromResult<WorkDelegationViewV1?>(Live
+    private sealed class Delegations:IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
+    {
+        public bool Held; public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested(); Assert.False(Held);
+            if (!Live) throw new WorkDecisionException(403);
+            Held = true; return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner) : IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token)
+            { token.ThrowIfCancellationRequested(); Assert.True(owner.Held); if (!owner.Live) throw new WorkDecisionException(403); }
+            public void RequireOwnerCompleted(CancellationToken token) => RequireCurrent(token);
+            public void Dispose() { Assert.True(owner.Held); owner.Held = false; owner.Disposals++; }
+        }
+        public bool Live=true;public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken t=default)=>Task.FromResult<WorkDelegationViewV1?>(Live
         ?new(id,Company,item.Kind,CashExchangeBookValuePermissionsV1.Approve,Guid.NewGuid(),Guid.NewGuid(),At,DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),At,"SENTETIK",null,null,null):null);}
 }

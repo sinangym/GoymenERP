@@ -191,6 +191,20 @@ public sealed class WorkOfficialSalesInvoiceDecisionHostTests
         Assert.Equal(status, refused.Status); Assert.Equal("SENTETIK-code", refused.Code); Assert.True(refused.Replayed); Assert.Equal("SENTETIK-original-refusal", refused.OriginalCorrelationId);
     }
 
+    [Theory]
+    [InlineData(true, false, false)] [InlineData(false, false, false)] [InlineData(true, true, false)] [InlineData(false, true, false)]
+    [InlineData(true, false, true)] [InlineData(false, false, true)] [InlineData(true, true, true)] [InlineData(false, true, true)]
+    public async Task Native_delegation_lifetime_is_held_through_owner_and_disposed_after_success_or_expiry(bool approve, bool expire, bool replay)
+    {
+        using var run = new Rig(approve: approve, replay: replay);
+        run.Owner.BeforeReturn = () => { Assert.True(run.Delegations.Held); if (expire) run.Delegations.Live = false; };
+        if (expire)
+            Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.DecideAsync(WorkDecisionHostV1.OfficialSalesInvoice, Id, new("1", approve, approve ? null : Reason, Guid.NewGuid()), Key, default))).Status);
+        else
+            Assert.Equal(approve ? "Approved" : "Rejected", (await run.Host.DecideAsync(WorkDecisionHostV1.OfficialSalesInvoice, Id, new("1", approve, approve ? null : Reason, Guid.NewGuid()), Key, default)).State);
+        Assert.Equal(1, run.Owner.Commands); Assert.False(run.Delegations.Held); Assert.Equal(1, run.Delegations.Disposals);
+    }
+
     private sealed class Rig : IDisposable
     {
         public readonly Owner Owner; public readonly SourceProxy Source; public readonly Authority Authority = new(); public readonly Delegations Delegations = new();
@@ -202,7 +216,7 @@ public sealed class WorkOfficialSalesInvoiceDecisionHostTests
             db = new(new DbContextOptionsBuilder<FinanceDbContext>().UseInMemoryDatabase("official-work-" + Guid.NewGuid()).Options, company);
             Source = new(new FinanceOfficialSalesInvoiceWorkInboxSourceV1(db, new(company, user, Authority), Owner));
             var correlation = new CorrelationContext(); correlation.Set(Correlation, null, "Web", null, null); var fence = new WorkDecisionExecutionFenceV1();
-            Host = new(company, user, correlation, new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, officialSalesInvoices: Owner);
+            Host = new(company, user, correlation, new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, officialSalesInvoices: Owner, delegationLeases: Delegations);
         }
         public void Dispose() => db.Dispose();
     }
@@ -231,8 +245,23 @@ public sealed class WorkOfficialSalesInvoiceDecisionHostTests
         public Task<ReadResult<FinanceOfficialSalesInvoiceViewV1>> GetAsync(FinanceContext c, Guid id, CancellationToken t) => throw new NotSupportedException();
         public Task<ReadResult<FinanceOfficialSalesInvoicePageV1>> ListAsync(FinanceContext c, bool pending, string? cursor, CancellationToken t) => throw new NotSupportedException();
     }
-    private sealed class Delegations : IWorkDelegationReaderV1
+    private sealed class Delegations : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
+        public bool Held; public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested(); Assert.False(Held);
+            if (!Live) throw new WorkDecisionException(403);
+            Held = true; return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner) : IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token)
+            { token.ThrowIfCancellationRequested(); Assert.True(owner.Held); if (!owner.Live) throw new WorkDecisionException(403); }
+            public void RequireOwnerCompleted(CancellationToken token) => RequireCurrent(token);
+            public void Dispose() { Assert.True(owner.Held); owner.Held = false; owner.Disposals++; }
+        }
+
         public bool Live = true;
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken t = default) => Task.FromResult<WorkDelegationViewV1?>(Live
             ? new(id, Company, item.Kind, FinanceOfficialSalesInvoicePermissionNamesV1.Approve, Guid.NewGuid(), Guid.NewGuid(), At, DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), At, "SENTETIK", null, null, null) : null);

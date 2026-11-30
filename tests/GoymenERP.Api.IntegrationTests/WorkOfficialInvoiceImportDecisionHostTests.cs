@@ -137,6 +137,21 @@ public sealed class WorkOfficialInvoiceImportDecisionHostTests
         Assert.True(refused.Replayed); Assert.Equal("SENTETIK-original-refusal", refused.OriginalCorrelationId);
     }
 
+    [Theory]
+    [InlineData(false, false)] [InlineData(true, false)] [InlineData(false, true)] [InlineData(true, true)]
+    public async Task Native_delegation_lifetime_is_held_through_owner_and_disposed_after_success_or_expiry(bool expire, bool replay)
+    {
+        var run = new Rig(replay: replay);
+        run.Owner.BeforeReturn = () => { Assert.True(run.Delegations.Held); if (expire) run.Delegations.Live = false; };
+        var request = new WorkDecisionRequestV1("1", true, null, Guid.NewGuid());
+        if (expire)
+            Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() =>
+                run.Host.DecideAsync(WorkDecisionHostV1.OfficialInvoiceImport, Id, request, Key, default))).Status);
+        else
+            Assert.Equal("Approved", (await run.Host.DecideAsync(WorkDecisionHostV1.OfficialInvoiceImport, Id, request, Key, default)).State);
+        Assert.Equal(1, run.Owner.Calls); Assert.False(run.Delegations.Held); Assert.Equal(1, run.Delegations.Disposals);
+    }
+
     private sealed class Rig
     {
         public readonly Owner Owner; public readonly IWorkApprovalDecisionSourceV1 Source; public readonly Authority Authority = new();
@@ -149,7 +164,7 @@ public sealed class WorkOfficialInvoiceImportDecisionHostTests
             var fence = new WorkDecisionExecutionFenceV1();
             Host = new(company, new WorkInventoryTransferLossDecisionHostTests.LossUser(Company, actor), correlation,
                 new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!,
-                officialInvoiceImports: Owner, officialInvoiceImportReads: Owner);
+                officialInvoiceImports: Owner, officialInvoiceImportReads: Owner, delegationLeases: Delegations);
         }
     }
     private sealed class Owner(FinanceOfficialInvoiceImportPendingBatchDetailV1 detail) : IFinanceOfficialInvoiceImportApprovalServiceV1,
@@ -168,8 +183,23 @@ public sealed class WorkOfficialInvoiceImportDecisionHostTests
         public Task<ReadResult<FinanceOfficialInvoiceImportPendingBatchDetailV1>> GetAsync(FinanceContext c, Guid id, CancellationToken t) => throw new NotSupportedException();
         public Task<FinanceOfficialInvoiceImportApprovalResultV1> UploadAsync(FinanceContext c, CommandMetadata m, FinanceOfficialInvoiceImportPreviewRequestV1 r, CancellationToken t) => throw new NotSupportedException();
     }
-    private sealed class Delegations : IWorkDelegationReaderV1
+    private sealed class Delegations : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
+        public bool Held; public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested(); Assert.False(Held);
+            if (!Live) throw new WorkDecisionException(403);
+            Held = true; return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner) : IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token)
+            { token.ThrowIfCancellationRequested(); Assert.True(owner.Held); if (!owner.Live) throw new WorkDecisionException(403); }
+            public void RequireOwnerCompleted(CancellationToken token) => RequireCurrent(token);
+            public void Dispose() { Assert.True(owner.Held); owner.Held = false; owner.Disposals++; }
+        }
+
         public bool Live = true;
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken t = default) =>
             Task.FromResult<WorkDelegationViewV1?>(Live ? new(id, Company, item.Kind, FinanceOfficialInvoiceImportPermissionNamesV1.Approve, Guid.NewGuid(), Guid.NewGuid(), At, DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), At, "SENTETIK", null, null, null) : null);
