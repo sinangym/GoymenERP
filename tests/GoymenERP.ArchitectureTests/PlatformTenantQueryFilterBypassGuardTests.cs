@@ -238,8 +238,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // W8: 9077fdf4f reports the effective global/process timeout budget without changing either deadline.
     // Reviewed the source delta and its timeout/redaction regression; re-fingerprinted with the house producer.
     // Exact discovery, skip0 and proof gates are unchanged; independent exact-head K3 review remains pending.
+    // Measured representative-only diagnosis: no full receipt or downstream acceptance; K3 pending.
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "31003b95c939ce5258c7e9fa95db77bdb0b4f409499bc6713aa6ec458c63ce99";
+        "4ae775035cfefb92c662878a57ea773992af5c52df7f28ff14667c6d73753d89";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
@@ -256,9 +257,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // verifier discovery, inventory loading, TRX and skip rules are unchanged. Python suite: 48/48.
     // W8: synthetic broad/shard fixtures now emit numbered, identity-bound batch TRX files;
     // negative coverage retains native failure, missing/duplicate/skip rejection and no partial proof.
+    // Measured native +3 facts and representative-only rejection/receipt regressions; K3 pending.
     private const string ReviewedSqlServerRcsiVerifierTestsFingerprint =
         // Source-bound regression-only mode and three retained mandatory Work facts; full acceptance gates unchanged, K3 pending.
-        "ba3b9f9f63fe4f0a8958562289bf81dc92d207f6b96d32a01f0058712eb2d130";
+        "9101ac443455be422d99525a97f3bb115252ad2288df5c8c0f6cc44c6f0b7a8e";
     // The broad relational inventory, one file per module (see RelationalInventoryDirectory). Each
     // pin is its own paragraph so that two modules re-pinning their own files change lines that are
     // not adjacent and combine cleanly; a file's owner is its module, the pin line is central.
@@ -267,8 +269,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     private const string ReviewedSqlRegressionManifestPath =
         "tools/relational_inventory/sql-regression-46323558374.json";
     // Native receipt-line theory +2 executions; retain all278 historical failures and every prior supplemental selection.
+    // Native Work deadlock +1 and signed-refusal authority +2; prior 278 failures and 66 supplements retained.
     private const string ReviewedSqlRegressionManifestFingerprint =
-        "ebfe325416399f6391efc79187d21401b3274c06f2256b1c2d0fefd04ddd42fe";
+        "f516b589c9dec501ea197f552cd911cd209c10bbff04deed393c8136a220cb24";
     private static readonly IReadOnlyDictionary<string, string> ReviewedRelationalInventoryFingerprints =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -677,6 +680,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // SAT-D17: +1 SalesOrderLineClosure fact (Down refusal 51228, the store close and restore, the PK/FK constraints), kept ordinal-sorted.
             // SAT-D17 / SAT-D215 K3 pre-review P1-4: +4 SalesOrderLineClosure facts (the one-save close with attempt and audit, the recorded
             // refusal and its replay, company isolation, the line port refusing a closed line), kept ordinal-sorted (aea264d8... -> 6a9fd4ab...).
+            // Signed terminal-refusal late-authority rollback: +2 native facts (producer fingerprint 43f8e878); K3 pending.
             ["tools/relational_inventory/sales.txt"] =
             // SAT-D30 / SAT-D213 (merged over SAT-D32 and SAT-D167): +6 SalesOrderOverDeliveryApproval facts (the one-save approval with
             // replay, the real Logistics owner's fail-closed refusal, 404 / 403 / self-approval, the 51213 rollback refusal, two races),
@@ -733,15 +737,16 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 close (SAT-D426): +1 approval sale-rate fact, ordinal-sorted; value from guard_fingerprint.py (defdb1fe… -> 09f10457…).
                 // SAT-D437 (AK-4): +1 piece kilograms Down fact (52051), ordinal-sorted (09f10457… -> 65512b39…).
                 // Source candidate cf039b3eb: measured 21a969a4 -> fbf76407; semantic K3 acceptance remains pending.
-                "e400dcd1e439e76fdbf00d13e7841e0fb8ef7bcb7126408f012e858f8e3929a5",
+                "43f8e8787fba30fccaab4da895d06186fd5f85ad3841aa9ab8524ab4fd3d02d3",
 
             // work
             // JV03: the five ordinal desired-state storage SQL facts are mandatory and skip-free.
             // Re-fingerprinted for B-24 (Work outbox dispatcher): +3 dispatch facts (8eeffadb... -> 6e3a97bd...).
+            // Wrapped native 1205 abort/retry: +1 fact (f721c7c0 -> 5839a360); K3 pending.
             ["tools/relational_inventory/work.txt"] =
                 // Re-fingerprinted for tren-1 wave 1: +1 facts, ordinal-sorted (6e3a97bd… -> f745f376…).
                 // Source candidate cf039b3eb: measured 57b8c6be -> 62cc81e4; semantic K3 acceptance remains pending.
-                "f721c7c0fd5c30ef096ba2b8b3ce272c1947770ffb3594efb58a19dac39aeb8e",
+                "5839a360742521be2c50a9203845d6872aec4bbf25c99a2a6bf8140a071f12d6",
         };
     private const string ContinuousIntegrationWorkflowPath = ".github/workflows/ci.yml";
     private const string BackendTestGroupVerifierPath = "tools/verify_backend_test_groups.py";
@@ -777,7 +782,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Consumed role-draft Markdown re-included in both triggers only; jobs unchanged. Exact-head K3 pending.
         // Source-bound narrow SQL regression gate independently read; 35 Python contract methods passed.
         // No acceptance waiver; full exact-head K3/CI remain pending.
-        "1ec4957ba1bf0b562887cee84ff6b34cf3078d1e662a5b80cb02791573b722e0";
+        "4d71486824c3e153e6ece5f37fb2eaf36f97903365abcd14c252fc0e6801025d";
     // Re-fingerprinted for the ORG master edit: the seeder's three existing IgnoreQueryFilters projections also read
     // the row id, so a seeded record a user renamed is recognised by its deterministic id and never re-added under
     // its old code. No new bypass, query or write path; the IgnoreQueryFilters reads are the same three.
