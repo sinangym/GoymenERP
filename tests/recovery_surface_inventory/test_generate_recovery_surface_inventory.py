@@ -649,6 +649,56 @@ class SupplierConfirmationReplayDiscoveryTests(unittest.TestCase):
                             generator._require_live_csharp_tokens(changed, evidence.path, evidence.required_tokens)
 
 
+class SignedApprovalCoreScopeTests(unittest.TestCase):
+    """One-file operative proof; final reviewed blob pins remain an independent integration gate."""
+
+    PATH = "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs"
+    CORE = "RecordSignedApprovalRefusalCoreAsync"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        raw = subprocess.run(["git", "show", f"{SOURCE_COMMIT}:{cls.PATH}"], cwd=REPOSITORY_ROOT,
+                             check=True, capture_output=True).stdout
+        cls.snapshot = generator.SourceSnapshot(REPOSITORY_ROOT, SOURCE_COMMIT, {cls.PATH: raw})
+        cls.content = generator._read_csharp(cls.snapshot, cls.PATH)
+        cls.spec = next(item for item in generator.DURABLE_STORE_SPECS if item.identifier == "sales.order-signed-approval-attempts")
+        cls.writer = next(item for item in cls.spec.evidence if item.live_code)
+
+    def test_core_has_direct_append_save_and_the_existing_post_read_authority_fence(self) -> None:
+        self.assertEqual(self.CORE, generator.WRITER_METHOD_SCOPES[(self.spec.identifier, self.PATH)])
+        generator._require_reviewed_method_fingerprint(self.content, self.PATH, self.CORE)
+        generator._require_method_tokens(self.content, self.PATH, self.CORE, self.writer.required_tokens)
+        core = generator._csharp_method_body(self.content, self.CORE, self.PATH, mask_nested=False)
+        self.assertLess(core.index("await FindSignedApprovalAttemptAsync("), core.index("await SignedApprovalDecisionFenceAsync("))
+        self.assertLess(core.index("await SignedApprovalDecisionFenceAsync("), core.index("dbContext.OrderSignedApprovalAttempts.Add("))
+        self.assertLess(core.index("dbContext.OrderSignedApprovalAttempts.Add("), core.index("await SaveAsync("))
+        wrapper = generator._csharp_method_body(self.content, "RecordSignedApprovalRefusalAsync", self.PATH, mask_nested=False)
+        self.assertIn("await InSignedApprovalDecisionAsync(companyId, freshDecisionFence,", wrapper)
+        self.assertIn("() => RecordSignedApprovalRefusalCoreAsync(", wrapper)
+
+    def test_erasing_the_core_append_cannot_preserve_operative_writer_evidence(self) -> None:
+        original = extract_csharp_method(self.content, f"    private async Task<bool> {self.CORE}(")
+        changed = self.content.replace(original, original.replace(self.writer.required_tokens[0], "UnrelatedAttemptWriter(", 1), 1)
+        self.assertNotEqual(self.content, changed)
+        with self.assertRaisesRegex(generator.InventoryError, "operative-method anchor drifted"):
+            generator._require_method_tokens(changed, self.PATH, self.CORE, self.writer.required_tokens)
+        with self.assertRaisesRegex(generator.InventoryError, "fingerprint drifted"):
+            generator._require_reviewed_method_fingerprint(changed, self.PATH, self.CORE)
+
+    def test_unused_intact_core_is_rejected_by_the_full_source_blob_binding(self) -> None:
+        # A method-only fingerprint cannot establish that a callback consumes the core.
+        # Keep the full reviewed source binding; removing the call must fail even if the core remains intact.
+        generator._require_reviewed_live_source(self.snapshot, self.PATH)
+        call = ("() => RecordSignedApprovalRefusalCoreAsync(envelope, requestHash, commandName, orderId, refusal,\n"
+                "                companyId, keyHash, freshDecisionFence, cancellationToken)")
+        changed = mutate_snapshot(self.snapshot, self.PATH, lambda text: text.replace(call, "() => Task.FromResult(true)", 1))
+        altered = generator._read_csharp(changed, self.PATH)
+        self.assertEqual(generator._csharp_method_fingerprint(self.content, self.CORE, self.PATH),
+                         generator._csharp_method_fingerprint(altered, self.CORE, self.PATH))
+        with self.assertRaisesRegex(generator.InventoryError, "blob drifted"):
+            generator._require_reviewed_live_source(changed, self.PATH)
+
+
 class RecoverySurfaceInventoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -948,7 +998,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
     def test_sales_approval_attempts_are_real_keyed_replay_stores_with_native_writer_proof(self) -> None:
         expected = {
             ("sales", "ApprovalRequestAttempts"): ("sales.approval-request-attempts", "RecordApprovalRequestRefusalAsync"),
-            ("sales", "OrderSignedApprovalAttempts"): ("sales.order-signed-approval-attempts", "RecordSignedApprovalRefusalAsync"),
+            ("sales", "OrderSignedApprovalAttempts"): ("sales.order-signed-approval-attempts", "RecordSignedApprovalRefusalCoreAsync"),
         }
         mappings = generator._discover_snapshot_table_mappings(self.snapshot)
         for table, (identifier, method) in expected.items():
@@ -965,7 +1015,8 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
                 generator._require_reviewed_live_source(self.snapshot, writer.path)
                 generator._require_reviewed_method_fingerprint(content, writer.path, method)
                 generator._require_method_tokens(content, writer.path, method, writer.required_tokens)
-                signature = f"    public async Task {method}("
+                signature = (f"    private async Task<bool> {method}(" if method == "RecordSignedApprovalRefusalCoreAsync"
+                             else f"    public async Task {method}(")
                 operative = extract_csharp_method(content, signature)
                 self.assertEqual(1, content.count(operative))
                 self.assertIn(writer.required_tokens[0], operative)

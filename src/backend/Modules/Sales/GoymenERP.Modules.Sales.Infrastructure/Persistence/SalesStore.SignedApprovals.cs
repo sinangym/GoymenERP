@@ -280,21 +280,27 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
         }
 
         var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
-        await InSignedApprovalDecisionAsync(companyId, freshDecisionFence, async () =>
-        {
-            var attempt = await FindSignedApprovalAttemptAsync(commandName, keyHash, cancellationToken);
-            await SignedApprovalDecisionFenceAsync(companyId, freshDecisionFence, cancellationToken);
-            if (attempt is not null)
-            {
-                throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Bu anahtar zaten bir deneme taşıyor; tekrar onu alır.");
-            }
+        await InSignedApprovalDecisionAsync(companyId, freshDecisionFence,
+            () => RecordSignedApprovalRefusalCoreAsync(envelope, requestHash, commandName, orderId, refusal,
+                companyId, keyHash, freshDecisionFence, cancellationToken), cancellationToken);
+    }
 
-            dbContext.OrderSignedApprovalAttempts.Add(NewSignedApprovalAttempt(companyId, commandName, keyHash, requestHash,
-                envelope.ActorId.Trim(), AttemptOutcomeRefused, orderId, JsonSerializer.Serialize(refusal, Json), envelope.CorrelationId,
-                timeProvider.GetUtcNow()));
-            await SaveAsync(cancellationToken);
-            return true;
-        }, cancellationToken);
+    private async Task<bool> RecordSignedApprovalRefusalCoreAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        string commandName, Guid orderId, SalesDraftTerminalRefusal refusal, Guid companyId, string keyHash,
+        Func<CancellationToken, Task>? freshDecisionFence, CancellationToken cancellationToken)
+    {
+        var attempt = await FindSignedApprovalAttemptAsync(commandName, keyHash, cancellationToken);
+        await SignedApprovalDecisionFenceAsync(companyId, freshDecisionFence, cancellationToken);
+        if (attempt is not null)
+        {
+            throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Bu anahtar zaten bir deneme taşıyor; tekrar onu alır.");
+        }
+
+        dbContext.OrderSignedApprovalAttempts.Add(NewSignedApprovalAttempt(companyId, commandName, keyHash, requestHash,
+            envelope.ActorId.Trim(), AttemptOutcomeRefused, orderId, JsonSerializer.Serialize(refusal, Json), envelope.CorrelationId,
+            timeProvider.GetUtcNow()));
+        await SaveAsync(cancellationToken);
+        return true;
     }
 
     public async Task<IReadOnlyList<SalesOrderSignedApproval>> ListSignedApprovalsAsync(Guid orderId, int limit,

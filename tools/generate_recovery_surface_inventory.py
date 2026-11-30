@@ -1277,7 +1277,7 @@ WRITER_METHOD_SCOPES = {
     ('reporting.command-attempts', 'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs'): 'AddAttempt',
     ('work.collaboration-attempts', 'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs'): 'AddAttempt',
     ("sales.approval-request-attempts", "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs"): "RecordApprovalRequestRefusalAsync",
-    ("sales.order-signed-approval-attempts", "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs"): "RecordSignedApprovalRefusalAsync",
+    ("sales.order-signed-approval-attempts", "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs"): "RecordSignedApprovalRefusalCoreAsync",
 
     ('sales.official-invoice-cancellation-deliveries', 'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs'): 'RecordDeliveryCoreAsync',
     ('work.notification-inbox', 'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs'): 'DeliverAsync',
@@ -1496,7 +1496,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     ('src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs', 'AddAttempt'): 'deee82270cca9b97fcaa86dd192a4bc7b3306c0f600c1dd2fe21f8c7a8b68a5e',
     ('src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs', 'AddAttempt'): '4022efbc17c27794375c56fdb0c8781bdad36f196246b9f246a5bc9ac9f4e0e5',
     ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs", "RecordApprovalRequestRefusalAsync"): "3ac31b5d08605925fd0a3fa7af341c44d4e8a9f204881fcc2ac5da7e66286a63",
-    ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs", "RecordSignedApprovalRefusalAsync"): "5b855998ed2d22c07718f92b80889404506d5ccfce237ed0de4d74c2b4b39293",
+    ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs", "RecordSignedApprovalRefusalCoreAsync"): "fb3c55c020b60cff542d7eda1a5c8e592a4b5844554913fb89ab95b78a405cc3",
 
     ('src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceDocumentAdmissionStoreV1.cs', 'WriteCoreAsync'): 'da845ae472da854a457f91ccd0b1aec3380aab4fcf4ed2868ff63e3d3f2f1016',
     ('src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Persistence/DocumentsStore.cs', 'StoreUploadCoreAsync'): '470d2d084382d6a1319d76b6cbe08398511d3b25ae05e4ddcce17c302fdb876a',
