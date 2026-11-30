@@ -9892,6 +9892,39 @@
             "architecture_tests": "d8ac50d00:3targeted reviewed inventory/runtime/migration guard factsPASS0FAIL0SKIP51s, before last one-line reader match fix; current fullarchitectureCI pending.",
             "floor_native_service_tests": "d8ac50d00:2existing real commercial revision/old receipt service testsPASS0FAIL0SKIP525ms. Does not certify fixed SQLfixtures.",
             "e01_recovery_producer": "Exacte01e793cd full native recovery generator exit0;21DbContexts/425migrations/73durableStores. Historical proof before read-side source fix; new exact producer run required."
+          },
+          "seven_representative_closure_20261130": {
+            "frozen_source": "9783b6cc57c4dbb4d27225155f6b2e8b3f1bd73c",
+            "frozen_ci": 46393859674,
+            "observed_sql": {
+              "representative": {
+                "passed": 0,
+                "failed": 7,
+                "skipped": 0
+              },
+              "full_regression": "NOT_RUN",
+              "wide_sql": "NOT_RUN"
+            },
+            "frozen_other_proofs": {
+              "recovery": "PASS",
+              "release": "PASS",
+              "c01_browser": "PASS",
+              "c006": "PASS",
+              "ui_golden": "PASS"
+            },
+            "source_fixes": [
+              "Base-unit transfer fixtures now derive movement chronology from the receipt approved unit profile period; legacy kilogram clock is unchanged."
+            ],
+            "safe_diagnostics": "Typed native SQL number, bounded exception kind and admitted source frame; per-test stage and paired fiscal race outcome kinds; original assertions and exceptions retained.",
+            "local_proofs": {
+              "diagnostic_csharp": {
+                "passed": 16,
+                "failed": 0,
+                "skipped": 0
+              },
+              "diagnostic_python": "88 targeted tests PASS on identical diagnostic producer/consumer source"
+            },
+            "acceptance": "Diagnostic/source-preparation candidate only. Seven representatives require real SQL proof before full regression and wide CI admission. No package completion status is promoted."
           }
         }
       }
