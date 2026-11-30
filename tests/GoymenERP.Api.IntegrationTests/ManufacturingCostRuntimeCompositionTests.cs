@@ -1,5 +1,6 @@
 using GoymenERP.Api.ManufacturingRuntime;
 using GoymenERP.Api.ProductRuntime;
+using GoymenERP.Modules.Identity.Infrastructure.Services;
 using GoymenERP.Modules.Manufacturing.Application;
 using GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
 using Microsoft.AspNetCore.TestHost;
