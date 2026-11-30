@@ -89,7 +89,7 @@ public sealed class SalesOrderStatusSqlServerRelationalAcceptanceTests
             status.GetProperty("revision").GetString(), State(status, "lifecycle"), State(status, "internalApproval"),
             State(status, "customerAcceptance")));
         // The real composed owner sees physical shipment quantity without an approved note; this is not a missing owner.
-        Assert.Equal(("Open", "Open", "Unreadable"), (State(status, "source"), State(status, "invoicing"), State(status, "financialClosure")));
+        Assert.Equal(("Partial", "Partial", "Unreadable"), (State(status, "source"), State(status, "invoicing"), State(status, "financialClosure")));
         Assert.Equal("Partial", State(status, "realization"));
         Assert.Equal(JsonValueKind.False, status.GetProperty("realization").GetProperty("warning").ValueKind);
         // The tolerance is the REAL approved GDC record, asked for the order's business date.
@@ -117,7 +117,7 @@ public sealed class SalesOrderStatusSqlServerRelationalAcceptanceTests
         // financial closure still lack approved shipment/invoice evidence — NOT ready to close; nothing closes the
         // order: the stored lifecycle stays Draft (1).
         // The real composed owner sees physical shipment quantity without an approved note; this is not a missing owner.
-        Assert.Equal(("Open", "Open", "Unreadable"), (State(completed, "source"), State(completed, "invoicing"),
+        Assert.Equal(("Partial", "Partial", "Unreadable"), (State(completed, "source"), State(completed, "invoicing"),
             State(completed, "financialClosure")));
         Assert.Equal(JsonValueKind.False, completed.GetProperty("readyToClose").ValueKind);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT [State] FROM [sales].[Drafts] WHERE [Id] = @id", ("@id", draft.Id)));

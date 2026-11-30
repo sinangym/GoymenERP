@@ -10,7 +10,7 @@ namespace GoymenERP.Api.IntegrationTests;
 internal static class NativeSqlExceptionDiagnostic
 {
     private const string Prefix = "CI_SAFE_SQL_ERROR:";
-    // Deliberately bounded to the seven representatives and their known owners.
+    // Bounded to the seven representatives, known owners and admitted failing inventory regressions.
     // Every literal was admitted from git ls-files; the summary consumer independently
     // verifies tracked membership and source line bounds before publishing a frame.
     private static readonly HashSet<string> SourcePaths = new(StringComparer.Ordinal)
@@ -40,6 +40,9 @@ internal static class NativeSqlExceptionDiagnostic
         "tests/GoymenERP.Api.IntegrationTests/ManufacturingApiSqlServerRelationalAcceptanceTests.CostGenerationRollback.cs",
         "tests/GoymenERP.Api.IntegrationTests/ManufacturingApiSqlServerRelationalAcceptanceTests.cs",
         "tests/GoymenERP.Api.IntegrationTests/NativeFinanceDelegationProofV1.cs",
+        "tests/GoymenERP.Api.IntegrationTests/InventorySqlServerRelationalAcceptanceTests.CustomerReturnDelegationLease.cs",
+        "tests/GoymenERP.Api.IntegrationTests/InventorySqlServerRelationalAcceptanceTests.UnorderedBaseUnitCosts.cs",
+        "tests/GoymenERP.Api.IntegrationTests/InventorySqlServerRelationalAcceptanceTests.UnorderedBaseUnitPartialCosts.cs",
         "tests/GoymenERP.Api.IntegrationTests/SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests.cs",
         "tests/GoymenERP.Api.IntegrationTests/SqlServerRelationalAcceptanceTests.cs",
         "tests/GoymenERP.Api.IntegrationTests/SqlServerTestDatabase.cs",

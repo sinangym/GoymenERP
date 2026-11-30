@@ -185,6 +185,9 @@ public sealed class NativeSqlExceptionDiagnosticTests
     [InlineData("src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs")]
     [InlineData("src/backend/Modules/Manufacturing/GoymenERP.Modules.Manufacturing.Application/ManufacturingApiV1.cs")]
     [InlineData("src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceBankAccountService.cs")]
+    [InlineData("tests/GoymenERP.Api.IntegrationTests/InventorySqlServerRelationalAcceptanceTests.CustomerReturnDelegationLease.cs")]
+    [InlineData("tests/GoymenERP.Api.IntegrationTests/InventorySqlServerRelationalAcceptanceTests.UnorderedBaseUnitCosts.cs")]
+    [InlineData("tests/GoymenERP.Api.IntegrationTests/InventorySqlServerRelationalAcceptanceTests.UnorderedBaseUnitPartialCosts.cs")]
     public void Canonical_transport_never_reads_private_text_and_frames_use_only_admitted_paths(string source)
     {
         var block = NativeSqlExceptionDiagnostic.CanonicalBlock(new TextMustNotBeReadException(

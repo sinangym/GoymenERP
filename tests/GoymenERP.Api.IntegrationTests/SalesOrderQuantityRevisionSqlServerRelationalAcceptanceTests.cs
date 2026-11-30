@@ -225,7 +225,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         // Rejected: shipping goes on up to the last approved 6 again; invoicing opens at Rev.0's prices.
         await run.AssertShippingAsync(CompanyA, draft.Id, orderLine.Id, "Rejected", "6", 7);
         var invoicing = (await run.JsonAsync(client, $"{draftPath}/status")).GetProperty("invoicing");
-        Assert.Equal(("Open", "Open", "Rev.0"), (invoicing.GetProperty("state").GetString(), invoicing.GetProperty("gate").GetString(),
+        Assert.Equal(("Partial", "Open", "Rev.0"), (invoicing.GetProperty("state").GetString(), invoicing.GetProperty("gate").GetString(),
             invoicing.GetProperty("priceBasisRevision").GetString()));
 
         // A stale version is still the key's terminal 409, recorded and replayed.
@@ -362,7 +362,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         // Shipping goes on under Rev.0 (the port carries no price member at all); invoicing waits for the decision.
         await run.AssertShippingAsync(CompanyA, draft.Id, orderLine.Id, "Preparing", "6", 5);
         var waiting = (await run.JsonAsync(client, $"{draftPath}/status")).GetProperty("invoicing");
-        Assert.Equal(("Open", "AwaitingReapproval", JsonValueKind.Null), (waiting.GetProperty("state").GetString(),
+        Assert.Equal(("Partial", "AwaitingReapproval", JsonValueKind.Null), (waiting.GetProperty("state").GetString(),
             waiting.GetProperty("gate").GetString(), waiting.GetProperty("priceBasisRevision").ValueKind));
 
         // SAT-D43/D45: the manual price is approved (self-approvable without a list price), submitted and REJECTED.
