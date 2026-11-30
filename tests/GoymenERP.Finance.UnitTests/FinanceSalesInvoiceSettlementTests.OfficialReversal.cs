@@ -7,10 +7,18 @@ namespace GoymenERP.Finance.UnitTests;
 
 public sealed partial class FinanceSalesInvoiceSettlementTests
 {
-    [Fact]
-    public void A_complete_native_official_reversal_is_distinct_from_payment_settlement_and_preserves_admitted_scope()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_complete_native_official_reversal_is_distinct_from_payment_settlement_and_preserves_admitted_scope(bool lowerCaseKeyHashes)
     {
-        var result = Project(ReversedProof());
+        var proof = ReversedProof();
+        if (lowerCaseKeyHashes)
+        {
+            proof.Admissions[0].IdempotencyKeyHash = proof.Admissions[0].IdempotencyKeyHash.ToLowerInvariant();
+            proof.Cancellations[0].IdempotencyKeyHash = proof.Cancellations[0].IdempotencyKeyHash.ToLowerInvariant();
+        }
+        var result = Project(proof);
         Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.OfficiallyReversed, result.Status);
         Assert.NotEqual(FinanceSalesInvoiceSettlementStatusV1.Settled, result.Status);
         Assert.Equal((Batch, "invoice:v4"), (result.ScopeId, result.SourceVersion));
@@ -45,6 +53,10 @@ public sealed partial class FinanceSalesInvoiceSettlementTests
     [InlineData("projection-without-original")]
     [InlineData("missing-admission")]
     [InlineData("bad-native-payload")]
+    [InlineData("bad-admission-key")]
+    [InlineData("bad-cancellation-key")]
+    [InlineData("non-ascii-cancellation-key")]
+    [InlineData("upper-native-payload")]
     [InlineData("bad-native-receipt")]
     [InlineData("partial-native-receipt")]
     [InlineData("bad-original-correlation")]
@@ -85,6 +97,10 @@ public sealed partial class FinanceSalesInvoiceSettlementTests
             case "closed-instead-of-reversed": row.Status = FinanceOpenItemStatuses.Closed; break;
             case "projection-without-original": row.OriginalAmountText = "0"; break;
             case "missing-admission": proof = proof with { Admissions = [] }; break;
+            case "bad-admission-key": proof.Admissions[0].IdempotencyKeyHash = new string('g', 64); break;
+            case "bad-cancellation-key": cancellation.IdempotencyKeyHash = new string('a', 63); break;
+            case "non-ascii-cancellation-key": cancellation.IdempotencyKeyHash = new string('ï¼¡', 64); break;
+            case "upper-native-payload": cancellation.PayloadHash = cancellation.PayloadHash.ToUpperInvariant(); break;
             case "bad-native-payload": cancellation.PayloadHash = new string('e', 64); break;
             case "bad-native-receipt": cancellation.ResultJson = "{}"; break;
             case "partial-native-receipt": cancellation.ResultJson = JsonSerializer.Serialize(new FinanceInvoiceOpenItemCancellationResultV1(
@@ -118,14 +134,14 @@ public sealed partial class FinanceSalesInvoiceSettlementTests
         {
             Id = native.CancellationId, CompanyId = Company, SourceKind = FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment,
             InvoiceId = Invoice, InvoiceVersion = native.InvoiceVersion, Reason = native.Reason, ActorId = "SENTETIK-canceller",
-            IdempotencyKeyHash = new string('c', 64), PayloadHash = FinanceInvoiceOpenItemCancellationService.PayloadHash(native),
+            IdempotencyKeyHash = FinanceCommandKeys.Hash("SENTETIK-native-cancellation-key"), PayloadHash = FinanceInvoiceOpenItemCancellationService.PayloadHash(native),
             CorrelationId = "SENTETIK-cancellation", CancelledAtUtc = now,
             ResultJson = JsonSerializer.Serialize(new FinanceInvoiceOpenItemCancellationResultV1(CommandOutcome.Succeeded,
                 proof.Items.Select(x => x.Id).ToArray(), false, "SENTETIK-cancellation", []), Json),
         };
         proof.Admissions[0].ActorId = "SENTETIK-admitter";
         proof.Admissions[0].CorrelationId = "SENTETIK";
-        proof.Admissions[0].IdempotencyKeyHash = new string('b', 64);
+        proof.Admissions[0].IdempotencyKeyHash = FinanceCommandKeys.Hash("SENTETIK-native-admission-key");
         proof.Admissions[0].AdmittedAtUtc = Now;
         foreach (var item in proof.Items)
         {

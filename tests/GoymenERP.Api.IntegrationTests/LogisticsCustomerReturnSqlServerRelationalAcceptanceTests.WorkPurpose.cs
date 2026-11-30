@@ -27,6 +27,8 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
         var preview = await host.PreviewAsync(source.Kind, id, default);
         Assert.True(preview.Pending); Assert.True(preview.ApprovalSupported); Assert.False(preview.ApprovalReasonRequired); Assert.True(preview.RejectionSupported);
         Assert.Equal("SYNTHETIC human-only return reason", preview.LogisticsCustomerReturn!.Reason);
+        Assert.Equal("5", preview.LogisticsCustomerReturn.Quantity);
+        Assert.Equal("100", preview.LogisticsCustomerReturn.SourceDeliveredQuantity);
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         Assert.Equal(15, JsonSerializer.SerializeToElement(preview, options).GetProperty("logisticsCustomerReturn").EnumerateObject().Count());
         var snapshot = await source.ReadDecisionAsync(new(Company, frame.User.Actor, "SYNTHETIC", null), id, default);

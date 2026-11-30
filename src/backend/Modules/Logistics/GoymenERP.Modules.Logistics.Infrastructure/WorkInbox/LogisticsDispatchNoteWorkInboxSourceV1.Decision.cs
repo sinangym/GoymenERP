@@ -56,11 +56,15 @@ internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1
             instruction.EffectiveOn, ((DispatchNoteStatus)noteStatus).ToString(), number, note.EDispatchNumber, note.CreatedBy,
             note.CreatedAtUtc.ToUniversalTime(), lines.Select(line => new WorkLogisticsDispatchNoteLinePreviewV1(line.LineNo,
                 line.ShipmentId, line.InstructionLineId, line.SourceOrderId, line.SourceOrderLineId, line.ProductId, line.UnitId,
-                line.Quantity.ToString(CultureInfo.InvariantCulture), line.QuantityKg?.ToString(CultureInfo.InvariantCulture))).ToArray());
+                CanonicalQuantity(line.Quantity), line.QuantityKg is { } kg ? CanonicalQuantity(kg) : null)).ToArray());
         var item = new WorkInboxItemV1(Module, Kind, itemId, LogisticsWorkInboxFence.Id(itemId), human.CreatedAtUtc,
             "/onaylarim/logistics.dispatch-note.v1/" + itemId.ToString("D"), note.CreatedBy,
             [new(DraftRule, null, null, null, null)], [LogisticsWorkInboxFence.InstructionReference(instruction.Id)]);
         var sourceVersion = version.ToString(CultureInfo.InvariantCulture);
         return new(companyId, item, sourceVersion, pending, LogisticsDispatchNoteProof: new(companyId, sourceVersion, human));
     }
+    // Both native piece and kilogram quantities are within the kilogram scale. Reuse the owner quantity
+    // normalization when rendering the SQL projection; the source unit and value are retained unchanged.
+    private static string CanonicalQuantity(decimal value) =>
+        Quantity.Positive(value, QuantityUnit.Kilogram).Value.ToString(CultureInfo.InvariantCulture);
 }

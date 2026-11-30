@@ -39,18 +39,18 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
                 foreach (var sql in new[]
                 {
                     "UPDATE work.ApprovalDelegations SET Reason=Reason WHERE Id=@delegation",
-                    "UPDATE identity.Users SET IsActive=IsActive WHERE Id=@sender",
-                    "UPDATE identity.Users SET IsActive=IsActive WHERE Id=@target",
-                    "UPDATE identity.Roles SET IsActive=IsActive WHERE Id=@senderRole",
-                    "UPDATE identity.Roles SET IsActive=IsActive WHERE Id=@targetRole",
-                    "DELETE FROM identity.RolePermissions WHERE RoleId=@senderRole",
-                    "DELETE FROM identity.RolePermissions WHERE RoleId=@targetRole",
-                    "INSERT identity.RolePermissions(RoleId,PermissionCode) VALUES(@senderRole,@extraPermission)",
-                    "INSERT identity.RolePermissions(RoleId,PermissionCode) VALUES(@targetRole,@extraPermission)",
-                    "UPDATE identity.RoleAssignments SET Version=Version WHERE UserId=@sender",
-                    "UPDATE identity.RoleAssignments SET Version=Version WHERE UserId=@target",
-                    "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@sender)",
-                    "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@target)"
+                    "UPDATE [identity].Users SET IsActive=IsActive WHERE Id=@sender",
+                    "UPDATE [identity].Users SET IsActive=IsActive WHERE Id=@target",
+                    "UPDATE [identity].Roles SET IsActive=IsActive WHERE Id=@senderRole",
+                    "UPDATE [identity].Roles SET IsActive=IsActive WHERE Id=@targetRole",
+                    "DELETE FROM [identity].RolePermissions WHERE RoleId=@senderRole",
+                    "DELETE FROM [identity].RolePermissions WHERE RoleId=@targetRole",
+                    "INSERT [identity].RolePermissions(RoleId,PermissionCode) VALUES(@senderRole,@extraPermission)",
+                    "INSERT [identity].RolePermissions(RoleId,PermissionCode) VALUES(@targetRole,@extraPermission)",
+                    "UPDATE [identity].RoleAssignments SET Version=Version WHERE UserId=@sender",
+                    "UPDATE [identity].RoleAssignments SET Version=Version WHERE UserId=@target",
+                    "DELETE FROM [identity].RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM [identity].RoleAssignments WHERE UserId=@sender)",
+                    "DELETE FROM [identity].RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM [identity].RoleAssignments WHERE UserId=@target)"
                 })
                 {
                     await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString);

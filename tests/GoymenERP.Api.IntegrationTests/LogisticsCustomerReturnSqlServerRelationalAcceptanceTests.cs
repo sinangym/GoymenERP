@@ -13,6 +13,8 @@ using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -180,11 +182,12 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
             run.Envelope("down-refusal", "alice", "down-refusal-original"),
             Hash("down-refusal"), requested));
 
-        // AddLoadingShareRecordedBy refuses Down (51260) while a share names its recorder; this test is about the return guard.
-        await run.ClearShareRecordedByAsync();
-        var refusal = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.MigrateAsync(previous));
+        // Native setup needs the full current model. Later migrations also refuse to drop share history,
+        // so isolate this historical migration's own SQL guard without traversing those newer guards.
+        var refusal = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteCustomerReturnDownGuardAsync());
         Assert.Equal(51057, refusal.Number);
         Assert.Contains(current, await run.AppliedMigrationsAsync());
+        Assert.Equal(applied, await run.AppliedMigrationsAsync());
         Assert.Equal((1, 1), await run.CountsAsync());
         await run.MigrateAsync();
     }
@@ -336,11 +339,14 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
             return (T)(await command.ExecuteScalarAsync())!;
         }
 
-        public async Task ClearShareRecordedByAsync()
+        public async Task ExecuteCustomerReturnDownGuardAsync()
         {
+            var migration = new AddCustomerReturns();
+            var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+            Assert.Contains("THROW 51057", guard.Sql, StringComparison.Ordinal);
             await using var connection = new Microsoft.Data.SqlClient.SqlConnection(factory.DatabaseConnectionString);
             await connection.OpenAsync(); await using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE logistics.LoadingShares SET RecordedBy = NULL";
+            command.CommandText = guard.Sql;
             await command.ExecuteNonQueryAsync();
         }
 

@@ -75,7 +75,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
         await using var run = await Run.StartAsync(); var source = await run.CreateDeliveredSourceAsync(100);
         foreach (var fault in new[] { "permission", "company", "actor" })
         {
-            var probe = new ReturnDecisionProbe(); await using var frame = run.DecisionFrame(probe);
+            var probe = new ReturnDecisionProbe(); await using var frame = run.DecisionFrame(probe, injectCompanyDrift: fault == "company");
             var id = Guid.NewGuid();
             await frame.Service.RequestAsync(source.InstructionId, source.LineId, new(id, source.DeliveryId, "6", "5", "SYNTHETIC return", T0), ReturnMetadata("request-" + id));
             frame.User.Actor = "other-decider";

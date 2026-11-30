@@ -63,8 +63,7 @@ public sealed partial class FinanceOfficialInvoiceImportApprovalServiceV1
             }
             catch (Exception failure)
             {
-                var deadlock = failure is SqlException { Number: 1205 }
-                    or DbUpdateException { InnerException: SqlException { Number: 1205 } };
+                var deadlock = IsImportApprovalDeadlock(failure);
                 var faults = new List<Exception>();
                 if (transaction is not null)
                 {
@@ -134,6 +133,12 @@ public sealed partial class FinanceOfficialInvoiceImportApprovalServiceV1
                 throw new ApprovalRefusal(refusal);
         }
     }
+
+    internal static bool IsImportApprovalDeadlock(Exception error) => error is
+        SqlException { Number: 1205 }
+        or DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        or InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        or InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
 
     private sealed record OwnedApproval(IAuditTransactionWriterV1 Writer, bool ReplayOnly)
     { internal bool SaveAttempted; internal bool Saved; }

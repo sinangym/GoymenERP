@@ -66,7 +66,8 @@ internal sealed partial class LogisticsCustomerReturnWorkInboxSourceV1
 
     private static WorkLogisticsCustomerReturnPreviewV1 Human(CustomerReturnRow row) => new(row.LoadingInstructionId,
         row.LoadingInstructionLineId, row.SourceDeliveryId, row.SourceShipmentId, row.SourceOrderId, row.SourceOrderLineId, row.UnitId,
-        ((QuantityUnit)row.QuantityUnit).ToString(), row.Quantity.ToString(CultureInfo.InvariantCulture), row.SourceDeliveredQuantity.ToString(CultureInfo.InvariantCulture),
+        ((QuantityUnit)row.QuantityUnit).ToString(), Quantity.Positive(row.Quantity, (QuantityUnit)row.QuantityUnit).Value.ToString(CultureInfo.InvariantCulture),
+        Quantity.Positive(row.SourceDeliveredQuantity, (QuantityUnit)row.QuantityUnit).Value.ToString(CultureInfo.InvariantCulture),
         row.Reason, row.RequestedBy, row.OccurredAtUtc, row.RequestedAtUtc, ((CustomerReturnStatus)row.Status).ToString(), HumanWeighing(row));
 
     private static WorkCustomerReturnWeighingV1? HumanWeighing(CustomerReturnRow row) => LogisticsCustomerReturnStore.ReadWeighing(row) is { } value

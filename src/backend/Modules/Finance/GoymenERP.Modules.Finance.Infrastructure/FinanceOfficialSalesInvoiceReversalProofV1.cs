@@ -18,11 +18,11 @@ internal static class FinanceOfficialSalesInvoiceReversalProofV1
         var cancellation = proof.Cancellations.SingleOrDefault(x => x.InvoiceId == invoiceId);
         if (cancellation is null || cancellation.CompanyId != company || cancellation.SourceKind != admission.SourceKind
             || cancellation.SourceKind != FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
-            || cancellation.InvoiceVersion != admission.SourceVersion || !Hash(cancellation.IdempotencyKeyHash)
+            || cancellation.InvoiceVersion != admission.SourceVersion || !KeyHash(cancellation.IdempotencyKeyHash)
             || !Hash(cancellation.PayloadHash) || !Text(cancellation.ActorId) || !Text(cancellation.CorrelationId)
             || cancellation.CancelledAtUtc == default || cancellation.CancelledAtUtc < admission.AdmittedAtUtc
             || admission.CompanyId != company || !Text(admission.ActorId) || !Text(admission.CorrelationId)
-            || admission.AdmittedAtUtc == default || !Hash(admission.IdempotencyKeyHash) || !Hash(admission.SourceChecksum)) return false;
+            || admission.AdmittedAtUtc == default || !KeyHash(admission.IdempotencyKeyHash) || !Hash(admission.SourceChecksum)) return false;
         var native = new FinanceInvoiceOpenItemCancellationV1(cancellation.Id, FinanceInvoiceProducerV1.Sales,
             invoiceId, cancellation.InvoiceVersion, cancellation.Reason, EconomicDate: cancellation.EconomicDate);
         if (FinanceInvoiceOpenItemCancellationService.Validate(native, out var kind).Count != 0 || kind != cancellation.SourceKind) return false;
@@ -108,5 +108,7 @@ internal static class FinanceOfficialSalesInvoiceReversalProofV1
     }
 
     private static bool Text(string? value) => !string.IsNullOrWhiteSpace(value);
+    // Native command keys use Convert.ToHexString; payload/checksum hashes keep their existing lower-case contract.
+    private static bool KeyHash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
     private static bool Hash(string? value) => value is { Length: 64 } && value.All(x => char.IsAsciiDigit(x) || x is >= 'a' and <= 'f');
 }

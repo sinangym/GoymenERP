@@ -63,7 +63,7 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
                 Assert.Equal(amount, item.OutstandingAmount.Money!.Amount); Assert.Equal(status, item.Status);
             }
             var retained = await db.OpenItems.AsNoTracking().SingleAsync(row => row.Id == invoice.Installments[0].OpenItemId);
-            Assert.Equal("0.00", retained.OutstandingAmountText); Assert.Equal(3, retained.Version);
+            Assert.Equal("0", retained.OutstandingAmountText); Assert.Equal(3, retained.Version);
         }
         var legacy = Invoice(FinanceInvoiceProducerV1.Sales, Lira, null, Installment(1, "10.00"));
         Assert.Equal(CommandOutcome.Succeeded, (await run.AdmitAsync(CompanyA, "unknown-economic-date", legacy)).Outcome);

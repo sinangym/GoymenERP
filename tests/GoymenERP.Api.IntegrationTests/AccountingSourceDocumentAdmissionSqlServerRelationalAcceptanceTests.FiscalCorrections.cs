@@ -84,6 +84,23 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(20,first.Items.Count); Assert.Equal(6,second.Items.Count); Assert.Null(second.NextOffset);
         Assert.Equal(26,first.Items.Concat(second.Items).Select(x=>x.ProposalId).Distinct().Count());
     }
+    private static async Task<AccountingSourceDocumentAdmissionAnswerV1> AdmitFiscalClassifiedAsync(Run run,
+        AccountingSourceDocumentAdmissionRequestV1 request)
+    {
+        await using var scope = run.Factory.Services.CreateAsyncScope(); var services = scope.ServiceProvider;
+        var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var db = services.GetRequiredService<AccountingDbContext>();
+        var shares = new AccountingFiscalClassificationSharesStoreV1(db, company, new FiscalSqlSource(db, company, request),
+            services.GetRequiredService<IAuditEventCollector>(), services.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System);
+        var classification = new AccountingFiscalClassificationAdmissionV1(shares, new VoucherCurrencies(),
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)));
+        var service = new AccountingSourceDocumentAdmissionServiceV1(
+            services.GetRequiredService<IAccountingSourceDocumentAdmissionStoreV1>(),
+            services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(), new HostAuthority(), company,
+            services.GetRequiredService<GoymenERP.BuildingBlocks.Observability.ICorrelationContext>(), classification);
+        return await service.AdmitAsync(request);
+    }
+
     [SqlServerFact]
     public async Task Fiscal_correction_uses_actual_retained_whole_line_classification_purpose_after_posting()
     {
@@ -102,7 +119,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 new(VoucherChecker.ToString("D"),AccountingFiscalClassificationPermissionNamesV1.Manage,["SENTETIK"],"whole-purpose",null,"whole-purpose","Integration"),_=>Task.CompletedTask);
         }
         await run.ConfigureMappingAsync(purchase: true, fiscalResale: true, resaleAccount: Expense770);
-        admission = await run.AdmitAsync(CompanyA,request);
+        admission = await AdmitFiscalClassifiedAsync(run, request);
+        Assert.NotNull(admission.VoucherDraftId);
         await OpenVoucherPeriod(run); await ApproveVoucher(run,admission.VoucherDraftId!.Value,_=>Task.CompletedTask);
         await using var scope = run.Factory.Services.CreateAsyncScope(); var currentCompany=scope.ServiceProvider.GetRequiredService<ICompanyContext>(); currentCompany.Set(CompanyA);
         var correction = await FiscalCorrectionOwner(scope.ServiceProvider,currentCompany,request).PreviewAsync(
