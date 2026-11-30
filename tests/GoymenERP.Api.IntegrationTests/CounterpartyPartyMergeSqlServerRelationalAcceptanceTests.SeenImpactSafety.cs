@@ -153,6 +153,8 @@ public sealed partial class CounterpartyPartyMergeSqlServerRelationalAcceptanceT
             probe.ReleaseRange.TrySetResult();
         }
         var mergedResult = await first;
+        Assert.Equal(CounterpartyPartyMergePurposeStatusV1.Executed, mergedResult.Status);
+        Assert.NotNull(mergedResult.Execution);
         Assert.Equal(204, mergedResult.Execution!.Response.StatusCode);
         // The independent link passed its native active-party check before blocking at INSERT. It executes
         // after the merge TX releases; it is not retroactively part of that merge's seen membership.

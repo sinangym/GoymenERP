@@ -26,7 +26,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// Actors: the group administrator is the maker (it ALSO holds approve, so its refusal is the maker-checker rule, not a
 /// missing grant); company-a-user / company-b-user are the checkers of their companies.
 /// </summary>
-public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptanceTests
+public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptanceTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const string Vkn = "1234567890";
     private const string OtherVkn = "9876543217";
@@ -516,7 +516,7 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
     [SqlServerFact]
     public async Task The_migration_rolls_back_empty_and_refuses_with_51059_while_a_number_exists()
     {
-        await using var test = new TaxTest();
+        await using var test = new TaxTest(safeDiagnosticOutput: output.WriteLine);
         using var maker = test.Client();
         var party = await CreateAsync(maker, "Geri alma");
         await using var scope = test.Factory.Services.CreateAsyncScope();
@@ -608,6 +608,15 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
             bool grant = true,
             IErpAuthorityRevalidationService? freshAuthority = null,
             params IInterceptor[] interceptors)
+            : this(null, grant, freshAuthority, interceptors)
+        {
+        }
+
+        public TaxTest(
+            Action<string>? safeDiagnosticOutput,
+            bool grant = true,
+            IErpAuthorityRevalidationService? freshAuthority = null,
+            params IInterceptor[] interceptors)
         {
             Factory = new SqlServerRelationalApiFactory(_baseConnection, services =>
             {
@@ -634,7 +643,7 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
                     operatorRole.Permissions.Add(ErpPermissions.CounterpartyPartiesRead);
                     operatorRole.Permissions.Add(CounterpartyTaxIdentityPermissionsV1.Approve);
                 });
-            });
+            }, safeDiagnosticOutput: safeDiagnosticOutput);
         }
 
         public SqlServerRelationalApiFactory Factory { get; }
