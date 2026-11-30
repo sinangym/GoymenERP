@@ -21,7 +21,7 @@ using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-// Native disposable SQL seed shared only by the bank-limit and party-limit lease fixtures.
+// Native disposable SQL seed shared by Finance owner delegation-lease fixtures.
 internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAsyncDisposable
 {
     private readonly string connectionString;private readonly CompanyContext company=new();private IdentityDbContext identity=null!;

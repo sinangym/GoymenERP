@@ -32,7 +32,25 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
 {
     // Resolving the high-level host must not require SQL/options for nondelegated commands or synthetic owners.
     internal static IWorkDecisionDelegationLeaseFactoryV1 Deferred(IServiceProvider provider) => new DeferredFactory(provider);
-    private static bool Supported(string kind) => kind is "finance.cash-account.v1" or "finance.cash-account-passivation.v1" or "finance.cash-account-reactivation.v1" or "finance.credit-account.v1" or "finance.bank-account.v1" or "finance.bank-account-iban-change.v1" or "finance.bank-credit-limit.v1" or "finance.party-credit-limit.v1" or "finance.opening-balance.v1" or "finance.opening-balance-reversal.v1" or "finance.credit-movement.v1" or "finance.expense-payment.v1" or "finance.manual-bank-payment.v1" or "finance.manual-bank-payment-reversal.v1" or "finance.manual-receipt-reversal.v1";
+    private static bool Supported(string kind) => kind is
+        "finance.cash-account.v1"
+        or "finance.cash-account-passivation.v1"
+        or "finance.cash-account-reactivation.v1"
+        or "finance.credit-account.v1"
+        or "finance.bank-account.v1"
+        or "finance.bank-account-iban-change.v1"
+        or "finance.bank-credit-limit.v1"
+        or "finance.party-credit-limit.v1"
+        or "finance.opening-balance.v1"
+        or "finance.opening-balance-reversal.v1"
+        or "finance.credit-movement.v1"
+        or "finance.expense-payment.v1"
+        or "finance.manual-bank-payment.v1"
+        or "finance.manual-bank-payment-reversal.v1"
+        or "finance.manual-receipt-reversal.v1"
+        or "finance.official-sales-invoice.v1"
+        or "finance.official-invoice-import.v1"
+        or "finance.cash-exchange-book-value.v1";
     private sealed class DeferredFactory(IServiceProvider provider) : IWorkDecisionDelegationLeaseFactoryV1
     {
         public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
