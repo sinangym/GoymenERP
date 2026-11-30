@@ -179,7 +179,7 @@ public sealed class WorkSalesQuoteConversionDecisionHostTests
     }
 
     [Fact]
-    public async Task Optional_price_scope_is_observed_after_the_last_completed_approve_fence_without_requiring_general_read()
+    public async Task Optional_price_scope_is_measured_with_final_approve_authority_without_requiring_general_read()
     {
         var baseline=new Rig();baseline.Native.Current=VisibleFacts();var visible=await baseline.Preview();
         Assert.Equal("00012.3400",visible.SalesQuoteConversion!.Quote.Lines[0].UnitPrice);
@@ -191,13 +191,39 @@ public sealed class WorkSalesQuoteConversionDecisionHostTests
         Assert.Equal(SalesPermissionManifestV1.OrdersPriceRead,r.Authority.Permissions[^1]);Assert.Equal(0,r.Native.Calls);Assert.Equal(0,r.Native.Effects);
     }
 
+    [Theory]
+    [InlineData("approve",403)] [InlineData("price",503)] [InlineData("actor",403)] [InlineData("company",403)]
+    [InlineData("unsupported",503)] [InlineData("missing",503)] [InlineData("foreign-actor",503)]
+    public async Task Final_visible_preview_uses_one_exact_authority_image_after_owner_callbacks(string fault,int status)
+    {
+        var r=new Rig();r.Native.Current=VisibleFacts();
+        r.Authority.OnBatchPrice=()=>{
+            if(fault=="approve")r.Authority.Allowed=false;
+            if(fault=="price")r.Authority.Prices=false;
+            if(fault=="actor")r.User.Actor=Maker;
+            if(fault=="company")r.Company.Set(Guid.NewGuid());
+        };
+        r.Authority.BatchFault=fault;
+        Assert.Equal(status,(await Assert.ThrowsAsync<WorkDecisionException>(()=>r.Preview())).Status);
+        Assert.Equal(0,r.Native.Calls);Assert.Equal(0,r.Native.Effects);
+    }
+
+    [Fact]
+    public async Task Final_visible_preview_batch_cancellation_never_releases_owner_facts()
+    {
+        var r=new Rig();r.Native.Current=VisibleFacts();using var cancellation=new CancellationTokenSource();
+        r.Authority.OnBatchPrice=cancellation.Cancel;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>r.Host.PreviewAsync(Kind,Id,cancellation.Token));
+        Assert.Equal(0,r.Native.Calls);Assert.Equal(0,r.Native.Effects);
+    }
+
     private static WorkDecisionRequestV1 Request(bool approve)=>new(approve?"9":"1",approve,approve?null:Reason){SalesQuoteConversion=new(Quote,3,0,"1")};
     private sealed class Rig
     {
         internal readonly MutableCompany Company=new();internal readonly MutableUser User=new();internal readonly Authority Authority=new();internal readonly Delegations Delegations=new();
         internal readonly Native Native;internal readonly SourceProxy Source;internal WorkDecisionHostV1 Host;private CorrelationContext correlation=new();
         private readonly WorkDecisionExecutionFenceV1 execution=new();private readonly WorkDecisionAuthorityV1 decorated;
-        internal Rig(){Company.Set(WorkSalesQuoteConversionDecisionPreviewV1Tests.Company);correlation.Set(Correlation,"SENTETIK-cause","Web",null,null);decorated=new(Authority,execution);
+        internal Rig(){Authority.ActorSource=()=>User.UserId;Company.Set(WorkSalesQuoteConversionDecisionPreviewV1Tests.Company);correlation.Set(Correlation,"SENTETIK-cause","Web",null,null);decorated=new(Authority,execution);
             Native=new(this,decorated);Source=new(new SalesQuoteConversionRequestWorkInboxSourceV1(null!,Company,User,decorated,Native));Host=BuildHost(Native);}
         internal WorkDecisionHostV1 BuildHost(ISalesQuoteConversionDecisionReadV1? owner)=>new(Company,User,correlation,decorated,[Source],Delegations,execution,null!,null!,salesQuoteConversions:owner);
         internal void SetCorrelation(string value){correlation=new();correlation.Set(value,"SENTETIK-cause","Web",null,null);Host=BuildHost(Native);}
@@ -263,6 +289,18 @@ public sealed class WorkSalesQuoteConversionDecisionHostTests
     private sealed class Authority:IErpAuthorityRevalidationService
     {
         internal bool Allowed=true,Prices=true,AllowOther;internal readonly List<string> Permissions=[];internal Action<string,int>? OnRead;
+        internal Func<string>? ActorSource;internal Action? OnBatchPrice;internal string? BatchFault;
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid c,CancellationToken ct=default)
+        {
+            ct.ThrowIfCancellationRequested();
+            foreach(var p in permissions){Permissions.Add(p);OnRead?.Invoke(p,Permissions.Count);if(p==SalesPermissionManifestV1.OrdersPriceRead)OnBatchPrice?.Invoke();}
+            if(BatchFault=="unsupported")return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var scopes=permissions.ToDictionary(p=>p,p=>new PermissionScope(Allowed&&(p!=SalesPermissionManifestV1.OrdersPriceRead || Prices),true,
+                new HashSet<string>(),new HashSet<Guid>(),new HashSet<Guid>(),new HashSet<Guid>()));
+            if(BatchFault=="missing")scopes.Remove(SalesPermissionManifestV1.OrdersPriceRead);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(c,BatchFault=="foreign-actor"?Maker.ToString("D"):ActorSource!(),
+                new AuthorizationSnapshot("SENTETIK-coherent-quote-authority",new HashSet<Guid>{c},scopes)));
+        }
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string p,Guid c,CancellationToken ct=default)
         {
             Permissions.Add(p);var granted=Allowed&&(AllowOther || p==SalesPermissionManifestV1.QuotesExpiredConversionApprove || p==SalesPermissionManifestV1.OrdersPriceRead && Prices);
