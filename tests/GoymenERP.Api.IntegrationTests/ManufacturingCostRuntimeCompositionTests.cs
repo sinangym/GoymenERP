@@ -1,12 +1,41 @@
 using GoymenERP.Api.ManufacturingRuntime;
+using GoymenERP.Api.ProductRuntime;
 using GoymenERP.Modules.Manufacturing.Application;
 using GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 public sealed class ManufacturingCostRuntimeCompositionTests
 {
+    [Fact]
+    public async Task Enabling_Product_after_host_composition_resolves_the_Manufacturing_command_graph_without_starting_another_host()
+    {
+        ServiceDescriptor[]? captured = null;
+        await using var original = new GoymenErpApiFactory();
+        await using var normal = original.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            services => captured = services.ToArray()));
+        // Initialize only the existing in-memory host. The captured registrations are
+        // unchanged; the diagnostic composition below has no host or running services.
+        _ = normal.Services;
+        IServiceCollection clone = new ServiceCollection();
+        foreach (var descriptor in captured ?? throw new InvalidOperationException("Final test registrations were not captured."))
+            clone.Add(descriptor);
+
+        const string testingConnection = "Server=testing;Database=testing;User Id=testing;Password=testing;";
+        // Match Manufacturing Run.StartAsync's late Product-runtime enablement and
+        // the SQL factory's final price-list composition, without opening SQL.
+        clone.RemoveAll<ProductRuntimeOptions>();
+        clone.AddSingleton(new ProductRuntimeOptions(testingConnection,
+            new ProductPilotIssuerBinding(Guid.NewGuid(), Guid.NewGuid()), new byte[32]));
+        SqlServerRelationalApiFactory.EnsureFinalProductPriceListHostComposition(clone, testingConnection);
+        await using var provider = clone.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        await using var scope = provider.CreateAsyncScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ManufacturingCommandService>());
+    }
+
     [Fact]
     public async Task The_normal_host_uses_actual_cost_readers_and_one_order_store_and_generation_host_per_scope()
     {
