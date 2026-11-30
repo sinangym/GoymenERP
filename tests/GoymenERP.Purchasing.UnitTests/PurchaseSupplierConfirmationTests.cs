@@ -5,6 +5,7 @@ using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
