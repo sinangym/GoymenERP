@@ -9512,13 +9512,167 @@
             "total": 731
           }
         },
-        "reconciliation": "Five SQL-C200-to403 observations directly match the same-maker Sales revision fixture. Runtime roots of other observations remain UNKNOWN where closed artifacts lack native exception/stack. No failure erased or assigned to a source fix without fresh SQL evidence. Existing B and AC FQN reconciliation artifacts retained; no cancellation, rerun, remote-head change or original MSSQL alteration."
+        "reconciliation": "Five SQL-C200-to403 observations directly match the same-maker Sales revision fixture. Runtime roots of other observations remain UNKNOWN where closed artifacts lack native exception/stack. No failure erased or assigned to a source fix without fresh SQL evidence. Existing B and AC FQN reconciliation artifacts retained; no cancellation, rerun, remote-head change or original MSSQL alteration.",
+        "all_jobs": [
+          {
+            "id": 141537042154,
+            "name": "Frontend audit, lint and build",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 141537042302,
+            "name": "Frontend test (shard 4/4)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 141537042323,
+            "name": "Frontend test (shard 2/4)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042325,
+            "name": "Frontend test (shard 3/4)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042341,
+            "name": "Frontend test (shard 1/4)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042353,
+            "name": "Release manifest exact-source proof",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 141537042360,
+            "name": "SQL Server relational shard (B)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042364,
+            "name": "SQL Server relational shard (A)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042369,
+            "name": "Backend test group (api-1)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 141537042376,
+            "name": "Exact RCSI relational acceptance",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 141537042377,
+            "name": "OpenAPI contract drift",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 141537042387,
+            "name": "SQL Server relational shard (C)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042389,
+            "name": "Backend test group (modules)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042424,
+            "name": "Recovery surface inventory exact-source proof",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042428,
+            "name": "Backend test group (api-2)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042451,
+            "name": "Backend full build, vulnerability and migrations",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042550,
+            "name": "Backend test group (api-3)",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141537042552,
+            "name": "Backend test group (architecture)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 141538490326,
+            "name": "Frontend lint, test and build",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141594700076,
+            "name": "Backend build, test and migration",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141594700194,
+            "name": "SQL Server relational acceptance",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "id": 141594865590,
+            "name": "Container build",
+            "status": "completed",
+            "conclusion": "skipped"
+          }
+        ],
+        "all_failures_reconciliation": {
+          "sql": "sql-all-failures-reconciliation-a5533758.json: 277 retained failing records plus one console-only C result; each mapped to current method, old evidence and uncertainty. Not 278 independent defects.",
+          "non_sql": "lane2-nonsql-reconciliation-a553.json: all failed non-SQL jobs and 12 failed method groups; old results do not accept the current source.",
+          "timing": "A10985/B11034/C11079 seconds run steps, each reached existing10800-second execution budget. Host setup/migration portions unmeasured; timeout root not proven; limits unchanged."
+        }
       },
       "independent_pre_review": "Two independent source-only delta reviews at7f2d97f7b907babe6bfd3582a1612023728a079b: each17required files FULL_DIFF_READ and1author delivery metadata excluded; no new concrete findings, D2-D5 source counterparts and recovery fix checked. D1 remains open, REQUEST_CHANGES/NO_APPROVE. Execution NOT_RUN by reviewers. Full exact-head K3, current SQL/fullCI/browser acceptance still required.",
       "incomplete_sql_console_observations": {
-        "A": { "passed": 687, "failed": 144, "skipped": 0, "total": 831 },
-        "B": { "passed": 537, "failed": 23, "skipped": 0, "total": 560 },
-        "C": { "passed": 629, "failed": 111, "skipped": 0, "total": 740 },
+        "A": {
+          "passed": 687,
+          "failed": 144,
+          "skipped": 0,
+          "total": 831
+        },
+        "B": {
+          "passed": 537,
+          "failed": 23,
+          "skipped": 0,
+          "total": 560
+        },
+        "C": {
+          "passed": 629,
+          "failed": 111,
+          "skipped": 0,
+          "total": 740
+        },
         "C_additional_failed_fqn": "GoymenERP.Api.IntegrationTests.SalesContractSqlServerRelationalAcceptanceTests.Owned_contract_postsave_and_precommit_authority_loss_or_cancel_rolls_back_then_same_key_decides_once",
         "boundary": "Console observations include results from the final interrupted batch without completed retained TRX. They are additional diagnostics, never promoted to complete execution/acceptance proof. The extra C failure remains UNKNOWN, not closed or discarded. Earlier ci.observed counts explicitly cover complete retained TRX only."
       },
@@ -9566,7 +9720,41 @@
           "component_pins": "1b0341aa8 measures actual runtime factory581912e7 and Finance inventorycac4e328; existing API/construction/scanner predicates unchanged. Inventory since old reviewed pin+37/-1lines means36newfacts and one preserved FQN rename. Architecture source build5.01s exit0,0warnings/errors; exact native bypass-inventory guard1PASS0SKIP after rebuild. Canonical source inventory2948discovery/2979executions; no SQL execution implied. Global recovery risky-surface and final release pins remain pending.",
           "pre_review": "Independent source-only required-scope previews: opening4/4@8589;movement/expense6/6@5af5;manual8/8@0b6c;official9/9@f470;pin/repayment2/2@54cc. No new confirmed findings in these deltas. Prior D9 missing fixture independently confirmed then restored atf8be. Reviewers ownexecutionNOT_RUN/NO_APPROVE; none is final full exact-head K3.",
           "remaining": "Native real SQL lock/rollback/replay proof, other delegated owners, B3 created-record source provenance, global pins and fresh full CI/browser/two independent full K3 remain open. Remote PR head unchangedfeee; no push/rerun/cancel or original SQL modification."
+        },
+        "nonfinance_closure_followup": {
+          "source": "2f1ddf6b3c5fe6642ca4a68f7a383b3ef8ed9b71",
+          "scope": "b9b68e703 Product2 native owner cohort; fd0c58e67/490d59f4c Logistics dispatch/plan2; fd473e254/da699de81 Inventory count/scrap2 including kg and typed variants. Existing native owner transaction/audit and shared Work/Identity lock proof reused; Supported24kinds. Other delegated owners still unavailable and remain source gaps.",
+          "compile": "Production API at da699de81 compiled27.40s0warnings/errors. Test source initially CS0246 missing native audit interceptor namespace; 7cbeebd29 restores using only. Corrected all API/SQL test source compiled79.51s0warnings/errors. Automatic OpenAPI generation deferred only for this narrow build; final generation mandatory.",
+          "narrow_tests": [
+            {
+              "source": "cd9a137dd; API DLL built914f93afd",
+              "result": "Previous API2/API3 failing methods plus Product2 host classes58PASS0FAIL0SKIP."
+            },
+            {
+              "source": "cd9a137dd",
+              "result": "Previous three Inventory failing method groups10PASS0FAIL0SKIP after fresh affected project build."
+            },
+            {
+              "source": "7cbeebd29; production API built da699de81",
+              "result": "Four Logistics/Inventory host classes143PASS0FAIL0SKIP."
+            },
+            {
+              "source": "b9f56ef5e frontend unchanged through owner cohorts",
+              "result": "Four previous failing frontend files146PASS0FAIL0SKIP,25.77s."
+            },
+            {
+              "source": "cd9a137dd",
+              "result": "Work mandatory inventory exact-set failed before missing3 native Fact anchors; corrected same test1PASS, no inventory removal or looser checks."
+            }
+          ],
+          "pins": "First guard diagnostic at da699 reports stale factory fingerprint and scanner attribution of target-typed holder DTO to context types. Explicit WorkPermissionHolderV1 construction removes ambiguity without context creation. Exact source pins being remeasured; no final architecture/recovery acceptance claimed.",
+          "acceptance": "SQL NOT_RUN; fresh fullCI/browser/two independent full exact-head K3 pending. No role/grant/policy/provider/activation or original MSSQL changes."
         }
+      },
+      "incoming_invoice_b3_followup": {
+        "source": "2f1ddf6b3 (author9c5c9ec24)",
+        "scope": "Optional same-actor/company retained AI answer proof binds to existing immutable native invoice import document/version/SHA and append-only SnapshotJson. No new migration or document store. Absent draft preserves old JSON/hash. Native postcommit authority loss retains UNKNOWN body/key across capability refresh/remount.",
+        "status": "SOURCE_INTEGRATED_NOT_ACCEPTED; affected compile/frontend/unit/native snapshot SQL/OpenAPI/recovery verification pending. Sales created-record source attachment gap remains separate; no full B3 completion claim."
       }
     }
   }

@@ -407,7 +407,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
-                "d36f3e65966626458e2c0964b0138f28e595ac8e55942f447563f76fae1f1960",
+                "0e6b280bf258767e6248f2ffa49679ff9abca8373bfad6aa937d92bdfd6c6874",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -428,7 +428,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // AK-4 (KLN-D119): +1 piece-line kilogram fact (stored, rebuilt, 52052 Down refusal), ordinal-sorted (17b267a5… -> 04a01300…).
                 // Source candidate cf039b3eb: measured 4df55e37 -> 9e24b41f; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 9e24b41f -> d0fe3eb8; execution and K3 pending.
-                "81d0da95ef425bf46ebfe3239fe9321fbbc5644c6d4f05ca6ac6def1b2b8223a",
+                "de87e148d1a043bd7697b6a8cd436ffb7d5b19389c1195515848790a01f6ab7e",
 
             // manufacturing
             // MFG close: owner-added closure/tolerance SQL facts extend the exact Manufacturing discovery inventory.
@@ -549,7 +549,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Tren-1 W6: +1 source facts, ordinal-sorted; SQL execution NOT_RUN.
                 // Tren-1 close (URN-D25): +1 technical duplicate warning fact, ordinal-sorted; value from guard_fingerprint.py (da06f16d… -> bac9d6bc…).
                 // Source candidate cf039b3eb: measured bac9d6bc -> fbcde1eb; semantic K3 acceptance remains pending.
-                "fbcde1eb25c593ba70980a7e3ea5ce713f0a6956a1e1edab9a98e85452524a3a",
+                "e02a92710391b36e671cfdb69bbd3fb18cd9fc7c204b7c3d28719e1a3f4f8409",
 
             // purchasing
             // Purchasing supplier filter: +1 company-scoped cursor-paging SQL fact, kept ordinal-sorted.
@@ -1219,8 +1219,6 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"] = ("WorkDbContext", 2),
                 // Native delegation source pin only; SQL and final K3 pending. Identity-owned read-only participant in the exact Work transaction; one actual context plus two native result/query DTOs.
                 ["src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityDecisionAuthorityReadSessionV1.cs"] = ("IdentityDbContext", 3),
-                // Native delegation source pin only; SQL and final K3 pending. Injected native Finance context only; one holder DTO construction, no new Finance context; connection identity comparison only.
-                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = ("FinanceDbContext", 1),
                 // Exact native result DTO construction sites, no explicit context construction; source fingerprint required; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedServicePrices.cs"] = ("PurchasingDbContext", 1),
                 // Exact native result DTO construction sites, no explicit context construction; source fingerprint required; K3 pending.
@@ -1547,9 +1545,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native delegation source pin only; SQL and final K3 pending. Identity-owned read-only participant in the exact Work transaction; one actual context plus two native result/query DTOs.
                 ["src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityDecisionAuthorityReadSessionV1.cs"] = new("cd826fc39553041ef1033b8987b6a7b3a3e27b50fd95fb9fe63f06c56031e3d2",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 3 }),
-                // Native delegation source pin only; SQL and final K3 pending. Injected native Finance context only; one holder DTO construction, no new Finance context; connection identity comparison only.
-                // Native Finance cohort: 18 closed owner kinds; measured source only, unchanged bypass API/construction counts. SQL and final K3 pending.
-                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("581912e797e3339b55016f7873b3c8e340893eefa0a7ccf0eb6745928a59a20c",
+                // Injected exact native owner context only; explicit holder DTO, no context construction or additional database bypass.
+                // Native owner cohort: Finance18, Product2, Logistics2 and Inventory2; injected exact contexts only, explicit holder DTO creation. SQL and final K3 pending.
+                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("4d87cf2314623a952de8171e9a21bc3a0683c02a5e7288a5be8367dd06dfa5d0",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["GetDbConnection"] = 1 }),
                 // B3 supplier confirmation: SqlClient classifies only unique-key/deadlock failures; no new connection or raw SQL; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("022e03a6efdf63b1708f64555c40ee562f2fe62ad3b3790c65b51fa55f0512b6",

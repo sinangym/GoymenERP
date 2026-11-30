@@ -150,7 +150,7 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
                 || !proof.Delegate.PermissionScopes.TryGetValue(source.ApproverPermission, out var receiverScope) || !receiverScope.IsGranted)
                 throw new WorkDecisionException(403);
             WorkPermissionHolderV1 Map(GoymenERP.Modules.Identity.Application.Contracts.PermissionHolderV1 holder) =>
-                new(holder.UserId, holder.IsCompanyWide, holder.SiteIds.ToHashSet(), holder.LocationIds.ToHashSet(),
+                new WorkPermissionHolderV1(holder.UserId, holder.IsCompanyWide, holder.SiteIds.ToHashSet(), holder.LocationIds.ToHashSet(),
                     holder.WorkCenterIds.ToHashSet(), holder.IsGeneralManager,
                     holder.ModuleManagerScope is { } scope ? new WorkPermissionHolderScopeV1(scope.IsCompanyWide,
                         scope.SiteIds.ToHashSet(), scope.LocationIds.ToHashSet(), scope.WorkCenterIds.ToHashSet()) : null);
