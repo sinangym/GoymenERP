@@ -108,7 +108,7 @@ public sealed class CounterpartyGroupCompanyLinkSqlServerRelationalAcceptanceTes
         }
     }
 
-    [SqlServerTheory]
+    [CounterpartySqlServerTheory]
     [InlineData("split")]
     [InlineData("save")]
     [InlineData("audit")]

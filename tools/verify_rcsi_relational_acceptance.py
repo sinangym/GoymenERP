@@ -449,7 +449,7 @@ def regression_executions(shard: str) -> tuple[dict[str, int], str]:
             raise RuntimeError("SQL regression fixture source is unavailable.") from exception
         test_class, method = name.rsplit(".", 2)[-2:]
         if (re.search(r"\bclass\s+" + re.escape(test_class) + r"\b", source) is None
-                or re.search(r"\[(?:SqlServerFact|SqlServerTheory)\]\s*(?:\[InlineData\([^\n]*\)\]\s*)*public\s+(?:async\s+)?Task\s+" + re.escape(method) + r"\s*\(", source) is None):
+                or re.search(r"\[(?:SqlServerFact|CounterpartySqlServerTheory)\]\s*(?:\[InlineData\([^\n]*\)\]\s*)*public\s+(?:async\s+)?Task\s+" + re.escape(method) + r"\s*\(", source) is None):
             raise RuntimeError("SQL regression fixture must define the selected native SQL test.")
         supplemental.append(name)
     if supplemental != sorted(set(supplemental)):
