@@ -263,6 +263,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // pin is its own paragraph so that two modules re-pinning their own files change lines that are
     // not adjacent and combine cleanly; a file's owner is its module, the pin line is central.
     private const string RelationalInventoryDirectory = "tools/relational_inventory";
+    // Regression metadata is not a module FQN inventory and cannot produce full-shard acceptance.
+    private const string ReviewedSqlRegressionManifestPath =
+        "tools/relational_inventory/sql-regression-46323558374.json";
+    private const string ReviewedSqlRegressionManifestFingerprint =
+        "ab36e275da826c163c578e3a9ff413f02e96b532cccd55eb44a3b58ab3a66bf1";
     private static readonly IReadOnlyDictionary<string, string> ReviewedRelationalInventoryFingerprints =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -766,7 +771,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     private const string ReviewedContinuousIntegrationWorkflowFingerprint =
         // Two-file source delta independently inspected at 7d1b8cbe0; byte-equivalent here. Full K3/CI acceptance pending.
         // Consumed role-draft Markdown re-included in both triggers only; jobs unchanged. Exact-head K3 pending.
-        "01551d6e1e9fbe96bc763e6a23b6d72fe138149dec36c1527762454a23a074cf";
+        // Source-bound narrow SQL regression gate independently read; 35 Python contract methods passed.
+        // No acceptance waiver; full exact-head K3/CI remain pending.
+        "1ec4957ba1bf0b562887cee84ff6b34cf3078d1e662a5b80cb02791573b722e0";
     // Re-fingerprinted for the ORG master edit: the seeder's three existing IgnoreQueryFilters projections also read
     // the row id, so a seeded record a user renamed is recognised by its deterministic id and never re-added under
     // its old code. No new bypass, query or write path; the IgnoreQueryFilters reads are the same three.
@@ -8099,8 +8106,20 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             .Select(entry => RelationalInventoryDirectory + "/" + Path.GetFileName(entry))
             .Order(StringComparer.Ordinal);
         Assert.Equal(
-            ReviewedRelationalInventoryFingerprints.Keys.Order(StringComparer.Ordinal),
+            ReviewedRelationalInventoryFingerprints.Keys
+                .Append(ReviewedSqlRegressionManifestPath).Order(StringComparer.Ordinal),
             relationalInventoryEntries);
+        var regressionManifestSource = File.ReadAllText(Path.Combine(
+            repositoryRoot,
+            ReviewedSqlRegressionManifestPath.Replace('/', Path.DirectorySeparatorChar)));
+        Assert.Equal(
+            ReviewedSqlRegressionManifestFingerprint,
+            ComputeReviewedSourceFingerprint(regressionManifestSource));
+        using (var regressionManifest = JsonDocument.Parse(regressionManifestSource))
+        {
+            Assert.Equal(1, regressionManifest.RootElement.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal("46323558374", regressionManifest.RootElement.GetProperty("previousRunId").GetString());
+        }
         foreach (var (inventoryPath, inventoryFingerprint) in ReviewedRelationalInventoryFingerprints)
         {
             Assert.Equal(
