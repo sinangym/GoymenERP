@@ -57,7 +57,7 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
             {
                 if (fault == "permission") harness.Authority.Granted = false;
                 if (fault == "actor") harness.User.UserId = "SENTETIK-other";
-                if (fault == "company") run.Company.Set(TestCompanyIds.CompanyB);
+                if (fault == "company") run.Company.ReplaceRequestContext(TestCompanyIds.CompanyB);
                 if (fault == "delegation") harness.Authority.DelegationValid = false;
             }
             probe.AfterSaved = phase == "saved" ? Revoke : null;
@@ -312,6 +312,7 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
             Data = data;
             Factory = data.Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
+                services.RemoveAll<ICompanyContext>(); services.AddScoped<ICompanyContext>(_ => new RequestCompany());
                 services.RemoveAll<ICurrentUser>(); services.AddSingleton<ICurrentUser>(User);
                 services.RemoveAll<IErpAuthorityRevalidationService>();
                 services.AddScoped<IErpAuthorityRevalidationService>(provider => workFence
@@ -329,13 +330,13 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
     private sealed class NativeScope : IAsyncDisposable
     {
         private readonly AsyncServiceScope scope; private readonly Harness harness;
-        public ICompanyContext Company { get; } public CounterpartyDbContext Database { get; }
+        public RequestCompany Company { get; } public CounterpartyDbContext Database { get; }
         public IAuditTransactionWriterV1 Writer { get; } public AuditEventCollector Collector { get; }
         public User User => harness.User;
         public NativeScope(Harness harness, Guid company)
         {
             this.harness = harness; scope = harness.Factory.Services.CreateAsyncScope();
-            Company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); Company.Set(company);
+            Company = (RequestCompany)scope.ServiceProvider.GetRequiredService<ICompanyContext>(); Company.Set(company);
             Database = scope.ServiceProvider.GetRequiredService<CounterpartyDbContext>();
             Writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             Collector = scope.ServiceProvider.GetRequiredService<AuditEventCollector>();
@@ -351,6 +352,18 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
                 .DecideLegalNameChangeAsync(data.PartyId, new(version, requestId ?? data.RequestId, decision, note), metadata, default);
         }
         public ValueTask DisposeAsync() => scope.DisposeAsync();
+    }
+    // Fault injection replaces the captured request context; each real context still enforces its write-once Set guard.
+    private sealed class RequestCompany : ICompanyContext
+    {
+        private CompanyContext current = new();
+        public bool IsResolved => current.IsResolved;
+        public Guid CompanyId => current.CompanyId;
+        public void Set(Guid companyId) => current.Set(companyId);
+        public void ReplaceRequestContext(Guid companyId)
+        {
+            var replacement = new CompanyContext(); replacement.Set(companyId); current = replacement;
+        }
     }
     private sealed class User : ICurrentUser
     {
