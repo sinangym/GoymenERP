@@ -183,4 +183,10 @@ public sealed class WorkPartyCreditLimitDecisionHostTests
         }
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken t=default)=>Task.FromResult<WorkDelegationViewV1?>(Live?new(id,Company,item.Kind,ErpPermissions.FinanceCreditLimitsApprove,Guid.NewGuid(),Guid.NewGuid(),At,DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),At,"SENTETIK",null,null,null):null);
     }
+    private sealed class Authority : IErpAuthorityRevalidationService
+    {
+        public bool Allowed = true;
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken t = default)
+        { Assert.Equal(ErpPermissions.FinanceCreditLimitsApprove, permission); return Task.FromResult(new PermissionScope(Allowed, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
+    }
 }
