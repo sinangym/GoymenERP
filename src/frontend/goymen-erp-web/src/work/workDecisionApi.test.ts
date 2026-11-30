@@ -1473,8 +1473,17 @@ it.each([
  expect(decodeWorkDecisionPreview(value,company,journalKind,id)).toBeNull()
 })
 
+const selectedDelegationReleaseCommands = [
+ {kind:packageKind,request:{...packageRequest,delegationId:id}},
+ {kind:dispatchKind,request:{...request,delegationId:id}},
+ {kind:excessKind,request:{...excessRequest,delegationId:id}},
+ {kind:countKind,request:{...request,expectedVersion:'1',reason:'SENTETIK count decision',delegationId:id}},
+ {kind:scrapKind,request:{...request,expectedVersion:'1',reason:'SENTETIK scrap decision',delegationId:id}},
+] satisfies readonly {kind:import('./workDecisionApi').WorkDecisionKind;request:import('./workDecisionApi').WorkDecisionRequest}[]
+
 // Only the native owners with a postcommit release fence keep a first 403 ambiguous.
 const releaseFencedCommands = [
+ ...selectedDelegationReleaseCommands,
  ...(['finance.credit-movement.v1','finance.bank-credit-limit.v1','finance.party-credit-limit.v1','finance.opening-balance.v1','finance.opening-balance-reversal.v1','finance.expense-payment.v1','finance.manual-bank-payment.v1','finance.manual-bank-payment-reversal.v1','finance.manual-receipt-reversal.v1','finance.official-sales-invoice.v1','finance.official-invoice-import.v1','finance.cash-exchange-book-value.v1'] as const)
   .map(kind=>({kind,request:{...request,expectedVersion:'1'}})),
  {kind:'finance.bank-account.v1',request},
@@ -1496,6 +1505,12 @@ const releaseFencedCommands = [
  {kind:'sales.customer-return.v1',request},
 ] satisfies readonly {kind:import('./workDecisionApi').WorkDecisionKind;request:import('./workDecisionApi').WorkDecisionRequest}[]
 describe('native owner postcommit authorization boundary',()=>{
+ it.each(selectedDelegationReleaseCommands)('preserves nondelegated first403 refusal for $kind',async({kind:ownerKind,request:delegated})=>{
+  const command={...delegated,delegationId:null},report=vi.fn();vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}',{status:403})))
+  expect(isWorkDecisionRequest(command,ownerKind)).toBe(true)
+  expect((await sendWorkDecision(company,ownerKind,id,command,'SENTETIK-direct',report)).type).toBe('refused')
+  expect(report).not.toHaveBeenCalled()
+ })
  it.each(releaseFencedCommands)('keeps first403 unknown and reports authorization for $kind',async({kind:ownerKind,request:command})=>{
   const fetch=vi.fn<typeof globalThis.fetch>(async()=>new Response('{}',{status:403})),report=vi.fn();vi.stubGlobal('fetch',fetch)
   expect(isWorkDecisionRequest(command,ownerKind)).toBe(true)

@@ -17,13 +17,15 @@ import { CUSTOMER_RETURN_WORK_DECISION_CAPABILITY } from './workDecisionApi'
 import { DISPATCH_NOTE_WORK_DECISION_CAPABILITY } from './workDecisionApi'
 import { CAPABILITY, CAPABILITY_ROUTE, CAPABILITY_NAV_LABEL } from '../shell/capabilities'
 import { COUNTERPARTY_WORK_DECISION_CAPABILITY } from './workDecisionApi'
-import type { ReactElement } from 'react'
+import { useEffect, type ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { RouterProvider, createMemoryRouter, matchRoutes } from 'react-router'
 import { ShellProvider } from '../shell/ShellProvider'
+import { useShellState } from '../shell/shellContext'
+import { capabilityFailClosed, hasCapability, type ShellState } from '../shell/shellState'
 import { AppShell } from '../shell/AppShell'
 import { COMPANY_A, COMPANY_B, IDENTITY, installFetch, json, problem } from '../settings/testHarness'
 import { shellRoutes } from '../shell/router'
@@ -36,11 +38,15 @@ const id='cccccccc-0000-4000-8000-0000000000f1',kind='finance.cash-account.v1',c
 const path=`/work/decisions/${kind}/${id}`
 const preview={companyId:COMPANY_A,kind,itemId:id,documentLabel:'SENTETIK kasa',sourceVersion:'7',pending:true,approvalReasonRequired:false,references:[],rules:[]}
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();sessionStorage.clear();Object.assign(IDENTITY,{authenticationSessionBinding:null})})
-function mount(route=`/onaylarim/${kind}/${id}`, fullShell=false, client?: QueryClient){
+function mount(route=`/onaylarim/${kind}/${id}`, fullShell=false, client?: QueryClient, observeShell?: (state: ShellState) => void){
  const router=createMemoryRouter(fullShell?shellRoutes:[{path:'/',element:<AppShell/>,children:workRoutes}],{initialEntries:[route]})
- render(<ShellProvider queryClient={client ?? new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0,staleTime:0}}})}><RouterProvider router={router}/></ShellProvider>)
+ render(<ShellProvider queryClient={client ?? new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0,staleTime:0}}})}>{observeShell ? <ObserveDecisionShell onChange={observeShell}/> : null}<RouterProvider router={router}/></ShellProvider>)
  return router
 }
+function ObserveDecisionShell({onChange}:{readonly onChange:(state:ShellState)=>void}){
+ const state=useShellState();useEffect(()=>onChange(state),[onChange,state]);return null
+}
+
 describe('WP8 screenless owner decision',()=>{
  it('freezes an unknown payload and reuses its original key across a remount',async()=>{
   let posts=0
@@ -2895,4 +2901,57 @@ it('mounts Purchasing source-bound summary after native evidence and before the 
  expect(screen.getByText(PURCHASE_SUMMARY.scope)).toBeTruthy()
  expect((approve as HTMLButtonElement).disabled).toBe(false)
  expect(calls.some(call=>call.url.endsWith('/ai/ask')||call.method==='POST')).toBe(false)
+})
+
+// Real common Work route + shell scope: delegation release may fail after its owner committed.
+it.each([
+ {kind:packageKind,cap:packageCap,preview:packagePreview,reason:'SENTETIK package decision',packageDate:true},
+ {kind:dispatchKind,cap:dispatchCap,preview:dispatchPreview,reason:null,packageDate:false},
+ {kind:excessKind,cap:excessCap,preview:excessPreview,reason:null,packageDate:false},
+ {kind:countKind,cap:countCap,preview:countPreview,reason:'SENTETIK count decision',packageDate:false},
+ {kind:scrapKind,cap:scrapCap,preview:scrapPreview,reason:'SENTETIK scrap decision',packageDate:false},
+])('retains selected delegation original body/key after first403, renewal and remount for $kind',async owner=>{
+ Object.assign(IDENTITY,{authenticationSessionBinding:'SENTETIK-selected-delegation-postcommit403'})
+ const capabilities=[owner.cap],ownerPath=`/work/decisions/${owner.kind}/${id}`,route=`/onaylarim/${owner.kind}/${id}`
+ const delegation='dddddddd-0000-4000-8000-0000000000f1';let posts=0
+ const calls=installFetch({capabilities,respond:(url,init)=>{
+  if(url.includes('/work/delegations?'))return json({companyId:COMPANY_A,page:0,hasMore:false,people:[],items:[{
+   id:delegation,companyId:COMPANY_A,kind:owner.kind,approverPermission:'SENTETIK-native-approver',
+   delegatorUserId:COMPANY_B,delegateUserId:IDENTITY.userId,startsAtUtc:'2026-11-27T00:00:00Z',endsAtUtc:'2026-12-27T00:00:00Z',
+   version:'1',recordedByUserId:COMPANY_B,recordedAtUtc:'2026-11-27T00:00:00Z',reason:'SENTETIK selected delegation',
+   revokedByUserId:null,revokedAtUtc:null,revocationReason:null}]})
+  if(!url.includes(ownerPath))return undefined
+  if(init?.method!=='POST')return json(owner.preview)
+  if(++posts===1){capabilities.splice(0);return problem(403)}
+  return json({companyId:COMPANY_A,kind:owner.kind,itemId:id,state:'Approved',replayed:true,originalCorrelationId:'SENTETIK-retained'},200,
+   {'Idempotency-Replayed':'true','Idempotency-Original-Correlation-Id':'SENTETIK-retained'})
+ }})
+ mount(route);await screen.findByRole('button',{name:T.approve})
+ if(owner.reason!==null)fireEvent.change(screen.getByRole('textbox',{name:T.reason}),{target:{value:owner.reason}})
+ if(owner.packageDate)fireEvent.change(screen.getByLabelText(T.packageEffectiveFrom),{target:{value:'2026-12-01'}})
+ fireEvent.click(screen.getByRole('checkbox',{name:T.delegation}))
+ const choice=await screen.findByRole('combobox',{name:T.delegationChoice})
+ await screen.findByRole('option',{name:/SENTETIK selected delegation/})
+ fireEvent.change(choice,{target:{value:delegation}})
+ fireEvent.click(screen.getByRole('button',{name:T.approve}))
+ await waitFor(()=>expect(document.querySelector('[data-state="not-found"]')).not.toBeNull())
+ expect(screen.queryByText(T.done)).toBeNull();expect(screen.queryByRole('button',{name:T.retry})).toBeNull()
+ const first=calls.filter(c=>c.url.includes(ownerPath)&&c.method==='POST');expect(first).toHaveLength(1)
+ expect(first[0]!.body).toMatchObject({expectedVersion:owner.preview.sourceVersion,approve:true,reason:owner.reason,delegationId:delegation})
+ cleanup();capabilities.push(owner.cap);let currentShell:ShellState|null=null
+ mount(route,false,undefined,state=>{currentShell=state})
+ await waitFor(()=>{
+  expect(currentShell).not.toBeNull();const state=currentShell!
+  expect(state.phase).toBe('idle');expect(state.activeContext?.companyId).toBe(COMPANY_A)
+  expect(state.activeContext?.userId).toBe(IDENTITY.userId);expect(state.sessionBinding).toBe(IDENTITY.authenticationSessionBinding)
+  expect(state.routeEntryKey).toBe(route);expect(state.verifiedEntryGeneration).toBe(state.routeEntryGeneration)
+  expect(capabilityFailClosed(state)).toBe(false);expect(hasCapability(state,owner.cap)).toBe(true)
+ })
+ await screen.findByText(T.unknown)
+ expect(calls.filter(c=>c.url.includes(ownerPath)&&c.method==='GET')).toHaveLength(1)
+ fireEvent.click(screen.getByRole('button',{name:T.retry}));await screen.findByText(T.done)
+ const writes=calls.filter(c=>c.url.includes(ownerPath)&&c.method==='POST');expect(writes).toHaveLength(2)
+ expect(writes[1]!.body).toEqual(writes[0]!.body)
+ expect(writes[1]!.headers['Idempotency-Key']).toBe(writes[0]!.headers['Idempotency-Key'])
+ expect(calls.filter(c=>c.url.includes(ownerPath)&&c.method==='GET')).toHaveLength(1)
 })
