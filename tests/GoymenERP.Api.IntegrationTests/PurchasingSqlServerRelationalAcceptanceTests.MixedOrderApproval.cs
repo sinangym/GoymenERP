@@ -370,12 +370,12 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     public async Task Mixed_postcommit_authority_loss_does_not_claim_rollback_and_fresh_same_key_reconciles_original_receipt()
     {
         await using var run = await Run.StartAsync(); var f = await MixedApprovalSourcesAsync(run); var request = MixedRequest(f);
-        var envelope = run.Envelope("mixed-postcommit-loss", actor: OrderApprover); var fired = false;
+        var envelope = run.Envelope("mixed-postcommit-loss", actor: OrderApprover); var fired = false; var postCommit = new PostCommitDetector();
         await using (var scope = MixedApprovalScope(run))
         {
             Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => MixedApprove(scope, f, request, envelope, _ =>
             {
-                if (scope.Database.Database.CurrentTransaction is { } tx && tx.GetDbTransaction().Connection is null)
+                if (postCommit.Reached(scope.Database))
                 { fired = true; throw new PurchasingServiceException(403, "forbidden"); }
                 return Task.CompletedTask;
             }))).Status);

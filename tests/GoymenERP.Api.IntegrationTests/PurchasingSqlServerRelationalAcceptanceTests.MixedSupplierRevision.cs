@@ -182,11 +182,11 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     public async Task Mixed_supplier_revision_postcommit_authority_loss_keeps_effects_and_same_original_key_reconciles_without_second_mutation()
     {
         await using var run = await Run.StartAsync(); var f = await SupplierRevisionSourcesAsync(run);
-        var body = SupplierRevisionRequest(f); var metadata = AdmissionEnvelope(run, "mixed-supplier-postcommit"); var fired = false;
+        var body = SupplierRevisionRequest(f); var metadata = AdmissionEnvelope(run, "mixed-supplier-postcommit"); var fired = false; var postCommit = new PostCommitDetector();
         await using (var command = MixedApprovalScope(run))
         {
             Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => MixedReviseSupplier(command, f, body, metadata, _ => {
-                if (command.Database.Database.CurrentTransaction is { } tx && tx.GetDbTransaction().Connection is null)
+                if (postCommit.Reached(command.Database))
                 { fired = true; throw new PurchasingServiceException(403, "forbidden"); }
                 return Task.CompletedTask; }))).Status);
             Assert.True(fired); Assert.False(command.Writer.HasPendingDrafts);

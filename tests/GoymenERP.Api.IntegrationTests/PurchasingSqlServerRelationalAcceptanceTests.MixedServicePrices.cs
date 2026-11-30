@@ -224,10 +224,10 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     public async Task Mixed_price_old_key_reconciles_after_postcommit_authority_loss_and_rejects_changed_actor_content_or_corrupt_original_proof()
     {
         await using var run = await Run.StartAsync(); var f = await SupplierRevisionSourcesAsync(run);
-        var body = PriceRequest(f, "4", "2", "3"); var envelope = AdmissionEnvelope(run, "mixed-price-unknown"); var fired = false;
+        var body = PriceRequest(f, "4", "2", "3"); var envelope = AdmissionEnvelope(run, "mixed-price-unknown"); var fired = false; var postCommit = new PostCommitDetector();
         await using (var scope = MixedApprovalScope(run))
             Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => MixedPriceRevise(scope, f, body, envelope, _ => {
-                if (scope.Database.Database.CurrentTransaction is { } tx && tx.GetDbTransaction().Connection is null)
+                if (postCommit.Reached(scope.Database))
                 { fired = true; throw new PurchasingServiceException(403, "forbidden"); }
                 return Task.CompletedTask;
             }))).Status);

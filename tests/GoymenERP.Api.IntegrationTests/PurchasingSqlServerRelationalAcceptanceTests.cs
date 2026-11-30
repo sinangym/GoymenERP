@@ -445,6 +445,23 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public static Owners For(Guid company) => new(company, Guid.NewGuid(), Guid.NewGuid());
     }
 
+    // EF Core clears Database.CurrentTransaction as soon as an owned transaction commits, so a committed
+    // SqlTransaction is never observable through it. The first fence that sees no transaction after one
+    // was observed is the post-commit release fence; a still-open completed transaction also counts.
+    private sealed class PostCommitDetector
+    {
+        private bool observed;
+        public bool Reached(PurchasingDbContext database)
+        {
+            if (database.Database.CurrentTransaction is { } transaction)
+            {
+                observed = true;
+                return Microsoft.EntityFrameworkCore.Storage.DbContextTransactionExtensions.GetDbTransaction(transaction).Connection is null;
+            }
+            return observed;
+        }
+    }
+
     private sealed class BarrierInterceptor(Barrier barrier) : SaveChangesInterceptor
     {
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
