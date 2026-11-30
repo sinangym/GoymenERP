@@ -16,13 +16,15 @@ public sealed class WorkCreditDecisionHostTests
     private static readonly Guid Company=Guid.Parse("c4710000-0000-4000-8000-000000000001"),Item=Guid.Parse("c4710000-0000-4000-8000-000000000002");
     private const string Actor="SENTETIK-credit-checker";
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Native_credit_owner_receives_exact_version_key_reason_and_correlation_even_after_completion(bool approve)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task Native_credit_owner_receives_exact_version_key_reason_and_correlation_even_after_completion(bool approve, bool delegated)
     {
         var run=new Run();run.Source.Pending=false;
         var reason=approve?null:new string('r',500);
-        var answer=await run.Host.DecideAsync(WorkDecisionHostV1.CreditAccount,Item,new("1",approve,reason),"SENTETIK-key",default);
+        var answer=await run.Host.DecideAsync(WorkDecisionHostV1.CreditAccount,Item,new("1",approve,reason,delegated?Guid.NewGuid():null),"SENTETIK-key",default);
         Assert.Equal(approve?"Approved":"Rejected",answer.State);Assert.True(answer.Replayed);Assert.Equal("SENTETIK-original",answer.OriginalCorrelationId);
         Assert.Equal(approve?"ApproveAsync":"RejectAsync",run.Method);
         Assert.Equal(new FinanceContext(Company,Actor,"SENTETIK-correlation",null),run.Context);
@@ -30,6 +32,7 @@ public sealed class WorkCreditDecisionHostTests
         if(approve)Assert.Equal(new CreditAccountApproveRequest(Item,"1"),run.Request);
         else Assert.Equal(new CreditAccountRejectRequest(Item,"1",reason!),run.Request);
         Assert.All(run.Raw.Asked,name=>Assert.Equal(ErpPermissions.FinanceCreditsApprove,name));
+        Assert.False(run.Delegation.LeaseOpen);Assert.Equal(delegated?1:0,run.Delegation.Disposals);
     }
     [Fact]
     public async Task Credit_maker_or_denied_approver_never_reaches_the_native_command()
@@ -43,9 +46,9 @@ public sealed class WorkCreditDecisionHostTests
     [Fact]
     public async Task Work_delegation_loss_is_seen_through_the_real_Finance_permission_port_at_the_next_native_fence()
     {
-        var run=new Run();run.BeforeNativeFence=()=>run.Delegation.Allowed=false;
+        var run=new Run();run.BeforeNativeFence=()=>{Assert.True(run.Delegation.LeaseOpen);run.Delegation.Allowed=false;};
         Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>run.Host.DecideAsync(WorkDecisionHostV1.CreditAccount,Item,new("1",true,null,Guid.NewGuid()),"key",default))).Status);
-        Assert.False(run.NativeEffect);
+        Assert.False(run.NativeEffect);Assert.False(run.Delegation.LeaseOpen);Assert.Equal(1,run.Delegation.Disposals);
     }
     [Fact]
     public async Task Credit_rejection_keeps_required_500_reason_and_a_foreign_native_success_is_not_accepted()
@@ -80,7 +83,7 @@ public sealed class WorkCreditDecisionHostTests
                     DateTimeOffset.UtcNow,DateTimeOffset.UtcNow,null,"2",null,[]),true,"SENTETIK-original",[]);
             }
             ((CreditOwnerProxy)(object)owner).Handler=Answer;
-            Host=new(company,user,correlation,authority,[Source],Delegation,fence,null!,null!,credits:owner);
+            Host=new(company,user,correlation,authority,[Source],Delegation,fence,null!,null!,credits:owner,delegationLeases:Delegation);
         }
     }
     public class CreditOwnerProxy:DispatchProxy
@@ -108,9 +111,23 @@ public sealed class WorkCreditDecisionHostTests
         public bool IsAuthenticated=>true;public string? UserId=>Actor;public IReadOnlySet<Guid> AllowedCompanyIds {get;}=new HashSet<Guid>([Company]);
         public bool CanAccessCompany(Guid companyId)=>companyId==Company;
     }
-    private sealed class DelegationReader:IWorkDelegationReaderV1
+    // Synthetic lifetime protocol only; native Work/Identity lock acceptance is in the SQL partial.
+    private sealed class DelegationReader:IWorkDelegationReaderV1,IWorkDecisionDelegationLeaseFactoryV1
     {
-        public bool Allowed=true;
+        public bool Allowed=true;public bool LeaseOpen;public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id,IWorkInboxSourceV1 source,WorkInboxItemV1 item,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();Assert.False(LeaseOpen);
+            if(!Allowed)throw new WorkDecisionException(403);
+            LeaseOpen=true;return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(DelegationReader owner):IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token)
+            {token.ThrowIfCancellationRequested();Assert.True(owner.LeaseOpen);if(!owner.Allowed)throw new WorkDecisionException(403);}
+            public void RequireOwnerCompleted(CancellationToken token)=>RequireCurrent(token);
+            public void Dispose(){Assert.True(owner.LeaseOpen);owner.LeaseOpen=false;owner.Disposals++;}
+        }
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken cancellationToken=default)=>
             Task.FromResult<WorkDelegationViewV1?>(Allowed?new(id,Company,item.Kind,ErpPermissions.FinanceCreditsApprove,Guid.NewGuid(),Guid.NewGuid(),DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),DateTimeOffset.UtcNow,"SENTETIK",null,null,null):null);
     }

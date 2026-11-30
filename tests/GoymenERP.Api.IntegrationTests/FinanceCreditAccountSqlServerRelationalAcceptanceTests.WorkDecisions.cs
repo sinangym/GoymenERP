@@ -57,22 +57,35 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
         Guid id;
         await using (var maker = run.Open(CompanyA, Maker))
             id = (await maker.Credits.ProposeAsync(maker.Context, Key("work-credit-propose"), Request(), default)).Resource!.Id;
+        await using var proof = await NativeCreditDelegationProof.CreateAsync(run);
         foreach (var approve in new[] { true, false })
-        foreach (var loss in new[] { "authority", "delegation", "terminal-refusal" })
+        foreach (var loss in new[] { "authority", "delegation-expiry", "terminal-refusal" })
         {
             var authority = new CreditWorkAuthority();
-            var delegation = new CreditWorkDelegation();
-            var flush = new CreditWorkAfterFlush(() => { if (loss == "authority") authority.Allowed = false; else delegation.Allowed = false; });
-            await using var owner = OpenCreditDecision(run, CompanyA, Checker, authority, delegation, flush);
+            var before = proof.Clock.Now;
+            // Actual grant-loss callbacks remain the existing synthetic authority fixture. Selected
+            // delegation uses the real SQL lease and actual expiry, never an Allowed=false stand-in for revoke.
+            var flush = new CreditWorkAfterFlush(() =>
+            {
+                if (loss == "authority") authority.Allowed = false;
+                else proof.Clock.Now = before.AddHours(2);
+            });
+            var selected = loss != "authority";
+            await using var owner = OpenCreditDecision(run, CompanyA, selected ? proof.Target.ToString("D") : Checker,
+                selected ? proof.Authority : authority, flush: flush, nativeProof: selected ? proof : null);
             var key = $"work-credit-{approve}-{loss}";
-            var error = await Assert.ThrowsAsync<WorkDecisionException>(() => owner.Host.DecideAsync(WorkDecisionHostV1.CreditAccount, id,
-                new(loss == "terminal-refusal" ? "9" : "1", approve, approve ? null : "SENTETIK ret", Guid.NewGuid()), key, default));
-            Assert.Equal(403, error.Status); Assert.True(flush.Flushed);
-            Assert.False(owner.Database.ChangeTracker.HasChanges());
-            Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM finance.CreditAccounts WHERE Id=@id", ("@id", id)));
-            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditAccountCommands"));
-            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType IN (N'finance.credit-account.approved.v1',N'finance.credit-account.rejected.v1')"));
-            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents"));
+            try
+            {
+                var error = await Assert.ThrowsAsync<WorkDecisionException>(() => owner.Host.DecideAsync(WorkDecisionHostV1.CreditAccount, id,
+                    new(loss == "terminal-refusal" ? "9" : "1", approve, approve ? null : "SENTETIK ret", selected ? proof.Id : null), key, default));
+                Assert.Equal(403, error.Status); Assert.True(flush.Flushed);
+                Assert.False(owner.Database.ChangeTracker.HasChanges());
+                Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM finance.CreditAccounts WHERE Id=@id", ("@id", id)));
+                Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CreditAccountCommands"));
+                Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType IN (N'finance.credit-account.approved.v1',N'finance.credit-account.rejected.v1')"));
+                Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents"));
+            }
+            finally { proof.Clock.Now = before; }
         }
     }
 
@@ -101,8 +114,9 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
     // The existing Run owns SQL lifecycle/migrations and its proposal fixture. This narrow scope uses the REAL
     // AuditSaveChangesInterceptor in the SAME Finance transaction, explicitly with no AuditTransactionWriter fake.
     // Production DI additionally supplies the optional Audit owner for pending-batch entry/discard protection.
-    private static CreditDecisionScope OpenCreditDecision(Run run, Guid companyId, string actor, CreditWorkAuthority raw,
-        CreditWorkDelegation? delegation = null, CreditWorkAfterFlush? flush = null, string? correlationId = null)
+    private static CreditDecisionScope OpenCreditDecision(Run run, Guid companyId, string actor, IErpAuthorityRevalidationService raw,
+        CreditWorkDelegation? delegation = null, IInterceptor? flush = null, string? correlationId = null,
+        NativeCreditDelegationProof? nativeProof = null)
     {
         var company = new CompanyContext(); company.Set(companyId);
         var user = new FixedCurrentUser(actor, companyId);
@@ -121,7 +135,7 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
         var correlation = new CorrelationContext(); correlation.Set(context.CorrelationId, null, "api", null, null);
         var source = new FinanceCreditAccountWorkInboxSourceV1(database, new FinanceWorkInboxFence(company, user, authority));
         var host = new WorkDecisionHostV1(company, user, correlation, authority, [source], delegation ?? new CreditWorkDelegation(), execution,
-            null!, null!, credits: credits);
+            null!, null!, credits: credits, delegationLeases: nativeProof?.Factory(company, user, correlation, database));
         return new(database, credits, context, host);
     }
     private sealed record CreditDecisionScope(FinanceDbContext Database, FinanceCreditAccountService Credits, FinanceContext Context, WorkDecisionHostV1 Host) : IAsyncDisposable
