@@ -149,6 +149,14 @@ public sealed class WorkSupplierReturnCostExceptionDecisionHostTests
         Assert.Null(r.Owner.Captured);
     }
 
+    [Fact]
+    public async Task Unsupported_final_supplier_return_image_withholds_costs_and_never_executes_a_decision()
+    {
+        var r=new Rig();r.Source.Cost="12.3456";r.Raw.BatchFault="unsupported";
+        Assert.Equal(503,(await Assert.ThrowsAsync<WorkDecisionException>(()=>r.Host.PreviewAsync(r.Source.Kind,Id,default))).Status);
+        Assert.Null(r.Owner.Captured);
+    }
+
     private sealed class Rig
     {
         public readonly RawAuthority Raw = new(); public readonly Source Source=new();public readonly Delegations Delegations=new();public readonly Owner Owner;public readonly WorkDecisionHostV1 Host;
