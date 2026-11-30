@@ -103,7 +103,7 @@ INVENTORY_TEST_NAME = re.compile(
 INVENTORY_LINE = re.compile(r"(?P<name>\S+)(?:  x(?P<count>[0-9]+)  # (?P<reason>\S.*))?")
 REGRESSION_MANIFEST_NAME = "sql-regression-46323558374.json"
 PREVIOUS_FAILURE_MAP_HASH = "ff63db94584c22e460295e96380706f978449e1ed4b35e50fe87afd2d9ef0df9"
-REGRESSION_SUPPLEMENTAL_HASH = "eaeaa43545e28b095e5602157169fac33347d728ce57d419b8df062080e55f27"
+REGRESSION_SUPPLEMENTAL_HASH = "c02a4ca598838fc3cb717061c77960bb3357ea96687b96e84468c84b8d1050c1"
 
 
 def module_of(test_name: str) -> str:
@@ -432,7 +432,7 @@ def regression_executions(shard: str) -> tuple[dict[str, int], str]:
     for entry in extras:
         if (not isinstance(entry, dict) or set(entry) != {"testFqn", "fixturePath", "reason"}
                 or not all(isinstance(value, str) for value in entry.values())
-                or entry["reason"] not in {"native_audit_channel", "native_delegation_lease"}
+                or entry["reason"] not in {"native_audit_channel", "native_delegation_lease", "native_commit_authority", "historical_reporting"}
                 or INVENTORY_TEST_NAME.fullmatch(entry["testFqn"]) is None):
             raise RuntimeError("SQL regression supplemental entry is unknown or malformed.")
         name = entry["testFqn"]

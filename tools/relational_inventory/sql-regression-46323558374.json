@@ -300,6 +300,11 @@
       "reason": "native_delegation_lease"
     },
     {
+      "testFqn": "GoymenERP.Api.IntegrationTests.FinanceBankStatementSqlServerRelationalAcceptanceTests.All_four_bank_commands_roll_back_rows_keys_and_audit_when_authority_changes_after_SQL_save_then_allow_same_key_and_replay",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceBankStatementSqlServerRelationalAcceptanceTests.CommitAuthority.cs",
+      "reason": "native_commit_authority"
+    },
+    {
       "testFqn": "GoymenERP.Api.IntegrationTests.FinanceCashAccountSqlServerRelationalAcceptanceTests.Native_delegation_expiry_after_cash_commit_withholds_result_keeps_receipt_and_restored_same_key_replays_once",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceCashAccountSqlServerRelationalAcceptanceTests.DelegationLease.cs",
       "reason": "native_delegation_lease"
@@ -418,6 +423,11 @@
       "testFqn": "GoymenERP.Api.IntegrationTests.FinanceExpensePaymentSqlServerRelationalAcceptanceTests.Native_expense_delegation_locks_both_actors_through_owned_commit_and_replays_original_approval",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceExpensePaymentSqlServerRelationalAcceptanceTests.DelegationLease.cs",
       "reason": "native_delegation_lease"
+    },
+    {
+      "testFqn": "GoymenERP.Api.IntegrationTests.FinanceInvoiceOpenItemAdmissionSqlServerRelationalAcceptanceTests.Native_historical_owner_regenerates_WP14_after_late_invoice_without_rewriting_old_export_or_using_later_return_or_unknown_dates",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceInvoiceOpenItemAdmissionSqlServerRelationalAcceptanceTests.ReportingAging.cs",
+      "reason": "historical_reporting"
     },
     {
       "testFqn": "GoymenERP.Api.IntegrationTests.FinanceOfficialInvoiceImportApprovalSqlServerRelationalAcceptanceTests.Native_official_invoice_import_delegation_expiry_after_commit_withholds_response_and_preserves_original_replay",
