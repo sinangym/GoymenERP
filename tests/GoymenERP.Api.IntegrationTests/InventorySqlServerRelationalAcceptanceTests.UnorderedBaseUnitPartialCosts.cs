@@ -72,12 +72,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.All(applied.UnorderedBaseUnitInvoiceShares, share => Assert.True(share.PoolRecognized));
             Assert.Equal(sameInvoiceLine ? 1 : 2, applied.UnorderedBaseUnitInvoiceShares.Select(x => x.InvoiceLineId).Distinct().Count());
             // Same fiscal line distributes its exact net by quantity; distinct lines retain their own exact net.
+            // Each location keeps one pool per currency; the TL invoice values the TL pool.
             var firstValue = sameInvoiceLine ? 197.5m : 160m;
             var secondValue = sameInvoiceLine ? 262.5m : 300m;
-            Assert.Equal(firstValue / 10m, await run.ScalarAsync<decimal>("SELECT AverageCostPerBaseUnit FROM inventory.ExactCostPools WHERE LocationId=@id AND ProductId=@product",
-                ("@id", first.Request.LocationId), ("@product", Product)));
-            Assert.Equal(secondValue / 10m, await run.ScalarAsync<decimal>("SELECT AverageCostPerBaseUnit FROM inventory.ExactCostPools WHERE LocationId=@id AND ProductId=@product",
-                ("@id", second.Request.LocationId), ("@product", Product)));
+            Assert.Equal(firstValue / 10m, await run.ScalarAsync<decimal>("SELECT AverageCostPerBaseUnit FROM inventory.ExactCostPools WHERE LocationId=@id AND ProductId=@product AND CurrencyId=@currency",
+                ("@id", first.Request.LocationId), ("@product", Product), ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
+            Assert.Equal(secondValue / 10m, await run.ScalarAsync<decimal>("SELECT AverageCostPerBaseUnit FROM inventory.ExactCostPools WHERE LocationId=@id AND ProductId=@product AND CurrencyId=@currency",
+                ("@id", second.Request.LocationId), ("@product", Product), ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
             await ApplyInvoiceCostCore(run, prior, new FirstCostPrerequisites());
             await ApplyInvoiceCostCore(run, combined, new FirstCostPrerequisites());
             Assert.Equal(retained, await run.ScalarAsync<string>("SELECT ResultJson FROM inventory.PurchaseInvoiceCostApplications WHERE SourceEventId=@id", ("@id", combined.EventId)));

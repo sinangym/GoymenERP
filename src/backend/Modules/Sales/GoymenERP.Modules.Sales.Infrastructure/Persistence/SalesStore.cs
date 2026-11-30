@@ -51,6 +51,8 @@ public sealed partial class SalesStore(
 {
     // Receipt joins share the owner's binary identity contract across Audit and Sales columns.
     private const string ReceiptIdentityCollation = SalesDbContext.IdentityCollation;
+    // Read-only original decision receipt evidence, distinct from original-key lookups in SQL diagnostics.
+    internal const string OriginalDecisionReceiptQueryTag = "sales.original-decision-receipt";
     private const string DraftEntityType = "Sales.OrderDraft";
     private const int ActorMaximumLength = 128;
     private const int KeyMaximumLength = 200;

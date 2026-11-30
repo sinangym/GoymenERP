@@ -22,7 +22,7 @@ public sealed partial class SalesStore
     {
         var company = RequireResolvedCompany();
         var key = IdempotencyKeyHash(envelope.IdempotencyKey); await Fence();
-        var attempts = await dbContext.ShipmentRiskExceptionAttempts.AsNoTracking().Where(x => x.CompanyId == company
+        var attempts = await dbContext.ShipmentRiskExceptionAttempts.AsNoTracking().TagWith(OriginalDecisionReceiptQueryTag).Where(x => x.CompanyId == company
             && x.CommandName == command && x.IdempotencyKeyHash == key).Take(2).ToArrayAsync(token);
         await Fence();
         if (attempts.Length != 1 || attempts[0].ExceptionId is not { } id) return null;
