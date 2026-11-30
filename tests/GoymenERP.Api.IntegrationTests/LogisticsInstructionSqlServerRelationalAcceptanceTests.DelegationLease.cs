@@ -114,7 +114,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         }
     }
 
-    [SqlServerTheory]
+    [CounterpartySqlServerTheory]
     [InlineData("commit")]
     [InlineData("save-expiry")]
     [InlineData("commit-expiry")]

@@ -19,7 +19,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
     // Real native Inventory participant, shared Logistics transaction, authority rows and lease.
     // Logistics lineage is the controlled existing participant-boundary input, not a delivery E2E claim.
-    [SqlServerTheory]
+    [CounterpartySqlServerTheory]
     [InlineData("commit")]
     [InlineData("audit-expiry")]
     [InlineData("commit-expiry")]
