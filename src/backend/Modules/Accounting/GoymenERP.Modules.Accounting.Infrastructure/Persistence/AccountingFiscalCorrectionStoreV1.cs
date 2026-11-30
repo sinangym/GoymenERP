@@ -99,6 +99,9 @@ public sealed partial class AccountingFiscalCorrectionStoreV1(AccountingDbContex
         if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
             || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Conflict();
         await fence(token);
+        // The awaited fence may introduce caller work. Refuse before ownership without cleaning it.
+        if (Company() != captured || !db.Database.IsRelational() || db.Database.CurrentTransaction is not null
+            || System.Transactions.Transaction.Current is not null || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Conflict();
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
         try {
             var result = await action(); await fence(token); if (Company() != captured) throw Conflict();

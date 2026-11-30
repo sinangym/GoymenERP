@@ -46,6 +46,9 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1(Accounti
         var frozen = request with { Shares = Array.AsReadOnly(request.Shares.OrderBy(x => x.Purpose, StringComparer.Ordinal).ToArray()) };
         var hash = Hash(JsonSerializer.Serialize(frozen, Json)); var key = Hash(metadata.IdempotencyKey);
         await freshAuthorityFence(token);
+        // The awaited fence may introduce caller work. Refuse before ownership without cleaning it.
+        if (Company() != captured || !db.Database.IsRelational() || db.Database.CurrentTransaction is not null
+            || System.Transactions.Transaction.Current is not null || db.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw Conflict();
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
         try
         {
