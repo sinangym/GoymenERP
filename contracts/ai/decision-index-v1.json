@@ -933,7 +933,7 @@
  "statistics": {
   "record_count": 1499,
   "conflict_count": 0,
-  "ambiguous_relation_count": 25,
+  "ambiguous_relation_count": 24,
   "status_counts": {
    "kilitli": 1470,
    "gecici": 7,
@@ -13995,24 +13995,8 @@
    "references": [
     "SAT-D169"
    ],
-   "relations": [
-    {
-     "type": "duzeltir",
-     "target": "SAT-D169",
-     "confidence": "acik",
-     "extent": "tam_veya_belirsiz",
-     "line": 32,
-     "target_known": true
-    }
-   ],
-   "superseded_by": [
-    {
-     "by": "ALS-D56",
-     "type": "duzeltir",
-     "confidence": "belirsiz",
-     "extent": "kismi"
-    }
-   ],
+   "relations": [],
+   "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -15492,18 +15476,7 @@
     "affected": "ALS-D6 (rol listesi güncellenir), ALS-D14, ALS-D15, SAT-D169, SAT-D188 (soru 8), SAT-D190"
    },
    "references": [],
-   "relations": [
-    {
-     "type": "duzeltir",
-     "target": "ALS-D6",
-     "confidence": "belirsiz",
-     "extent": "kismi",
-     "line": 77,
-     "basis": "dosya_girisi",
-     "path": "docs/decisions/SINAN_KARARLARI_2026-11-02_ALIS_EK8.md",
-     "target_known": true
-    }
-   ],
+   "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
@@ -16324,14 +16297,7 @@
     "OPEN-012"
    ],
    "relations": [],
-   "superseded_by": [
-    {
-     "by": "ALS-D6",
-     "type": "duzeltir",
-     "confidence": "acik",
-     "extent": "tam_veya_belirsiz"
-    }
-   ],
+   "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],

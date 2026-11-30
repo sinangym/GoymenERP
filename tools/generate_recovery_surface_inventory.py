@@ -57,9 +57,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # AK-4/AK-5/AK-6: Sales/Logistics piece-line migrations; producer re-measured, K3 review pending.
 # Native review-fix measurement: +1 generated statement IBAN migration; SQL/full K3 remain pending.
 # YOL-D45: native cancellation economic-date migration, no backfill; SQL/K3 pending.
-EXPECTED_MIGRATION_COUNT = 423
+# B3 native supplier confirmation migration; measured from committed 06db20d0a, SQL/K3 pending.
+EXPECTED_MIGRATION_COUNT = 424
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '4792142d234955172400b4e39540f411355b7f560fec3d5b6c2cb6c94d16b219'
+    '3ea24f3eefcc796bdca7c3f09471533100f506eb41b10fb07b4c2108f366b08c'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -107,12 +108,12 @@ EXPECTED_DURABLE_STORE_COUNT = 72
 # Native helper measured 1991 risky inputs and 417 migrations after immutable-origin and NULL-evidence repairs; full K3 pending.
 # YOL-D45 transfer replay adds System.Data.SqlTypes ordering; native helper measured 2007 inputs at 76c7241b0.
 # Shared Work disclosure removes three local System.Data.Common catch filters; measured exact cc217e327.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2004
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2009
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '861d9279c924595a3b1fde8052b3e1b7f0ba326076194e48f609dec0fe909bef'
+    '7057fe6db6802da4079c38f9016487e3429d4cfcac40ed5af9f41e6941873116'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
