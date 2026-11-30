@@ -87,6 +87,27 @@ class SecretScannerTests(unittest.TestCase):
         self.assertNotIn(value, json.dumps(report))
         self.assertEqual(report["findings"][0]["sha256"], SCANNER.fingerprint(value))
 
+    def test_large_text_is_scanned_past_the_former_two_megabyte_cutoff(self) -> None:
+        prefix = " " * (2 * 1024 * 1024 + 1) + "\n"
+        for rule_id, value in FAKE_VALUES.items():
+            with self.subTest(rule=rule_id):
+                self.workspace.write("large.txt", prefix + value + "\n")
+                report = self.workspace.scan("large.txt")
+                self.assertFalse(report["ok"])
+                self.assertEqual([item["rule"] for item in report["findings"]], [rule_id])
+                self.assertEqual(report["findings"][0]["line"], 2)
+                self.assertNotIn(value, json.dumps(report))
+
+    def test_a_value_crossing_the_former_cutoff_is_not_truncated(self) -> None:
+        value = FAKE_VALUES["github-token"]
+        self.workspace.write("crossing.txt", " " * (2 * 1024 * 1024 - 5) + value)
+        report = self.workspace.scan("crossing.txt")
+        self.assertFalse(report["ok"])
+        self.assertEqual([item["rule"] for item in report["findings"]], ["github-token"])
+        self.assertEqual(report["findings"][0]["line"], 1)
+        self.assertEqual(report["findings"][0]["sha256"], SCANNER.fingerprint(value))
+        self.assertNotIn(value, json.dumps(report))
+
     def test_placeholders_and_ordinary_text_are_clean(self) -> None:
         self.workspace.write(
             "appsettings.json",

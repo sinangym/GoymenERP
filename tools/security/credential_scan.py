@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -32,7 +33,6 @@ from pathlib import Path, PurePosixPath
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 ALLOWLIST_PATH = "contracts/security/secret-scan-allowlist-v1.json"
 ALLOWLIST_FORMAT = "goymen.security.secret-scan-allowlist.v1"
-MAXIMUM_FILE_BYTES = 2 * 1024 * 1024
 
 
 def _joined(*parts: str) -> str:
@@ -148,14 +148,18 @@ def scan_file(root: Path, relative: str) -> list[Finding]:
     path = root / relative
     if not path.is_file() or path.is_symlink():
         return findings
-    data = path.read_bytes()[:MAXIMUM_FILE_BYTES]
-    if b"\0" in data[:8192]:
-        return findings
-    text = data.decode("utf-8", errors="replace")
-    for number, line in enumerate(text.splitlines(), start=1):
-        for rule in CONTENT_RULES:
-            for match in rule.pattern.finditer(line):
-                findings.append(Finding(rule.rule_id, relative, number, fingerprint(match.group(0))))
+    with path.open("rb") as data:
+        if b"\0" in data.read(8192):
+            return findings
+        data.seek(0)
+        # Scan the complete text, retaining the existing binary probe and logical line semantics.
+        # Iteration avoids loading every file into memory or silently accepting an unscanned tail.
+        with io.TextIOWrapper(data, encoding="utf-8", errors="replace") as text:
+            lines = (line for physical_line in text for line in physical_line.splitlines())
+            for number, line in enumerate(lines, start=1):
+                for rule in CONTENT_RULES:
+                    for match in rule.pattern.finditer(line):
+                        findings.append(Finding(rule.rule_id, relative, number, fingerprint(match.group(0))))
     return findings
 
 
