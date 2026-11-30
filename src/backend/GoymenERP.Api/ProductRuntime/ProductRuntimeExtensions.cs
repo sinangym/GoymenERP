@@ -68,6 +68,7 @@ public static class ProductRuntimeExtensions
                 : new UnconfiguredProductImportService());
         services.AddScoped<ProductImportService>();
         services.AddScoped<ProductReadStore>();
+        services.TryAddScoped<IProductSalesRecordReader>(provider => provider.GetRequiredService<ProductReadStore>());
         services.AddSingleton<ProductCursorCodec>(provider =>
         {
             var settings = provider.GetRequiredService<ProductRuntimeOptions>();

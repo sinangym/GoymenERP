@@ -3,6 +3,7 @@ using GoymenERP.Api.ProductRuntime;
 using GoymenERP.Modules.Identity.Infrastructure.Services;
 using GoymenERP.Modules.Manufacturing.Application;
 using GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
+using GoymenERP.Modules.Product.Infrastructure.Persistence;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,6 +35,8 @@ public sealed class ManufacturingCostRuntimeCompositionTests
         SqlServerRelationalApiFactory.EnsureFinalProductPriceListHostComposition(clone, testingConnection);
         await using var provider = clone.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await using var scope = provider.CreateAsyncScope();
+        Assert.Same(scope.ServiceProvider.GetRequiredService<ProductReadStore>(),
+            scope.ServiceProvider.GetRequiredService<IProductSalesRecordReader>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<ManufacturingCommandService>());
     }
 
