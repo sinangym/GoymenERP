@@ -133,23 +133,31 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task Concurrent_delivery_of_one_unordered_base_invoice_keeps_one_claim_pool_effect_and_audit()
     {
-        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "CONCURRENT");
-        var source = BaseReceiptCostEvent(receipt.Request, receipt.Result);
-        async Task<bool> Deliver()
+        try
         {
-            try { await ApplyInvoiceCostCore(run, source, new FirstCostPrerequisites()); return true; }
-            catch (InvalidOperationException pending) when (pending.Message == "purchase_invoice_unordered_cost_pending") { return false; }
+            await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "CONCURRENT");
+            var source = BaseReceiptCostEvent(receipt.Request, receipt.Result);
+            async Task<bool> Deliver()
+            {
+                try { await ApplyInvoiceCostCore(run, source, new FirstCostPrerequisites()); return true; }
+                catch (InvalidOperationException pending) when (pending.Message == "purchase_invoice_unordered_cost_pending") { return false; }
+            }
+            var answers = await Task.WhenAll(Deliver(), Deliver());
+            Assert.Contains(true, answers);
+            // The known deadlock victim retries its same immutable source; success must not reapply the existing value.
+            await ApplyInvoiceCostCore(run, source, new FirstCostPrerequisites());
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceCostApplications"));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
+            Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM inventory.ExactCostPools WHERE CurrencyId=@currency", ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
+            Assert.Equal(33.3367m, await run.ScalarAsync<decimal>("SELECT AverageCostPerBaseUnit FROM inventory.ExactCostPools WHERE CurrencyId=@currency", ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", InventoryPurchaseInvoiceCostInboxV1.ConsumerName)));
+            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements"));
         }
-        var answers = await Task.WhenAll(Deliver(), Deliver());
-        Assert.Contains(true, answers);
-        // The known deadlock victim retries its same immutable source; success must not reapply the existing value.
-        await ApplyInvoiceCostCore(run, source, new FirstCostPrerequisites());
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceCostApplications"));
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
-        Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM inventory.ExactCostPools WHERE CurrencyId=@currency", ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
-        Assert.Equal(33.3367m, await run.ScalarAsync<decimal>("SELECT AverageCostPerBaseUnit FROM inventory.ExactCostPools WHERE CurrencyId=@currency", ("@currency", SettingsCurrencyIdentitiesV1.TurkishLira)));
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=@type", ("@type", InventoryPurchaseInvoiceCostInboxV1.ConsumerName)));
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements"));
+        catch (Exception error)
+        {
+            NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, error);
+            throw;
+        }
     }
 
     private static async Task<(InventoryUnorderedGoodsReceiptRequestV2 Request, InventoryUnorderedGoodsReceiptResultV2 Result)> NativeBaseReceiptAsync(
