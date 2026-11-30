@@ -698,6 +698,9 @@ class RelationalInventoryLoaderTests(unittest.TestCase):
         }
         # Existing native Work SQL facts remain mandatory; none is excluded from discovery.
         required |= {
+            dispatch_prefix + "Approval_rule_save_revocation_rolls_back_and_commit_dispose_revocations_withhold_one_original_receipt",
+            dispatch_prefix + "Closed_task_and_owner_deleted_memory_require_actual_actors_in_SQL_and_keep_native_receipts_and_history",
+            dispatch_prefix + "Collaboration_note_assignment_and_completion_revalidate_after_SQL_save_and_final_transaction_release_without_duplicate_effects",
             dispatch_prefix + "An_owner_decision_event_is_one_per_cycle_and_never_before_the_cycle_began",
             dispatch_prefix + "Approval_follow_up_rows_are_one_per_cycle_and_step_and_a_reminder_needs_a_due_time_and_a_recipient",
             dispatch_prefix + "Approval_rule_Down_allows_an_empty_store_refuses_with_52100_while_a_version_exists_and_a_same_version_race_keeps_one",
