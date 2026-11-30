@@ -4,6 +4,8 @@ namespace GoymenERP.ArchitectureTests;
 
 public sealed partial class PlatformTenantQueryFilterBypassGuardTests
 {
+    // Three Work priced-preview DbException exceptions were removed with their obsolete local price probes;
+    // new database tokens in those files remain subject to the default zero-allowlist scanner.
     // Exact reviewed typed calls only: every other token still goes through the existing zero-allowlist scanners.
     private static readonly IReadOnlyDictionary<string, ReviewedTypedCallSource> ReviewedTypedCallSources =
         new Dictionary<string, ReviewedTypedCallSource>(StringComparer.Ordinal)
@@ -115,24 +117,6 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ["src/backend/GoymenERP.Api/Ai/Tools/ReportingOtifAiToolV1.cs"] = new("d8e5df15237a38d1d9c3eb06d7c05cc0c917c5fdaaf06a6b0137eed7c27f4bfd",
             [
                 new("\\b(?:catalog|decisionIndex|index|package|ReportingCatalogV1)(?<api>\\s*\\.\\s*Find)\\s*\\(", 1),
-            ]),
-            // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            // Coherent priced-preview authority helper; same one catch-type token, no database admission.
-            ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.SalesContractDiscount.cs"] = new("50136a56a1170ebffa763bdc16c55c68c26b6f3bd2ed56b8d8ac05be213512ee",
-            [
-                new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
-            ]),
-            // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            // Coherent priced-preview authority helper; same one catch-type token, no database admission.
-            ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.SalesDiscount.cs"] = new("bb8f9937de58da40bbfbfeafc8fe43d1e59124071f7033daf8f92e7ef81665b7",
-            [
-                new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
-            ]),
-            // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            // Coherent priced-preview authority helper; same one catch-type token, no database admission.
-            ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionHostV1.SalesPriceFloor.cs"] = new("8f438f941da429d46f80816665bb449aca5f6d62b93b5ed1269fa3506e3fbe3a",
-            [
-                new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
             ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/CashExchangeBookValueServiceV1.DecisionRead.cs"] = new("4c58afc9a81dd10bde3063fe3dca5d2392a039c27e0db16f927f7df37fdb87be",
