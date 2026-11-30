@@ -1406,7 +1406,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 [ReviewedFinanceInvoiceOpenItemAdmissionServicePath] = ("FinanceDbContext", 5),
                 // Target-typed DTO/cursor/ReadResult return sites are conservatively counted as context
                 // constructions. FI04 has four exact sites; all database access is tenant-filtered EF/DI.
-                [ReviewedFinanceOpenItemReadServicePath] = ("FinanceDbContext", 4),
+                // Native coherent read adds two authority DTO constructions; no FinanceDbContext is constructed. Exact source pin required.
+                [ReviewedFinanceOpenItemReadServicePath] = ("FinanceDbContext", 6),
                 ["src/backend/GoymenERP.Api/Shell/FinanceOfficialInvoiceImportHost.cs"] =
                     ("FinanceDbContext", 2),
                 // tren-1 W5 fix: target-typed JSON-options/result/row/event/issue sites are conservatively counted; each context is
@@ -3148,7 +3149,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // YOL-D45: verified multi-source transfer chains use one company-filtered SQL read; no raw SQL or write.
                 [ReviewedFinanceOpenItemReadServicePath] =
                     new(
-                        "54d9915fd782ea0e1258f3336d9820b022c38471f746c0203c8741b93f523de5",
+                        "04f052d0cc7c7e6e6a9bcc92c5914483d4a95a6574ba3cae3432f47903a3d630",
                         new Dictionary<string, int>(StringComparer.Ordinal)),
                 // FS0 (#312): the bank-account master is the module's second writer; the SqlClient
                 // namespace only to recognise a unique-key violation (SqlException 2601/2627) after
