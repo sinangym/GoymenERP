@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/sinangym/GoymenERP/contracts/recovery/recovery-surface-inventory-v1.schema.json",
-  "title": "Göymen ERP source-only recovery surface inventory v1",
+  "title": "GÃ¶ymen ERP source-only recovery surface inventory v1",
   "description": "A deterministic source inventory. It is not restore evidence, a recovery command, or an environment activation record.",
   "type": "object",
   "additionalProperties": false,
@@ -41,7 +41,7 @@
           "const": 21
         },
         "migrations": {
-          "const": 424
+          "const": 425
         },
         "durableStores": {
           "const": 73
@@ -79,8 +79,8 @@
     },
     "migrations": {
       "type": "array",
-      "minItems": 424,
-      "maxItems": 424,
+      "minItems": 425,
+      "maxItems": 425,
       "uniqueItems": true,
       "items": {
         "type": "object",

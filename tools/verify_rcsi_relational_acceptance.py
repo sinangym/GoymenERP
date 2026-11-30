@@ -103,7 +103,7 @@ INVENTORY_TEST_NAME = re.compile(
 INVENTORY_LINE = re.compile(r"(?P<name>\S+)(?:  x(?P<count>[0-9]+)  # (?P<reason>\S.*))?")
 REGRESSION_MANIFEST_NAME = "sql-regression-46323558374.json"
 PREVIOUS_FAILURE_MAP_HASH = "ff63db94584c22e460295e96380706f978449e1ed4b35e50fe87afd2d9ef0df9"
-REGRESSION_SUPPLEMENTAL_HASH = "ab1fa721e1b1a8c4097e14b88d8365195c3d8ab0272e23967b6949d685e54216"
+REGRESSION_SUPPLEMENTAL_HASH = "1f97228d723b5c7fdddf2969a70d3b18a053883145c0740e9d24039d20cc57cb"
 # Closed representatives of observed native failure families in run 46380399155.
 # These are a prerequisite only: the complete regression inventory must run again.
 REGRESSION_REPRESENTATIVES = {
@@ -998,7 +998,7 @@ def run_regression_batches(
 def main() -> int:
     repository_root = Path(__file__).resolve().parent.parent
     if not (repository_root / "GoymenERP.slnx").is_file():
-        raise RuntimeError("GÃ¶ymen ERP repository root could not be resolved.")
+        raise RuntimeError("GÃƒÂ¶ymen ERP repository root could not be resolved.")
 
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)

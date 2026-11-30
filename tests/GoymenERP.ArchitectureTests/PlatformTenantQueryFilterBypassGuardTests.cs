@@ -239,7 +239,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Reviewed the source delta and its timeout/redaction regression; re-fingerprinted with the house producer.
     // Exact discovery, skip0 and proof gates are unchanged; independent exact-head K3 review remains pending.
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "9a819d3b4f663bd7cef0c842b30dcb08b4e70784665d5c9117a5cee86c82cfa9";
+        "31003b95c939ce5258c7e9fa95db77bdb0b4f409499bc6713aa6ec458c63ce99";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
@@ -258,7 +258,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // negative coverage retains native failure, missing/duplicate/skip rejection and no partial proof.
     private const string ReviewedSqlServerRcsiVerifierTestsFingerprint =
         // Source-bound regression-only mode and three retained mandatory Work facts; full acceptance gates unchanged, K3 pending.
-        "3f6c399dca8b37b62262a02f6b9db27b9199fefdc8a0e68c654edd87880f1fa2";
+        "ba3b9f9f63fe4f0a8958562289bf81dc92d207f6b96d32a01f0058712eb2d130";
     // The broad relational inventory, one file per module (see RelationalInventoryDirectory). Each
     // pin is its own paragraph so that two modules re-pinning their own files change lines that are
     // not adjacent and combine cleanly; a file's owner is its module, the pin line is central.
@@ -266,9 +266,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Regression metadata is not a module FQN inventory and cannot produce full-shard acceptance.
     private const string ReviewedSqlRegressionManifestPath =
         "tools/relational_inventory/sql-regression-46323558374.json";
-    // Append three native regressions (+7 executions); retain all278 historical failures and every prior supplemental selection.
+    // Native receipt-line theory +2 executions; retain all278 historical failures and every prior supplemental selection.
     private const string ReviewedSqlRegressionManifestFingerprint =
-        "f2d452a2a8a6bc6c7c5248b694071903ace5cf237d4cfb6650d8251c23a35b0f";
+        "ebfe325416399f6391efc79187d21401b3274c06f2256b1c2d0fefd04ddd42fe";
     private static readonly IReadOnlyDictionary<string, string> ReviewedRelationalInventoryFingerprints =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -415,7 +415,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
-                "405ccd93c1050397139b384e4c69594eafaea6afa62b8a121bb83aa9091f1225",
+                "753e795c5eb5a4b310405b26d0959c6936e42dc635581ea93a550888467ac3a1",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -1841,7 +1841,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryPurchaseInvoiceCostStoreV1.UnorderedBaseUnitShares.cs"] =
                     // A9: per-invoice-line frozen receipt shares, unchanged provider error classification; full K3 pending.
-                    new("8af14e8391b8e4a4973d21d9e47449b176daeab84b8705f1c4a0356dd0a4dd2e",
+                    new("b340e78e7b5ef8c7ee5110059294c4f621080ee522a6a9214e85d3c0e146e733",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationMasterDataService.CompanyTaxIdApprovalSafety.cs"] =
@@ -4894,6 +4894,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                     new("c7b5eca8580c5c6ae47bd8cd72bd1075eaf927e8eb87b099715233e3a1fdb3a4", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129203930_BaseUnitTransferPhysicalLabelSplits.cs"] =
                     new("d2cb0b6388b70be4a736dc0ddadbaef3a45d38eb52f936d5396d816d71d134ef", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // Generated receipt-line identity; Down refuses collapsing distinct native physical cost shares with THROW 52539. SQL/K3 pending.
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261130092718_BindUnorderedBaseCostSharesToReceiptLines.cs"] =
+                    new("1095a4c5678a61b75d3e37d9b602e06d55534abf930cac6ad8cca8965214962d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129150137_BindUnorderedBaseCostSharesToInvoiceLines.cs"] =
                     new("fb69123b12702be9fe3052ee56eabbbc3bbaeab8b64dd8f5eaf53c3c2e65d458", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261128234223_InventoryBaseUnitTransfersV2.cs"] =

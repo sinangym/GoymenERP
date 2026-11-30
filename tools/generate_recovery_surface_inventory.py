@@ -58,7 +58,7 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # Native review-fix measurement: +1 generated statement IBAN migration; SQL/full K3 remain pending.
 # YOL-D45: native cancellation economic-date migration, no backfill; SQL/K3 pending.
 # B3 native supplier confirmation migration; measured from committed 06db20d0a, SQL/K3 pending.
-EXPECTED_MIGRATION_COUNT = 424
+EXPECTED_MIGRATION_COUNT = 425
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
     '3ea24f3eefcc796bdca7c3f09471533100f506eb41b10fb07b4c2108f366b08c'
 )
