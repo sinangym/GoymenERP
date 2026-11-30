@@ -1,5 +1,6 @@
 using GoymenERP.Api.LogisticsRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Logistics.Application.Contracts;
@@ -24,7 +25,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var shipment = await RecordShipmentAsync(run, "SYN-RETURN-OWNED-RUNTIME", "40");
             var request = ReturnRequest(shipment, "10"); var key = "owned-return-" + Guid.NewGuid();
             await using var frame = ReturnStockFrame(run);
-            var envelope = new LogisticsWriteEnvelope(frame.User.Actor, "synthetic.inventory.test-write", [], "SYN-return-owned", null, key, "Test");
+            var envelope = new LogisticsWriteEnvelope(frame.User.Actor, "synthetic.inventory.test-write", [], "SYN-return-owned", null, key, SourceChannels.Integration);
             var stockRequest = new LogisticsCustomerReturnStockRequestV1(CompanyA, request.CustomerReturnId, Guid.NewGuid(),
                 request.LoadingInstructionLineId, Guid.NewGuid(), request.SourceShipmentId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
                 10m, request.InventoryMovementId, request.OccurredAtUtc);
@@ -62,7 +63,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var shipment = await RecordShipmentAsync(run, "SYN-RETURN-OWNED-ABORT", "40");
             var request = ReturnRequest(shipment, "10"); await using var frame = ReturnStockFrame(run);
             var before = await ReturnEffectsAsync(run, shipment.ShipmentRequest.LabelId);
-            var envelope = new LogisticsWriteEnvelope(frame.User.Actor, "synthetic.inventory.test-write", [], "SYN-return-abort", null, "abort-return-" + Guid.NewGuid(), "Test");
+            var envelope = new LogisticsWriteEnvelope(frame.User.Actor, "synthetic.inventory.test-write", [], "SYN-return-abort", null, "abort-return-" + Guid.NewGuid(), SourceChannels.Integration);
             var stockRequest = new LogisticsCustomerReturnStockRequestV1(CompanyA, request.CustomerReturnId, Guid.NewGuid(),
                 request.LoadingInstructionLineId, Guid.NewGuid(), request.SourceShipmentId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
                 10m, request.InventoryMovementId, request.OccurredAtUtc);
@@ -76,7 +77,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                     // independently flushed its own real audit via the borrowed participant context.
                     frame.Collector.Enqueue(new(CompanyA, "logistics.synthetic.customer-return.v1", "Logistics.CustomerReturn", request.CustomerReturnId.ToString("D"),
                         "ApprovalBoundary", 1, 2, AuditActorTypes.User, frame.User.Actor, "synthetic.inventory.test-write", [], "{}", "{}", "SYNTHETIC Logistics boundary audit",
-                        null, AuditAiInvolvement.None, null, "Test", null, null, envelope.CorrelationId, null, envelope.IdempotencyKey));
+                        null, AuditAiInvolvement.None, null, SourceChannels.Integration, null, null, envelope.CorrelationId, null, envelope.IdempotencyKey));
                     return answer;
                 }, async (stock, token) =>
                 {

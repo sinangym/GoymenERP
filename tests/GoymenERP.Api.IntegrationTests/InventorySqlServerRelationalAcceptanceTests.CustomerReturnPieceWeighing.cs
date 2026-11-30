@@ -1,4 +1,5 @@
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using Microsoft.Data.SqlClient;
@@ -33,7 +34,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 shipment.LoadingInstructionLineId, Guid.NewGuid(), shipment.ShipmentId, allocation.SalesOrderId, allocation.SalesOrderLineId,
                 Guid.NewGuid(), 1m, Guid.NewGuid(), At, QuantityKg: 13.125m, PieceCount: 1);
             var envelope = new LogisticsWriteEnvelope(frame.User.Actor, "synthetic.inventory.test-write", [], "SYN-piece-return", null,
-                "piece-return-original-key", "Test");
+                "piece-return-original-key", SourceChannels.Integration);
             phase = "CI_SAFE_DIAGNOSTIC:inventory_return_stock_stage";
             var first = await frame.Runner.ExecuteApprovalAsync(CompanyA, (stock, token) => stock.StageAsync(request, envelope, token),
                 (stock, token) => stock.RequireStillAsync(token));

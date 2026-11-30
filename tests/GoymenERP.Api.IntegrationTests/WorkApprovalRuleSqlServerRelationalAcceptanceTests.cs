@@ -209,7 +209,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         public bool IsResolved => true;
         public string CorrelationId => "corr-rule-sql";
         public string? CausationId => null;
-        public string SourceChannel => "api";
+        public string SourceChannel => SourceChannels.Integration;
         public string? ClientIpAddress => null;
         public string? UserAgent => null;
         public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress, string? userAgent) { }

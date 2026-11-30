@@ -129,7 +129,7 @@ public sealed class ReportingSqlServerRelationalAcceptanceTests
         public bool IsResolved => true;
         public string CorrelationId => "report-export-late-revoke";
         public string? CausationId => null;
-        public string SourceChannel => "api";
+        public string SourceChannel => SourceChannels.Integration;
         public string? ClientIpAddress => null;
         public string? UserAgent => null;
         public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress, string? userAgent) { }
