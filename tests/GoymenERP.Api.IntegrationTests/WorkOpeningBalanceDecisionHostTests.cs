@@ -52,27 +52,33 @@ public sealed class WorkOpeningBalanceDecisionHostTests
             detail.DecisionProof!.OpeningFactsDigest, detail.DecisionProof.ReversalFactsDigest, FinanceOpeningBalanceService.OriginalReceiptDigest(result)) };
     }
 
-    [Theory] [InlineData(false, false)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(true, true)]
-    public async Task Native_opening_and_bound_reversal_commands_preserve_versions_reason_and_original_receipt_without_second_human_POST_read(bool reversal, bool approve)
+    [Theory] [InlineData(false, false, false)] [InlineData(false, true, false)] [InlineData(true, false, false)] [InlineData(true, true, false)]
+    [InlineData(false, false, true)] [InlineData(false, true, true)] [InlineData(true, false, true)] [InlineData(true, true, true)]
+    public async Task Native_opening_and_bound_reversal_commands_preserve_versions_reason_and_original_receipt_without_second_human_POST_read(bool reversal, bool approve, bool delegated)
     {
         using var run = new Rig(reversal, approve); var preview = await run.Host.PreviewAsync(run.Kind, run.Id, default);
         Assert.Equal(run.Owner.Header, preview.OpeningBalance); Assert.Equal("1", preview.SourceVersion); Assert.False(preview.ApprovalReasonRequired); Assert.True(preview.RejectionSupported);
-        var reads = run.Owner.Reads; var result = await run.Decide();
+        var reads = run.Owner.Reads; run.Owner.BeforeReturn = () => Assert.Equal(delegated, run.Delegations.Held);
+        var result = await run.Decide(delegated ? Guid.NewGuid() : null);
         Assert.Equal(approve ? "Approved" : "Rejected", result.State); Assert.False(result.Replayed); Assert.Equal(Correlation, result.OriginalCorrelationId);
         Assert.Equal(reads + 1, run.Owner.Reads); Assert.Equal((OpeningId, reversal ? (Guid?)ReversalId : null, "1", Key, approve ? null : "SENTETIK ret"),
             (run.Owner.LastOpeningId, run.Owner.LastReversalId, run.Owner.Version, run.Owner.Key, run.Owner.Reason)); Assert.Equal(0, run.Owner.PlainReversals);
+        Assert.False(run.Delegations.Held); Assert.Equal(delegated ? 1 : 0, run.Delegations.Disposals);
     }
 
-    [Theory] [InlineData(false, false)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(true, true)]
-    public async Task Old_key_uses_immutable_original_receipt_when_current_opening_is_Reversed_or_old_A_is_rejected_with_B_pending(bool reversal, bool approve)
+    [Theory] [InlineData(false, false, false)] [InlineData(false, true, false)] [InlineData(true, false, false)] [InlineData(true, true, false)]
+    [InlineData(false, false, true)] [InlineData(false, true, true)] [InlineData(true, false, true)] [InlineData(true, true, true)]
+    public async Task Old_key_uses_immutable_original_receipt_when_current_opening_is_Reversed_or_old_A_is_rejected_with_B_pending(bool reversal, bool approve, bool delegated)
     {
         using var run = new Rig(reversal, approve, replay: true, laterParent: true);
         run.Owner.HumanChange = _ => throw new InvalidOperationException("POST must not fetch another human preview");
-        var result = await run.Decide(); Assert.True(result.Replayed); Assert.Equal(approve ? "Approved" : "Rejected", result.State);
+        run.Owner.BeforeReturn = () => Assert.Equal(delegated, run.Delegations.Held);
+        var result = await run.Decide(delegated ? Guid.NewGuid() : null); Assert.True(result.Replayed); Assert.Equal(approve ? "Approved" : "Rejected", result.State);
         Assert.Equal("SENTETIK-original", result.OriginalCorrelationId); Assert.Equal(1, run.Owner.Reads); Assert.Equal(1, run.Owner.Decisions);
         Assert.Equal("1", run.Owner.Version); Assert.Equal(0, run.Owner.PlainReversals);
         if (!reversal && approve) { Assert.Equal("3", run.Owner.Header.OpeningBalance.Version); Assert.Equal("2", run.Owner.Result.Resource!.Version); }
         if (reversal) Assert.Equal(ReversalId, run.Owner.LastReversalId);
+        Assert.False(run.Delegations.Held); Assert.Equal(delegated ? 1 : 0, run.Delegations.Disposals);
     }
 
     [Theory]
@@ -186,7 +192,7 @@ public sealed class WorkOpeningBalanceDecisionHostTests
             IWorkApprovalDecisionSourceV1 source = reversal ? new FinanceOpeningBalanceReversalWorkInboxSourceV1(db, new(Company, User, Authority), Owner)
                 : new FinanceOpeningBalanceWorkInboxSourceV1(db, new(Company, User, Authority), Owner);
             Source = new(source); var correlation = new CorrelationContext(); correlation.Set(Correlation, null, "Web", null, null); var fence = new WorkDecisionExecutionFenceV1();
-            Host = new(Company, User, correlation, new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, openingBalances: injectOwner ? Owner : null);
+            Host = new(Company, User, correlation, new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, openingBalances: injectOwner ? Owner : null, delegationLeases: Delegations);
             Owner.CommitFence = ct => fence.VerifyAsync(ct);
         }
         public Task<WorkDecisionResultV1> Decide(Guid? delegation = null) => Host.DecideAsync(Kind, Id, new("1", approve, approve ? null : "SENTETIK ret", delegation), Key, default);
@@ -234,10 +240,21 @@ public sealed class WorkOpeningBalanceDecisionHostTests
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken t = default)
         { Assert.Equal(ErpPermissions.FinanceOpeningBalancesApprove, permission); return Task.FromResult(new PermissionScope(Allowed, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
     }
-    private sealed class Delegations : IWorkDelegationReaderV1
+    // Explicit lifetime protocol only; SQL read/range-lock evidence lives in the native opening fixture.
+    private sealed class Delegations:IWorkDelegationReaderV1,IWorkDecisionDelegationLeaseFactoryV1
     {
-        public bool Live = true;
-        public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken t = default) => Task.FromResult<WorkDelegationViewV1?>(Live
-            ? new(id, Company, item.Kind, ErpPermissions.FinanceOpeningBalancesApprove, Guid.NewGuid(), Guid.NewGuid(), At, DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), At, "SENTETIK", null, null, null) : null);
+        public bool Live=true;public bool Held;public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id,IWorkInboxSourceV1 source,WorkInboxItemV1 item,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();Assert.False(Held);if(!Live)throw new WorkDecisionException(403);
+            Held=true;return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner):IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token){token.ThrowIfCancellationRequested();Assert.True(owner.Held);if(!owner.Live)throw new WorkDecisionException(403);}
+            public void RequireOwnerCompleted(CancellationToken token)=>RequireCurrent(token);
+            public void Dispose(){Assert.True(owner.Held);owner.Held=false;owner.Disposals++;}
+        }
+        public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken t=default)=>Task.FromResult<WorkDelegationViewV1?>(Live?new(id,Company,item.Kind,ErpPermissions.FinanceOpeningBalancesApprove,Guid.NewGuid(),Guid.NewGuid(),At,DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),At,"SENTETIK",null,null,null):null);
     }
 }
