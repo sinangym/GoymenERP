@@ -93,6 +93,38 @@ def write_fixture(root: Path) -> None:
     shutil.copyfile(REPOSITORY_ROOT / GENERATOR.SCHEMA_PATH, schema_target)
 
 
+class ReferenceParsingTests(unittest.TestCase):
+    def test_shorthand_preserves_the_decision_family_and_D_prefix(self) -> None:
+        for family in ("SAT", "AI", "YOL"):
+            for suffix, expected in (("/D74", [73, 74]), ("/D74/D75", [73, 74, 75]),
+                                     ("/D74/D73/D74", [73, 74])):
+                with self.subTest(family=family, suffix=suffix):
+                    self.assertEqual([f"{family}-D{number}" for number in expected],
+                                     GENERATOR._references(f"{family}-D73{suffix}'ü genişletir."))
+
+    def test_shorthand_does_not_invent_references_from_invalid_numeric_or_embedded_tokens(self) -> None:
+        for text, expected in (("SAT-D73/74", ["SAT-D73"]),
+                               ("AI-D73/D-74", ["AI-D73"]),
+                               ("YOL-D73/D74x", ["YOL-D73"]),
+                               ("SAT-D73/D74/D75x", ["SAT-D73", "SAT-D74"]),
+                               ("X-SAT-D73/D74", [])):
+            with self.subTest(text=text):
+                self.assertEqual(expected, GENERATOR._references(text))
+
+    def test_full_references_and_ranges_keep_their_existing_identity_and_order(self) -> None:
+        self.assertEqual(["SAT-D73", "SAT-D74", "SAT-D75"], GENERATOR._references("SAT-D73–D75"))
+        self.assertEqual(["AI-D73", "YOL-D74"], GENERATOR._references("AI-D73/YOL-D74"))
+
+    def test_frozen_sat_d93_shorthand_retains_both_extension_targets(self) -> None:
+        source = REPOSITORY_ROOT / "docs/decisions/SINAN_KARARLARI_2026-10-28_SATIS_EK13.md"
+        line, row = next((number, row) for number, row in enumerate(source.read_text(encoding="utf-8").splitlines(), 1)
+                         if row.startswith("| SAT-D93 |"))
+        text = GENERATOR._split_row(row)[2]
+        targets = {relation["target"] for relation in GENERATOR._relations("SAT-D93", text, set(), line)
+                   if relation["type"] == "genisletir"}
+        self.assertEqual({"SAT-D73", "SAT-D74"}, targets)
+
+
 class CommittedIndexTests(unittest.TestCase):
     def test_committed_index_is_current(self) -> None:
         self.assertEqual(0, GENERATOR.main(["--check"]), "regenerate with: python3 -I tools/generate_ai_decision_index.py")
@@ -138,6 +170,21 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual("gecici", self.records["DEC-TST-002"]["status"])
         self.assertNotIn("TST-D9", self.records)
         self.assertNotIn("TST-D99", self.records)
+
+    def test_shorthand_relations_are_backlinked_to_each_existing_target(self) -> None:
+        decisions = self.root / "docs/decisions"
+        first = decisions / "SINAN_KARARLARI_2026-01-01_TEST.md"
+        first.write_text(FIRST + "| SAT-D73 | Eski | Birinci kural. | Satış |\n"
+                         + "| SAT-D74 | Eski | İkinci kural. | Satış |\n", encoding="utf-8")
+        second = decisions / "SINAN_KARARLARI_2026-01-02_TEST.md"
+        second.write_text(SECOND + "| SAT-D93 | Yeni | Bu karar SAT-D73/D74'ü genişletir. | Satış |\n", encoding="utf-8")
+        records = {record["id"]: record for record in GENERATOR.build_index(self.root)["records"]}
+
+        self.assertEqual(["SAT-D73", "SAT-D74"], records["SAT-D93"]["references"])
+        self.assertEqual({"SAT-D73", "SAT-D74"}, {relation["target"] for relation in records["SAT-D93"]["relations"]})
+        for target in ("SAT-D73", "SAT-D74"):
+            self.assertIn({"by": "SAT-D93", "type": "genisletir", "confidence": "acik", "extent": "tam_veya_belirsiz"},
+                          records[target]["superseded_by"])
 
     def test_explicit_whole_supersede_marks_target_invalid(self) -> None:
         self.assertEqual("gecersiz", self.records["TST-D1"]["status"])
