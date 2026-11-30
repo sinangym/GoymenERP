@@ -285,6 +285,11 @@
   ],
   "supplementalRegressions": [
     {
+      "testFqn": "GoymenERP.Api.IntegrationTests.CounterpartyGroupCompanyLinkSqlServerRelationalAcceptanceTests.Group_company_link_requires_one_native_permission_image_and_fences_save_audit_commit_without_duplicate_effects",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/CounterpartyGroupCompanyLinkSqlServerRelationalAcceptanceTests.cs",
+      "reason": "native_commit_authority"
+    },
+    {
       "testFqn": "GoymenERP.Api.IntegrationTests.FinanceBankAccountSqlServerRelationalAcceptanceTests.Native_bank_and_iban_delegation_expiry_after_commit_withholds_response_keeps_effect_and_original_receipt",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/FinanceBankAccountSqlServerRelationalAcceptanceTests.DelegationLease.cs",
       "reason": "native_delegation_lease"

@@ -103,7 +103,7 @@ INVENTORY_TEST_NAME = re.compile(
 INVENTORY_LINE = re.compile(r"(?P<name>\S+)(?:  x(?P<count>[0-9]+)  # (?P<reason>\S.*))?")
 REGRESSION_MANIFEST_NAME = "sql-regression-46323558374.json"
 PREVIOUS_FAILURE_MAP_HASH = "ff63db94584c22e460295e96380706f978449e1ed4b35e50fe87afd2d9ef0df9"
-REGRESSION_SUPPLEMENTAL_HASH = "c02a4ca598838fc3cb717061c77960bb3357ea96687b96e84468c84b8d1050c1"
+REGRESSION_SUPPLEMENTAL_HASH = "54bcb5e54fed5a98770fadf9aa552c86ed00269b5755c4f45eec6082789c9706"
 
 
 def module_of(test_name: str) -> str:
@@ -449,7 +449,7 @@ def regression_executions(shard: str) -> tuple[dict[str, int], str]:
             raise RuntimeError("SQL regression fixture source is unavailable.") from exception
         test_class, method = name.rsplit(".", 2)[-2:]
         if (re.search(r"\bclass\s+" + re.escape(test_class) + r"\b", source) is None
-                or re.search(r"\[SqlServerFact\]\s*public\s+(?:async\s+)?Task\s+" + re.escape(method) + r"\s*\(", source) is None):
+                or re.search(r"\[(?:SqlServerFact|SqlServerTheory)\]\s*(?:\[InlineData\([^\n]*\)\]\s*)*public\s+(?:async\s+)?Task\s+" + re.escape(method) + r"\s*\(", source) is None):
             raise RuntimeError("SQL regression fixture must define the selected native SQL test.")
         supplemental.append(name)
     if supplemental != sorted(set(supplemental)):

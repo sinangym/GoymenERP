@@ -1001,7 +1001,7 @@ class RegressionShardTests(unittest.TestCase):
         self.assertIn(VERIFIER.TEST_NAMESPACE + "SalesContractSqlServerRelationalAcceptanceTests."
                       "Owned_contract_postsave_and_precommit_authority_loss_or_cancel_rolls_back_then_same_key_decides_once", previous)
         union = {}
-        for shard, count in (("A", 148), ("B", 71), ("C", 111)):
+        for shard, count in (("A", 148), ("B", 71), ("C", 112)):
             selected, _ = VERIFIER.regression_executions(shard)
             self.assertEqual(count, len(selected))
             self.assertFalse(set(union) & set(selected))
@@ -1009,6 +1009,8 @@ class RegressionShardTests(unittest.TestCase):
             union.update(selected)
         self.assertEqual(previous | {x["testFqn"] for x in manifest["supplementalRegressions"]}, set(union))
         self.assertEqual({name: VERIFIER.BROAD_EXECUTIONS[name] for name in union}, union)
+        self.assertEqual(4, union[VERIFIER.TEST_NAMESPACE + "CounterpartyGroupCompanyLinkSqlServerRelationalAcceptanceTests."
+                                 "Group_company_link_requires_one_native_permission_image_and_fences_save_audit_commit_without_duplicate_effects"])
 
     def test_regression_uses_current_theory_counts_and_rejects_inventory_drift(self) -> None:
         name = self.manifest()["previousFailureFqns"][0]
