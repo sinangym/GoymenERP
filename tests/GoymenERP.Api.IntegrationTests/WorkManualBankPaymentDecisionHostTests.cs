@@ -78,6 +78,24 @@ public sealed class WorkManualBankPaymentDecisionHostTests
         var result=await Assert.ThrowsAsync<WorkDecisionException>(()=>run.Host.DecideAsync(run.Source.Kind,Id,new("1",true,null),"key",default));
         Assert.Equal((409,true,"SENTETIK-terminal"),(result.Status,result.Replayed,result.OriginalCorrelationId));
     }
+    [Theory] [InlineData(false)] [InlineData(true)]
+    public async Task Selected_delegation_holds_native_owner_lifetime_through_approval_and_original_replay(bool replay)
+    {
+        var run=new Rig();run.Source.Pending=!replay;run.Source.Version=replay?"3":"1";
+        run.Owner.Answer=new(CommandOutcome.Succeeded,Value(),replay,replay?"SENTETIK-original":"SENTETIK-work",[]);
+        run.Owner.BeforeReturn=()=>Assert.True(run.Delegations.Held);
+        var result=await run.Host.DecideAsync(run.Source.Kind,Id,new("1",true,null,Guid.NewGuid()),"original-key",default);
+        Assert.Equal(("Approved",replay),(result.State,result.Replayed));Assert.Equal(new ApproveManualBankPaymentRequest(Id,"1"),run.Owner.Captured);
+        Assert.Equal("original-key",run.Owner.Key);Assert.Equal(replay?"SENTETIK-original":"SENTETIK-work",result.OriginalCorrelationId);
+        Assert.False(run.Delegations.Held);Assert.Equal(1,run.Delegations.Disposals);
+    }
+    [Fact]
+    public async Task Selected_delegation_expiry_during_native_approval_withholds_response_and_disposes_lifetime()
+    {
+        var run=new Rig();run.Owner.BeforeReturn=()=>{Assert.True(run.Delegations.Held);run.Delegations.Live=false;};
+        Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>run.Host.DecideAsync(run.Source.Kind,Id,new("1",true,null,Guid.NewGuid()),"key",default))).Status);
+        Assert.NotNull(run.Owner.Captured);Assert.False(run.Delegations.Held);Assert.Equal(1,run.Delegations.Disposals);
+    }
     private sealed class Rig
     {
         public readonly Source Source=new();public readonly Delegations Delegations=new();public readonly Owner Owner=new();public readonly WorkDecisionHostV1 Host;
@@ -85,7 +103,7 @@ public sealed class WorkManualBankPaymentDecisionHostTests
         {
             var company=new CompanyContext();company.Set(Company);var correlation=new CorrelationContext();correlation.Set("SENTETIK-work",null,"Web",null,null);
             var fence=new WorkDecisionExecutionFenceV1();var authority=new WorkDecisionAuthorityV1(new WorkInventoryTransferLossDecisionHostTests.LossAuthority(),fence);
-            Host=new(company,new WorkInventoryTransferLossDecisionHostTests.LossUser(Company,actor),correlation,authority,[Source],Delegations,fence,null!,null!,manualBankPayments:Owner);
+            Host=new(company,new WorkInventoryTransferLossDecisionHostTests.LossUser(Company,actor),correlation,authority,[Source],Delegations,fence,null!,null!,manualBankPayments:Owner,delegationLeases:Delegations);
         }
     }
     private sealed class Source:IWorkApprovalDecisionSourceV1
@@ -100,15 +118,27 @@ public sealed class WorkManualBankPaymentDecisionHostTests
     }
     private sealed class Owner:IManualBankPaymentService
     {
-        public ApproveManualBankPaymentRequest? Captured;public string? Key;public ManualBankPaymentCommandResult Answer=new(CommandOutcome.Succeeded,Value(),false,"SENTETIK-work",[]);
-        public Task<ManualBankPaymentCommandResult> ApproveAsync(FinanceContext c,CommandMetadata m,ApproveManualBankPaymentRequest r,CancellationToken t){Captured=r;Key=m.IdempotencyKey;return Task.FromResult(Answer);}
+        public Action? BeforeReturn;public ApproveManualBankPaymentRequest? Captured;public string? Key;public ManualBankPaymentCommandResult Answer=new(CommandOutcome.Succeeded,Value(),false,"SENTETIK-work",[]);
+        public Task<ManualBankPaymentCommandResult> ApproveAsync(FinanceContext c,CommandMetadata m,ApproveManualBankPaymentRequest r,CancellationToken t){Captured=r;Key=m.IdempotencyKey;BeforeReturn?.Invoke();return Task.FromResult(Answer);}
         public Task<ManualBankPaymentCommandResult> RecordAsync(FinanceContext c,CommandMetadata m,RecordManualBankPaymentRequest r,CancellationToken t)=>throw new NotSupportedException("Work cannot record a payment.");
         public Task<ManualBankPaymentCommandResult> DraftSaveAsync(FinanceContext c,CommandMetadata m,ManualBankPaymentDraftSaveRequest r,CancellationToken t)=>throw new NotSupportedException();
         public Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(FinanceContext c,string? cursor,CancellationToken t)=>throw new NotSupportedException();
         public Task<ReadResult<ManualBankPaymentView>> DetailAuthorizedAsync(FinanceContext c,Guid id,CancellationToken t)=>throw new NotSupportedException();
     }
-    private sealed class Delegations:IWorkDelegationReaderV1
+    private sealed class Delegations:IWorkDelegationReaderV1,IWorkDecisionDelegationLeaseFactoryV1
     {
+        public bool Held;public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id,IWorkInboxSourceV1 source,WorkInboxItemV1 item,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();Assert.False(Held);if(!Live)throw new WorkDecisionException(403);
+            Held=true;return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner):IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token){token.ThrowIfCancellationRequested();Assert.True(owner.Held);if(!owner.Live)throw new WorkDecisionException(403);}
+            public void RequireOwnerCompleted(CancellationToken token)=>RequireCurrent(token);
+            public void Dispose(){Assert.True(owner.Held);owner.Held=false;owner.Disposals++;}
+        }
         public bool Live=true;
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id,WorkInboxItemV1 item,CancellationToken t=default)=>Task.FromResult<WorkDelegationViewV1?>(Live?new(id,Company,item.Kind,FinancePermissionNames.ManualBankPaymentApprove,Guid.NewGuid(),Guid.NewGuid(),At,DateTimeOffset.UtcNow.AddDays(1),"1",Guid.NewGuid(),At,"SENTETIK",null,null,null):null);
     }

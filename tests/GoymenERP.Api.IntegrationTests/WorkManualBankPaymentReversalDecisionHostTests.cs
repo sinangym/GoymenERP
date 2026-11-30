@@ -194,6 +194,22 @@ public sealed class WorkManualBankPaymentReversalDecisionHostTests
         using var result = JsonDocument.Parse(JsonSerializer.Serialize(await run.Decide(), options)); Assert.Equal(6, result.RootElement.EnumerateObject().Count());
     }
 
+    [Theory] [InlineData(true,false)] [InlineData(false,false)] [InlineData(true,true)] [InlineData(false,true)]
+    public async Task Selected_delegation_holds_native_owner_lifetime_through_decision_and_original_replay(bool approve,bool replay)
+    {
+        using var run=new Rig(approve,replay);run.Owner.BeforeReturn=()=>Assert.True(run.Delegations.Held);
+        var result=await run.Decide(approve,approve?null:Reason,Guid.NewGuid());
+        Assert.Equal((approve?"Approved":"Rejected",replay,run.Owner.Result.OriginalCorrelationId),(result.State,result.Replayed,result.OriginalCorrelationId));
+        Assert.Equal((Id,"1",Key,approve?null:Reason,1),(run.Owner.LastId,run.Owner.Version,run.Owner.Key,run.Owner.Reason,run.Owner.Commands));
+        Assert.False(run.Delegations.Held);Assert.Equal(1,run.Delegations.Disposals);
+    }
+    [Theory] [InlineData(true)] [InlineData(false)]
+    public async Task Selected_delegation_expiry_during_native_decision_withholds_response_and_disposes_lifetime(bool approve)
+    {
+        using var run=new Rig(approve);run.Owner.BeforeReturn=()=>{Assert.True(run.Delegations.Held);run.Delegations.Live=false;};
+        Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>run.Decide(approve,approve?null:Reason,Guid.NewGuid()))).Status);
+        Assert.Equal(1,run.Owner.Commands);Assert.False(run.Delegations.Held);Assert.Equal(1,run.Delegations.Disposals);
+    }
     private sealed class Rig : IDisposable
     {
         public Owner Owner { get; } public SourceProxy Source { get; } public Authority Authority { get; } = new(); public Delegations Delegations { get; } = new();
@@ -205,7 +221,7 @@ public sealed class WorkManualBankPaymentReversalDecisionHostTests
             db = new(new DbContextOptionsBuilder<FinanceDbContext>().UseInMemoryDatabase("payment-reversal-work-" + Guid.NewGuid()).Options, company);
             Source = new(new FinanceManualBankPaymentReversalWorkInboxSourceV1(db, new(company, user, Authority), Owner));
             var correlation = new CorrelationContext(); correlation.Set(Correlation, null, "Web", null, null); var fence = new WorkDecisionExecutionFenceV1();
-            Host = new(company, user, correlation, new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, manualBankPaymentReversals: Owner);
+            Host = new(company, user, correlation, new WorkDecisionAuthorityV1(Authority, fence), [Source], Delegations, fence, null!, null!, manualBankPaymentReversals: Owner, delegationLeases: Delegations);
             Owner.CommitFence = ct => fence.VerifyAsync(ct);
         }
         public Task<WorkDecisionResultV1> Decide(bool approve = true, string? reason = null, Guid? delegation = null) => Host.DecideAsync(WorkDecisionHostV1.ManualBankPaymentReversal, Id, new("1", approve, reason, delegation), Key, default);
@@ -242,8 +258,20 @@ public sealed class WorkManualBankPaymentReversalDecisionHostTests
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid company, CancellationToken t = default)
         { Assert.Equal(FinancePermissionNames.PaymentReverseApprove, permission); return Task.FromResult(new PermissionScope(Allowed, CompanyWide, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())); }
     }
-    private sealed class Delegations : IWorkDelegationReaderV1
+    private sealed class Delegations : IWorkDelegationReaderV1, IWorkDecisionDelegationLeaseFactoryV1
     {
+        public bool Held;public int Disposals;
+        public Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id,IWorkInboxSourceV1 source,WorkInboxItemV1 item,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();Assert.False(Held);if(!Live)throw new WorkDecisionException(403);
+            Held=true;return Task.FromResult<IWorkDecisionDelegationLeaseV1>(new Lifetime(this));
+        }
+        private sealed class Lifetime(Delegations owner):IWorkDecisionDelegationLeaseV1
+        {
+            public void RequireCurrent(CancellationToken token){token.ThrowIfCancellationRequested();Assert.True(owner.Held);if(!owner.Live)throw new WorkDecisionException(403);}
+            public void RequireOwnerCompleted(CancellationToken token)=>RequireCurrent(token);
+            public void Dispose(){Assert.True(owner.Held);owner.Held=false;owner.Disposals++;}
+        }
         public bool Live = true;
         public Task<WorkDelegationViewV1?> FindForActorAsync(Guid id, WorkInboxItemV1 item, CancellationToken t = default) => Task.FromResult<WorkDelegationViewV1?>(Live
             ? new(id, Company, item.Kind, FinancePermissionNames.PaymentReverseApprove, Guid.NewGuid(), Guid.NewGuid(), At, DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(), At, "SENTETIK", null, null, null) : null);
