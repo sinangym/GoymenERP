@@ -155,6 +155,40 @@ class FixtureTests(unittest.TestCase):
         self.assertTrue(all(r["confidence"] == "belirsiz" for r in self.records["TST-D12"]["relations"]))
         self.assertTrue(all(r["confidence"] == "belirsiz" for r in self.records["TST-D14"]["relations"]))
 
+    def test_business_correction_verb_keeps_policy_reference_without_superseding_it(self) -> None:
+        decisions = self.root / "docs/decisions"
+        first = decisions / "SINAN_KARARLARI_2026-01-01_TEST.md"
+        first.write_text(FIRST + "| SAT-D169 | Kur | TCMB kuru; yetkili gerekçeyle düzeltir. | Finans |\n", encoding="utf-8")
+        second = decisions / "SINAN_KARARLARI_2026-01-02_TEST.md"
+        second.write_text(SECOND + "| ALS-D6 | Alış kuru | Muhasebe, Müdür veya Admin gerekçeyle düzeltir (SAT-D169). | Finans |\n", encoding="utf-8")
+        records = {r["id"]: r for r in GENERATOR.build_index(self.root)["records"]}
+        self.assertIn("SAT-D169", records["ALS-D6"]["references"])
+        self.assertEqual([], records["ALS-D6"]["relations"])
+        self.assertEqual([], records["SAT-D169"]["superseded_by"])
+        self.assertEqual("kilitli", records["SAT-D169"]["status"])
+
+    def test_explicit_decision_correction_preserves_its_target_without_absorbing_a_policy_citation(self) -> None:
+        second = self.root / "docs/decisions/SINAN_KARARLARI_2026-01-02_TEST.md"
+        second.write_text(SECOND + "| TST-D18 | Düzeltme | Bu karar TST-D2 kararını düzeltir (TST-D3). | Genel |\n", encoding="utf-8")
+        records = {r["id"]: r for r in GENERATOR.build_index(self.root)["records"]}
+        relation = records["TST-D18"]["relations"]
+        self.assertEqual([("duzeltir", "TST-D2", "acik")], [(r["type"], r["target"], r["confidence"]) for r in relation])
+        self.assertIn({"by": "TST-D18", "type": "duzeltir", "confidence": "acik", "extent": "tam_veya_belirsiz"}, records["TST-D2"]["superseded_by"])
+        self.assertFalse(any(r["by"] == "TST-D18" for r in records["TST-D3"]["superseded_by"]))
+
+    def test_intro_correction_requires_a_real_decision_object_and_preserves_explicit_ID_objects(self) -> None:
+        second = self.root / "docs/decisions/SINAN_KARARLARI_2026-01-02_TEST.md"
+        second.write_text(SECOND + "| TST-D18 | Yeni | Açık karar. | Genel |\n| TST-D19 | Diğer | Başka karar. | Genel |\n"
+                          + "\nTST-D18 TST-D2 kararını düzeltir.\nTST-D19 Muhasebe kuru düzeltir (TST-D3).\n", encoding="utf-8")
+        records = {r["id"]: r for r in GENERATOR.build_index(self.root)["records"]}
+        self.assertTrue(any(r["target"] == "TST-D2" and r["type"] == "duzeltir" and r["confidence"] == "acik" for r in records["TST-D18"]["relations"]))
+        self.assertEqual([], records["TST-D19"]["relations"])
+        for text, targets in (("Bu karar TST-D2'yi düzeltir.", ["TST-D2"]),
+                              ("Bu karar TST-D1 ve TST-D2 kararlarını düzeltir.", ["TST-D1", "TST-D2"]),
+                              ("Muhasebe TST-D2'deki kuru düzeltir.", [])):
+            with self.subTest(text=text):
+                self.assertEqual(targets, [r["target"] for r in GENERATOR._relations("TST-D18", text, set(), 1)])
+
     def test_duplicates_and_conflicts(self) -> None:
         self.assertEqual(1, len(self.records["TST-D4"]["also_seen_in"]))
         kinds = {(c["id"], c["kind"]) for c in self.index["conflicts"]}

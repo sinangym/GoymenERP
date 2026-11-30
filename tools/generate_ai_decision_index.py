@@ -171,6 +171,18 @@ def _sentences(text: str) -> list[str]:
     return [part.strip() for part in re.split(r"(?<=[.;])\s+|\n", text) if part.strip()]
 
 
+def _correction_targets(sentence: str) -> set[str]:
+    """Only an explicit decision object can be corrected; business-action citations are references."""
+    identity = REFERENCE.pattern
+    # Keep the object bounded to the words immediately preceding the verb. A
+    # parenthetical policy citation after it is not another corrected decision.
+    objects = re.compile(
+        r"(?P<objects>" + identity + r"(?:\s*(?:,|ve)\s*" + identity + r")*)"
+        r"(?:\s+karar(?:ını|larını)|['’](?:y?[ıiuü]))\s+düzeltir\b"
+    )
+    return {ref for match in objects.finditer(sentence) for ref in _references(match.group("objects"))}
+
+
 def _relations(record_id: str, text: str, known_here: set[str], line: int) -> list[dict[str, Any]]:
     """Relations named by a decision row. The row is the subject unless another identity leads the clause."""
     relations: list[dict[str, Any]] = []
@@ -192,7 +204,8 @@ def _relations(record_id: str, text: str, known_here: set[str], line: int) -> li
                     and not agents and not copula_only)
         kinds = verbs if verbs else ["belirsiz"]
         for kind in kinds:
-            for target in targets:
+            kind_targets = [target for target in targets if kind != "duzeltir" or target in _correction_targets(sentence)]
+            for target in kind_targets:
                 relations.append({
                     "type": kind,
                     "target": target,
@@ -234,7 +247,8 @@ def _file_relations(path: str, lines: list[str], defined: set[str]) -> list[tupl
                         and not agents and not copula_only)
             for subject in subjects:
                 for kind in (verbs if verbs else ["belirsiz"]):
-                    for target in objects:
+                    kind_targets = [target for target in objects if kind != "duzeltir" or target in _correction_targets(sentence)]
+                    for target in kind_targets:
                         found.append((subject, {
                             "type": kind,
                             "target": target,
