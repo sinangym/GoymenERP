@@ -140,9 +140,9 @@ public sealed partial class FinanceOpenItemReadServiceTests
     [Fact]
     public async Task Historical_position_read_excludes_a_different_company_without_reusing_its_real_source_identity()
     {
-        var row = DatedRow(); row.CompanyId = OtherCompany;
+        var row = DatedRow();
         await using var run = await Run.CreateAsync(row);
-        var read = await run.Service(Company, "reader", Allowed(4)).ListPositionsAsOfAuthorizedAsync(Context(Company, "reader"),
+        var read = await run.Service(OtherCompany, "reader", Allowed(4)).ListPositionsAsOfAuthorizedAsync(Context(OtherCompany, "reader"),
             new(2026,11,30), FinanceOpenItemDirectionV1.Receivable, new(null), default);
         Assert.Equal(ReadOutcome.Found, read.Outcome); Assert.Empty(read.Resource!.Items);
     }
