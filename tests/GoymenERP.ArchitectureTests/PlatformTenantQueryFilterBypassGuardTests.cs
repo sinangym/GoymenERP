@@ -593,7 +593,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // SQL execution NOT_RUN; value from guard_fingerprint.py (e31a4690… -> 86a08087…).
                 // Source candidate cf039b3eb: measured 5589a5a5 -> ae11fdc4; semantic K3 acceptance remains pending.
                 // Final release regressions: +2 native SQL facts; measured eed82ad2 -> b08acf77; SQL and K3 pending.
-                "5ba6e546d1c12129f254c2762efea8a0127ac5f4f0500de9b80ceed9b0a89860",
+                // Measured 5ba6e546 -> 3f3b8def: +1 native receipt rejection commit/dispose release regression; SQL NOT_RUN.
+                        "3f3b8defa9559ac01b11ac47f7132b07a30617ab3a5b0a0882ed63a1532bd552",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
@@ -2856,7 +2857,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W6: W5 correction: replace the unauthorized filter bypass with a company-bound collision lookup; reviewed API counts unchanged (c7baa6ff... -> ad37942b...).
                         // Re-fingerprinted for AK-3b (KLN-D119): the batch row keeps the recorded kg per piece and each label its piece count (own company-filtered rows only); SqlClient count unchanged; value from guard_fingerprint.py (d8f149c0… -> b0ae0179…).
                 // Source candidate cf039b3eb: measured b0ae0179 -> c3da4d3f; semantic K3 acceptance remains pending.
-                        "c3da4d3f5f18c246346ec14703506449088a59fd96ccccdc64402ee93e92aa54",
+                        // Measured c3da4d3f -> d9800b9a: receipt rejection release fence after owned transaction disposal; SqlClient count unchanged.
+                        "d9800b9abdbe60230fb704c154f6d1afa267d61dc71dfd41eb07524170db0958",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                         ["Microsoft.Data.SqlClient"] = 1
