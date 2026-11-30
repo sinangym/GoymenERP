@@ -17,7 +17,10 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var posted = await ApproveVoucher(run, admission.VoucherDraftId!.Value, _ => Task.CompletedTask);
         var period = await run.ScalarAsync<Guid>("SELECT PeriodId FROM accounting.Journals WHERE CompanyId=@c AND Id=@id", ("@c", CompanyA), ("@id", posted.JournalId!.Value));
         await using var scope = run.Factory.Services.CreateAsyncScope(); var services = scope.ServiceProvider;
-        var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        // The real Accounting/Audit scope stays write-once in A. Only this injected
+        // owner/source context deliberately drifts for the final foreign-company read.
+        services.GetRequiredService<ICompanyContext>().Set(CompanyA);
+        ICompanyContext company = new FaultInjectedCompanyContext(); company.Set(CompanyA);
         var owner = FiscalCorrectionOwner(services, company, request);
         var selection = new AccountingFiscalCorrectionSelectionV1(request.InvoiceId, request.Lines[0].QuantityProof!.SourceLineId, "5", 2m, "resale");
         var source = await owner.PreviewAsync(selection, _ => Task.CompletedTask);
