@@ -9769,7 +9769,42 @@
         "ai_index": "Exactdf8 source check and previous failing test_committed_index_is_current passed1499records/1test0skip0.791s. Previous46323558374 failure was stale registry SHA plus omitted existing Nov30 aging decision;071cb9872 regeneration already corrects it.188relevant decision/generator/test/schema/index paths match exact committed LF bytes,0CRLF/0hashmismatch; source_set_sha2560ff396c65ec30da0b0220c3209dfe1b34a38f4d64a8275641fefbb10c20ca40c. No unnecessary regeneration; Linux runtime remains NOT_RUN.",
         "architecture": "Independent bounded review found stale workflow fingerprint and14directory entries against13module inventory pins. d5c4fc0 separately admits the exact regression JSON metadata path/hash/schema/runid, retaining all13txt inventory pins and strict directory set. Workflow normalized1ec4957b matches the existing Python35method semantic contract proof; no aggregate or scanner predicate relaxed. Clean native architecture build passed5.42s0warnings/errors; all four targeted source guard Facts passed4tests0fail0skip52s at892795b1c. This repin is not final K3 approval.",
         "wp14": "YOL-D45 economic-date inclusion, due-date aging and ERP recording audit semantics remain unchanged. Existing dated Finance and Reporting sources are retained. Combined transfer history with customer-return/cancellation is deliberately Unavailable, unknown dates are not inferred, and allocation is not misreported as independent mahsup history. A single real-SQL Finance-to-WP14 immutable historical export end-to-end proof is still absent; separate owner/adapter/append-only tests do not close it.",
-        "remaining": "Finish affected narrow failures and current architecture/source pins, then publish one coherent candidate for the hosted narrow SQL gate and mandatory full CI. Remaining unsupported delegated owners, Sales document provenance, actual SQL roots/timing and complete business acceptance must remain visible. No new feature scope, role grants, activation, fake success or test weakening. Two independent full-scope exact-head K3 and coordinator freshness gates remain pending."
+        "remaining": "Finish affected narrow failures and current architecture/source pins, then publish one coherent candidate for the hosted narrow SQL gate and mandatory full CI. Remaining unsupported delegated owners, Sales document provenance, actual SQL roots/timing and complete business acceptance must remain visible. No new feature scope, role grants, activation, fake success or test weakening. Two independent full-scope exact-head K3 and coordinator freshness gates remain pending.",
+        "current_candidate_fault_batch": {
+          "source": "29b139acd7a192006e284889ae09ab37ba6e2cf3",
+          "backend_tree": "ecff255d14985b28cc90a79223935cb6fddf21b3",
+          "last_hosted_run": {
+            "run": "46370604896",
+            "source": "7e28eaf0ced3b158b98601ac9fc1b0e0ca3bdb86",
+            "conclusion": "FAILURE",
+            "sql": "NOT_RUN: all three regression jobs stopped at stale bootstrap workflow assertions; dependent full SQL/backend/frontend skipped. Recovery failed stale snapshot counts55/54; release exact-source proof passed. Separate C01/C006/UI golden succeeded only on7e."
+          },
+          "baseline_reconciliation": "46323558374 retained277 failed TRX results plus one console-only failure =278 unique FQNs, all retained in regression selection; no unmatched FQN. SQL A/B/C step seconds10985/11034/11079. Native-host/migration timing remains unmeasured; no timeout increase or claim of278 independent bugs.",
+          "source_fixes": "Bootstrap ordering/mutants; complete credential streaming; StrictMode statement completion; capped durable preview lifetime/late email expiry; bank post-save authority; coherent Reporting/AI/group-link authority; native refused receipt replay; second-human routes/UI and own-command reconciliation. Source/test fixes do not establish SQL or full K3 acceptance.",
+          "sql_regression_gate": {
+            "previous_failure_fqns": 278,
+            "selected_unique_fqns": 331,
+            "executions": {
+              "A": 148,
+              "B": 71,
+              "C": 115
+            },
+            "status": "PREPARED_NOT_RUN",
+            "extra_proofs": "Bank four-command commit race, actual Finance-to-WP14 historical immutable export, group-link save/audit/commit four-case race; unsupported old failures remain visible."
+          },
+          "local_proofs": {
+            "production_and_api_sql_test_source": "Clean native LF builds0warnings/0errors. Last production build230.42s, last API test build73.76s. No primary-junction bootstrap waiver.",
+            "ai_runtime": "456-test run:448PASS8FAIL, then455PASS1FAIL. Final remaining HTTP company fixture corrected without changing404 assertion; all6cases of that exact method PASS0FAIL0SKIP. No claim of a fresh456-test whole-cohort pass after that test-only correction.",
+            "ai_contract": "53PASS0FAIL0SKIP, malformed/Unknown replay remains rejected.",
+            "reporting": "50PASS0FAIL0SKIP coherent final permission image regressions.",
+            "frontend": "Panel12PASS; API16PASS; tsc-b exit0. Existing workDecision Page460PASS and bank StrictMode5PASS are prior bounded source proofs; browser acceptance on new source pending.",
+            "python": "Regression runner58PASS; recovery two previous failures2PASS185.507s; current AI index1PASS1499records. Bootstrap workflow15PASS prior narrow proof; complete Linux bootstrap pending.",
+            "architecture": "Four targeted source guards4PASS0FAIL0SKIP11s after exact three runtime source pins; build4.73s0warnings/errors. Predicates, allowed DB access counts and fail-closed mutation tests unchanged.",
+            "source_bytes": "Clean6ca snapshot47changed files matched Git raw bytes,0mismatches; generated OpenAPI15934a579016698e435a650c3e938a61175e3828f869f06618f9a72bd4f91a38 byte-equal. Primary reference precheck exposed one existing CRLF fixture; clean LF catalog50refs/41packages/0errors. Final risk count2012/fingerprintd38ce85c unchanged after AI contract fix."
+          },
+          "independent_review": "Frozen7e K3-A NO_APPROVE:200source/11diff/27partial/3391unread; all64 migration bodies read, generated models and actual SQL not accepted. FiveP1/twoP2 identified. Later source fixes need final independent coverage and two full exact-head K3 approvals; no delta preview promoted.",
+          "remaining": "Hosted real SQL roots and timing; fresh mandatory fullCI/browser; two full independent exact-head K3 and coordinator freshness. Wider delegated-owner coverage (including multiowner customer return), Sales draft provenance and actual business inputs remain explicit source/acceptance gaps. Weighing delegated owner work proceeds on a separate next-candidate branch; do not fold into a running frozen CI. No activation, role grants, real bank/Mikro/OAuth/provider or live-data changes. Separate next-candidate weighing source commitc93f487dd is queued, SQL/Node/runtime NOT_RUN; not merged into this candidate."
+        }
       }
     }
   }
