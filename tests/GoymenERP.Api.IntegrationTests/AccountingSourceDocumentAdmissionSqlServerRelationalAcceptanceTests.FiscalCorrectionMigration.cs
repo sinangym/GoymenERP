@@ -17,7 +17,10 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await run.ExecuteAsync(guard);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalCorrections"));
 
-        await run.ConfigureMappingAsync(purchase: true, fiscalResale: true);
+        // The native helper prepares and activates this mapping (Created/OK). A correction must
+        // move between distinct accounts before this test can reach the migration history guard.
+        Assert.NotEqual(Inventory150, Expense770);
+        await run.ConfigureMappingAsync(purchase: true, fiscalResale: true, resaleAccount: Expense770);
         var request = FiscalSqlPurchase();
         var admission = await run.AdmitAsync(CompanyA, request);
         await OpenVoucherPeriod(run);
