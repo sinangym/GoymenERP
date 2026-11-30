@@ -1191,6 +1191,8 @@ def build_summary(
         ) from failure
 
     totals: Counter[str] = Counter()
+    execution_phase_totals = {name: Counter() for name in ("representative", "fullRegression", "other")}
+    has_representative_input = False
     failures: Counter[FailureKey] = Counter()
     repository_sources = RepositorySourceResolver()
     for path, input_byte_count in zip(trx_paths, input_sizes, strict=True):
@@ -1201,6 +1203,16 @@ def build_summary(
                 failure.category, len(trx_paths), failure.input_byte_count
             ) from failure
         totals.update(file_totals)
+        # File names partition observed executions only; they do not certify a
+        # phase ran to completion or met any acceptance requirement.
+        if re.fullmatch(r"broad-[ABC]\.representative\.batch-[0-9]{4}\.trx", path.name):
+            execution_phase = "representative"
+            has_representative_input = True
+        elif re.fullmatch(r"broad-[ABC]\.batch-[0-9]{4}\.trx", path.name):
+            execution_phase = "fullRegression"
+        else:
+            execution_phase = "other"
+        execution_phase_totals[execution_phase].update(file_totals)
         failures.update(file_failures)
 
     unresolved_failure_count = sum(
@@ -1241,6 +1253,10 @@ def build_summary(
             "failed": totals["failed"],
             "skipped": totals["skipped"],
         },
+        **({"executionPhaseTotals": {
+            name: {key: counts[key] for key in ("total", "passed", "failed", "skipped")}
+            for name, counts in execution_phase_totals.items()
+        }} if has_representative_input else {}),
         "failureGroups": reported_groups,
         "unresolvedFailureCount": unresolved_failure_count,
         "truncatedFailureGroupCount": max(0, len(safe_groups) - len(reported_groups)),

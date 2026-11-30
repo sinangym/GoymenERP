@@ -44,6 +44,52 @@ class SqlErrorDiagnosticTests(unittest.TestCase):
         self.assertEqual("not_evaluated", result["jobAcceptance"])
         return result
 
+    def summarize_phase_files(self, files):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for name, outcome in files:
+                path = Path(directory) / name
+                path.write_text(
+                    '<TestRun><Results><UnitTestResult testId="one" outcome="' + outcome + '">'
+                    '</UnitTestResult></Results><TestDefinitions><UnitTest id="one">'
+                    '<TestMethod className="GoymenERP.Tests.SqlFixture" name="Failure" />'
+                    '</UnitTest></TestDefinitions></TestRun>', encoding="utf-8")
+                paths.append(path)
+            return SUMMARY.build_summary(paths, "a" * 40, "b" * 40, "sql-a", "sql-regression", 50)
+
+    def test_representative_only_counts_observations_without_phase_acceptance(self):
+        result = self.summarize_phase_files([("broad-A.representative.batch-0001.trx", "Failed")])
+        phases = result["executionPhaseTotals"]
+        self.assertEqual(result["totals"], phases["representative"])
+        self.assertEqual({"total": 0, "passed": 0, "failed": 0, "skipped": 0}, phases["fullRegression"])
+        self.assertEqual("not_evaluated", result["jobAcceptance"])
+        self.assertEqual(1, result["failureGroups"][0]["count"])
+        self.assertNotIn("PASS", json.dumps(result))
+
+    def test_mixed_phase_files_keep_all_counts_and_failed_representative(self):
+        result = self.summarize_phase_files([
+            ("broad-B.representative.batch-0001.trx", "Failed"),
+            ("broad-B.batch-0001.trx", "Passed"),
+            ("broad-C.batch-0002.trx", "NotExecuted"),
+            ("broad-A.representative.batch-00001.trx", "Failed"),
+            ("regression-A.representative.batch-0001.trx", "Passed"),
+        ])
+        self.assertEqual({"total": 5, "passed": 2, "failed": 2, "skipped": 1}, result["totals"])
+        phases = result["executionPhaseTotals"]
+        self.assertEqual({"total": 1, "passed": 0, "failed": 1, "skipped": 0}, phases["representative"])
+        self.assertEqual({"total": 2, "passed": 1, "failed": 0, "skipped": 1}, phases["fullRegression"])
+        self.assertEqual({"total": 2, "passed": 1, "failed": 1, "skipped": 0}, phases["other"])
+        self.assertEqual(2, result["failureGroups"][0]["count"])
+        self.assertEqual("not_evaluated", result["jobAcceptance"])
+
+    def test_nonrepresentative_inputs_preserve_existing_summary_shape(self):
+        for name in ("broad-A.batch-0001.trx", "broad-D.representative.batch-0001.trx",
+                     "broad-A.representative.batch-0001.trx.extra"):
+            with self.subTest(name=name):
+                result = self.summarize_phase_files([(name, "Failed")])
+                self.assertNotIn("executionPhaseTotals", result)
+                self.assertEqual(1, result["totals"]["failed"])
+
     def code(self, message: str, **kwargs):
         groups = self.summarize(message, **kwargs)["failureGroups"]
         return groups[0].get("sqlErrorCode") if groups else None
