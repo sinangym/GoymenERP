@@ -2905,6 +2905,7 @@ it('mounts Purchasing source-bound summary after native evidence and before the 
 
 // Real common Work route + shell scope: delegation release may fail after its owner committed.
 it.each([
+ {kind:customerKind,cap:customerCap,preview:customerPreview,reason:null,packageDate:false},
  {kind:weighingKind,cap:weighingCap,preview:weighingPreview,reason:null,packageDate:false},
  {kind:packageKind,cap:packageCap,preview:packagePreview,reason:'SENTETIK package decision',packageDate:true},
  {kind:dispatchKind,cap:dispatchCap,preview:dispatchPreview,reason:null,packageDate:false},
@@ -2946,6 +2947,7 @@ it.each([
  expect(screen.queryByText(T.done)).toBeNull();expect(screen.queryByRole('button',{name:T.retry})).toBeNull()
  const first=calls.filter(c=>c.url.includes(ownerPath)&&c.method==='POST');expect(first).toHaveLength(1)
  expect(first[0]!.body).toMatchObject({expectedVersion:owner.preview.sourceVersion,approve:true,reason:owner.reason,delegationId:delegation})
+ if(owner.kind===customerKind)expect((first[0]!.body as {logisticsCustomerReturn:{inventoryMovementId:string}}).logisticsCustomerReturn.inventoryMovementId).toMatch(/^[0-9a-f-]{36}$/i)
  expect(ownerTimeline).toEqual(expectedTimeline(['initial','GET'],['initial','POST']))
  cleanup();capabilities.push(owner.cap);phase='renewed-remount';let currentShell:ShellState|null=null
  mount(route,false,undefined,state=>{currentShell=state})

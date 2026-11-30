@@ -1474,6 +1474,7 @@ it.each([
 })
 
 const selectedDelegationReleaseCommands = [
+ {kind:customerKind,request:{...customerRequest,delegationId:id}},
  {kind:weighingKind,request:{...request,expectedVersion:'1',delegationId:id}},
  {kind:packageKind,request:{...packageRequest,delegationId:id}},
  {kind:dispatchKind,request:{...request,delegationId:id}},
