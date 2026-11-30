@@ -725,6 +725,7 @@ class RelationalInventoryLoaderTests(unittest.TestCase):
             dispatch_prefix + "Racing_overlapping_delegations_leave_one_record_one_attempt_and_one_owned_audit_then_restart_replays_it",
             dispatch_prefix + "Stale_cost_event_is_one_preparer_digest_notification_and_one_inbox_receipt_on_replay",
             dispatch_prefix + "The_WP2_migration_moves_old_notifications_with_their_ids_and_passivations_and_Down_then_refuses",
+            dispatch_prefix + "Wrapped_1205_after_native_save_aborts_delegation_attempt_and_owned_audit_then_same_key_retries_once",
         }
         self.assertEqual(required, set(VERIFIER.BROAD_INVENTORY["work"]))
         for omitted in required:
@@ -1001,7 +1002,7 @@ class RegressionShardTests(unittest.TestCase):
         self.assertIn(VERIFIER.TEST_NAMESPACE + "SalesContractSqlServerRelationalAcceptanceTests."
                       "Owned_contract_postsave_and_precommit_authority_loss_or_cancel_rolls_back_then_same_key_decides_once", previous)
         union = {}
-        for shard, count in (("A", 150), ("B", 73), ("C", 112)):
+        for shard, count in (("A", 151), ("B", 73), ("C", 114)):
             selected, _ = VERIFIER.regression_executions(shard)
             self.assertEqual(count, len(selected))
             self.assertFalse(set(union) & set(selected))

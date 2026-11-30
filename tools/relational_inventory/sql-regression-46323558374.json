@@ -590,6 +590,16 @@
       "reason": "native_audit_channel"
     },
     {
+      "testFqn": "GoymenERP.Api.IntegrationTests.SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests.Terminal_signed_refusal_rechecks_late_grant_and_context_loss_after_native_attempt_read_without_consuming_the_key",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests.DecisionSafety.cs",
+      "reason": "native_commit_authority"
+    },
+    {
+      "testFqn": "GoymenERP.Api.IntegrationTests.SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests.Terminal_signed_refusal_rolls_back_its_attempt_when_grant_or_context_is_lost_after_SQL_save",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests.DecisionSafety.cs",
+      "reason": "native_commit_authority"
+    },
+    {
       "testFqn": "GoymenERP.Api.IntegrationTests.WorkOutboxDispatchSqlServerRelationalAcceptanceTests.Approval_rule_save_revocation_rolls_back_and_commit_dispose_revocations_withhold_one_original_receipt",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/WorkApprovalRuleSqlServerRelationalAcceptanceTests.cs",
       "reason": "native_audit_channel"
@@ -611,6 +621,11 @@
     },
     {
       "testFqn": "GoymenERP.Api.IntegrationTests.WorkOutboxDispatchSqlServerRelationalAcceptanceTests.Racing_overlapping_delegations_leave_one_record_one_attempt_and_one_owned_audit_then_restart_replays_it",
+      "fixturePath": "tests/GoymenERP.Api.IntegrationTests/WorkDelegationSqlServerRelationalAcceptanceTests.cs",
+      "reason": "native_audit_channel"
+    },
+    {
+      "testFqn": "GoymenERP.Api.IntegrationTests.WorkOutboxDispatchSqlServerRelationalAcceptanceTests.Wrapped_1205_after_native_save_aborts_delegation_attempt_and_owned_audit_then_same_key_retries_once",
       "fixturePath": "tests/GoymenERP.Api.IntegrationTests/WorkDelegationSqlServerRelationalAcceptanceTests.cs",
       "reason": "native_audit_channel"
     }
