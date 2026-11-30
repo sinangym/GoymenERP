@@ -44,7 +44,7 @@
           "const": 424
         },
         "durableStores": {
-          "const": 72
+          "const": 73
         }
       }
     },
@@ -220,8 +220,8 @@
     },
     "durableStores": {
       "type": "array",
-      "minItems": 72,
-      "maxItems": 72,
+      "minItems": 73,
+      "maxItems": 73,
       "uniqueItems": true,
       "items": {
         "type": "object",

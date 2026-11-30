@@ -523,7 +523,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         }
         Assert.Equal(3m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.LabelTransformationOutputs WHERE TransformationId IN (SELECT TransformationId FROM inventory.LabelTransformationInputs WHERE LabelId=@id)", ("@id", receipt.Request.LabelId)));
-        Assert.Equal(3m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
+        // The rooted physical split is retained on cancellation. The returned portion
+        // goes back to its real child label; it must not recreate stock on the spent root.
+        Assert.Equal(0m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
             ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.TransferDispatches WHERE TransferId IN (@first,@second)",
             ("@first", reverse.ReverseTransferId), ("@second", competing.ReverseTransferId)));
