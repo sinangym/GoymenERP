@@ -18,6 +18,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Xunit.Abstractions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -25,6 +26,8 @@ namespace GoymenERP.Api.IntegrationTests;
 // The controlled principal/authority model only the later native decision boundary, not real grants or Work UI.
 public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationalAcceptanceTests
 {
+    private readonly ITestOutputHelper output;
+    public CounterpartyIdentityDecisionSafetySqlServerRelationalAcceptanceTests(ITestOutputHelper output) => this.output = output;
     [SqlServerFact]
     public Task Identity_decisions_roll_back_late_authority_actor_company_and_delegation_loss_then_retry_and_replay_the_original_204_tax_approve() =>
         Identity_decisions_roll_back_late_authority_actor_company_and_delegation_loss_then_retry_and_replay_the_original_204(true, true);
@@ -41,7 +44,7 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
     public Task Identity_decisions_roll_back_late_authority_actor_company_and_delegation_loss_then_retry_and_replay_the_original_204_legal_name_reject() =>
         Identity_decisions_roll_back_late_authority_actor_company_and_delegation_loss_then_retry_and_replay_the_original_204(false, false);
 
-    private static async Task Identity_decisions_roll_back_late_authority_actor_company_and_delegation_loss_then_retry_and_replay_the_original_204(bool tax, bool approve)
+    private async Task Identity_decisions_roll_back_late_authority_actor_company_and_delegation_loss_then_retry_and_replay_the_original_204(bool tax, bool approve)
     {
         await using var data = await Case.CreateAsync(tax);
         var probe = new SaveProbe(); await using var harness = new Harness(data, probe);
@@ -59,7 +62,21 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
             }
             probe.AfterSaved = phase == "saved" ? Revoke : null;
             harness.Authority.BeforeFresh = () => { if (phase == "pending-audit" && run.Writer.HasPendingDrafts) Revoke(); return Task.CompletedTask; };
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => run.DecideAsync(approve, "same-safe-key", "SENTETIK-abort"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
+            {
+                try { await run.DecideAsync(approve, "same-safe-key", "SENTETIK-abort"); }
+                catch (Exception error)
+                {
+                    // Exact expected exceptions are successful iterations; keep the failed iteration's marker unambiguous.
+                    if (!tax && approve && error.GetType() != typeof(UnauthorizedAccessException))
+                    {
+                        WriteLegalNameApproveStage(phase, fault, returned: false);
+                        NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, error);
+                    }
+                    throw;
+                }
+                if (!tax && approve) WriteLegalNameApproveStage(phase, fault, returned: true);
+            });
             Assert.Empty(run.Database.ChangeTracker.Entries()); Assert.False(run.Writer.HasPendingDrafts);
             Assert.Null(run.Database.Database.CurrentTransaction);
             harness.Restore(); probe.AfterSaved = null;
@@ -104,6 +121,23 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
         harness.Authority.Granted = false;
         await using (var denied = harness.Scope())
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => denied.DecideAsync(approve, "same-safe-key", "SENTETIK-revoked", note: new string('n', 1000)));
+    }
+
+    private void WriteLegalNameApproveStage(string phase, string fault, bool returned)
+    {
+        var stage = (phase, fault) switch
+        {
+            ("pending-audit", "permission") => "counterparty_identity_legal_name_approve_pending_audit_permission",
+            ("pending-audit", "actor") => "counterparty_identity_legal_name_approve_pending_audit_actor",
+            ("pending-audit", "company") => "counterparty_identity_legal_name_approve_pending_audit_company",
+            ("pending-audit", "delegation") => "counterparty_identity_legal_name_approve_pending_audit_delegation",
+            ("saved", "permission") => "counterparty_identity_legal_name_approve_saved_permission",
+            ("saved", "actor") => "counterparty_identity_legal_name_approve_saved_actor",
+            ("saved", "company") => "counterparty_identity_legal_name_approve_saved_company",
+            ("saved", "delegation") => "counterparty_identity_legal_name_approve_saved_delegation",
+            _ => null,
+        };
+        if (stage is not null) output.WriteLine("CI_SAFE_DIAGNOSTIC:" + stage + (returned ? "_returned" : "_exception"));
     }
 
     [SqlServerFact]
