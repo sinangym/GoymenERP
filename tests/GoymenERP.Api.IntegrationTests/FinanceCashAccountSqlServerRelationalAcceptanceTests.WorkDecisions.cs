@@ -48,24 +48,57 @@ public sealed partial class FinanceCashAccountSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task Work_delegation_revoked_after_owner_flush_rolls_back_the_real_cash_decision_and_audit()
+    public async Task Work_delegation_revoke_waits_for_native_cash_lease_then_commits_and_replays_once_after_release()
     {
-        await using var run = await Run.StartAsync(); Guid id;
+        await using var run = await Run.StartAsync();
+        await using var proof = await NativeDelegationProof.CreateAsync(run);
+        Guid id;
         await using (var maker = run.Open(CompanyA, Proposer))
             id = (await maker.Accounts.ProposeAsync(maker.Context, Key("wp8-propose"), new("SENTETIK WP8", Currency), default)).Resource!.Id;
-        var reader = new WorkDelegationStub(); var execution = new WorkDecisionExecutionFenceV1();
-        var authority = new WorkDecisionAuthorityV1(new WorkAllowedAuthority(), execution);
-        var revoke = new WorkRevokeAfterFlush(reader);
-        await using (var owner = run.OpenWithPermissions(CompanyA, Approver, new WorkAuthorityBridge(authority), new SyntheticCandidates(), revoke))
+        var revoke = new WorkRevokeAfterFlush(async () =>
         {
-            var host = WorkHost(owner, authority, execution, reader);
-            var error = await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync("finance.cash-account.v1", id,
-                new("1", true, null, Guid.NewGuid()), "wp8-revoked", default));
-            Assert.Equal(403, error.Status); Assert.True(revoke.Flushed); Assert.False(reader.Allowed);
+            await using var blocked = await proof.OpenRevokeScopeAsync(boundedLockWait: true, "SENTETIK-revoke-original");
+            var error = await Assert.ThrowsAsync<WorkDelegationException>(() => blocked.Service.RevokeAsync(proof.Id,
+                new("1", "SENTETIK return"), new("wp8-revoke", "SENTETIK-revoke-original", null)));
+            Assert.Equal(409, error.Status); Assert.Equal(WorkDelegationCodesV1.Concurrent, error.Code);
+            Assert.True(blocked.Observer.BlockedOnDelegationUpdate); // Actual SQL1222 on this exact native UPDATE, not a boolean reader.
+            Assert.False(blocked.Database.ChangeTracker.HasChanges());
+            Assert.False(blocked.Audit.HasPendingDrafts);
+        });
+        await using (var owner = run.OpenWithPermissions(CompanyA, proof.Target.ToString("D"),
+            new WorkAuthorityBridge(proof.Authority), new SyntheticCandidates(), revoke))
+        {
+            var first = await proof.Host(owner).DecideAsync("finance.cash-account.v1", id,
+                new("1", true, null, proof.Id), "wp8-approved-before-revoke", default);
+            Assert.False(first.Replayed); Assert.Equal("Approved", first.State); Assert.True(revoke.Flushed);
         }
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashAccountCommands"));
-        Assert.Equal(1L, await run.ScalarAsync<long>("SELECT Version FROM finance.CashAccounts WHERE Id=@id", ("@id", id)));
-        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'finance.cash-account.approved.v1'"));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashAccountCommands"));
+        Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM finance.CashAccounts WHERE Id=@id", ("@id", id)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'finance.cash-account.approved.v1'"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM work.CollaborationAttempts"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'work.delegation.revoked.v1'"));
+        // The failed blocked attempt retained no key or audit. The SAME native revoke body/key succeeds only after release.
+        await using (var released = await proof.OpenRevokeScopeAsync(boundedLockWait: false, "SENTETIK-revoke-original"))
+        {
+            var first = await released.Service.RevokeAsync(proof.Id, new("1", "SENTETIK return"),
+                new("wp8-revoke", "SENTETIK-revoke-original", null));
+            Assert.False(first.Replayed); Assert.Equal("2", first.Delegation.Version);
+            Assert.Equal(proof.Sender, first.Delegation.RevokedByUserId);
+        }
+        await using (var restarted = await proof.OpenRevokeScopeAsync(boundedLockWait: false, "SENTETIK-revoke-retry"))
+        {
+            var replay = await restarted.Service.RevokeAsync(proof.Id, new("1", "SENTETIK return"),
+                new("wp8-revoke", "SENTETIK-revoke-retry", null));
+            Assert.True(replay.Replayed); Assert.Equal("SENTETIK-revoke-original", replay.OriginalCorrelationId);
+            Assert.Equal(proof.Id, replay.Delegation.Id); Assert.Equal("2", replay.Delegation.Version);
+        }
+        await using (var owner = run.OpenWithPermissions(CompanyA, proof.Target.ToString("D"),
+            new WorkAuthorityBridge(proof.Authority), new SyntheticCandidates()))
+            Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => proof.Host(owner).DecideAsync(
+                "finance.cash-account.v1", id, new("1", true, null, proof.Id), "wp8-approved-before-revoke", default))).Status);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM work.CollaborationAttempts"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'work.delegation.revoked.v1'"));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CashAccountCommands"));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents"));
     }
 
@@ -98,11 +131,11 @@ public sealed partial class FinanceCashAccountSqlServerRelationalAcceptanceTests
                 Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), "1", Guid.NewGuid(),
                 DateTimeOffset.UtcNow, "SENTETIK", null, null, null) : null);
     }
-    private sealed class WorkRevokeAfterFlush(WorkDelegationStub reader) : SaveChangesInterceptor
+    private sealed class WorkRevokeAfterFlush(Func<Task> revoke) : SaveChangesInterceptor
     {
         public bool Flushed;
-        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
-        { Flushed = true; reader.Allowed = false; return ValueTask.FromResult(result); }
+        public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        { Flushed = true; await revoke(); return result; }
     }
     private sealed class WorkUnusedInventory : IInventoryOpeningCostCommandV1
     {

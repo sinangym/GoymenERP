@@ -4,18 +4,23 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Identity.Domain.Assignments;
 using GoymenERP.Modules.Identity.Domain.Roles;
 using GoymenERP.Modules.Identity.Domain.Users;
 using GoymenERP.Modules.Identity.Infrastructure.Persistence;
 using GoymenERP.Modules.Identity.Infrastructure.Services;
 using GoymenERP.Modules.Work.Infrastructure.Delegations;
+using GoymenERP.Modules.Work.Infrastructure.ApprovalFollowUp;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Identity.Application.Contracts;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -194,12 +199,12 @@ public sealed partial class FinanceCashAccountSqlServerRelationalAcceptanceTests
                 RecordedAtUtc = value.Clock.Now.AddMinutes(-1), Reason = "SENTETIK lease" });
             await work.SaveChangesAsync();
             value.Authority = new WorkDecisionAuthorityV1(new ErpAuthorizationService(value.identity,
-                new FixedCurrentUser(value.Target, CompanyA)), value.execution);
+                new FixedCurrentUser(value.Target.ToString("D"), CompanyA)), value.execution);
             return value;
         }
         public WorkDecisionHostV1 Host(Scope owner)
         {
-            var user = new FixedCurrentUser(Target, CompanyA);
+            var user = new FixedCurrentUser(Target.ToString("D"), CompanyA);
             var source = new FinanceCashAccountWorkInboxSourceV1(owner.Database, new FinanceWorkInboxFence(company, user, Authority));
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
                 { ["DB_PROVIDER"] = "SqlServer", ["DB_CONNECTION_STRING"] = run.Factory.DatabaseConnectionString }).Build();
@@ -207,6 +212,70 @@ public sealed partial class FinanceCashAccountSqlServerRelationalAcceptanceTests
                 owner.Accounts, new WorkUnusedInventory(), delegationLeases: new WorkDecisionDelegationLeaseFactoryV1(configuration,
                     company, user, correlation, Options.Create(new WorkDelegationOptionsV1 { Enabled = true }), Clock, owner.Database));
         }
+        public async Task<NativeRevokeScope> OpenRevokeScopeAsync(bool boundedLockWait, string correlationId)
+        {
+            var scope = run.Factory.Services.CreateAsyncScope();
+            var scopedCompany = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); scopedCompany.Set(CompanyA);
+            var user = new FixedCurrentUser(Sender.ToString("D"), CompanyA);
+            var scopedIdentity = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()
+                .UseSqlServer(run.Factory.DatabaseConnectionString).Options, scopedCompany);
+            var observer = new NativeRevokeLockObserver();
+            // LOCK_TIMEOUT is confined to this nonpooled test session. No global pool/session setting leaks.
+            var isolatedConnection = new SqlConnectionStringBuilder(run.Factory.DatabaseConnectionString) { Pooling = false }.ConnectionString;
+            var work = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseSqlServer(isolatedConnection)
+                .AddInterceptors(observer).Options, scopedCompany);
+            try
+            {
+                await work.Database.OpenConnectionAsync();
+                await work.Database.ExecuteSqlRawAsync(boundedLockWait ? "SET LOCK_TIMEOUT 100;" : "SET LOCK_TIMEOUT 1000;");
+                var authority = new ErpAuthorizationService(scopedIdentity, user);
+                var source = new FinanceCashAccountWorkInboxSourceV1(scope.ServiceProvider.GetRequiredService<FinanceDbContext>(),
+                    new FinanceWorkInboxFence(scopedCompany, user, authority));
+                var audit = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
+                var nativeCorrelation = new CorrelationContext(); nativeCorrelation.Set(correlationId, null, SourceChannels.Web, null, null);
+                var service = new WorkDelegationServiceV1(work, scopedCompany, user, authority,
+                    new NativeLeaseHolders(scopedIdentity, scopedCompany, Clock), [source],
+                    scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(), audit, nativeCorrelation,
+                    Options.Create(new WorkDelegationOptionsV1 { Enabled = true }), Clock);
+                return new NativeRevokeScope(scope, work, scopedIdentity, service, audit, observer);
+            }
+            catch { await work.DisposeAsync(); await scopedIdentity.DisposeAsync(); await scope.DisposeAsync(); throw; }
+        }
         public async ValueTask DisposeAsync() => await identity.DisposeAsync();
     }
+    private sealed class NativeRevokeScope(AsyncServiceScope scope, WorkDbContext database, IdentityDbContext identity,
+        WorkDelegationServiceV1 service, IAuditTransactionWriterV1 audit, NativeRevokeLockObserver observer) : IAsyncDisposable
+    {
+        public WorkDbContext Database => database;
+        public WorkDelegationServiceV1 Service => service;
+        public IAuditTransactionWriterV1 Audit => audit;
+        public NativeRevokeLockObserver Observer => observer;
+        public async ValueTask DisposeAsync()
+        { await database.DisposeAsync(); await identity.DisposeAsync(); await scope.DisposeAsync(); }
+    }
+    private sealed class NativeRevokeLockObserver : DbCommandInterceptor
+    {
+        public bool BlockedOnDelegationUpdate;
+        public override Task CommandFailedAsync(DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Exception is SqlException { Number: 1222 }
+                && command.CommandText.Contains("UPDATE [work].[ApprovalDelegations]", StringComparison.Ordinal))
+                BlockedOnDelegationUpdate = true;
+            return Task.CompletedTask;
+        }
+    }
+    private sealed class NativeLeaseHolders(IdentityDbContext identity, ICompanyContext company, TimeProvider clock)
+        : IWorkPermissionHolderDirectoryV1
+    {
+        public async Task<WorkPermissionHoldersV1> ListHoldersAsync(Guid companyId, string permission, CancellationToken cancellationToken = default)
+        {
+            var answer = await new PermissionHolderListPortV1(identity, company, clock).ListAsync(new(companyId, permission), cancellationToken);
+            return answer.Outcome != UserDirectoryOutcomeV1.Found ? WorkPermissionHoldersV1.Unavailable
+                : new WorkPermissionHoldersV1(true, answer.Holders.Select(holder => new WorkPermissionHolderV1(holder.UserId,
+                    holder.IsCompanyWide, holder.SiteIds.ToHashSet(), holder.LocationIds.ToHashSet(), holder.WorkCenterIds.ToHashSet(),
+                    holder.IsGeneralManager, holder.ModuleManagerScope is { } manager ? new WorkPermissionHolderScopeV1(manager.IsCompanyWide,
+                        manager.SiteIds.ToHashSet(), manager.LocationIds.ToHashSet(), manager.WorkCenterIds.ToHashSet()) : null)).ToArray());
+        }
+    }
+
 }
