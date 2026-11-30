@@ -981,15 +981,19 @@ def regression_representative_executions(shard: str, expected: dict[str, int]) -
 
 def run_regression_batches(
     repository_root: Path, trx_path: Path, expected: dict[str, int], shard: str,
+    *, representative_only: bool = False,
 ) -> dict[str, int]:
     deadline = time.monotonic() + SQL_SHARD_EXECUTION_TIMEOUT_SECONDS
     representative_path = trx_path.with_name(f"{trx_path.stem}.representative.trx")
     try:
         representatives = regression_representative_executions(shard, expected)
-        run_sql_batches(repository_root, representative_path, representatives, execution_deadline=deadline)
+        executed = run_sql_batches(repository_root, representative_path, representatives, execution_deadline=deadline)
     except Exception:
         print("SQLSERVER_REGRESSION_PHASE representative=FAIL fullRegression=NOT_RUN", flush=True)
         raise
+    if representative_only:
+        print("SQLSERVER_REGRESSION_PHASE representative=PASS fullRegression=NOT_RUN", flush=True)
+        return executed
     print("SQLSERVER_REGRESSION_PHASE representative=PASS fullRegression=RUNNING", flush=True)
     # No subtraction, reuse of representative executions or renewed time budget.
     return run_sql_batches(repository_root, trx_path, expected, execution_deadline=deadline)
@@ -1010,6 +1014,8 @@ def main() -> int:
     parser.add_argument("--trx-output", type=Path)
     parser.add_argument("--proof-output", type=Path)
     parser.add_argument("--regression-output", type=Path)
+    parser.add_argument("--representative-only", action="store_true",
+                        help="Diagnose regression representatives only; exit 2 without a receipt on success.")
     parser.add_argument("--proof-directory", type=Path)
     parser.add_argument("--source-head")
     parser.add_argument("--tested-commit")
@@ -1017,6 +1023,8 @@ def main() -> int:
     parser.add_argument("--rcsi-result")
     args = parser.parse_args()
 
+    if args.representative_only and not args.regression_shard:
+        raise RuntimeError("Representative-only diagnosis requires regression-shard mode.")
     if not args.regression_shard and args.regression_output is not None:
         raise RuntimeError("Only regression mode can write a diagnostic regression receipt.")
 
@@ -1170,7 +1178,8 @@ def main() -> int:
         else:
             expected = (BROAD_EXECUTIONS if args.broad else regression_executions(args.regression_shard)[0]
                         if args.regression_shard else shard_executions(args.shard))
-            executed = (run_regression_batches(repository_root, trx_path, expected, args.regression_shard)
+            executed = (run_regression_batches(repository_root, trx_path, expected, args.regression_shard,
+                                               representative_only=args.representative_only)
                         if args.regression_shard else run_sql_batches(repository_root, trx_path, expected))
             if args.broad:
                 for module in INVENTORY_MODULES:
@@ -1185,6 +1194,10 @@ def main() -> int:
                 assert regression_path is not None and regression_receipt is not None
                 if expected_regression_receipt(args.regression_shard, args.source_head, args.tested_commit) != regression_receipt:
                     raise RuntimeError("SQL regression source inventory changed during execution.")
+                if args.representative_only:
+                    # Successful diagnosis is deliberately incomplete: block downstream
+                    # acceptance jobs and never publish a full regression receipt/PASS.
+                    return 2
                 temporary_receipt = regression_path.with_suffix(".tmp")
                 temporary_receipt.write_text(json.dumps(regression_receipt, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
                 temporary_receipt.replace(regression_path)

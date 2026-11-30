@@ -1126,6 +1126,93 @@ class RegressionShardTests(unittest.TestCase):
                 for name in arguments[arguments.index("--filter") + 1].split("|")})
             self.assertEqual(1, len({kwargs["execution_deadline"] for _, kwargs in native}))
 
+    def test_representative_only_main_is_incomplete_and_never_writes_a_receipt(self) -> None:
+        for shard in VERIFIER.SHARD_MODULES:
+            selected, _ = VERIFIER.regression_executions(shard)
+            representatives = VERIFIER.regression_representative_executions(shard, selected)
+            with self.subTest(shard=shard), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory); receipt = root / f"regression-{shard}.json"
+                receipt.write_text("stale-PASS")
+                trx = root / f"regression-{shard}.trx"
+                native_batches = []
+                def run(arguments, _root, **kwargs):
+                    if "--list-tests" in arguments:
+                        self.assertEqual(VERIFIER.BROAD_FILTER, arguments[arguments.index("--filter") + 1])
+                        return subprocess.CompletedProcess(arguments, 0, stdout="\n".join(VERIFIER.BROAD_EXPECTED_TESTS), stderr="")
+                    if "--results-directory" in arguments:
+                        names = [name.removeprefix("FullyQualifiedName=")
+                                 for name in arguments[arguments.index("--filter") + 1].split("|")]
+                        batch = {name: representatives[name] for name in names}
+                        native_batches.append(batch)
+                        logger = next(arg for arg in arguments if arg.startswith("trx;LogFileName="))
+                        (root / logger.split("=", 1)[1]).write_text(broad_trx(batch), encoding="utf-8")
+                    return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+                with (mock.patch.object(VERIFIER, "resolve_regression_path", return_value=receipt),
+                      mock.patch.object(VERIFIER, "resolve_trx_path", return_value=trx),
+                      mock.patch.object(VERIFIER, "run_checked", side_effect=run),
+                      mock.patch.object(VERIFIER, "run_sql_batches", wraps=VERIFIER.run_sql_batches) as batcher,
+                      mock.patch.object(VERIFIER, "expected_regression_receipt", wraps=VERIFIER.expected_regression_receipt) as source,
+                      mock.patch.object(VERIFIER, "expected_shard_proof", side_effect=AssertionError("must not produce acceptance proof")),
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", shard, "--representative-only", "--regression-output", receipt.name, "--trx-output", trx.name, "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                      mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"}),
+                      contextlib.redirect_stdout(io.StringIO()) as output):
+                    self.assertEqual(2, VERIFIER.main())
+                    self.assertEqual(2, source.call_count)
+                    batcher.assert_called_once()
+                    self.assertEqual((REPOSITORY_ROOT, trx.with_name(f"{trx.stem}.representative.trx"), representatives), batcher.call_args.args)
+                    self.assertIn("execution_deadline", batcher.call_args.kwargs)
+                    self.assertEqual(representatives, {name: count for batch in native_batches for name, count in batch.items()})
+                self.assertIn("representative=PASS fullRegression=NOT_RUN", output.getvalue())
+                self.assertNotIn(": PASS", output.getvalue())
+                self.assertNotIn("fullRegression=RUNNING", output.getvalue())
+                self.assertFalse(receipt.exists())
+                self.assertFalse(list(root.glob("*.tmp")))
+                self.assertFalse(list(root.glob("proof-*.json")))
+
+    def test_representative_only_failure_is_not_incomplete_success(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            trx = Path(directory) / "regression-A.trx"
+            expected, _ = VERIFIER.regression_executions("A")
+            with (mock.patch.object(VERIFIER, "run_sql_batches", side_effect=VERIFIER.NativeTestFailure(1)) as batcher,
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                with self.assertRaises(VERIFIER.NativeTestFailure):
+                    VERIFIER.run_regression_batches(REPOSITORY_ROOT, trx, expected, "A", representative_only=True)
+                batcher.assert_called_once()
+            self.assertIn("representative=FAIL fullRegression=NOT_RUN", output.getvalue())
+            self.assertNotIn("representative=PASS", output.getvalue())
+
+    def test_representative_only_rejects_non_regression_modes_before_execution(self) -> None:
+        for mode in (["--broad"], ["--rcsi"], ["--shard", "A"], ["--aggregate"]):
+            with (self.subTest(mode=mode),
+                  mock.patch.object(sys, "argv", ["verifier", *mode, "--representative-only"]),
+                  mock.patch.object(VERIFIER, "run_checked") as runner):
+                with self.assertRaisesRegex(RuntimeError, "requires regression-shard"):
+                    VERIFIER.main()
+                runner.assert_not_called()
+
+    def test_representative_only_preserves_discovery_source_and_failure_guards(self) -> None:
+        expected, _ = VERIFIER.regression_executions("A")
+        representatives = VERIFIER.regression_representative_executions("A", expected)
+        receipt_data = VERIFIER.expected_regression_receipt("A", self.SOURCE, self.TESTED)
+        for failure in ("discovery", "source", "native"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                receipt = Path(directory) / "regression-A.json"; receipt.write_text("stale-PASS")
+                with (mock.patch.object(VERIFIER, "resolve_regression_path", return_value=receipt),
+                      mock.patch.object(VERIFIER, "resolve_trx_path", return_value=Path(directory) / "regression-A.trx"),
+                      mock.patch.object(VERIFIER, "run_checked", return_value=subprocess.CompletedProcess([], 0, stdout="" if failure == "discovery" else "\n".join(VERIFIER.BROAD_EXPECTED_TESTS), stderr="")),
+                      mock.patch.object(VERIFIER, "expected_regression_receipt", side_effect=[receipt_data, {} if failure == "source" else receipt_data]),
+                      mock.patch.object(VERIFIER, "run_sql_batches", side_effect=VERIFIER.NativeTestFailure(1) if failure == "native" else None, return_value=representatives) as batcher,
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--representative-only", "--regression-output", receipt.name, "--trx-output", "regression-A.trx", "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                      mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"}),
+                      contextlib.redirect_stdout(io.StringIO()) as output):
+                    # These remain failures handled by the unchanged CLI exit-1 path,
+                    # rather than the successful-but-incomplete diagnostic exit 2.
+                    with self.assertRaises(RuntimeError): VERIFIER.main()
+                    self.assertEqual(0 if failure == "discovery" else 1, batcher.call_count)
+                self.assertFalse(receipt.exists())
+                self.assertNotIn(": PASS", output.getvalue())
+                self.assertNotIn("fullRegression=RUNNING", output.getvalue())
+
     def test_invalid_manifest_or_commit_clears_only_the_bounded_old_receipt(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); receipt = root / "regression-A.json"
