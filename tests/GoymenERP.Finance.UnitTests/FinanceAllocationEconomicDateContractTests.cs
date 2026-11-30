@@ -13,6 +13,47 @@ namespace GoymenERP.Finance.UnitTests;
 
 public sealed class FinanceAllocationEconomicDateContractTests
 {
+    [Theory]
+    [InlineData(false, -1)][InlineData(true, -1)]
+    [InlineData(false, 0)][InlineData(true, 0)]
+    [InlineData(false, 1)][InlineData(true, 1)]
+    [InlineData(false, null)][InlineData(true, null)]
+    public void Release_cannot_predate_a_known_allocation_and_preserves_unknown_history(bool payment, int? dayOffset)
+    {
+        var company = Guid.NewGuid(); var currency = Guid.NewGuid(); var source = Guid.NewGuid();
+        var id = Guid.NewGuid(); var originalDate = new DateOnly(2026, 11, 30);
+        var item = new FinanceOpenItemRow { Id = Guid.NewGuid(), CompanyId = company, CurrencyId = currency,
+            Direction = payment ? FinanceOpenItemDirectionCodes.Payable : FinanceOpenItemDirectionCodes.Receivable,
+            OriginalAmountText = "100.00", OutstandingAmountText = "75.00", Status = FinanceOpenItemStatuses.Open, Version = 2 };
+        var request = new ReleaseFinanceAllocationRequest(id, "1", "2", "SENTETIK",
+            dayOffset.HasValue ? originalDate.AddDays(dayOffset.Value) : originalDate.AddDays(-1));
+        DateOnly? economicDate = dayOffset.HasValue ? originalDate : null;
+        FinanceAllocationMutation Release() => payment
+            ? FinanceAllocationPolicy.ReleasePayment(new FinancePaymentAllocationRow { Id = id, CompanyId = company,
+                PaymentId = source, OpenItemId = item.Id, CurrencyId = currency, AmountText = "25.00", Version = 1,
+                Status = FinanceAllocationStatuses.Active, EconomicDate = economicDate }, item,
+                new FinancePaymentAllocationStateRow { CompanyId = company, PaymentId = source, CurrencyId = currency,
+                    OriginalAmountText = "100.00", UnallocatedAmountText = "75.00", Version = 1 }, request)
+            : FinanceAllocationPolicy.Release(new FinanceAllocationRow { Id = id, CompanyId = company,
+                SourceId = source, OpenItemId = item.Id, CurrencyId = currency, AmountText = "25.00", Version = 1,
+                Status = FinanceAllocationStatuses.Active, EconomicDate = economicDate }, item,
+                new FinanceSourceAllocationStateRow { CompanyId = company, SourceId = source, CurrencyId = currency,
+                    OriginalAmountText = "100.00", UnallocatedAmountText = "75.00", Version = 1 }, request);
+
+        if (dayOffset < 0)
+        {
+            var exception = Assert.Throws<FinanceAllocationPolicyException>(() => Release());
+            Assert.Equal("economicDate", exception.Field);
+            Assert.Equal("finance_allocation_economic_date_invalid", exception.Code);
+        }
+        else
+        {
+            var result = Release();
+            Assert.Equal("100.00", result.SourceUnallocated);
+            Assert.Equal("100.00", result.OpenItemOutstanding);
+        }
+    }
+
     [Fact]
     public void Migration_retains_unknown_history_and_refuses_dated_fact_loss_before_dropping_columns()
     {
