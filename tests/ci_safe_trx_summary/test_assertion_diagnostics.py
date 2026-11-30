@@ -127,6 +127,31 @@ class ClosedAssertionDiagnosticsTests(unittest.TestCase):
         group = self.group("\n ---> Microsoft.Data.SqlClient.SqlException (0x80131904): private-data", stack="")
         self.assertEqual("sql_client", group["exceptionKind"])
 
+    def test_native_delegation_stages_and_work_decision_alias_never_export_exception_data(self):
+        private = "DO_NOT_EXPORT SELECT * FROM private_table actor=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee recipient=secret@example.test"
+        for code in SUMMARY.NATIVE_DELEGATION_DIAGNOSTIC_CODES:
+            for chunk in (1, 17, 1024):
+                with self.subTest(code=code, chunk=chunk):
+                    message = ("System.InvalidOperationException : CI_SAFE_DIAGNOSTIC:" + code + " " + private
+                               + "\n---- GoymenERP.Api.WorkRuntime.WorkDecisionException : " + private)
+                    group = self.group(message, stack="", chunk=chunk)
+                    self.assertEqual(code, group["diagnosticCode"])
+                    self.assertEqual("invalid_operation", group["exceptionKind"])
+                    self.assertEqual("work_decision", group["causeKind"])
+                    encoded = json.dumps(group)
+                    for value in ("DO_NOT_EXPORT", "SELECT", "private_table", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "secret@example.test"):
+                        self.assertNotIn(value, encoded)
+        for bad in ("native_delegation_lock_probe_0", "native_delegation_lock_probe_14", "native_delegation_lock_probe_01",
+                    "native_delegation_seed_private", "native_delegation_work_migrate_private"):
+            self.assertNotIn("diagnosticCode", self.group("CI_SAFE_DIAGNOSTIC:" + bad, stack=""))
+        for name in ("Other.GoymenERP.Api.WorkRuntime.WorkDecisionException", "GoymenERP.Api.WorkRuntime.WorkDecisionExceptionOtherException"):
+            self.assertEqual("unknown", self.group(name + " : " + private, stack="")["exceptionKind"])
+
+    def test_passed_or_skipped_native_delegation_markers_and_private_exceptions_are_not_diagnostics(self):
+        message = "GoymenERP.Api.WorkRuntime.WorkDecisionException : CI_SAFE_DIAGNOSTIC:native_delegation_seed DO_NOT_EXPORT"
+        for outcome in ("Passed", "Skipped"):
+            self.assertEqual({}, self.group(message, stack="", outcome=outcome))
+
     def test_unknown_header_is_closed_and_later_quoted_headers_are_ignored(self):
         group = self.group("Private.SecretException: private-data", stack="")
         self.assertEqual("unknown", group["exceptionKind"])

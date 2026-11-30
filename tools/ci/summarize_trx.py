@@ -58,6 +58,10 @@ FINANCE_WORK_LEGACY_DIAGNOSTIC_CODES = frozenset(
         "finance_work_legacy_command_insert",
     }
 )
+NATIVE_DELEGATION_DIAGNOSTIC_CODES = frozenset(
+    {"native_delegation_seed", "native_delegation_work_migrate"}
+    | {f"native_delegation_lock_probe_{number}" for number in range(1, 14)}
+)
 DIAGNOSTIC_CODES = frozenset(
     {
         "product_price_list_startup_ef_db_update",
@@ -120,7 +124,7 @@ DIAGNOSTIC_CODES = frozenset(
         "product_technical_release_rollback_unreferenced",
         "product_technical_release_rollback_reapply",
     }
-).union(FINANCE_WORK_LEGACY_DIAGNOSTIC_CODES)
+).union(FINANCE_WORK_LEGACY_DIAGNOSTIC_CODES, NATIVE_DELEGATION_DIAGNOSTIC_CODES)
 # TRX files cannot establish discovery equivalence, verifier success, or whether
 # subsequent batches ran. These additive fields deliberately never certify a job.
 TRX_EVIDENCE_SCOPE = {
@@ -132,7 +136,7 @@ TRX_EVIDENCE_SCOPE = {
 SQL_PROVIDER_HEADER = "Microsoft.Data.SqlClient.SqlException (0x80131904)"
 SQL_XUNIT_PROVIDER_HEADER = re.compile(r"(?m)^(?:(?:----)+ )?Microsoft\.Data\.SqlClient\.SqlException : ")
 
-SQL_ERROR_NUMBERS = frozenset({"468", "207", "208", "547", "2601", "2627", "2714", "1776", "1205", "-2", "4060", "18456"})
+SQL_ERROR_NUMBERS = frozenset({"468", "207", "208", "547", "2601", "2627", "2714", "1776", "1205", "1222", "-2", "4060", "18456"})
 SQL_ERROR_RECORD = re.compile(
     r"(?m)^Error Number:(-?(?:0|[1-9][0-9]{0,9})),State:(0|[1-9][0-9]{0,2}),Class:(0|[1-9][0-9]{0,2})[ \t]*\r?$"
 )
@@ -145,6 +149,7 @@ ASSERTION_KINDS = frozenset({
 })
 ASSERTION_HEADER = re.compile(r"(?m)^Assert\.([A-Za-z]+)\(\) Failure(?=:|$)")
 EXCEPTION_KINDS = {
+    "GoymenERP.Api.WorkRuntime.WorkDecisionException": "work_decision",
     "System.InvalidOperationException": "invalid_operation",
     "System.ArgumentException": "argument",
     "System.ArgumentNullException": "argument_null",

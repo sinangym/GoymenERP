@@ -89,6 +89,14 @@ class SqlErrorDiagnosticTests(unittest.TestCase):
                 expected = "sql_error_timeout" if number == "-2" else "sql_error_" + number
                 self.assertEqual(expected, self.code(HEADER + "\nError Number:" + number + ",State:0,Class:16"))
 
+    def test_native_delegation_lock_timeout_keeps_only_the_reviewed_1222_category(self):
+        message = (HEADER + ": DO_NOT_EXPORT private-table private-host C:/private-path"
+                   + " actor=987654321987654321 SELECT * FROM private-table\nError Number:1222,State:51,Class:16")
+        for chunk in (1, 17, 1024):
+            self.assertEqual("sql_error_1222", self.code(message, chunk=chunk))
+        for number in ("01222", "12220", "12221"):
+            self.assertEqual("sql_error_unknown", self.code(HEADER + "\nError Number:" + number + ",State:0,Class:16"))
+
     def test_unknown_malformed_overflow_and_conflicting_records_cannot_export_numbers(self):
         records = (
             "Error Number:987654321987654321,State:0,Class:16",

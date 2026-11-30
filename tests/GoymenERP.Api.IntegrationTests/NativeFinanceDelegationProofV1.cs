@@ -94,7 +94,8 @@ internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAs
                 catch(Exception error)
                 {
                     // The loop is the fixed thirteen-probe source list above. Never include SQL, parameters or messages.
-                    throw new InvalidOperationException("CI_SAFE_DIAGNOSTIC:native_delegation_lock_probe_"+(checkedLocks+1),error);
+                    throw new InvalidOperationException("CI_SAFE_DIAGNOSTIC:native_delegation_lock_probe_"
+                        +(checkedLocks+1).ToString(System.Globalization.CultureInfo.InvariantCulture),error);
                 }
             }
         Assert.Equal(13,checkedLocks);
