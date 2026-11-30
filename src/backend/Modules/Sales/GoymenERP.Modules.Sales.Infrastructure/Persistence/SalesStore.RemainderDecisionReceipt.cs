@@ -23,7 +23,7 @@ public sealed partial class SalesStore
         if (expected < 1 || expected == long.MaxValue || response.Detail.Draft.Id != draftId || response.OriginalCorrelationId.Length == 0) return response;
         var key = IdempotencyKeyHash(state.Envelope.IdempotencyKey);
         var rows = await RemainderReadAsync(() => (from attempt in dbContext.DraftAttempts.AsNoTracking()
-            join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)attempt.CompanyId, attempt.IdempotencyKeyHash, CorrelationId = EF.Functions.Collate(attempt.CorrelationId, SalesDbContext.IdentityCollation) } equals new { audit.CompanyId, IdempotencyKeyHash = EF.Functions.Collate(audit.IdempotencyKeyHash!, SalesDbContext.IdentityCollation), CorrelationId = EF.Functions.Collate(audit.CorrelationId, SalesDbContext.IdentityCollation) }
+            join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)attempt.CompanyId, attempt.IdempotencyKeyHash, CorrelationId = EF.Functions.Collate(attempt.CorrelationId, ReceiptIdentityCollation) } equals new { audit.CompanyId, IdempotencyKeyHash = EF.Functions.Collate(audit.IdempotencyKeyHash!, ReceiptIdentityCollation), CorrelationId = EF.Functions.Collate(audit.CorrelationId, ReceiptIdentityCollation) }
             join decision in dbContext.DraftRemainderDecisions.AsNoTracking() on new { attempt.CompanyId, Id = attempt.DraftId } equals new { decision.CompanyId, Id = (Guid?)decision.DraftId }
             where attempt.CompanyId == state.CompanyId && attempt.DraftId == draftId && attempt.CommandName == state.Command && attempt.IdempotencyKeyHash == key
                 && attempt.ActorId == state.Envelope.ActorId && audit.ActorId == state.Envelope.ActorId && audit.PermissionCode == SalesPermissionManifestV1.OrdersApprove
@@ -49,7 +49,7 @@ public sealed partial class SalesStore
         {
             var company = RequireResolvedCompany();
             var candidates = await RemainderReadAsync(() => (from attempt in dbContext.DraftAttempts.AsNoTracking()
-                join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)attempt.CompanyId, attempt.IdempotencyKeyHash, CorrelationId = EF.Functions.Collate(attempt.CorrelationId, SalesDbContext.IdentityCollation) } equals new { audit.CompanyId, IdempotencyKeyHash = EF.Functions.Collate(audit.IdempotencyKeyHash!, SalesDbContext.IdentityCollation), CorrelationId = EF.Functions.Collate(audit.CorrelationId, SalesDbContext.IdentityCollation) }
+                join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)attempt.CompanyId, attempt.IdempotencyKeyHash, CorrelationId = EF.Functions.Collate(attempt.CorrelationId, ReceiptIdentityCollation) } equals new { audit.CompanyId, IdempotencyKeyHash = EF.Functions.Collate(audit.IdempotencyKeyHash!, ReceiptIdentityCollation), CorrelationId = EF.Functions.Collate(audit.CorrelationId, ReceiptIdentityCollation) }
                 join decision in dbContext.DraftRemainderDecisions.AsNoTracking() on new { attempt.CompanyId, Id = attempt.DraftId } equals new { decision.CompanyId, Id = (Guid?)decision.DraftId }
                 where attempt.CompanyId == company && attempt.DraftId == draftId && attempt.ActorId == actorId && audit.ActorId == actorId
                     && audit.PermissionCode == SalesPermissionManifestV1.OrdersApprove

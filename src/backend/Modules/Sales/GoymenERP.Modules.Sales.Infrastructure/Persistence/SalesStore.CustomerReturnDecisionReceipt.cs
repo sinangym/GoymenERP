@@ -19,8 +19,8 @@ public sealed partial class SalesStore
             || response.OriginalDecisionReceipt is not null) return response;
         var key = IdempotencyKeyHash(state.Envelope.IdempotencyKey);
         var artifacts = await CustomerReturnDecisionReadAsync(() => (from a in dbContext.CustomerReturnAttempts.AsNoTracking()
-            join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)a.CompanyId, a.IdempotencyKeyHash, CorrelationId = EF.Functions.Collate(a.CorrelationId, SalesDbContext.IdentityCollation) }
-                equals new { audit.CompanyId, IdempotencyKeyHash = EF.Functions.Collate(audit.IdempotencyKeyHash!, SalesDbContext.IdentityCollation), CorrelationId = EF.Functions.Collate(audit.CorrelationId, SalesDbContext.IdentityCollation) }
+            join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)a.CompanyId, a.IdempotencyKeyHash, CorrelationId = EF.Functions.Collate(a.CorrelationId, ReceiptIdentityCollation) }
+                equals new { audit.CompanyId, IdempotencyKeyHash = EF.Functions.Collate(audit.IdempotencyKeyHash!, ReceiptIdentityCollation), CorrelationId = EF.Functions.Collate(audit.CorrelationId, ReceiptIdentityCollation) }
             where a.CompanyId == state.CompanyId && a.TargetId == returnId && a.CustomerReturnId == returnId && a.CommandName == state.Command
                 && a.IdempotencyKeyHash == key && a.RequestHash == state.Hash && a.ActorId == state.Envelope.ActorId && audit.ActorId == state.Envelope.ActorId
                 && audit.EntityType == CustomerReturnEntityType && audit.EntityId == returnId.ToString() && audit.PermissionCode == SalesPermissionManifestV1.ReturnsApprove
@@ -44,8 +44,8 @@ public sealed partial class SalesStore
             var company = RequireResolvedCompany();
             // Exact native decision identity/actor/version filters precede the ambiguity bound; no all-history scan.
             var artifacts = await CustomerReturnDecisionReadAsync(() => (from a in dbContext.CustomerReturnAttempts.AsNoTracking()
-                join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)a.CompanyId, a.IdempotencyKeyHash, CorrelationId = EF.Functions.Collate(a.CorrelationId, SalesDbContext.IdentityCollation) }
-                    equals new { audit.CompanyId, IdempotencyKeyHash = EF.Functions.Collate(audit.IdempotencyKeyHash!, SalesDbContext.IdentityCollation), CorrelationId = EF.Functions.Collate(audit.CorrelationId, SalesDbContext.IdentityCollation) }
+                join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)a.CompanyId, a.IdempotencyKeyHash, CorrelationId = EF.Functions.Collate(a.CorrelationId, ReceiptIdentityCollation) }
+                    equals new { audit.CompanyId, IdempotencyKeyHash = EF.Functions.Collate(audit.IdempotencyKeyHash!, ReceiptIdentityCollation), CorrelationId = EF.Functions.Collate(audit.CorrelationId, ReceiptIdentityCollation) }
                 where a.CompanyId == company && a.TargetId == returnId && a.CustomerReturnId == returnId && a.ActorId == actorId && audit.ActorId == actorId
                     && audit.EntityType == CustomerReturnEntityType && audit.EntityId == returnId.ToString() && audit.PermissionCode == SalesPermissionManifestV1.ReturnsApprove
                     && audit.EntityVersionBefore == expectedVersion && audit.EntityVersionAfter == expectedVersion + 1
