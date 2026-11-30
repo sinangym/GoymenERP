@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
@@ -229,14 +229,25 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
         if (!company.IsResolved || company.CompanyId == Guid.Empty || !user.CanAccessCompany(company.CompanyId))
             throw new PurchasingServiceException(403, "forbidden");
         var companyId = company.CompanyId; var actor = user.UserId;
-        var measured = await authority.RevalidatePermissionScopeAsync(permission, companyId, token);
-        if (!measured.IsGranted || !measured.IsCompanyWide || !Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
-        var price = await authority.RevalidatePermissionScopeAsync(PurchasingPermissionManifestV1.OrdersPriceRead, companyId, token);
-        if (!price.IsGranted || !price.IsCompanyWide || !Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
-        // The price permission is another owner await; the native operation must still be authorized after it.
-        measured = await authority.RevalidatePermissionScopeAsync(permission, companyId, token);
-        if (!measured.IsGranted || !measured.IsCompanyWide || !Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
-        return new(companyId, actor, permission, measured.RoleCodes.Order(StringComparer.Ordinal).ToArray());
+        token.ThrowIfCancellationRequested();
+        string[] required = [permission, PurchasingPermissionManifestV1.OrdersPriceRead];
+        AuthorityRevalidationBatch? image;
+        try { image = await authority.RevalidatePermissionScopesAsync(required, companyId, token); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        { token.ThrowIfCancellationRequested(); throw new PurchasingServiceException(503, "service_unavailable"); }
+        token.ThrowIfCancellationRequested();
+        if (!Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
+        if (image is { IsDenied: true } && image.CompanyId == companyId)
+            throw new PurchasingServiceException(403, "forbidden");
+        if (image is null || image.IsDenied || image.CompanyId != companyId || image.ActorId != actor
+            || image.Snapshot is null || image.Snapshot.PermissionScopes.Count != required.Length
+            || required.Any(name => !image.Snapshot.PermissionScopes.ContainsKey(name)))
+            throw new PurchasingServiceException(503, "service_unavailable");
+        if (!image.Snapshot.AllowedCompanyIds.Contains(companyId)
+            || required.Any(name => image.Snapshot.PermissionScopes[name] is not { IsGranted: true, IsCompanyWide: true }))
+            throw new PurchasingServiceException(403, "forbidden");
+        return new(companyId, actor, permission,
+            image.Snapshot.PermissionScopes[permission].RoleCodes.Order(StringComparer.Ordinal).ToArray());
     }
 
     private async Task FenceAsync(Scope scope, CancellationToken token)

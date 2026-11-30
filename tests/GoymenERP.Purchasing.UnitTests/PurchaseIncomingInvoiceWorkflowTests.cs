@@ -1,4 +1,4 @@
-using GoymenERP.BuildingBlocks.Multitenancy;
+﻿using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application;
@@ -251,7 +251,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
     private static PurchasingCommandMetadata Metadata(string key) => new("SENTETIK-" + key, "SENTETIK-correlation", "SENTETIK-cause", Now);
     private sealed class World
     {
-        public World(bool withVariance = false, bool recorded = false) { Company.Set(PurchaseIncomingInvoiceWorkflowTests.Company); Store = new(Invoice(withVariance, !recorded)); }
+        public World(bool withVariance = false, bool recorded = false) { Company.Set(PurchaseIncomingInvoiceWorkflowTests.Company); Store = new(Invoice(withVariance, !recorded)); Authority.ActorSource = () => User.Actor; }
         public MutableCompany Company { get; } = new();
         public UserStub User { get; } = new();
         public Authority Authority { get; } = new();
@@ -290,6 +290,25 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
     }
     private sealed class Authority : IErpAuthorityRevalidationService
     {
+        public Func<string> ActorSource { get; set; } = () => "SENTETIK-actor";
+        public string? BatchFault { get; set; }
+        public Action? BeforeBatch { get; set; }
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            BeforeBatch?.Invoke();
+            // Synthetic owner state is sampled once, after all deliberately injected mutations.
+            foreach (var permission in permissions) AfterMeasure?.Invoke(permission);
+            if (BatchFault == "unsupported") return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var scopes = permissions.ToDictionary(permission => permission, permission => new PermissionScope(permission != Denied,
+                BatchFault != "scoped", new HashSet<string> { "SENTETIK-role" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            if (BatchFault == "missing") scopes.Remove(permissions.First());
+            if (BatchFault == "extra") scopes.Add("SENTETIK-extra", PermissionScope.Denied);
+            var snapshot = new AuthorizationSnapshot("SENTETIK-native-image",
+                BatchFault == "membership" ? new HashSet<Guid>() : new HashSet<Guid> { companyId }, scopes);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(BatchFault == "company" ? Guid.NewGuid() : companyId,
+                BatchFault == "actor" ? "SENTETIK-other" : ActorSource(), snapshot));
+        }
         public string? Denied { get; set; }
         public Action<string>? AfterMeasure;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
