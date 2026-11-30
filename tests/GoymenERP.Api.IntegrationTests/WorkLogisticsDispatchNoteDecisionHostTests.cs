@@ -102,21 +102,33 @@ public sealed class WorkLogisticsDispatchNoteDecisionHostTests
         Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => r.Host.PreviewAsync(r.Source.Kind, Note, default))).Status);
     }
 
+    [Fact]
+    public async Task Selected_delegation_uses_explicit_lifetime_lease_and_preserves_native_positive_receipt()
+    {
+        var run = new Rig(); var delegation = Guid.NewGuid();
+        var answer = await run.Host.DecideAsync(run.Source.Kind, Note, new("7", true, null, delegation), "SENTETIK-key", default);
+        Assert.Equal(("Approved", false, "SENTETIK-work"), (answer.State, answer.Replayed, answer.OriginalCorrelationId));
+        Assert.Equal(new ApproveDispatchNoteRequest("7"), run.Captured); Assert.Equal(1, run.Calls);
+        Assert.Equal(delegation, run.Lease.Opened); Assert.True(run.Lease.Completed); Assert.True(run.Lease.Disposed);
+    }
+
     private sealed class Rig
     {
         public readonly Source Source = new(); public readonly RecordingAuthority Raw = new(); public readonly Delegations Delegations = new();
+        public readonly ControlledLease Lease;
         public readonly WorkDecisionHostV1 Host; public int Calls; public bool Effect, Replayed; public string? ReceiptFault;
         public Guid InstructionId, NoteId; public ApproveDispatchNoteRequest? Captured; public LogisticsCommandMetadata? Metadata;
         public Action? BeforeNativeFence; public LogisticsInstructionServiceException? Refusal;
         public Rig(string actor = Actor)
         {
+            Lease = new(Delegations);
             var company = new CompanyContext(); company.Set(Company); var correlation = new CorrelationContext(); correlation.Set("SENTETIK-work", null, "Web", null, null);
             var execution = new WorkDecisionExecutionFenceV1(); var authority = new WorkDecisionAuthorityV1(Raw, execution);
             var owner = DispatchProxy.Create<ILogisticsInstructionService, WorkPurchasingRequestDecisionHostTests.NativeOwnerProxy>();
             ((WorkPurchasingRequestDecisionHostTests.NativeOwnerProxy)(object)owner).Handler = (method, args) =>
                 method.Name == nameof(ILogisticsInstructionService.ApproveDispatchNoteAsync) ? Invoke(args, authority) : throw new NotSupportedException();
             Host = new(company, new WorkInventoryTransferLossDecisionHostTests.LossUser(Company, actor), correlation, authority,
-                [Source], Delegations, execution, null!, null!, logisticsInstructions: owner);
+                [Source], Delegations, execution, null!, null!, logisticsInstructions: owner, delegationLeases: Lease);
         }
         private async Task<LoadingInstructionResponse> Invoke(object?[] args, IErpAuthorityRevalidationService authority)
         {
@@ -162,6 +174,20 @@ public sealed class WorkLogisticsDispatchNoteDecisionHostTests
         public readonly WorkInventoryTransferLossDecisionHostTests.LossAuthority Inner = new(); public List<string> Permissions = [];
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         { Permissions.Add(permission); return Inner.RevalidatePermissionScopeAsync(permission, companyId, token); }
+    }
+    // Host-only controlled lifetime; actual locks and expiry use native SQL acceptance.
+    private sealed class ControlledLease(Delegations reader) : IWorkDecisionDelegationLeaseFactoryV1, IWorkDecisionDelegationLeaseV1
+    {
+        public Guid Opened; public bool Completed, Disposed;
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            if (await reader.FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
+            Opened = id; return this;
+        }
+        public void RequireCurrent(CancellationToken token)
+        { token.ThrowIfCancellationRequested(); Assert.False(Disposed); if (!reader.Live) throw new WorkDecisionException(403); }
+        public void RequireOwnerCompleted(CancellationToken token) { RequireCurrent(token); Completed = true; }
+        public void Dispose() { Assert.False(Disposed); Disposed = true; }
     }
     private sealed class Delegations : IWorkDelegationReaderV1
     {

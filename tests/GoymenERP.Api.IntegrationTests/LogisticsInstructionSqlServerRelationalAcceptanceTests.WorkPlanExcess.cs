@@ -47,19 +47,9 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     [SqlServerFact]
     public async Task Work_plan_excess_late_delegation_loss_rolls_back_real_capacity_attempt_and_audit_before_retry()
     {
-        await using var run = await Run.StartAsync(); var probe = new PlanApprovalProbe(); await using var frame = OwnedPlanExcessFrame(run, probe);
-        var (instruction, exception) = await SeedOwnedPlanException(run, frame); var before = await run.CountsAsync(instruction); var revoked = true;
-        var host = PlanExcessWorkHost(frame, () => !revoked || !probe.Saved, "SENTETIK-work-late");
-        var body = new WorkDecisionRequestV1("1", true, null, Guid.NewGuid(), LogisticsPlanExcess: new("3"));
-        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.LogisticsPlanExcess,
-            exception, body, "px-work-late", default))).Status);
-        Assert.True(probe.Saved); Assert.Equal(before, await run.CountsAsync(instruction));
-        Assert.False(frame.Writer.HasPendingDrafts); Assert.Empty(frame.Db.ChangeTracker.Entries()); Assert.Null(frame.Db.Database.CurrentTransaction);
-        Assert.Equal(0m, await frame.Db.Lines.Select(value => value.ApprovedPlanExcess).SingleAsync());
-        revoked = false;
-        var approved = await host.DecideAsync(WorkDecisionHostV1.LogisticsPlanExcess, exception, body, "px-work-late", default);
-        Assert.Equal(("Approved", false), (approved.State, approved.Replayed));
-        Assert.Equal(20m, await frame.Db.Lines.Select(value => value.ApprovedPlanExcess).SingleAsync());
+        // Actual Work/Identity lease expiry replaces the old boolean reader. Native SQL capacity,
+        // original counts, clean rollback, actual Audit and same-key retry assertions remain in the cohort proof.
+        await LogisticsDelegationBoundaryAsync("save-expiry");
     }
 
     [SqlServerFact]

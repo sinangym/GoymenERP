@@ -134,16 +134,28 @@ public sealed class WorkLogisticsPlanExcessDecisionHostTests
         Assert.False(run.Owner.Effect); Assert.True(run.Delegations.Calls >= 2);
     }
 
+    [Fact]
+    public async Task Selected_delegation_uses_explicit_lifetime_lease_and_preserves_native_positive_receipt()
+    {
+        var run = new Run(); var delegation = Guid.NewGuid();
+        var answer = await run.Host.DecideAsync(run.Source.Kind, Item, Body() with { DelegationId = delegation }, "original-key", default);
+        Assert.Equal(("Approved", true, "SENTETIK-original"), (answer.State, answer.Replayed, answer.OriginalCorrelationId));
+        Assert.Equal(new ApproveLogisticsPlanExcessV1("1", "3"), run.Owner.Body);
+        Assert.Equal(delegation, run.Lease.Opened); Assert.True(run.Lease.Completed); Assert.True(run.Lease.Disposed);
+    }
+
     private sealed class Run
     {
         public readonly Source Source = new(); public readonly RawAuthority Raw = new(); public readonly Delegations Delegations = new();
         public readonly Owner Owner; public readonly WorkDecisionHostV1 Host;
+        public readonly ControlledLease Lease;
         public Run()
         {
             var company = new CompanyContext(); company.Set(Company); var correlation = new CorrelationContext(); correlation.Set("SENTETIK-correlation", null, "Web", null, null);
             var fence = new WorkDecisionExecutionFenceV1(); var authority = new WorkDecisionAuthorityV1(Raw, fence);
             Owner = new(authority);
-            Host = new(company, new User(), correlation, authority, [Source], Delegations, fence, null!, null!, logisticsPlanExcess: Owner);
+            Lease = new(Delegations);
+            Host = new(company, new User(), correlation, authority, [Source], Delegations, fence, null!, null!, logisticsPlanExcess: Owner, delegationLeases: Lease);
         }
     }
     private sealed class Source : IWorkApprovalDecisionSourceV1
@@ -184,6 +196,20 @@ public sealed class WorkLogisticsPlanExcessDecisionHostTests
         public bool Allowed = true;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default) =>
             Task.FromResult(Allowed ? new PermissionScope(true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
+    }
+    // Host-only controlled lifetime; actual locks and expiry use native SQL acceptance.
+    private sealed class ControlledLease(Delegations reader) : IWorkDecisionDelegationLeaseFactoryV1, IWorkDecisionDelegationLeaseV1
+    {
+        public Guid Opened; public bool Completed, Disposed;
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            if (await reader.FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
+            Opened = id; return this;
+        }
+        public void RequireCurrent(CancellationToken token)
+        { token.ThrowIfCancellationRequested(); Assert.False(Disposed); reader.Calls++; if (!reader.Allowed) throw new WorkDecisionException(403); }
+        public void RequireOwnerCompleted(CancellationToken token) { RequireCurrent(token); Completed = true; }
+        public void Dispose() { Assert.False(Disposed); Disposed = true; }
     }
     private sealed class Delegations : IWorkDelegationReaderV1
     {
