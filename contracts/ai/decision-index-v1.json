@@ -933,7 +933,7 @@
  "statistics": {
   "record_count": 1499,
   "conflict_count": 0,
-  "ambiguous_relation_count": 24,
+  "ambiguous_relation_count": 25,
   "status_counts": {
    "kilitli": 1470,
    "gecici": 7,
@@ -10347,7 +10347,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "SAT-D93",
+     "type": "genisletir",
+     "confidence": "belirsiz",
+     "extent": "tam_veya_belirsiz"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -10837,6 +10844,7 @@
    },
    "references": [
     "SAT-D54",
+    "SAT-D55",
     "DEC-FIN-010",
     "SAT-D94"
    ],
@@ -10940,6 +10948,14 @@
     {
      "type": "genisletir",
      "target": "SAT-D73",
+     "confidence": "belirsiz",
+     "extent": "tam_veya_belirsiz",
+     "line": 106,
+     "target_known": true
+    },
+    {
+     "type": "genisletir",
+     "target": "SAT-D74",
      "confidence": "belirsiz",
      "extent": "tam_veya_belirsiz",
      "line": 106,
@@ -11253,7 +11269,8 @@
    },
    "references": [
     "DEC-SAL-002",
-    "SAT-D104"
+    "SAT-D104",
+    "SAT-D111"
    ],
    "relations": [],
    "superseded_by": [],
@@ -11827,6 +11844,7 @@
    "references": [
     "SAT-D114",
     "SAT-D104",
+    "SAT-D111",
     "SAT-D105"
    ],
    "relations": [],
@@ -11950,7 +11968,8 @@
     "affected": "Vade hesaplayıcısı"
    },
    "references": [
-    "SAT-D129"
+    "SAT-D129",
+    "SAT-D131"
    ],
    "relations": [],
    "superseded_by": [],
@@ -12335,7 +12354,8 @@
     "affected": "API-41 (PR #865)"
    },
    "references": [
-    "SAT-D113"
+    "SAT-D113",
+    "SAT-D115"
    ],
    "relations": [],
    "superseded_by": [],
@@ -12433,7 +12453,8 @@
    },
    "references": [
     "SAT-D139",
-    "SAT-D74"
+    "SAT-D74",
+    "SAT-D93"
    ],
    "relations": [],
    "superseded_by": [],
@@ -16394,6 +16415,7 @@
    },
    "references": [
     "SAT-D90",
+    "SAT-D170",
     "SAT-D169",
     "SAT-D47"
    ],
@@ -16488,7 +16510,8 @@
    },
    "references": [
     "URT-D22",
-    "SAT-D128"
+    "SAT-D128",
+    "SAT-D152"
    ],
    "relations": [],
    "superseded_by": [],
@@ -16586,7 +16609,8 @@
     "SAT-D35",
     "SAT-D36",
     "SAT-D37",
-    "SAT-D1"
+    "SAT-D1",
+    "SAT-D2"
    ],
    "relations": [],
    "superseded_by": [],
@@ -16847,7 +16871,8 @@
     "affected": "Fatura kapısı (API-32), onay listesi (MOD-10), persona kartı"
    },
    "references": [
-    "SAT-D147"
+    "SAT-D147",
+    "SAT-D185"
    ],
    "relations": [],
    "superseded_by": [],
@@ -16919,6 +16944,7 @@
     "SAT-D63",
     "SAT-D145",
     "SAT-D146",
+    "SAT-D158",
     "SAT-D148",
     "SAT-D149",
     "SAT-D169",
@@ -16926,10 +16952,12 @@
     "SAT-D186",
     "SAT-D1",
     "SAT-D2",
+    "SAT-D37",
     "SAT-D3",
     "SAT-D4",
     "SAT-D6",
     "SAT-D24",
+    "SAT-D44",
     "SAT-D144",
     "SAT-D151",
     "SAT-D153",
@@ -17062,7 +17090,8 @@
     "affected": "Persona kartı: `counterparty.parties.create`, `.update.basic`, `counterparty.accounts.create`, `.status.update`"
    },
    "references": [
-    "SAT-D187"
+    "SAT-D187",
+    "SAT-D190"
    ],
    "relations": [],
    "superseded_by": [],
@@ -17380,7 +17409,8 @@
     "SAT-D186",
     "SAT-D88",
     "SAT-D106",
-    "SAT-D187"
+    "SAT-D187",
+    "SAT-D190"
    ],
    "relations": [],
    "superseded_by": [],
@@ -21400,6 +21430,7 @@
    },
    "references": [
     "SAT-D93",
+    "SAT-D97",
     "SAT-D259",
     "SAT-D271",
     "SAT-D269"
@@ -24997,7 +25028,8 @@
     "affected": "Aynı spec, atama durumları ve `/revoke`"
    },
    "references": [
-    "KIM-D1"
+    "KIM-D1",
+    "KIM-D5"
    ],
    "relations": [],
    "superseded_by": [],
@@ -25704,6 +25736,7 @@
    },
    "references": [
     "SAT-D154",
+    "SAT-D160",
     "DEC-FIN-009"
    ],
    "relations": [],
@@ -37155,7 +37188,8 @@
     "affected": "Ürün kartı içe aktarımı, birim dönüşümü"
    },
    "references": [
-    "KIM-D45"
+    "KIM-D45",
+    "KIM-D46"
    ],
    "relations": [],
    "superseded_by": [],
@@ -41624,7 +41658,8 @@
    },
    "references": [
     "SAT-D444",
-    "SAT-D392"
+    "SAT-D392",
+    "SAT-D393"
    ],
    "relations": [],
    "superseded_by": [],
@@ -42010,7 +42045,10 @@
    },
    "references": [
     "AI-D3",
+    "AI-D4",
+    "AI-D5",
     "AI-D6",
+    "AI-D7",
     "OPEN-014",
     "OPEN-020"
    ],
@@ -42136,7 +42174,8 @@
    },
    "references": [
     "AI-D1",
-    "AI-D3"
+    "AI-D3",
+    "AI-D4"
    ],
    "relations": [],
    "superseded_by": [
@@ -44222,7 +44261,8 @@
     "affected": null
    },
    "references": [
-    "AI-D30"
+    "AI-D30",
+    "AI-D39"
    ],
    "relations": [],
    "superseded_by": [],
@@ -44313,7 +44353,8 @@
     "affected": null
    },
    "references": [
-    "FNS-D99"
+    "FNS-D99",
+    "FNS-D116"
    ],
    "relations": [],
    "superseded_by": [],
@@ -44373,7 +44414,8 @@
     "affected": null
    },
    "references": [
-    "FNS-D58"
+    "FNS-D58",
+    "FNS-D82"
    ],
    "relations": [],
    "superseded_by": [],
@@ -44680,7 +44722,8 @@
     "affected": null
    },
    "references": [
-    "URN-D3"
+    "URN-D3",
+    "URN-D6"
    ],
    "relations": [],
    "superseded_by": [],
@@ -46109,6 +46152,7 @@
    },
    "references": [
     "AI-D3",
+    "AI-D4",
     "OPEN-014",
     "OPEN-020"
    ],
@@ -46390,7 +46434,8 @@
     "affected": "Tedarikçi iadesi belgesi"
    },
    "references": [
-    "SAT-D441"
+    "SAT-D441",
+    "SAT-D444"
    ],
    "relations": [],
    "superseded_by": [],
@@ -46480,7 +46525,9 @@
    },
    "references": [
     "SAT-D392",
-    "SAT-D371"
+    "SAT-D393",
+    "SAT-D371",
+    "SAT-D410"
    ],
    "relations": [],
    "superseded_by": [
@@ -46518,7 +46565,8 @@
     "affected": "Tedarikçi iadesi belgesi"
    },
    "references": [
-    "SAT-D451"
+    "SAT-D451",
+    "SAT-D453"
    ],
    "relations": [],
    "superseded_by": [],
@@ -46941,7 +46989,8 @@
    },
    "references": [
     "SAT-D456",
-    "SAT-D392"
+    "SAT-D392",
+    "SAT-D393"
    ],
    "relations": [],
    "superseded_by": [

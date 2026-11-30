@@ -113,7 +113,7 @@ EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2012
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'd38ce85c50d6f1159b84eb535ff3d666c0b77d2b1cb44be08dfb3e68411ca224'
+    '94123e270601213f9e7b742fdba0072bb2e30220e710216aa644fa326d248485'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",

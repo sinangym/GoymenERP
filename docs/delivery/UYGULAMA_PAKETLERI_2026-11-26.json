@@ -9849,7 +9849,15 @@
           "review": "K3A-001/P2 and K3A-002/P1 source findings addressed in next batch, not frozen2e. K3-B Finance chronology addressed in next batch. Both full reviews NO_APPROVE: unread scope and mandatory SQL/full CI remain. Original reviewers do not approve own later implementation.",
           "remaining": "Current CI results must finish before next remote candidate. Finish narrow source/test builds, frontend regressions, reference/hash/pin update at stable closure; then new exact-head full CI/SQL and two full independent K3. No main merge or activation.",
           "source_bytes": "55193d6ff:19 changed files byte-for-byte Git match;0CRLF; Windows proof only, no new Linux acceptance claim.",
-          "component_pins": "Recomputed exact finance/inventory/logistics inventory and native delegation lease fingerprints; retained all existing facts/predicates/database API counts. Risky aggregate/catalog rebind remains pending stable batch."
+          "component_pins": "568b346f2:2 targeted architecture facts PASS/0FAIL/0SKIP20s; exact finance/inventory/logistics inventory and native lease hashes, all predicates/API counts preserved.",
+          "decision_index": {
+            "cause": "Shorthand expansion discarded D prefix and lacked reference token boundaries.",
+            "before": "41a95d5a8:27 tests,12 failed subcases.",
+            "after": "4e8fd0914 plus regenerated index:27PASS/0FAIL/0SKIP3.238s.",
+            "generated": "1499 records unchanged IDs/text/status/masking;31 records changed only references/relations/superseded_by. SAT-D74 now receives SAT-D93 extension backlink. No business decision selected."
+          },
+          "recovery_measurement": "568b346f2 backend:2012 risky files, SHA25694123e270601213f9e7b742fdba0072bb2e30220e710216aa644fa326d248485.21 DbContexts/424 migrations/49 Audit live files unchanged; aggregate pin updated only, no gate reduction. Full generator acceptance remains pending.",
+          "reference_catalog": "50references/41packages/0errors; runtime NOT_RUN. No catalog expansion or evidence promotion."
         }
       }
     }
