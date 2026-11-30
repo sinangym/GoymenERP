@@ -209,7 +209,8 @@ public sealed class SourceVoucherWorkDecisionHostTests
         public Rig(bool inject=true){this.inject=inject;Company.Set(InventoryCostWorkDecisionHostTests.Company);correlation.Set(Correlation,null,"Web",null,null);authority=new(Authority,execution);
             db=new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("SENTETIK-voucher-host-"+Guid.NewGuid()).Options,Company);RestartOwner();}
         public void RestartOwner(){var owner=new AccountingSourceVoucherServiceV1(Port,Port,authority,Company,User,correlation);Source=new(new AccountingSourceVoucherWorkInboxSourceV1(db,new(Company,User,authority),owner));Host=Make(Source,inject?owner:null);}
-        private WorkDecisionHostV1 Make(IWorkInboxSourceV1 source,AccountingSourceVoucherServiceV1? owner)=>new(Company,User,correlation,authority,[source],Delegations,execution,null!,null!,sourceVouchers:owner);
+        private WorkDecisionHostV1 Make(IWorkInboxSourceV1 source,AccountingSourceVoucherServiceV1? owner)=>new(Company,User,correlation,authority,[source],Delegations,execution,null!,null!,sourceVouchers:owner,
+            delegationLeases:new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations,()=>Delegations.Live));
         public WorkDecisionHostV1 WithSource(IWorkInboxSourceV1 source)=>Make(source,new(Port,Port,authority,Company,User,correlation));
         public WorkDecisionRequestV1 Request=>new("1",true,null);public Task<WorkDecisionPreviewV1> Preview(CancellationToken t=default)=>Host.PreviewAsync(Kind,Id,t);
         public Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? r=null,CancellationToken t=default)=>Host.DecideAsync(Kind,Id,r??Request,Key,t);public void Dispose()=>db.Dispose();

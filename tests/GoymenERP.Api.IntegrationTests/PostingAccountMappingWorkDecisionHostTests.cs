@@ -284,13 +284,15 @@ public sealed class PostingAccountMappingWorkDecisionHostTests
             Owner = new(Port, Port, authority, Company, User, correlation, new FixedTime());
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("mapping-work-" + Guid.NewGuid()).Options, Company);
             Source = new(new AccountingPostingAccountMappingWorkInboxSourceV1(db, new(Company, User, authority), Owner));
-            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, postingAccountMappings: inject ? Owner : null);
+            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, postingAccountMappings: inject ? Owner : null,
+                delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public Guid ItemId => AccountingPostingAccountMappingDecisionBindingV1.ToWorkItemId(Port.Record.MappingVersion);
         public WorkDecisionRequestV1 Request => new("1", true, null, PostingAccountMappingSelection: new("0"));
         public Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(WorkDecisionHostV1.PostingAccountMapping, ItemId, default);
         public Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? request = null, CancellationToken token = default) => Host.DecideAsync(WorkDecisionHostV1.PostingAccountMapping, ItemId, request ?? Request, Key, token);
-        public WorkDecisionHostV1 HostWith(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, postingAccountMappings: Owner);
+        public WorkDecisionHostV1 HostWith(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, postingAccountMappings: Owner,
+            delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         public void Dispose() => db.Dispose();
     }
     // Explicit algorithm/command-log protocol seam. It does not prove relational commit, rollback or real Audit.

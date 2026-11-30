@@ -278,12 +278,14 @@ public sealed class ApprovedSourceCatalogWorkDecisionHostTests
             authority = new(Authority, execution); owner = new(new ApprovedAccountingSourcePackageParserV1(), Port, Port, authority, Company, User, correlation, new FixedTime());
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("catalog-work-" + Guid.NewGuid()).Options, Company);
             Source = new(new AccountingApprovedSourceCatalogWorkInboxSourceV1(db, new(Company, User, authority), owner));
-            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, approvedSourceCatalogs: inject ? owner : null);
+            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, approvedSourceCatalogs: inject ? owner : null,
+                delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request => new("1", true, null, ApprovedSourceCatalogSelection: new("0"));
         public Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(WorkDecisionHostV1.ApprovedSourceCatalog, Id, default);
         public Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? request = null, CancellationToken token = default) => Host.DecideAsync(WorkDecisionHostV1.ApprovedSourceCatalog, Id, request ?? Request, Key, token);
-        public WorkDecisionHostV1 HostWith(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, approvedSourceCatalogs: owner);
+        public WorkDecisionHostV1 HostWith(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, approvedSourceCatalogs: owner,
+            delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         public void Dispose() => db.Dispose();
     }
     private sealed class SyntheticPort : IApprovedAccountingSourceCatalogStoreV1, IApprovedAccountingSourceCatalogDecisionStoreV1, IAccountingCommandLog
