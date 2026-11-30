@@ -48,6 +48,7 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         Assert.Equal(shape is 0 or 1 || number is 1205 or 1222,
             FinanceTreasuryTransaction.IsTreasuryDatabaseFailure(error));
         Assert.Equal(number == 1205, AccountingStore.IsPeriodTransactionDeadlock(error));
+        Assert.Equal(number == 1205, AccountingFiscalCorrectionStoreV1.IsFiscalCorrectionDeadlock(error));
         Assert.Equal(number is 1205 or 1222, ManufacturingCostGenerationHost.IsCostGenerationSqlConcurrencyFailure(error));
         Assert.Equal(number == 1205, InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(error));
         Assert.Equal(number == 1205, WorkDelegationServiceV1.IsDelegationDeadlock(error));
@@ -70,6 +71,7 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         {
             Assert.False(FinanceTreasuryTransaction.IsTreasuryDatabaseFailure(error));
             Assert.False(AccountingStore.IsPeriodTransactionDeadlock(error));
+            Assert.False(AccountingFiscalCorrectionStoreV1.IsFiscalCorrectionDeadlock(error));
             Assert.False(ManufacturingCostGenerationHost.IsCostGenerationSqlConcurrencyFailure(error));
             Assert.False(InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(error));
             Assert.False(WorkDelegationServiceV1.IsDelegationDeadlock(error));
@@ -77,6 +79,7 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         var ordinarySave = new DbUpdateException("SENTETIK non-SQL save");
         Assert.True(FinanceTreasuryTransaction.IsTreasuryDatabaseFailure(ordinarySave));
         Assert.False(AccountingStore.IsPeriodTransactionDeadlock(ordinarySave));
+        Assert.False(AccountingFiscalCorrectionStoreV1.IsFiscalCorrectionDeadlock(ordinarySave));
         Assert.False(ManufacturingCostGenerationHost.IsCostGenerationSqlConcurrencyFailure(ordinarySave));
         Assert.False(InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(ordinarySave));
         Assert.False(WorkDelegationServiceV1.IsDelegationDeadlock(ordinarySave));

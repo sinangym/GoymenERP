@@ -8,6 +8,7 @@ using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Domain.Journals;
 using GoymenERP.Modules.Accounting.Domain.Posting;
 using GoymenERP.Modules.Audit.Application.Contracts;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -21,6 +22,13 @@ public sealed partial class AccountingFiscalCorrectionStoreV1(AccountingDbContex
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private Guid Company() => company.IsResolved && company.CompanyId != Guid.Empty ? company.CompanyId : throw Conflict();
     private static AccountingStoreException Conflict() => new(AccountingStoreCodes.ConcurrentChange, "Correction source, mapping, quantity or version changed or is unsupported.");
+    // EF's non-retrying strategy may wrap native query/audit/save 1205. Keep the reviewed
+    // shapes explicit: cancellation, unrelated failures and arbitrary wrapper depth are not concurrency.
+    internal static bool IsFiscalCorrectionDeadlock(Exception error) => error is SqlException { Number: 1205 }
+        || error is DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException
+            { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     public Task<AccountingFiscalCorrectionSourceV1> PreviewAsync(AccountingFiscalCorrectionSelectionV1 selection,
         Func<CancellationToken, Task> fence, CancellationToken token = default) => Run(fence, async () => {
@@ -110,8 +118,7 @@ public sealed partial class AccountingFiscalCorrectionStoreV1(AccountingDbContex
             await tx.CommitAsync(token); db.ChangeTracker.Clear(); return result;
         }
         catch (Exception error) {
-            var deadlock = error is Microsoft.Data.SqlClient.SqlException { Number: 1205 }
-                || error is DbUpdateException { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 1205 } };
+            var deadlock = IsFiscalCorrectionDeadlock(error);
             try { if (!(deadlock && tx.GetDbTransaction().Connection is null)) await tx.RollbackAsync(CancellationToken.None); }
             finally { db.ChangeTracker.Clear(); auditWriter.DiscardPending(); }
             if (deadlock || error is DbUpdateConcurrencyException || error is DbUpdateException { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 } }) throw Conflict();
