@@ -113,7 +113,7 @@ EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2014
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'a7fdd9398555acd3b63dfee97294e056239dd31c2d278cb4e5bab1e1cd3cf5cb'
+    '0cc0cb2279790c96a5056bf62cc385095e0e38355ba5271b706551ff17e12341'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1496,7 +1496,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     ('src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs', 'AddAttempt'): 'deee82270cca9b97fcaa86dd192a4bc7b3306c0f600c1dd2fe21f8c7a8b68a5e',
     ('src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs', 'AddAttempt'): '4022efbc17c27794375c56fdb0c8781bdad36f196246b9f246a5bc9ac9f4e0e5',
     ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs", "RecordApprovalRequestRefusalAsync"): "3ac31b5d08605925fd0a3fa7af341c44d4e8a9f204881fcc2ac5da7e66286a63",
-    ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs", "RecordSignedApprovalRefusalAsync"): "2a8864674bfb68239b16e2364d76807a98b0597692c1ef48f6f4cdeddb9c2b6e",
+    ("src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs", "RecordSignedApprovalRefusalAsync"): "5b855998ed2d22c07718f92b80889404506d5ccfce237ed0de4d74c2b4b39293",
 
     ('src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingSourceDocumentAdmissionStoreV1.cs', 'WriteCoreAsync'): 'da845ae472da854a457f91ccd0b1aec3380aab4fcf4ed2868ff63e3d3f2f1016',
     ('src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Persistence/DocumentsStore.cs', 'StoreUploadCoreAsync'): '470d2d084382d6a1319d76b6cbe08398511d3b25ae05e4ddcce17c302fdb876a',
@@ -1778,7 +1778,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs': '1d947b9b33c282bbb4a7fdbcb1c735e06145338308b02da26bbb8032970c9fa0',
     'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs': 'cebb6b2034f4a552b0226e17a46126e03f479f22553596538dc13f92514671fd',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs": "66b25cb703edeeae330e8ec3e74ed20bb5b8e6a71f45ff93d958a57c0ac1a452",
-    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs": "33547384523abde2874e9625f493a949770f368264320fb2feaf35d3aa1a4956",
+    "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs": "10467f37e8d32ab0bdb59ced11bdf393e1fe81ca8fecb901a0ca90d30467d786",
 
     'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.OfficialCancellations.cs': 'e9efba7513cc588fcee211351322dda2d5e859146ee38be3e92c76d618e8e0a3',
     'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/WorkNotificationStoreV1.cs': '9430b2874213e89c2db57b4a1c982350e438dac8226a677156513476a1241025',
