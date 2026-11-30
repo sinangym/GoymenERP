@@ -35,7 +35,8 @@ internal sealed partial class SqlInventoryLabelDetailReader
                     || application.InvoiceId != app.InvoiceId || application.InvoiceVersion != app.InvoiceVersion || application.AdmissionId != app.AdmissionId
                     || application.SourceSha256 != app.SourceSha256) throw Error(503, InventoryLabelDetailCodesV1.Unavailable);
                 var matches = application.UnorderedBaseUnitInvoiceShares?.Where(x => x is not null && x.Source is not null && x.InvoiceLineId == effect.InvoiceLineId
-                    && x.Source.AcceptanceId == effect.AcceptanceId).ToArray();
+                    && x.Source.AcceptanceId == effect.AcceptanceId && x.Source.MovementId == effect.MovementId
+                    && effect.MovementLineNumber == 1).ToArray();
                 // The previously supported whole-receipt recognition has no partial-share evidence. It remains on the native pool path.
                 if (matches is null && application.UnorderedBaseUnitRecognitions?.Any(x => x is not null && x.CompanyId == label.CompanyId
                     && x.LabelId == label.Id && x.SourceEventId == effect.SourceEventId && x.InvoiceLineId == effect.InvoiceLineId

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.Modules.Inventory.Application;
@@ -78,6 +79,44 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await ApplyInvoiceCostCore(run, prior, new FirstCostPrerequisites());
         await ApplyInvoiceCostCore(run, combined, new FirstCostPrerequisites());
         Assert.Equal(retained, await run.ScalarAsync<string>("SELECT ResultJson FROM inventory.PurchaseInvoiceCostApplications WHERE SourceEventId=@id", ("@id", combined.EventId)));
+        // The native label reader must bind each retained invoice fraction to its own physical receipt.
+        foreach (var receipt in new[] { first, second })
+        {
+            var isFirst = receipt.Request.LabelId == first.Request.LabelId;
+            await using var context = run.Context(CompanyA);
+            var reader = new SqlInventoryLabelDetailReader(context);
+            var physical = Assert.IsType<GoymenERP.Modules.Inventory.Infrastructure.InventoryLabelPhysicalRecordV2>(
+                await reader.ReadPhysicalAsync(CompanyA, receipt.Request.LabelId, default));
+            var cost = Assert.Single((await reader.ReadBaseUnitCostsAsync(physical, default))!);
+            Assert.Equal(receipt.Request.LocationId, cost.LocationId);
+            Assert.Equal(((isFirst ? firstValue : secondValue) / 10m).ToString("0.############################", CultureInfo.InvariantCulture), cost.AverageCostPerBaseUnit);
+            Assert.Equal("10", cost.PoolQuantity);
+            var shares = (await reader.ReadBaseUnitInvoiceSharesAsync(physical, default))!;
+            Assert.Equal(isFirst ? 2 : 1, shares.Count);
+            Assert.All(shares, share =>
+            {
+                Assert.Equal(receipt.Request.ReceiptId, share.ReceiptId);
+                Assert.Equal(receipt.Request.LocationId, share.LocationId);
+                Assert.Equal(receipt.Request.Source.UnitId, share.UnitId);
+                Assert.Equal(receipt.Request.Source.UnitProfileId, share.UnitProfileId);
+                Assert.Equal(SettingsCurrencyIdentitiesV1.TurkishLira, share.CurrencyId);
+                Assert.Equal("10", share.AcceptedQuantity);
+            });
+            var combinedShare = Assert.Single(shares, share => share.SourceEventId == combined.EventId);
+            Assert.Equal(invoice.InvoiceId, combinedShare.InvoiceId);
+            Assert.Equal(isFirst || sameInvoiceLine ? firstLine.LineId : secondLine.LineId, combinedShare.InvoiceLineId);
+            Assert.Equal(isFirst || sameInvoiceLine ? firstLine.LineNo : secondLine.LineNo, combinedShare.InvoiceLineNo);
+            Assert.Equal(isFirst ? "6" : "10", combinedShare.MatchedQuantity);
+            var invoiceValue = isFirst ? firstValue - 40m : secondValue;
+            Assert.Equal(0, combinedShare.InvoiceValue.Value().CompareTo(ExactCostRatio.Of(invoiceValue)));
+            Assert.Equal(invoiceValue.ToString("0.############################", CultureInfo.InvariantCulture), combinedShare.ExactInvoiceValue);
+            if (isFirst)
+            {
+                var priorShare = Assert.Single(shares, share => share.SourceEventId == prior.EventId);
+                Assert.Equal("4", priorShare.MatchedQuantity);
+                Assert.Equal("40", priorShare.ExactInvoiceValue);
+            }
+        }
         Assert.Equal("purchase_invoice_cost_source_conflict", (await Assert.ThrowsAsync<OutboxPermanentFailureException>(() =>
             ApplyInvoiceCostCore(run, combined with { PayloadJson = JsonSerializer.Serialize(excessive, PurchaseCostJson) }, new FirstCostPrerequisites()))).Code);
         Assert.Equal(3, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.PurchaseInvoiceReceiptCostEffects"));
