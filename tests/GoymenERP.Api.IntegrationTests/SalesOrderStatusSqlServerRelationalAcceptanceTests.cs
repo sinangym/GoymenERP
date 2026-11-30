@@ -35,7 +35,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// Logistics store (read by Sales only through the Logistics-owned <see cref="ISalesOrderDeliveryReadPortV1"/>) with the
 /// company's delivery tolerance from the REAL Settings Sales policy record (<see cref="ApprovedSalesPolicyCatalog"/>, SAT-D5
 /// 1 / 2 / 3 % for GDC from 2026-10-25): half shipped is partial and not banded (SAT-D16); 99.5 of 100 kg is within 1 % and
-/// "Completed" (SAT-D5); an order whose business date precedes every approved tolerance is "PolicyUnavailable" â€” never a
+/// "Completed" (SAT-D5); an order whose business date precedes every approved tolerance is "PolicyUnavailable" — never a
 /// default. Unapproved shipment evidence keeps source/invoicing open and financial closure unreadable.
 /// The read writes nothing in any module; another company's
 /// shipments never reach the order and another company cannot read it (404); without the draft read it is 403.
@@ -61,10 +61,10 @@ public sealed class SalesOrderStatusSqlServerRelationalAcceptanceTests
     private static readonly Guid KgProfile = Guid.Parse("4a7e0c11-5d2b-4c8e-9f10-2b3c4d5e6f03");
     private static readonly Guid Product = Guid.Parse("4a7e0c11-5d2b-4c8e-9f10-2b3c4d5e6f04");
 
-    private static readonly SalesDraftStateAudit Submitted = new("sales.order-draft.submitted.v1", "Submit", "SENTETIK onaya gÃ¶nderildi");
-    private static readonly SalesDraftStateAudit Approved = new("sales.order-draft.approved.v1", "Approve", "SENTETIK onaylandÄ±");
-    private static readonly LogisticsMutationAudit Issued = new("logistics.loading-instruction.issued.v1", "Issue", "SENTETIK yayÄ±mlandÄ±");
-    private static readonly LogisticsMutationAudit Loaded = new("logistics.loading-instruction.load-recorded.v1", "RecordLoad", "SENTETIK yÃ¼klendi");
+    private static readonly SalesDraftStateAudit Submitted = new("sales.order-draft.submitted.v1", "Submit", "SENTETIK onaya gönderildi");
+    private static readonly SalesDraftStateAudit Approved = new("sales.order-draft.approved.v1", "Approve", "SENTETIK onaylandı");
+    private static readonly LogisticsMutationAudit Issued = new("logistics.loading-instruction.issued.v1", "Issue", "SENTETIK yayımlandı");
+    private static readonly LogisticsMutationAudit Loaded = new("logistics.loading-instruction.load-recorded.v1", "RecordLoad", "SENTETIK yüklendi");
     private static readonly LogisticsMutationAudit Shipped = new("logistics.loading-instruction.shipment-recorded.v1", "RecordShipment", "SENTETIK sevk edildi");
 
     [SqlServerFact]
@@ -79,11 +79,11 @@ public sealed class SalesOrderStatusSqlServerRelationalAcceptanceTests
         using var client = run.Client(subject, CompanyA);
         var path = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}/status";
 
-        // Half shipped: partial, and the open remainder is not a shortfall (SAT-D16) â€” not banded.
+        // Half shipped: partial, and the open remainder is not a shortfall (SAT-D16) — not banded.
         var status = await run.StatusAsync(client, path);
         Assert.Equal(["draftVersion", "revision", "lifecycle", "internalApproval", "customerAcceptance", "source", "realization",
             "invoicing", "financialClosure", "readyToClose"], status.EnumerateObject().Select(member => member.Name));
-        // SAT-D32: approved â†’ "Aktif"; not ready to close while the realization is partial.
+        // SAT-D32: approved → "Aktif"; not ready to close while the realization is partial.
         Assert.Equal(JsonValueKind.False, status.GetProperty("readyToClose").ValueKind);
         Assert.Equal(("4", "Rev.0", "Active", "Approved", "NotRequired"), (status.GetProperty("draftVersion").GetString(),
             status.GetProperty("revision").GetString(), State(status, "lifecycle"), State(status, "internalApproval"),
@@ -107,14 +107,14 @@ public sealed class SalesOrderStatusSqlServerRelationalAcceptanceTests
         await run.StatusAsync(client, path);
         Assert.Equal(before, await run.EffectsAsync(draft.Id, instructionId));
 
-        // A second real shipment brings the line to 99.5 of 100 kg: 0.5 % short is within SAT-D5's 1 % â€” "Completed".
+        // A second real shipment brings the line to 99.5 of 100 kg: 0.5 % short is within SAT-D5's 1 % — "Completed".
         await run.ShipMoreAsync(CompanyA, instructionId, lineId, version, "k-l-ship-2", 49.5m);
         var completed = await run.StatusAsync(client, path);
         Assert.Equal(("Completed", "Rev.0"), (State(completed, "realization"),
             completed.GetProperty("realization").GetProperty("basisRevision").GetString()));
         Assert.Equal((orderLine.Id.ToString("D"), "100", "99.5", "0", "Completed", "Under", "0.5", "Within", null), Line(completed));
-        // SAT-D32 "tÃ¼m eksenler": approved, acceptance not required and realization complete, but source, invoicing and
-        // financial closure have no owner on main (NoSource is never complete) â€” NOT ready to close; and nothing closes the
+        // SAT-D32 "tüm eksenler": approved, acceptance not required and realization complete, but source, invoicing and
+        // financial closure still lack approved shipment/invoice evidence — NOT ready to close; nothing closes the
         // order: the stored lifecycle stays Draft (1).
         // The real composed owner sees physical shipment quantity without an approved note; this is not a missing owner.
         Assert.Equal(("Open", "Open", "Unreadable"), (State(completed, "source"), State(completed, "invoicing"),
@@ -171,7 +171,7 @@ public sealed class SalesOrderStatusSqlServerRelationalAcceptanceTests
             Assert.True(missing.Headers.CacheControl is { Private: true, NoStore: true });
         }
 
-        // Company A's draft read: B's shipment is invisible â€” nothing started, so no tolerance was needed.
+        // Company A's draft read: B's shipment is invisible — nothing started, so no tolerance was needed.
         var readerOfA = await run.GrantAsync(TestUsers.CompanyA, CompanyA, SalesPermissionManifestV1.DraftsRead);
         using var clientOfA = run.Client(readerOfA, CompanyA);
         using var response = await clientOfA.GetAsync(path);
@@ -194,7 +194,7 @@ public sealed class SalesOrderStatusSqlServerRelationalAcceptanceTests
         // SAT-D29's warning marks only a completed warn-band over-delivery; Logistics ships no more than ordered, so never here.
         Assert.Equal((JsonValueKind.False, JsonValueKind.False), (line.GetProperty("warning").ValueKind,
             line.GetProperty("approvedOverDelivery").ValueKind));
-        // SAT-D33: the real Logistics return owner answered â€” nothing approved is returned; shown apart, never netted.
+        // SAT-D33: the real Logistics return owner answered — nothing approved is returned; shown apart, never netted.
         Assert.Equal("0", line.GetProperty("approvedReturned").GetString());
         return (line.GetProperty("lineId").GetString(), line.GetProperty("ordered").GetString(), line.GetProperty("shipped").GetString(),
             line.GetProperty("delivered").GetString(), line.GetProperty("state").GetString(), line.GetProperty("direction").GetString(),
