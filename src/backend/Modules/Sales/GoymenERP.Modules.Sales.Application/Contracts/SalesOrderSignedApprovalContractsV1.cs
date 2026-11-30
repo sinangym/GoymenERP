@@ -160,8 +160,10 @@ public interface ISalesOrderSignedApprovalStore
         Guid orderId, Guid approvalId, Action<SalesOrderSignedApproval, DateTimeOffset> mutate, SalesDraftStateAudit audit,
         CancellationToken cancellationToken = default, Func<CancellationToken, Task>? freshDecisionFence = null);
 
+    /// <summary>A terminal refusal consumes a key only under the same fresh human authority fence as a successful write.</summary>
     Task RecordSignedApprovalRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName, Guid orderId,
-        SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default);
+        SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default,
+        Func<CancellationToken, Task>? freshDecisionFence = null);
 
     /// <summary>The order's records, newest first, at most <paramref name="limit"/>.</summary>
     Task<IReadOnlyList<SalesOrderSignedApproval>> ListSignedApprovalsAsync(Guid orderId, int limit,

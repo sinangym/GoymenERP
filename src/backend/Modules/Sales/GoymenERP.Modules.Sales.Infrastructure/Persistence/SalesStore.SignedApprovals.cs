@@ -259,7 +259,8 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
     }
 
     public async Task RecordSignedApprovalRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
-        Guid orderId, SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default)
+        Guid orderId, SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default,
+        Func<CancellationToken, Task>? freshDecisionFence = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(refusal);
@@ -279,15 +280,21 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
         }
 
         var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
-        if (await FindSignedApprovalAttemptAsync(commandName, keyHash, cancellationToken) is not null)
+        await InSignedApprovalDecisionAsync(companyId, freshDecisionFence, async () =>
         {
-            throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Bu anahtar zaten bir deneme taşıyor; tekrar onu alır.");
-        }
+            var attempt = await FindSignedApprovalAttemptAsync(commandName, keyHash, cancellationToken);
+            await SignedApprovalDecisionFenceAsync(companyId, freshDecisionFence, cancellationToken);
+            if (attempt is not null)
+            {
+                throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Bu anahtar zaten bir deneme taşıyor; tekrar onu alır.");
+            }
 
-        dbContext.OrderSignedApprovalAttempts.Add(NewSignedApprovalAttempt(companyId, commandName, keyHash, requestHash,
-            envelope.ActorId.Trim(), AttemptOutcomeRefused, orderId, JsonSerializer.Serialize(refusal, Json), envelope.CorrelationId,
-            timeProvider.GetUtcNow()));
-        await SaveAsync(cancellationToken);
+            dbContext.OrderSignedApprovalAttempts.Add(NewSignedApprovalAttempt(companyId, commandName, keyHash, requestHash,
+                envelope.ActorId.Trim(), AttemptOutcomeRefused, orderId, JsonSerializer.Serialize(refusal, Json), envelope.CorrelationId,
+                timeProvider.GetUtcNow()));
+            await SaveAsync(cancellationToken);
+            return true;
+        }, cancellationToken);
     }
 
     public async Task<IReadOnlyList<SalesOrderSignedApproval>> ListSignedApprovalsAsync(Guid orderId, int limit,

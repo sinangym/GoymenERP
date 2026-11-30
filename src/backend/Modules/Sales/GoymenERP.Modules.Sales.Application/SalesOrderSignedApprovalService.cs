@@ -397,7 +397,8 @@ public sealed class SalesOrderSignedApprovalService(
         await RequireStillAsync(scope, permission, cancellationToken);
         try
         {
-            await store.RecordSignedApprovalRefusalAsync(envelope, requestHash, commandName, orderId, refusal, cancellationToken);
+            await store.RecordSignedApprovalRefusalAsync(envelope, requestHash, commandName, orderId, refusal, cancellationToken,
+                token => RequireStillAsync(scope, permission, token));
         }
         catch (SalesDraftStoreException exception) when (exception.Code == SalesDraftStoreCodes.ConcurrentChange)
         {

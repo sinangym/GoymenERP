@@ -161,6 +161,30 @@ public sealed class SalesOrderSignedApprovalServiceTests
         Assert.Single(store.Records);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Terminal_refusal_rechecks_authority_after_the_native_attempt_read_without_consuming_the_key(bool staleVersion)
+    {
+        var (service, store, _, authority) = Build();
+        if (!staleVersion) store.Order = store.Order with { IsApproved = false };
+        var request = Request(staleVersion ? "6" : "7");
+        store.AfterWriteOwnerRead = () => authority.Denied.Add(SalesPermissionManifestV1.OrdersCustomerAcceptanceRecord);
+
+        var denied = await Refused(() => service.RecordAsync(Order, request, Metadata));
+        Assert.Equal((403, "forbidden"), (denied.Status, denied.Code));
+        Assert.Empty(store.Refusals);
+        Assert.Empty(store.Records);
+
+        authority.Denied.Clear(); store.AfterWriteOwnerRead = null;
+        var retry = await Refused(() => service.RecordAsync(Order, request, Metadata));
+        Assert.Equal((409, false), (retry.Status, retry.IsReplay));
+        var replay = await Refused(() => service.RecordAsync(Order, request, Metadata));
+        Assert.Equal((409, true), (replay.Status, replay.IsReplay));
+        Assert.Equal(retry.Code, replay.Code);
+        Assert.Single(store.Refusals);
+    }
+
     [Fact]
     public async Task Record_without_its_own_permission_is_403_before_any_replay_or_vault_read()
     {
@@ -686,13 +710,16 @@ public sealed class SalesOrderSignedApprovalServiceTests
             return new(orderId, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId);
         }
 
-        public Task RecordSignedApprovalRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName, Guid orderId,
-            SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default)
+        public async Task RecordSignedApprovalRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName, Guid orderId,
+            SalesDraftTerminalRefusal refusal, CancellationToken cancellationToken = default, Func<CancellationToken, Task>? freshDecisionFence = null)
         {
             Calls.Add("refusal");
+            await Task.Yield();
+            AfterWriteOwnerRead?.Invoke();
+            Assert.NotNull(freshDecisionFence);
+            await freshDecisionFence(cancellationToken);
             Refusals.Add(refusal);
             attempts[(commandName, envelope.IdempotencyKey)] = (envelope.ActorId, requestHash, null, refusal, envelope.CorrelationId);
-            return Task.CompletedTask;
         }
 
         public Task StageSignedApprovalAsync(SalesDraftWriteEnvelope envelope, string requestHash,
