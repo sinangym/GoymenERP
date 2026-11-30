@@ -824,6 +824,23 @@ const validOfficialSalesDynamicFacts = (invoice: OfficialInvoice): boolean => {
 }
 export const fetchWorkDecision = (company: string, kind: WorkDecisionKind, id: string, signal?: AbortSignal) =>
   readJson(path(kind, id), company, value => decodeWorkDecisionPreview(value, company, kind, id), signal)
+// These native Finance owners revalidate authority after their owned commit and disposal.
+const financePostCommitReleaseOwners: ReadonlySet<WorkDecisionKind> = new Set([
+  'finance.bank-account.v1',
+  'finance.bank-account-iban-change.v1',
+  'finance.credit-movement.v1',
+  'finance.bank-credit-limit.v1',
+  'finance.party-credit-limit.v1',
+  'finance.opening-balance.v1',
+  'finance.opening-balance-reversal.v1',
+  'finance.expense-payment.v1',
+  'finance.manual-bank-payment.v1',
+  'finance.manual-bank-payment-reversal.v1',
+  'finance.manual-receipt-reversal.v1',
+  'finance.official-sales-invoice.v1',
+  'finance.official-invoice-import.v1',
+  'finance.cash-exchange-book-value.v1',
+])
 export async function sendWorkDecision(company: string, kind: WorkDecisionKind, id: string, request: WorkDecisionRequest, key: string, reportAmbiguousAuthBoundary?: (status: 403) => void): Promise<CommandOutcome<WorkDecisionResult>> {
   if (!isWorkDecisionRequest(request, kind)) return { type: 'unknown', reason: 'unexpected' }
   let response: Response
@@ -860,7 +877,7 @@ export async function sendWorkDecision(company: string, kind: WorkDecisionKind, 
   // These exact native owners run a fresh release fence after commit. A 403 cannot disprove the frozen command.
   const financeDelegationReleaseFence = request.delegationId !== null
     && (kind === 'finance.cash-account.v1' || kind === 'finance.cash-account-passivation.v1' || kind === 'finance.cash-account-reactivation.v1' || kind === 'finance.credit-account.v1')
-  const releaseFencedOwner = financeDelegationReleaseFence || kind === 'product.price-list-version.v1' || kind === 'finance.bank-account.v1' || kind === 'finance.bank-account-iban-change.v1' || kind === 'purchasing.goods-receipt-batch.v1'
+  const releaseFencedOwner = financeDelegationReleaseFence || financePostCommitReleaseOwners.has(kind) || kind === 'product.price-list-version.v1' || kind === 'purchasing.goods-receipt-batch.v1'
     || kind === 'sales.invoice.v1' || kind === 'sales.subcontract-invoice.v1'
     || kind === SALES_CUSTOMER_RETURN_WORK_KIND || kind === SALES_REQUEST_WORK_KIND
     || kind === SALES_QUOTE_CONVERSION_WORK_KIND || kind === SALES_PRICE_FLOOR_WORK_KIND || kind === SALES_DISCOUNT_WORK_KIND

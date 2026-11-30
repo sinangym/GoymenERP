@@ -1475,6 +1475,8 @@ it.each([
 
 // Only the native owners with a postcommit release fence keep a first 403 ambiguous.
 const releaseFencedCommands = [
+ ...(['finance.credit-movement.v1','finance.bank-credit-limit.v1','finance.party-credit-limit.v1','finance.opening-balance.v1','finance.opening-balance-reversal.v1','finance.expense-payment.v1','finance.manual-bank-payment.v1','finance.manual-bank-payment-reversal.v1','finance.manual-receipt-reversal.v1','finance.official-sales-invoice.v1','finance.official-invoice-import.v1','finance.cash-exchange-book-value.v1'] as const)
+  .map(kind=>({kind,request:{...request,expectedVersion:'1'}})),
  {kind:'finance.bank-account.v1',request},
  {kind:'finance.bank-account-iban-change.v1',request},
  ...(['finance.cash-account.v1','finance.cash-account-passivation.v1','finance.cash-account-reactivation.v1','finance.credit-account.v1'] as const)
