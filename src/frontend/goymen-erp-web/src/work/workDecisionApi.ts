@@ -825,6 +825,13 @@ const validOfficialSalesDynamicFacts = (invoice: OfficialInvoice): boolean => {
 export const fetchWorkDecision = (company: string, kind: WorkDecisionKind, id: string, signal?: AbortSignal) =>
   readJson(path(kind, id), company, value => decodeWorkDecisionPreview(value, company, kind, id), signal)
 // These native Finance owners revalidate authority after their owned commit and disposal.
+// These owners borrow a delegation lease whose final release can fail after the native commit.
+const delegatedPostCommitReleaseOwners: ReadonlySet<WorkDecisionKind> = new Set([
+ 'finance.cash-account.v1', 'finance.cash-account-passivation.v1', 'finance.cash-account-reactivation.v1', 'finance.credit-account.v1',
+ 'product.package-standard-version.v1', 'logistics.dispatch-note.v1', 'logistics.plan-excess.v1',
+ 'inventory.stock-count.v1', 'inventory.stock-scrap.v1',
+])
+
 const financePostCommitReleaseOwners: ReadonlySet<WorkDecisionKind> = new Set([
   'finance.bank-account.v1',
   'finance.bank-account-iban-change.v1',
@@ -875,9 +882,8 @@ export async function sendWorkDecision(company: string, kind: WorkDecisionKind, 
       ? { type: 'applied', data: body as unknown as WorkDecisionResult, replayed: body.replayed } : { type: 'unknown', reason: 'unexpected' }
   }
   // These exact native owners run a fresh release fence after commit. A 403 cannot disprove the frozen command.
-  const financeDelegationReleaseFence = request.delegationId !== null
-    && (kind === 'finance.cash-account.v1' || kind === 'finance.cash-account-passivation.v1' || kind === 'finance.cash-account-reactivation.v1' || kind === 'finance.credit-account.v1')
-  const releaseFencedOwner = financeDelegationReleaseFence || financePostCommitReleaseOwners.has(kind) || kind === 'product.price-list-version.v1' || kind === 'purchasing.goods-receipt-batch.v1'
+  const delegationReleaseFence = request.delegationId !== null && delegatedPostCommitReleaseOwners.has(kind)
+  const releaseFencedOwner = delegationReleaseFence || financePostCommitReleaseOwners.has(kind) || kind === 'product.price-list-version.v1' || kind === 'purchasing.goods-receipt-batch.v1'
     || kind === 'sales.invoice.v1' || kind === 'sales.subcontract-invoice.v1'
     || kind === SALES_CUSTOMER_RETURN_WORK_KIND || kind === SALES_REQUEST_WORK_KIND
     || kind === SALES_QUOTE_CONVERSION_WORK_KIND || kind === SALES_PRICE_FLOOR_WORK_KIND || kind === SALES_DISCOUNT_WORK_KIND
