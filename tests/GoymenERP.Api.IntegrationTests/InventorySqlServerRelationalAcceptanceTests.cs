@@ -1287,7 +1287,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests(Xunit.Ab
         }
     }
 
-    private sealed class StoreScope(InventoryDbContext dbContext, InventoryStore store, IServiceScope? auditScope = null) : IAsyncDisposable
+    private sealed class StoreScope(InventoryDbContext dbContext, InventoryStore store, IServiceScope? auditScope = null, ICompanyContext? faultCompany = null) : IAsyncDisposable
     {
         public IInventoryLotStore Lots => store;
         public IInventoryLabelStore Labels => store;
@@ -1298,7 +1298,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests(Xunit.Ab
         public InventoryStore Store => store;
         public IAuditTransactionWriterV1 AuditWriter => auditScope!.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         public AuditEventCollector AuditCollector => auditScope!.ServiceProvider.GetRequiredService<AuditEventCollector>();
-        public ICompanyContext CompanyContext => auditScope!.ServiceProvider.GetRequiredService<ICompanyContext>();
+        public ICompanyContext CompanyContext => faultCompany ?? auditScope!.ServiceProvider.GetRequiredService<ICompanyContext>();
 
         public async ValueTask DisposeAsync()
         {

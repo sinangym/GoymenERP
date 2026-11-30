@@ -179,9 +179,11 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
     {
         public Task<int> DecisionAuditCount() => ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType LIKE N'logistics.customer-return.%'");
         public ReturnDecisionFrame DecisionFrame(IInterceptor? extra = null, ReturnCleanupFault? cleanup = null,
-            Func<IErpAuthorityRevalidationService, IErpAuthorityRevalidationService>? decorate = null)
+            Func<IErpAuthorityRevalidationService, IErpAuthorityRevalidationService>? decorate = null, bool injectCompanyDrift = false)
         {
-            var scope = factory.Services.CreateScope(); var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(Company);
+            var scope = factory.Services.CreateScope();
+            ICompanyContext company = injectCompanyDrift ? new FaultInjectedCompanyContext() : scope.ServiceProvider.GetRequiredService<ICompanyContext>();
+            company.Set(Company);
             var collector = scope.ServiceProvider.GetRequiredService<AuditEventCollector>(); var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var options = new DbContextOptionsBuilder<LogisticsDbContext>().UseSqlServer(factory.DatabaseConnectionString)
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company));

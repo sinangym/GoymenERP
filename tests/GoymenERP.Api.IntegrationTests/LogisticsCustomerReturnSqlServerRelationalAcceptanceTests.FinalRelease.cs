@@ -20,7 +20,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
         foreach (var rejecting in new[] { false, true })
         {
             var probe = new ReturnReleaseProbe(phase);
-            await using var frame = run.DecisionFrame(probe);
+            await using var frame = run.DecisionFrame(probe, injectCompanyDrift: true);
             var id = Guid.NewGuid();
             var request = new RequestCustomerReturnV1(id, source.DeliveryId, "6", "1", "SYNTHETIC final release", T0);
             if (rejecting)
@@ -81,7 +81,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
         foreach (var fault in new[] { "permission", "company", "actor" })
         {
             var probe = new ReturnReleaseProbe(phase);
-            await using var frame = run.DecisionFrame(probe);
+            await using var frame = run.DecisionFrame(probe, injectCompanyDrift: true);
             var request = new RequestCustomerReturnV1(Guid.NewGuid(), source.DeliveryId, "6", "1", "SYNTHETIC native receipt", T0);
             var metadata = ReturnMetadata("approval-release-original-" + request.CustomerReturnId);
             var original = await frame.Service.RequestAsync(source.InstructionId, source.LineId, request, metadata);

@@ -389,7 +389,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     {
         // Existing real SQL/scoped Audit composition; only transaction diagnostics inject the revocation.
         var scope = run.Factory.Services.CreateScope();
-        var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var company = new FaultInjectedCompanyContext(); company.Set(CompanyA);
         var collector = scope.ServiceProvider.GetRequiredService<AuditEventCollector>();
         var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         var options = new DbContextOptionsBuilder<InventoryDbContext>()
@@ -399,7 +399,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var db = new InventoryDbContext(options.Options, company);
         var settings = new ApprovedSettingsPrerequisiteProvider(company, new FixedCurrentUser(run.Actor, CompanyA));
         return new(db, new InventoryStore(db, company, collector, new InventoryKilogramScale(settings), TimeProvider.System,
-            lossDecisionAuditWriter: writer), scope);
+            lossDecisionAuditWriter: writer), scope, company);
     }
 
     private sealed class StockScrapReleaseProbe(string phase) : DbTransactionInterceptor
