@@ -31,6 +31,9 @@ internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAs
     {this.connectionString=connectionString;Kind=kind;company.Set(companyId);}
     public static async Task<NativeFinanceDelegationProofV1> CreateAsync(string connectionString,Guid companyId,string kind,string permission)
     {
+        var phase="CI_SAFE_DIAGNOSTIC:native_delegation_seed";
+        try
+        {
         var value=new NativeFinanceDelegationProofV1(connectionString,companyId,kind);
         value.identity=new(new DbContextOptionsBuilder<IdentityDbContext>().UseSqlServer(connectionString).Options,value.company);
         foreach(var pair in new[]{(value.Sender,value.SenderRole),(value.Target,value.TargetRole)})
@@ -41,12 +44,16 @@ internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAs
             assignment.AddScope(AccessScopeType.Company,companyId);value.identity.Roles.Add(role);value.identity.RoleAssignments.Add(assignment);
         }
         await value.identity.SaveChangesAsync();value.identity.ChangeTracker.Clear();
+        phase="CI_SAFE_DIAGNOSTIC:native_delegation_work_migrate";
         await using var work=new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseSqlServer(connectionString,
             sql=>sql.MigrationsHistoryTable("__EFMigrationsHistory",WorkDbContext.Schema)).Options,value.company);await work.Database.MigrateAsync();
+        phase="CI_SAFE_DIAGNOSTIC:native_delegation_seed";
         work.Delegations.Add(new WorkDelegationRow{CompanyId=companyId,Id=value.Id,Kind=value.Kind,ApproverPermission=permission,
             DelegatorUserId=value.Sender,DelegateUserId=value.Target,StartsAtUtc=value.Clock.Now.AddMinutes(-1),EndsAtUtc=value.Clock.Now.AddHours(1),Version=1,
             RecordedByUserId=value.Sender,RecordedAtUtc=value.Clock.Now.AddMinutes(-1),Reason="SENTETIK limit lease"});await work.SaveChangesAsync();
         value.Authority=new ErpAuthorizationService(value.identity,new LeaseUser(value.Target.ToString("D"),companyId));return value;
+        }
+        catch(Exception error) { throw new InvalidOperationException(phase,error); }
     }
     public IWorkDecisionDelegationLeaseFactoryV1 Factory(ICompanyContext currentCompany,ICurrentUser user,ICorrelationContext correlation,DbContext nativeOwner)
     {
@@ -75,12 +82,20 @@ internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAs
                 "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@sender)",
                 "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@target)"})
             {
+                try
+                {
                 await using var connection=new SqlConnection(connectionString);await connection.OpenAsync();
                 await using var command=connection.CreateCommand();command.CommandText="SET LOCK_TIMEOUT 100; "+sql;
                 command.Parameters.AddWithValue("@delegation",Id);command.Parameters.AddWithValue("@sender",Sender);
                 command.Parameters.AddWithValue("@target",Target);command.Parameters.AddWithValue("@senderRole",SenderRole);
                 command.Parameters.AddWithValue("@targetRole",TargetRole);command.Parameters.AddWithValue("@extraPermission",ErpPermissions.OrganizationContextRead);
                 Assert.Equal(1222,(await Assert.ThrowsAsync<SqlException>(()=>command.ExecuteNonQueryAsync())).Number);checkedLocks++;
+                }
+                catch(Exception error)
+                {
+                    // The loop is the fixed thirteen-probe source list above. Never include SQL, parameters or messages.
+                    throw new InvalidOperationException("CI_SAFE_DIAGNOSTIC:native_delegation_lock_probe_"+(checkedLocks+1),error);
+                }
             }
         Assert.Equal(13,checkedLocks);
     }
