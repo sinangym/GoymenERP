@@ -305,8 +305,9 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 _ => "other"
             };
             output.WriteLine("CI_SAFE_DIAGNOSTIC:fiscal_correction_race_" + FailureKind(outcomes[0]) + "_" + FailureKind(outcomes[1]));
-            foreach (var error in outcomes)
-                if (error is not null) NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, error);
+            // Keep one canonical exception block; the paired closed kinds above retain both outcomes.
+            var firstFailure = outcomes.FirstOrDefault(error => error is not null);
+            if (firstFailure is not null) NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, firstFailure);
         }
         Assert.Single(outcomes,x=>x is null);Assert.IsType<AccountingStoreException>(Assert.Single(outcomes,x=>x is not null));
         Assert.Equal(1,await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalCorrections WHERE CompanyId=@c AND Status=2",("@c",CompanyA)));
