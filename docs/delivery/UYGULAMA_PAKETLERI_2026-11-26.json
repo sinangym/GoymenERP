@@ -9356,7 +9356,7 @@
     "not_promised": "%42 veya başka tasarruf oranı ölçülmüş sonuç değildir."
   },
   "integration_acceptance_checkpoint_20261130": {
-    "source_candidate": "fba9e4f7d55a112270d3b71dac1f88ff8461abff",
+    "source_candidate": "d26ccf34f4859e59699d07280a1f3bf6d3fa35c4",
     "frozen_source": "cc5a23e17025d2a831acff2692def9479a5c6b54",
     "tested_merge": "0ace4eead5c41f4e6b3680c243af10d0d4c73c5d",
     "ci_run": 46296323025,
@@ -9464,6 +9464,12 @@
       "authority": "1ad0bc62b plus6a92b314a: native exact actor/company/company-wide batch binds metadata and amount before/after database await; no sequential fallback, late amount loss redacts, unsupported pair unavailable. Commands/grants unchanged.",
       "authority_evidence": "fba9e4f7d: affected Finance read/permission/allocation-priority/party-transfer cohort136PASS/0FAIL/0skip. Initial local cursor-name collision compile failure and company-drift fixture failure retained; fixed actual names/setup without weakening production or assertions. Direct SQL fake sources updated, SQL NOT_RUN; Native API and API/SQL-test source rebuild0warnings/0errors at the same source; SQL remains NOT_RUN. Existing41-package/50-reference verifier0errors after refreshing only the two changed existing Finance test references; previous source/CI history retained.",
       "remaining": "Unsupported same-day transfer/effect causal order, transferred credits/cancellations and incomplete legacy dates/snapshots remain unavailable; no fabricated historic result. Final measured source pins, actual SQL, browser, full CI and two independent exact-head K3 remain required. Frozen feee remote/SQL runs unchanged."
+    },
+    "sql_a_import_fixture_connection": {
+      "source": "d26ccf34f4859e59699d07280a1f3bf6d3fa35c4",
+      "classification": "Source-confirmed incomplete test composition; not a newly reproduced SQL root or acceptance.",
+      "change": "Two existing Purchasing SQL import tests share a helper omitting the mandatory duplicate-candidate owner. Bind the actual native Purchasing store through IPurchasingInvoiceDuplicateCandidateSourceV1; keep duplicate detection, rollback, audit, replay and original assertions unchanged.",
+      "verification": "diff --check passed; fresh API/SQL-test compilation deferred to the current B3 build lease; actual SQL NOT_RUN. cc5a SQL A raw exception/stack artifacts are unavailable, so other observations remain UNKNOWN; closed metadata is not expanded into invented root causes."
     }
   }
 }
