@@ -231,11 +231,12 @@ public sealed class WorkDelegationServiceV1(WorkDbContext db, ICompanyContext co
         await using var transaction = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token) : null;
         try { return await mutate(transaction); }
-        catch (Exception error) when (error is DbUpdateException or SqlException)
+        catch (Exception error) when (error is DbUpdateException or SqlException || IsDelegationDeadlock(error))
         {
             if (transaction is not null)
             {
-                // Dispose aborts an uncommitted transaction and also handles a SQL deadlock victim already rolled back.
+                // Keep the owned dispose-only abort: SqlClient skips rollback for a zombied 1205 transaction.
+                // Do not issue a second RollbackAsync that could mask the original race with 3903.
                 await transaction.DisposeAsync();
             }
             db.ChangeTracker.Clear(); auditOwner.DiscardPending();
@@ -244,6 +245,14 @@ public sealed class WorkDelegationServiceV1(WorkDbContext db, ICompanyContext co
         }
         finally { db.ChangeTracker.Clear(); auditOwner.DiscardPending(); }
     }
+
+    // EF's non-retrying execution strategy wraps native query/audit/save 1205 in InvalidOperationException.
+    // No generic recursive unwrapping: cancellation, authority and unrelated InvalidOperation failures retain their meaning.
+    internal static bool IsDelegationDeadlock(Exception error) => error is SqlException { Number: 1205 }
+        || error is DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException
+            { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
 
     private async Task SaveAsync(IDbContextTransaction? transaction, CancellationToken token)
     {

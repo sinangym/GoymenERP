@@ -3,6 +3,7 @@ using GoymenERP.Api.ManufacturingRuntime;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using GoymenERP.Modules.Work.Infrastructure.Delegations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,6 +50,7 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         Assert.Equal(number == 1205, AccountingStore.IsPeriodTransactionDeadlock(error));
         Assert.Equal(number is 1205 or 1222, ManufacturingCostGenerationHost.IsCostGenerationSqlConcurrencyFailure(error));
         Assert.Equal(number == 1205, InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(error));
+        Assert.Equal(number == 1205, WorkDelegationServiceV1.IsDelegationDeadlock(error));
     }
 
     [Fact]
@@ -70,12 +72,14 @@ public sealed class SqlConcurrencyWrapperPolicyTests
             Assert.False(AccountingStore.IsPeriodTransactionDeadlock(error));
             Assert.False(ManufacturingCostGenerationHost.IsCostGenerationSqlConcurrencyFailure(error));
             Assert.False(InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(error));
+            Assert.False(WorkDelegationServiceV1.IsDelegationDeadlock(error));
         });
         var ordinarySave = new DbUpdateException("SENTETIK non-SQL save");
         Assert.True(FinanceTreasuryTransaction.IsTreasuryDatabaseFailure(ordinarySave));
         Assert.False(AccountingStore.IsPeriodTransactionDeadlock(ordinarySave));
         Assert.False(ManufacturingCostGenerationHost.IsCostGenerationSqlConcurrencyFailure(ordinarySave));
         Assert.False(InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(ordinarySave));
+        Assert.False(WorkDelegationServiceV1.IsDelegationDeadlock(ordinarySave));
     }
 
     // Same installed-SqlClient construction pattern as the existing deterministic Logistics deadlock fixture.

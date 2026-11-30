@@ -15,6 +15,7 @@ using GoymenERP.Modules.Work.Infrastructure.Persistence;
 using GoymenERP.Modules.Work.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -76,6 +77,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             {
                 await using var left = DelegationScope(factory, connection);
                 await using var right = DelegationScope(factory, connection);
+                var refusals = new System.Collections.Concurrent.ConcurrentQueue<(string Key, WorkDelegationException Error)>();
                 async Task<WorkDelegationCommandResultV1?> Try(WorkDelegationServiceV1 service, string key)
                 {
                     try { return await service.CreateAsync(DelegationInput(), new(key, key, null)); }
@@ -83,6 +85,7 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                     {
                         Assert.Equal(409, error.Status);
                         Assert.Contains(error.Code, new[] { WorkDelegationCodesV1.Chain, WorkDelegationCodesV1.Concurrent });
+                        refusals.Enqueue((key, error));
                         return null;
                     }
                 }
@@ -98,6 +101,28 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
                 Assert.True(replay.Replayed);
                 Assert.Equal(winner.Delegation.Id, replay.Delegation.Id);
                 Assert.Equal(winner.OriginalCorrelationId, replay.OriginalCorrelationId);
+                var loser = Assert.Single(refusals);
+                var loserHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(loser.Key)));
+                var hadTerminalRefusal = loser.Error.Code == WorkDelegationCodesV1.Chain;
+                Assert.Equal(hadTerminalRefusal ? "1" : "0", await ScalarAsync(connection,
+                    $"SELECT COUNT(*) FROM work.CollaborationAttempts WHERE IdempotencyKeySha256 = '{loserHash}'"));
+                await using (var retryLoser = DelegationScope(factory, connection))
+                {
+                    var refused = await Assert.ThrowsAsync<WorkDelegationException>(() => retryLoser.Service.CreateAsync(
+                        DelegationInput(), new(loser.Key, "loser-retry", null)));
+                    Assert.Equal((409, WorkDelegationCodesV1.Chain, hadTerminalRefusal), (refused.Status, refused.Code, refused.IsReplay));
+                }
+                await using (var replayLoser = DelegationScope(factory, connection))
+                {
+                    var refused = await Assert.ThrowsAsync<WorkDelegationException>(() => replayLoser.Service.CreateAsync(
+                        DelegationInput(), new(loser.Key, "loser-replay", null)));
+                    Assert.Equal((409, WorkDelegationCodesV1.Chain, true), (refused.Status, refused.Code, refused.IsReplay));
+                    Assert.Equal(hadTerminalRefusal ? loser.Key : "loser-retry", refused.OriginalCorrelationId);
+                }
+                Assert.Equal(1, await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA));
+                Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = 'Work.ApprovalDelegation'"));
+                Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM work.CollaborationAttempts WHERE Status = 201"));
+                Assert.Equal("1", await ScalarAsync(connection, "SELECT COUNT(*) FROM work.CollaborationAttempts WHERE Status = 409"));
                 await using var other = Db(connection, TestCompanyIds.CompanyB);
                 Assert.Empty(await other.Delegations.ToArrayAsync());
             });
@@ -107,6 +132,65 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
             output.WriteLine(phase);
             NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, error);
             throw;
+        }
+    }
+
+    [SqlServerFact]
+    public async Task Wrapped_1205_after_native_save_aborts_delegation_attempt_and_owned_audit_then_same_key_retries_once()
+    {
+        await WithDatabaseAsync(async (connection, factory) =>
+        {
+            foreach (var saveWrapper in new[] { false, true })
+            {
+                var key = "wrapped-deadlock-" + saveWrapper;
+                var start = DelegationAt.AddDays(saveWrapper ? 2 : 0);
+                var input = DelegationInput() with { StartsAtUtc = start, EndsAtUtc = start.AddDays(1) };
+                var beforeRows = await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA);
+                var beforeAttempts = await ScalarAsync(connection, "SELECT COUNT(*) FROM work.CollaborationAttempts");
+                var beforeAudits = await ScalarAsync(connection, "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = 'Work.ApprovalDelegation'");
+                var fault = new WrappedDelegationDeadlock(saveWrapper);
+                await using (var failing = DelegationScope(factory, connection, interceptor: fault))
+                {
+                    var refused = await Assert.ThrowsAsync<WorkDelegationException>(() => failing.Service.CreateAsync(input, new(key, "aborted", null)));
+                    Assert.Equal((409, WorkDelegationCodesV1.Concurrent, false), (refused.Status, refused.Code, refused.IsReplay));
+                    Assert.True(fault.Fired); Assert.False(failing.Audit.HasPendingDrafts);
+                }
+                Assert.Equal(beforeRows, await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA));
+                Assert.Equal(beforeAttempts, await ScalarAsync(connection, "SELECT COUNT(*) FROM work.CollaborationAttempts"));
+                Assert.Equal(beforeAudits, await ScalarAsync(connection, "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = 'Work.ApprovalDelegation'"));
+                Guid recorded;
+                await using (var retry = DelegationScope(factory, connection))
+                {
+                    var answer = await retry.Service.CreateAsync(input, new(key, "first-success", null));
+                    Assert.False(answer.Replayed); recorded = answer.Delegation.Id;
+                }
+                await using (var replay = DelegationScope(factory, connection))
+                {
+                    var answer = await replay.Service.CreateAsync(input, new(key, "replay", null));
+                    Assert.True(answer.Replayed); Assert.Equal(recorded, answer.Delegation.Id);
+                    Assert.Equal("first-success", answer.OriginalCorrelationId);
+                }
+                Assert.Equal(beforeRows + 1, await CountAsync(connection, "ApprovalDelegations", TestCompanyIds.CompanyA));
+                Assert.Equal((int.Parse(beforeAttempts!) + 1).ToString(), await ScalarAsync(connection, "SELECT COUNT(*) FROM work.CollaborationAttempts"));
+                Assert.Equal((int.Parse(beforeAudits!) + 1).ToString(), await ScalarAsync(connection, "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityType = 'Work.ApprovalDelegation'"));
+            }
+        });
+    }
+
+    private sealed class WrappedDelegationDeadlock(bool saveWrapper) : SaveChangesInterceptor
+    {
+        public bool Fired { get; private set; }
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken token = default)
+        {
+            if (!Fired)
+            {
+                Fired = true;
+                // Synthetic typed provider fault after the real save: verifies native abort, not an actual deadlock graph.
+                var sql = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205);
+                throw new InvalidOperationException("SENTETIK non-retrying SQL wrapper",
+                    saveWrapper ? new DbUpdateException("SENTETIK save wrapper", sql) : sql);
+            }
+            return ValueTask.FromResult(result);
         }
     }
 
@@ -173,12 +257,15 @@ public sealed partial class WorkOutboxDispatchSqlServerRelationalAcceptanceTests
         }
     }
 
-    private static DelegationSqlScope DelegationScope(SqlServerRelationalApiFactory factory, string connection, int revokeAtCall = int.MaxValue)
+    private static DelegationSqlScope DelegationScope(SqlServerRelationalApiFactory factory, string connection, int revokeAtCall = int.MaxValue,
+        IInterceptor? interceptor = null)
     {
         var scope = factory.Services.CreateAsyncScope();
         var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(TestCompanyIds.CompanyA);
-        var database = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseSqlServer(connection,
-            sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", WorkDbContext.Schema)).Options, company);
+        var options = new DbContextOptionsBuilder<WorkDbContext>().UseSqlServer(connection,
+            sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", WorkDbContext.Schema));
+        if (interceptor is not null) options.AddInterceptors(interceptor);
+        var database = new WorkDbContext(options.Options, company);
         var audit = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         var service = new WorkDelegationServiceV1(database, company, new DelegationUser(), new DelegationAuthority(revokeAtCall),
             new DelegationPeople(), [new DelegationSource()], scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(), audit,
