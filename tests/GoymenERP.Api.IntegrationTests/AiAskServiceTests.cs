@@ -933,13 +933,25 @@ public sealed partial class AiAskServiceTests
 
         public void Revoke(string permission) => grants.Remove(permission);
 
-        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(ScopeOf(permission, companyId));
+        public Action<string>? BeforeSingleRead { get; set; }
+        public Action? BeforeBatchRead { get; set; }
+        public Func<AuthorityRevalidationBatch, AuthorityRevalidationBatch?>? TransformBatch { get; set; }
+
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
+        {
+            BeforeSingleRead?.Invoke(permission);
+            return Task.FromResult(ScopeOf(permission, companyId));
+        }
 
         public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId,
-            CancellationToken cancellationToken = default) => Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, Actor.ToString("D"),
+            CancellationToken cancellationToken = default)
+        {
+            BeforeBatchRead?.Invoke();
+            var image = new AuthorityRevalidationBatch(companyId, Actor.ToString("D"),
                 new AuthorizationSnapshot("SENTETIK-coherent-authority", companyId == Company ? new HashSet<Guid> { Company } : new HashSet<Guid>(),
-                    permissions.ToDictionary(permission => permission, permission => ScopeOf(permission, companyId), StringComparer.Ordinal))));
+                    permissions.ToDictionary(permission => permission, permission => ScopeOf(permission, companyId), StringComparer.Ordinal)));
+            return Task.FromResult(TransformBatch is { } transform ? transform(image) : image);
+        }
 
         public Task<PermissionScope> GetPermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ScopeOf(permission, companyId));

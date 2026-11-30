@@ -3,11 +3,55 @@ using GoymenERP.Api.Ai;
 using GoymenERP.Api.Ai.Answers;
 using GoymenERP.Api.Ai.Gateway;
 using GoymenERP.Modules.AiKnowledge.Domain;
+using GoymenERP.BuildingBlocks.Security;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 public sealed partial class AiAskServiceTests
 {
+    [Fact]
+    public async Task Final_answer_release_cannot_combine_a_panel_grant_with_a_later_tool_grant_after_revocation()
+    {
+        var rig = new Harness();
+        var writer = new ReleaseRacingReceiptWriter(() =>
+        {
+            // Old sequential validation observes panel=true, then revocation during the tool await.
+            rig.Authority.BeforeSingleRead = permission =>
+            {
+                if (permission == ToolPermission) rig.Authority.Revoke(ErpPermissions.AiPanelUse);
+            };
+            rig.Authority.BeforeBatchRead = () => rig.Authority.Revoke(ErpPermissions.AiPanelUse);
+        });
+        var result = await rig.Service(receiptWriter: writer).AskAsync(Ask());
+        Assert.True(writer.Committed);
+        Assert.Equal(AiAskStatusV1.Refused, result.Status);
+        Assert.Null(result.Response);
+    }
+
+    [Theory]
+    [InlineData("null")] [InlineData("actor")] [InlineData("company")]
+    [InlineData("membership")] [InlineData("missing")] [InlineData("extra")] [InlineData("denied")]
+    public async Task Final_answer_release_rejects_incomplete_or_foreign_coherent_authority_images(string fault)
+    {
+        var rig = new Harness();
+        var writer = new ReleaseRacingReceiptWriter(() => rig.Authority.TransformBatch = image =>
+        {
+            if (fault == "null") return null;
+            if (fault == "actor") return image with { ActorId = OtherCompany.ToString("D") };
+            if (fault == "company") return image with { CompanyId = OtherCompany };
+            if (fault == "denied") return image with { IsDenied = true };
+            var scopes = image.Snapshot.PermissionScopes.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+            if (fault == "missing") scopes.Remove(ErpPermissions.AiPanelUse);
+            if (fault == "extra") scopes.Add("test.foreign.read", PermissionScope.Denied);
+            return image with { Snapshot = new AuthorizationSnapshot("SENTETIK-final-image",
+                fault == "membership" ? new HashSet<Guid>() : new HashSet<Guid> { Company }, scopes) };
+        });
+        var result = await rig.Service(receiptWriter: writer).AskAsync(Ask());
+        Assert.True(writer.Committed);
+        Assert.Equal(AiAskStatusV1.Refused, result.Status);
+        Assert.Null(result.Response);
+    }
+
     [Fact]
     public async Task A_successful_grounded_answer_has_a_real_content_free_receipt_and_separate_identity_with_record_time_retention()
     {

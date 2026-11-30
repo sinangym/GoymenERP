@@ -503,17 +503,26 @@ public sealed partial class AiAskService(
         var permissions = usedTools
             .SelectMany(descriptor => descriptor.RequiredPermissions)
             .Prepend(ErpPermissions.AiPanelUse)
-            .Distinct(StringComparer.Ordinal);
-        foreach (var permission in permissions)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        AuthorityRevalidationBatch? image;
+        try
         {
-            var scope = await authority.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken);
-            if (!IsCompanyWideGrant(scope) || ResolveActorId() != actorId || ResolvedCompanyOrNull(actorId) != companyId)
-            {
-                return false;
-            }
+            image = await authority.RevalidatePermissionScopesAsync(permissions, companyId, cancellationToken);
         }
-
-        return true;
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return ResolveActorId() == actorId && ResolvedCompanyOrNull(actorId) == companyId
+            && image is { IsDenied: false, Snapshot: not null }
+            && image.ActorId == actorId && image.CompanyId == companyId
+            && image.Snapshot.AllowedCompanyIds.Contains(companyId)
+            && image.Snapshot.PermissionScopes.Count == permissions.Length
+            && permissions.All(permission => image.Snapshot.PermissionScopes.TryGetValue(permission, out var scope)
+                && IsCompanyWideGrant(scope));
     }
 
     private static bool SourceIsReleasable(AiSourceV1? source, AiToolDescriptorV1 descriptor, AiRuntimeLimits limits) =>
