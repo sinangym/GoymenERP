@@ -536,6 +536,12 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
         var newerFence = await Assert.ThrowsAsync<SqlException>(() =>
             migrator.MigrateAsync("20260912003000_AddCompanyAccountContactInformation"));
         Assert.Equal(51799, newerFence.Number);
+        // EF Core commits each migration: later migrations without their own evidence (IBANs, group links) may roll back
+        // before the barrier. The barrier itself and the tax identity stay applied; restore the schema before reading.
+        Assert.Contains((await db.Database.GetAppliedMigrationsAsync()), x => x.EndsWith("_RepairPartyIdentityRevisionTaxNumberFormat", StringComparison.Ordinal));
+        await migrator.MigrateAsync();
+        Assert.False(db.Database.HasPendingModelChanges());
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.Equal(before, (await ReadAsync(maker, PathFor(party))).GetRawText());
     }
 
