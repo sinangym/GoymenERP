@@ -239,7 +239,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Reviewed the source delta and its timeout/redaction regression; re-fingerprinted with the house producer.
     // Exact discovery, skip0 and proof gates are unchanged; independent exact-head K3 review remains pending.
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "543ee24a463dbe988ec4334b1d1059914d09ef1a13f36b916fd04429176e372d";
+        "bcc3efd54a24c79e51ff4c36a48979f739405357ed7061b3d88dfc46cdbe7192";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
