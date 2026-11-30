@@ -9848,7 +9848,7 @@
           },
           "wp14": "Economic inclusion/due-age/audit-entry date owner wiring inspected, unknown dates fail closed. Transfer+return/cancellation cohorts and same-day transfer/allocation ordering remain explicitly unsupported, not complete acceptance.",
           "review": "K3A-001/P2 and K3A-002/P1 source findings addressed in next batch, not frozen2e. K3-B Finance chronology addressed in next batch. Both full reviews NO_APPROVE: unread scope and mandatory SQL/full CI remain. Original reviewers do not approve own later implementation.",
-          "remaining": "SQL root causes still UNKNOWN are not closed by fixture fixes or safe diagnostics. Prior278 and all supplemental regressions remain mandatory; representative phase first. Current-source real SQL/full CI/browser and two complete independent exact-head K3 reviews are pending; no main merge or activation.",
+          "remaining": "Last confirmed label-reader P1 SOURCE_ADDRESSED at9b260afc4; current owner/SQL-source compile and exact recovery producer pending. Unknown SQL failures remain open, not closed by fixture fixes or safe diagnostics. Prior278+supplemental regressions remain mandatory after representatives. Full CI/realSQL/browser and two full independent exact-head K3 pending. No main merge or activation.",
           "source_bytes": "55193d6ff:19 changed files byte-for-byte Git match;0CRLF; Windows proof only, no new Linux acceptance claim.",
           "component_pins": "568b346f2:2 targeted architecture facts PASS/0FAIL/0SKIP20s; exact finance/inventory/logistics inventory and native lease hashes, all predicates/API counts preserved.",
           "decision_index": {
@@ -9879,7 +9879,19 @@
             "sql_runner": "53a768ca2 existing regression path runs7closed native representatives first, separateTRX and sharedglobaldeadline; failed representative retains nativefailure, fullRegressionNOT_RUN and no receipt. Only complete exact full regression writes regression-only receipt; fullShardAcceptancefalse.119runner testsPASS.",
             "safe_diagnostics": "6ead8d245+dbac3317e bounded16KB failedStdOut projects only closed exception/cause/sqlnumber/trackedpublicframe; rawmessage/SQL/PII not emitted. ErrorInfo primary. executionPhaseTotals separates observed representative/full/other without filtering anyTRX or failure.78bounded diagnostic tests and62phase/assertion testsPASS(overlapping counts; do not sum). Earlier fullsuite interrupted, notPASS.",
             "recovery_measurement": "At6dc46cd12:2014riskyfiles SHA2563ec9538b8fc072baeba4ab4f48bd3b5f0bf3e1aed7c251eb02befb8d5be2188d;425migrations SHA2561acbcd2ec8103cfd42c8611168e39baec7a6c1367fdd482cecc35d7fedafb924;21DbContexts and49Audit sources unchanged. Full producer rerun pending.",
-            "ci_admission": "PR1209/source branch still2e0b7ba1c atread-only refresh; no concurrent remote advance observed.46380399155 completefailure; no active SQL job cancelled. No newCI yet; next existingCI regression dependency must pass representative+all prior failures before broad jobs."
+            "ci_admission": "PR1209/source branch still2e0b7ba1c atread-only refresh; no concurrent remote advance observed.46380399155 completefailure; no active SQL job cancelled. No newCI yet; next existingCI regression dependency must pass representative+all prior failures before broad jobs.",
+            "read_side_followup": {
+              "source": "9b260afc46e090169e581910786fb73d17306d19",
+              "finding": "Independent bounded source precheck found P1: shared fiscal invoice line with two physical receipt lines made both authorized label details fail single-match check. SOURCE_ADDRESSED, not runtime accepted.",
+              "fix": "Retained label-share match also requires immutable movement and native line1. Exact JSON/hash/receipt restoration and single-match guards retained. Existing same two SQL theory executions now read both labels, costs and physical/source evidence. No new FQN or migration.",
+              "independent_check": "Full two-file delta read; no new finding. Full PR K3 NO_APPROVE; SQL/runtime NOT_RUN.",
+              "verification": "Inventory owner/native SQL-source build ongoing; current real SQL still pending.",
+              "recovery_measurement": "Committed9b260afc4:2014riskyfiles SHA256a7fdd9398555acd3b63dfee97294e056239dd31c2d278cb4e5bab1e1cd3cf5cb. Migration/DbContext/Audit declaration sets unchanged."
+            },
+            "safe_summary_final_tests": "Unchanged final diagnostic/phase producer files atproofd8ac50d00:133stdlib testsPASS112.611s. Intentional malformed/oversized negative diagnostics retained; no failures or skips hidden.",
+            "architecture_tests": "d8ac50d00:3targeted reviewed inventory/runtime/migration guard factsPASS0FAIL0SKIP51s, before last one-line reader match fix; current fullarchitectureCI pending.",
+            "floor_native_service_tests": "d8ac50d00:2existing real commercial revision/old receipt service testsPASS0FAIL0SKIP525ms. Does not certify fixed SQLfixtures.",
+            "e01_recovery_producer": "Exacte01e793cd full native recovery generator exit0;21DbContexts/425migrations/73durableStores. Historical proof before read-side source fix; new exact producer run required."
           }
         }
       }
