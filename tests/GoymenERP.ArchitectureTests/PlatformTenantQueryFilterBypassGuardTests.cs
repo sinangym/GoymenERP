@@ -354,7 +354,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +1 native SQL facts; measured fbe674cc -> 9cad3c1f; execution and K3 pending.
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
                 // YOL-D45: multi-source transfer chain SQL fact added; measured 82ca704b -> 916f1841; actual SQL pending.
-                "ab2a75ab61bdce5ebc41f6a0160cfd8d94c51771864af5f66e8a5ea71f7b63f5",
+                // Native Finance delegation cohort: +36 facts and one retained FQN rename; measured ab2a75ab -> cac4e328. Actual SQL and final K3 pending.
+                "cac4e32887159abebb97d8c7cc4e57da4d6acae324b45401e972c6eb33fb0844",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1547,7 +1548,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityDecisionAuthorityReadSessionV1.cs"] = new("cd826fc39553041ef1033b8987b6a7b3a3e27b50fd95fb9fe63f06c56031e3d2",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 3 }),
                 // Native delegation source pin only; SQL and final K3 pending. Injected native Finance context only; one holder DTO construction, no new Finance context; connection identity comparison only.
-                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("4799aa3169f4aad0b892af1d4ada825e3020448f3403b9d7662f71b72fa45b65",
+                // Native Finance cohort: 18 closed owner kinds; measured source only, unchanged bypass API/construction counts. SQL and final K3 pending.
+                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("581912e797e3339b55016f7873b3c8e340893eefa0a7ccf0eb6745928a59a20c",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["GetDbConnection"] = 1 }),
                 // B3 supplier confirmation: SqlClient classifies only unique-key/deadlock failures; no new connection or raw SQL; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("022e03a6efdf63b1708f64555c40ee562f2fe62ad3b3790c65b51fa55f0512b6",
