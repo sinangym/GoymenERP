@@ -5,6 +5,22 @@ public sealed partial class OpenApiContractGenerationTests
     // Native NOPO, fiscal-classification, bank-statement, party and Settings contracts.
     private static IReadOnlyList<OperationExpectation> CompletionBusinessOperations =>
     [
+        // ALS-D13 / AI-D41: optional native human confirmation; draft-source is a separate Documents command.
+        new("get", "/api/v1/purchasing/orders/{id}/supplier-confirmations", "GetPurchaseSupplierConfirmationsV1",
+            AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json"),
+            ParameterValues: ["path:id:true:type:string;format:uuid"]),
+        new("post", "/api/v1/purchasing/orders/{id}/supplier-confirmations", "RecordPurchaseSupplierConfirmationV1",
+            AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json", "415:", "404:application/problem+json", "422:application/problem+json"),
+            "#/components/schemas/RecordPurchaseSupplierConfirmationV1",
+            ParameterValues: ["path:id:true:type:string;format:uuid"]),
+        new("post", "/api/v1/purchasing/orders/{id}/supplier-confirmations/preview", "PreviewPurchaseSupplierConfirmationV1",
+            AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json", "415:", "404:application/problem+json", "422:application/problem+json"),
+            "#/components/schemas/PurchaseSupplierConfirmationPreviewRequestV1",
+            ParameterValues: ["path:id:true:type:string;format:uuid"]),
+        new("post", "/api/v1/purchasing/orders/{id}/supplier-confirmations/draft-source", "AdmitPurchaseSupplierConfirmationDraftSourceV1",
+            AuthenticatedResponses("409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json", "415:", "404:application/problem+json", "422:application/problem+json"),
+            "#/components/schemas/PurchaseSupplierConfirmationSourceRequestV1",
+            ParameterValues: ["path:id:true:type:string;format:uuid"]),
         new("get", "/api/v1/accounting/fiscal-classifications/workspace", "GetAccountingFiscalClassificationWorkspaceV1",
             ["409:application/problem+json", "503:application/problem+json", "200:application/json", "400:application/problem+json", "401:application/problem+json", "403:application/problem+json", "500:application/problem+json"],
             null,
@@ -186,6 +202,10 @@ public sealed partial class OpenApiContractGenerationTests
     private static IReadOnlyDictionary<string, string> CompletionBusinessSuccessSchemas =>
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["GetPurchaseSupplierConfirmationsV1"] = "ref:PurchaseSupplierConfirmationPageViewV1",
+            ["RecordPurchaseSupplierConfirmationV1"] = "ref:PurchaseSupplierConfirmationWriteViewV1",
+            ["PreviewPurchaseSupplierConfirmationV1"] = "ref:PurchaseSupplierConfirmationProofV1",
+            ["AdmitPurchaseSupplierConfirmationDraftSourceV1"] = "ref:DocumentUploadResponse",
             ["AddCounterpartyPartyIbanV1"] = "ref:CounterpartyPartyIbanCommandResultV1",
             ["BindPurchaseOrderServicesV1"] = "ref:PurchaseOrderResponse",
             ["CheckCreateCounterpartyTaxIdentityDuplicatesV1"] = "ref:CounterpartyTaxIdentityDuplicateCheck",
@@ -242,6 +262,10 @@ public sealed partial class OpenApiContractGenerationTests
     private static HashSet<string> CompletionBusinessRequiredCompanyOperations =>
         new(StringComparer.Ordinal)
         {
+            "GetPurchaseSupplierConfirmationsV1",
+            "RecordPurchaseSupplierConfirmationV1",
+            "PreviewPurchaseSupplierConfirmationV1",
+            "AdmitPurchaseSupplierConfirmationDraftSourceV1",
             "AddCounterpartyPartyIbanV1",
             "BindPurchaseOrderServicesV1",
             "CheckCreateCounterpartyTaxIdentityDuplicatesV1",
@@ -303,6 +327,8 @@ public sealed partial class OpenApiContractGenerationTests
     private static HashSet<string> CompletionBusinessIdempotentOperations =>
         new(StringComparer.Ordinal)
         {
+            "RecordPurchaseSupplierConfirmationV1",
+            "AdmitPurchaseSupplierConfirmationDraftSourceV1",
             "AddCounterpartyPartyIbanV1",
             "BindPurchaseOrderServicesV1",
             "ConfirmFinanceBankStatementMatchV1",
@@ -329,6 +355,8 @@ public sealed partial class OpenApiContractGenerationTests
     private static IReadOnlyDictionary<string, HashSet<int>> CompletionBusinessReplayableResponseStatuses =>
         new Dictionary<string, HashSet<int>>(StringComparer.Ordinal)
         {
+            ["RecordPurchaseSupplierConfirmationV1"] = [200],
+            ["AdmitPurchaseSupplierConfirmationDraftSourceV1"] = [200, 409],
             ["AddCounterpartyPartyIbanV1"] = [200],
             ["BindPurchaseOrderServicesV1"] = [409, 200],
             ["ConfirmFinanceBankStatementMatchV1"] = [200],
@@ -355,6 +383,9 @@ public sealed partial class OpenApiContractGenerationTests
     private static HashSet<string> CompletionBusinessEmptyBodyPossible400Operations =>
         new(StringComparer.Ordinal)
         {
+            "RecordPurchaseSupplierConfirmationV1",
+            "PreviewPurchaseSupplierConfirmationV1",
+            "AdmitPurchaseSupplierConfirmationDraftSourceV1",
             "AddCounterpartyPartyIbanV1",
             "BindPurchaseOrderServicesV1",
             "CheckCreateCounterpartyTaxIdentityDuplicatesV1",
@@ -392,6 +423,9 @@ public sealed partial class OpenApiContractGenerationTests
     private static HashSet<string> CompletionBusinessCodeLessProblemResponses =>
         new(StringComparer.Ordinal)
         {
+            "RecordPurchaseSupplierConfirmationV1:404",
+            "PreviewPurchaseSupplierConfirmationV1:404",
+            "AdmitPurchaseSupplierConfirmationDraftSourceV1:404",
             "AddCounterpartyPartyIbanV1:404",
             "BindPurchaseOrderServicesV1:404",
             "CheckPurchaseIncomingInvoiceDuplicatesV1:404",
@@ -471,6 +505,16 @@ public sealed partial class OpenApiContractGenerationTests
     private static IReadOnlyDictionary<string, string[]> CompletionBusinessAdditionalProblemCodes =>
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
+            ["GetPurchaseSupplierConfirmationsV1:400"] = ["validation_failed"],
+            ["RecordPurchaseSupplierConfirmationV1:400"] = ["command_metadata_invalid", "validation_failed"],
+            ["RecordPurchaseSupplierConfirmationV1:409"] = ["version_conflict"],
+            ["RecordPurchaseSupplierConfirmationV1:422"] = ["supplier_confirmation_source_unsupported"],
+            ["PreviewPurchaseSupplierConfirmationV1:400"] = ["validation_failed"],
+            ["PreviewPurchaseSupplierConfirmationV1:409"] = ["version_conflict"],
+            ["PreviewPurchaseSupplierConfirmationV1:422"] = ["supplier_confirmation_source_unsupported"],
+            ["AdmitPurchaseSupplierConfirmationDraftSourceV1:400"] = ["command_metadata_invalid", "validation_failed"],
+            ["AdmitPurchaseSupplierConfirmationDraftSourceV1:409"] = ["concurrent_change", "same_key_payload_mismatch", "version_conflict"],
+            ["AdmitPurchaseSupplierConfirmationDraftSourceV1:422"] = ["document_content_rejected", "document_not_scanned", "supplier_confirmation_source_unsupported"],
             ["BindPurchaseOrderServicesV1:400"] = ["command_metadata_invalid", "validation_failed"],
             ["BindPurchaseOrderServicesV1:409"] = ["concurrent_change", "purchasing_supplier_revision_blocked", "purchasing_supplier_revision_no_change", "purchasing_supplier_revision_not_draft", "purchasing_supplier_revision_price_required", "same_key_payload_mismatch", "version_conflict"],
             ["BindPurchaseOrderServicesV1:422"] = ["validation_failed"],
@@ -563,6 +607,34 @@ public sealed partial class OpenApiContractGenerationTests
     private static IReadOnlyDictionary<string, ComponentSchemaExpectation> CompletionBusinessSuccessComponentSchemas =>
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
+            ["PurchaseSupplierConfirmationPageViewV1"] = ObjectSchema(["items", "hasMore"],
+                ("items", "type:array;items:ref:PurchaseSupplierConfirmationViewV1"),
+                ("hasMore", "type:boolean")),
+            ["PurchaseSupplierConfirmationWriteViewV1"] = ObjectSchema(["record", "isReplay", "originalCorrelationId"],
+                ("record", "ref:PurchaseSupplierConfirmationViewV1"),
+                ("isReplay", "type:boolean"),
+                ("originalCorrelationId", "type:string")),
+            ["PurchaseSupplierConfirmationViewV1"] = ObjectSchema(["id", "companyId", "orderId", "orderVersion", "supplierPartyId", "documentId", "documentVersion", "documentSha256", "draftAnswerId", "draftAnswerSha256", "recordedBy", "recordedAtUtc"],
+                ("id", "type:string;format:uuid"),
+                ("companyId", "type:string;format:uuid"),
+                ("orderId", "type:string;format:uuid"),
+                ("orderVersion", "type:string"),
+                ("supplierPartyId", "type:string;format:uuid"),
+                ("documentId", "type:string;format:uuid"),
+                ("documentVersion", "type:integer|string;format:int32"),
+                ("documentSha256", "type:string"),
+                ("draftAnswerId", "type:null|string;format:uuid"),
+                ("draftAnswerSha256", "type:null|string"),
+                ("recordedBy", "type:string"),
+                ("recordedAtUtc", "type:string;format:date-time")),
+            ["PurchaseSupplierConfirmationProofV1"] = ObjectSchema(["companyId", "orderId", "documentId", "versionNo", "sha256", "answerId", "answerSha256"],
+                ("companyId", "type:string;format:uuid"),
+                ("orderId", "type:string;format:uuid"),
+                ("documentId", "type:string;format:uuid"),
+                ("versionNo", "type:integer|string;format:int32"),
+                ("sha256", "type:string"),
+                ("answerId", "type:null|string;format:uuid"),
+                ("answerSha256", "type:null|string")),
             ["AccountingCostProposalRenewalV1"] = ObjectSchema(["previousProposalId", "previousClosedVersion", "closureEventId"],
                 ("closureEventId", "type:string;format:uuid"),
                 ("previousClosedVersion", "type:integer|string;format:int64"),
@@ -1280,6 +1352,24 @@ public sealed partial class OpenApiContractGenerationTests
     private static IReadOnlyDictionary<string, ComponentSchemaExpectation> CompletionBusinessRequestComponentSchemas =>
         new Dictionary<string, ComponentSchemaExpectation>(StringComparer.Ordinal)
         {
+            ["RecordPurchaseSupplierConfirmationV1"] = ObjectSchema(["confirmationId", "expectedOrderVersion", "document"],
+                ("confirmationId", "type:string;format:uuid"),
+                ("expectedOrderVersion", "type:string"),
+                ("document", "ref:PurchaseSupplierConfirmationDocumentV1"),
+                ("draft", "oneOf:ref:PurchaseSupplierConfirmationDraftV1|type:null")),
+            ["PurchaseSupplierConfirmationPreviewRequestV1"] = ObjectSchema(["expectedOrderVersion", "document"],
+                ("expectedOrderVersion", "type:string"),
+                ("document", "ref:PurchaseSupplierConfirmationDocumentV1"),
+                ("draft", "oneOf:ref:PurchaseSupplierConfirmationDraftV1|type:null")),
+            ["PurchaseSupplierConfirmationSourceRequestV1"] = ObjectSchema(["draft"],
+                ("draft", "ref:PurchaseSupplierConfirmationDraftV1")),
+            ["PurchaseSupplierConfirmationDocumentV1"] = ObjectSchema(["documentId", "versionNo", "sha256"],
+                ("documentId", "type:string;format:uuid"),
+                ("versionNo", "type:integer|string;format:int32"),
+                ("sha256", "type:string")),
+            ["PurchaseSupplierConfirmationDraftV1"] = ObjectSchema(["answerId", "draftJson"],
+                ("answerId", "type:string;format:uuid"),
+                ("draftJson", "type:string")),
             ["AccountingFiscalClassificationPreviewRequestV1"] = ObjectSchema(["sourceId", "sourceLineId", "expectedSourceVersion", "quantity", "targetPurpose"],
                 ("expectedSourceVersion", "type:string"),
                 ("quantity", "type:number|string;format:double"),
