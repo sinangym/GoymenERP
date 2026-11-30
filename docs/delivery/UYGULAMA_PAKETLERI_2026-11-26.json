@@ -9809,7 +9809,7 @@
           "frozen_source": "2e0b7ba1cbd2ba13353bffbc347adda42b4d595a",
           "frozen_ci": {
             "run": "46380399155",
-            "status": "IN_PROGRESS_WITH_FAILURES",
+            "status": "COMPLETED_FAILURE",
             "release_manifest": "PASS",
             "sql_regression_A_B_C": "A10P138F0S;B31P40F0S;C46P69F0S. All native SQL executed; results observed, not full acceptance.",
             "recovery": "PASS",
@@ -9841,14 +9841,14 @@
           },
           "delegation": {
             "source": "3b717fbf4/c26abb41b/4a44d6ab5/21fe11fb0 native weighing/customer-return lease and selected-only recovery; ordinary weighing remount behavior retained.",
-            "tests": "Added real SQL sources compile at55193d6ff; actual SQL NOT_RUN. Native lock/shared participant proof source uses controlled Logistics lineage fixture, not full delivery E2E. Targeted Work UI/transport RUNNING.",
-            "compile_correction": "9167391ab replaces nonexistent SqlServerTheory with existing CounterpartySqlServerTheory; no new skip implementation. Native API build at21fe0warnings/0errors; test compilation and runtime still pending.",
+            "tests": "New native SQL sources compiled with0warnings/errors at5fbf32140; actual SQL NOT_RUN. Controlled Logistics lineage fixture is not full delivery E2E. Work UI/transport1088PASS and tsc exit0 at55193d6ff remain older source evidence.",
+            "compile_correction": "Existing CounterpartySqlServerTheory retained; no new skip implementation. Latest native SQL-source compilation0warnings/0errors at5fbf32140.",
             "frontend": "55193d6ff:WorkDecisionPage.test.tsx + workDecisionApi.test.ts1088PASS/0FAIL/0SKIP85.16s. Exact matching lockfile cache reused; no dependency install.",
             "typescript": "55193d6ff tsc -b exit0; no output/error."
           },
           "wp14": "Economic inclusion/due-age/audit-entry date owner wiring inspected, unknown dates fail closed. Transfer+return/cancellation cohorts and same-day transfer/allocation ordering remain explicitly unsupported, not complete acceptance.",
           "review": "K3A-001/P2 and K3A-002/P1 source findings addressed in next batch, not frozen2e. K3-B Finance chronology addressed in next batch. Both full reviews NO_APPROVE: unread scope and mandatory SQL/full CI remain. Original reviewers do not approve own later implementation.",
-          "remaining": "A/C/B source failures continue triage; safe closed diagnostics address unknown-cause evidence gap. K3A-004 receipt-line identity has reader/store and persistent PK issue: active schema owner prepares forward fix using existing immutable physical IDs, no legacy backfill. K3A-005 opening-cost final authorization image fix in separate branch. No next CI or main merge until coherent source/pins and necessary narrow proofs; no full K3 approval or activation.",
+          "remaining": "SQL root causes still UNKNOWN are not closed by fixture fixes or safe diagnostics. Prior278 and all supplemental regressions remain mandatory; representative phase first. Current-source real SQL/full CI/browser and two complete independent exact-head K3 reviews are pending; no main merge or activation.",
           "source_bytes": "55193d6ff:19 changed files byte-for-byte Git match;0CRLF; Windows proof only, no new Linux acceptance claim.",
           "component_pins": "568b346f2:2 targeted architecture facts PASS/0FAIL/0SKIP20s; exact finance/inventory/logistics inventory and native lease hashes, all predicates/API counts preserved.",
           "decision_index": {
@@ -9870,7 +9870,17 @@
             "source_fixture_fixes": "12cd51d98 distinct posted correction mapping;6dfb8f875 exact66Finance tables retaining zero money assertion;49fc34185 separate checker also in native envelope;9deaab95f synthetic fiscal version bound to retained finalization, real3to4ack unchanged. Native SQL verification pending.",
             "diagnostics": "c886b6570/40a067244 closed setup/13lock probe stages; exact WorkDecisionException alias/SQL1222. Original inner errors/assertions/timeouts retained. Python security suite124PASS134.033s. Existing468 path preserved, actual collation/468 cause NOT_PROVEN."
           },
-          "regression_selection_update": "All278 old failure FQNs retained;65supplemental entries;334unique FQNs/341executions A149/151 B73/75 C112/115. Appended chronology+weighing+customer-return facts, no omission. Closed supplemental hash and source pins recomputed;58Python runner tests PASS24.399s."
+          "regression_selection_update": "All278 prior failedFQNs and every previous supplement retained;66supplemental entries,335uniqueFQNs/343executions: A150/153 B73/75 C112/115. Added independent physical receipt-line cost theoryx2. Closed hash and measured source pins retained. Updated existing runner suite119PASS25.196s.",
+          "closure_batch_20261130": {
+            "source_before_final_pins": "90752596b6f4e2655baf721a1cfa89d97ceaa7b3",
+            "opening_cost": "6198ad305 testfirst+dispatch assertionorder produced6FAIL/1PASS/0SKIP on old production output; 8e26966f7 native paired final authority fix:7PASS/0FAIL/0SKIP622ms at proof746fa74c0. API build0warnings/errors48.62s. Logs opening-cost-before/after retained.",
+            "receipt_line_identity": "22a6b324e logical acceptance+line and original physical identity;50d098648 native EF migration20261130092718 widens existing key/index, no column/backfill/value changes. Down52539 refuses old-key collapse beforeDDL.47Inventory source/model testsPASS0FAIL0SKIP; SQL sources compile0warnings/errors atproof5fbf32140. ActualSQL NOT_RUN.",
+            "floor_fixtures": "Four1073frame failures traced to staleFloorException in test-only repricing inputs; native application already constructs fresh commercial input and domain retains history/reassesses approval. Production guard unchanged; SQL NOT_RUN.",
+            "sql_runner": "53a768ca2 existing regression path runs7closed native representatives first, separateTRX and sharedglobaldeadline; failed representative retains nativefailure, fullRegressionNOT_RUN and no receipt. Only complete exact full regression writes regression-only receipt; fullShardAcceptancefalse.119runner testsPASS.",
+            "safe_diagnostics": "6ead8d245+dbac3317e bounded16KB failedStdOut projects only closed exception/cause/sqlnumber/trackedpublicframe; rawmessage/SQL/PII not emitted. ErrorInfo primary. executionPhaseTotals separates observed representative/full/other without filtering anyTRX or failure.78bounded diagnostic tests and62phase/assertion testsPASS(overlapping counts; do not sum). Earlier fullsuite interrupted, notPASS.",
+            "recovery_measurement": "At6dc46cd12:2014riskyfiles SHA2563ec9538b8fc072baeba4ab4f48bd3b5f0bf3e1aed7c251eb02befb8d5be2188d;425migrations SHA2561acbcd2ec8103cfd42c8611168e39baec7a6c1367fdd482cecc35d7fedafb924;21DbContexts and49Audit sources unchanged. Full producer rerun pending.",
+            "ci_admission": "PR1209/source branch still2e0b7ba1c atread-only refresh; no concurrent remote advance observed.46380399155 completefailure; no active SQL job cancelled. No newCI yet; next existingCI regression dependency must pass representative+all prior failures before broad jobs."
+          }
         }
       }
     }
