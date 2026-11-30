@@ -201,6 +201,48 @@ public sealed class FinancePermissionPortTests
         Assert.Equal(new[] { "ROLE-A", "ROLE-B" }, proposeRoles);
     }
 
+    [Theory]
+    [InlineData("none", PermissionDecision.Allowed, PermissionDecision.Allowed)]
+    [InlineData("amount", PermissionDecision.Allowed, PermissionDecision.Denied)]
+    [InlineData("read", PermissionDecision.Denied, PermissionDecision.Allowed)]
+    [InlineData("membership", PermissionDecision.Denied, PermissionDecision.Denied)]
+    public async Task Open_item_pair_uses_one_actor_company_bound_image_without_sequential_checks(string fault, PermissionDecision read, PermissionDecision amount)
+    {
+        var authority = new FixedAuthority(true, true) { BatchFault = fault };
+        var pair = await Port(authority).CheckOpenItemReadAsync(Context(), null, default);
+        Assert.NotNull(pair); Assert.Equal((Company, Actor, read, amount), (pair.CompanyId, pair.ActorId, pair.Read, pair.Amount));
+        Assert.Equal(1, authority.Batches); Assert.Empty(authority.Asked);
+    }
+
+    [Theory]
+    [InlineData("unsupported")][InlineData("actor")][InlineData("company")][InlineData("missing")][InlineData("extra")]
+    public async Task Malformed_or_unsupported_native_open_item_pair_is_unavailable_with_no_single_permission_fallback(string fault)
+    {
+        var authority = new FixedAuthority(true, true) { BatchFault = fault };
+        Assert.Null(await Port(authority).CheckOpenItemReadAsync(Context(), null, default));
+        Assert.Equal(1, authority.Batches); Assert.Empty(authority.Asked);
+    }
+
+    [Fact]
+    public async Task Cancellation_completed_inside_the_native_pair_cannot_release_authority()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var authority = new FixedAuthority(true, true) { BeforeBatch = cancellation.Cancel };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Port(authority).CheckOpenItemReadAsync(Context(), null, cancellation.Token));
+        Assert.Empty(authority.Asked);
+    }
+
+    [Fact]
+    public async Task Company_drift_during_the_native_image_refuses_both_permissions_without_reusing_the_prior_context()
+    {
+        var company = new CompanyContext(); company.Set(Company);
+        var authority = new FixedAuthority(true, true) { BeforeBatch = () => company.Set(Guid.NewGuid()) };
+        var port = new FinancePermissionPort(authority, company, new FixedUser(Actor, Company));
+        var pair = await port.CheckOpenItemReadAsync(Context(), null, default);
+        Assert.Equal((PermissionDecision.Denied, PermissionDecision.Denied), (pair!.Read, pair.Amount));
+        Assert.Empty(authority.Asked);
+    }
+
     private static FinanceContext Context() => new FinanceContext(Company, Actor, "SENTETIK-correlation", null);
 
     [Fact]
@@ -219,6 +261,25 @@ public sealed class FinancePermissionPortTests
 
     private sealed class FixedAuthority(bool granted, bool companyWide, params string[] roles) : IErpAuthorityRevalidationService
     {
+        public string BatchFault { get; init; } = "none";
+        public Action? BeforeBatch { get; init; }
+        public int Batches { get; private set; }
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken token = default)
+        {
+            Batches++; BeforeBatch?.Invoke();
+            Assert.Equal(new[] { FinancePermissionNames.OpenItemRead, FinancePermissionNames.OpenItemAmountRead }.Order(), permissions.Order());
+            if (BatchFault == "unsupported") return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var scopes = permissions.ToDictionary(name => name, name => new PermissionScope(granted
+                && !(BatchFault == "amount" && name == FinancePermissionNames.OpenItemAmountRead)
+                && !(BatchFault == "read" && name == FinancePermissionNames.OpenItemRead), companyWide,
+                new HashSet<string>(roles), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            if (BatchFault == "missing") scopes.Remove(permissions.First());
+            if (BatchFault == "extra") scopes.Add("SENTETIK-extra", PermissionScope.Denied);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(BatchFault == "company" ? Guid.NewGuid() : Company,
+                BatchFault == "actor" ? "SENTETIK-other" : Actor,
+                new AuthorizationSnapshot("SENTETIK-native-image", BatchFault == "membership" ? new HashSet<Guid>() : new HashSet<Guid> { Company }, scopes)));
+        }
+
         public List<(string Permission, Guid Company)> Asked { get; } = [];
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId,

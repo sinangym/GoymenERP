@@ -669,6 +669,14 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
     /// <summary>SENTETIK: the Finance permission answers, one per fence in turn (the last repeats). Not a grant.</summary>
     private sealed class SyntheticPermissions(PermissionDecision[] decisions) : IFinancePermissionPort
     {
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested(); Assert.Equal(CompanyA, context.CompanyId); Assert.Equal(Actor, context.ActorId);
+            Assert.Equal(new[] { PermissionDecision.Allowed }, decisions);
+            return Task.FromResult<FinanceOpenItemReadAuthorityV1?>(new(context.CompanyId, context.ActorId,
+                PermissionDecision.Allowed, PermissionDecision.Allowed));
+        }
+
         private int calls;
 
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId,

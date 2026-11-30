@@ -174,8 +174,14 @@ public sealed record CommandResult(CommandOutcome Outcome, SourceDetail? Resourc
 
 // Adapters must check fresh company/action authority on every read and command, including replay.
 // These are proposed module ports, not published Identity grant names or HTTP status mappings.
+/// <summary>One company/actor-bound fresh image for metadata and amount; not sequential measurements.</summary>
+public sealed record FinanceOpenItemReadAuthorityV1(Guid CompanyId, string ActorId, PermissionDecision Read, PermissionDecision Amount);
+
 public interface IFinancePermissionPort
 {
+    Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId,
+        CancellationToken cancellationToken) => Task.FromResult<FinanceOpenItemReadAuthorityV1?>(null);
+
     Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId, CancellationToken cancellationToken);
 }
 public interface IFinancePartyAccountPort

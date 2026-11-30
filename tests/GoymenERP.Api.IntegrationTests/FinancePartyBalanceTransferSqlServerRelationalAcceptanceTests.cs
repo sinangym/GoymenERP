@@ -307,7 +307,16 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
         public bool CanAccessCompany(Guid value) => value == company;
     }
     private sealed class Permissions : IFinancePermissionPort
-    { public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id, CancellationToken token) => Task.FromResult(PermissionDecision.Allowed); }
+    {
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.Contains(context.CompanyId, new[] { Company, OtherCompany }); Assert.Equal(Actor, context.ActorId);
+            // Explicit synthetic metadata+amount image for the actual owner read; no generic action fallback.
+            return Task.FromResult<FinanceOpenItemReadAuthorityV1?>(new(context.CompanyId, context.ActorId,
+                PermissionDecision.Allowed, PermissionDecision.Allowed));
+        }
+ public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id, CancellationToken token) => Task.FromResult(PermissionDecision.Allowed); }
     private sealed class Owner(FinancePartyBalanceTransferSelectionV1? selection = null) : IFinancePartyBalanceTransferOwnerPortV1
     {
         public Task<FinancePartyBalanceTransferOwnerAnswerV1> ReadAsync(FinanceContext context, Guid a, Guid b, Guid c, Guid d, CancellationToken token) => Task.FromResult(

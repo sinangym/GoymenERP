@@ -441,7 +441,7 @@ public sealed class FinanceOpenItemReadSqlServerRelationalAcceptanceTests
             company.Set(companyId);
             var db = Context(company, collector: null);
             var service = new FinanceOpenItemReadService(
-                db, company, new FixedCurrentUser(actor, companyId), new ReadPermissions(read, amount));
+                db, company, new FixedCurrentUser(actor, companyId), new ReadPermissions(read, amount, companyId, actor));
             return new ReadScope(db, service,
                 new FinanceContext(companyId, actor, $"fi04-read-{Guid.NewGuid():N}", null));
         }
@@ -601,8 +601,17 @@ public sealed class FinanceOpenItemReadSqlServerRelationalAcceptanceTests
 
     private sealed class ReadPermissions(
         PermissionDecision[] read,
-        PermissionDecision[] amount) : IFinancePermissionPort
+        PermissionDecision[] amount, Guid expectedCompany, string expectedActor) : IFinancePermissionPort
     {
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.Equal(expectedCompany, context.CompanyId); Assert.Equal(expectedActor, context.ActorId);
+            // Both arrays describe the same native synthetic image; neither generic CheckAsync is invoked.
+            var metadata = Next(read, ref readIndex); var money = Next(amount, ref amountIndex);
+            return Task.FromResult<FinanceOpenItemReadAuthorityV1?>(new(context.CompanyId, context.ActorId, metadata, money));
+        }
+
         private int readIndex;
         private int amountIndex;
 
