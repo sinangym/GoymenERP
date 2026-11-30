@@ -9356,7 +9356,7 @@
     "not_promised": "%42 veya başka tasarruf oranı ölçülmüş sonuç değildir."
   },
   "integration_acceptance_checkpoint_20261130": {
-    "source_candidate": "8a76498d435b4aa043dd17c6d09116aff11955b0",
+    "source_candidate": "6a780e13a",
     "frozen_source": "cc5a23e17025d2a831acff2692def9479a5c6b54",
     "tested_merge": "0ace4eead5c41f4e6b3680c243af10d0d4c73c5d",
     "ci_run": 46296323025,
@@ -9399,14 +9399,19 @@
         "Backend test group (architecture)",
         "Backend test group (api-1)",
         "Exact RCSI relational acceptance",
-        "OpenAPI contract drift"
+        "OpenAPI contract drift",
+        "Release manifest exact-source proof",
+        "C006 browser acceptance",
+        "C01 browser acceptance"
       ],
       "observed_failure": "Backend full build preflight: test_committed_index_is_current; YOL-D45 registry source changed without regenerated AI decision index.",
       "sql": "A/B/C in_progress; do not cancel or move PR head for this isolated preflight correction.",
       "prepared_correction": "071cb9872 on separate branch: native decision index1499records,0conflicts;19 existing Python testsPASS. No tests skipped/changed, no production policy or workflow change. Not pushed; no whole-candidate acceptance.",
       "independent_work": "WP14 verified untouched beneficiary transfer chains in isolated source branch; incomplete/partial/unproven history remains unavailable. Frozen K3 coverage incomplete, no APPROVE.",
       "observed_other_failures": "Modules observed9301PASS/3FAIL/0skip (10TRX, group completeness unknown):3 Inventory model/read-contract assertions. API-2 observed921PASS/2FAIL/36skip (15TRX, group completeness unknown):C5 captured authority discovery actor/company cases. Frontend shard1=4846PASS/1FAIL, shard2=3390/1, shard3=3210/2. Frontend final gate propagates shard failures, not an independent root cause.",
-      "isolated_corrections": "071cb9872 decision-index1499/19PythonPASS;2a48d1374 Inventory model assertions reproduced3FAIL/7PASS then corrected10PASS0skip;5a8b03ca1 company-wide Inventory approval source scope45PASS0skip;8a5c46e98 actual native Rev.N assertions and genealogy table name/column scope. First frontend cohort145PASS1FAIL retained (next missing column-scope finding), audit corrected13PASS; remainder CI replay failure UNKNOWN despite first local pass, controlled generation fixture1a8f140a6 pending native validation. C5ed92c8a20 captured-scope fix pending API validation. WP14ad0c07fb9 untouched full chains78FinancePASS0skip, new native SQL case4c3a2bb9c registered, SQL NOT_RUN. These corrections are local only; no PR head movement whileSQLA/B/C run."
+      "isolated_corrections": "071cb9872 decision-index1499/19PythonPASS;2a48d1374 Inventory model assertions reproduced3FAIL/7PASS then corrected10PASS0skip;5a8b03ca1 company-wide Inventory approval source scope45PASS0skip;8a5c46e98 actual native Rev.N assertions and genealogy table name/column scope. First frontend cohort145PASS1FAIL retained (next missing column-scope finding), audit corrected13PASS; remainder CI replay failure UNKNOWN despite first local pass, controlled generation fixture1a8f140a6 pending native validation. C5ed92c8a20 captured-scope fix pending API validation. WP14ad0c07fb9 untouched full chains78FinancePASS0skip, new native SQL case4c3a2bb9c registered, SQL NOT_RUN. These corrections are local only; no PR head movement whileSQLA/B/C run. Subsequent native validation: C5 captured authority and generic Work scope20PASS0skip; controlled remainder remount fixture22PASS; frontend tsc-b exit0. Native export still exact SHA2565507b7bebba3f711154b3166ba746322716cfceff4b35ad6d93c8c80513aba5f. Measured guard pins0006964f0:2007 risky sources,21contexts/423migrations/72stores; native recovery producer at exact0006964f0 exit0. Architecture357PASS1FAIL retained (removed scope DTO left stale construction count), corrected exact five sites6a780e13a targeted1PASS0skip. Recovery CI failure ai.feedback-identities is an exact CommandSchema alias test assumption, not producer drift; a4d6e77e4 narrow source/alias/table negative regression1PASS0skip, original failing cohort pending native validation. New label tool coherent-permission-image finding is under isolated remediation; no overall K3 approval.",
+      "observed_recovery_failure": "RecoverySurfaceInventoryTests.test_store_evidence_binds_the_actual_company_setup_producers: ai.feedback-identities uses exact CommandSchema ai alias, old test recognizes only Schema ai or literal table schema. Original failure retained; narrow correction prepared.",
+      "browser_evidence_boundary": "C00646323558576 and C0146323558414 success at feee5d066 only; not whole business acceptance, not transferred to newer local candidate."
     }
   }
 }
