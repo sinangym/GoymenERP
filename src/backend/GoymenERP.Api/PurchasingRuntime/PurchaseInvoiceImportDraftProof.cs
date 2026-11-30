@@ -22,7 +22,8 @@ public sealed class PurchaseInvoiceImportDraftProof(IAiAnswerReceiptPersistenceV
         Task Fence(CancellationToken ct) => RequireStillAuthorizedAsync(companyId, actorId, freshConsumerFence, ct);
         await Fence(token);
         if (source is null || source.CompanyId != companyId || source.ImportId == Guid.Empty || source.DocumentId == Guid.Empty
-            || source.DocumentVersion < 1 || !AiAnswerReceiptRulesV1.Hash(source.DocumentSha256?.ToLowerInvariant()) || draft is null || draft.AnswerId == Guid.Empty
+            || source.DocumentVersion < 1 || string.IsNullOrWhiteSpace(source.DocumentSha256)
+            || !AiAnswerReceiptRulesV1.Hash(source.DocumentSha256.ToLowerInvariant()) || draft is null || draft.AnswerId == Guid.Empty
             || string.IsNullOrWhiteSpace(draft.DraftJson) || draft.DraftJson.Length > 1_048_576) throw Fail(400);
         AiDocumentDraftResponseV1 parsed;
         try { parsed = GoymenERP.Api.Endpoints.PurchaseServiceOrderJsonV1.Read<AiDocumentDraftResponseV1>(draft.DraftJson); }
