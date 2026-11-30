@@ -40,7 +40,7 @@ public sealed partial class SalesPriceFloorApprovalSqlServerRelationalAcceptance
             var current = await raw.Store.FindDraftAsync(draft.Id); Assert.NotNull(current); var line = Assert.Single(current.Lines);
             await raw.Store.ReviseDraftCommercialAsync(Envelope("SENTETIK-purpose-reprice", Requester), Hash("purpose-reprice"), SalesDraftCommands.ReviseCommercialV1,
                 draft.Id, (actual, now) => actual.ReviseCommercial(actual.Version,
-                    [new LineCommercialInput(line.Id, line.Commercial with { UnitPrice = "91" })], Requester, now,
+                    [new LineCommercialInput(line.Id, line.Commercial with { UnitPrice = "91", FloorException = null })], Requester, now,
                     SalesDiscountLimit.Defined(10m, Guid.Parse("4d15c0a1-0000-4000-8000-0000000000c1"), 1)), Priced, _ => Task.CompletedTask);
         }
         await using (var safe = SafeFloorScope(run))
