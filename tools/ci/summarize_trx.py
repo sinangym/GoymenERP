@@ -66,6 +66,7 @@ SELECTED_FAILURE_DIAGNOSTIC_CODES = frozenset(
     | {f"bank_delegation_{stage}" for stage in (
         "startup", "bank_pending", "iban_pending", "bank_proof", "iban_proof", "bank_first",
         "iban_first", "bank_replay", "iban_replay", "bank_effect", "iban_effect", "money_effect")}
+    | {f"bank_delegation_lock_probe_{number:02d}" for number in range(1, 14)}
     | {f"inventory_multiple_positions_{stage}" for stage in ("arrange", "accept", "return", "allocation", "scrap")}
     | {f"fiscal_correction_race_{first}_{second}"
        for first in ("success", "accounting", "sql", "invalid_operation", "other")

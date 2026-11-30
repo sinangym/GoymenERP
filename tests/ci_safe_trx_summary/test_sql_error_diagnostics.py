@@ -140,7 +140,7 @@ class SqlErrorDiagnosticTests(unittest.TestCase):
         self.assertEqual("sql_error_547", result["failureGroups"][0]["sqlErrorCode"])
 
     def test_selected_failure_stages_are_closed_and_independent_of_sql_marker(self):
-        self.assertEqual(58, len(SUMMARY.SELECTED_FAILURE_DIAGNOSTIC_CODES))
+        self.assertEqual(71, len(SUMMARY.SELECTED_FAILURE_DIAGNOSTIC_CODES))
         for stage in SUMMARY.SELECTED_FAILURE_DIAGNOSTIC_CODES:
             with self.subTest(stage=stage):
                 result = self.summarize("", stdout="CI_SAFE_DIAGNOSTIC:" + stage + "\nCI_SAFE_SQL_ERROR:sql_error_208")
@@ -151,6 +151,22 @@ class SqlErrorDiagnosticTests(unittest.TestCase):
                       "inventory_multiple_positions_private", "fiscal_correction_race_third_sql"):
             result = self.summarize("", stdout="CI_SAFE_DIAGNOSTIC:" + stage)
             self.assertNotIn("diagnosticCode", result["failureGroups"][0])
+
+    def test_bank_lock_probe_stages_accept_only_the_thirteen_exact_padded_codes(self):
+        for number in range(1, 14):
+            stage = f"bank_delegation_lock_probe_{number:02d}"
+            for chunk in (1, 17):
+                with self.subTest(stage=stage, chunk=chunk):
+                    result = self.summarize("", stdout="CI_SAFE_DIAGNOSTIC:" + stage + "\nCI_SAFE_SQL_ERROR:sql_error_1222", chunk=chunk)
+                    self.assertEqual(stage, result["failureGroups"][0]["diagnosticCode"])
+                    self.assertEqual("sql_error_1222", result["failureGroups"][0]["sqlErrorCode"])
+        for suffix in ("00", "14", "99", "1", "9", "001", "013", "014", "13suffix", "13_private_host"):
+            result = self.summarize("", stdout="CI_SAFE_DIAGNOSTIC:bank_delegation_lock_probe_" + suffix)
+            self.assertNotIn("diagnosticCode", result["failureGroups"][0])
+        conflict = "CI_SAFE_DIAGNOSTIC:bank_delegation_lock_probe_01\nCI_SAFE_DIAGNOSTIC:bank_delegation_lock_probe_13"
+        self.assertNotIn("diagnosticCode", self.summarize("", stdout=conflict)["failureGroups"][0])
+        for outcome in ("Passed", "NotExecuted", "Skipped"):
+            self.assertEqual([], self.summarize("", stdout=conflict, outcome=outcome)["failureGroups"])
 
     def test_canonical_redacted_type_chain_and_actual_owner_frame_reuse_existing_consumer(self):
         relative = "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"
