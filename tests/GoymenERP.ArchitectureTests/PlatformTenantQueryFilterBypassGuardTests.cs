@@ -1910,7 +1910,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationServiceV1.cs"] =
-                    new("b7df1b9336de3e334f0bc4aeaced0021a85b93eeacb29d621759412e7bd8001b",
+                    // ROL-D4: reject combined SYS/manager recipients; existing SQL API counts unchanged.
+                    new("ca10679bc2db2e40e3dab56d5f101b0105ab622da24ae1989570623ff7da2271",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["CreateCommand"] = 6, ["Microsoft.Data.SqlClient"] = 1 }),
                 // W8 provider-error repair; K3 review pending. SqlClient classifies provider errors only;
                 // no connection creation, raw command, filter bypass or tenant-scope change.
