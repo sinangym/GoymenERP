@@ -335,8 +335,8 @@
           "path": "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/PurchaseIncomingInvoiceWorkflow.cs",
           "line": 38,
           "anchor": "public async Task<PurchaseIncomingInvoiceOperationResultV1> MatchAsync(Guid invoiceId,",
-          "sha256": "ae1a25986d1656d217d8a20d48f574721121aed8009dd63504c3034dcafc9720",
-          "git_blob": "5abbca51944d8c8d5832b447895374335ba381a8"
+          "sha256": "e6dd605d6d409674596d2faa0f7817e11137fc28f5b73a66dd6ea6e595d27bf6",
+          "git_blob": "e513a4be9b3894402a547b8a99ff988696042bd0"
         }
       ],
       "tests": [
@@ -344,11 +344,11 @@
           "path": "tests/GoymenERP.Purchasing.UnitTests/PurchaseIncomingInvoiceWorkflowTests.cs",
           "line": 16,
           "anchor": "public async Task Matching_reads_owner_facts_under_the_selected_order_locks_and_replays_without_reading_them_again()",
-          "sha256": "a899de98569dbc548164dddc0288d4a1e8ad43c581539e39f73000003eefb833",
-          "git_blob": "7c2c948b717c7a100e74815622eb99434abe6daa"
+          "sha256": "3cf31eb606e8c9ba8b0e7f2be69f69c27dee5543c370a423815f013dde7fb49a",
+          "git_blob": "1c28a2dc8763648b73c334b709bb1e4c49490b39"
         }
       ],
-      "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
+      "source_commit": "e74616600a03992aeefe6923d8ea60ec7509b286",
       "historical_evidence": "SOURCE_AND_TEST_ONLY",
       "runtime_acceptance": "NOT_RUN",
       "historical_ci_url": null,
@@ -395,9 +395,32 @@
               "git_blob": "5b231c04ff26578c4ecbdde214a3e12b0cfd0938"
             }
           ]
+        },
+        {
+          "source_commit": "af1278915fc5a732073f1c67fcf164a950a5f689",
+          "historical_evidence": "SOURCE_AND_TEST_ONLY",
+          "historical_ci_url": null,
+          "sources": [
+            {
+              "path": "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Application/PurchaseIncomingInvoiceWorkflow.cs",
+              "line": 38,
+              "anchor": "public async Task<PurchaseIncomingInvoiceOperationResultV1> MatchAsync(Guid invoiceId,",
+              "sha256": "ae1a25986d1656d217d8a20d48f574721121aed8009dd63504c3034dcafc9720",
+              "git_blob": "5abbca51944d8c8d5832b447895374335ba381a8"
+            }
+          ],
+          "tests": [
+            {
+              "path": "tests/GoymenERP.Purchasing.UnitTests/PurchaseIncomingInvoiceWorkflowTests.cs",
+              "line": 16,
+              "anchor": "public async Task Matching_reads_owner_facts_under_the_selected_order_locks_and_replays_without_reading_them_again()",
+              "sha256": "a899de98569dbc548164dddc0288d4a1e8ad43c581539e39f73000003eefb833",
+              "git_blob": "7c2c948b717c7a100e74815622eb99434abe6daa"
+            }
+          ]
         }
       ],
-      "local_verification": "Closure source refresh: committed contents (line endings normalized) and unique existing symbol anchors re-bound. Prior evidence retained in source_refresh_history. SQL/CI/runtime acceptance not asserted."
+      "local_verification": "e74616600 native invoice workflow192PASS0skip: one coherent operation+price authority image, opposite-grant loss and invalid image regressions. Original source evidence retained in refresh history. Later direct SQL fake source compile0warnings/0errors at86e7c1a24; real SQL/full CI/browser/K3 not accepted."
     },
     {
       "id": "REF-CLOSE-01",
