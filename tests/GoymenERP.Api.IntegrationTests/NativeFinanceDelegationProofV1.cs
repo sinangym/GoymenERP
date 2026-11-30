@@ -5,7 +5,6 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
-using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Identity.Domain.Assignments;
 using GoymenERP.Modules.Identity.Domain.Roles;
 using GoymenERP.Modules.Identity.Domain.Users;
@@ -49,7 +48,7 @@ internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAs
             RecordedByUserId=value.Sender,RecordedAtUtc=value.Clock.Now.AddMinutes(-1),Reason="SENTETIK limit lease"});await work.SaveChangesAsync();
         value.Authority=new ErpAuthorizationService(value.identity,new LeaseUser(value.Target.ToString("D"),companyId));return value;
     }
-    public IWorkDecisionDelegationLeaseFactoryV1 Factory(ICompanyContext currentCompany,ICurrentUser user,ICorrelationContext correlation,FinanceDbContext nativeOwner)
+    public IWorkDecisionDelegationLeaseFactoryV1 Factory(ICompanyContext currentCompany,ICurrentUser user,ICorrelationContext correlation,DbContext nativeOwner)
     {
         var configuration=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
             { ["DB_PROVIDER"]="SqlServer",["DB_CONNECTION_STRING"]=connectionString }).Build();

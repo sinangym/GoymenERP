@@ -5,6 +5,7 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Identity.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Product.Infrastructure.PriceLists;
 using Microsoft.EntityFrameworkCore;
 using GoymenERP.Modules.Work.Infrastructure.ApprovalFollowUp;
 using GoymenERP.Modules.Work.Infrastructure.Delegations;
@@ -27,7 +28,7 @@ public interface IWorkDecisionDelegationLeaseFactoryV1
 
 public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configuration, ICompanyContext company,
     ICurrentUser user, ICorrelationContext correlation, IOptions<WorkDelegationOptionsV1> options, TimeProvider clock,
-    FinanceDbContext nativeOwner)
+    DbContext nativeOwner)
     : IWorkDecisionDelegationLeaseFactoryV1
 {
     // Resolving the high-level host must not require SQL/options for nondelegated commands or synthetic owners.
@@ -64,8 +65,13 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
             var user = provider.GetService<ICurrentUser>();
             var correlation = provider.GetService<ICorrelationContext>();
             var clock = provider.GetService<TimeProvider>();
-            FinanceDbContext? owner;
-            try { owner = provider.GetService<FinanceDbContext>(); }
+            DbContext? owner;
+            try
+            {
+                owner = IsProductOwner(item.Kind)
+                    ? provider.GetService<ProductPriceListDbContext>()
+                    : provider.GetService<FinanceDbContext>();
+            }
             catch (InvalidOperationException) { throw new WorkDecisionException(503); }
             if (configuration is null || company is null || user is null || correlation is null || clock is null || owner is null)
                 throw new WorkDecisionException(503);
@@ -73,6 +79,8 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
                 .OpenAsync(id, source, item, token);
         }
     }
+
+    private static bool IsProductOwner(string kind) => kind is WorkDecisionHostV1.ProductPriceList or WorkDecisionHostV1.ProductPackageStandard;
 
     public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source,
         WorkInboxItemV1 item, CancellationToken token)
@@ -82,7 +90,8 @@ public sealed class WorkDecisionDelegationLeaseFactoryV1(IConfiguration configur
         if (!Supported(item.Kind))
             throw new WorkDecisionException(503);
         if (!options.Value.Enabled) throw new WorkDecisionException(503, WorkDelegationCodesV1.Disabled);
-        if (!nativeOwner.Database.IsSqlServer() || nativeOwner.Database.CurrentTransaction is not null
+        if (!(IsProductOwner(item.Kind) ? nativeOwner is ProductPriceListDbContext : nativeOwner is FinanceDbContext)
+            || !nativeOwner.Database.IsSqlServer() || nativeOwner.Database.CurrentTransaction is not null
             || System.Transactions.Transaction.Current is not null || nativeOwner.ChangeTracker.HasChanges())
             throw new WorkDecisionException(503);
         var companyId = company.CompanyId;
