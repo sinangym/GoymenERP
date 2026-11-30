@@ -1,4 +1,7 @@
 using Microsoft.Data.SqlClient;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -187,6 +190,22 @@ internal sealed class NativeSqlDiagnosticLoggerProvider(Action<string> write) : 
     public ILogger CreateLogger(string categoryName) => new NativeSqlLogger(this);
     public void Dispose() => Interlocked.Exchange(ref disposed, 1);
 
+    internal void Capture(Exception exception)
+    {
+        if (Volatile.Read(ref disposed) != 0) return;
+        // The opt-in exception observer and logger share one per-host canonical block.
+        if (Interlocked.Increment(ref exceptionBlocks) == 1)
+            NativeSqlExceptionDiagnostic.WriteFailure(write: sink, error: exception);
+        else
+        {
+            try
+            {
+                if (NativeSqlExceptionDiagnostic.Marker(exception) is { } marker) sink(marker);
+            }
+            catch (Exception) { /* A diagnostic cannot replace a native failure. */ }
+        }
+    }
+
     private sealed class NativeSqlLogger(NativeSqlDiagnosticLoggerProvider owner) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
@@ -196,17 +215,19 @@ internal sealed class NativeSqlDiagnosticLoggerProvider(Action<string> write) : 
             Func<TState, Exception?, string> formatter)
         {
             if (!IsEnabled(logLevel) || exception is null) return;
-            // One canonical block per host avoids manufacturing ambiguous roots.
-            if (Interlocked.Increment(ref owner.exceptionBlocks) == 1)
-                NativeSqlExceptionDiagnostic.WriteFailure(write: owner.sink, error: exception);
-            else
-            {
-                try
-                {
-                    if (NativeSqlExceptionDiagnostic.Marker(exception) is { } marker) owner.sink(marker);
-                }
-                catch (Exception) { /* A diagnostic cannot replace a native failure. */ }
-            }
+            owner.Capture(exception);
         }
+    }
+}
+
+// Installed only by the SQL test factory's explicit per-instance safe-output callback.
+// The real handler still owns the response and its production redaction policy.
+internal sealed class NativeSqlDiagnosticExceptionObserver(
+    IHostEnvironment environment, NativeSqlDiagnosticLoggerProvider diagnostics) : IExceptionHandler
+{
+    public ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
+    {
+        if (environment.IsEnvironment("Testing")) diagnostics.Capture(exception);
+        return ValueTask.FromResult(false);
     }
 }

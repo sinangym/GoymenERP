@@ -27,10 +27,19 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
 {
     private readonly ITestOutputHelper bankDelegationOutput;
     public FinanceBankAccountSqlServerRelationalAcceptanceTests(ITestOutputHelper output) => bankDelegationOutput = output;
+    private static readonly string[] BankDelegationLockProbeStages =
+    [
+        "bank_delegation_lock_probe_01", "bank_delegation_lock_probe_02", "bank_delegation_lock_probe_03",
+        "bank_delegation_lock_probe_04", "bank_delegation_lock_probe_05", "bank_delegation_lock_probe_06",
+        "bank_delegation_lock_probe_07", "bank_delegation_lock_probe_08", "bank_delegation_lock_probe_09",
+        "bank_delegation_lock_probe_10", "bank_delegation_lock_probe_11", "bank_delegation_lock_probe_12",
+        "bank_delegation_lock_probe_13",
+    ];
     [SqlServerFact]
     public async Task Native_bank_and_iban_delegation_lease_holds_Work_and_both_Identity_actor_locks_through_commit_and_original_replay()
     {
         var stage="bank_delegation_startup";
+        var failureCaptured=false;
         try
         {
             await using var run=await Run.StartAsync();
@@ -42,6 +51,7 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
                 await using var proof=await NativeBankDelegationProof.CreateAsync(run,iban);var checkedLocks=0;
                 var probe=new BankLeaseCommitted(async()=>
                 {
+                    var probeIndex=0;
                     foreach(var sql in new[]{
                         "UPDATE work.ApprovalDelegations SET Reason=Reason WHERE Id=@delegation",
                         "UPDATE identity.Users SET IsActive=IsActive WHERE Id=@sender",
@@ -57,12 +67,29 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
                         "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@sender)",
                         "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@target)"})
                     {
+                        stage=BankDelegationLockProbeStages[probeIndex++];
                         await using var connection=new SqlConnection(run.Factory.DatabaseConnectionString);await connection.OpenAsync();
                         await using var command=connection.CreateCommand();command.CommandText="SET LOCK_TIMEOUT 100; "+sql;
                         command.Parameters.AddWithValue("@delegation",proof.Id);command.Parameters.AddWithValue("@sender",proof.Sender);
                         command.Parameters.AddWithValue("@target",proof.Target);command.Parameters.AddWithValue("@senderRole",proof.SenderRole);
                         command.Parameters.AddWithValue("@targetRole",proof.TargetRole);command.Parameters.AddWithValue("@extraPermission",ErpPermissions.OrganizationContextRead);
-                        Assert.Equal(1222,(await Assert.ThrowsAsync<SqlException>(()=>command.ExecuteNonQueryAsync())).Number);checkedLocks++;
+                        SqlException? actualSql=null;
+                        try
+                        {
+                            actualSql=await Assert.ThrowsAsync<SqlException>(()=>command.ExecuteNonQueryAsync());
+                            Assert.Equal(1222,actualSql.Number);checkedLocks++;
+                        }
+                        catch(Exception error)
+                        {
+                            // Capture before the owner's post-commit cleanup can mask this probe's failure.
+                            // Expected lock timeouts produce no diagnostic SQL evidence.
+                            if(!failureCaptured)
+                            {
+                                failureCaptured=true;
+                                NativeSqlExceptionDiagnostic.WriteFailure(bankDelegationOutput.WriteLine,actualSql??error);
+                            }
+                            throw;
+                        }
                     }
                 });
                 var request=new WorkDecisionRequestV1(iban?"3":"1",true,null,proof.Id);var key="bank-lease-"+iban;
@@ -88,7 +115,7 @@ public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
         catch(Exception error)
         {
             bankDelegationOutput.WriteLine("CI_SAFE_DIAGNOSTIC:"+stage);
-            NativeSqlExceptionDiagnostic.WriteFailure(bankDelegationOutput.WriteLine,error);
+            if(!failureCaptured) NativeSqlExceptionDiagnostic.WriteFailure(bankDelegationOutput.WriteLine,error);
             throw;
         }
     }

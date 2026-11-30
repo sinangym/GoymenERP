@@ -16,6 +16,7 @@ using GoymenERP.Modules.Organization.Infrastructure.Persistence;
 using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Product.Infrastructure.PriceLists;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -1243,8 +1244,14 @@ internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Prog
     {
         builder.UseEnvironment("Testing");
         if (_safeDiagnosticOutput is not null)
+        {
+            var diagnostics = new NativeSqlDiagnosticLoggerProvider(_safeDiagnosticOutput);
             builder.ConfigureLogging(logging => logging.AddProvider(
-                new NativeSqlDiagnosticLoggerProvider(_safeDiagnosticOutput)));
+                diagnostics));
+            builder.ConfigureServices(services => services.Insert(0,
+                ServiceDescriptor.Singleton<IExceptionHandler>(provider => new NativeSqlDiagnosticExceptionObserver(
+                    provider.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>(), diagnostics))));
+        }
         builder.UseSetting("DB_CONNECTION_STRING", _databaseConnectionString);
         foreach (var (key, value) in _configurationOverrides)
         {

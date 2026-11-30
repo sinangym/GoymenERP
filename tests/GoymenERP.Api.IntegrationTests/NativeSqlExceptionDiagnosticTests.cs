@@ -1,4 +1,7 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -78,6 +81,40 @@ public sealed class NativeSqlExceptionDiagnosticTests
         Assert.Equal(2, left.Count);
     }
 
+    [Theory]
+    [InlineData("Testing", true)]
+    [InlineData("Production", false)]
+    public async Task Opt_in_observer_only_captures_testing_and_leaves_the_real_handler_response_unchanged(string environment, bool captures)
+    {
+        var lines = new List<string>();
+        using var diagnostics = new NativeSqlDiagnosticLoggerProvider(lines.Add);
+        var observer = new NativeSqlDiagnosticExceptionObserver(new DiagnosticEnvironment(environment), diagnostics);
+        var context = new DefaultHttpContext(); context.Response.StatusCode = 500;
+        var error = new TextMustNotBeReadException(SqlConcurrencyWrapperPolicyTests.SqlFailure(208));
+
+        Assert.False(await observer.TryHandleAsync(context, error, default));
+        Assert.Equal(500, context.Response.StatusCode);
+        Assert.Equal(captures ? 2 : 0, lines.Count);
+        Assert.DoesNotContain("DO_NOT_EXPORT", string.Join("\n", lines));
+        if (captures) Assert.Equal("CI_SAFE_SQL_ERROR:sql_error_208", lines[1]);
+    }
+
+    [Fact]
+    public async Task Observer_and_logger_share_one_canonical_exception_block_per_host()
+    {
+        var lines = new List<string>();
+        using var diagnostics = new NativeSqlDiagnosticLoggerProvider(lines.Add);
+        var observer = new NativeSqlDiagnosticExceptionObserver(new DiagnosticEnvironment("Testing"), diagnostics);
+        var error = new InvalidOperationException("DO_NOT_EXPORT", SqlConcurrencyWrapperPolicyTests.SqlFailure(207));
+        Assert.False(await observer.TryHandleAsync(new DefaultHttpContext(), error, default));
+        diagnostics.CreateLogger("private").Log(LogLevel.Error, default, "private", error,
+            (_, _) => throw new InvalidOperationException("Formatter must not run."));
+        Assert.Equal(3, lines.Count);
+        Assert.Single(lines, value => value.StartsWith("System.InvalidOperationException : redacted", StringComparison.Ordinal));
+        Assert.Equal("CI_SAFE_SQL_ERROR:sql_error_207", lines[2]);
+        Assert.DoesNotContain("DO_NOT_EXPORT", string.Join("\n", lines));
+    }
+
     [Fact]
     public void Expired_sink_cannot_replace_the_original_failure()
     {
@@ -116,5 +153,13 @@ public sealed class NativeSqlExceptionDiagnosticTests
     {
         public override string Message => throw new InvalidOperationException("Do not read Message.");
         public override string ToString() => throw new InvalidOperationException("Do not read ToString.");
+    }
+
+    private sealed class DiagnosticEnvironment(string name) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+        public string ApplicationName { get; set; } = "SyntheticDiagnosticHost";
+        public string ContentRootPath { get; set; } = string.Empty;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }
