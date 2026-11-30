@@ -23,6 +23,15 @@ public sealed class PurchaseSupplierConfirmationDocumentBridgeTests
         Assert.Equal(new PurchaseSupplierConfirmationProofV1(Company, Order, Document, 3, Sha, null, null), proof);
         Assert.Equal(0, h.Receipts.Reads); Assert.True(h.Authority.Calls > 0);
     }
+    [Fact]
+    public async Task A_document_linked_to_the_order_is_valid_even_when_history_uses_another_readable_owner()
+    {
+        var h = new Harness(); h.HistoryView = h.View with { OwnerKind = DocumentOwnerLinkKindsV1.CounterpartyParty, OwnerId = Guid.NewGuid() };
+        var proof = await h.Bridge().ReadAsync(Company,Actor,Order,new(Document,3,Sha),null,_ => Task.CompletedTask,default);
+        Assert.NotNull(proof); Assert.Equal(Order,proof.OrderId);
+        h.View = h.View with { VersionNo = 4 }; // a changed current owner version never passes the older history proof
+        Assert.Null(await h.Bridge().ReadAsync(Company,Actor,Order,new(Document,3,Sha),null,_ => Task.CompletedTask,default));
+    }
     [Theory]
     [InlineData("company")] [InlineData("owner")] [InlineData("version")] [InlineData("sha")] [InlineData("unclean")] [InlineData("kind")]
     public async Task Wrong_or_changed_vault_proof_never_becomes_a_confirmation_source(string defect)
@@ -96,11 +105,11 @@ public sealed class PurchaseSupplierConfirmationDocumentBridgeTests
     {
         public readonly CompanyContext Company = new(); public readonly User User = new(); public readonly Authority Authority = new(); public readonly ReceiptOwner Receipts = new();
         public DocumentView View = new(Document,PurchaseSupplierConfirmationDocumentBridgeTests.Company,DocumentOwnerLinkKindsV1.PurchasingPurchaseOrder,Order,3,"SENTETIK.pdf","application/pdf",16,Sha,"Clean",true,Actor,DateTimeOffset.UnixEpoch);
-        public Action? AfterRead;
+        public Action? AfterRead; public DocumentView? HistoryView;
         public readonly MemoryStore Store = new();
         public Func<UploadDocumentRequest,DocumentCommandMetadata,Task<DocumentUploadResponse>>? Upload;
         public Harness() { Company.Set(PurchaseSupplierConfirmationDocumentBridgeTests.Company); }
-        public PurchaseSupplierConfirmationDocumentBridge Bridge() => new(new Vault(_ => { AfterRead?.Invoke(); return new(Document,[View],null); },Upload),Store,Receipts,User,Company,Authority,TimeProvider.System);
+        public PurchaseSupplierConfirmationDocumentBridge Bridge() => new(new Vault(_ => { AfterRead?.Invoke(); return new(Document,[HistoryView ?? View],null); },Upload, (kind, id) => new([View],false,new(1000,[".pdf"],["application/pdf"]),false)),Store,Receipts,User,Company,Authority,TimeProvider.System);
     }
     private sealed class User : ICurrentUser
     {
@@ -132,7 +141,7 @@ public sealed class PurchaseSupplierConfirmationDocumentBridgeTests
         public Task<byte[]?> ReadAsync(string key,CancellationToken token = default) { Key = key; return Task.FromResult(Bytes); }
         public Task PutAsync(string key,ReadOnlyMemory<byte> bytes,string sha,CancellationToken token = default) => throw new NotSupportedException();
     }
-    private sealed class Vault(Func<Guid, DocumentVersionHistoryResponse> history, Func<UploadDocumentRequest,DocumentCommandMetadata,Task<DocumentUploadResponse>>? upload = null) : IDocumentService
+    private sealed class Vault(Func<Guid, DocumentVersionHistoryResponse> history, Func<UploadDocumentRequest,DocumentCommandMetadata,Task<DocumentUploadResponse>>? upload = null, Func<string?,Guid,DocumentListResponse>? list = null) : IDocumentService
     {
         public (Guid, int?, string?)? Asked { get; private set; }
 
@@ -147,7 +156,7 @@ public sealed class PurchaseSupplierConfirmationDocumentBridgeTests
             CancellationToken cancellationToken = default) => upload?.Invoke(request,metadata) ?? throw new NotSupportedException();
 
         public Task<DocumentListResponse> ListAsync(string? ownerKind, Guid ownerId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult(list?.Invoke(ownerKind,ownerId) ?? throw new NotSupportedException());
 
         public Task<DocumentContentV1> GetContentAsync(Guid documentId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

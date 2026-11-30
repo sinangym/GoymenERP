@@ -25,11 +25,18 @@ public sealed class PurchaseSupplierConfirmationDocumentBridge(IDocumentService 
         await Boundary(companyId, actorId, draft is not null, false, token); await fence(token);
         (AiDocumentDraftResponseV1 Draft, string Hash)? receipt = draft is null ? null : await ReadDraft(companyId, actorId, draft, fence, token);
         var history = await documents.ListVersionsAsync(document.DocumentId, 1, null, token);
+        // Version history may be shown through a different readable link. Only the
+        // requested owner's native list proves that this exact document is linked here.
+        var linked = await documents.ListAsync(DocumentOwnerLinkKindsV1.PurchasingPurchaseOrder, orderId, token);
         await fence(token); await Boundary(companyId, actorId, draft is not null, false, token);
         if (history.DocumentId != document.DocumentId || history.Versions is not { Count: 1 }) return null;
+        var owned = linked.Items?.Where(x => x.Id == document.DocumentId).ToArray();
+        if (owned is not { Length: 1 }) return null;
+        var shown = owned[0];
         var view = history.Versions[0];
-        if (view.CompanyId != companyId || view.Id != document.DocumentId || view.VersionNo != document.VersionNo || view.Sha256 != document.Sha256
-            || view.OwnerKind != DocumentOwnerLinkKindsV1.PurchasingPurchaseOrder || view.OwnerId != orderId
+        if (shown.CompanyId != companyId || shown.OwnerKind != DocumentOwnerLinkKindsV1.PurchasingPurchaseOrder || shown.OwnerId != orderId
+            || shown.VersionNo != document.VersionNo || shown.Sha256 != document.Sha256 || shown.ContentType != view.ContentType
+            || shown.ScanState != "Clean" || !shown.Downloadable || view.CompanyId != companyId || view.Id != document.DocumentId || view.VersionNo != document.VersionNo || view.Sha256 != document.Sha256
             || !Types.Contains(view.ContentType) || view.ScanState != "Clean" || !view.Downloadable || receipt is { } retained && retained.Draft.Source.Sha256 != view.Sha256) return null;
         return new(companyId, orderId, view.Id, view.VersionNo, view.Sha256, draft?.AnswerId, receipt?.Hash);
     }

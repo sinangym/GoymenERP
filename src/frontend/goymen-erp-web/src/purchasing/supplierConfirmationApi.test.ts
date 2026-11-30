@@ -30,6 +30,16 @@ describe('B3 native supplier confirmation wire', () => {
     expect((await sendSupplierConfirmation(COMPANY,ORDER,command,'retained-key')).type).toBe('applied')
     expect(fetcher.mock.calls[1][1]).toEqual(fetcher.mock.calls[0][1])
   })
+  it('retains source-upload postcommit 403 and binds the exact native vault receipt on the same-key replay', async () => {
+    const source: ConfirmationCommand = { kind: 'source',draft: { answerId: ID,draftJson: '{"SENTETIK":"frozen-own-draft"}' },sizeBytes: 100,sha256: SHA }
+    const document = { id: DOC,companyId: COMPANY,ownerKind: 'purchasing.purchase-order',ownerId: ORDER,versionNo: 1,fileName: 'supplier-confirmation.pdf',contentType: 'application/pdf',sizeBytes: 100,sha256: SHA,scanState: 'Clean',downloadable: true,uploadedBy: 'SENTETIK-human',uploadedAtUtc: '2026-11-30T00:00:00Z' }
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response('{}',{ status: 403 })).mockResolvedValueOnce(new Response(JSON.stringify({ document,duplicates: [],isReplay: true,originalCorrelationId: 'source-original' }),{ status: 200,headers: { 'Idempotency-Replayed': 'true','Idempotency-Original-Correlation-Id': 'source-original' } }))
+    vi.stubGlobal('fetch',fetcher)
+    expect((await sendSupplierConfirmation(COMPANY,ORDER,source,'source-key')).type).toBe('unknown')
+    expect(await sendSupplierConfirmation(COMPANY,ORDER,source,'source-key')).toMatchObject({ type: 'applied',replayed: true,data: { kind: 'source',document: { id: DOC,versionNo: 1,sha256: SHA } } })
+    expect(fetcher.mock.calls[1][1]).toEqual(fetcher.mock.calls[0][1])
+    expect(JSON.parse(fetcher.mock.calls[0][1].body as string)).toEqual({ draft: source.draft })
+  })
   it('requires the original correlation on replay and does not accept another selected document', async () => {
     vi.stubGlobal('fetch',vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ record, isReplay: true, originalCorrelationId: 'original' }),{ status: 200, headers: { 'Idempotency-Replayed': 'true' } }))))
     expect((await sendSupplierConfirmation(COMPANY,ORDER,command,'key')).type).toBe('unknown')

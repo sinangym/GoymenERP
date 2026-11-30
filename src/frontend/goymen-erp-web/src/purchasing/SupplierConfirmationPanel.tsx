@@ -53,15 +53,20 @@ function ConfirmationBody({ companyId, orderId, orderVersion, namespace }: Props
   const selectedProof: ConfirmationDocument | null = selected ? { documentId: selected.id, versionNo: selected.versionNo, sha256: selected.sha256 } : null
   const boundSource = source && selected?.sha256 === incomingSource?.source.sha256 ? source : undefined
   const subject = selectedProof === null ? null : JSON.stringify({ orderVersion, document: selectedProof, draft: boundSource })
+  const retrying = useRef({ source: false, record: false })
   const execute = async (command: ConfirmationCommand, key: string) => {
-    const before = live.current, captured = boundary.capture()
+    const before = live.current, captured = boundary.capture(), wasUnknown = retrying.current[command.kind]
     if (!before.capable) return { type: 'unknown', reason: 'unexpected' } as const
     const result = await sendSupplierConfirmation(companyId, orderId, command, key)
     if (result.type === 'unknown' && 'authorityStatus' in result) boundary.report(result.authorityStatus, captured)
+    // These owner refusals are not retained terminal receipts. On an UNKNOWN retry
+    // they cannot establish that the earlier upload/confirmation did not commit.
+    if (wasUnknown && result.type === 'refused' && !result.replayed && [409,422].includes(result.status)) return { type: 'unknown', reason: 'unexpected' } as const
     return !alive.current || !live.current.capable || live.current.fence !== before.fence ? { type: 'unknown', reason: 'unexpected' } as const : result
   }
   const attachment = useScopedCommandAttempt<ConfirmationCommand, ConfirmationResult>(`supplier-confirmation-source:${orderId}`, execute, confirmationCommand)
   const record = useScopedCommandAttempt<ConfirmationCommand, ConfirmationResult>(`supplier-confirmation-record:${orderId}`, execute, confirmationCommand)
+  useLayoutEffect(() => { retrying.current = { source: attachment.status.kind === 'unknown', record: record.status.kind === 'unknown' } }, [attachment.status.kind, record.status.kind])
   const locked = attachment.hasPendingRetry || record.hasPendingRetry || attachment.status.kind === 'busy' || record.status.kind === 'busy'
   async function settle(action: () => ReturnType<typeof attachment.run>) {
     const before = live.current; const result = await action()
