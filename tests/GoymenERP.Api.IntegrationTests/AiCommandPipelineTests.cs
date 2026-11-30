@@ -396,12 +396,17 @@ public sealed class AiCommandPipelineTests
         h.User = new TestUser(OtherActor, Company, OtherCompany);
         switch (loss)
         {
-            case "company": h.CompanyScope.Set(OtherCompany); break;
+            case "company":
+                h.CompanyScope.Set(OtherCompany); h.Authority.GrantedCompany = OtherCompany;
+                Assert.True(h.User.CanAccessCompany(OtherCompany));
+                Assert.True((await h.Authority.RevalidatePermissionScopeAsync(ErpPermissions.AiPanelUse, OtherCompany)).IsGranted);
+                break;
             case "permission": h.Authority.Revoke(ToolPermission); break;
             case "record": h.Tool.CanRead = false; break;
             case "expiry": h.Time.Advance(TimeSpan.FromMinutes(15)); break;
         }
         await using var app = WorkEndpointApp(h); await app.StartAsync(); using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.Add("X-Company-Id", h.CompanyScope.CompanyId.ToString("D"));
         var route = $"/api/v1/ai/work-commands/{view.PreviewId:D}";
         using var response = await client.PostAsJsonAsync(route + "/second-approve", new
         {
@@ -409,7 +414,12 @@ public sealed class AiCommandPipelineTests
             approvalId = loss == "approval" ? Guid.NewGuid() : first.ApprovalId!.Value,
             password = "SENTETIK-dogru",
         });
-        if (loss == "company") Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        if (loss == "company")
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.DoesNotContain(view.PreviewHash, await response.Content.ReadAsStringAsync());
+            Assert.Equal(AiCommandStateV1.Approved, (await h.Ledger.GetAsync(Company, view.PreviewId))!.State);
+        }
         else
         {
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
