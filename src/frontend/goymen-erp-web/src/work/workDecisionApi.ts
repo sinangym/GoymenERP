@@ -858,9 +858,9 @@ export async function sendWorkDecision(company: string, kind: WorkDecisionKind, 
       ? { type: 'applied', data: body as unknown as WorkDecisionResult, replayed: body.replayed } : { type: 'unknown', reason: 'unexpected' }
   }
   // These exact native owners run a fresh release fence after commit. A 403 cannot disprove the frozen command.
-  const cashDelegationReleaseFence = request.delegationId !== null
-    && (kind === 'finance.cash-account.v1' || kind === 'finance.cash-account-passivation.v1' || kind === 'finance.cash-account-reactivation.v1')
-  const releaseFencedOwner = cashDelegationReleaseFence || kind === 'product.price-list-version.v1' || kind === 'purchasing.goods-receipt-batch.v1'
+  const financeDelegationReleaseFence = request.delegationId !== null
+    && (kind === 'finance.cash-account.v1' || kind === 'finance.cash-account-passivation.v1' || kind === 'finance.cash-account-reactivation.v1' || kind === 'finance.credit-account.v1')
+  const releaseFencedOwner = financeDelegationReleaseFence || kind === 'product.price-list-version.v1' || kind === 'purchasing.goods-receipt-batch.v1'
     || kind === 'sales.invoice.v1' || kind === 'sales.subcontract-invoice.v1'
     || kind === SALES_CUSTOMER_RETURN_WORK_KIND || kind === SALES_REQUEST_WORK_KIND
     || kind === SALES_QUOTE_CONVERSION_WORK_KIND || kind === SALES_PRICE_FLOOR_WORK_KIND || kind === SALES_DISCOUNT_WORK_KIND
