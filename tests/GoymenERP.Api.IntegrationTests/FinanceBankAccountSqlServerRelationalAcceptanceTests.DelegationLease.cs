@@ -19,59 +19,78 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
+using Xunit.Abstractions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
 public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
 {
+    private readonly ITestOutputHelper bankDelegationOutput;
+    public FinanceBankAccountSqlServerRelationalAcceptanceTests(ITestOutputHelper output) => bankDelegationOutput = output;
     [SqlServerFact]
     public async Task Native_bank_and_iban_delegation_lease_holds_Work_and_both_Identity_actor_locks_through_commit_and_original_replay()
     {
-        await using var run=await Run.StartAsync();
-        foreach(var iban in new[]{false,true})
+        var stage="bank_delegation_startup";
+        try
         {
-            var id=iban?await IbanSafetyPending(run):await BankSafetyProposal(run);
-            await using var proof=await NativeBankDelegationProof.CreateAsync(run,iban);var checkedLocks=0;
-            var probe=new BankLeaseCommitted(async()=>
+            await using var run=await Run.StartAsync();
+            foreach(var iban in new[]{false,true})
             {
-                foreach(var sql in new[]{
-                    "UPDATE work.ApprovalDelegations SET Reason=Reason WHERE Id=@delegation",
-                    "UPDATE identity.Users SET IsActive=IsActive WHERE Id=@sender",
-                    "UPDATE identity.Users SET IsActive=IsActive WHERE Id=@target",
-                    "UPDATE identity.Roles SET IsActive=IsActive WHERE Id=@senderRole",
-                    "UPDATE identity.Roles SET IsActive=IsActive WHERE Id=@targetRole",
-                    "DELETE FROM identity.RolePermissions WHERE RoleId=@senderRole",
-                    "DELETE FROM identity.RolePermissions WHERE RoleId=@targetRole",
-                    "INSERT identity.RolePermissions(RoleId,PermissionCode) VALUES(@senderRole,@extraPermission)",
-                    "INSERT identity.RolePermissions(RoleId,PermissionCode) VALUES(@targetRole,@extraPermission)",
-                    "UPDATE identity.RoleAssignments SET Version=Version WHERE UserId=@sender",
-                    "UPDATE identity.RoleAssignments SET Version=Version WHERE UserId=@target",
-                    "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@sender)",
-                    "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@target)"})
+                stage=iban?"bank_delegation_iban_pending":"bank_delegation_bank_pending";
+                var id=iban?await IbanSafetyPending(run):await BankSafetyProposal(run);
+                stage=iban?"bank_delegation_iban_proof":"bank_delegation_bank_proof";
+                await using var proof=await NativeBankDelegationProof.CreateAsync(run,iban);var checkedLocks=0;
+                var probe=new BankLeaseCommitted(async()=>
                 {
-                    await using var connection=new SqlConnection(run.Factory.DatabaseConnectionString);await connection.OpenAsync();
-                    await using var command=connection.CreateCommand();command.CommandText="SET LOCK_TIMEOUT 100; "+sql;
-                    command.Parameters.AddWithValue("@delegation",proof.Id);command.Parameters.AddWithValue("@sender",proof.Sender);
-                    command.Parameters.AddWithValue("@target",proof.Target);command.Parameters.AddWithValue("@senderRole",proof.SenderRole);
-                    command.Parameters.AddWithValue("@targetRole",proof.TargetRole);command.Parameters.AddWithValue("@extraPermission",ErpPermissions.OrganizationContextRead);
-                    Assert.Equal(1222,(await Assert.ThrowsAsync<SqlException>(()=>command.ExecuteNonQueryAsync())).Number);checkedLocks++;
+                    foreach(var sql in new[]{
+                        "UPDATE work.ApprovalDelegations SET Reason=Reason WHERE Id=@delegation",
+                        "UPDATE identity.Users SET IsActive=IsActive WHERE Id=@sender",
+                        "UPDATE identity.Users SET IsActive=IsActive WHERE Id=@target",
+                        "UPDATE identity.Roles SET IsActive=IsActive WHERE Id=@senderRole",
+                        "UPDATE identity.Roles SET IsActive=IsActive WHERE Id=@targetRole",
+                        "DELETE FROM identity.RolePermissions WHERE RoleId=@senderRole",
+                        "DELETE FROM identity.RolePermissions WHERE RoleId=@targetRole",
+                        "INSERT identity.RolePermissions(RoleId,PermissionCode) VALUES(@senderRole,@extraPermission)",
+                        "INSERT identity.RolePermissions(RoleId,PermissionCode) VALUES(@targetRole,@extraPermission)",
+                        "UPDATE identity.RoleAssignments SET Version=Version WHERE UserId=@sender",
+                        "UPDATE identity.RoleAssignments SET Version=Version WHERE UserId=@target",
+                        "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@sender)",
+                        "DELETE FROM identity.RoleAssignmentScopes WHERE RoleAssignmentId IN (SELECT Id FROM identity.RoleAssignments WHERE UserId=@target)"})
+                    {
+                        await using var connection=new SqlConnection(run.Factory.DatabaseConnectionString);await connection.OpenAsync();
+                        await using var command=connection.CreateCommand();command.CommandText="SET LOCK_TIMEOUT 100; "+sql;
+                        command.Parameters.AddWithValue("@delegation",proof.Id);command.Parameters.AddWithValue("@sender",proof.Sender);
+                        command.Parameters.AddWithValue("@target",proof.Target);command.Parameters.AddWithValue("@senderRole",proof.SenderRole);
+                        command.Parameters.AddWithValue("@targetRole",proof.TargetRole);command.Parameters.AddWithValue("@extraPermission",ErpPermissions.OrganizationContextRead);
+                        Assert.Equal(1222,(await Assert.ThrowsAsync<SqlException>(()=>command.ExecuteNonQueryAsync())).Number);checkedLocks++;
+                    }
+                });
+                var request=new WorkDecisionRequestV1(iban?"3":"1",true,null,proof.Id);var key="bank-lease-"+iban;
+                stage=iban?"bank_delegation_iban_first":"bank_delegation_bank_first";
+                await using(var owner=proof.Open(probe))
+                {
+                    var first=await owner.Host.DecideAsync(proof.Kind,id,request,key,default);
+                    Assert.Equal(("Approved",false),(first.State,first.Replayed));Assert.Null(owner.Database.Database.CurrentTransaction);Assert.False(owner.Writer.HasPendingDrafts);
                 }
-            });
-            var request=new WorkDecisionRequestV1(iban?"3":"1",true,null,proof.Id);var key="bank-lease-"+iban;
-            await using(var owner=proof.Open(probe))
-            {
-                var first=await owner.Host.DecideAsync(proof.Kind,id,request,key,default);
-                Assert.Equal(("Approved",false),(first.State,first.Replayed));Assert.Null(owner.Database.Database.CurrentTransaction);Assert.False(owner.Writer.HasPendingDrafts);
+                Assert.Equal(13,checkedLocks);
+                stage=iban?"bank_delegation_iban_replay":"bank_delegation_bank_replay";
+                await using(var owner=proof.Open())
+                {
+                    var replay=await owner.Host.DecideAsync(proof.Kind,id,request,key,default);
+                    Assert.True(replay.Replayed);Assert.Equal(run.Correlation,replay.OriginalCorrelationId);
+                }
+                stage=iban?"bank_delegation_iban_effect":"bank_delegation_bank_effect";
+                await AssertBankLeaseEffectAsync(run,id,iban,iban?4L:2L,1);
             }
-            Assert.Equal(13,checkedLocks);
-            await using(var owner=proof.Open())
-            {
-                var replay=await owner.Host.DecideAsync(proof.Kind,id,request,key,default);
-                Assert.True(replay.Replayed);Assert.Equal(run.Correlation,replay.OriginalCorrelationId);
-            }
-            await AssertBankLeaseEffectAsync(run,id,iban,iban?4L:2L,1);
+            stage="bank_delegation_money_effect";
+            Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents"));
         }
-        Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents"));
+        catch(Exception error)
+        {
+            bankDelegationOutput.WriteLine("CI_SAFE_DIAGNOSTIC:"+stage);
+            NativeSqlExceptionDiagnostic.WriteFailure(bankDelegationOutput.WriteLine,error);
+            throw;
+        }
     }
 
     [SqlServerFact]
