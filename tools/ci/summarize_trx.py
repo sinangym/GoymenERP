@@ -214,7 +214,7 @@ HTTP_EQUAL_MESSAGE = re.compile(
 MAX_HTTP_SOURCE_LOOKUPS = 256
 MAX_HTTP_SOURCE_LINES = 4
 CSHARP_LITERAL_OPENING = re.compile(r'(?:\$@|@\$|@|\$)?"|\x27')
-FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None, str | None, int | None, int | None]
+FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None, str | None, int | None, int | None, str | None, int | None]
 
 
 def closed_http_status_names(message: str) -> tuple[str, str] | None:
@@ -1082,10 +1082,12 @@ class ResultCollector:
                 elif self.stack_source_frame is not None:
                     self.source_path, self.source_line = self.stack_source_frame
                     self.source_frame_scope = "repository_source"
+                primary_frame_selected = self.source_path is not None
                 # ErrorInfo remains primary. Failed native StdOut can fill a
                 # missing closed diagnostic, but cannot certify a job or cause.
                 block = (self.stdout_exception_block if self.stdout_count == 1
                          and category == "assertion_or_test_failure" else None)
+                stdout_frame = None
                 if block is not None:
                     exception = closed_exception_kind(block)
                     cause = closed_cause_kind(block)
@@ -1100,9 +1102,11 @@ class ResultCollector:
                             self.sql_record_conflict = True
                         self.sql_error_code = (sql_code if self.sql_error_code in (None, sql_code)
                                                else "sql_error_unknown")
-                    if self.source_path is None and (frame := self.repository_sources.frame(block)) is not None:
-                        self.source_path, self.source_line = frame
-                        self.source_frame_scope = "repository_stdout_frame"
+                    if not primary_frame_selected:
+                        stdout_frame = self.repository_sources.frame(block)
+                        if stdout_frame is not None:
+                            self.source_path, self.source_line = stdout_frame
+                            self.source_frame_scope = "repository_stdout_frame"
                 if category == "assertion_or_test_failure" and self.sql_marker_code is not None:
                     # Missing native ToString records are not contradictory numbers.
                     # Known ErrorInfo/StdOut records must agree with the typed marker.
@@ -1115,7 +1119,11 @@ class ResultCollector:
                     expected_name, actual_name = self.http_status_names
                     if self.repository_sources.http_expected_at(self.source_path, self.source_line) == expected_name:
                         http_expected, http_actual = HTTP_STATUS_CODES[expected_name], HTTP_STATUS_CODES[actual_name]
-                self.failures[(test_fqn, category, diagnostic, self.sql_error_code, self.assertion_kind, self.source_line, self.exception_kind, self.source_frame_scope, self.source_path, self.cause_kind, http_expected, http_actual)] += 1
+                if block is not None and primary_frame_selected:
+                    # Optional observation runs after primary HTTP proof so it cannot consume that lookup budget.
+                    stdout_frame = self.repository_sources.frame(block)
+                self.failures[(test_fqn, category, diagnostic, self.sql_error_code, self.assertion_kind, self.source_line, self.exception_kind, self.source_frame_scope, self.source_path, self.cause_kind, http_expected, http_actual,
+                               stdout_frame[0] if stdout_frame else None, stdout_frame[1] if stdout_frame else None)] += 1
             self.result_depth = None
             self.failure_identity = None
             self.output_depth = None
@@ -1290,7 +1298,7 @@ def build_summary(
         failures.update(file_failures)
 
     unresolved_failure_count = sum(
-        count for (test_fqn, _, _, _, _, _, _, _, _, _, _, _), count in failures.items() if test_fqn is None
+        count for (test_fqn, _, _, _, _, _, _, _, _, _, _, _, _, _), count in failures.items() if test_fqn is None
     )
     safe_groups = sorted(
         (
@@ -1304,13 +1312,16 @@ def build_summary(
                 **({"sourceLine": source_line} if source_line is not None else {}),
                 **({"sourceFrameScope": source_frame_scope} if source_frame_scope is not None else {}),
                 **({"sourcePath": source_path} if source_path is not None else {}),
+                **({"stdoutSourcePath": stdout_source_path, "stdoutSourceLine": stdout_source_line,
+                    "stdoutSourceFrameScope": "repository_stdout_frame"}
+                   if stdout_source_path is not None and stdout_source_line is not None else {}),
                 **({"httpExpectedStatus": http_expected, "httpActualStatus": http_actual} if http_expected is not None and http_actual is not None else {}),
             }
-            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path, cause_kind, http_expected, http_actual), count in failures.items()
+            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path, cause_kind, http_expected, http_actual, stdout_source_path, stdout_source_line), count in failures.items()
             if test_fqn is not None
         ),
         key=lambda item: (
-            str(item["testFqn"]), str(item["category"]), str(item.get("diagnosticCode", "")), str(item.get("sqlErrorCode", "")), str(item.get("assertionKind", "")), int(item.get("sourceLine", 0)), str(item.get("exceptionKind", "")), str(item.get("sourceFrameScope", "")), str(item.get("sourcePath", "")), str(item.get("causeKind", "")), int(item.get("httpExpectedStatus", 0)), int(item.get("httpActualStatus", 0))
+            str(item["testFqn"]), str(item["category"]), str(item.get("diagnosticCode", "")), str(item.get("sqlErrorCode", "")), str(item.get("assertionKind", "")), int(item.get("sourceLine", 0)), str(item.get("exceptionKind", "")), str(item.get("sourceFrameScope", "")), str(item.get("sourcePath", "")), str(item.get("causeKind", "")), int(item.get("httpExpectedStatus", 0)), int(item.get("httpActualStatus", 0)), str(item.get("stdoutSourcePath", "")), int(item.get("stdoutSourceLine", 0))
         ),
     )
     reported_groups = safe_groups[:failure_group_limit]

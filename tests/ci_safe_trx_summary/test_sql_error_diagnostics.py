@@ -344,6 +344,85 @@ class SqlErrorDiagnosticTests(unittest.TestCase):
         lookup.assert_not_called()
         self.assertNotIn("httpExpectedStatus", group)
 
+    def http_failure_output(self, stdout: str, *, raw_stdout: bool = False):
+        relative = "tests/GoymenERP.Api.IntegrationTests/ManufacturingApiSqlServerRelationalAcceptanceTests.cs"
+        source = SUMMARY.REPOSITORY_ROOT.joinpath(relative).read_text(encoding="utf-8")
+        line = source.splitlines().index("            Assert.Equal(HttpStatusCode.Created, response.StatusCode);") + 1
+        message = "Assert.Equal() Failure: Values differ\nExpected: Created\nActual:   InternalServerError"
+        stack = " at Private.RequireCreated() in C:/private-path/" + relative + ":line " + str(line)
+        output = "<ErrorInfo><Message>" + escape(message) + "</Message><StackTrace>" + escape(stack) + "</StackTrace></ErrorInfo>"
+        output += stdout if raw_stdout else "<StdOut>" + escape(stdout) + "</StdOut>"
+        return output, relative, line
+
+    def summarize_http_output(self, output: str, primary: str, line: int, *, chunk: int = 17):
+        # Static C# assertion recognition has separate tests. Pin its decision here so these
+        # cases isolate frame precedence while retaining real tracked-path/line validation.
+        with mock.patch.object(SUMMARY.RepositorySourceResolver, "http_expected_at", return_value="Created") as lookup:
+            result = self.summarize("", output=output, chunk=chunk)
+        lookup.assert_called_once_with(primary, line)
+        return result
+
+    def test_secondary_stdout_frame_keeps_primary_http_helper_and_observed_backend_location(self):
+        relative = "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"
+        stdout = ("System.InvalidOperationException : redacted\n"
+                  "   at SafeDiagnostic.Frame() in " + relative + ":line 25\n"
+                  "CI_SAFE_SQL_ERROR:sql_error_208")
+        output, primary, line = self.http_failure_output(stdout)
+        for chunk in (1, 17, 1024 * 1024):
+            with self.subTest(chunk=chunk):
+                result = self.summarize_http_output(output, primary, line, chunk=chunk)
+                group = result["failureGroups"][0]
+                self.assertEqual((primary, line, "repository_source"),
+                                 (group["sourcePath"], group["sourceLine"], group["sourceFrameScope"]))
+                self.assertEqual((201, 500), (group["httpExpectedStatus"], group["httpActualStatus"]))
+                self.assertEqual((relative, 25, "repository_stdout_frame"),
+                                 (group["stdoutSourcePath"], group["stdoutSourceLine"], group["stdoutSourceFrameScope"]))
+                self.assertEqual("sql_error_208", group["sqlErrorCode"])
+                self.assertEqual({"total": 1, "passed": 0, "failed": 1, "skipped": 0}, result["totals"])
+
+    def test_rejected_secondary_stdout_never_discards_primary_http_evidence(self):
+        relative = "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"
+        header = "System.InvalidOperationException : redacted\n"
+        frame = "   at SafeDiagnostic.Frame() in " + relative + ":line 25"
+        good = header + frame
+        cases = (header + frame.replace(":line 25", ":line 999999"),
+                 header + frame.replace(relative, "tests/NotTrackedPrivate.cs"),
+                 header + frame.replace(relative, "../" + relative),
+                 good + "\nSystem.ArgumentException : redacted",
+                 good + "\n" + "x" * 16384,
+                 good + "\u202aprivate-host")
+        for stdout in cases:
+            output, primary, line = self.http_failure_output(stdout)
+            group = self.summarize_http_output(output, primary, line)["failureGroups"][0]
+            self.assertEqual((primary, line), (group["sourcePath"], group["sourceLine"]))
+            self.assertEqual((201, 500), (group["httpExpectedStatus"], group["httpActualStatus"]))
+            self.assertFalse(any(key.startswith("stdoutSource") for key in group))
+        for stdout in ("<StdOut>" + escape(good) + "<Foreign>private-host</Foreign></StdOut>",
+                       "<StdOut>" + escape(good) + "</StdOut><StdOut>" + escape(good) + "</StdOut>"):
+            output, primary, line = self.http_failure_output(stdout, raw_stdout=True)
+            group = self.summarize_http_output(output, primary, line)["failureGroups"][0]
+            self.assertEqual((primary, line), (group["sourcePath"], group["sourceLine"]))
+            self.assertEqual((201, 500), (group["httpExpectedStatus"], group["httpActualStatus"]))
+            self.assertFalse(any(key.startswith("stdoutSource") for key in group))
+
+    def test_secondary_locations_remain_distinct_observed_failure_groups(self):
+        relative = "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"
+        results = []
+        for line in (25, 26):
+            stdout = "System.InvalidOperationException : redacted\n   at SafeDiagnostic.Frame() in " + relative + ":line " + str(line)
+            output, _, _ = self.http_failure_output(stdout)
+            results.append('<UnitTestResult testId="one" outcome="Failed"><Output>' + output + '</Output></UnitTestResult>')
+        source = ('<TestRun><Results>' + ''.join(results) + '</Results><TestDefinitions><UnitTest id="one">'
+                  '<TestMethod className="GoymenERP.Tests.SqlFixture" name="Failure" />'
+                  '</UnitTest></TestDefinitions></TestRun>')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "result.trx"
+            path.write_text(source, encoding="utf-8")
+            result = SUMMARY.build_summary([path], "a" * 40, "b" * 40, "sql-a", "native-failure", 50)
+        self.assertEqual(2, result["totals"]["failed"])
+        self.assertEqual([25, 26], [group["stdoutSourceLine"] for group in result["failureGroups"]])
+        self.assertEqual([1, 1], [group["count"] for group in result["failureGroups"]])
+
 
 if __name__ == "__main__":
     unittest.main()
