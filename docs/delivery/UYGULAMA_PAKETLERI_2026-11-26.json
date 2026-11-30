@@ -9442,7 +9442,7 @@
         "catalog": "41packages/50references verifier0errors; no source/runtime acceptance claim added.",
         "boundary": "Local only, no new full SQL/CI/browser/K3 acceptance; no PR head movement, production flags/providers/grants unchanged."
       },
-      "observed_api3_failure": "Backend API-3 job141537042550 on feee5d066 completed failure; safe error/TRX extraction and root-cause reconciliation in progress. SQLA/B/C still running; no cancellation/re-run/push."
+      "observed_api3_failure": "Backend API-3 job141537042550 at feee5d066:2010PASS/1FAIL/435skip,41TRX; stopped batch41/79 with exit1,no timeout;38 batches NOT_RUN, group not accepted. Sole observed failure is stale exact Sales read-adapter constructor assertion;81489363b preserves query-neutrality/forbidden-dependency checks and targeted Fact1PASS0skip. All435 skips validated as relational-inventory member executions by native completed-batch gate; individual FQNs/reasons and shard counts unavailable UNKNOWN, no SQL acceptance inferred. SQLA/B/C still running; remote source frozen, no cancellation/re-run/push."
     }
   }
 }
