@@ -354,7 +354,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +1 native SQL facts; measured fbe674cc -> 9cad3c1f; execution and K3 pending.
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
                 // YOL-D45: multi-source transfer chain SQL fact added; measured 82ca704b -> 916f1841; actual SQL pending.
-                "916f18417aebe454da71ba3a6125544004535c21ea05669bb2b903a03626e656",
+                "ab2a75ab61bdce5ebc41f6a0160cfd8d94c51771864af5f66e8a5ea71f7b63f5",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -1214,6 +1214,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         ReviewedRuntimeContextConstructions =
             new Dictionary<string, (string ContextTypeName, int ExpectedCount)>(StringComparer.Ordinal)
             {
+                // Native delegation source pin only; SQL and final K3 pending. Work-owned read-only Serializable session; one actual context plus one native view DTO; locks retained to disposal.
+                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"] = ("WorkDbContext", 2),
+                // Native delegation source pin only; SQL and final K3 pending. Identity-owned read-only participant in the exact Work transaction; one actual context plus two native result/query DTOs.
+                ["src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityDecisionAuthorityReadSessionV1.cs"] = ("IdentityDbContext", 3),
+                // Native delegation source pin only; SQL and final K3 pending. Injected native Finance context only; one holder DTO construction, no new Finance context; connection identity comparison only.
+                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = ("FinanceDbContext", 1),
                 // Exact native result DTO construction sites, no explicit context construction; source fingerprint required; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedServicePrices.cs"] = ("PurchasingDbContext", 1),
                 // Exact native result DTO construction sites, no explicit context construction; source fingerprint required; K3 pending.
@@ -1534,6 +1540,15 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         ReviewedRuntimeDatabaseBypassSources =
             new Dictionary<string, ReviewedRuntimeDatabaseBypassSource>(StringComparer.Ordinal)
             {
+                // Native delegation source pin only; SQL and final K3 pending. Work-owned read-only Serializable session; one actual context plus one native view DTO; locks retained to disposal.
+                ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"] = new("5931937754ad1568043ea5c705b9439762ec0229c23fdef8ae0afa2defe9474b",
+                    new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 3, ["GetDbConnection"] = 1 }),
+                // Native delegation source pin only; SQL and final K3 pending. Identity-owned read-only participant in the exact Work transaction; one actual context plus two native result/query DTOs.
+                ["src/backend/Modules/Identity/GoymenERP.Modules.Identity.Infrastructure/Services/IdentityDecisionAuthorityReadSessionV1.cs"] = new("cd826fc39553041ef1033b8987b6a7b3a3e27b50fd95fb9fe63f06c56031e3d2",
+                    new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 3 }),
+                // Native delegation source pin only; SQL and final K3 pending. Injected native Finance context only; one holder DTO construction, no new Finance context; connection identity comparison only.
+                ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("4799aa3169f4aad0b892af1d4ada825e3020448f3403b9d7662f71b72fa45b65",
+                    new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["GetDbConnection"] = 1 }),
                 // B3 supplier confirmation: SqlClient classifies only unique-key/deadlock failures; no new connection or raw SQL; K3 pending.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("022e03a6efdf63b1708f64555c40ee562f2fe62ad3b3790c65b51fa55f0512b6",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
@@ -1875,7 +1890,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationServiceV1.cs"] =
-                    new("0095bdd9a2ea3fb486e6ceffdd581360a11986a44beb66d77d9adf6f1c2c35f9",
+                    new("3835f11740a36e8b00a2d9d061e2cf13d71f6dd77ebd352eaa92319480bac5dc",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["CreateCommand"] = 6, ["Microsoft.Data.SqlClient"] = 1 }),
                 // W8 provider-error repair; K3 review pending. SqlClient classifies provider errors only;
                 // no connection creation, raw command, filter bypass or tenant-scope change.
