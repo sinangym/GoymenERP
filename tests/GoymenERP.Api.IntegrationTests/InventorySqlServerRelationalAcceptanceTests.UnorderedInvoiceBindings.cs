@@ -93,8 +93,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var metadata = new PurchasingCommandMetadata("review-key", "review-original", null, GoodsReceiptTime);
 
         await service.RecordAsync(request, metadata);
-        var matchingAuthority = new UnorderedInvoiceAuthority();
         var matcher = new FixedCurrentUser(Guid.NewGuid(), CompanyA);
+        var matchingAuthority = new UnorderedInvoiceAuthority(matcher);
         var store = new PurchasingStore(db, company, audit, TimeProvider.System, decisionAuditWriter: writer);
         var nativeSource = new PurchaseUnorderedInvoiceMatchSourceV1(db, company, physicalOwner);
         IPurchaseUnorderedInvoiceMatchSourceV1 matchingSource = revokeAfterSource
@@ -183,8 +183,21 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrders"));
     }
 
-    private sealed class UnorderedInvoiceAuthority : IErpAuthorityRevalidationService
+    private sealed class UnorderedInvoiceAuthority(ICurrentUser actor) : IErpAuthorityRevalidationService
     {
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.Equal(2, permissions.Count);
+            Assert.Contains(PurchasingPermissionManifestV1.OrdersPriceRead, permissions);
+            Assert.Single(permissions.Where(name => name is PurchaseIncomingInvoicePermissionNamesV1.Match or PurchaseIncomingInvoicePermissionNamesV1.Finalize));
+            var granted = Granted && companyId == CompanyA && actor.IsAuthenticated && actor.CanAccessCompany(companyId);
+            var scopes = permissions.ToDictionary(name => name, _ => granted ? new PermissionScope(true, true,
+                new HashSet<string> { "SYNTHETIC-INVOICE" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, actor.UserId!,
+                new AuthorizationSnapshot("SYNTHETIC-invoice-sql-image", actor.AllowedCompanyIds, scopes)));
+        }
         public bool Granted { get; set; } = true;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         {

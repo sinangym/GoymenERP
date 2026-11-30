@@ -76,7 +76,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             return (invoice, request.ReviewId);
         }
         var whole = await AddInvoice(accepted, true); var partial = await AddInvoice(4m, false); var tail = await AddInvoice(accepted - 4m, false);
-        var actor = new FixedCurrentUser(Guid.NewGuid(), CompanyA); var authority = new UnorderedInvoiceAuthority();
+        var actor = new FixedCurrentUser(Guid.NewGuid(), CompanyA); var authority = new UnorderedInvoiceAuthority(actor);
         var nativeSource = new PurchaseUnorderedInvoiceMatchSourceV1(db, company, physicalOwner);
         var store = new PurchasingStore(db, company, audit, TimeProvider.System, decisionAuditWriter: writer);
         var workflow = new PurchaseIncomingInvoiceWorkflow(company, actor, authority, correlation, store, TimeProvider.System, unorderedMatching: nativeSource);
@@ -93,7 +93,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 var receipts = new PurchaseUnorderedPhysicalReceiptStoreV1(context, companies, events, tw, TimeProvider.System);
                 var sources = new MaterialClaimBarrierSource(new PurchaseUnorderedInvoiceMatchSourceV1(context, companies, receipts), barrier);
                 var native = new PurchasingStore(context, companies, events, TimeProvider.System, decisionAuditWriter: tw);
-                var commands = new PurchaseIncomingInvoiceWorkflow(companies, actor, new UnorderedInvoiceAuthority(), correlation, native, TimeProvider.System, unorderedMatching: sources);
+                var commands = new PurchaseIncomingInvoiceWorkflow(companies, actor, new UnorderedInvoiceAuthority(actor), correlation, native, TimeProvider.System, unorderedMatching: sources);
                 try { await commands.MatchUnorderedAsync(item.Invoice.Id, new("1", [item.ReviewId]), metadata with { IdempotencyKey = key }); return true; }
                 catch (PurchasingServiceException error) when (error.Status == 409) { return false; }
             }

@@ -190,7 +190,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 materialOccurrence!.Source.AcceptanceId, materialOccurrence!.Source.AcceptanceLineId, "1", PurchaseUnorderedCommercialDecisionV1.Accepted,
                 "SYN actual material price accepted", "4"), new("mixed-review", "mixed-review-original", null, GoodsReceiptTime));
         }
-        var authority = new UnorderedInvoiceAuthority(); var actor = new FixedCurrentUser(Guid.NewGuid(), CompanyA);
+        var actor = new FixedCurrentUser(Guid.NewGuid(), CompanyA); var authority = new UnorderedInvoiceAuthority(actor);
         var correlation = new CorrelationContext(); correlation.Set("service-match", null, "Integration", null, null);
         var profiles = new ServiceClaimProfiles(profile);
         var nativeSource = new PurchaseUnorderedInvoiceMatchSourceV1(db, company, physicalOwner, profiles);
@@ -246,7 +246,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 var receiptOwner = new PurchaseUnorderedPhysicalReceiptStoreV1(context, companies, events, transactionWriter, TimeProvider.System);
                 var sources = new ServiceClaimBarrierSource(new PurchaseUnorderedInvoiceMatchSourceV1(context, companies, receiptOwner, profiles), barrier);
                 var native = new PurchasingStore(context, companies, events, TimeProvider.System, decisionAuditWriter: transactionWriter);
-                var commands = new PurchaseIncomingInvoiceWorkflow(companies, actor, new UnorderedInvoiceAuthority(), correlation, native,
+                var commands = new PurchaseIncomingInvoiceWorkflow(companies, actor, new UnorderedInvoiceAuthority(actor), correlation, native,
                     TimeProvider.System, unorderedMatching: sources);
                 try
                 {

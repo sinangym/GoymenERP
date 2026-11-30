@@ -134,8 +134,23 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { CompanyA, CompanyB };
         public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
     }
-    private sealed class NumberTestAuthority : IErpAuthorityRevalidationService
+    private sealed class NumberTestAuthority(string? invoiceActor = null, Guid? invoiceCompany = null) : IErpAuthorityRevalidationService
     {
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (invoiceActor is null || invoiceCompany is null) return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            Assert.Equal(invoiceCompany.Value, companyId);
+            Assert.Equal(2, permissions.Count);
+            Assert.Contains(PurchaseIncomingInvoicePermissionNamesV1.Finalize, permissions);
+            Assert.Contains(PurchasingPermissionManifestV1.OrdersPriceRead, permissions);
+            var granted = Allowed;
+            var scopes = permissions.ToDictionary(name => name, _ => new PermissionScope(granted, granted,
+                new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, invoiceActor,
+                new AuthorizationSnapshot("SENTETIK-invoice-sql-image", new HashSet<Guid> { companyId }, scopes)));
+        }
         public bool Allowed { get; set; } = true;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new PermissionScope(Allowed, Allowed, new HashSet<string> { "SENTETIK" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
