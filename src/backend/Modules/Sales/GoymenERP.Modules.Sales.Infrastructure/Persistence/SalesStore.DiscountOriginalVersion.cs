@@ -16,7 +16,7 @@ public sealed partial class SalesStore
         var candidates = await (from attempt in dbContext.DraftAttempts.AsNoTracking()
                                 join audit in dbContext.Set<AuditEvent>().AsNoTracking()
                                     on new { CompanyId = (Guid?)attempt.CompanyId, Key = attempt.IdempotencyKeyHash }
-                                    equals new { audit.CompanyId, Key = audit.IdempotencyKeyHash }
+                                    equals new { audit.CompanyId, Key = EF.Functions.Collate(audit.IdempotencyKeyHash!, SalesDbContext.IdentityCollation) }
                                 where attempt.CompanyId == company && attempt.DraftId == draftId
                                     && attempt.CommandName == SalesDraftCommands.ApproveDiscountExceptionsV1
                                     && attempt.ActorId == actorId && attempt.Outcome == AttemptOutcomeRecorded

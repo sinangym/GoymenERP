@@ -434,7 +434,7 @@ public sealed class SalesDispatchSqlServerRelationalAcceptanceTests
         public async Task ApproveNoteAsync(Guid company, ShippedInstruction shipped, Note note, string key)
         {
             await using var scope = LogisticsStore(company);
-            var result = await scope.Store.MutateInstructionAsync(LogisticsEnvelope($"{key}-approve"), Hash($"{key}-approve-{note.NoteId:N}"),
+            var result = await scope.Store.MutateInstructionAsync(LogisticsEnvelope($"{key}-approve", actor: "SENTETIK-dispatch-note-approver"), Hash($"{key}-approve-{note.NoteId:N}"),
                 LogisticsCommands.ApproveDispatchNoteV1, shipped.InstructionId,
                 (instruction, now) => instruction.ApproveDispatchNote(shipped.Version, note.NoteId, "SENTETIK-dispatch-note-approver", now), NoteApproved);
             shipped.Version = result!.Instruction.Instruction.Version;

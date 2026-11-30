@@ -33,7 +33,7 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
             var current = await raw.Store.FindDraftAsync(draft.Id); Assert.NotNull(current); var line = Assert.Single(current.Lines);
             await raw.Store.ReviseDraftCommercialAsync(run.SalesEnvelope("SENTETIK-discount-purpose-later", DiscountApprover), Hash("discount-purpose-later"),
                 SalesDraftCommands.ReviseCommercialV1, draft.Id, (actual, now) => actual.ReviseCommercial(actual.Version,
-                    [new LineCommercialInput(line.Id, line.Commercial with { UnitPrice = "90", DiscountPercent = "5", FloorException = null })], DiscountApprover, now,
+                    [new LineCommercialInput(line.Id, line.Commercial with { UnitPrice = "90", DiscountPercent = "5", FloorException = null, DiscountCheck = null })], DiscountApprover, now,
                     SalesDiscountLimit.Defined(10m, MoneyProfile, 1)),
                 new SalesDraftStateAudit("sales.order-draft.commercial-revised.v1", "ReviseCommercial", "SENTETIK sonraki ticari revizyon"), _ => Task.CompletedTask);
         }

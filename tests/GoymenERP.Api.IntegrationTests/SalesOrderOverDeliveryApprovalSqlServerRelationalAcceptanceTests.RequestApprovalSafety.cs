@@ -332,7 +332,7 @@ public sealed partial class SalesOrderOverDeliveryApprovalSqlServerRelationalAcc
     private sealed class OverRequestCorrelation : ICorrelationContext
     {
         public bool IsResolved => true; public string CorrelationId => "SENTETIK-over-original"; public string? CausationId => null;
-        public string SourceChannel => "test"; public string? ClientIpAddress => null; public string? UserAgent => null;
+        public string SourceChannel => SourceChannels.Integration; public string? ClientIpAddress => null; public string? UserAgent => null;
         public void Set(string correlationId, string? causationId, string sourceChannel, string? clientIpAddress, string? userAgent) =>
             throw new NotSupportedException();
     }

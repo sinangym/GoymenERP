@@ -26,7 +26,7 @@ public sealed partial class SalesStore
             var entityId = requestId.ToString("D");
             // Exact company/request/original actor/command/audit-before version and attempt-key join BEFORE ambiguity bound.
             var candidates = await OverDeliveryRequestApprovalReadAsync(() => (from attempt in dbContext.ApprovalRequestAttempts.AsNoTracking()
-                join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)attempt.CompanyId, Key = attempt.IdempotencyKeyHash } equals new { audit.CompanyId, Key = audit.IdempotencyKeyHash }
+                join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)attempt.CompanyId, Key = attempt.IdempotencyKeyHash } equals new { audit.CompanyId, Key = EF.Functions.Collate(audit.IdempotencyKeyHash!, SalesDbContext.IdentityCollation) }
                 where attempt.CompanyId == company && audit.CompanyId == company && attempt.RequestId == requestId && attempt.SubjectId == current.OrderId
                     && attempt.ActorId == actorId && audit.ActorId == actorId && attempt.Outcome == AttemptOutcomeRecorded && attempt.RefusalJson == null
                     && audit.SubjectKind == AuditEvent.CompanySubject && audit.EntityType == ApprovalRequestEntityType && audit.EntityId == entityId

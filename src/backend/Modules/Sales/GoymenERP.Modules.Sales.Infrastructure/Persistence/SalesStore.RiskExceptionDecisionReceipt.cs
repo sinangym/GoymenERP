@@ -103,7 +103,7 @@ public sealed partial class SalesStore
         var company = RequireResolvedCompany(); var entity = exceptionId.ToString("D"); await Fence();
         var candidates = await (from attempt in dbContext.ShipmentRiskExceptionAttempts.AsNoTracking()
                                 join audit in dbContext.Set<AuditEvent>().AsNoTracking()
-                                    on new { CompanyId = (Guid?)attempt.CompanyId, Key = attempt.IdempotencyKeyHash } equals new { audit.CompanyId, Key = audit.IdempotencyKeyHash }
+                                    on new { CompanyId = (Guid?)attempt.CompanyId, Key = attempt.IdempotencyKeyHash } equals new { audit.CompanyId, Key = EF.Functions.Collate(audit.IdempotencyKeyHash!, SalesDbContext.IdentityCollation) }
                                 where attempt.CompanyId == company && attempt.ExceptionId == exceptionId && attempt.ActorId == actorId
                                     && attempt.Outcome == AttemptOutcomeRecorded && attempt.RefusalJson == null
                                     && (attempt.CommandName == SalesRiskExceptionCommands.ApproveV1 || attempt.CommandName == SalesRiskExceptionCommands.RejectV1)

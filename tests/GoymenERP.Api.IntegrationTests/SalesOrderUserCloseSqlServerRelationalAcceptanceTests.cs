@@ -64,7 +64,7 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
         await using var run = await Run.StartAsync(readySeam: true);
         var draft = await run.ApprovedDraftAsync(CompanyA, "p", "6");
         var orderLine = Assert.Single(draft.Lines);
-        var promised = draft.Header.RequestedDeliveryDate!.Value;
+        var promised = orderLine.RequestedDeliveryDate ?? draft.Header.RequestedDeliveryDate!.Value;
         var open = await run.PromisedLinesAsync(CompanyA, promised, promised);
         var line = Assert.Single(open.Lines, item => item.OrderId == draft.Id);
         Assert.Equal((orderLine.Id, promised, "6", draft.DocumentNo), (line.LineId, line.PromisedOn, line.Quantity, line.DocumentNo));

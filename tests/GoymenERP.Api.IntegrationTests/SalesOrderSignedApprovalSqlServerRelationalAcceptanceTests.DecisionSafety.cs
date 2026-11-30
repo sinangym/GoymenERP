@@ -35,7 +35,7 @@ public sealed partial class SalesOrderSignedApprovalSqlServerRelationalAcceptanc
             }
             // Native Sales transaction/attempt persistence; the existing authority and current-human-context
             // ports are explicitly controlled, as in the signed success/withdrawal fence fixture.
-            var context = new CompanyContext(); context.Set(CompanyA);
+            var context = new SignedDecisionCompany(); context.Set(CompanyA);
             var authority = new SignedWriteAuthority();
             var interceptor = new RevokeTerminalSignedAuthority(() =>
             {
@@ -80,6 +80,15 @@ public sealed partial class SalesOrderSignedApprovalSqlServerRelationalAcceptanc
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OrderSignedApprovalAttempts WHERE OrderId=@id", ("@id", order.Id)));
             Assert.Equal(beforeAudits, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents"));
         }
+    }
+
+    // Only this adversarial fixture may change its company after the native read/save.
+    // Production CompanyContext remains write-once.
+    private sealed class SignedDecisionCompany : ICompanyContext
+    {
+        public bool IsResolved { get; private set; }
+        public Guid CompanyId { get; private set; }
+        public void Set(Guid companyId) { CompanyId = companyId; IsResolved = true; }
     }
 
     private sealed class RevokeTerminalSignedAuthority(Action revoke, bool afterSave) : SaveChangesInterceptor, IDbCommandInterceptor

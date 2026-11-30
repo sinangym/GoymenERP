@@ -172,10 +172,12 @@ public sealed partial class SalesStore : ISalesRequestApprovalStoreV1
         await RequestApprovalFenceAsync(token);
     }
 
-    private static int? SqlNumber(Exception failure) => failure switch
+    internal static int? SqlNumber(Exception failure) => failure switch
     {
         SqlException sql => sql.Number,
         DbUpdateException { InnerException: SqlException sql } => sql.Number,
+        InvalidOperationException { InnerException: SqlException sql } => sql.Number,
+        InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException sql } } => sql.Number,
         _ => null,
     };
     private static SalesDraftStoreException RequestApprovalUnavailable() =>

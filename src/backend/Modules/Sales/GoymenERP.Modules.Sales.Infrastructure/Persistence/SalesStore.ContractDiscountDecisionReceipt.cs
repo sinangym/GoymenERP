@@ -112,7 +112,7 @@ public sealed partial class SalesStore
     {
         var company = RequireResolvedCompany(); var entity = id.ToString("D"); await Fence();
         var candidates = await (from attempt in dbContext.ContractAttempts.AsNoTracking()
-            join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)attempt.CompanyId, Key = attempt.IdempotencyKeyHash } equals new { audit.CompanyId, Key = audit.IdempotencyKeyHash }
+            join audit in dbContext.Set<AuditEvent>().AsNoTracking() on new { CompanyId = (Guid?)attempt.CompanyId, Key = attempt.IdempotencyKeyHash } equals new { audit.CompanyId, Key = EF.Functions.Collate(audit.IdempotencyKeyHash!, SalesDbContext.IdentityCollation) }
             where attempt.CompanyId == company && attempt.ContractId == id && attempt.ActorId == actor && attempt.Outcome == AttemptOutcomeRecorded && attempt.RefusalJson == null
                 && (attempt.CommandName == SalesContractCommands.ApproveDiscountV1 || attempt.CommandName == SalesContractCommands.RejectDiscountV1)
                 && audit.CompanyId == company && audit.EntityType == ContractEntityType && audit.EntityId == entity && audit.ActorId == actor && audit.EntityVersionBefore == expected
