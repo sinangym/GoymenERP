@@ -54,6 +54,7 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         Assert.Equal(number == 1205, InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(error));
         Assert.Equal(number == 1205, WorkDelegationServiceV1.IsDelegationDeadlock(error));
         Assert.Equal(number, SalesStore.SqlNumber(error));
+        Assert.Equal(number == 1205, InventoryPurchaseInvoiceCostStoreV1.IsUnorderedBaseUnitDeadlock(error));
     }
 
     [Fact]
@@ -78,6 +79,7 @@ public sealed class SqlConcurrencyWrapperPolicyTests
             Assert.False(InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(error));
             Assert.False(WorkDelegationServiceV1.IsDelegationDeadlock(error));
             Assert.Null(SalesStore.SqlNumber(error));
+            Assert.False(InventoryPurchaseInvoiceCostStoreV1.IsUnorderedBaseUnitDeadlock(error));
         });
         var ordinarySave = new DbUpdateException("SENTETIK non-SQL save");
         Assert.True(FinanceTreasuryTransaction.IsTreasuryDatabaseFailure(ordinarySave));
@@ -87,6 +89,7 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         Assert.False(InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(ordinarySave));
         Assert.False(WorkDelegationServiceV1.IsDelegationDeadlock(ordinarySave));
         Assert.Null(SalesStore.SqlNumber(ordinarySave));
+        Assert.False(InventoryPurchaseInvoiceCostStoreV1.IsUnorderedBaseUnitDeadlock(ordinarySave));
     }
 
     // Same installed-SqlClient construction pattern as the existing deterministic Logistics deadlock fixture.
