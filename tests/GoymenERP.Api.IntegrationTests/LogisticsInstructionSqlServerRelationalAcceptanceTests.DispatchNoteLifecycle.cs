@@ -47,7 +47,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         await using var run = await Run.StartAsync();
         const string approver = "SENTETIK-dispatch-note-approver";
         // DraftedInstructionAsync retains run.Actor as preparer; the native write must name its distinct checker.
-        Assert.NotEqual(run.Actor, approver);
+        Assert.NotEqual(approver, run.Actor);
         var owners = Owners.For(CompanyA);
         var (id, note, shipments) = await DraftedInstructionAsync(run, owners);
 
@@ -199,7 +199,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         await using var run = await Run.StartAsync();
         const string approver = "SENTETIK-dispatch-note-approver";
         // DraftedInstructionAsync retains run.Actor as preparer; the native write must name its distinct checker.
-        Assert.NotEqual(run.Actor, approver);
+        Assert.NotEqual(approver, run.Actor);
         var owners = Owners.For(CompanyA);
         var (firstId, firstNote, _) = await DraftedInstructionAsync(run, owners);
         var (secondId, _, secondShipments) = await DraftedInstructionAsync(run, owners);
