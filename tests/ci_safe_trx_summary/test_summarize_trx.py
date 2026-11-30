@@ -65,6 +65,37 @@ def definition(test_id: str, class_name: str, method_name: str) -> str:
 
 
 class SafeTrxSummaryTests(unittest.TestCase):
+    def test_framework_origin_is_closed_optional_and_never_echoes_payload(self) -> None:
+        for origin in ("dependency_injection", "ef_query", "json", "unknown"):
+            source = trx(
+                '<UnitTestResult testId="f" outcome="Failed"><Output><StdOut>'
+                f'CI_SAFE_FRAMEWORK_ORIGIN:{origin}\ncredential=DO_NOT_EXPORT'
+                '</StdOut></Output></UnitTestResult>',
+                definition("f", "GoymenERP.Tests.PriceTests", "Fails"),
+            )
+            summary, encoded = self._summary(source)
+            self.assertEqual(origin, summary["failureGroups"][0]["frameworkOrigin"])
+            self.assertNotIn("DO_NOT_EXPORT", encoded)
+        for text in (
+            "CI_SAFE_FRAMEWORK_ORIGIN:private_payload",
+            "CI_SAFE_FRAMEWORK_ORIGIN:json\nCI_SAFE_FRAMEWORK_ORIGIN:ef_query",
+            "CI_SAFE_FRAMEWORK_ORIGIN:json\u202e",
+        ):
+            self.assertEqual("unknown", SUMMARIZER.closed_framework_marker(text))
+
+    def test_framework_origin_is_not_exported_from_success_or_invalid_stdout(self) -> None:
+        for outcome, stdout in (
+            ("Passed", '<StdOut>CI_SAFE_FRAMEWORK_ORIGIN:json</StdOut>'),
+            ("Failed", '<StdOut>CI_SAFE_FRAMEWORK_ORIGIN:json<x /></StdOut>'),
+            ("Failed", '<StdOut>CI_SAFE_FRAMEWORK_ORIGIN:json</StdOut><StdOut>second</StdOut>'),
+            ("Failed", '<StdOut>CI_SAFE_FRAMEWORK_ORIGIN:json' + "x" * 17000 + '</StdOut>'),
+        ):
+            summary, encoded = self._summary(trx(
+                f'<UnitTestResult testId="f" outcome="{outcome}"><Output>{stdout}</Output></UnitTestResult>',
+                definition("f", "GoymenERP.Tests.PriceTests", "Fails"),
+            ))
+            self.assertNotIn("frameworkOrigin", encoded)
+
     def test_only_canonical_method_metadata_and_fixed_categories_are_emitted(self) -> None:
         source = trx(
             '<UnitTestResult testId="pass" testName="Pass(secret=NO)" outcome="Passed" />'

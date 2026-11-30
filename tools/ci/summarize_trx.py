@@ -215,7 +215,7 @@ HTTP_EQUAL_MESSAGE = re.compile(
 MAX_HTTP_SOURCE_LOOKUPS = 256
 MAX_HTTP_SOURCE_LINES = 4
 CSHARP_LITERAL_OPENING = re.compile(r'(?:\$@|@\$|@|\$)?"|\x27')
-FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None, str | None, int | None, int | None, str | None, int | None]
+FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None, str | None, int | None, int | None, str | None, int | None, str | None]
 
 
 def closed_http_status_names(message: str) -> tuple[str, str] | None:
@@ -802,6 +802,21 @@ class ClosedDiagnosticMarkerScanner:
 
 
 SQL_MARKER_PREFIX = "CI_SAFE_SQL_ERROR:"
+FRAMEWORK_MARKER_PREFIX = "CI_SAFE_FRAMEWORK_ORIGIN:"
+FRAMEWORK_MARKER_CODES = frozenset({"dependency_injection", "ef_query", "json", "unknown"})
+
+
+def closed_framework_marker(text: str) -> str | None:
+    if FRAMEWORK_MARKER_PREFIX not in text:
+        return None
+    if any((ord(c) < 32 and c not in "\r\n\t") or 127 <= ord(c) <= 159
+           or c in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for c in text):
+        return "unknown"
+    scanner = ClosedDiagnosticMarkerScanner(FRAMEWORK_MARKER_PREFIX, FRAMEWORK_MARKER_CODES,
+                                            repeated_same=True, reject_unknown=True)
+    scanner.feed(text, MAX_DIAGNOSTIC_SCAN_CHARS)
+    code = scanner.finish()
+    return "unknown" if scanner.ambiguous else code
 SQL_MARKER_CODES = frozenset({"sql_error_" + n for n in SQL_ERROR_NUMBERS if n != "-2"}
                              | {"sql_error_timeout", "sql_error_unknown"})
 
@@ -863,6 +878,7 @@ class ResultCollector:
         self.sql_marker_code: str | None = None
         self.sql_record_conflict = False
         self.sql_marker_rejected = False
+        self.framework_origin: str | None = None
         self.diagnostic_code: str | None = None
         self.diagnostic_ambiguous = False
 
@@ -910,6 +926,7 @@ class ResultCollector:
             self.sql_marker_code = None
             self.sql_record_conflict = False
             self.sql_marker_rejected = False
+            self.framework_origin = None
             self.diagnostic_code = None
             self.diagnostic_ambiguous = False
         elif self.stack_depth is not None and _depth > self.stack_depth:
@@ -1003,8 +1020,10 @@ class ResultCollector:
                     and not self.stdout_has_unexpected_child):
                 self.stdout_exception_block = closed_stdout_exception_block("".join(self.stdout_parts))
                 self._accept_sql_marker(closed_sql_marker("".join(self.stdout_parts)))
+                self.framework_origin = closed_framework_marker("".join(self.stdout_parts))
             elif self.stdout_count != 1 or self.stdout_overflow or self.stdout_has_unexpected_child:
                 self.sql_marker_rejected = True
+                self.framework_origin = None
                 if self.sql_marker_code is not None or SQL_MARKER_PREFIX in "".join(self.stdout_parts):
                     self._accept_sql_marker("sql_error_unknown")
             self.stdout_parts = []
@@ -1124,7 +1143,8 @@ class ResultCollector:
                     # Optional observation runs after primary HTTP proof so it cannot consume that lookup budget.
                     stdout_frame = self.repository_sources.frame(block)
                 self.failures[(test_fqn, category, diagnostic, self.sql_error_code, self.assertion_kind, self.source_line, self.exception_kind, self.source_frame_scope, self.source_path, self.cause_kind, http_expected, http_actual,
-                               stdout_frame[0] if stdout_frame else None, stdout_frame[1] if stdout_frame else None)] += 1
+                               stdout_frame[0] if stdout_frame else None, stdout_frame[1] if stdout_frame else None,
+                               self.framework_origin)] += 1
             self.result_depth = None
             self.failure_identity = None
             self.output_depth = None
@@ -1299,7 +1319,7 @@ def build_summary(
         failures.update(file_failures)
 
     unresolved_failure_count = sum(
-        count for (test_fqn, _, _, _, _, _, _, _, _, _, _, _, _, _), count in failures.items() if test_fqn is None
+        count for key, count in failures.items() if key[0] is None
     )
     safe_groups = sorted(
         (
@@ -1309,6 +1329,7 @@ def build_summary(
                 **({"sqlErrorCode": sql_error_code} if sql_error_code is not None else {}),
                 **({"assertionKind": assertion_kind} if assertion_kind is not None else {}),
                 **({"exceptionKind": exception_kind} if exception_kind is not None else {}),
+                **({"frameworkOrigin": framework_origin} if framework_origin is not None else {}),
                 **({"causeKind": cause_kind} if cause_kind is not None else {}),
                 **({"sourceLine": source_line} if source_line is not None else {}),
                 **({"sourceFrameScope": source_frame_scope} if source_frame_scope is not None else {}),
@@ -1318,7 +1339,7 @@ def build_summary(
                    if stdout_source_path is not None and stdout_source_line is not None else {}),
                 **({"httpExpectedStatus": http_expected, "httpActualStatus": http_actual} if http_expected is not None and http_actual is not None else {}),
             }
-            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path, cause_kind, http_expected, http_actual, stdout_source_path, stdout_source_line), count in failures.items()
+            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path, cause_kind, http_expected, http_actual, stdout_source_path, stdout_source_line, framework_origin), count in failures.items()
             if test_fqn is not None
         ),
         key=lambda item: (
