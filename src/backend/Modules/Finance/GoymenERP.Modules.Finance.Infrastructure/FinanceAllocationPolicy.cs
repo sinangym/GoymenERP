@@ -130,7 +130,9 @@ internal static class FinanceAllocationPolicy
         RequireVersion(request.ExpectedAllocationVersion, allocation.Version);
         RequireVersion(request.ExpectedOpenItemVersion, openItem.Version);
         RequireReason(request.Reason);
-        if (request.EconomicDate == default(DateOnly))
+        if (request.EconomicDate == default(DateOnly)
+            || (request.EconomicDate.HasValue && allocation.EconomicDate.HasValue
+                && request.EconomicDate.Value < allocation.EconomicDate.Value))
             throw new FinanceAllocationPolicyException("economicDate", "finance_allocation_economic_date_invalid");
 
         if (allocation.Id != request.AllocationId
@@ -228,7 +230,9 @@ internal static class FinanceAllocationPolicy
         RequireVersion(request.ExpectedAllocationVersion, allocation.Version);
         RequireVersion(request.ExpectedOpenItemVersion, openItem.Version);
         RequireReason(request.Reason);
-        if (request.EconomicDate == default(DateOnly))
+        if (request.EconomicDate == default(DateOnly)
+            || (request.EconomicDate.HasValue && allocation.EconomicDate.HasValue
+                && request.EconomicDate.Value < allocation.EconomicDate.Value))
             throw new FinanceAllocationPolicyException("economicDate", "finance_allocation_economic_date_invalid");
 
         if (allocation.Id != request.AllocationId
