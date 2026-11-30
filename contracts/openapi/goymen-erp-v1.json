@@ -352925,6 +352925,16 @@
               "null",
               "string"
             ]
+          },
+          "draft": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PurchaseInvoiceImportDraftV1"
+              }
+            ]
           }
         }
       },
@@ -352959,6 +352969,22 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "PurchaseInvoiceImportDraftV1": {
+        "required": [
+          "answerId",
+          "draftJson"
+        ],
+        "type": "object",
+        "properties": {
+          "answerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "draftJson": {
+            "type": "string"
           }
         }
       },
