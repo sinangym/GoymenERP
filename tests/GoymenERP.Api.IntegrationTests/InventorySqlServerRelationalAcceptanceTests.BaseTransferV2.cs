@@ -702,27 +702,41 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task Base_allocation_and_scrap_still_refuse_multiple_live_positions_after_a_real_return()
     {
-        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-MULTIPLE-LIVE");
-        var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
-        var accept = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "3", At.AddHours(2));
-        await using var owner = run.Store(CompanyA);
-        await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accept, Metadata(run), Authorized);
-        var source = (await owner.Movements.ReadMovementsAsync(receipt.Request.LabelId)).Single(x => x.Kind == StockMovementKind.Receipt).Lines.Single();
-        var returned = new StockMovement(Guid.NewGuid(), CompanyA, StockMovementKind.Return, At.AddHours(3),
-            new StockSourceReference("test.actual-unused-return", Guid.NewGuid()),
-            [StockMovementLine.InBaseUnit(source.Position, StockDirection.In, source.PhysicalQuantity.Binding!, 1m)]);
-        await owner.Movements.RecordMovementAsync(returned, Metadata(run));
-        var version = (await owner.DbContext.Labels.SingleAsync(x => x.Id == receipt.Request.LabelId)).Version.ToString(CultureInfo.InvariantCulture);
-        var allocation = new CreatePhysicalSalesAllocationV2(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), receipt.Request.Source.ProductId,
-            receipt.Request.Source.ExpectedProductVersion, receipt.Request.LabelId, version, "1", "SENTETIK multiple live positions", null);
-        var writer = BaseAllocationWriter(owner.Store, owner.DbContext, allocation, receipt.Request.Source.UnitId, "4");
-        Assert.Equal(InventoryAllocationCodesV1.InsufficientFreeStock,
-            (await Assert.ThrowsAsync<InventoryAllocationException>(() => writer.CreateBaseAsync(allocation,
-                Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.PhysicalAllocationWrite }, Authorized))).Code);
-        Assert.Equal(InventoryStockScrapCodesV1.PositionConflict,
-            (await Assert.ThrowsAsync<InventoryStockScrapException>(() => owner.Store.RecordBaseStockScrapAsync(
-                new(Guid.NewGuid(), receipt.Request.LabelId, version, "1", At.AddHours(4), "SENTETIK multiple live positions"),
-                Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.StockScrapRecord }, Authorized))).Code);
+        var phase = "inventory_multiple_positions_arrange";
+        try
+        {
+            await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-MULTIPLE-LIVE");
+            var plan = await DispatchBaseFixtureAsync(run, receipt.Request, receipt.Result, "3");
+            var accept = await BaseIncomingDocumentAsync(run, plan.TransferId, plan.Lines[0].LineId, "3", At.AddHours(2));
+            await using var owner = run.Store(CompanyA);
+            phase = "inventory_multiple_positions_accept";
+            await owner.Store.AcceptBaseAsync(plan.TransferId, plan.Lines[0].LineId, accept, Metadata(run), Authorized);
+            var source = (await owner.Movements.ReadMovementsAsync(receipt.Request.LabelId)).Single(x => x.Kind == StockMovementKind.Receipt).Lines.Single();
+            var returned = new StockMovement(Guid.NewGuid(), CompanyA, StockMovementKind.Return, At.AddHours(3),
+                new StockSourceReference("test.actual-unused-return", Guid.NewGuid()),
+                [StockMovementLine.InBaseUnit(source.Position, StockDirection.In, source.PhysicalQuantity.Binding!, 1m)]);
+            phase = "inventory_multiple_positions_return";
+            await owner.Movements.RecordMovementAsync(returned, Metadata(run));
+            var version = (await owner.DbContext.Labels.SingleAsync(x => x.Id == receipt.Request.LabelId)).Version.ToString(CultureInfo.InvariantCulture);
+            var allocation = new CreatePhysicalSalesAllocationV2(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), receipt.Request.Source.ProductId,
+                receipt.Request.Source.ExpectedProductVersion, receipt.Request.LabelId, version, "1", "SENTETIK multiple live positions", null);
+            phase = "inventory_multiple_positions_allocation";
+            var writer = BaseAllocationWriter(owner.Store, owner.DbContext, allocation, receipt.Request.Source.UnitId, "4");
+            Assert.Equal(InventoryAllocationCodesV1.InsufficientFreeStock,
+                (await Assert.ThrowsAsync<InventoryAllocationException>(() => writer.CreateBaseAsync(allocation,
+                    Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.PhysicalAllocationWrite }, Authorized))).Code);
+            phase = "inventory_multiple_positions_scrap";
+            Assert.Equal(InventoryStockScrapCodesV1.PositionConflict,
+                (await Assert.ThrowsAsync<InventoryStockScrapException>(() => owner.Store.RecordBaseStockScrapAsync(
+                    new(Guid.NewGuid(), receipt.Request.LabelId, version, "1", At.AddHours(4), "SENTETIK multiple live positions"),
+                    Metadata(run) with { PermissionCode = InventoryPermissionManifestV1.StockScrapRecord }, Authorized))).Code);
+        }
+        catch (Exception error)
+        {
+            output.WriteLine("CI_SAFE_DIAGNOSTIC:" + phase);
+            NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, error);
+            throw;
+        }
     }
 
     [SqlServerFact]

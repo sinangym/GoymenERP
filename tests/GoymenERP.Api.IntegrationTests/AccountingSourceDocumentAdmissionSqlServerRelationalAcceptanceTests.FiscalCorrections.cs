@@ -293,7 +293,22 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             await using var scope=run.Factory.Services.CreateAsyncScope();var company=scope.ServiceProvider.GetRequiredService<ICompanyContext>();company.Set(CompanyA);
             return await Record.ExceptionAsync(()=>FiscalCorrectionOwner(scope.ServiceProvider,company,request).DecideAsync(id,new(1,true,"SENTETIK concurrent six of ten"),CorrectionMetadata(VoucherChecker,"race-approve-"+id.ToString("N"),true),_=>Task.CompletedTask));
         }
-        var outcomes=await Task.WhenAll(proposals.Select(Approve));Assert.Single(outcomes,x=>x is null);Assert.IsType<AccountingStoreException>(Assert.Single(outcomes,x=>x is not null));
+        var outcomes=await Task.WhenAll(proposals.Select(Approve));
+        if (outcomes.Count(x => x is null) != 1 || outcomes.Count(x => x is AccountingStoreException) != 1)
+        {
+            static string FailureKind(Exception? error) => error switch
+            {
+                null => "success",
+                AccountingStoreException => "accounting",
+                SqlException => "sql",
+                InvalidOperationException => "invalid_operation",
+                _ => "other"
+            };
+            output.WriteLine("CI_SAFE_DIAGNOSTIC:fiscal_correction_race_" + FailureKind(outcomes[0]) + "_" + FailureKind(outcomes[1]));
+            foreach (var error in outcomes)
+                if (error is not null) NativeSqlExceptionDiagnostic.WriteFailure(output.WriteLine, error);
+        }
+        Assert.Single(outcomes,x=>x is null);Assert.IsType<AccountingStoreException>(Assert.Single(outcomes,x=>x is not null));
         Assert.Equal(1,await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalCorrections WHERE CompanyId=@c AND Status=2",("@c",CompanyA)));
         Assert.Equal(1,await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId=@c AND LinkedJournalId=@id AND Kind=3",("@c",CompanyA),("@id",posted.JournalId.Value)));
         Assert.Equal(600m,await run.ScalarAsync<decimal>("SELECT SUM(l.Debit) FROM accounting.JournalLines l JOIN accounting.Journals j ON j.CompanyId=l.CompanyId AND j.Id=l.JournalId WHERE j.CompanyId=@c AND j.LinkedJournalId=@id AND j.Kind=3",("@c",CompanyA),("@id",posted.JournalId.Value)));
