@@ -103,13 +103,20 @@ public sealed class PurchaseSupplierConfirmationDocumentBridgeTests
     }
     private sealed class Harness
     {
-        public readonly CompanyContext Company = new(); public readonly User User = new(); public readonly Authority Authority = new(); public readonly ReceiptOwner Receipts = new();
+        public readonly MutableCompany Company = new(); public readonly User User = new(); public readonly Authority Authority = new(); public readonly ReceiptOwner Receipts = new();
         public DocumentView View = new(Document,PurchaseSupplierConfirmationDocumentBridgeTests.Company,DocumentOwnerLinkKindsV1.PurchasingPurchaseOrder,Order,3,"SENTETIK.pdf","application/pdf",16,Sha,"Clean",true,Actor,DateTimeOffset.UnixEpoch);
         public Action? AfterRead; public DocumentView? HistoryView;
         public readonly MemoryStore Store = new();
         public Func<UploadDocumentRequest,DocumentCommandMetadata,Task<DocumentUploadResponse>>? Upload;
         public Harness() { Company.Set(PurchaseSupplierConfirmationDocumentBridgeTests.Company); }
         public PurchaseSupplierConfirmationDocumentBridge Bridge() => new(new Vault(_ => { AfterRead?.Invoke(); return new(Document,[HistoryView ?? View],null); },Upload, (kind, id) => new([View],false,new(1000,[".pdf"],["application/pdf"]),false)),Store,Receipts,User,Company,Authority,TimeProvider.System);
+    }
+    // Test-only drift at an awaited owner boundary; production CompanyContext remains write-once.
+    private sealed class MutableCompany : ICompanyContext
+    {
+        public bool IsResolved => CompanyId != Guid.Empty;
+        public Guid CompanyId { get; private set; }
+        public void Set(Guid id) => CompanyId = id;
     }
     private sealed class User : ICurrentUser
     {
