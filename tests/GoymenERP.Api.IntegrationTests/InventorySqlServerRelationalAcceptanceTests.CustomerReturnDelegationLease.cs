@@ -32,7 +32,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var request = ReturnRequest(shipment, "10");
             await using var proof = await NativeFinanceDelegationProofV1.CreateAsync(run.Factory.DatabaseConnectionString,
                 CompanyA, WorkDecisionHostV1.LogisticsCustomerReturn, LogisticsPermissionManifestV1.CustomerReturnsDecision);
-            await run.ExecuteAsync("INSERT identity.RolePermissions(RoleId,PermissionCode) VALUES(@role,@permission)",
+            await run.ExecuteAsync("INSERT [identity].[RolePermissions](RoleId,PermissionCode) VALUES(@role,@permission)",
                 ("@role", proof.TargetRole), ("@permission", ErpPermissions.InventoryPhysicalAllocationWrite));
             var initialClock = proof.Clock.Now;
             var before = await ReturnEffectsAsync(run, shipment.ShipmentRequest.LabelId);
@@ -57,11 +57,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal(correlationId, recovered.OriginalCorrelationId);
             // A real revocation is blocked while the lease owns authority locks (the commit probe above).
             // Once released, revoking the extra participant permission must deny even original receipt replay.
-            await run.ExecuteAsync("DELETE identity.RolePermissions WHERE RoleId=@role AND PermissionCode=@permission",
+            await run.ExecuteAsync("DELETE [identity].[RolePermissions] WHERE RoleId=@role AND PermissionCode=@permission",
                 ("@role", proof.TargetRole), ("@permission", ErpPermissions.InventoryPhysicalAllocationWrite));
             Assert.Equal(403, (await Assert.ThrowsAsync<LogisticsCustomerReturnServiceException>(() => ExecuteAsync(false))).Status);
             await AssertOneEffectAsync();
-            await run.ExecuteAsync("INSERT identity.RolePermissions(RoleId,PermissionCode) VALUES(@role,@permission)",
+            await run.ExecuteAsync("INSERT [identity].[RolePermissions](RoleId,PermissionCode) VALUES(@role,@permission)",
                 ("@role", proof.TargetRole), ("@permission", ErpPermissions.InventoryPhysicalAllocationWrite));
             var replay = await ExecuteAsync(false);
             Assert.True(replay.IsReplay); Assert.Equal(recovered with { IsReplay = true }, replay);
