@@ -99,7 +99,7 @@ public sealed partial class FinanceSalesInvoiceSettlementTests
             case "missing-admission": proof = proof with { Admissions = [] }; break;
             case "bad-admission-key": proof.Admissions[0].IdempotencyKeyHash = new string('g', 64); break;
             case "bad-cancellation-key": cancellation.IdempotencyKeyHash = new string('a', 63); break;
-            case "non-ascii-cancellation-key": cancellation.IdempotencyKeyHash = new string('ï¼¡', 64); break;
+            case "non-ascii-cancellation-key": cancellation.IdempotencyKeyHash = new string('\uFF21', 64); break;
             case "upper-native-payload": cancellation.PayloadHash = cancellation.PayloadHash.ToUpperInvariant(); break;
             case "bad-native-payload": cancellation.PayloadHash = new string('e', 64); break;
             case "bad-native-receipt": cancellation.ResultJson = "{}"; break;
