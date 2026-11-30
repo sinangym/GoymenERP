@@ -31,6 +31,7 @@ public sealed class AiSalesLineMarginExplanationToolTests
         var f = new Fixture();
         var answer = await f.Tool.ReadAsync(new(f.Arguments), f.Context);
         Assert.Equal(AiToolOutcomeV1.Succeeded, answer.Outcome);
+        Assert.Equal(2, f.Authority.Batches); // Measurement count is independent of optional fault injection.
         Assert.Equal(AiDataClassV1.Confidential, f.Tool.Descriptor.DataClass);
         Assert.Equal(AiDataClassV1.Confidential, answer.Source!.DataClass);
         Assert.Equal((f.Draft, f.Line), f.Owner.LastIds);
@@ -250,7 +251,7 @@ public sealed class AiSalesLineMarginExplanationToolTests
         public void Revoke(string permission) => denied.Add(permission);
         public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken cancellationToken = default)
         {
-            cancellationToken.ThrowIfCancellationRequested(); BeforeBatch?.Invoke(++Batches);
+            cancellationToken.ThrowIfCancellationRequested(); Batches++; BeforeBatch?.Invoke(Batches);
             return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, ActorSource?.Invoke() ?? string.Empty,
                 new AuthorizationSnapshot("SENTETIK-coherent-margin-authority", new HashSet<Guid> { companyId },
                     permissions.ToDictionary(permission => permission, permission => denied.Contains(permission) ? PermissionScope.Denied
