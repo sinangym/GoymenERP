@@ -11,6 +11,7 @@ using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -243,19 +244,21 @@ public sealed partial class FinanceBankStatementSqlServerRelationalAcceptanceTes
             return run;
         }
 
-        public Scope Open(Guid? companyId = null)
+        public Scope Open(Guid? companyId = null, ICurrentUser? currentUser = null,
+            IFinancePermissionPort? permission = null, IInterceptor? interceptor = null, ICompanyContext? currentCompany = null)
         {
-            var company = new CompanyContext();
+            var company = currentCompany ?? new CompanyContext();
             company.Set(companyId ?? Company);
             var collector = new AuditEventCollector();
-            var user = new User(company.CompanyId);
+            var user = currentUser ?? new User(company.CompanyId);
             var options = new DbContextOptionsBuilder<FinanceDbContext>().UseSqlServer(factory.DatabaseConnectionString,
                     sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
-                .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options;
-            var db = new FinanceDbContext(options, company);
+                .AddInterceptors(new AuditSaveChangesInterceptor(collector, company));
+            if (interceptor is not null) options.AddInterceptors(interceptor);
+            var db = new FinanceDbContext(options.Options, company);
             var context = new FinanceContext(company.CompanyId, Actor, "SENTETIK-statement-correlation", null);
             var documents = new Documents();
-            var service = new FinanceBankStatementImportServiceV1(db, company, user, new Permissions(),
+            var service = new FinanceBankStatementImportServiceV1(db, company, user, permission ?? new Permissions(),
                 new Mapping(company.CompanyId), documents, new UnavailableFinancePartyIbanReadPort(), collector,
                 new(FinanceBankStatementPermissionsV1.Import, ["SENTETIK"], "Web"), TimeProvider.System, currencies: new StatementCurrencies());
             return new Scope(db, context, service, documents);

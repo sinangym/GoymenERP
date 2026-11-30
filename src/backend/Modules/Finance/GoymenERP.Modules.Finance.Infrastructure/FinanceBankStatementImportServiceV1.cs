@@ -59,7 +59,9 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         return await FinanceTreasuryTransaction.ExecuteAsync(database,
             () => ReserveCoreAsync(context, metadata, request, cancellationToken),
             () => Task.FromResult(Refused(CommandOutcome.Unavailable, FinanceBankStatementCodesV1.Unavailable)),
-            auditOwner, cancellationToken);
+            auditOwner, cancellationToken,
+            canCommit: async result => result.Outcome != CommandOutcome.Succeeded
+                || await FenceAsync(context, FinanceAction.ImportBankStatement, cancellationToken) is null);
     }
 
     private async Task<FinanceBankStatementCommandResultV1> ReserveCoreAsync(FinanceContext context, CommandMetadata metadata,
@@ -108,7 +110,9 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         return await FinanceTreasuryTransaction.ExecuteAsync(database,
             () => ParseCoreAsync(context, metadata, importId, request, cancellationToken),
             () => Task.FromResult(Refused(CommandOutcome.Unavailable, FinanceBankStatementCodesV1.Unavailable)),
-            auditOwner, cancellationToken);
+            auditOwner, cancellationToken,
+            canCommit: async result => result.Outcome != CommandOutcome.Succeeded
+                || await FenceAsync(context, FinanceAction.ImportBankStatement, cancellationToken) is null);
     }
 
     private async Task<FinanceBankStatementCommandResultV1> ParseCoreAsync(FinanceContext context, CommandMetadata metadata,
@@ -361,7 +365,9 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         return await FinanceTreasuryTransaction.ExecuteAsync(database,
             () => ConfirmCoreAsync(context, metadata, importId, request, cancellationToken),
             () => Task.FromResult(MatchRefused(CommandOutcome.Unavailable, FinanceBankStatementCodesV1.Unavailable)),
-            auditOwner, cancellationToken);
+            auditOwner, cancellationToken,
+            canCommit: async result => result.Outcome != CommandOutcome.Succeeded
+                || await FenceAsync(context, FinanceAction.MatchBankStatement, cancellationToken) is null);
     }
 
     private async Task<FinanceBankStatementMatchCommandResultV1> ConfirmCoreAsync(FinanceContext context, CommandMetadata metadata,
@@ -439,7 +445,9 @@ public sealed class FinanceBankStatementImportServiceV1(FinanceDbContext databas
         return await FinanceTreasuryTransaction.ExecuteAsync(database,
             () => ReverseCoreAsync(context, metadata, matchId, request, cancellationToken),
             () => Task.FromResult(MatchRefused(CommandOutcome.Unavailable, FinanceBankStatementCodesV1.Unavailable)),
-            auditOwner, cancellationToken);
+            auditOwner, cancellationToken,
+            canCommit: async result => result.Outcome != CommandOutcome.Succeeded
+                || await FenceAsync(context, FinanceAction.MatchBankStatement, cancellationToken) is null);
     }
 
     private async Task<FinanceBankStatementMatchCommandResultV1> ReverseCoreAsync(FinanceContext context, CommandMetadata metadata,
