@@ -9925,6 +9925,46 @@
               "diagnostic_python": "88 targeted tests PASS on identical diagnostic producer/consumer source"
             },
             "acceptance": "Diagnostic/source-preparation candidate only. Seven representatives require real SQL proof before full regression and wide CI admission. No package completion status is promoted."
+          },
+          "seven_root_cause_followup_20261130": {
+            "observed_source": "99c1e6437ba411295374f3a3fb94f399dc8ed807",
+            "observed_ci": 46399362122,
+            "observed_sql": {
+              "representative_passed": 0,
+              "representative_failed": 7,
+              "skipped": 0,
+              "full_regression": "NOT_RUN",
+              "wide_sql": "NOT_RUN"
+            },
+            "source_repairs_pending_native_sql": {
+              "work_overlap": "Native SQL1205 is wrapped by EF InvalidOperationException. Strict known-wrapper classification preserves serializable overlap, owned audit abort, original-key retry/replay and 409.",
+              "inventory_multiple_positions": "A real return now adds a second block bucket at the current physical location; the ledger single-location invariant and both allocation/scrap refusal assertions remain.",
+              "accounting_correction_race": "The existing preview and native posting fixture now use the same synthetic money profile. The real unauthenticated Settings profile still rejects; race quantity/value and single-winner checks remain.",
+              "sales_signed_approval": "A native withdrawal isolates the passive-record trigger from the separate active unique-index check; original trigger52261 and unique2601/2627 expectations remain.",
+              "counterparty_context_loss": "Fault injection replaces a real request context instead of calling its write-once Set twice. Native late-authority rollback/retry/replay checks remain."
+            },
+            "runtime_causes_still_unknown": {
+              "manufacturing_plan_500": "Testing-only opt-in unhandled-exception observer preserves the original HTTP handler and emits only typed bounded evidence; no guessed application repair.",
+              "finance_delegation_lease": "Capture the first failed native lock probe before completed-transaction cleanup masks it; thirteen fixed probe stages, expected1222 lock assertions unchanged."
+            },
+            "additional_required_repairs": "Existing Work host fixtures provide explicit controlled delegation lifetimes. Terminal signed refusals use the existing native fresh-authority transaction fence; direct operative writer Core stays bound by method and full-source recovery guards.",
+            "regression_inventory": {
+              "previous_failed_fqns": 278,
+              "supplemental_fqns": 69,
+              "selected_unique_fqns": 338,
+              "selected_executions": 346,
+              "removed_previous_failures": 0
+            },
+            "local_proofs": {
+              "diagnostic_and_wrapper_policy": "Proof2b7ea2182:41PASS/0FAIL/0SKIP; native SQL not executed.",
+              "signed_refusal_core": "Proof3abc170be:43PASS/0FAIL/0SKIP after operative-core extraction.",
+              "architecture": "Prooffbc0c17dc:358PASS/0FAIL/0SKIP; later operative-core source is not silently promoted to that head.",
+              "combined_regression_verifier": "62stdlib testsPASS after merging inventory and representative-only mode.",
+              "workflow_contract": "35stdlib testsPASS; dependency bypass/proof masquerade remain rejected.",
+              "operative_core_binding": "3bounded source testsPASS after final measured risky/full-blob pins; unused intact core and erased append remain rejected."
+            },
+            "admission": "Existing A/B/C jobs run only seven representatives. Success exits2 as incomplete; no full regression receipt or downstream broad acceptance. Normal regression mode is restored only after all seven have verified native PASS.",
+            "acceptance": "Native seven-test rerun pending. No package status promotion; full SQL, browser, full CI and two independent exact-head K3 approvals remain mandatory."
           }
         }
       }
