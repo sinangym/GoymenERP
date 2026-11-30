@@ -6,6 +6,7 @@ using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Idempotency.Domain.Executions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
@@ -39,6 +40,77 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyGroupCom
     {
         ArgumentNullException.ThrowIfNull(command);
         ValidateCommandMetadata(metadata);
+        // Own the save/audit/commit boundary; caller-owned state is never joined or cleared.
+        var auditWriter = identityDecisionAuditWriter
+            ?? throw new InvalidOperationException("Group company link requires the existing Audit transaction writer.");
+        if (!dbContext.Database.IsRelational()
+            || System.Transactions.Transaction.Current is not null || dbContext.Database.CurrentTransaction is not null
+            || dbContext.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts)
+            throw new InvalidOperationException("Group company link requires a clean owned relational transaction and Audit writer.");
+        var authorityFence = CounterpartyContactInformationAuthorityFence.Capture(currentUser, companyContext);
+        if (authorityFence.CompanyId != metadata.CompanyId || authorityFence.ActorId != metadata.ActorId)
+            throw new UnauthorizedAccessException("Cari grup şirketi command bağlamı değişti.");
+        async Task<PermissionScope> Fence(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (CounterpartyContactInformationAuthorityFence.Capture(currentUser, companyContext) != authorityFence)
+                throw new UnauthorizedAccessException("Cari grup şirketi bağlamı değişti.");
+            var image = await authorityRevalidationService.RevalidatePermissionScopesAsync(
+                [ErpPermissions.CounterpartyPartiesGroupCompanyLinkUpdate, ErpPermissions.CounterpartyPartiesRead], authorityFence.CompanyId, token);
+            token.ThrowIfCancellationRequested();
+            if (CounterpartyContactInformationAuthorityFence.Capture(currentUser, companyContext) != authorityFence
+                || image is null || image.IsDenied || image.CompanyId != authorityFence.CompanyId || image.ActorId != authorityFence.ActorId
+                || !image.Snapshot.AllowedCompanyIds.Contains(authorityFence.CompanyId) || image.Snapshot.PermissionScopes.Count != 2
+                || !image.Snapshot.PermissionScopes.TryGetValue(ErpPermissions.CounterpartyPartiesGroupCompanyLinkUpdate, out var update)
+                || !image.Snapshot.PermissionScopes.TryGetValue(ErpPermissions.CounterpartyPartiesRead, out var read)
+                || !update.IsGranted || !update.IsCompanyWide || !read.IsGranted || !read.IsCompanyWide)
+                throw new UnauthorizedAccessException("Cari grup şirketi izinleri aynı güncel yetki görüntüsünde doğrulanamadı.");
+            return update;
+        }
+        await Fence(cancellationToken);
+        return await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            IDbContextTransaction? owned = null; var committed = false;
+            try
+            {
+                owned = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+                var answer = await UpdateGroupCompanyLinkCoreAsync(partyId, command, metadata, Fence, cancellationToken);
+                await Fence(cancellationToken); // SaveChanges and its Audit interceptors have completed.
+                if (auditWriter.HasPendingDrafts)
+                {
+                    await auditWriter.WritePendingAsync(owned.GetDbTransaction(), cancellationToken);
+                    await Fence(cancellationToken);
+                }
+                if (auditWriter.HasPendingDrafts)
+                    throw new InvalidOperationException("Group company link cannot commit pending Audit drafts.");
+                await Fence(cancellationToken);
+                if (answer.IsReplay) await owned.RollbackAsync(CancellationToken.None);
+                else { await owned.CommitAsync(cancellationToken); committed = true; }
+                var completed = owned; owned = null;
+                await completed.DisposeAsync();
+                // A committed effect is retained even when authority is revoked before response release.
+                await Fence(cancellationToken);
+                return answer;
+            }
+            catch (Exception failure)
+            {
+                var cleanup = new List<Exception>();
+                if (owned is not null)
+                {
+                    if (!committed) try { await owned.RollbackAsync(CancellationToken.None); } catch (Exception error) { cleanup.Add(error); }
+                    try { await owned.DisposeAsync(); } catch (Exception error) { cleanup.Add(error); }
+                }
+                try { dbContext.ChangeTracker.Clear(); } catch (Exception error) { cleanup.Add(error); }
+                try { auditWriter.DiscardPending(); } catch (Exception error) { cleanup.Add(error); }
+                if (cleanup.Count > 0) throw new AggregateException("Group company link owned cleanup failed.", [failure, .. cleanup]);
+                throw;
+            }
+        });
+    }
+
+    private async Task<CounterpartyCommandExecution> UpdateGroupCompanyLinkCoreAsync(Guid partyId, UpdateCounterpartyGroupCompanyLink command,
+        CounterpartyCommandMetadata metadata, Func<CancellationToken, Task<PermissionScope>> fence, CancellationToken cancellationToken)
+    {
         var authorityFence = CounterpartyContactInformationAuthorityFence.Capture(currentUser, companyContext);
         if (authorityFence.CompanyId != metadata.CompanyId
             || !string.Equals(authorityFence.ActorId, metadata.ActorId, StringComparison.Ordinal))
@@ -46,10 +118,8 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyGroupCom
             throw new UnauthorizedAccessException("Cari grup şirketi command bağlamı değişti.");
         }
 
-        var scope = await RequireCompanyWidePermissionAsync(ErpPermissions.CounterpartyPartiesGroupCompanyLinkUpdate, cancellationToken);
-        await RequireCompanyWidePermissionAsync(ErpPermissions.CounterpartyPartiesRead, cancellationToken);
-        Func<CancellationToken, Task> beforeSave = token => authorityFence.RequireStillAsync(currentUser, companyContext,
-            authorityRevalidationService, [ErpPermissions.CounterpartyPartiesGroupCompanyLinkUpdate, ErpPermissions.CounterpartyPartiesRead], token);
+        var scope = await fence(cancellationToken);
+        Func<CancellationToken, Task> beforeSave = async token => { await fence(token); };
         RequirePartyId(partyId);
         var expectedVersion = CounterpartyContactInformationEditor.ParseVersion(command.ExpectedVersion);
         if (command.GroupCompanyId == Guid.Empty)
