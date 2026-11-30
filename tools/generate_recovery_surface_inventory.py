@@ -70,7 +70,7 @@ EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
 # alis_cari: supplier-return attempts; satis: subcontract-service-invoice attempts); every new
 # classification is K3 review pending (owning team) until an independent K3 review signs it.
 # W8 FIN-S11: the actual Finance outbox is inventoried below; classification remains K3 pending.
-EXPECTED_DURABLE_STORE_COUNT = 72
+EXPECTED_DURABLE_STORE_COUNT = 73
 # Recovery pin Faz 1 (docs/delivery/RECOVERY_PIN_CAKISMA_ONERISI_v1.md, Sinan Q1 = yes, Issue #66):
 # the former global byte pin over every src/backend byte is replaced by a NARROW risky-surface
 # pin.  The narrow set is a token/file-class SUPERSET (never an inheritance guess) of the inputs
@@ -253,6 +253,7 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('purchasing', 'PurchaseAttempts'),
     ('purchasing', 'PurchaseGoodsReceiptBatchAttempts'),
     ('purchasing', 'PurchaseSupplierReturnAttempts'),
+    ('purchasing', 'SupplierConfirmations'),
     ('reporting', 'CommandAttempts'),
     ('sales', 'ApprovalRequestAttempts'),
     ('sales', 'ContractAttempts'),
@@ -268,6 +269,10 @@ EXPECTED_IDEMPOTENCY_KEY_TABLES = (
     ('work', 'CollaborationAttempts'),
 )
 IDEMPOTENCY_KEY_HASH_PROPERTIES = ("IdempotencyKeyHash", "IdempotencyKeySha256")
+# One reviewed immutable source-bound command ledger uses a different spelling.
+# Never treat an arbitrary KeyHash property (source or metadata) as an idempotency key.
+LINKED_SOURCE_REPLAY_IDENTITY = ("purchasing", "SupplierConfirmations", "PurchaseSupplierConfirmationRow")
+
 METADATA_ONLY_IDEMPOTENCY_KEY_TABLES = (("audit", "AuditEvents"),)
 AUDIT_SOURCE_ROOT = "src/backend/Modules/Audit/"
 AUDIT_LIVE_SOURCE_EXCLUDED_SUFFIXES = (".designer.cs", ".g.cs", ".generated.cs")
@@ -474,6 +479,30 @@ WORK_CONTEXT = (
 
 
 DURABLE_STORE_SPECS = (
+    # B3 human confirmation is a permanent, source-bound native command receipt, not transport.
+    DurableStoreSpec(
+        "purchasing.supplier-confirmations", "Purchasing", "idempotency", "PurchasingDbContext", "PurchaseSupplierConfirmationRow", "purchasing", "SupplierConfirmations", (),
+        (
+            _evidence("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingDbContext.cs", 'Schema = "purchasing"'),
+            _evidence("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingDbContext.SupplierConfirmations.cs",
+                      "Entity<PurchaseSupplierConfirmationRow>()", 'ToTable("SupplierConfirmations", Schema',
+                      "HasKey(value => new { value.CompanyId, value.Id })",
+                      "HasIndex(value => new { value.CompanyId, value.KeyHash }).IsUnique()",
+                      "entry.State is EntityState.Modified or EntityState.Deleted", "PurchaseSupplierConfirmationServiceV1.Restore(entry.Entity)"),
+            _evidence("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261130014746_RetainPurchaseSupplierConfirmations.cs", 'name: "SupplierConfirmations"'),
+            _evidence("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs",
+                      "rows.Add(new PurchaseSupplierConfirmationRow", "CompanyId = scope.Company", "Id = record.Id", "OrderId = orderId", "OrderVersion = order.Version",
+                      "RecordJson = json, RecordHash = Hash(json), KeyHash = key, RequestHash = requestHash, ActorId = scope.Actor, CorrelationId = metadata.CorrelationId",
+                      "await db.SaveChangesAsync(token)", "audit.Enqueue(new AuditEventDraft(scope.Company, PurchaseSupplierConfirmationV1.Command",
+                      "await auditWriter.WritePendingAsync(tx.GetDbTransaction(), token)", "await tx.CommitAsync(token)", live_code=True),
+            _evidence("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs",
+                      "x.CompanyId == scope.Company && x.KeyHash == key",
+                      "previous.ActorId != scope.Actor || previous.OrderId != orderId || previous.Id != request.ConfirmationId || previous.RequestHash != requestHash",
+                      "var retained = Restore(previous)", "new PurchaseSupplierConfirmationWriteV1(retained, true, previous.CorrelationId)",
+                      "row.RecordHash != Hash(row.RecordJson)", "record.RecordedBy != row.ActorId",
+                      "PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync"),
+        ),
+    ),
     # Native retained terminal/result identities, not audit metadata. Classification remains K3 pending.
     DurableStoreSpec(
         "aiknowledge.command-attempts", "AiKnowledge", "idempotency", "AiKnowledgeDbContext", "AiKnowledgeCommandAttemptRow", "aiknowledge", "CommandAttempts", (),
@@ -1242,6 +1271,7 @@ DURABLE_STORE_SPECS = (
 # binding is intentionally explicit: moving a write into an unused helper or a deferred
 # lambda must invalidate the inventory instead of silently preserving its source hash.
 WRITER_METHOD_SCOPES = {
+    ("purchasing.supplier-confirmations", "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"): "RecordCore",
     ('aiknowledge.command-attempts', 'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs'): 'AddAttempt',
     ('ai.feedback-identities', 'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs'): 'AppendAsync',
     ('reporting.command-attempts', 'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs'): 'AddAttempt',
@@ -1460,6 +1490,7 @@ WRITER_METHOD_SCOPES = {
 # These declaration-and-body fingerprints bind recovery evidence to the reviewed live
 # methods.  Any semantic or execution-shape change must be deliberately re-inventoried.
 REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
+    ("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs", "RecordCore"): "a2bf0769534b36d72eed5dcdc05349da4774295577bcfc9d8726480770f384e6",
     ('src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs', 'AddAttempt'): '94b666eb3e28dcf59529e77d7aa9754447039e6d6213974a8ea6701c4969136e',
     ('src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs', 'AppendAsync'): '98beb859a72a8558d04d8a9173412acb1775671991c5fe8fe20f92a2ee216be4',
     ('src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs', 'AddAttempt'): 'deee82270cca9b97fcaa86dd192a4bc7b3306c0f600c1dd2fe21f8c7a8b68a5e',
@@ -1741,6 +1772,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
 # The full blobs retain reachability evidence around the pinned methods (for example,
 # private writer call sites) and bind every emitted source record to reviewed bytes.
 REVIEWED_LIVE_SOURCE_SHA256 = {
+    "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs": "022e03a6efdf63b1708f64555c40ee562f2fe62ad3b3790c65b51fa55f0512b6",
     'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs': '3dd5db9bf576238e215c9f694a75f3e2a2f112ccc317aec5d075b12f7df7ba1b',
     'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs': '4b62d88a20f11546370dbac314c1fb68a65b91b7778023a71582a1097e4b7968',
     'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs': 'd710d89909fb1fc75014fff4b03a4d40f5e5f694791ebea402367cc122c2316f',
@@ -3476,6 +3508,13 @@ def _discover_message_delivery_tables(
     return tuple(sorted(tables))
 
 
+def _linked_source_replay_mapping(mapping: ModelTableMapping) -> bool:
+    return (mapping.schema, mapping.table, mapping.entity_type) == LINKED_SOURCE_REPLAY_IDENTITY and {
+        "CompanyId", "Id", "KeyHash", "RequestHash", "RecordJson", "RecordHash", "ActorId", "CorrelationId",
+        "OrderId", "OrderVersion",
+    }.issubset(mapping.property_names)
+
+
 def _discover_idempotency_key_tables(
     snapshot: SourceSnapshot,
     snapshot_mappings: Sequence[ModelTableMapping] | None = None,
@@ -3488,6 +3527,7 @@ def _discover_idempotency_key_tables(
                 (mapping.schema, mapping.table)
                 for mapping in snapshot_mappings
                 if any(name in mapping.property_names for name in IDEMPOTENCY_KEY_HASH_PROPERTIES)
+                or _linked_source_replay_mapping(mapping)
             }
         )
     )
@@ -3508,7 +3548,9 @@ def _discover_replay_enforcement_tables(
                     name in mapping.property_names
                     and (name in mapping.primary_key or any(name in index for index in mapping.unique_indexes))
                     for name in IDEMPOTENCY_KEY_HASH_PROPERTIES
-                )
+                ) or (_linked_source_replay_mapping(mapping)
+                      and mapping.primary_key == ("CompanyId", "Id")
+                      and ("CompanyId", "KeyHash") in mapping.unique_indexes)
             }
         )
     )

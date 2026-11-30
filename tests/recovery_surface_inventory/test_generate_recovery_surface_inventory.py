@@ -37,6 +37,7 @@ MODULE_SPEC.loader.exec_module(generator)
 
 
 EXPECTED_STORES = {
+    ("purchasing", "SupplierConfirmations"): ("PurchaseSupplierConfirmationRow", "idempotency", "PurchasingDbContext"),
     ("ai", "FeedbackIdentities"): ("AiFeedbackIdentityRow", "idempotency", "AiKnowledgeDbContext"),
     ("aiknowledge", "CommandAttempts"): ("AiKnowledgeCommandAttemptRow", "idempotency", "AiKnowledgeDbContext"),
     ("reporting", "CommandAttempts"): ("ReportingAttemptRow", "idempotency", "ReportingDbContext"),
@@ -575,6 +576,79 @@ class Sha256ReplayDiscoveryTests(unittest.TestCase):
                 generator._require_method_tokens(changed_content, writer.path, method, writer.required_tokens)
 
 
+class SupplierConfirmationReplayDiscoveryTests(unittest.TestCase):
+    """One source-bound native B3 ledger; no whole producer, SQL, or backend build."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.spec = next(spec for spec in generator.DURABLE_STORE_SPECS if spec.identifier == "purchasing.supplier-confirmations")
+        paths = {evidence.path for evidence in cls.spec.evidence}
+        paths.add("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/PurchasingDbContextModelSnapshot.cs")
+        files = {path: subprocess.run(["git", "-c", "core.longpaths=true", "show", f"{SOURCE_COMMIT}:{path}"], cwd=REPOSITORY_ROOT,
+                    check=True, capture_output=True).stdout for path in sorted(paths)}
+        cls.snapshot = generator.SourceSnapshot(REPOSITORY_ROOT, SOURCE_COMMIT, files)
+        cls.mapping = next(mapping for mapping in generator._discover_snapshot_table_mappings(cls.snapshot)
+            if (mapping.schema, mapping.table) == (cls.spec.schema, cls.spec.table))
+
+    def test_native_confirmation_is_source_bound_unique_company_key_replay_not_transport_or_audit_metadata(self) -> None:
+        spec, mapping = self.spec, self.mapping
+        self.assertEqual(("PurchaseSupplierConfirmationRow", "idempotency", "PurchasingDbContext"),
+            EXPECTED_STORES[(spec.schema, spec.table)])
+        self.assertEqual(("CompanyId", "Id"), mapping.primary_key)
+        self.assertIn(("CompanyId", "KeyHash"), mapping.unique_indexes)
+        expected = (("purchasing", "SupplierConfirmations"),)
+        self.assertEqual(expected, generator._discover_idempotency_key_tables(self.snapshot, (mapping,)))
+        self.assertEqual(expected, generator._discover_replay_enforcement_tables(self.snapshot, (mapping,)))
+        self.assertNotIn(expected[0], generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
+        self.assertNotIn("KeyHash", generator.IDEMPOTENCY_KEY_HASH_PROPERTIES)
+        self.assertEqual(73, len(generator.DURABLE_STORE_SPECS))
+        for evidence in spec.evidence:
+            content = generator._read_csharp(self.snapshot, evidence.path)
+            if evidence.live_code:
+                method = generator.WRITER_METHOD_SCOPES[(spec.identifier, evidence.path)]
+                self.assertEqual("RecordCore", method)
+                generator._require_reviewed_live_source(self.snapshot, evidence.path)
+                generator._require_reviewed_method_fingerprint(content, evidence.path, method)
+                generator._require_method_tokens(content, evidence.path, method, evidence.required_tokens)
+            else:
+                generator._require_live_csharp_tokens(content, evidence.path, evidence.required_tokens)
+
+    def test_keyhash_alias_is_closed_to_the_exact_native_entity_table_schema_and_retained_proof(self) -> None:
+        for field in ("schema", "table", "entity_type"):
+            with self.subTest(field=field):
+                changed = self.mapping._replace(**{field: "unrelated"})
+                self.assertEqual((), generator._discover_idempotency_key_tables(self.snapshot, (changed,)))
+                self.assertEqual((), generator._discover_replay_enforcement_tables(self.snapshot, (changed,)))
+        for name in ("CompanyId", "Id", "KeyHash", "RequestHash", "RecordJson", "RecordHash", "ActorId", "CorrelationId", "OrderId", "OrderVersion"):
+            with self.subTest(property=name):
+                changed = self.mapping._replace(property_names=tuple(p for p in self.mapping.property_names if p != name))
+                self.assertEqual((), generator._discover_idempotency_key_tables(self.snapshot, (changed,)))
+        unrelated = generator.ModelTableMapping("Metadata", "test", "Metadata", ("CompanyId", "KeyHash"), ("CompanyId", "KeyHash"), ())
+        self.assertEqual((), generator._discover_idempotency_key_tables(self.snapshot, (unrelated,)))
+
+    def test_company_key_database_enforcement_cannot_be_replaced_by_hash_metadata_or_a_global_unique_key(self) -> None:
+        for indexes in ((), (("KeyHash",),), (("CompanyId", "RequestHash"),)):
+            with self.subTest(indexes=indexes):
+                changed = self.mapping._replace(unique_indexes=indexes)
+                self.assertEqual((("purchasing", "SupplierConfirmations"),), generator._discover_idempotency_key_tables(self.snapshot, (changed,)))
+                self.assertEqual((), generator._discover_replay_enforcement_tables(self.snapshot, (changed,)))
+        changed = self.mapping._replace(primary_key=("Id",))
+        self.assertEqual((), generator._discover_replay_enforcement_tables(self.snapshot, (changed,)))
+
+    def test_native_replay_actor_request_original_receipt_source_and_audit_anchors_cannot_drift(self) -> None:
+        for evidence in self.spec.evidence:
+            content = generator._read_csharp(self.snapshot, evidence.path)
+            for token in evidence.required_tokens:
+                with self.subTest(path=evidence.path, anchor=token):
+                    self.assertIn(token, content)
+                    changed = content.replace(token, "removed-native-proof")
+                    with self.assertRaises(generator.InventoryError):
+                        if evidence.live_code:
+                            generator._require_method_tokens(changed, evidence.path, "RecordCore", evidence.required_tokens)
+                        else:
+                            generator._require_live_csharp_tokens(changed, evidence.path, evidence.required_tokens)
+
+
 class RecoverySurfaceInventoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -583,7 +657,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
 
     def test_current_source_inventory_is_exact_and_schema_valid(self) -> None:
         self.assertEqual(
-            {"dbContexts": 21, "migrations": 424, "durableStores": 72},
+            {"dbContexts": 21, "migrations": 424, "durableStores": 73},
             self.inventory["counts"],
         )
         actual = {
@@ -593,13 +667,13 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
             for store in self.inventory["durableStores"]
         }
         self.assertEqual(EXPECTED_STORES, actual)
-        self.assertEqual(72, len(actual))
+        self.assertEqual(73, len(actual))
         self.assertEqual(self.inventory, generator.build_inventory(REPOSITORY_ROOT, SOURCE_COMMIT))
         generator.validate_inventory(REPOSITORY_ROOT, self.inventory)
 
     def test_store_evidence_binds_the_actual_company_setup_producers(self) -> None:
         specs_by_id = {spec.identifier: spec for spec in generator.DURABLE_STORE_SPECS}
-        self.assertEqual(72, len(specs_by_id))
+        self.assertEqual(73, len(specs_by_id))
         # W8 OpenAsync now actually enqueues the existing company-opened outbox in its owner transaction.
         # Every inventoried durable store must retain real operative writer evidence; none is inferred.
         self.assertEqual(
