@@ -1150,6 +1150,32 @@ class RegressionShardTests(unittest.TestCase):
                 VERIFIER.resolve_regression_path(inside, Path("proof-A.json"), "A")
             self.assertEqual("preserved-PASS", wrong_name.read_text())
 
+    def test_missing_sql_environment_clears_bounded_receipt_before_source_validation(self) -> None:
+        with tempfile.TemporaryDirectory(dir=REPOSITORY_ROOT) as directory:
+            receipt = Path(directory) / "regression-A.json"; receipt.write_text("stale-PASS")
+            sibling = Path(directory) / "regression-B.json"; sibling.write_text("other-shard")
+            with (mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", str(receipt), "--trx-output", "regression-A.trx", "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                  mock.patch.dict("os.environ", {}, clear=True),
+                  mock.patch.object(VERIFIER, "expected_regression_receipt") as source,
+                  mock.patch.object(VERIFIER, "run_checked") as runner):
+                with self.assertRaisesRegex(RuntimeError, "must be injected"): VERIFIER.main()
+                self.assertFalse(receipt.exists()); self.assertEqual("other-shard", sibling.read_text())
+                source.assert_not_called(); runner.assert_not_called()
+
+    def test_missing_sql_environment_never_clears_an_invalid_or_outside_output(self) -> None:
+        with tempfile.TemporaryDirectory() as outside_directory, tempfile.TemporaryDirectory(dir=REPOSITORY_ROOT) as inside_directory:
+            outside = Path(outside_directory) / "regression-A.json"
+            wrong_name = Path(inside_directory) / "proof-A.json"
+            other_shard = Path(inside_directory) / "regression-B.json"
+            for target in (outside, wrong_name, other_shard):
+                target.write_text("preserved-PASS")
+                with (self.subTest(target=target),
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", str(target), "--trx-output", "regression-A.trx", "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                      mock.patch.dict("os.environ", {}, clear=True),
+                      mock.patch.object(VERIFIER, "run_checked") as runner):
+                    with self.assertRaisesRegex(RuntimeError, "inside|distinct"): VERIFIER.main()
+                    self.assertEqual("preserved-PASS", target.read_text()); runner.assert_not_called()
+
     def test_failure_clears_old_receipt_and_cannot_write_full_proof_or_pass(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             receipt = Path(directory) / "regression-A.json"; receipt.write_text("stale")

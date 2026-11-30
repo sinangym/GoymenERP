@@ -997,10 +997,6 @@ def main() -> int:
         )
         return 0
 
-    if not os.environ.get("GOYMEN_ERP_TEST_SQLSERVER_CONNECTION", "").strip():
-        raise RuntimeError(
-            "GOYMEN_ERP_TEST_SQLSERVER_CONNECTION must be injected by the relational runner."
-        )
     regression_receipt = None
     regression_path = None
     if args.regression_shard:
@@ -1012,6 +1008,11 @@ def main() -> int:
         regression_path = resolve_regression_path(repository_root, args.regression_output, args.regression_shard)
         regression_path.parent.mkdir(parents=True, exist_ok=True)
         regression_path.unlink(missing_ok=True)
+    if not os.environ.get("GOYMEN_ERP_TEST_SQLSERVER_CONNECTION", "").strip():
+        raise RuntimeError(
+            "GOYMEN_ERP_TEST_SQLSERVER_CONNECTION must be injected by the relational runner."
+        )
+    if args.regression_shard:
         if (args.regression_output is None or args.trx_output is None
                 or args.source_head is None or args.tested_commit is None
                 or any(value is not None for value in (args.proof_output, args.proof_directory,
