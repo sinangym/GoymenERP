@@ -858,7 +858,8 @@ export async function sendWorkDecision(company: string, kind: WorkDecisionKind, 
       ? { type: 'applied', data: body as unknown as WorkDecisionResult, replayed: body.replayed } : { type: 'unknown', reason: 'unexpected' }
   }
   // These exact native owners run a fresh release fence after commit. A 403 cannot disprove the frozen command.
-  const releaseFencedOwner = kind === 'product.price-list-version.v1' || kind === SALES_CUSTOMER_RETURN_WORK_KIND || kind === SALES_REQUEST_WORK_KIND
+  const releaseFencedOwner = kind === 'product.price-list-version.v1' || kind === 'purchasing.goods-receipt-batch.v1'
+    || kind === SALES_CUSTOMER_RETURN_WORK_KIND || kind === SALES_REQUEST_WORK_KIND
     || kind === SALES_QUOTE_CONVERSION_WORK_KIND || kind === SALES_PRICE_FLOOR_WORK_KIND || kind === SALES_DISCOUNT_WORK_KIND
     || kind === SALES_OVER_DELIVERY_REQUEST_WORK_KIND || kind === SALES_RISK_EXCEPTION_WORK_KIND
     || kind === SALES_REMAINDER_CHANGE_WORK_KIND || kind === SALES_CONTRACT_DISCOUNT_WORK_KIND

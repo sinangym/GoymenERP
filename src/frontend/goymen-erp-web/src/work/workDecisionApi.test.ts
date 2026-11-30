@@ -1476,6 +1476,7 @@ it.each([
 // Only the native owners with a postcommit release fence keep a first 403 ambiguous.
 const releaseFencedCommands = [
  {kind:priceKind,request},
+ {kind:'purchasing.goods-receipt-batch.v1',request:{...request,approve:false,reason:'SENTETIK native receipt rejection'}},
  {kind:'sales.request.v1',request},
  {kind:'sales.quote-conversion-request.v1',request:{...request,salesQuoteConversion:{quoteId:id,requestNo:1,subjectRevision:0,requestVersion:'1'}}},
  {kind:'sales.price-floor-exception.v1',request:{...request,salesPriceFloor:{lines:[{lineId:id,reason:'SENTETIK native floor reason'}]}}},
