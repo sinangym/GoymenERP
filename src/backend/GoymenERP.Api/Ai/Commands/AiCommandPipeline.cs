@@ -66,6 +66,8 @@ public sealed class AiCommandPipeline(
         WithLedgerAsync(() => RejectCoreAsync(previewId, previewHash, cancellationToken));
     public Task<AiCommandPipelineResultV1> ExecuteAsync(Guid previewId, string? previewHash, Guid approvalId, CancellationToken cancellationToken = default) =>
         WithLedgerAsync(() => ExecuteCoreAsync(previewId, previewHash, approvalId, cancellationToken));
+    public Task<AiCommandPipelineResultV1> ReadOwnAsync(Guid previewId, CancellationToken cancellationToken = default) =>
+        WithLedgerAsync(() => ReadOwnCoreAsync(previewId, cancellationToken));
     public Task<AiCommandPipelineResultV1> ReviewAsync(Guid previewId, CancellationToken cancellationToken = default) =>
         WithLedgerAsync(() => ReviewCoreAsync(previewId, cancellationToken));
     public Task<AiCommandPipelineResultV1> SecondApproveAsync(Guid previewId, string? previewHash, Guid approvalId,
@@ -429,6 +431,27 @@ public sealed class AiCommandPipeline(
         await WriteCompletedAsync(caller, descriptor, released: view.Result.Outcome == AiCommandOutcomeV1.Applied, cancellationToken);
         return await SettleAsync(caller, executing, descriptor, view.Result.Outcome, view.Result.ResultVersion,
             view.Result.RefusalCode, view.Result.IsReplay, cancellationToken);
+    }
+
+    // Own reads reconcile a spent command only through its original owner receipt. A second-human
+    // review is a different operation: it must not relabel a lost execution response as a refusal.
+    private async Task<AiCommandPipelineResultV1> ReadOwnCoreAsync(Guid previewId, CancellationToken cancellationToken)
+    {
+        var (caller, failure) = await GateAsync(cancellationToken);
+        if (caller is null) return failure!;
+        var (record, missing) = await LoadOwnRecordAsync(caller, previewId, cancellationToken);
+        if (record is null) return missing!;
+        if (record.State is AiCommandStateV1.Executed or AiCommandStateV1.Executing or AiCommandStateV1.Unknown)
+            return await LookupAsync(caller, record, cancellationToken);
+        if (record.State is not (AiCommandStateV1.Previewed or AiCommandStateV1.Approved or AiCommandStateV1.SecondApproved))
+            return await TerminalAsync(caller, record, cancellationToken);
+        var (_, bindingFailure) = await CheckBindingAsync(caller, record, bindToPreparer: true, cancellationToken);
+        return bindingFailure ?? new AiCommandPipelineResultV1(record.State switch
+        {
+            AiCommandStateV1.Previewed => AiCommandStatusV1.Previewed,
+            AiCommandStateV1.Approved => AiCommandStatusV1.Approved,
+            _ => AiCommandStatusV1.SecondApproved,
+        }, Preview: View(record), ApprovalId: record.ApprovalId);
     }
 
     /// <summary>

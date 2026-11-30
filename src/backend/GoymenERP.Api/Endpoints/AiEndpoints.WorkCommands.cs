@@ -87,7 +87,7 @@ public static partial class AiEndpoints
             if (record is null || record.Context.CompanyId != bound.Value.Company || record.Context.ActorId != bound.Value.Actor
                 || record.ToolVersion != "1" || !WorkAiCommandToolV1.TryFamily(record.ToolId, out _)) return Results.Problem(statusCode: 404);
             AiCommandPipelineResultV1 result;
-            if (action == "review") result = await pipeline.ReviewAsync(previewId, token);
+            if (action == "review") result = await pipeline.ReadOwnAsync(previewId, token);
             else if (action == "execute")
             {
                 var request = await WorkCommandBody<WorkAiCommandExecutionApiV1>(http, token);

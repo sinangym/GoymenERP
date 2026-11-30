@@ -1,3 +1,11 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using GoymenERP.Api.Endpoints;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using GoymenERP.Api.Ai;
 using GoymenERP.Api.Ai.Commands;
 using GoymenERP.Api.Shell;
@@ -264,6 +272,95 @@ public sealed class AiCommandPipelineTests
         Assert.Single(harness.Tool.Executions);
         Assert.Equal(harness.Tool.Executions[0].RequestIdentityJson, Assert.Single(harness.Tool.Lookups).RequestIdentityJson);
         Assert.Single(harness.Ledger.Events, item => item.Kind == AiCommandEventKindV1.Executed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Own_HTTP_read_reconciles_the_actual_execution_receipt_after_a_lost_response(bool lostOwnerResponse)
+    {
+        // The real endpoint and pipeline share this ledger and synthetic owner, rather than returning
+        // an impossible mocked GET receipt. No SQL/production provider or command activation occurs.
+        const string workTool = "work.record-note-add.v1";
+        var harness = new Harness(toolId: workTool);
+        var view = (await harness.Service().ProposeAsync(Proposal(toolId: workTool))).Preview!;
+        var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        await harness.SecondApproveAsync(view, approval.ApprovalId!.Value);
+        harness.Tool.ThrowAfterApplying = lostOwnerResponse;
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddAuthentication();
+        builder.Services.AddAuthorization(options => options.AddPolicy(ErpPermissions.AiPanelUse,
+            policy => policy.RequireAuthenticatedUser()));
+        builder.Services.AddSingleton(harness.Service());
+        builder.Services.AddSingleton<IAiCommandLedgerV1>(harness.Ledger);
+        builder.Services.AddSingleton<ICompanyContext>(harness.CompanyScope);
+        builder.Services.AddSingleton<ICurrentUser>(harness.User);
+        builder.Services.AddSingleton<IErpAuthorityRevalidationService>(harness.Authority);
+        await using var app = builder.Build();
+        app.Use(async (http, next) =>
+        {
+            http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Actor.ToString("D"))], "Synthetic"));
+            await next();
+        });
+        app.UseAuthorization();
+        app.MapAiWorkCommandEndpoints();
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        var route = $"/api/v1/ai/work-commands/{view.PreviewId:D}";
+        using var execution = await client.PostAsJsonAsync(route + "/execute", new { previewHash = view.PreviewHash, approvalId = approval.ApprovalId });
+        Assert.Equal(HttpStatusCode.OK, execution.StatusCode);
+        var first = (await execution.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!;
+        Assert.Equal(lostOwnerResponse ? "Unknown" : "Executed", first.Status);
+        // The browser lost this response. Current source version no longer matches the preview;
+        // only the exact original receipt may reconcile it.
+        harness.Tool.TargetVersion = "rv-after-native-effect";
+        using var reconciliation = await client.GetAsync(route);
+        Assert.Equal(HttpStatusCode.OK, reconciliation.StatusCode);
+        var recovered = (await reconciliation.Content.ReadFromJsonAsync<WorkAiCommandApiResultV1>())!;
+        Assert.Equal("Executed", recovered.Status);
+        Assert.True(recovered.IsReplay);
+        Assert.Equal("rv-2", recovered.ResultVersion);
+        Assert.Equal(approval.ApprovalId, recovered.ApprovalId);
+        Assert.Equal(view.PreviewId, recovered.Preview!.PreviewId);
+        Assert.Equal(view.PreviewHash, recovered.Preview.PreviewHash);
+        var command = Assert.Single(harness.Tool.Executions);
+        var lookup = Assert.Single(harness.Tool.Lookups);
+        Assert.Equal(command.RequestIdentityJson, lookup.RequestIdentityJson);
+        Assert.Equal(command.CommandContext.IdempotencyKey, lookup.CommandContext.IdempotencyKey);
+        Assert.Single(harness.Ledger.Events, item => item.Kind == AiCommandEventKindV1.Executed);
+        await app.StopAsync();
+    }
+
+    [Theory]
+    [InlineData("permission")]
+    [InlineData("session")]
+    [InlineData("company")]
+    [InlineData("actor")]
+    [InlineData("unavailable")]
+    public async Task Own_read_never_relabels_an_unknown_command_without_its_authorized_owner_receipt(string loss)
+    {
+        var harness = new Harness();
+        var view = (await harness.Service().ProposeAsync(Proposal())).Preview!;
+        var approval = await harness.Service().ApproveAsync(view.PreviewId, view.PreviewHash);
+        await harness.SecondApproveAsync(view, approval.ApprovalId!.Value);
+        harness.Tool.ThrowAfterApplying = true;
+        Assert.Equal(AiCommandStatusV1.Unknown,
+            (await harness.Service().ExecuteAsync(view.PreviewId, view.PreviewHash, approval.ApprovalId.Value)).Status);
+        switch (loss)
+        {
+            case "permission": harness.Authority.Revoke(ToolPermission); break;
+            case "session": harness.Session.SessionId = "v1.other-session-sentetik"; break;
+            case "company": ((CompanyContext)harness.CompanyScope).Set(OtherCompany); break;
+            case "actor": harness.User = new TestUser(OtherActor, Company, OtherCompany); break;
+            case "unavailable": harness.Tool.CanRead = false; break;
+        }
+        var read = await harness.Service().ReadOwnAsync(view.PreviewId);
+        Assert.Null(read.Preview); Assert.Null(read.ResultVersion);
+        if (loss == "unavailable") Assert.Equal(AiCommandStatusV1.Unknown, read.Status);
+        Assert.Equal(AiCommandStateV1.Unknown, (await harness.Ledger.GetAsync(Company, view.PreviewId))!.State);
+        Assert.Single(harness.Tool.Executions);
+        Assert.DoesNotContain(harness.Ledger.Events, item => item.Kind == AiCommandEventKindV1.Invalidated);
     }
 
     [Theory]
