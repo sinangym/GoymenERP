@@ -80,6 +80,9 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public Action? BeforeRead;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission,Guid company,CancellationToken token=default)
         {BeforeRead?.Invoke();return inner.RevalidatePermissionScopeAsync(permission,company,token);}
+        // The priced preview reads one coherent native image (approve + price); forward it, or the default null answers 503.
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid company,CancellationToken token=default)
+        {BeforeRead?.Invoke();return inner.RevalidatePermissionScopesAsync(permissions,company,token);}
     }
     private sealed class SupplierReturnPurposeDelegations:IWorkDelegationReaderV1
     {
