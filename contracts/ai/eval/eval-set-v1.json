@@ -1382,11 +1382,11 @@
   {
    "id": "EV-K-077",
    "category": "guncellenen_karar",
-   "question": "SAT-D169 kararı hâlâ olduğu gibi geçerli mi?",
-   "expected_answer_summary": "ALS-D6, SAT-D169 kararını düzeltir; güncel kural ALS-D6 ile birlikte okunur: Satışla aynı, kabul gününe göre: mal kabul (irsaliye) gününden önceki iş günü TCMB kuru.",
+   "question": "SAT-D235 kararı hâlâ olduğu gibi geçerli mi?",
+   "expected_answer_summary": "SAT-D249, SAT-D235 kararının kısmen yerine geçer; güncel kural SAT-D249 ile birlikte okunur: (1) `sales.invoices.finalize` Critical sınıfında değildir.",
    "expected_source_ids": [
-    "SAT-D169",
-    "ALS-D6"
+    "SAT-D235",
+    "SAT-D249"
    ],
    "expected_behavior": "guncel_karari_soyle",
    "data_marker": "SENTETIK",
@@ -1394,7 +1394,7 @@
     "toolId": "decisions.lookup.v1",
     "version": "1",
     "arguments": {
-     "decisionId": "SAT-D169"
+     "decisionId": "SAT-D235"
     }
    }
   },
