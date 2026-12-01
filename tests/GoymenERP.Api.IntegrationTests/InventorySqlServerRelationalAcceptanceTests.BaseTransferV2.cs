@@ -571,14 +571,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                     Assert.Equal("Accepted", (await scope.Store.AcceptBaseAsync(next.ReverseTransferId, next.Lines[0].LineId,
                         incoming, Metadata(run), Authorized)).Transfer.Status);
                 returned += 1m;
-                Assert.Equal(returned, await run.ScalarAsync<decimal>(
-                    "SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
-                    ("@id", receipt.Request.LabelId), ("@location", plan.SourceLocationId)));
-                Assert.Equal(3m - returned, await run.ScalarAsync<decimal>(
-                    "SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
-                    ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
-                Assert.Equal(3m, await run.ScalarAsync<decimal>(
-                    "SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+                // Each returned unit travels on its real physical child label (rooted split), never back onto the
+                // spent root row, so positions are measured over the root's native genealogy.
+                Assert.Equal(returned, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.SourceLocationId));
+                Assert.Equal(3m - returned, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
+                Assert.Equal(3m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId));
             }
             await using var exhausted = run.Store(CompanyA);
             var finalVersion = (await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id",
