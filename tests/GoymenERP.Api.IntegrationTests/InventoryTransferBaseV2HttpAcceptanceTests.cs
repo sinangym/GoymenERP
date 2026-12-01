@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Endpoints;
+using GoymenERP.Api.Errors;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -192,7 +193,10 @@ public sealed class InventoryTransferBaseV2HttpAcceptanceTests(GoymenErpApiFacto
         Assert.Equal((HttpStatusCode)expected, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         if (expected == 409) Assert.Equal(code, body.RootElement.GetProperty("code").GetString());
-        else Assert.False(body.RootElement.TryGetProperty("code", out var value) && value.GetString() == code);
+        // A late 403 or an out-of-set refusal is a platform problem: it carries only the platform's own safe code
+        // (the owner's "forbidden" and the platform's are the same word, so the exact platform code is the proof).
+        else Assert.Equal(expected == 403 ? ErpProblemCodes.Forbidden : ErpProblemCodes.ServiceUnavailable,
+            body.RootElement.GetProperty("code").GetString());
     }
 
     [Theory]
