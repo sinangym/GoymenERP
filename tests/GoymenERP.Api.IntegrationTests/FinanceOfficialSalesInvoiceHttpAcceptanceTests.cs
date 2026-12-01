@@ -18,31 +18,31 @@ namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>
 /// F-005 D1 over HTTP (FNS-D17…FNS-D21, FNS-D26; ADR-011 §4/§7). The shipped runtime grants neither name. With both
-/// names granted, the real service reserves the id (#66 6860586175), records, replays, refuses the maker as approver,
-/// lets a second person approve and replays the recorded terminal refusals. FNS-D39: an approver other than the
-/// recorder rejects a pending record with a reason, the recorder withdraws their own pending record, and the official
-/// number and ETTN of a rejected or withdrawn record are free again. The idempotency header and the strict body answer
-/// before the service.
+/// names granted, the real service reserves the id (#66 6860586175), records and replays. The guarded native
+/// decisions need the relational owner: the maker refused as approver, a second person approving, FNS-D39 reject and
+/// withdraw with number/ETTN reuse, and the recorded terminal refusals with their replays run over HTTP on SQL Server
+/// in <see cref="FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests"/>. The idempotency header and the
+/// strict body answer before the service.
 /// </summary>
 public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiFactory factory)
     : IClassFixture<GoymenErpApiFactory>
 {
     // The development-bootstrap subjects resolve to these Identity user ids before Finance is called.
-    private const string Recorder = "20000000-0000-0000-0000-000000000003";
-    private const string Checker = "20000000-0000-0000-0000-000000000001";
-    private const string Replayed = "Idempotency-Replayed";
-    private const string OriginalCorrelation = "Idempotency-Original-Correlation-Id";
-    private static readonly Guid Customer = Guid.Parse("15000000-0000-0000-0000-000000000001");
-    private static readonly Guid Currency = Guid.Parse("15000000-0000-0000-0000-000000000002");
-    private static readonly Guid Pdf = Guid.Parse("15000000-0000-0000-0000-000000000003");
-    private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
-    private static string Path => FinanceEndpoints.OfficialSalesInvoicesPath;
-    private sealed class SyntheticCustomerOwner : IFinanceOfficialSalesInvoiceCustomerPortV1
+    internal const string Recorder = "20000000-0000-0000-0000-000000000003";
+    internal const string Checker = "20000000-0000-0000-0000-000000000001";
+    internal const string Replayed = "Idempotency-Replayed";
+    internal const string OriginalCorrelation = "Idempotency-Original-Correlation-Id";
+    internal static readonly Guid Customer = Guid.Parse("15000000-0000-0000-0000-000000000001");
+    internal static readonly Guid Currency = Guid.Parse("15000000-0000-0000-0000-000000000002");
+    internal static readonly Guid Pdf = Guid.Parse("15000000-0000-0000-0000-000000000003");
+    internal static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
+    internal static string Path => FinanceEndpoints.OfficialSalesInvoicesPath;
+    internal sealed class SyntheticCustomerOwner : IFinanceOfficialSalesInvoiceCustomerPortV1
     {
         public Task<ReadOutcome> CheckCompanyPartyAsync(FinanceContext context, Guid partyId, CancellationToken cancellationToken) =>
             Task.FromResult(partyId == Customer ? ReadOutcome.Found : ReadOutcome.NotFound);
     }
-    private static string ReservationsPath => Path + "/reservations";
+    internal static string ReservationsPath => Path + "/reservations";
 
     [Fact]
     public async Task Official_invoice_currency_candidates_require_context_and_release_the_actual_owner_candidates_without_cache()
@@ -103,224 +103,6 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
         await using var scope = factory.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<FinanceDbContext>().OfficialSalesInvoiceReservations
             .IgnoreQueryFilters().CountAsync();
-    }
-
-    [Fact]
-    public async Task Granted_actors_record_replay_refuse_the_maker_and_approve_by_a_second_person()
-    {
-        using var host = RealHost();
-        using var recorder = Client(host, TestUsers.GroupAdmin);
-        using var checker = Client(host, TestUsers.CompanyA);
-        var invoiceId = await ReserveAsync(recorder);
-        var request = Request(invoiceId);
-
-        var recordKey = Key();
-        var recordCorrelation = Correlation();
-        using var recorded = await SendAsync(recorder, Path, request, recordKey, recordCorrelation);
-        Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
-        PrivateNoStore(recorded);
-        Assert.False(recorded.Headers.Contains(Replayed));
-        var first = await ResultAsync(recorded);
-        Assert.Equal((CommandOutcome.Succeeded, false, recordCorrelation), (first.Outcome, first.IsReplay,
-            first.OriginalCorrelationId));
-        Assert.Empty(first.Issues);
-        var pending = Assert.IsType<FinanceOfficialSalesInvoiceViewV1>(first.Resource);
-        Assert.Equal((invoiceId, TestCompanyIds.CompanyA, request.OfficialNo, FinanceOfficialSalesInvoiceStatusV1.PendingApproval,
-                "1", Recorder, (string?)null),
-            (pending.InvoiceId, pending.CompanyId, pending.OfficialNo, pending.Status, pending.Version,
-                pending.RecordedBy, pending.ApprovedBy));
-        Assert.Equal((Pdf, 1, ShaFor(invoiceId)),
-            (pending.PdfDocumentId, pending.PdfDocumentVersionNo, pending.PdfSha256));
-        Assert.Null(first.ExistingOfficialNo);
-
-        using var replayed = await SendAsync(recorder, Path, request, recordKey, Correlation());
-        Assert.Equal(HttpStatusCode.OK, replayed.StatusCode);
-        AssertReplay(replayed, recordCorrelation);
-        var replay = await ResultAsync(replayed);
-        Assert.Equal((CommandOutcome.Succeeded, true), (replay.Outcome, replay.IsReplay));
-        Assert.Equal(pending, replay.Resource);
-
-        using var mismatch = await SendAsync(recorder, Path, request with { OfficialNo = request.OfficialNo + "X" },
-            recordKey, Correlation());
-        Assert.Equal(HttpStatusCode.Conflict, mismatch.StatusCode);
-        var conflict = await ResultAsync(mismatch);
-        Assert.Equal(CommandOutcome.IdempotencyConflict, conflict.Outcome);
-        Assert.Null(conflict.Resource);
-        Assert.Empty(conflict.Issues);
-
-        // The maker as approver is a refusal on the merits: answered, never stored, so the same key answers it again.
-        var selfKey = Key();
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            using var self = await SendAsync(recorder, ApprovalPath(invoiceId), Approval(invoiceId), selfKey, Correlation());
-            await AssertRefusalAsync(self, HttpStatusCode.UnprocessableEntity, CommandOutcome.ValidationFailed,
-                "approver", "approver_must_differ_from_recorder");
-            Assert.False(self.Headers.Contains(Replayed));
-        }
-
-        var approveKey = Key();
-        var approveCorrelation = Correlation();
-        using var approved = await SendAsync(checker, ApprovalPath(invoiceId), Approval(invoiceId), approveKey,
-            approveCorrelation);
-        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
-        Assert.False(approved.Headers.Contains(Replayed));
-        var view = Assert.IsType<FinanceOfficialSalesInvoiceViewV1>((await ResultAsync(approved)).Resource);
-        Assert.Equal((FinanceOfficialSalesInvoiceStatusV1.Approved, "2", Recorder, Checker),
-            (view.Status, view.Version, view.RecordedBy, view.ApprovedBy));
-        AssertViewWithNoImportedSourceDifferences(pending with
-        {
-            Status = view.Status, Version = view.Version, ApprovedBy = view.ApprovedBy, ApprovedAtUtc = view.ApprovedAtUtc,
-        }, view);
-        using var approvedAgain = await SendAsync(checker, ApprovalPath(invoiceId), Approval(invoiceId), approveKey,
-            Correlation());
-        Assert.Equal(HttpStatusCode.OK, approvedAgain.StatusCode);
-        AssertReplay(approvedAgain, approveCorrelation);
-        AssertViewWithNoImportedSourceDifferences(view, (await ResultAsync(approvedAgain)).Resource);
-
-        using var detail = await checker.GetAsync(DetailPath(invoiceId));
-        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
-        PrivateNoStore(detail);
-        AssertViewWithNoImportedSourceDifferences(view,
-            await detail.Content.ReadFromJsonAsync<FinanceOfficialSalesInvoiceViewV1>(Json));
-        using var list = await checker.GetAsync(Path + "?pendingOnly=true");
-        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        var page = Assert.IsType<FinanceOfficialSalesInvoicePageV1>(
-            await list.Content.ReadFromJsonAsync<FinanceOfficialSalesInvoicePageV1>(Json));
-        Assert.Equal(TestCompanyIds.CompanyA, page.CompanyId);
-        Assert.DoesNotContain(page.Items, item => item.InvoiceId == invoiceId);
-    }
-
-    [Fact]
-    public async Task Granted_actors_reject_with_a_reason_or_withdraw_their_own_pending_record_and_reuse_its_number()
-    {
-        using var host = RealHost();
-        using var recorder = Client(host, TestUsers.GroupAdmin);
-        using var checker = Client(host, TestUsers.CompanyA);
-        var rejectedId = await ReserveAsync(recorder);
-        var original = Request(rejectedId);
-        using var recorded = await SendAsync(recorder, Path, original, Key(), Correlation());
-        Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
-        var pending = Assert.IsType<FinanceOfficialSalesInvoiceViewV1>((await ResultAsync(recorded)).Resource);
-
-        // The maker as rejecter and a missing reason are refusals on the merits: answered, never stored.
-        using var self = await SendAsync(recorder, RejectionPath(rejectedId), Rejection(rejectedId), Key(),
-            Correlation());
-        await AssertRefusalAsync(self, HttpStatusCode.UnprocessableEntity, CommandOutcome.ValidationFailed,
-            "approver", "approver_must_differ_from_recorder");
-        using var blank = await SendAsync(checker, RejectionPath(rejectedId),
-            Rejection(rejectedId) with { Reason = " " }, Key(), Correlation());
-        await AssertRefusalAsync(blank, HttpStatusCode.UnprocessableEntity, CommandOutcome.ValidationFailed,
-            "reason", "reason_required");
-        using var foreignWithdrawal = await SendAsync(checker, WithdrawalPath(rejectedId), Withdrawal(rejectedId),
-            Key(), Correlation());
-        await AssertRefusalAsync(foreignWithdrawal, HttpStatusCode.UnprocessableEntity,
-            CommandOutcome.ValidationFailed, "withdrawer", "withdrawer_must_be_recorder");
-
-        var rejectKey = Key();
-        var rejectCorrelation = Correlation();
-        using var rejected = await SendAsync(checker, RejectionPath(rejectedId), Rejection(rejectedId), rejectKey,
-            rejectCorrelation);
-        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
-        PrivateNoStore(rejected);
-        Assert.False(rejected.Headers.Contains(Replayed));
-        var rejectedView = Assert.IsType<FinanceOfficialSalesInvoiceViewV1>((await ResultAsync(rejected)).Resource);
-        Assert.Equal((FinanceOfficialSalesInvoiceStatusV1.Rejected, "2", Checker, Rejection(rejectedId).Reason),
-            (rejectedView.Status, rejectedView.Version, rejectedView.RejectedBy, rejectedView.RejectionReason));
-        Assert.NotNull(rejectedView.RejectedAtUtc);
-        Assert.Equal(pending with
-        {
-            Status = rejectedView.Status, Version = rejectedView.Version, RejectedBy = rejectedView.RejectedBy,
-            RejectedAtUtc = rejectedView.RejectedAtUtc, RejectionReason = rejectedView.RejectionReason,
-        }, rejectedView);
-        using var rejectedAgain = await SendAsync(checker, RejectionPath(rejectedId), Rejection(rejectedId),
-            rejectKey, Correlation());
-        Assert.Equal(HttpStatusCode.OK, rejectedAgain.StatusCode);
-        AssertReplay(rejectedAgain, rejectCorrelation);
-        Assert.Equal(rejectedView, (await ResultAsync(rejectedAgain)).Resource);
-
-        // A rejected record never changes again: a recorded terminal conflict for the recorder's withdrawal too.
-        using var late = await SendAsync(recorder, WithdrawalPath(rejectedId),
-            Withdrawal(rejectedId) with { ExpectedVersion = "2" }, Key(), Correlation());
-        await AssertRefusalAsync(late, HttpStatusCode.Conflict, CommandOutcome.VersionConflict, "expectedVersion",
-            "version_conflict");
-
-        // FNS-D39: the rejected record's official number and ETTN are free for a new record on a new reservation.
-        var withdrawnId = await ReserveAsync(recorder);
-        var reused = Request(withdrawnId) with { OfficialNo = original.OfficialNo, Ettn = original.Ettn };
-        using var again = await SendAsync(recorder, Path, reused, Key(), Correlation());
-        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Equal(FinanceOfficialSalesInvoiceStatusV1.PendingApproval,
-            Assert.IsType<FinanceOfficialSalesInvoiceViewV1>((await ResultAsync(again)).Resource).Status);
-
-        var withdrawKey = Key();
-        var withdrawCorrelation = Correlation();
-        using var withdrawn = await SendAsync(recorder, WithdrawalPath(withdrawnId), Withdrawal(withdrawnId),
-            withdrawKey, withdrawCorrelation);
-        Assert.Equal(HttpStatusCode.OK, withdrawn.StatusCode);
-        PrivateNoStore(withdrawn);
-        var withdrawnView = Assert.IsType<FinanceOfficialSalesInvoiceViewV1>((await ResultAsync(withdrawn)).Resource);
-        Assert.Equal((FinanceOfficialSalesInvoiceStatusV1.Withdrawn, "2", Recorder, (string?)null, (string?)null),
-            (withdrawnView.Status, withdrawnView.Version, withdrawnView.WithdrawnBy, withdrawnView.ApprovedBy,
-                withdrawnView.RejectedBy));
-        Assert.NotNull(withdrawnView.WithdrawnAtUtc);
-        using var withdrawnAgain = await SendAsync(recorder, WithdrawalPath(withdrawnId), Withdrawal(withdrawnId),
-            withdrawKey, Correlation());
-        Assert.Equal(HttpStatusCode.OK, withdrawnAgain.StatusCode);
-        AssertReplay(withdrawnAgain, withdrawCorrelation);
-        Assert.Equal(withdrawnView, (await ResultAsync(withdrawnAgain)).Resource);
-
-        // Both stay readable with their trail; the pending list holds neither.
-        using var detail = await checker.GetAsync(DetailPath(rejectedId));
-        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
-        AssertViewWithNoImportedSourceDifferences(rejectedView,
-            await detail.Content.ReadFromJsonAsync<FinanceOfficialSalesInvoiceViewV1>(Json));
-        using var list = await checker.GetAsync(Path + "?pendingOnly=true");
-        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        var page = Assert.IsType<FinanceOfficialSalesInvoicePageV1>(
-            await list.Content.ReadFromJsonAsync<FinanceOfficialSalesInvoicePageV1>(Json));
-        Assert.DoesNotContain(page.Items, item => item.InvoiceId == rejectedId || item.InvoiceId == withdrawnId);
-    }
-
-    [Fact]
-    public async Task A_stale_version_and_an_unknown_record_are_stored_refusals_that_replay_under_their_key()
-    {
-        using var host = RealHost();
-        using var recorder = Client(host, TestUsers.GroupAdmin);
-        using var checker = Client(host, TestUsers.CompanyA);
-        var invoiceId = await ReserveAsync(recorder);
-        using var recorded = await SendAsync(recorder, Path, Request(invoiceId), Key(), Correlation());
-        Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
-
-        var staleKey = Key();
-        var staleCorrelation = Correlation();
-        var stale = Approval(invoiceId) with { ExpectedVersion = "2" };
-        using var refused = await SendAsync(checker, ApprovalPath(invoiceId), stale, staleKey, staleCorrelation);
-        await AssertRefusalAsync(refused, HttpStatusCode.Conflict, CommandOutcome.VersionConflict, "expectedVersion",
-            "version_conflict");
-        Assert.False(refused.Headers.Contains(Replayed));
-        using var refusedAgain = await SendAsync(checker, ApprovalPath(invoiceId), stale, staleKey, Correlation());
-        await AssertRefusalAsync(refusedAgain, HttpStatusCode.Conflict, CommandOutcome.VersionConflict,
-            "expectedVersion", "version_conflict");
-        AssertReplay(refusedAgain, staleCorrelation);
-
-        var unknownId = Guid.NewGuid();
-        var unknownKey = Key();
-        var unknownCorrelation = Correlation();
-        using var missing = await SendAsync(checker, ApprovalPath(unknownId), Approval(unknownId), unknownKey,
-            unknownCorrelation);
-        await AssertRefusalAsync(missing, HttpStatusCode.UnprocessableEntity, CommandOutcome.ValidationFailed,
-            "invoiceId", "invoice_not_found");
-        using var missingAgain = await SendAsync(checker, ApprovalPath(unknownId), Approval(unknownId), unknownKey,
-            Correlation());
-        await AssertRefusalAsync(missingAgain, HttpStatusCode.UnprocessableEntity, CommandOutcome.ValidationFailed,
-            "invoiceId", "invoice_not_found");
-        AssertReplay(missingAgain, unknownCorrelation);
-
-        // The stored refusal never touched the record: it is still pending at version 1.
-        using var detail = await checker.GetAsync(DetailPath(invoiceId));
-        var view = Assert.IsType<FinanceOfficialSalesInvoiceViewV1>(
-            await detail.Content.ReadFromJsonAsync<FinanceOfficialSalesInvoiceViewV1>(Json));
-        Assert.Equal((FinanceOfficialSalesInvoiceStatusV1.PendingApproval, "1"), (view.Status, view.Version));
     }
 
     [Fact]
@@ -614,7 +396,7 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
         Assert.Equal(0, service.Calls);
     }
 
-    private static void AssertViewWithNoImportedSourceDifferences(FinanceOfficialSalesInvoiceViewV1 expected,
+    internal static void AssertViewWithNoImportedSourceDifferences(FinanceOfficialSalesInvoiceViewV1 expected,
         FinanceOfficialSalesInvoiceViewV1? actual)
     {
         // FNS-D90/KLN-D104: approval and detail actively compare sources. This fixture has no imported counterpart;
@@ -627,20 +409,27 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
     }
 
     private WebApplicationFactory<Program> RealHost(CleanPdf? pdf = null) =>
-        factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-        {
-            var authority = new GrantedAuthority();
-            services.RemoveAll<IErpAuthorizationService>();
-            services.RemoveAll<IErpAuthorityRevalidationService>();
-            services.AddSingleton<IErpAuthorizationService>(authority);
-            services.AddSingleton<IErpAuthorityRevalidationService>(authority);
-            services.RemoveAll<IFinanceOfficialSalesInvoiceDocumentPortV1>();
-            services.AddSingleton<IFinanceOfficialSalesInvoiceDocumentPortV1>(pdf ?? new CleanPdf());
-            services.RemoveAll<ISettingsMoneyCandidateReader>();
-            services.AddSingleton<ISettingsMoneyCandidateReader>(new OneCurrency());
-            services.RemoveAll<IFinanceOfficialSalesInvoiceCustomerPortV1>();
-            services.AddSingleton<IFinanceOfficialSalesInvoiceCustomerPortV1>(new SyntheticCustomerOwner());
-        }));
+        factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services => GrantRealHost(services, pdf)));
+
+    /// <summary>
+    /// The real Finance service behind both names granted, with synthetic PDF, currency and customer owners. The
+    /// guarded native decisions (approve, reject, withdraw) need the relational owner, so those flows run on the SQL
+    /// host in <see cref="FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests"/> with the same grants.
+    /// </summary>
+    internal static void GrantRealHost(IServiceCollection services, CleanPdf? pdf = null)
+    {
+        var authority = new GrantedAuthority();
+        services.RemoveAll<IErpAuthorizationService>();
+        services.RemoveAll<IErpAuthorityRevalidationService>();
+        services.AddSingleton<IErpAuthorizationService>(authority);
+        services.AddSingleton<IErpAuthorityRevalidationService>(authority);
+        services.RemoveAll<IFinanceOfficialSalesInvoiceDocumentPortV1>();
+        services.AddSingleton<IFinanceOfficialSalesInvoiceDocumentPortV1>(pdf ?? new CleanPdf());
+        services.RemoveAll<ISettingsMoneyCandidateReader>();
+        services.AddSingleton<ISettingsMoneyCandidateReader>(new OneCurrency());
+        services.RemoveAll<IFinanceOfficialSalesInvoiceCustomerPortV1>();
+        services.AddSingleton<IFinanceOfficialSalesInvoiceCustomerPortV1>(new SyntheticCustomerOwner());
+    }
 
     private WebApplicationFactory<Program> FakeHost(CapturingService service) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -649,7 +438,7 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
             services.AddSingleton<IFinanceOfficialSalesInvoiceServiceV1>(service);
         }));
 
-    private static HttpClient Client(WebApplicationFactory<Program> host, string user, bool includeCompany = true)
+    internal static HttpClient Client(WebApplicationFactory<Program> host, string user, bool includeCompany = true)
     {
         var client = host.CreateClient();
         client.DefaultRequestHeaders.Add("X-Development-User", user);
@@ -657,7 +446,7 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
         return client;
     }
 
-    private static async Task<HttpResponseMessage> SendAsync<T>(HttpClient client, string path, T body, string key,
+    internal static async Task<HttpResponseMessage> SendAsync<T>(HttpClient client, string path, T body, string key,
         string correlation)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path)
@@ -669,7 +458,7 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
         return await client.SendAsync(request);
     }
 
-    private static (string Path, JsonObject Body)[] Commands(Guid invoiceId) =>
+    internal static (string Path, JsonObject Body)[] Commands(Guid invoiceId) =>
     [
         (Path, JsonSerializer.SerializeToNode(Request(invoiceId), Json)!.AsObject()),
         (ApprovalPath(invoiceId), JsonSerializer.SerializeToNode(Approval(invoiceId), Json)!.AsObject()),
@@ -680,7 +469,7 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
     ];
 
     /// <summary>#66 6860586175: every record consumes the recorder's own server-generated reservation.</summary>
-    private static async Task<Guid> ReserveAsync(HttpClient client)
+    internal static async Task<Guid> ReserveAsync(HttpClient client)
     {
         using var response = await SendAsync(client, ReservationsPath, new FinanceOfficialSalesInvoiceReservationRequestV1(),
             Key(), Correlation());
@@ -690,42 +479,42 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
     }
 
     /// <summary>The vault's content hash of the PDF uploaded to that record id (distinct per record).</summary>
-    private static string ShaFor(Guid invoiceId) =>
+    internal static string ShaFor(Guid invoiceId) =>
         Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(invoiceId.ToByteArray()));
 
-    private static FinanceOfficialSalesInvoiceRecordRequestV1 Request(Guid invoiceId) => new(
+    internal static FinanceOfficialSalesInvoiceRecordRequestV1 Request(Guid invoiceId) => new(
         invoiceId, "GYM" + invoiceId.ToString("N")[..13].ToUpperInvariant(), Guid.NewGuid().ToString("D"),
         Customer, Currency, "1250.50", "1250.50", "1042.08", "208.42", "0", Pdf, new(2026, 11, 16));
 
-    private static FinanceOfficialSalesInvoiceApproveRequestV1 Approval(Guid invoiceId) => new(invoiceId, "1");
+    internal static FinanceOfficialSalesInvoiceApproveRequestV1 Approval(Guid invoiceId) => new(invoiceId, "1");
 
-    private static string ApprovalPath(Guid invoiceId) => $"{Path}/{invoiceId:D}/approval";
+    internal static string ApprovalPath(Guid invoiceId) => $"{Path}/{invoiceId:D}/approval";
 
-    private static FinanceOfficialSalesInvoiceRejectRequestV1 Rejection(Guid invoiceId) =>
+    internal static FinanceOfficialSalesInvoiceRejectRequestV1 Rejection(Guid invoiceId) =>
         new(invoiceId, "1", "SENTETIK tutar faturayla uyuşmuyor");
 
-    private static FinanceOfficialSalesInvoiceWithdrawRequestV1 Withdrawal(Guid invoiceId) => new(invoiceId, "1");
+    internal static FinanceOfficialSalesInvoiceWithdrawRequestV1 Withdrawal(Guid invoiceId) => new(invoiceId, "1");
 
-    private static string RejectionPath(Guid invoiceId) => $"{Path}/{invoiceId:D}/rejection";
+    internal static string RejectionPath(Guid invoiceId) => $"{Path}/{invoiceId:D}/rejection";
 
-    private static string WithdrawalPath(Guid invoiceId) => $"{Path}/{invoiceId:D}/withdrawal";
+    internal static string WithdrawalPath(Guid invoiceId) => $"{Path}/{invoiceId:D}/withdrawal";
 
-    private static string DetailPath(Guid invoiceId) => $"{Path}/{invoiceId:D}";
+    internal static string DetailPath(Guid invoiceId) => $"{Path}/{invoiceId:D}";
 
-    private static string Key() => "SENTETIK-" + Guid.NewGuid().ToString("N");
+    internal static string Key() => "SENTETIK-" + Guid.NewGuid().ToString("N");
 
-    private static string Correlation() => Guid.NewGuid().ToString("N");
+    internal static string Correlation() => Guid.NewGuid().ToString("N");
 
-    private static async Task<FinanceOfficialSalesInvoiceResultV1> ResultAsync(HttpResponseMessage response) =>
+    internal static async Task<FinanceOfficialSalesInvoiceResultV1> ResultAsync(HttpResponseMessage response) =>
         Assert.IsType<FinanceOfficialSalesInvoiceResultV1>(
             await response.Content.ReadFromJsonAsync<FinanceOfficialSalesInvoiceResultV1>(Json));
 
-    private static async Task<FinanceOfficialSalesInvoiceReservationResultV1> ReservationAsync(
+    internal static async Task<FinanceOfficialSalesInvoiceReservationResultV1> ReservationAsync(
         HttpResponseMessage response) =>
         Assert.IsType<FinanceOfficialSalesInvoiceReservationResultV1>(
             await response.Content.ReadFromJsonAsync<FinanceOfficialSalesInvoiceReservationResultV1>(Json));
 
-    private static async Task AssertRefusalAsync(HttpResponseMessage response, HttpStatusCode status,
+    internal static async Task AssertRefusalAsync(HttpResponseMessage response, HttpStatusCode status,
         CommandOutcome outcome, string field, string code)
     {
         Assert.Equal(status, response.StatusCode);
@@ -736,20 +525,20 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
         Assert.Equal(new[] { new ValidationIssue(field, code) }, result.Issues);
     }
 
-    private static void AssertReplay(HttpResponseMessage response, string originalCorrelation)
+    internal static void AssertReplay(HttpResponseMessage response, string originalCorrelation)
     {
         Assert.Equal("true", Assert.Single(response.Headers.GetValues(Replayed)));
         Assert.Equal(originalCorrelation, Assert.Single(response.Headers.GetValues(OriginalCorrelation)));
     }
 
-    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    internal static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         Assert.Equal(status, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(code, document.RootElement.GetProperty("code").GetString());
     }
 
-    private static void PrivateNoStore(HttpResponseMessage response)
+    internal static void PrivateNoStore(HttpResponseMessage response)
     {
         Assert.True(response.Headers.CacheControl?.Private);
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -828,7 +617,7 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
         }
     }
 
-    private sealed class GrantedAuthority : IErpAuthorizationService, IErpAuthorityRevalidationService
+    internal sealed class GrantedAuthority : IErpAuthorizationService, IErpAuthorityRevalidationService
     {
         public Task<bool> HasPermissionAsync(string permission, Guid companyId,
             CancellationToken cancellationToken = default) => Task.FromResult(Granted(permission, companyId));
@@ -860,7 +649,7 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
     /// The standard PDF answers the content hash of the record id it was uploaded to; <paramref name="sameContent"/>
     /// maps other documents to a fixed hash (two uploads of one PDF).
     /// </summary>
-    private sealed class CleanPdf(IReadOnlyDictionary<Guid, string>? sameContent = null)
+    internal sealed class CleanPdf(IReadOnlyDictionary<Guid, string>? sameContent = null)
         : IFinanceOfficialSalesInvoiceDocumentPortV1
     {
         public Task<FinanceOfficialSalesInvoicePdfCheckV1> CheckAsync(FinanceContext context, Guid documentId,
@@ -875,7 +664,7 @@ public sealed class FinanceOfficialSalesInvoiceHttpAcceptanceTests(GoymenErpApiF
         }
     }
 
-    private sealed class OneCurrency : ISettingsMoneyCandidateReader
+    internal sealed class OneCurrency : ISettingsMoneyCandidateReader
     {
         public Task<IReadOnlyList<MoneyCurrencyCandidateV1>> GetMoneyCurrencyCandidatesAsync(
             CancellationToken cancellationToken = default) =>

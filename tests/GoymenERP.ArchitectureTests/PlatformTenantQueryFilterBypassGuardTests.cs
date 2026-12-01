@@ -365,7 +365,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
                 // YOL-D45: multi-source transfer chain SQL fact added; measured 82ca704b -> 916f1841; actual SQL pending.
                 // Native Finance delegation cohort: +36 facts and one retained FQN rename; measured ab2a75ab -> cac4e328. Actual SQL and final K3 pending.
-                "8aa2f4e6069984fe54e337673f4257f278e274a660e1791cbff90ed8c3329aa9",
+                // Guarded official decisions need the relational owner: +3 HTTP facts moved from the in-memory host to
+                // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
+                "40f07e9eb5586d42d9f3d0d51bf73ab52b1984ddfea72aa70b7f6a2cabb7cb4d",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
