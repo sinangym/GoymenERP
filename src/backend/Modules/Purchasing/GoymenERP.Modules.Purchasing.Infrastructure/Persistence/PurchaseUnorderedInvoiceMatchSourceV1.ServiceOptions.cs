@@ -52,7 +52,10 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1
                 if (claimed == facts.Quantity) continue;
                 options.Add(new(row.ControlId, source.AcceptanceId, source.AcceptanceLineId, Text(source.Version), service.ServiceTypeId,
                     service.ServiceTypeVersion, source.UnitId, unit.Profile.ProfileId, Text(unit.Profile.Version),
-                    unit.IsKilogram ? Math.Min(3, unit.Scale) : unit.Scale, Text(facts.Quantity), Text(facts.Quantity - claimed), eligible));
+                    unit.IsKilogram ? Math.Min(3, unit.Scale) : unit.Scale,
+                    // Canonical quantity text, as the source was recorded; the stored decimal scale is not part of the wire.
+                    PurchaseAcceptanceParticipantContractV1.FormatQuantity(facts.Quantity),
+                    PurchaseAcceptanceParticipantContractV1.FormatQuantity(facts.Quantity - claimed), eligible));
             }
             await Fence(); await tx.CommitAsync(token); await requireStillAuthorized(token);
             return new(invoiceId, Text(invoice.Version), pageIndex, rows.Length > OptionsPageSize, options);
