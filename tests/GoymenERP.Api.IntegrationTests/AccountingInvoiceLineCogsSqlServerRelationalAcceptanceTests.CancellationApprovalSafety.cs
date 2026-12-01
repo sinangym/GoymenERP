@@ -42,8 +42,12 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
             Assert.True((await restarted.Approve("original")).IsReplay);Assert.Equal(completed,await CancellationSafetyCounts(run));
             var changed=await restarted.Service.ApproveCancellationAsync(setup.Id,setup.Request with{ExpectedCancellationVersion=setup.Request.ExpectedCancellationVersion+1},"original");
             Assert.Equal(AccountingApiCodes.IdempotencyConflict,changed.Code);
-            restarted.User.Actor=Maker;Assert.Equal(AccountingApiStatus.Denied,(await restarted.Approve("new-maker")).Status);
-            Assert.Equal(completed,await CancellationSafetyCounts(run));restarted.AssertClean();
+            // After completion every new-key request is stale; the native store checks versions before the maker refusal
+            // (covered on a live cancellation in ComponentCancellation), so the maker's late attempt is a stored version conflict.
+            restarted.User.Actor=Maker;var late=await restarted.Approve("new-maker");
+            Assert.Equal((AccountingApiStatus.Conflict,AccountingApiCodes.VersionConflict),(late.Status,late.Code));
+            // The terminal refusal is one stored command receipt; no version, claim, journal, audit or delivery follows it.
+            Assert.Equal(completed with{Commands=completed.Commands+1},await CancellationSafetyCounts(run));restarted.AssertClean();
         }
     }
     [SqlServerFact]

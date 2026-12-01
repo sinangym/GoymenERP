@@ -118,7 +118,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var answer=await owner.Approve(admission.VoucherDraftId!.Value,"SENTETIK-business");Assert.Equal(AccountingApiStatus.Unprocessable,answer.Status);
             Assert.Equal(late?"source_voucher_posting_refused":"source_voucher_period_waiting",answer.Code);Assert.Null(answer.Resource);
             Assert.Equal(late,save.Injected);Assert.Equal(late?1:0,owner.Writer.Discards);Assert.Equal(before,await VoucherSafetyCounts(run));owner.AssertClean();
-            if(!late)await OpenVoucherPeriod(run);save.Fault=null;
+            // Opening the period is its own audited propose/approve pair; the approval's effects are measured from after it.
+            if(!late){await OpenVoucherPeriod(run);before=await VoucherSafetyCounts(run);}save.Fault=null;
             Assert.Equal(AccountingApiStatus.Ok,(await owner.Approve(admission.VoucherDraftId!.Value,"SENTETIK-business")).Status);
             Assert.True((await owner.Approve(admission.VoucherDraftId.Value,"SENTETIK-business")).IsReplay);
             Assert.Equal(before with{Journals=before.Journals+1,Lines=before.Lines+4,Deliveries=before.Deliveries+1,Commands=before.Commands+1,Audits=before.Audits+2},await VoucherSafetyCounts(run));owner.AssertClean();
