@@ -1382,11 +1382,11 @@
   {
    "id": "EV-K-077",
    "category": "guncellenen_karar",
-   "question": "SAT-D235 kararı hâlâ olduğu gibi geçerli mi?",
-   "expected_answer_summary": "SAT-D249, SAT-D235 kararının kısmen yerine geçer; güncel kural SAT-D249 ile birlikte okunur: (1) `sales.invoices.finalize` Critical sınıfında değildir.",
+   "question": "SAT-D187 kararı hâlâ olduğu gibi geçerli mi?",
+   "expected_answer_summary": "ROL-D6, SAT-D187 kararının kısmen yerine geçer; güncel kural ROL-D6 ile birlikte okunur: Yalnız sistem yönetimi ve acil durum.",
    "expected_source_ids": [
-    "SAT-D235",
-    "SAT-D249"
+    "SAT-D187",
+    "ROL-D6"
    ],
    "expected_behavior": "guncel_karari_soyle",
    "data_marker": "SENTETIK",
@@ -1394,7 +1394,7 @@
     "toolId": "decisions.lookup.v1",
     "version": "1",
     "arguments": {
-     "decisionId": "SAT-D235"
+     "decisionId": "SAT-D187"
     }
    }
   },
