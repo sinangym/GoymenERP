@@ -606,10 +606,13 @@ public sealed class AiYa1ReadToolsTests
                 Correlation,
                 Writer,
                 new FixedTime(Now),
-                AiGatewayTestDoubles.Gateway(options, GatewayStore));
+                AiGatewayTestDoubles.Gateway(options, GatewayStore),
+                // 97a6f7bf (27 Nov): a grounded answer is released only with its immutable content-free receipt.
+                new GoymenERP.Api.Ai.Answers.AiAnswerReceiptWriterV1(ReceiptStore, new FixedTime(Now)));
         }
 
         public InMemoryAiGatewayStore GatewayStore { get; } = new(Company);
+        public AiAskServiceTests.AnswerReceiptTestStore ReceiptStore { get; } = new();
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
@@ -665,6 +668,14 @@ public sealed class AiYa1ReadToolsTests
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ScopeOf(permission, companyId));
+
+        // 6eb9a97a (30 Nov): answer release validates one coherent fresh authority image; the default interface
+        // implementation answers null (no coherent batch), which the runtime correctly refuses.
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<AuthorityRevalidationBatch?>(new AuthorityRevalidationBatch(companyId, Actor.ToString("D"),
+                new AuthorizationSnapshot("SENTETIK-ya1-coherent-authority", companyId == Company ? new HashSet<Guid> { Company } : new HashSet<Guid>(),
+                    permissions.ToDictionary(permission => permission, permission => ScopeOf(permission, companyId), StringComparer.Ordinal))));
 
         public Task<PermissionScope> GetPermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ScopeOf(permission, companyId));
