@@ -19,7 +19,7 @@ public sealed class LogisticsCustomerReturnDecisionSourceTests
         var human = snapshot.LogisticsCustomerReturnProof!.Return;
         Assert.Equal((row.SourceDeliveryId, row.SourceShipmentId, row.SourceOrderLineId, row.UnitId),
             (human.SourceDeliveryId, human.SourceShipmentId, human.SourceOrderLineId, human.UnitId));
-        Assert.Equal(("1.250", "100", "Kilogram", row.Reason, F.Maker),
+        Assert.Equal(("1.25", "100", "Kilogram", row.Reason, F.Maker), // ebfc54e8: owner Quantity normalization
             (human.Quantity, human.SourceDeliveredQuantity, human.QuantityUnit, human.Reason, human.RequestedBy));
         Assert.Equal("/onaylarim/logistics.customer-return.v1/" + row.CustomerReturnId.ToString("D"), snapshot.Item.Link);
         Assert.Equal(LogisticsWorkInboxFence.InstructionLink(row.LoadingInstructionId), snapshot.Item.References[0].Link);

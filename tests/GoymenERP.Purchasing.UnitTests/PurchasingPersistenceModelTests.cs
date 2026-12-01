@@ -147,8 +147,8 @@ public sealed class PurchasingPersistenceModelTests
     public void The_request_and_order_screens_and_their_controls_are_published()
     {
         var declarations = new PurchasingShellCapabilityProvider().GetDeclarations();
-        Assert.Equal("1.25", PurchasingShellCapabilityProvider.OwnerContractVersion);
-        Assert.Equal(37, declarations.Count);
+        Assert.Equal("1.27", PurchasingShellCapabilityProvider.OwnerContractVersion);
+        Assert.Equal(39, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal) && declaration.CapabilityId != PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId, declaration.ImplementationAvailable));
         var byId = declarations.ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
         var unordered = byId[PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId];
@@ -257,7 +257,11 @@ public sealed class PurchasingPersistenceModelTests
             byId[PurchasingShellCapabilityProvider.ApproveCapabilityId].ContextRequirement);
         Assert.All(declarations, declaration =>
             Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, declaration.ContextRequirement));
-        Assert.Equal(19, PurchasingPermissionManifestV1.Names.Count);
+        // ALS-D133 adds purchasing.unordered-service-control.decide and the registered unordered commercial review decide;
+        // both are names only (company-wide, not Critical, never automatically granted).
+        Assert.Equal(21, PurchasingPermissionManifestV1.Names.Count);
+        Assert.Contains(PurchasingPermissionManifestV1.UnorderedServiceControlDecide, PurchasingPermissionManifestV1.Names);
+        Assert.Contains(PurchasingPermissionManifestV1.UnorderedCommercialReviewDecide, PurchasingPermissionManifestV1.Names);
         // ALC-S3 (ALS-D83/D85): the release name measures the link drop and the drop-and-cancel / drop-and-close commands; no shell
         // control (the screen lives under the order detail capability).
         Assert.Contains("purchasing.future-allocation.release", PurchasingPermissionManifestV1.Names);

@@ -213,12 +213,13 @@ public sealed partial class ManufacturingPlanWorkInboxSourceTests
 
         var result = await Source().ListPendingAsync(Context(), 10, CancellationToken.None);
 
-        // WP6 (D11): the scope names the work center only; the owner's approval is company-wide, so no scoped read happens.
+        // YOL-D23 (30 Nov, e247468a): plan approval is company-wide, not a work-center grant. Items carry no scope, so a
+        // holder scoped to the plan's work center is never inside them and is not asked; no scoped read happens.
         Assert.Equal([Id(1), Id(2)], result.Items!.Select(item => item.ItemId));
-        Assert.All(result.Items!, item => Assert.Equal(new WorkInboxItemScopeV1(null, null, Id(8001)), item.Scope));
+        Assert.All(result.Items!, item => Assert.Null(item.Scope));
         Assert.False(((IWorkInboxSourceV1)Source()).AcceptsScopedApprovers);
         var scope = new WorkInboxGrantScopeV1(new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid> { Id(8001) });
-        Assert.All(result.Items!, item => Assert.True(scope.Covers(item.Scope)));
+        Assert.All(result.Items!, item => Assert.False(scope.Covers(item.Scope)));
     }
 
     [Fact]

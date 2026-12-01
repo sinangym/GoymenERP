@@ -28,15 +28,19 @@ public sealed class SalesFinanceAdmissionContractTests
         var parameters = constructor.GetParameters();
 
         Assert.Equal(["CompanyId", "ActorId", "CorrelationId", "CausationId", "IdempotencyKey", "AdmissionId", "InvoiceId", "InvoiceVersion",
-            "PartyId", "CompanyAccountId", "CurrencyId", "ExchangeRate", "Instalments", "OfficialInvoiceNo", "Ettn"],
+            "PartyId", "CompanyAccountId", "CurrencyId", "ExchangeRate", "Instalments", "OfficialInvoiceNo", "Ettn", "EconomicDate"],
             parameters.Select(parameter => parameter.Name!));
-        Assert.All(parameters[^2..], parameter =>
+        Assert.All(parameters[^3..^1], parameter =>
         {
             Assert.Equal(typeof(string), parameter.ParameterType);
             Assert.True(parameter.HasDefaultValue);
             Assert.Null(parameter.DefaultValue);
         });
-        Assert.All(parameters[..^2], parameter => Assert.False(parameter.HasDefaultValue));
+        // 30 Nov dated beneficiary positions: the economic date is appended last, optional and omitted from JSON when null.
+        Assert.Equal(typeof(DateOnly?), parameters[^1].ParameterType);
+        Assert.True(parameters[^1].HasDefaultValue);
+        Assert.Null(parameters[^1].DefaultValue);
+        Assert.All(parameters[..^3], parameter => Assert.False(parameter.HasDefaultValue));
     }
 
     [Fact]
