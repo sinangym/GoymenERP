@@ -863,9 +863,9 @@ class ShardedRelationalProofTests(unittest.TestCase):
 
     def test_shard_runner_discovers_the_full_catalog_before_its_exact_subset(self) -> None:
         calls: list[tuple[str, ...]] = []
-        selected = VERIFIER.shard_executions("A")
+        selected = VERIFIER.broad_shard_executions("A1")
         with tempfile.TemporaryDirectory() as directory:
-            proof_path = Path(directory) / "proof-A.json"
+            proof_path = Path(directory) / "proof-A1.json"
 
             def fake_run(arguments: list[str], repository_root: Path, **_kwargs: object) -> subprocess.CompletedProcess[str]:
                 del repository_root
@@ -886,7 +886,7 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 mock.patch.object(VERIFIER, "run_checked", side_effect=fake_run),
                 mock.patch.object(VERIFIER, "resolve_proof_path", return_value=proof_path),
                 mock.patch.object(sys, "argv", [
-                    str(MODULE_PATH), "--shard", "A", "--proof-output", "proof-A.json",
+                    str(MODULE_PATH), "--shard", "A1", "--proof-output", "proof-A1.json",
                     "--source-head", self.SOURCE, "--tested-commit", self.TESTED,
                 ]),
                 mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "test-only"}),
@@ -900,7 +900,7 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 calls[3][calls[3].index("--filter") + 1],
             )
             self.assertEqual(
-                VERIFIER.expected_shard_proof("A", self.SOURCE, self.TESTED),
+                VERIFIER.expected_shard_proof("A1", self.SOURCE, self.TESTED),
                 json.loads(proof_path.read_text(encoding="utf-8")),
             )
 
@@ -920,32 +920,62 @@ class ShardedRelationalProofTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "partition"):
                 VERIFIER.shard_executions("A")
 
+    def test_broad_parts_split_each_group_evenly_and_partition_the_broad_inventory(self) -> None:
+        # 1 December 2026: nine broad jobs, A/B/C groups and the regression gate unchanged.
+        self.assertEqual({"A": 2, "B": 4, "C": 3}, VERIFIER.BROAD_SHARD_PARTS)
+        self.assertEqual(("A1", "A2", "B1", "B2", "B3", "B4", "C1", "C2", "C3"), tuple(VERIFIER.BROAD_SHARDS))
+        covered: dict[str, int] = {}
+        for group in VERIFIER.SHARD_MODULES:
+            parts = [VERIFIER.broad_shard_executions(name) for name, (owner, _, _) in VERIFIER.BROAD_SHARDS.items()
+                     if owner == group]
+            self.assertEqual(VERIFIER.BROAD_SHARD_PARTS[group], len(parts))
+            self.assertLessEqual(max(map(len, parts)) - min(map(len, parts)), 1)
+            joined: dict[str, int] = {}
+            for part in parts:
+                self.assertTrue(part)
+                self.assertFalse(set(joined) & set(part))
+                joined.update(part)
+            self.assertEqual(VERIFIER.shard_executions(group), joined)
+            for module in VERIFIER.SHARD_MODULES[group]:
+                sizes = [sum(1 for name in part if VERIFIER.module_of(name) == module) for part in parts]
+                self.assertLessEqual(max(sizes) - min(sizes), 1, module)
+            covered.update(joined)
+        self.assertEqual(VERIFIER.BROAD_EXECUTIONS, covered)
+        for name in ("A", "A3", "D1", "A0", ""):
+            with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "Unknown relational broad shard"):
+                VERIFIER.broad_shard_executions(name)
+        for invalid in ({"A": 2, "B": 4}, {"A": 2, "B": 4, "C": 0}, {"A": 2, "B": 4, "C": 10},
+                        {"A": 2, "B": 4, "C": True}, {"A": 2, "B": 4, "C": 3, "D": 1}):
+            with self.subTest(parts=invalid), mock.patch.object(VERIFIER, "BROAD_SHARD_PARTS", invalid):
+                with self.assertRaisesRegex(RuntimeError, "bounded broad part count"):
+                    VERIFIER.broad_shard_executions("A1")
+
     def test_shard_trx_refuses_missing_extra_theory_and_nonpassed_results(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "shard.trx"
-            expected = VERIFIER.shard_executions("C")
+            expected = VERIFIER.broad_shard_executions("C1")
             path.write_text(broad_trx(expected), encoding="utf-8")
-            VERIFIER.verify_shard_trx_results(path, "C")
+            VERIFIER.verify_shard_trx_results(path, "C1")
             multi = next(name for name, count in expected.items() if count > 1)
             for delta in (-1, 1):
                 broken = dict(expected)
                 broken[multi] += delta
                 path.write_text(broad_trx(broken), encoding="utf-8")
                 with self.subTest(delta=delta), self.assertRaisesRegex(RuntimeError, "exact"):
-                    VERIFIER.verify_shard_trx_results(path, "C")
+                    VERIFIER.verify_shard_trx_results(path, "C1")
             missing = dict(expected)
             missing.pop(next(iter(missing)))
             path.write_text(broad_trx(missing), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "exact"):
-                VERIFIER.verify_shard_trx_results(path, "C")
+                VERIFIER.verify_shard_trx_results(path, "C1")
             path.write_text(broad_trx(expected, outcome="NotExecuted"), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "not Passed"):
-                VERIFIER.verify_shard_trx_results(path, "C")
+                VERIFIER.verify_shard_trx_results(path, "C1")
 
     def test_aggregate_requires_exact_proofs_and_successful_workers(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for shard in VERIFIER.SHARD_MODULES:
+            for shard in VERIFIER.BROAD_SHARDS:
                 artifact = root / f"ci-relational-shard-proof-{shard}"
                 artifact.mkdir()
                 (artifact / f"proof-{shard}.json").write_text(
@@ -964,7 +994,7 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 VERIFIER.verify_aggregate_proofs(root, "c" * 40, self.TESTED, "success", "success")
             with self.assertRaisesRegex(RuntimeError, "source"):
                 VERIFIER.verify_aggregate_proofs(root, self.SOURCE, "c" * 40, "success", "success")
-            path = root / "ci-relational-shard-proof-A" / "proof-A.json"
+            path = root / "ci-relational-shard-proof-A1" / "proof-A1.json"
             valid = path.read_text(encoding="utf-8")
             proof = json.loads(valid)
             for field in ("catalogHash", "executionMapHash", "executionCount", "testCount"):
@@ -974,17 +1004,22 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, "inventory"):
                     verify()
             path.write_text(valid, encoding="utf-8")
-            (root / "ci-relational-shard-proof-B" / "proof-B.json").unlink()
+            (root / "ci-relational-shard-proof-B1" / "proof-B1.json").unlink()
             with self.assertRaisesRegex(RuntimeError, "missing"):
                 verify()
-            (root / "ci-relational-shard-proof-B" / "proof-B.json").write_text(
-                json.dumps(VERIFIER.expected_shard_proof("B", self.SOURCE, self.TESTED)), encoding="utf-8"
+            (root / "ci-relational-shard-proof-B1" / "proof-B1.json").write_text(
+                json.dumps(VERIFIER.expected_shard_proof("B1", self.SOURCE, self.TESTED)), encoding="utf-8"
             )
+            # A group's old single-shard proof (pre-split) is never accepted in place of its parts.
+            (root / "ci-relational-shard-proof-B").mkdir()
+            with self.assertRaisesRegex(RuntimeError, "unknown"):
+                verify()
+            (root / "ci-relational-shard-proof-B").rmdir()
             (root / "ci-relational-shard-proof-extra").mkdir()
             with self.assertRaisesRegex(RuntimeError, "unknown"):
                 verify()
             (root / "ci-relational-shard-proof-extra").rmdir()
-            path.write_text(valid[:-1] + ',"shard":"A"}', encoding="utf-8")
+            path.write_text(valid[:-1] + ',"shard":"A1"}', encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "repeats"):
                 verify()
 
@@ -1066,7 +1101,8 @@ class RegressionShardTests(unittest.TestCase):
             receipt = VERIFIER.expected_regression_receipt(shard, self.SOURCE, self.TESTED)
             self.assertEqual("sql-regression-only", receipt["evidenceKind"])
             self.assertFalse(receipt["fullShardAcceptance"])
-            self.assertNotEqual(VERIFIER.expected_shard_proof(shard, self.SOURCE, self.TESTED), receipt)
+            for part in (name for name, (owner, _, _) in VERIFIER.BROAD_SHARDS.items() if owner == shard):
+                self.assertNotEqual(VERIFIER.expected_shard_proof(part, self.SOURCE, self.TESTED), receipt)
         for source, tested in (("bad", self.TESTED), (self.SOURCE, "BAD")):
             with self.assertRaises(RuntimeError): VERIFIER.expected_regression_receipt("A", source, tested)
         with self.assertRaisesRegex(RuntimeError, "distinct"):
@@ -1075,9 +1111,9 @@ class RegressionShardTests(unittest.TestCase):
             VERIFIER.resolve_regression_path(REPOSITORY_ROOT, Path("../regression-A.json"), "A")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for shard in VERIFIER.SHARD_MODULES:
+            for shard in VERIFIER.BROAD_SHARDS:
                 artifact = root / f"ci-relational-shard-proof-{shard}"; artifact.mkdir()
-                proof = (VERIFIER.expected_regression_receipt(shard, self.SOURCE, self.TESTED) if shard == "A"
+                proof = (VERIFIER.expected_regression_receipt("A", self.SOURCE, self.TESTED) if shard == "A1"
                          else VERIFIER.expected_shard_proof(shard, self.SOURCE, self.TESTED))
                 (artifact / f"proof-{shard}.json").write_text(json.dumps(proof), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "exact source and inventory"):
@@ -1182,7 +1218,7 @@ class RegressionShardTests(unittest.TestCase):
             self.assertNotIn("representative=PASS", output.getvalue())
 
     def test_representative_only_rejects_non_regression_modes_before_execution(self) -> None:
-        for mode in (["--broad"], ["--rcsi"], ["--shard", "A"], ["--aggregate"]):
+        for mode in (["--broad"], ["--rcsi"], ["--shard", "A1"], ["--aggregate"]):
             with (self.subTest(mode=mode),
                   mock.patch.object(sys, "argv", ["verifier", *mode, "--representative-only"]),
                   mock.patch.object(VERIFIER, "run_checked") as runner):

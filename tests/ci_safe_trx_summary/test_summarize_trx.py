@@ -31,8 +31,10 @@ VERIFIER_SPEC.loader.exec_module(VERIFIER)
 # full acceptance entry jobs; regression receipts remain separate diagnostic evidence.
 # Normal regression restored after native 7/7 PASS on 20bb4f045 in CI 46417914335.
 # Representatives still run first; full acceptance requires separate complete proofs.
+# 1 December 2026 ("Shard sayısını artır"): only the broad relational matrix changes, A/B/C -> nine parts
+# A1..C3 (BROAD_SHARD_PARTS); the regression gate stays A/B/C; budget unchanged (1ec4957b -> 92e25c29).
 REVIEWED_CONTINUOUS_INTEGRATION_WORKFLOW_FINGERPRINT = (
-    "1ec4957ba1bf0b562887cee84ff6b34cf3078d1e662a5b80cb02791573b722e0"
+    "92e25c29a7f8dfa93c8614057acaf6c9031150ac7b3e6ea9da092e516893f9c6"
 )
 REVIEWED_RECOVERY_SURFACE_INVENTORY_JOB_FINGERPRINT = (
     "d04b7794ab2a9a180539258568d3d810ec2437ee468657e27574a50db4c04459"
@@ -1185,11 +1187,11 @@ class SafeTrxSummaryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 # Renaming diagnostic artifacts into the complete full-proof layout still cannot upgrade them.
-                for shard in ("A", "B", "C"):
+                for shard, (group, _, _) in VERIFIER.BROAD_SHARDS.items():
                     artifact = root / f"ci-relational-shard-proof-{shard}"
                     artifact.mkdir()
                     (artifact / f"proof-{shard}.json").write_text(json.dumps(
-                        VERIFIER.expected_regression_receipt(shard, "a" * 40, "b" * 40)), encoding="utf-8")
+                        VERIFIER.expected_regression_receipt(group, "a" * 40, "b" * 40)), encoding="utf-8")
                 with self.assertRaisesRegex(RuntimeError, "does not match the exact source and inventory"):
                     VERIFIER.verify_aggregate_proofs(root, "a" * 40, "b" * 40, "success", "success")
                 path = root / "result.trx"

@@ -630,7 +630,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [A, B, C]
+        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]
     env:
       GOYMEN_ERP_TEST_SQLSERVER_CONNECTION: >-
         Server=localhost,1433;Database=master;User Id=sa;Password=Ci_Relational_Only_2026;Encrypt=True;TrustServerCertificate=True
