@@ -69,7 +69,8 @@ public sealed partial class FinanceOfficialSalesInvoiceSqlServerRelationalAccept
             new(envelope, envelope, envelope, envelope), TimeProvider.System, new OfficialSafetyCustomer()).WithApprovalSafety(scope.Writer);
         var source = new FinanceOfficialSalesInvoiceWorkInboxSourceV1(scope.Database, new(scope.Company, scope.User, authority), owner);
         var correlation = new CorrelationContext(); correlation.Set(scope.OriginalCorrelation, null, "Web", null, null);
-        return new(scope.Company, scope.User, correlation, authority, [source], delegations, execution, null!, null!, officialSalesInvoices: owner);
+        return new(scope.Company, scope.User, correlation, authority, [source], delegations, execution, null!, null!, officialSalesInvoices: owner,
+            delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(delegations, () => delegations.Live));
     }
     private sealed class OfficialWorkPermissions : IErpAuthorityRevalidationService
     {
