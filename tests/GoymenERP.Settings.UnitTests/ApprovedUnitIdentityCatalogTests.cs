@@ -37,19 +37,22 @@ public sealed class ApprovedUnitIdentityCatalogTests
         Assert.Equal(expected, await catalog.ReadAsync(Kg));
     }
 
-    public static TheoryData<string, Guid> TechnicalUnitNames => new()
+    // Guid theory rows are not pre-enumerated at discovery; canonical "D" strings keep discovery and execution 1:1
+    // (the backend group verifier requires exact multiplicity). The parsed identity is asserted unchanged.
+    public static TheoryData<string, string> TechnicalUnitNames => new()
     {
-        { "kg", SettingsUnitIdentitiesV1.Kilogram }, { "tonne", SettingsUnitIdentitiesV1.Tonne },
-        { "metre", SettingsUnitIdentitiesV1.Metre }, { "piece", SettingsUnitIdentitiesV1.Piece },
-        { "litre", SettingsUnitIdentitiesV1.Litre }, { "kit", SettingsUnitIdentitiesV1.Kit },
-        { "set", SettingsUnitIdentitiesV1.Set }, { "hour", SettingsUnitIdentitiesV1.Hour },
-        { "day", SettingsUnitIdentitiesV1.Day }, { "service", SettingsUnitIdentitiesV1.Service },
+        { "kg", SettingsUnitIdentitiesV1.Kilogram.ToString("D") }, { "tonne", SettingsUnitIdentitiesV1.Tonne.ToString("D") },
+        { "metre", SettingsUnitIdentitiesV1.Metre.ToString("D") }, { "piece", SettingsUnitIdentitiesV1.Piece.ToString("D") },
+        { "litre", SettingsUnitIdentitiesV1.Litre.ToString("D") }, { "kit", SettingsUnitIdentitiesV1.Kit.ToString("D") },
+        { "set", SettingsUnitIdentitiesV1.Set.ToString("D") }, { "hour", SettingsUnitIdentitiesV1.Hour.ToString("D") },
+        { "day", SettingsUnitIdentitiesV1.Day.ToString("D") }, { "service", SettingsUnitIdentitiesV1.Service.ToString("D") },
     };
 
     [Theory]
     [MemberData(nameof(TechnicalUnitNames))]
-    public void Unit_identities_keep_the_documented_uuid_v5_namespace_and_stable_technical_names(string name, Guid identity)
+    public void Unit_identities_keep_the_documented_uuid_v5_namespace_and_stable_technical_names(string name, string identityText)
     {
+        var identity = Guid.ParseExact(identityText, "D");
         // Same RFC UUIDv5/network-byte-order pattern as ExchangeRateCurrencyIdentitiesV1;
         // the existing four fixed identities also anchor the namespace and recipe.
         var space = Guid.Parse("18b5cbb9-98ca-5999-b418-aa53c41f0ffb");
