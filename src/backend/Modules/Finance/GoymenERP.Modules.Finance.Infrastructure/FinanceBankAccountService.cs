@@ -311,6 +311,7 @@ public sealed partial class FinanceBankAccountService(
         try
         {
             await using var owned = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+            var commitStarted = false;
             try
             {
                 await RequireBankApprovalFenceAsync(context, accountId, token, action);
@@ -323,6 +324,7 @@ public sealed partial class FinanceBankAccountService(
                 }
                 if (approvalAuditWriter.HasPendingDrafts) throw new InvalidOperationException("Bank approval audit is still pending.");
                 await RequireBankApprovalFenceAsync(context, accountId, token, action);
+                commitStarted = true;
                 await owned.CommitAsync(token);
                 return result;
             }
@@ -343,6 +345,10 @@ public sealed partial class FinanceBankAccountService(
                         finally { approvalAuditWriter.DiscardPending(); }
                     }
                 }
+                // ADR-011 §8: a SQL1205 victim before the commit started is a lost decision race SQL Server already
+                // rolled back in full (the import approval boundary uses the same rule). After this cleanup it may
+                // inspect the original key once, read-only; it never reruns the mutation. A commit-time failure stays.
+                if (!replayOnly && !commitStarted && IsBankApprovalDeadlock(error)) throw new BankApprovalSaveRace(error);
                 if (providerCompleted) throw;
                 if (error is BankApprovalRefusal refused) return refused.Result;
                 if (error is DbUpdateException update && (update is DbUpdateConcurrencyException
@@ -390,6 +396,13 @@ public sealed partial class FinanceBankAccountService(
     private sealed class BankApprovalRefusal(BankAccountCommandResult result) : Exception
     { internal BankAccountCommandResult Result { get; } = result; }
     private sealed class BankApprovalSaveRace(Exception inner) : Exception("Bank approval save race.", inner);
+
+    // EF's non-retrying execution strategy wraps a query/save deadlock victim in InvalidOperationException.
+    internal static bool IsBankApprovalDeadlock(Exception error) => error is SqlException { Number: 1205 }
+        || error is DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException
+            { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
 
     /// <summary>
     /// D4 (Sinan #66 5749046401): propose a new IBAN for an APPROVED account. The value is written

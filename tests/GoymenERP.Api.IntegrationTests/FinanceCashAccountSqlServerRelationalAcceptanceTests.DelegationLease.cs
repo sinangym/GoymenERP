@@ -222,8 +222,10 @@ public sealed partial class FinanceCashAccountSqlServerRelationalAcceptanceTests
             var observer = new NativeRevokeLockObserver();
             // LOCK_TIMEOUT is confined to this nonpooled test session. No global pool/session setting leaks.
             var isolatedConnection = new SqlConnectionStringBuilder(run.Factory.DatabaseConnectionString) { Pooling = false }.ConnectionString;
-            var work = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseSqlServer(isolatedConnection)
-                .AddInterceptors(observer).Options, scopedCompany);
+            // One statement per save command, so a lock timeout is attributable to the exact native statement. The
+            // revoke still runs in the service's single Serializable transaction; batching is only transport.
+            var work = new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseSqlServer(isolatedConnection,
+                sql => sql.MaxBatchSize(1)).AddInterceptors(observer).Options, scopedCompany);
             try
             {
                 await work.Database.OpenConnectionAsync();
@@ -253,13 +255,26 @@ public sealed partial class FinanceCashAccountSqlServerRelationalAcceptanceTests
         public async ValueTask DisposeAsync()
         { await database.DisposeAsync(); await identity.DisposeAsync(); await scope.DisposeAsync(); }
     }
-    private sealed class NativeRevokeLockObserver : DbCommandInterceptor
+    private sealed class NativeRevokeLockObserver : DbCommandInterceptor, ISaveChangesInterceptor
     {
         public bool BlockedOnDelegationUpdate;
         public override Task CommandFailedAsync(DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
         {
             if (eventData.Exception is SqlException { Number: 1222 }
                 && command.CommandText.Contains("UPDATE [work].[ApprovalDelegations]", StringComparison.Ordinal))
+                BlockedOnDelegationUpdate = true;
+            return Task.CompletedTask;
+        }
+        // EF can report the lock timeout while it consumes save results, after the command executed, so CommandFailed
+        // is not always raised; the non-retrying strategy may also wrap the save failure. This scope saves one statement
+        // per command, so the failing command's entries are exactly the one modified delegation row only when the
+        // SQL1222 was on its native UPDATE, not on the attempt INSERT or Audit.
+        public Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
+        {
+            var failed = eventData.Exception as DbUpdateException
+                ?? (eventData.Exception as InvalidOperationException)?.InnerException as DbUpdateException;
+            if (failed is { InnerException: SqlException { Number: 1222 } }
+                && failed.Entries is [{ Entity: WorkDelegationRow, State: EntityState.Modified }])
                 BlockedOnDelegationUpdate = true;
             return Task.CompletedTask;
         }

@@ -248,13 +248,15 @@ public sealed class WorkDelegationServiceV1(WorkDbContext db, ICompanyContext co
         finally { db.ChangeTracker.Clear(); auditOwner.DiscardPending(); }
     }
 
-    // EF's non-retrying execution strategy wraps native query/audit/save 1205 in InvalidOperationException.
-    // No generic recursive unwrapping: cancellation, authority and unrelated InvalidOperation failures retain their meaning.
-    internal static bool IsDelegationDeadlock(Exception error) => error is SqlException { Number: 1205 }
-        || error is DbUpdateException { InnerException: SqlException { Number: 1205 } }
-        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+    // EF's non-retrying execution strategy wraps native query/audit/save 1205 (deadlock victim) and 1222 (a bounded
+    // lock wait on the native lease, e.g. a revoke blocked by an open decision) in InvalidOperationException; the raw
+    // SqlException of either is already a concurrent change above. No generic recursive unwrapping: cancellation,
+    // authority and unrelated InvalidOperation failures retain their meaning.
+    internal static bool IsDelegationDeadlock(Exception error) => error is SqlException { Number: 1205 or 1222 }
+        || error is DbUpdateException { InnerException: SqlException { Number: 1205 or 1222 } }
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 or 1222 } }
         || error is InvalidOperationException
-            { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
+            { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 or 1222 } } };
 
     private async Task SaveAsync(IDbContextTransaction? transaction, CancellationToken token)
     {

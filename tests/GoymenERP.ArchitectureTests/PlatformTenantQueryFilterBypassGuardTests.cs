@@ -1925,7 +1925,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationServiceV1.cs"] =
                     // ROL-D4: reject combined SYS/manager recipients; existing SQL API counts unchanged.
-                    new("ca10679bc2db2e40e3dab56d5f101b0105ab622da24ae1989570623ff7da2271",
+                    // PR #1210: a wrapped bounded lease wait (SQL1222) is the same 409 concurrent change; counts unchanged (ca10679b -> 46ebccc4).
+                    new("46ebccc4bcafab1089cec195de812db1adafe42fadd90b423d210d8a7ea75714",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["CreateCommand"] = 6, ["Microsoft.Data.SqlClient"] = 1 }),
                 // W8 provider-error repair; K3 review pending. SqlClient classifies provider errors only;
                 // no connection creation, raw command, filter bypass or tenant-scope change.
@@ -3208,7 +3209,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceBankAccountService.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured dfa5d4d6 -> b6ab8523; semantic K3 acceptance remains pending.
-                        "d43c680f39976bda7b6a78afb811f1daf4070c88445d3696744fb96f4ec955a5",
+                // PR #1210 ADR-011 §8: a pre-commit SQL1205 victim takes the existing read-only save-race lookup; same SqlClient count (d43c680f -> e88b9563).
+                        "e88b956335f0fa3cc95100e998087a9195c3caf6028abf0612353c6b3fe919d0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3228,7 +3230,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                         // W8 cash rejection shares the existing treasury rollback owner; same SqlClient count; K3 review pending.
                 // Source candidate cf039b3eb: measured 5fbfbf8b -> 040ae3c0; semantic K3 acceptance remains pending.
-                        "040ae3c01b721882abf9dfcda84797ec501a525b1071f55635526cb284f4a1af",
+                // PR #1210 ADR-011 §8: a decision's SQL1205 victim answers one read-only key lookup; same SqlClient count (040ae3c0 -> eea515d3).
+                        "eea515d36861c0cf16ff917c2d98aa993842b867ae7ee973eaf9f21993c0c276",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
