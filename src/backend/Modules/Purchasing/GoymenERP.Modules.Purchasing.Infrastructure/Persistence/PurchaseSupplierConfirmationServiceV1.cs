@@ -64,7 +64,7 @@ public sealed class PurchaseSupplierConfirmationServiceV1(PurchasingDbContext db
             audit.Enqueue(new AuditEventDraft(scope.Company, PurchaseSupplierConfirmationV1.Command,
                 "Purchasing.SupplierConfirmation", record.Id.ToString("D"), "Recorded", 0, 1,
                 AuditActorTypes.User, scope.Actor, PurchaseSupplierConfirmationV1.Permission, scope.Roles, "{}", json,
-                string.Empty, null, AuditAiInvolvement.None, null, correlation.SourceChannel, correlation.ClientIpAddress,
+                "Tedarikçi sipariş teyidi kaydedildi", null, AuditAiInvolvement.None, null, correlation.SourceChannel, correlation.ClientIpAddress,
                 correlation.UserAgent, metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
             await auditWriter.WritePendingAsync(tx.GetDbTransaction(), token); await Fence(scope, token);
             if (auditWriter.HasPendingDrafts) throw Fail(503);
