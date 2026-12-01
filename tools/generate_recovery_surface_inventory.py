@@ -108,12 +108,12 @@ EXPECTED_DURABLE_STORE_COUNT = 73
 # Native helper measured 1991 risky inputs and 417 migrations after immutable-origin and NULL-evidence repairs; full K3 pending.
 # YOL-D45 transfer replay adds System.Data.SqlTypes ordering; native helper measured 2007 inputs at 76c7241b0.
 # Shared Work disclosure removes three local System.Data.Common catch filters; measured exact cc217e327.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2015
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2016
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '72320205dfeaf94776f58c6b76375501d03cc1ca9a7efdb0baa111ff7f8d9dfc'
+    '50f46458cb858639b54386eb2e166aad267c0cd9a7fe7770c936d893fed36acf'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -276,9 +276,9 @@ LINKED_SOURCE_REPLAY_IDENTITY = ("purchasing", "SupplierConfirmations", "Purchas
 METADATA_ONLY_IDEMPOTENCY_KEY_TABLES = (("audit", "AuditEvents"),)
 AUDIT_SOURCE_ROOT = "src/backend/Modules/Audit/"
 AUDIT_LIVE_SOURCE_EXCLUDED_SUFFIXES = (".designer.cs", ".g.cs", ".generated.cs")
-EXPECTED_AUDIT_LIVE_SOURCE_FILE_COUNT = 49
+EXPECTED_AUDIT_LIVE_SOURCE_FILE_COUNT = 50
 EXPECTED_AUDIT_LIVE_SOURCE_FINGERPRINT = (
-    '8ef166745cb2cb06f2a0443b06b5a0c8f9bfc95848b0a576eaa24cf189b7f951'
+    '600d2c9c10229ddbee066459263f3adeeea5eadd5ae4d1c890491cfde0b15386'
 )
 EXPECTED_MESSAGE_DELIVERY_TABLES = (
     ('accounting', 'Deliveries'),

@@ -1780,7 +1780,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["FromSqlInterpolated"] = 1, ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Application/Contracts/ICounterpartyMergePurposeAuditReadV1.cs"] =
-                    new("4a2e873fba783a17bc5abc3be5ca62d1e17aa186b66c3f648be82e5137c59440",
+                    new("dd4083251ff162972c8669ee6555b1bab0137a961531e344b0c06bab10969f51",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Application/Contracts/IIdentityAccessDecisionAuditReadV1.cs"] =
@@ -1788,7 +1788,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Infrastructure/Services/CounterpartyMergePurposeAuditReadV1.cs"] =
-                    new("b7fd70d199cd830d60cb7b45be5e1c8e2017b68e80894891f0e2bb67673b3694",
+                    new("a647369671eb46454a1136715baef1f7503fd4c6c7c4b9a53db1343acc2efacb",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Infrastructure/Services/IdentityAccessDecisionAuditReadV1.cs"] =
@@ -2019,7 +2019,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // inside that transaction; it neither commits nor owns the connection. No raw SQL/filter bypass.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Infrastructure/Services/AuditTransactionWriterV1.cs"] =
                     // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
-                    new("58ed045d18a866febdc2eec5ad656323838c34d43ec7824ff98750927c088e29",
+                    new("d7df7b952830748fc44a2c6c996b0259f86fd2b0c508b5367fc4db56718cb2af",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Tren-1 K3 fix F5 (identity bootstrap-founder audit). The namespace is used only for the borrowed Serializable
                 // DbTransaction type: a fresh Audit-owned EF context joins the caller's open connection and transaction
