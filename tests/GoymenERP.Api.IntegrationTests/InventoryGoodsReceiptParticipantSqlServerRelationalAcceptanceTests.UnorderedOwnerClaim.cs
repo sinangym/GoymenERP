@@ -83,10 +83,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         authority.Granted = false;
         Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
             host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
-        authority.Granted = true; company.Set(CompanyB);
+        authority.Granted = true;
+        // Another company's request is its own write-once request context (a2f7d7c5), never a mutated one.
+        var foreignCompany = new CompanyContext(); foreignCompany.Set(CompanyB);
+        var foreignHost = new PurchaseUnorderedPhysicalReceiptHostV1(db, foreignCompany, new FixedCurrentUser(run.Actor, CompanyA), authority,
+            new CorrelationContext(), owner, null!, null!, null!, null!, writer, TimeProvider.System);
         Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
-            host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
-        company.Set(CompanyA);
+            foreignHost.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
         authority.RevokeAt = authority.Calls + 2;
         Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
             host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);

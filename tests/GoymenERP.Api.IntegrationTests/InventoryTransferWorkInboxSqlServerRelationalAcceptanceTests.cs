@@ -32,7 +32,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal((expectedItemId,
                 maker.ActorId, $"/onaylarim/inventory.transfer-loss.v1/{expectedItemId:D}", TimeSpan.Zero),
             (item.ItemId, item.PreparedBy, item.Link, item.WaitingSinceUtc.Offset));
-        Assert.Equal(plan.DestinationLocationId, item.Scope!.LocationId);
+        Assert.Null(item.Scope); // 5a8b03ca: a company-wide approval item; no location-scoped grant reaches it.
         var rule = Assert.Single(item.Rules);
         Assert.Equal(("inventory.transfer-loss-request", "kg"), (rule.RuleCode, rule.Unit));
         Assert.True(decimal.Parse(rule.Actual!, System.Globalization.CultureInfo.InvariantCulture) > 0m);
