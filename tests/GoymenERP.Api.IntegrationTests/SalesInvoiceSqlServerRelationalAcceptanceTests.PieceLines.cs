@@ -135,7 +135,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             Assert.True(index > 0);
             // Later reviewed empty migrations are rolled down too; the target remains immediately BEFORE the piece migration.
             Assert.Equal(new[] { "20261122101114_AddSalesPieceLineKilograms", "20261122201322_AddSalesOrderSignedApprovals",
-                "20261123075846_AddSalesApprovalRequests" }, applied[index..]);
+                "20261123075846_AddSalesApprovalRequests", "20261129205205_RequireSignedApprovalDeactivationKind" }, applied[index..]);
             beforePiece = applied[index - 1];
             await scope.Context.GetService<IMigrator>().MigrateAsync(beforePiece);
         }
@@ -167,6 +167,11 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             var rollback = await Assert.ThrowsAsync<SqlException>(() =>
                 scope.Context.GetService<IMigrator>().MigrateAsync(beforePiece));
             Assert.Equal(52051, rollback.Number);
+            // EF commits each migration's Down on its own: the later reviewed migrations roll down first, then the guarded
+            // piece migration refuses and stays applied with its schema; migrating up restores the exact chain.
+            var pieceEnd = Array.FindIndex(applied, id => id.EndsWith("_AddSalesPieceLineKilograms", StringComparison.Ordinal)) + 1;
+            Assert.Equal(applied[..pieceEnd], await scope.Context.Database.GetAppliedMigrationsAsync());
+            await scope.Context.Database.MigrateAsync();
             Assert.Equal(applied, await scope.Context.Database.GetAppliedMigrationsAsync());
         }
 
