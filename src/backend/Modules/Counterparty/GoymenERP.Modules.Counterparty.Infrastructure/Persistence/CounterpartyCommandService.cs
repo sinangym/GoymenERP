@@ -453,7 +453,15 @@ internal sealed partial class CounterpartyCommandService(
             if (mergePurpose is not null && identityDecisionAuditWriter!.HasPendingDrafts)
             {
                 var transaction = dbContext.Database.CurrentTransaction ?? throw new InvalidOperationException("Birleştirme owned işlemi bulunamadı.");
-                await identityDecisionAuditWriter.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
+                if (identityDecisionAuditWriter is IAuditTransactionReceiptWriterV1 receiptWriter)
+                {
+                    // The merge proves its own single event later by primary key, never by a Serializable Audit scan.
+                    var written = await receiptWriter.WritePendingWithEventIdsAsync(transaction.GetDbTransaction(), cancellationToken);
+                    if (written is not [var eventId] || eventId == Guid.Empty)
+                        throw new InvalidOperationException("Birleştirme tek bir audit olayı yazmadı.");
+                    mergePurpose.AuditEventId = eventId;
+                }
+                else await identityDecisionAuditWriter.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
                 await MergePurposeFenceAsync(cancellationToken);
                 if (identityDecisionAuditWriter.HasPendingDrafts) throw new InvalidOperationException("Birleştirme audit kuyruğu kapanmadı.");
             }

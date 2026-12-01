@@ -168,6 +168,7 @@ internal sealed partial class CounterpartyCommandService
         internal string SeenImpactDigest { get; } = seenImpact;
         internal bool ReadOnly { get; } = readOnly;
         internal Guid[] Companies = [];
+        internal Guid? AuditEventId;
         internal Func<CancellationToken, Task> Fence = _ => Task.CompletedTask;
         internal bool Fencing;
         internal bool Saved;
