@@ -348,7 +348,7 @@ public sealed class PurchasingPersistenceModelTests
     public void The_A1_1_A1_1b_A1_2_A1_3_A2a_1_A2a_1c_A2a_2_A2a_5a_A3_API_30_API_11_and_ALC_S16_migrations_are_the_last_ones_and_the_snapshot_matches_the_model()
     {
         using PurchasingDbContext context = Context();
-        Assert.Equal(["20261107063820_AddPurchaseOrderLinePrice", "20261107131321_AddPurchaseOrderUnitPriceScale",
+        Assert.Equal(["20261107131321_AddPurchaseOrderUnitPriceScale",
                 "20261107151838_AddPurchaseOrderLineDeferral", "20261111182351_AddPurchaseOrderApproval",
                 "20261112014446_AddPurchaseOrderLineDeliverySchedule", "20261115132609_AddPurchaseOrderLineClosure",
                 "20261115184944_AddPurchaseGoodsReceiptBatches", "20261116104436_AddPurchaseOrderExchangeRate",
@@ -368,7 +368,8 @@ public sealed class PurchasingPersistenceModelTests
                 "20261128042229_AddPurchaseOrderServiceMemberships",
                 "20261128184113_AddUnorderedPhysicalReceiptClaims",
                 "20261128193148_AddUnorderedCommercialReviewHistory", "20261128200729_AddUnorderedInvoiceReceiptBindings",
-                "20261128215848_AddPurchaseUnorderedServiceAndMaterialShares"],
+                "20261128215848_AddPurchaseUnorderedServiceAndMaterialShares",
+                "20261130014746_RetainPurchaseSupplierConfirmations"],
             context.Database.GetMigrations().TakeLast(33));
         Assert.False(context.Database.HasPendingModelChanges());
 
