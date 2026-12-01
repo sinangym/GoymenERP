@@ -336,7 +336,7 @@ public sealed class WorkSalesDiscountDecisionHostTests
             Source = new(new SalesDiscountExceptionWorkInboxSourceV1(null!, Company, User, decorated, Owner)); Host = BuildHost(Owner);
         }
         internal WorkDecisionHostV1 BuildHost(ISalesDraftService? owner, IWorkApprovalDecisionSourceV1? source = null) =>
-            new(Company, User, correlation, decorated, [source ?? Source], Delegations, execution, null!, null!, salesOrders: owner);
+            new(Company, User, correlation, decorated, [source ?? Source], Delegations, execution, null!, null!, salesOrders: owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         internal void SetCorrelation(string value) { correlation = new(); correlation.Set(value, "SENTETIK-cause", "Web", null, null); Host = BuildHost(Owner); }
         internal Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(Kind, Id, default);
         internal Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1 q, string key = Key, CancellationToken token = default) => Host.DecideAsync(Kind, Id, q, key, token);

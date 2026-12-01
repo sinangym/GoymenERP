@@ -162,7 +162,7 @@ public sealed class WorkSupplierReturnCostExceptionDecisionHostTests
         public readonly RawAuthority Raw = new(); public readonly Source Source=new();public readonly Delegations Delegations=new();public readonly Owner Owner;public readonly WorkDecisionHostV1 Host;
         public Rig(string actor=Actor){Raw.Actor=actor;var company=new CompanyContext();company.Set(Company);var correlation=new CorrelationContext();correlation.Set("SENTETIK-work",null,"Web",null,null);var execution=new WorkDecisionExecutionFenceV1();
             var authority=new WorkDecisionAuthorityV1(Raw,execution);Owner=new(authority);
-            Host=new(company,new WorkInventoryTransferLossDecisionHostTests.LossUser(Company,actor),correlation,authority,[Source],Delegations,execution,null!,null!,supplierReturns:Owner);}
+            Host=new(company,new WorkInventoryTransferLossDecisionHostTests.LossUser(Company,actor),correlation,authority,[Source],Delegations,execution,null!,null!,supplierReturns:Owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));}
     }
     private sealed class Source:IWorkApprovalDecisionSourceV1
     {

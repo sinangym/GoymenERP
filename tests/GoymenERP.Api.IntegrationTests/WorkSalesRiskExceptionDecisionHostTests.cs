@@ -233,7 +233,7 @@ public sealed class WorkSalesRiskExceptionDecisionHostTests
             Source = new(new SalesRiskExceptionWorkInboxSourceV1(null!, Company, User, decorated, Native)); Host = BuildHost(Native);
         }
         internal WorkDecisionHostV1 BuildHost(ISalesRiskExceptionService? owner, IEnumerable<IWorkInboxSourceV1>? sources = null) =>
-            new(Company, User, correlation, decorated, sources ?? [Source], Delegations, execution, null!, null!, salesRiskExceptions: owner);
+            new(Company, User, correlation, decorated, sources ?? [Source], Delegations, execution, null!, null!, salesRiskExceptions: owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         internal void SetCorrelation(string value) { correlation = new(); correlation.Set(value, "SENTETIK-cause", "Web", null, null); Host = BuildHost(Native); }
         internal Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(Kind, Id, default);
         internal Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1 body, string key = Key, CancellationToken token = default) => Host.DecideAsync(Kind, Id, body, key, token);

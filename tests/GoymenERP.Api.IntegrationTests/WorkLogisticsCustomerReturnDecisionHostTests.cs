@@ -138,7 +138,7 @@ public sealed class WorkLogisticsCustomerReturnDecisionHostTests
             ((WorkPurchasingRequestDecisionHostTests.NativeOwnerProxy)(object)owner).Handler = (method, args) =>
                 Invoke(method.Name == nameof(ILogisticsCustomerReturnServiceV1.ApproveAsync), args, authority);
             Host = new(company, new WorkInventoryTransferLossDecisionHostTests.LossUser(Company, actor), correlation, authority,
-                [Source], Delegations, execution, null!, null!, logisticsCustomerReturns: owner);
+                [Source], Delegations, execution, null!, null!, logisticsCustomerReturns: owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         private async Task<CustomerReturnResponseV1> Invoke(bool approve, object?[] args, IErpAuthorityRevalidationService authority)
         {
