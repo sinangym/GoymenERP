@@ -113,7 +113,7 @@ EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2016
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '9eaecd38d83013b318dd8ac4ec334605bacba0d40d13bdd6f2f9d7431a2124ac'
+    'fca55710cfb37bafae0f72b8078f242c80bf3a35bc4cd4587941d3fe761b70a8'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1811,7 +1811,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Storage/FileSystemDocumentObjectStore.cs": "8c7a2eed1888d36d0b61c60b1296d904adaf0338c34f361236befc8e1c1d6274",
     "src/backend/Modules/Documents/GoymenERP.Modules.Documents.Infrastructure/Storage/ServerDirectoryDocumentObjectStore.cs": "0f79216993cdbbc20d7c92d830ad1c08f3ff2ab5b0ab9084aaae03f765784c1a",
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialInvoiceImportApprovalServiceV1.cs": '5baf0b9b911b99a8e4a2281076ee5ef3a5275ded6005747716bffddbfc3742ce',
-    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCashAccountService.cs": '040ae3c01b721882abf9dfcda84797ec501a525b1071f55635526cb284f4a1af',
+    "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceCashAccountService.cs": 'eea515d36861c0cf16ff917c2d98aa993842b867ae7ee973eaf9f21993c0c276',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceInvoiceOpenItemCancellationService.cs": 'a84800f53e363f5588933f6c336af03d0e7ac27311c0ff7a61d991204e1a6e0c',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOfficialSalesInvoiceServiceV1.cs": '45eb13f2ed5f7203578cc8a34b50bcde02cae945259093710f58600921d5e229',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs": 'd24b482d8d9cc5bfa2ff927efefdbc581c1c964b2e4f9d0582724f152e3613ea',
