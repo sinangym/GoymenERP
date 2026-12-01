@@ -54,8 +54,10 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
                 await run.WorkCenterOfAsync(CompanyA), [new PlannedInputRequestV1(roll.Id, "600.125", roll.Version)], null)))
                 Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             await run.EnterTerminAsync(planId);
+            // A plan approver's native command reads label versions/usability as that user, like AllWrites approvers.
             await using var proof = await NativeFinanceDelegationProofV1.CreateAsync(run.Factory.DatabaseConnectionString,
-                CompanyA, WorkDecisionHostV1.ManufacturingPlan, ManufacturingPermissionManifestV1.PlansApprove);
+                CompanyA, WorkDecisionHostV1.ManufacturingPlan, ManufacturingPermissionManifestV1.PlansApprove,
+                ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead);
             var now = proof.Clock.Now;
             var saved = new FirstPurposeApprovalSaved(() => proof.Clock.Now = now.AddHours(2)) { Armed = false };
             var committed = new ManufacturingLeaseCommitProbe(async () =>
@@ -66,7 +68,9 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
             await using var native = run.Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<ICurrentUser>(); services.AddScoped<ICurrentUser>(_ => new FirstPurposeActor(proof.Target));
-                services.RemoveAll<IWorkDelegationReaderV1>(); services.AddScoped<IWorkDelegationReaderV1>(_ => proof);
+                // An instance registration: the test owns the proof; a factory registration would let the first
+                // request scope dispose it (and its Identity context) before the later decisions.
+                services.RemoveAll<IWorkDelegationReaderV1>(); services.AddSingleton<IWorkDelegationReaderV1>(proof);
                 services.RemoveAll<IErpAuthorityRevalidationService>();
                 services.AddScoped<IErpAuthorityRevalidationService>(provider => new WorkDecisionAuthorityV1(proof.Authority,
                     provider.GetRequiredService<WorkDecisionExecutionFenceV1>()));

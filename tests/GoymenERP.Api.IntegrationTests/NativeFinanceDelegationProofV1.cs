@@ -29,7 +29,10 @@ internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAs
     public IErpAuthorityRevalidationService Authority=null!;
     private NativeFinanceDelegationProofV1(string connectionString,Guid companyId,string kind)
     {this.connectionString=connectionString;Kind=kind;company.Set(companyId);}
-    public static async Task<NativeFinanceDelegationProofV1> CreateAsync(string connectionString,Guid companyId,string kind,string permission)
+    // supportingPermissions: reads the owner's native command itself performs as the acting user (ROL-D4: a delegation
+    // grants no authority). They are on both SENTETIK roles and never the delegated approver permission.
+    public static async Task<NativeFinanceDelegationProofV1> CreateAsync(string connectionString,Guid companyId,string kind,string permission,
+        params string[] supportingPermissions)
     {
         var phase="CI_SAFE_DIAGNOSTIC:native_delegation_seed";
         try
@@ -40,6 +43,7 @@ internal sealed class NativeFinanceDelegationProofV1:IWorkDelegationReaderV1,IAs
         {
             value.identity.Users.Add(new UserAccount(pair.Item1,"SENTETIK limit lease "+pair.Item1.ToString("N"),null));
             var role=new RoleDefinition(pair.Item2,"LIMIT-LEASE-"+pair.Item2.ToString("N"),"SENTETIK limit lease",false);role.AddPermission(permission);
+            foreach(var supporting in supportingPermissions)role.AddPermission(supporting);
             var assignment=new RoleAssignment(Guid.NewGuid(),pair.Item1,role.Id,companyId,value.Clock.Now.AddDays(-1),null,null);
             assignment.AddScope(AccessScopeType.Company,companyId);value.identity.Roles.Add(role);value.identity.RoleAssignments.Add(assignment);
         }
