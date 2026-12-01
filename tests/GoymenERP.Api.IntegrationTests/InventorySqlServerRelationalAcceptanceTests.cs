@@ -1219,7 +1219,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests(Xunit.Ab
         public StoreScope Store(Guid company, params IInterceptor[] extra)
         {
             var auditScope = Factory.Services.CreateScope();
-            var companyContext = auditScope.ServiceProvider.GetRequiredService<ICompanyContext>(); companyContext.Set(company);
+            auditScope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(company);
+            // The owner sees the request company through a delegating context, so a fault can replace the request context
+            // without mutating a write-once one (a2f7d7c5).
+            var companyContext = new RequestCompany(); companyContext.Set(company);
             var collector = auditScope.ServiceProvider.GetRequiredService<AuditEventCollector>();
             var writer = auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var interceptors = new List<IInterceptor> { new AuditSaveChangesInterceptor(collector, companyContext) };
@@ -1236,7 +1239,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests(Xunit.Ab
             var settings = new ApprovedSettingsPrerequisiteProvider(companyContext, new FixedCurrentUser(Actor, company));
             var store = new InventoryStore(dbContext, companyContext, collector, new InventoryKilogramScale(settings),
                 TimeProvider.System, lossDecisionAuditWriter: writer);
-            return new StoreScope(dbContext, store, auditScope);
+            return new StoreScope(dbContext, store, auditScope, companyContext);
         }
 
         public async Task<Guid> LocationOfAsync(Guid company) =>
@@ -1287,6 +1290,18 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests(Xunit.Ab
         }
     }
 
+    private sealed class RequestCompany : ICompanyContext
+    {
+        private CompanyContext current = new();
+        public bool IsResolved => current.IsResolved;
+        public Guid CompanyId => current.CompanyId;
+        public void Set(Guid companyId) => current.Set(companyId);
+        public void ReplaceRequestContext(Guid companyId)
+        {
+            var replacement = new CompanyContext(); replacement.Set(companyId); current = replacement;
+        }
+    }
+
     private sealed class StoreScope(InventoryDbContext dbContext, InventoryStore store, IServiceScope? auditScope = null, ICompanyContext? faultCompany = null) : IAsyncDisposable
     {
         public IInventoryLotStore Lots => store;
@@ -1299,6 +1314,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests(Xunit.Ab
         public IAuditTransactionWriterV1 AuditWriter => auditScope!.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
         public AuditEventCollector AuditCollector => auditScope!.ServiceProvider.GetRequiredService<AuditEventCollector>();
         public ICompanyContext CompanyContext => faultCompany ?? auditScope!.ServiceProvider.GetRequiredService<ICompanyContext>();
+        /// <summary>Fault injection: the owner's request context becomes another company's; each context stays write-once.</summary>
+        public void ReplaceRequestCompany(Guid companyId) =>
+            (faultCompany as RequestCompany ?? throw new InvalidOperationException("This scope has no replaceable request company."))
+                .ReplaceRequestContext(companyId);
 
         public async ValueTask DisposeAsync()
         {
