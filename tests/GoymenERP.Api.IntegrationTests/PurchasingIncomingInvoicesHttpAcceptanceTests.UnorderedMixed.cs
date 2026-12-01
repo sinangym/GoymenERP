@@ -4,7 +4,7 @@ using GoymenERP.Modules.Purchasing.Application.Contracts;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingIncomingInvoicesHttpAcceptanceTests
 {
     [Fact]
     public async Task Mixed_unordered_route_passes_both_real_source_families_to_one_native_command()

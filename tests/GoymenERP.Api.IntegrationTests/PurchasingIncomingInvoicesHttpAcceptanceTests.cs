@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingIncomingInvoicesHttpAcceptanceTests(GoymenErpApiFactory factory) : PurchasingHttpAcceptanceTestBase, IClassFixture<GoymenErpApiFactory>
 {
     [Theory]
     [InlineData(403)]

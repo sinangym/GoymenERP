@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingUnorderedCommercialReviewsHttpAcceptanceTests(GoymenErpApiFactory factory) : PurchasingHttpAcceptanceTestBase, IClassFixture<GoymenErpApiFactory>
 {
     [Fact]
     public async Task Commercial_preview_and_decision_keep_exact_native_strings_original_key_and_no_location_or_stock_claim()

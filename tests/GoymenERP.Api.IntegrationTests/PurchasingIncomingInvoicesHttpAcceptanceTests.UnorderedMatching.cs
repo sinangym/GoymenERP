@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingIncomingInvoicesHttpAcceptanceTests
 {
     [Fact]
     public async Task Unordered_invoice_match_binds_only_review_ids_and_exact_version_to_native_replay_contract()

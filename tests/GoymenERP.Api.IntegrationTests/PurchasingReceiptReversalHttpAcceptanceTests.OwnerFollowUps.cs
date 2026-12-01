@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingReceiptReversalHttpAcceptanceTests
 {
     private const string OwnerFollowUpsPath = "/api/v1/work/owner-follow-ups";
 

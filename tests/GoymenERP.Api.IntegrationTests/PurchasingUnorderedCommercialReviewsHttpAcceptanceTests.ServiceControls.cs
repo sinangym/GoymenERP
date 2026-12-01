@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingUnorderedCommercialReviewsHttpAcceptanceTests
 {
     [Fact]
     public async Task Service_control_HTTP_uses_only_its_narrow_authority_lossless_preview_and_original_replay_metadata()

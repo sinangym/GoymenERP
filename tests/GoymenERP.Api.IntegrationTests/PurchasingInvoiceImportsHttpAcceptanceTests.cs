@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using GoymenERP.Api.Errors;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -10,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingInvoiceImportsHttpAcceptanceTests(GoymenErpApiFactory factory) : PurchasingHttpAcceptanceTestBase, IClassFixture<GoymenErpApiFactory>
 {
     [Fact]
     public async Task Invoice_import_list_reopens_company_source_reservations_with_private_no_store_and_strict_query()
@@ -82,22 +81,6 @@ public sealed partial class PurchasingHttpAcceptanceTests
         Assert.Equal(1, owner.Reads);
         Assert.False(body.TryGetProperty("reservedBy", out _));
         AssertSafePurchasingOwnerFailure(body, status);
-    }
-
-    private static void AssertSafePurchasingOwnerFailure(JsonElement body, int status)
-    {
-        Assert.DoesNotContain("SENTETIK-internal", body.GetRawText(), StringComparison.Ordinal);
-        if (status == 403)
-        {
-            Assert.Equal(ErpProblemCodes.Forbidden, body.GetProperty("code").GetString());
-            Assert.Equal("Bu işlem için gerekli yetkiye sahip değilsiniz.", body.GetProperty("detail").GetString());
-        }
-        else if (status == 503)
-        {
-            Assert.Equal(ErpProblemCodes.ServiceUnavailable, body.GetProperty("code").GetString());
-            Assert.Equal("Lütfen daha sonra yeniden deneyin.", body.GetProperty("detail").GetString());
-        }
-        else Assert.False(body.TryGetProperty("detail", out _));
     }
 
     private WebApplicationFactory<Program> InvoiceImportHost(InvoiceImportHttpOwner owner) => factory.WithWebHostBuilder(builder =>

@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingUnorderedAcceptancesHttpAcceptanceTests
 {
     private static string UnorderedPhysicalPath => $"{PurchasingEndpoints.UnorderedAcceptancesPath}/{AcceptanceId:D}/lines/{PurchaseOrderLineId:D}";
     private static RecordPurchaseUnorderedPhysicalReceiptV1 PhysicalHttpRequest() => new(Guid.NewGuid(), "1", Guid.NewGuid(),
