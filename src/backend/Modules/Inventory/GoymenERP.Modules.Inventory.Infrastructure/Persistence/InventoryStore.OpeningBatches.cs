@@ -212,10 +212,13 @@ public sealed partial class InventoryStore
 
     /// <summary>
     /// Records how applying an approved batch ended: the core's refusal code when it stopped, or none when it completed.
-    /// Only an approved batch carries one (the schema's state check enforces it).
+    /// Only an approved batch carries one (the schema's state check enforces it). Each change writes one audit event naming
+    /// the code before and after; an unchanged outcome writes nothing.
     /// </summary>
-    internal async Task RecordOpeningBatchApplyOutcomeAsync(Guid batchId, string? failureCode, CancellationToken cancellationToken)
+    internal async Task RecordOpeningBatchApplyOutcomeAsync(Guid batchId, string? failureCode, InventoryCommandMetadata metadata,
+        CancellationToken cancellationToken)
     {
+        RequireMetadata(metadata);
         RequireResolvedCompany();
         var row = await dbContext.OpeningBatches.SingleOrDefaultAsync(batch => batch.Id == batchId, cancellationToken)
             ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
@@ -225,7 +228,15 @@ public sealed partial class InventoryStore
             return;
         }
 
+        var applied = await AppliedOpeningPiecesAsync(batchId, cancellationToken);
+        var before = JsonSerializer.Serialize(OpeningBatchView(row, applied), Json);
         row.ApplyFailureCode = failureCode;
+        Audit(metadata, companyContext.CompanyId, OpeningBatchEntityType, row.Id,
+            failureCode is null ? "inventory.opening-batch.apply-completed.v1" : "inventory.opening-batch.apply-stopped.v1", "Apply",
+            versionBefore: row.Version, versionAfter: row.Version, before, JsonSerializer.Serialize(OpeningBatchView(row, applied), Json),
+            failureCode is null
+                ? $"Açılış sayımı dosyasının uygulaması tamamlandı ({applied}/{row.LineCount} etiket kayıtlı)"
+                : $"Açılış sayımı dosyasının uygulaması durdu: {failureCode} ({applied}/{row.LineCount} etiket kayıtlı)");
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);

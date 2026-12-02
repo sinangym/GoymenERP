@@ -43,6 +43,9 @@ public sealed class InventoryOpeningBatchService(
     private const int SourceSystemMaximumLength = 32;
     private const int KilogramScale = 3;
 
+    /// <summary>The stored kilogram columns are decimal(18,3): a line, and the running file total, never exceed this.</summary>
+    private const decimal MaximumKg = 999_999_999_999_999.999m;
+
     public async Task<InventoryOpeningBatchPreviewV1> PreviewAsync(string fileName, byte[] content, DateOnly countedOn,
         CancellationToken cancellationToken)
     {
@@ -188,14 +191,19 @@ public sealed class InventoryOpeningBatchService(
     }
 
     /// <summary>
-    /// One opening count per location, with derived ids and a batch-bound key. Counts already recorded are skipped, so any
-    /// approver continues an application another started. A core refusal stops it: the code is kept on the batch and answered
-    /// 409 <see cref="InventoryOpeningBatchCodesV1.ApplyRefused"/> naming that location's lines; a completed run clears it.
+    /// One opening count per location, with derived ids. Each count's key is bound to the batch, the count and THIS decision's
+    /// Idempotency-Key: the decision's replay replays the core's answers, while a new continuation (any approver but the
+    /// submitter) is evaluated afresh, so a refusal the core keeps for good under one key never blocks the next attempt
+    /// (ADR-011 §7). The count ids stay derived, so a count already recorded is skipped, and the core answers the same count
+    /// under another key as a replay (book = count, recorded once). A core refusal stops the run: if another approver recorded
+    /// that count meanwhile it is skipped; otherwise the code is kept on the batch (audited) and answered 409
+    /// <see cref="InventoryOpeningBatchCodesV1.ApplyRefused"/> naming that location's lines. A completed run clears it.
     /// </summary>
     private async Task RecordCountsAsync(InventoryOpeningBatchViewV1 view, IReadOnlyList<InventoryOpeningBatchLineRow> lines,
         InventoryCommandMetadata metadata, CancellationToken cancellationToken)
     {
         var recorded = await store.ReadRecordedOpeningCountIdsAsync([.. lines.Select(line => line.CountId).Distinct()], cancellationToken);
+        var attempt = Derive(view.BatchId, "apply", metadata.IdempotencyKey.Trim());
         foreach (var location in lines.GroupBy(line => (line.LocationId, line.CountId)).Where(group => !recorded.Contains(group.Key.CountId))
                      .OrderBy(group => group.Key.CountId))
         {
@@ -209,20 +217,22 @@ public sealed class InventoryOpeningBatchService(
             {
                 await counts.RecordForApprovedBatchAsync(request, metadata with
                 {
-                    IdempotencyKey = $"opening-batch:{view.BatchId:N}:{location.Key.CountId:N}",
+                    IdempotencyKey = $"opening-batch:{view.BatchId:N}:{location.Key.CountId:N}:{attempt:N}",
                 }, cancellationToken);
             }
             catch (InventoryOpeningServiceException refusal) when (refusal.Status is 409 or 422)
             {
-                await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, refusal.Code, CancellationToken.None);
+                if ((await store.ReadRecordedOpeningCountIdsAsync([location.Key.CountId], CancellationToken.None)).Contains(location.Key.CountId))
+                    continue;
+                await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, refusal.Code, metadata, CancellationToken.None);
                 throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.ApplyRefused,
                     [.. location.OrderBy(line => line.LineNumber).Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "*", refusal.Code))],
                     refusal);
             }
         }
 
-        if (view.ApplyFailureCode is not null)
-            await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, null, cancellationToken);
+        // Unconditional: another approver's stopped run may have left a code after this run read the batch.
+        await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, null, metadata, cancellationToken);
     }
 
     private async Task<Analysis> AnalyzeAsync(Scope scope, string fileName, byte[] content, DateOnly countedOn,
@@ -268,7 +278,7 @@ public sealed class InventoryOpeningBatchService(
             if (Cell(8).Length > 0) issues.Add(new(lineNumber, "baseQuantity", InventoryOpeningBatchCodesV1.BaseUnitNotSupported));
             if (Cell(9).Length > 0) issues.Add(new(lineNumber, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerNotSupported));
             if (decimal.TryParse(Cell(7), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var kg)
-                && kg > 0 && decimal.Round(kg, KilogramScale) == kg && Cell(7).Length <= 22)
+                && kg > 0 && kg <= MaximumKg && decimal.Round(kg, KilogramScale) == kg && Cell(7).Length <= 22)
                 line = line with { QuantityKg = kg };
             else
                 issues.Add(new(lineNumber, "quantityKg", InventoryOpeningBatchCodesV1.QuantityInvalid));
@@ -279,6 +289,21 @@ public sealed class InventoryOpeningBatchService(
                 if (value.Length == 0) issues.Add(new(lineNumber, field, InventoryOpeningBatchCodesV1.Required));
                 else if (value.Length > maximum || value.Any(char.IsControl)) issues.Add(new(lineNumber, field, InventoryOpeningBatchCodesV1.TooLong));
             }
+        }
+
+        // The file total (and so every location total) fits the stored column: a line that would carry it over is refused.
+        var runningKg = 0m;
+        for (var index = 0; index < parsed.Count; index++)
+        {
+            if (parsed[index].QuantityKg is not { } kg) continue;
+            if (runningKg + kg <= MaximumKg)
+            {
+                runningKg += kg;
+                continue;
+            }
+
+            issues.Add(new(parsed[index].LineNumber, "quantityKg", InventoryOpeningBatchCodesV1.QuantityInvalid));
+            parsed[index] = parsed[index] with { QuantityKg = null };
         }
 
         foreach (var duplicate in parsed.GroupBy(line => (line.SourceSystem, line.SourceId)).Where(group => group.Count() > 1).SelectMany(group => group.Skip(1)))
