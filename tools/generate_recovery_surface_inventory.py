@@ -1358,7 +1358,7 @@ WRITER_METHOD_SCOPES = {
     (
         "inventory.command-replay",
         "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs",
-    ): "RecordAsync",
+    ): "RecordCoreAsync",
     (
         "inventory.outbox",
         "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryDefiniteShipmentParticipant.cs",
@@ -1634,7 +1634,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     ): "2f9de9abb7ba734d27f5e396fe13d21527d5f7917744151497ffe68fbafb2c70",
     (
         "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs",
-        "RecordAsync",
+        "RecordCoreAsync",
     ): "74827fe2fdcc02391bc5571323f07031d9fb4b2de37cd71eea746fd884c32b61",
     (
         "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryCustomerReturnParticipant.cs",
