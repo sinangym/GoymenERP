@@ -40,17 +40,17 @@ function OpeningBatchApprovals({ namespace }: { readonly namespace: string | nul
     },
   })
   if (companyId === null || namespace === null) {
-    return <main className={styles.page}><StateBlock state={{ kind: 'no-authorized-company' }} subject="açılış partisi onayları" /></main>
+    return <div className={styles.page}><StateBlock state={{ kind: 'no-authorized-company' }} subject="açılış partisi onayları" /></div>
   }
   const state = (queue.isPending ? { kind: 'initial-loading' } : classifyOutcome(queue.data ?? { type: 'malformed' })) as RemoteViewState<OpeningBatchQueue>
-  return <main className={styles.page}>
+  return <div className={styles.page}>
     <header className={styles.header}><div><p className={styles.eyebrow}>{T.eyebrow}</p><h1>{T.queueTitle}</h1></div></header>
     <p>{T.queueIntro}</p>
     {state.kind !== 'ready'
       ? <StateBlock state={state} subject="açılış partisi onayları" onRetry={() => void queue.refetch()} />
       : state.data.items.length === 0
         ? <p role="status">{T.queueEmpty}</p>
-        : <div className={styles.tableWrap}><table><thead><tr><th>{T.fileNameLabel}</th><th>{T.countedOnLabel}</th><th>{T.linesLabel}</th><th>{T.totalKgLabel}</th><th>{T.submittedAtLabel}</th><th /></tr></thead><tbody>
+        : <div className={styles.tableWrap}><table aria-label={T.queueTitle}><thead><tr><th scope="col">{T.fileNameLabel}</th><th scope="col">{T.countedOnLabel}</th><th scope="col">{T.linesLabel}</th><th scope="col">{T.totalKgLabel}</th><th scope="col">{T.submittedAtLabel}</th><th scope="col">{T.actionColumn}</th></tr></thead><tbody>
           {state.data.items.map((item) => <tr key={item.batchId}>
             <td>{item.fileName}</td><td>{item.countedOn}</td><td>{item.lineCount}</td><td>{item.totalKg}</td><td>{item.submittedAtUtc}</td>
             <td><button type="button" aria-pressed={selected === item.batchId} onClick={() => setSelected(item.batchId)}>{T.reviewAction}</button></td>
@@ -59,7 +59,7 @@ function OpeningBatchApprovals({ namespace }: { readonly namespace: string | nul
     {selected === null ? null
       : <OpeningBatchReview key={selected} companyId={companyId} namespace={namespace} batchId={selected}
         onDecided={() => void queue.refetch()} />}
-  </main>
+  </div>
 }
 
 type Attempt =

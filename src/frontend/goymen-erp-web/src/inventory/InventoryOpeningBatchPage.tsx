@@ -22,7 +22,7 @@ export function InventoryOpeningBatchPage() {
   const shell = useShellState()
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
   if (companyId === null) {
-    return <main className={styles.page}><p role="alert">Yetkili tek şirket bağlamı seçilmeden açılış stoku kullanılamaz.</p></main>
+    return <div className={styles.page}><p role="alert">Yetkili tek şirket bağlamı seçilmeden açılış stoku kullanılamaz.</p></div>
   }
   return <OpeningBatchUpload key={`${companyId}::${shell.sessionEpoch}`} companyId={companyId} />
 }
@@ -95,7 +95,7 @@ function OpeningBatchUpload({ companyId }: { readonly companyId: string }) {
   const shown = phase.kind === 'previewed' || phase.kind === 'submitting' || phase.kind === 'unknown' ? phase : null
   const issues = refusedIssues.length > 0 ? refusedIssues : shown?.preview.issues ?? []
 
-  return <main className={styles.page}>
+  return <div className={styles.page}>
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>{T.eyebrow}</p><h1>{T.uploadTitle}</h1></div>
       <Link to={INVENTORY_OPENING_ROUTE.home}>{T.homeLink}</Link>
@@ -133,14 +133,14 @@ function OpeningBatchUpload({ companyId }: { readonly companyId: string }) {
       </dl>
       {shown.preview.locations.length === 0 ? null : <>
         <h3>{T.locationsTitle}</h3>
-        <div className={styles.tableWrap}><table><thead><tr><th>{T.locationColumn}</th><th>{T.piecesColumn}</th><th>{T.kgColumn}</th></tr></thead><tbody>
+        <div className={styles.tableWrap}><table aria-label={T.locationsTitle}><thead><tr><th scope="col">{T.locationColumn}</th><th scope="col">{T.piecesColumn}</th><th scope="col">{T.kgColumn}</th></tr></thead><tbody>
           {shown.preview.locations.map((location) => <tr key={location.locationCode}><td>{location.locationCode}</td><td>{location.pieces}</td><td>{location.totalKg}</td></tr>)}
         </tbody></table></div>
       </>}
       <h3>{T.issuesTitle}</h3>
       {issues.length === 0
         ? <p role="status">{T.noIssues}</p>
-        : <div className={styles.tableWrap}><table><thead><tr><th>{T.lineColumn}</th><th>{T.fieldColumn}</th><th>{T.reasonColumn}</th></tr></thead><tbody>
+        : <div className={styles.tableWrap}><table aria-label={T.issuesTitle}><thead><tr><th scope="col">{T.lineColumn}</th><th scope="col">{T.fieldColumn}</th><th scope="col">{T.reasonColumn}</th></tr></thead><tbody>
           {issues.map((item) => <tr key={`${item.lineNumber}:${item.field}:${item.code}`}><td>{item.lineNumber}</td><td>{openingBatchFieldText(item.field)}</td><td>{openingBatchIssueText(item.code)}</td></tr>)}
         </tbody></table></div>}
       <div className={styles.actions}>
@@ -152,5 +152,5 @@ function OpeningBatchUpload({ companyId }: { readonly companyId: string }) {
           </button>}
       </div>
     </section>}
-  </main>
+  </div>
 }

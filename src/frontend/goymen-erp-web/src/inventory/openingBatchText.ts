@@ -46,6 +46,7 @@ export const OPENING_BATCH_TEXT = {
   queueIntro: 'Onay bekleyen açılış dosyaları. Kendi gönderdiğiniz dosyaya karar veremezsiniz.',
   queueEmpty: 'Onay bekleyen açılış dosyası yok.',
   reviewAction: 'İncele',
+  actionColumn: 'İşlem',
   approveAction: 'Partiyi onayla ve stoka kaydet',
   rejectAction: 'Partiyi reddet',
   rejectReasonLabel: 'Ret gerekçesi',
