@@ -394,6 +394,7 @@ builder.Services.AddScoped<IInventoryTransferDestinationPortV1, OrganizationInve
 builder.Services.AddScoped<IInventoryLocationStatusPort, OrganizationInventoryLocationStatusPort>();
 builder.Services.AddScoped<IInventoryProductStockPort, ProductInventoryStockPort>();
 builder.Services.AddScoped<IInventoryOpeningOwnerAccountPortV1, CounterpartyInventoryOpeningOwnerAccountPortV1>();
+builder.Services.AddScoped<IInventoryOpeningCodeResolutionPortV1, InventoryOpeningCodeResolutionPortV1>();
 builder.Services.AddManufacturingModule(
     builder.Configuration,
     (services, options) => options.AddInterceptors(
