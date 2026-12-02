@@ -100,7 +100,11 @@ public static class InventoryModuleExtensions
         services.TryAddScoped<IInventoryLabelGenealogyReaderV1>(serviceProvider =>
             serviceProvider.GetRequiredService<InventoryStore>());
         // INV-OPEN-1 part 2: the opening-count command; its location and product ports are the host's adapters.
-        services.AddScoped<IInventoryOpeningCommandService, InventoryOpeningCommandService>();
+        services.AddScoped<InventoryOpeningCommandService>();
+        services.AddScoped<IInventoryOpeningCommandService>(serviceProvider =>
+            serviceProvider.GetRequiredService<InventoryOpeningCommandService>());
+        // P2-b (YOL-D51): the opening-count file as a hash-bound batch; approval records through the same opening core.
+        services.AddScoped<InventoryOpeningBatchService>();
         services.AddInventoryStockPositions();
         services.AddInventoryLabelDetails();
         services.AddInventoryMovementTimeline();
