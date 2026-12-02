@@ -1,0 +1,691 @@
+{
+  "format": "goymenerp.opening-templates.v1",
+  "status": "Uygulama ayrıntısı (geri alınabilir, YOL-D54): kolonlar dilimlerde kesinleşir; değişiklik bu sürüm alanıyla izlenir.",
+  "design": "docs/delivery/ACILIS_VERISI_TASARIMI_v1.md",
+  "encoding": "UTF-8, ilk satır kolon adları; ondalık ayıracı nokta; tarih YYYY-MM-DD; XLSX'te ilk sayfa aynı kolonlar.",
+  "totals": {
+    "columns": [
+      "company",
+      "kind",
+      "key",
+      "measure",
+      "value"
+    ],
+    "description": "Kaynak ve ERP toplamları aynı biçimde: key, reconciliation.key kolonlarının değerlerinin | ile birleşimi; value ondalık metin."
+  },
+  "kinds": [
+    {
+      "id": "counterparties",
+      "owner": "Counterparty",
+      "currentPath": "Tek tek oluşturma; toplu yükleme P2-c",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "code",
+          "type": "code",
+          "required": true,
+          "description": "Cari kodu."
+        },
+        {
+          "name": "partyKind",
+          "type": "enum:Company|Person",
+          "required": true,
+          "description": "Tüzel kişi veya gerçek kişi."
+        },
+        {
+          "name": "legalName",
+          "type": "text",
+          "required": true,
+          "description": "Resmî unvan veya ad soyad."
+        },
+        {
+          "name": "taxId",
+          "type": "digits",
+          "required": false,
+          "description": "VKN (10) veya TCKN (11)."
+        },
+        {
+          "name": "taxOffice",
+          "type": "text",
+          "required": false,
+          "description": "Vergi dairesi."
+        },
+        {
+          "name": "roles",
+          "type": "enum-set:Customer|Supplier",
+          "required": true,
+          "description": "Cari rolleri, | ile ayrılır."
+        },
+        {
+          "name": "countryCode",
+          "type": "iso3166-alpha2",
+          "required": false,
+          "description": "Ülke kodu."
+        },
+        {
+          "name": "city",
+          "type": "text",
+          "required": false,
+          "description": "İl."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "roles"
+        ],
+        "measures": [
+          "count"
+        ]
+      },
+      "decisions": [
+        "DEC-MIG-001",
+        "YOL-D54"
+      ]
+    },
+    {
+      "id": "products",
+      "owner": "Product",
+      "currentPath": "XLSX içe aktarma (taslak kart, legacyCode)",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "legacyCode",
+          "type": "code",
+          "required": true,
+          "description": "Eski ürün kodu."
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "description": "Ürün adı."
+        },
+        {
+          "name": "groupCode",
+          "type": "code",
+          "required": true,
+          "description": "Ürün grubu kodu."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "groupCode"
+        ],
+        "measures": [
+          "count"
+        ]
+      },
+      "decisions": [
+        "DEC-PRD-010",
+        "YOL-D54"
+      ]
+    },
+    {
+      "id": "stock-opening-count",
+      "owner": "Inventory",
+      "currentPath": "Lokasyon başına sayım komutu; batch P2-b",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "locationCode",
+          "type": "code",
+          "required": true,
+          "description": "Lokasyon kodu."
+        },
+        {
+          "name": "labelCode",
+          "type": "code",
+          "required": true,
+          "description": "Etiket kodu (benzersiz)."
+        },
+        {
+          "name": "productLegacyCode",
+          "type": "code",
+          "required": true,
+          "description": "Ürünün eski kodu."
+        },
+        {
+          "name": "heatNumber",
+          "type": "text",
+          "required": false,
+          "description": "Döküm no."
+        },
+        {
+          "name": "coilNumber",
+          "type": "text",
+          "required": false,
+          "description": "Bobin no."
+        },
+        {
+          "name": "quantityKg",
+          "type": "decimal(18,3)",
+          "required": false,
+          "description": "Kg ile izlenen üründe miktar."
+        },
+        {
+          "name": "baseQuantity",
+          "type": "decimal",
+          "required": false,
+          "description": "Temel birimle izlenen üründe miktar (adet, metre)."
+        },
+        {
+          "name": "ownerPartyCode",
+          "type": "code",
+          "required": false,
+          "description": "Müşteri malı ise sahibin cari kodu."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "locationCode",
+          "productLegacyCode"
+        ],
+        "measures": [
+          "labels",
+          "kg",
+          "baseQuantity"
+        ]
+      },
+      "decisions": [
+        "DEC-STK-007",
+        "YOL-D51",
+        "YOL-D54"
+      ]
+    },
+    {
+      "id": "stock-opening-cost",
+      "owner": "Inventory",
+      "currentPath": "Tek tek, onaylı; batch P2-b",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "locationCode",
+          "type": "code",
+          "required": true,
+          "description": "Lokasyon kodu."
+        },
+        {
+          "name": "productLegacyCode",
+          "type": "code",
+          "required": true,
+          "description": "Ürünün eski kodu."
+        },
+        {
+          "name": "unitCostPerKg",
+          "type": "decimal",
+          "required": true,
+          "description": "Kg başına birim maliyet, şirket para biriminde."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "locationCode",
+          "productLegacyCode"
+        ],
+        "measures": [
+          "unitCostPerKg"
+        ]
+      },
+      "decisions": [
+        "SAT-D304",
+        "YOL-D51",
+        "YOL-D54"
+      ]
+    },
+    {
+      "id": "cash-bank-opening",
+      "owner": "Finance",
+      "currentPath": "Tek tek, onaylı; batch P2-d",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "targetKind",
+          "type": "enum:Cash|Bank",
+          "required": true,
+          "description": "Kasa veya banka."
+        },
+        {
+          "name": "accountCode",
+          "type": "code",
+          "required": true,
+          "description": "Kasa kodu veya banka hesap kodu."
+        },
+        {
+          "name": "currencyCode",
+          "type": "iso4217",
+          "required": true,
+          "description": "Para birimi."
+        },
+        {
+          "name": "amount",
+          "type": "decimal",
+          "required": true,
+          "description": "Açılış tutarı (pozitif)."
+        },
+        {
+          "name": "asOfDate",
+          "type": "date",
+          "required": true,
+          "description": "Şirket iş günü (FNS-D86)."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "targetKind",
+          "accountCode",
+          "currencyCode"
+        ],
+        "measures": [
+          "amount"
+        ]
+      },
+      "decisions": [
+        "FNS-D23",
+        "FNS-D84",
+        "FNS-D86",
+        "YOL-D51"
+      ]
+    },
+    {
+      "id": "receivables",
+      "owner": "Finance",
+      "currentPath": "Resmî fatura CSV açık kalem yolu; açılış bağı P2-e",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "partyCode",
+          "type": "code",
+          "required": true,
+          "description": "Müşteri cari kodu."
+        },
+        {
+          "name": "documentNumber",
+          "type": "text",
+          "required": true,
+          "description": "Fatura no."
+        },
+        {
+          "name": "documentDate",
+          "type": "date",
+          "required": true,
+          "description": "Fatura tarihi."
+        },
+        {
+          "name": "dueOn",
+          "type": "date",
+          "required": false,
+          "description": "Vade tarihi."
+        },
+        {
+          "name": "currencyCode",
+          "type": "iso4217",
+          "required": true,
+          "description": "Para birimi."
+        },
+        {
+          "name": "originalAmount",
+          "type": "decimal",
+          "required": true,
+          "description": "Fatura tutarı."
+        },
+        {
+          "name": "outstandingAmount",
+          "type": "decimal",
+          "required": true,
+          "description": "Açılış tarihindeki açık tutar."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "partyCode",
+          "currencyCode"
+        ],
+        "measures": [
+          "count",
+          "outstandingAmount"
+        ]
+      },
+      "decisions": [
+        "FNS-D84",
+        "YOL-D52"
+      ]
+    },
+    {
+      "id": "payables",
+      "owner": "Finance",
+      "currentPath": "Yok; yeni açılış yolu P2-e",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "partyCode",
+          "type": "code",
+          "required": true,
+          "description": "Tedarikçi cari kodu."
+        },
+        {
+          "name": "documentNumber",
+          "type": "text",
+          "required": true,
+          "description": "Fatura no."
+        },
+        {
+          "name": "documentDate",
+          "type": "date",
+          "required": true,
+          "description": "Fatura tarihi."
+        },
+        {
+          "name": "dueOn",
+          "type": "date",
+          "required": false,
+          "description": "Vade tarihi."
+        },
+        {
+          "name": "currencyCode",
+          "type": "iso4217",
+          "required": true,
+          "description": "Para birimi."
+        },
+        {
+          "name": "originalAmount",
+          "type": "decimal",
+          "required": true,
+          "description": "Fatura tutarı."
+        },
+        {
+          "name": "outstandingAmount",
+          "type": "decimal",
+          "required": true,
+          "description": "Açılış tarihindeki açık tutar."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "partyCode",
+          "currencyCode"
+        ],
+        "measures": [
+          "count",
+          "outstandingAmount"
+        ]
+      },
+      "decisions": [
+        "YOL-D52"
+      ]
+    },
+    {
+      "id": "cheques-notes",
+      "owner": "Finance",
+      "currentPath": "Yok; yeni açılış yolu P2-f",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "direction",
+          "type": "enum:Received|Given",
+          "required": true,
+          "description": "Müşteriden alınan veya tedarikçiye verilen."
+        },
+        {
+          "name": "instrumentKind",
+          "type": "enum:Cheque|Note",
+          "required": true,
+          "description": "Çek veya senet."
+        },
+        {
+          "name": "serialNumber",
+          "type": "text",
+          "required": true,
+          "description": "Çek/senet no."
+        },
+        {
+          "name": "bankName",
+          "type": "text",
+          "required": false,
+          "description": "Banka adı (çekte)."
+        },
+        {
+          "name": "partyCode",
+          "type": "code",
+          "required": true,
+          "description": "İlgili cari kodu."
+        },
+        {
+          "name": "dueOn",
+          "type": "date",
+          "required": true,
+          "description": "Vade tarihi."
+        },
+        {
+          "name": "currencyCode",
+          "type": "iso4217",
+          "required": true,
+          "description": "Para birimi."
+        },
+        {
+          "name": "amount",
+          "type": "decimal",
+          "required": true,
+          "description": "Tutar."
+        },
+        {
+          "name": "status",
+          "type": "enum:InPortfolio|AtBank|Endorsed",
+          "required": true,
+          "description": "Açılış tarihindeki durum."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "direction",
+          "currencyCode"
+        ],
+        "measures": [
+          "count",
+          "amount"
+        ]
+      },
+      "decisions": [
+        "YOL-D53"
+      ]
+    },
+    {
+      "id": "credits",
+      "owner": "Finance",
+      "currentPath": "Tek tek, onaylı (kredi hesabı önce); batch P2-d",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "creditAccountCode",
+          "type": "code",
+          "required": true,
+          "description": "Kredi hesabı kodu."
+        },
+        {
+          "name": "currencyCode",
+          "type": "iso4217",
+          "required": true,
+          "description": "Para birimi."
+        },
+        {
+          "name": "principalOutstanding",
+          "type": "decimal",
+          "required": true,
+          "description": "Açılış tarihindeki anapara bakiyesi."
+        },
+        {
+          "name": "asOfDate",
+          "type": "date",
+          "required": true,
+          "description": "Şirket iş günü."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "creditAccountCode",
+          "currencyCode"
+        ],
+        "measures": [
+          "principalOutstanding"
+        ]
+      },
+      "decisions": [
+        "FNS-D129",
+        "YOL-D51"
+      ]
+    },
+    {
+      "id": "documents",
+      "owner": "Documents",
+      "currentPath": "Tek tek yükleme; sonraki aşama",
+      "columns": [
+        {
+          "name": "sourceSystem",
+          "type": "code",
+          "required": true,
+          "description": "Kaynak sistem: MIKRO, STOKERP veya Sinan onaylı başka bir kod."
+        },
+        {
+          "name": "sourceId",
+          "type": "text",
+          "required": true,
+          "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
+        },
+        {
+          "name": "fileName",
+          "type": "text",
+          "required": true,
+          "description": "Dosya adı."
+        },
+        {
+          "name": "sha256",
+          "type": "hex64",
+          "required": true,
+          "description": "Dosya içerik hash'i."
+        },
+        {
+          "name": "relatedKind",
+          "type": "text",
+          "required": false,
+          "description": "Bağlı kayıt türü."
+        },
+        {
+          "name": "relatedSourceId",
+          "type": "text",
+          "required": false,
+          "description": "Bağlı kaydın kaynak kimliği."
+        }
+      ],
+      "reconciliation": {
+        "key": [
+          "relatedKind"
+        ],
+        "measures": [
+          "count"
+        ]
+      },
+      "decisions": [
+        "DEC-MIG-002",
+        "DEC-MIG-004"
+      ]
+    }
+  ]
+}
