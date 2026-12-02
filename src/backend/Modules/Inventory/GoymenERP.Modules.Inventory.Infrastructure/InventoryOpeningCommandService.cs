@@ -69,13 +69,26 @@ public sealed class InventoryOpeningCommandService(
         InventoryRuleCodes.LabelAlreadyInStock,
     };
 
-    public async Task<OpeningCountResultV1> RecordAsync(OpeningCountRequestV1 request, InventoryCommandMetadata metadata,
-        CancellationToken cancellationToken)
+    public Task<OpeningCountResultV1> RecordAsync(OpeningCountRequestV1 request, InventoryCommandMetadata metadata,
+        CancellationToken cancellationToken) =>
+        RecordCoreAsync(request, metadata, InventoryPermissionManifestV1.OpeningStockRecord, cancellationToken);
+
+    /// <summary>
+    /// P2-b (YOL-D51): records one count of an approved opening batch under the approver's own
+    /// <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>, with exactly the rules, idempotency and audit of
+    /// <see cref="RecordAsync"/>; only the measured permission differs. Called by the batch decision, never by a route.
+    /// </summary>
+    internal Task<OpeningCountResultV1> RecordForApprovedBatchAsync(OpeningCountRequestV1 request,
+        InventoryCommandMetadata metadata, CancellationToken cancellationToken) =>
+        RecordCoreAsync(request, metadata, InventoryPermissionManifestV1.OpeningStockApprove, cancellationToken);
+
+    private async Task<OpeningCountResultV1> RecordCoreAsync(OpeningCountRequestV1 request, InventoryCommandMetadata metadata,
+        string permission, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(metadata);
         cancellationToken.ThrowIfCancellationRequested();
-        var scope = await RequireAsync(cancellationToken);
+        var scope = await RequireAsync(permission, cancellationToken);
         if (!string.Equals(metadata.ActorId, scope.ActorId, StringComparison.Ordinal))
         {
             throw Forbidden();
@@ -105,7 +118,7 @@ public sealed class InventoryOpeningCommandService(
         var command = metadata with
         {
             ActorId = scope.ActorId,
-            PermissionCode = InventoryPermissionManifestV1.OpeningStockRecord,
+            PermissionCode = scope.Permission,
             RoleCodes = scope.RoleCodes,
         };
 
@@ -236,7 +249,7 @@ public sealed class InventoryOpeningCommandService(
     public async Task<OpeningCountViewV1> ReadAsync(Guid countId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var scope = await RequireAsync(cancellationToken);
+        var scope = await RequireAsync(InventoryPermissionManifestV1.OpeningStockRecord, cancellationToken);
         var count = await store.ReadCountAsync(countId, cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
         return count is null
@@ -563,7 +576,7 @@ public sealed class InventoryOpeningCommandService(
     private static string IssueCode(string code) =>
         InventoryOpeningCodesV1.IssueCodes.Contains(code) ? code : InventoryRuleCodes.InvalidOpeningCount;
 
-    private async Task<Scope> RequireAsync(CancellationToken cancellationToken)
+    private async Task<Scope> RequireAsync(string permission, CancellationToken cancellationToken)
     {
         if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.UserId))
         {
@@ -576,7 +589,6 @@ public sealed class InventoryOpeningCommandService(
             throw Forbidden();
         }
 
-        const string permission = InventoryPermissionManifestV1.OpeningStockRecord;
         if (!ErpPermissions.IsKnown(permission))
         {
             // A name the central catalogue does not know is a setup gap, reported as such (never a grant).
@@ -592,13 +604,13 @@ public sealed class InventoryOpeningCommandService(
             throw Forbidden();
         }
 
-        return new Scope(companyId, actorId, [.. scope.RoleCodes.Order(StringComparer.Ordinal)]);
+        return new Scope(companyId, actorId, [.. scope.RoleCodes.Order(StringComparer.Ordinal)], permission);
     }
 
     /// <summary>The fence after an owner read: the same actor and company, still granted, measured now.</summary>
     private async Task RequireStillAsync(Scope scope, CancellationToken cancellationToken)
     {
-        var current = await RequireAsync(cancellationToken);
+        var current = await RequireAsync(scope.Permission, cancellationToken);
         if (current.CompanyId != scope.CompanyId || !string.Equals(current.ActorId, scope.ActorId, StringComparison.Ordinal))
         {
             throw Forbidden();
@@ -617,7 +629,7 @@ public sealed class InventoryOpeningCommandService(
 
     private static InventoryFieldIssueV1 Issue(string field, string code) => new InventoryFieldIssueV1(field, code);
 
-    private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes);
+    private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes, string Permission);
 
     private sealed record ParsedPositionContext(
         StockOwner Owner,
