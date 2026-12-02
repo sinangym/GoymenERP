@@ -151,6 +151,25 @@ public sealed partial class InventoryStore
         return (OpeningBatchView(row), withLines ? await LinesAsync(batchId, cancellationToken) : []);
     }
 
+    /// <summary>
+    /// DEC-MIG-001 preview reads: the (system, id) pairs of these source ids already loaded into the company, and the label
+    /// codes another label of the company already holds.
+    /// </summary>
+    internal async Task<(IReadOnlySet<(string SourceSystem, string SourceId)> Loaded, IReadOnlySet<string> TakenLabelCodes)>
+        ReadOpeningBatchConflictsAsync(IReadOnlyCollection<string> sourceIds, IReadOnlyCollection<string> labelCodes,
+            CancellationToken cancellationToken)
+    {
+        RequireResolvedCompany();
+        var loaded = sourceIds.Count == 0 ? [] : (await dbContext.OpeningBatchLines.AsNoTracking()
+                .Where(row => sourceIds.Contains(row.SourceId)).Select(row => new { row.SourceSystem, row.SourceId })
+                .ToListAsync(cancellationToken))
+            .Select(row => (row.SourceSystem, row.SourceId)).ToHashSet();
+        var taken = labelCodes.Count == 0 ? [] : (await dbContext.Labels.AsNoTracking()
+                .Where(row => labelCodes.Contains(row.Code)).Select(row => row.Code).ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return (loaded, taken);
+    }
+
     private async Task<IReadOnlyList<InventoryOpeningBatchLineRow>> LinesAsync(Guid batchId, CancellationToken cancellationToken) =>
         await dbContext.OpeningBatchLines.AsNoTracking().Where(line => line.BatchId == batchId).OrderBy(line => line.LineNumber)
             .ToListAsync(cancellationToken);

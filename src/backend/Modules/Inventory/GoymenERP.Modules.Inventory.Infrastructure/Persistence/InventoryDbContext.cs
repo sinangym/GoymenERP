@@ -1894,6 +1894,13 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                         nameof(InventoryTransferRow.Version), nameof(InventoryTransferRow.Status),
                         nameof(InventoryTransferRow.UpdatedAtUtc),
                     ],
+                    // P2-b (YOL-D51): only the whole-batch decision moves; the file, its hash, totals and lines never do.
+                    InventoryOpeningBatchRow =>
+                    [
+                        nameof(InventoryOpeningBatchRow.Status), nameof(InventoryOpeningBatchRow.DecidedBy),
+                        nameof(InventoryOpeningBatchRow.DecidedAtUtc), nameof(InventoryOpeningBatchRow.DecisionReason),
+                        nameof(InventoryOpeningBatchRow.Version),
+                    ],
                     _ => [],
                 };
                 var changed = entry.Properties

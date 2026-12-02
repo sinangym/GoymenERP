@@ -5,7 +5,6 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Inventory.Infrastructure;
 
@@ -26,7 +25,6 @@ namespace GoymenERP.Modules.Inventory.Infrastructure;
 /// Version 1 records company-owned kilogram pieces only: a base-unit quantity or an owner party is refused per line.
 /// </summary>
 public sealed class InventoryOpeningBatchService(
-    InventoryDbContext dbContext,
     InventoryStore store,
     InventoryOpeningCommandService counts,
     IInventoryOpeningCodeResolutionPortV1 codes,
@@ -174,14 +172,9 @@ public sealed class InventoryOpeningBatchService(
 
         var valid = parsed.Where(line => line.SourceId.Length > 0 && line.LabelCode.Length > 0).ToArray();
         // DEC-MIG-001: a source record already loaded into this company, and label codes another label holds.
-        var sourceIds = valid.Select(line => line.SourceId).Distinct(StringComparer.Ordinal).ToArray();
-        var loaded = sourceIds.Length == 0 ? [] : (await dbContext.OpeningBatchLines.AsNoTracking()
-                .Where(row => sourceIds.Contains(row.SourceId)).Select(row => new { row.SourceSystem, row.SourceId }).ToListAsync(cancellationToken))
-            .Select(row => (row.SourceSystem, row.SourceId)).ToHashSet();
-        var labelCodes = valid.Select(line => line.LabelCode).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var taken = labelCodes.Length == 0 ? [] : (await dbContext.Labels.AsNoTracking()
-                .Where(row => labelCodes.Contains(row.Code)).Select(row => row.Code).ToListAsync(cancellationToken))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var (loaded, taken) = await store.ReadOpeningBatchConflictsAsync(
+            valid.Select(line => line.SourceId).Distinct(StringComparer.Ordinal).ToArray(),
+            valid.Select(line => line.LabelCode).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
         foreach (var line in valid)
         {
