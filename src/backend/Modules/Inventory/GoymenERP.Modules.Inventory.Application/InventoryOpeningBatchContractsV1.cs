@@ -113,3 +113,47 @@ public static class InventoryOpeningBatchStatusesV1
     public const string Approved = "Approved";
     public const string Rejected = "Rejected";
 }
+
+/// <summary>The opening-count file to preview: its name, the counted-on business date and its bytes (base64 in JSON).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PreviewInventoryOpeningBatchV1(
+    [property: JsonRequired] string FileName,
+    [property: JsonRequired] DateOnly CountedOn,
+    [property: JsonRequired] byte[] Content);
+
+/// <summary>The same file to submit, bound to the content hash its preview showed.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SubmitInventoryOpeningBatchV1(
+    [property: JsonRequired] string FileName,
+    [property: JsonRequired] DateOnly CountedOn,
+    [property: JsonRequired] byte[] Content,
+    [property: JsonRequired] string ExpectedContentSha256);
+
+/// <summary>The closed problem codes of the opening batch routes, per HTTP status (the OpenAPI lists exactly these).</summary>
+public static class InventoryOpeningBatchHttpCodesV1
+{
+    public const string Path = "/api/v1/inventory/opening-batches";
+
+    public static IReadOnlyList<string> Status400Codes { get; } =
+    [
+        InventoryOpeningBatchCodesV1.Empty, InventoryOpeningBatchCodesV1.FileInvalid, InventoryOpeningBatchCodesV1.HeaderInvalid,
+        InventoryOpeningBatchCodesV1.ReasonRequired, InventoryOpeningBatchCodesV1.TooLarge, InventoryOpeningCodesV1.ValidationFailed,
+    ];
+
+    public static IReadOnlyList<string> Status404Codes { get; } = [InventoryOpeningBatchCodesV1.NotFound];
+
+    public static IReadOnlyList<string> Status409Codes { get; } =
+    [
+        InventoryOpeningBatchCodesV1.AlreadyDecided, InventoryOpeningBatchCodesV1.HashMismatch,
+        InventoryOpeningBatchCodesV1.SourceAlreadyLoaded, InventoryOpeningBatchCodesV1.VersionConflict,
+        InventoryOpeningCodesV1.IdempotencyConflict,
+    ];
+
+    public static IReadOnlyList<string> Status422Codes { get; } = [InventoryOpeningBatchCodesV1.HasIssues];
+
+    public static IReadOnlyList<string> Status503Codes { get; } =
+    [
+        InventoryOpeningCodesV1.LocationUnavailable, InventoryOpeningCodesV1.PermissionUnregistered,
+        InventoryOpeningCodesV1.ProductEligibilityUnavailable,
+    ];
+}

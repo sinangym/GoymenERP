@@ -120,7 +120,7 @@ public sealed class InventoryOpeningBatchService(
             throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.FileInvalid);
         if (content.Length is 0) throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.Empty);
         if (content.Length > InventoryOpeningBatchFormatV1.MaximumFileBytes)
-            throw new InventoryOpeningBatchException(413, InventoryOpeningBatchCodesV1.TooLarge);
+            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.TooLarge);
         var sha = Convert.ToHexStringLower(SHA256.HashData(content));
         var batchId = Derive(scope.CompanyId, "batch", sha);
         var rows = ParseCsv(content);
@@ -128,7 +128,7 @@ public sealed class InventoryOpeningBatchService(
             throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.HeaderInvalid);
         if (rows.Count == 1) throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.Empty);
         if (rows.Count - 1 > InventoryOpeningBatchFormatV1.MaximumLines)
-            throw new InventoryOpeningBatchException(413, InventoryOpeningBatchCodesV1.TooLarge);
+            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.TooLarge);
 
         var issues = new List<InventoryOpeningBatchIssueV1>();
         var parsed = new List<ParsedLine>();
