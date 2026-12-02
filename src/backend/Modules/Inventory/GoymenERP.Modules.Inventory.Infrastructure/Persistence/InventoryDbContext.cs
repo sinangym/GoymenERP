@@ -359,6 +359,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         ConfigureNegativeStockAttempts(modelBuilder);
         ConfigureStockScraps(modelBuilder);
         ConfigureOpeningCosts(modelBuilder);
+        ConfigureOpeningBatches(modelBuilder);
         ConfigureInventoryTransfers(modelBuilder);
         ConfigureTransferReceiptDocuments(modelBuilder);
         ConfigureSubcontractDelivery(modelBuilder);
