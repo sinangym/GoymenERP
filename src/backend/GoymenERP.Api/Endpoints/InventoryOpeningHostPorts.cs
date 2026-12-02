@@ -209,14 +209,19 @@ public sealed class ProductInventoryStockPort(IProductStockEligibilityV1 eligibi
 public sealed class InventoryOpeningCodeResolutionPortV1(IOrganizationLocationCodeReaderV1 locations,
     IProductLegacyCodeResolverV1 products) : IInventoryOpeningCodeResolutionPortV1
 {
+    /// <summary>Both owners read at most this many distinct codes per call; a larger file is resolved in parts.</summary>
+    internal const int OwnerBatchSize = 1000;
+
     public async Task<IReadOnlyList<InventoryOpeningLocationCodeV1>> ResolveLocationsAsync(Guid companyId,
         IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
     {
         try
         {
-            return (await locations.ReadAsync(companyId, codes, cancellationToken))
-                .Select(row => new InventoryOpeningLocationCodeV1(row.LocationCode, row.LocationId, row.IsActive, row.IsExternal))
-                .ToArray();
+            var found = new List<InventoryOpeningLocationCodeV1>();
+            foreach (var part in codes.Chunk(OwnerBatchSize))
+                found.AddRange((await locations.ReadAsync(companyId, part, cancellationToken))
+                    .Select(row => new InventoryOpeningLocationCodeV1(row.LocationCode, row.LocationId, row.IsActive, row.IsExternal)));
+            return found;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -229,9 +234,11 @@ public sealed class InventoryOpeningCodeResolutionPortV1(IOrganizationLocationCo
     {
         try
         {
-            return (await products.ResolveAsync(legacyCodes, cancellationToken))
-                .Select(row => new InventoryOpeningProductCodeV1(row.LegacyCode, row.ProductId, row.ProductVersion))
-                .ToArray();
+            var found = new List<InventoryOpeningProductCodeV1>();
+            foreach (var part in legacyCodes.Chunk(OwnerBatchSize))
+                found.AddRange((await products.ResolveAsync(part, cancellationToken))
+                    .Select(row => new InventoryOpeningProductCodeV1(row.LegacyCode, row.ProductId, row.ProductVersion)));
+            return found;
         }
         catch (ProductOperationException exception) when (exception.StatusCode == StatusCodes.Status401Unauthorized)
         {

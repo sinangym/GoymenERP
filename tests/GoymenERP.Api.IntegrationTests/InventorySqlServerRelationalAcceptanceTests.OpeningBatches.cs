@@ -10,10 +10,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 {
     /// <summary>
     /// W5-MIGRASYON/CUTOVER P2-b (YOL-D51, DEC-MIG-001) on real SQL: a preview writes nothing and names every refused line;
-    /// the submitted batch stores its lines but records no stock; the preparer cannot decide it; a stale version is refused;
-    /// the approval records one opening count per location through the opening core (book = count) and its replay records
-    /// nothing more; the same source records cannot be loaded again; a rejection needs a reason and records nothing; and
-    /// the migration's Down refuses (52540) while a batch exists. SENTETIK codes only.
+    /// the submitted batch stores its lines but records no stock, and its key replays as a replay; the preparer cannot decide
+    /// it; a stale version is refused; the approval re-validates the stored lines first (an inactive location refuses it,
+    /// nothing changes); a core refusal while applying keeps the batch approved with the code and in the queue, and another
+    /// approver continues it to one opening count per location (book = count) whose replay records nothing more; the same
+    /// source records cannot be loaded again while held; a rejection needs a reason, records nothing and releases the
+    /// lines so the corrected file with the same source records loads; and the migration's Down refuses (52540) while a
+    /// batch exists. SENTETIK codes only.
     /// </summary>
     [SqlServerFact]
     public async Task Opening_batch_is_previewed_submitted_decided_by_another_person_and_recorded_once()
@@ -24,6 +27,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var codes = new BatchCodes(locationCode, location, ("SYN-OLD-1", Product));
         var submitter = run.Actor;
         var approver = Guid.NewGuid();
+        var secondApprover = Guid.NewGuid();
         var file = Csv(locationCode, ("STOKERP", "S-1", "SYN-BATCH-1", "SYN-OLD-1", "1250.5"),
             ("STOKERP", "S-2", "SYN-BATCH-2", "SYN-OLD-1", "980"), ("STOKERP", "S-3", "SYN-BATCH-3", "SYN-OLD-1", "12.125"));
 
@@ -57,11 +61,18 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         {
             Assert.Equal(InventoryOpeningBatchCodesV1.HashMismatch, (await Assert.ThrowsAsync<InventoryOpeningBatchException>(
                 () => scope.Service.SubmitAsync("SYN-acilis.csv", file, CountedOn, new string('0', 64), Metadata(run, "batch-1", "corr-submit"), default))).Code);
-            submitted = await scope.Service.SubmitAsync("SYN-acilis.csv", file, CountedOn, preview.ContentSha256,
+            var first = await scope.Service.SubmitAsync("SYN-acilis.csv", file, CountedOn, preview.ContentSha256,
                 Metadata(run, "batch-1", "corr-submit"), default);
+            Assert.Equal((false, null), (first.Replayed, first.OriginalCorrelationId));
+            submitted = first.View;
+            // ADR-011: the same key and payload is a replay of the first answer with its first correlation.
+            var replayed = await scope.Service.SubmitAsync("SYN-acilis.csv", file, CountedOn, preview.ContentSha256,
+                Metadata(run, "batch-1", "corr-submit-again"), default);
+            Assert.Equal((true, "corr-submit", submitted.BatchId), (replayed.Replayed, replayed.OriginalCorrelationId, replayed.View.BatchId));
         }
 
-        Assert.Equal((InventoryOpeningBatchStatusesV1.Submitted, 1L, 3), (submitted.Status, submitted.Version, submitted.LineCount));
+        Assert.Equal((InventoryOpeningBatchStatusesV1.Submitted, 1L, 3, 0, null),
+            (submitted.Status, submitted.Version, submitted.LineCount, submitted.AppliedPieces, submitted.ApplyFailureCode));
         Assert.Equal((3, 0), (await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningBatchLines"),
             await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCounts")));
 
@@ -80,11 +91,49 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 () => scope.Service.ReadAsync(Guid.NewGuid(), forDecision: true, default))));
             Assert.Equal((409, InventoryOpeningBatchCodesV1.VersionConflict), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
                 () => scope.Service.DecideAsync(submitted.BatchId, approve with { ExpectedVersion = 7 }, Approver(run, approver, "stale"), default))));
-            var decided = await scope.Service.DecideAsync(submitted.BatchId, approve, Approver(run, approver, "approve"), default);
-            Assert.Equal((InventoryOpeningBatchStatusesV1.Approved, approver.ToString("D"), 3, 3),
-                (decided.Batch.Status, decided.Batch.DecidedBy, decided.RecordedPieces, decided.TotalPieces));
-            var replay = await scope.Service.DecideAsync(submitted.BatchId, approve, Approver(run, approver, "approve"), default);
-            Assert.Equal(decided.Batch.Version, replay.Batch.Version);
+        }
+
+        // Re-validation before the approval: the location went inactive after the submit, so nothing changes.
+        await using (var scope = BatchService(run, approver, codes, batchLocations: new Locations((location, InventoryLocationStatus.Inactive))))
+        {
+            var stale = await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.DecideAsync(submitted.BatchId, approve, Approver(run, approver, "approve-stale"), default));
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.Stale), Batch(stale));
+            Assert.Equal([(2, "locationCode", InventoryOpeningBatchCodesV1.LocationInactive), (3, "locationCode", InventoryOpeningBatchCodesV1.LocationInactive),
+                    (4, "locationCode", InventoryOpeningBatchCodesV1.LocationInactive)],
+                stale.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+            Assert.Equal((InventoryOpeningBatchStatusesV1.Submitted, 1L),
+                (await scope.Service.ReadAsync(submitted.BatchId, forDecision: true, default)) is var unchanged ? (unchanged.Status, unchanged.Version) : default);
+        }
+
+        // A core refusal while applying (a race after the re-validation): the batch stays approved with the code, visible in the queue.
+        await using (var scope = BatchService(run, approver, codes, coreProducts: new Products(Product)))
+        {
+            var applyRefused = await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.DecideAsync(submitted.BatchId, approve, Approver(run, approver, "approve"), default));
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.ApplyRefused), Batch(applyRefused));
+            Assert.Equal([2, 3, 4], applyRefused.Issues.Select(issue => issue.LineNumber));
+            var stopped = await scope.Service.ReadAsync(submitted.BatchId, forDecision: true, default);
+            Assert.Equal((InventoryOpeningBatchStatusesV1.Approved, 2L, 0, InventoryOpeningCodesV1.ProductIneligible),
+                (stopped.Status, stopped.Version, stopped.AppliedPieces, stopped.ApplyFailureCode));
+            Assert.Equal([submitted.BatchId], (await scope.Service.ListForDecisionAsync(default)).Items.Select(item => item.BatchId));
+        }
+
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCounts"));
+        // Another approver continues the approved batch at its approved version; its replay is a replay and records nothing more.
+        var continueApplying = approve with { ExpectedVersion = 2 };
+        await using (var scope = BatchService(run, secondApprover, codes))
+        {
+            var decided = await scope.Service.DecideAsync(submitted.BatchId, continueApplying, Approver(run, secondApprover, "continue"), default);
+            Assert.Equal((InventoryOpeningBatchStatusesV1.Approved, approver.ToString("D"), 3, 3, 3, null, false),
+                (decided.Result.Batch.Status, decided.Result.Batch.DecidedBy, decided.Result.RecordedPieces, decided.Result.TotalPieces,
+                    decided.Result.Batch.AppliedPieces, decided.Result.Batch.ApplyFailureCode, decided.Replayed));
+            var replay = await scope.Service.DecideAsync(submitted.BatchId, continueApplying, Approver(run, secondApprover, "continue"), default);
+            Assert.Equal((true, "corr-continue", 3), (replay.Replayed, replay.OriginalCorrelationId, replay.Result.RecordedPieces));
+            Assert.Empty((await scope.Service.ListForDecisionAsync(default)).Items);
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.AlreadyDecided), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.DecideAsync(submitted.BatchId, new DecideInventoryOpeningBatchV1(false, 2, submitted.ContentSha256, "SENTETIK geç ret"),
+                    Approver(run, secondApprover, "late-reject"), default))));
         }
 
         Assert.Equal((1, 3, "2242.625"), (await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCounts"),
@@ -106,7 +155,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using (var scope = BatchService(run, submitter, codes))
         {
             var previewSecond = await scope.Service.PreviewAsync("SYN-ret.csv", second, CountedOn, default);
-            toReject = await scope.Service.SubmitAsync("SYN-ret.csv", second, CountedOn, previewSecond.ContentSha256, Metadata(run, "batch-2", "corr-2"), default);
+            toReject = (await scope.Service.SubmitAsync("SYN-ret.csv", second, CountedOn, previewSecond.ContentSha256, Metadata(run, "batch-2", "corr-2"), default)).View;
+            // While the batch waits, its source record and label code are held.
+            var held = await scope.Service.PreviewAsync("SYN-ret-2.csv", Csv(locationCode, ("STOKERP", "R-1", "SYN-REJECT-1", "SYN-OLD-1", "5")), CountedOn, default);
+            Assert.Equal([(2, "labelCode", InventoryOpeningBatchCodesV1.LabelCodeTaken), (2, "sourceId", InventoryOpeningBatchCodesV1.SourceAlreadyLoaded)],
+                held.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
         }
 
         await using (var scope = BatchService(run, approver, codes))
@@ -116,11 +169,24 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 () => scope.Service.DecideAsync(toReject.BatchId, reject, Approver(run, approver, "reject-empty"), default))));
             var rejected = await scope.Service.DecideAsync(toReject.BatchId, reject with { Reason = "SENTETIK: sayım tekrarlanacak" },
                 Approver(run, approver, "reject"), default);
-            Assert.Equal((InventoryOpeningBatchStatusesV1.Rejected, 0), (rejected.Batch.Status, rejected.RecordedPieces));
+            Assert.Equal((InventoryOpeningBatchStatusesV1.Rejected, 0), (rejected.Result.Batch.Status, rejected.Result.RecordedPieces));
             Assert.Empty((await scope.Service.ListForDecisionAsync(default)).Items);
         }
 
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCounts"));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningBatchLines WHERE Released = 1"));
+        // Design "Ortak akış" step 2: the corrected file carries the same source record and label code again.
+        await using (var scope = BatchService(run, submitter, codes))
+        {
+            var corrected = Csv(locationCode, ("STOKERP", "R-1", "SYN-REJECT-1", "SYN-OLD-1", "4.5"));
+            var previewCorrected = await scope.Service.PreviewAsync("SYN-ret-duzeltilmis.csv", corrected, CountedOn, default);
+            Assert.Empty(previewCorrected.Issues);
+            var resubmitted = await scope.Service.SubmitAsync("SYN-ret-duzeltilmis.csv", corrected, CountedOn, previewCorrected.ContentSha256,
+                Metadata(run, "batch-3", "corr-3"), default);
+            Assert.Equal(InventoryOpeningBatchStatusesV1.Submitted, resubmitted.View.Status);
+            Assert.NotEqual(toReject.BatchId, resubmitted.View.BatchId);
+        }
+
         var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
             new GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations.AddInventoryOpeningBatches().DownOperations[0]).Sql;
         Assert.Equal(52540, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard))).Number);
@@ -135,16 +201,24 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Encoding.UTF8.GetBytes(string.Join(',', InventoryOpeningBatchFormatV1.Columns) + "\n"
             + string.Concat(lines.Select(line => $"{line.System},{line.Source},{locationCode},{line.Label},{line.Product},,,{line.Kg},,\n")));
 
-    private static BatchScope BatchService(Run run, Guid actor, BatchCodes codes)
+    /// <summary>
+    /// The batch service over real SQL. <paramref name="batchLocations"/> is the location port the approval's re-validation reads;
+    /// <paramref name="coreProducts"/> is the product port the opening-count core reads while applying (so a race after the
+    /// re-validation can be shown).
+    /// </summary>
+    private static BatchScope BatchService(Run run, Guid actor, BatchCodes codes, IInventoryLocationStatusPort? batchLocations = null,
+        IInventoryProductStockPort? coreProducts = null)
     {
         var store = run.Store(CompanyA);
         var company = new CompanyContext();
         company.Set(CompanyA);
         var user = new FixedCurrentUser(actor, CompanyA);
         var authority = new BatchAuthority();
-        var counts = new InventoryOpeningCommandService(store.DbContext, store.Store, new Locations((codes.LocationId, InventoryLocationStatus.Active)),
-            new Products(), company, user, authority, TimeProvider.System, new OwnerAccounts());
-        return new BatchScope(store, new InventoryOpeningBatchService(store.Store, counts, codes, new Products(), company, user, authority));
+        var active = new Locations((codes.LocationId, InventoryLocationStatus.Active));
+        var counts = new InventoryOpeningCommandService(store.DbContext, store.Store, active,
+            coreProducts ?? new Products(), company, user, authority, TimeProvider.System, new OwnerAccounts());
+        return new BatchScope(store, new InventoryOpeningBatchService(store.Store, counts, codes, batchLocations ?? active, new Products(),
+            company, user, authority));
     }
 
     private sealed class BatchScope(StoreScope store, InventoryOpeningBatchService service) : IAsyncDisposable

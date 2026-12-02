@@ -24,6 +24,12 @@ internal sealed class InventoryOpeningBatchRow : IInventoryTenantRow
     public string? DecisionReason { get; set; }
     public long Version { get; set; }
     public string CorrelationId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The opening-count core's refusal code when applying an approved batch stopped (a race after the approval's own
+    /// re-validation); cleared when a later attempt completes. Only an approved batch carries it.
+    /// </summary>
+    public string? ApplyFailureCode { get; set; }
 }
 
 /// <summary>
@@ -47,6 +53,12 @@ internal sealed class InventoryOpeningBatchLineRow : IInventoryTenantRow
     public Guid ProductId { get; set; }
     public string ProductVersion { get; set; } = string.Empty;
     public decimal QuantityKg { get; set; }
+
+    /// <summary>
+    /// Set when the batch is rejected: the line no longer holds its source record or label code, so the corrected file can
+    /// carry the same source identities again (design "Ortak akış" step 2). Lines of a waiting or approved batch hold both.
+    /// </summary>
+    public bool Released { get; set; }
 }
 
 public sealed partial class InventoryDbContext
@@ -54,7 +66,8 @@ public sealed partial class InventoryDbContext
     internal const string OpeningBatchStateCheck =
         "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [LineCount] > 0 AND [TotalKg] > 0 "
         + "AND (([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) "
-        + "OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy]))";
+        + "OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy])) "
+        + "AND ([ApplyFailureCode] IS NULL OR [Status] = 2)";
 
     internal DbSet<InventoryOpeningBatchRow> OpeningBatches => Set<InventoryOpeningBatchRow>();
     internal DbSet<InventoryOpeningBatchLineRow> OpeningBatchLines => Set<InventoryOpeningBatchLineRow>();
@@ -80,6 +93,7 @@ public sealed partial class InventoryDbContext
         batch.Property(x => x.DecidedBy).HasMaxLength(128);
         batch.Property(x => x.DecisionReason).HasMaxLength(1000);
         batch.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        batch.Property(x => x.ApplyFailureCode).HasMaxLength(64).IsUnicode(false);
         batch.Property(x => x.Version).IsConcurrencyToken();
         batch.HasIndex(x => new { x.CompanyId, x.ContentSha256 });
         batch.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
@@ -103,8 +117,12 @@ public sealed partial class InventoryDbContext
         line.Property(x => x.CoilNumber).HasMaxLength(64);
         line.Property(x => x.ProductVersion).HasMaxLength(32).IsUnicode(false).IsRequired();
         line.Property(x => x.QuantityKg).HasPrecision(18, 3);
-        // DEC-MIG-001: a source record enters a company once, whichever batch carries it.
-        line.HasIndex(x => new { x.CompanyId, x.SourceSystem, x.SourceId }).IsUnique();
+        // DEC-MIG-001: a source record enters a company once, whichever waiting or approved batch carries it; a rejected
+        // batch's lines are released so the corrected file can carry the same identities. A label code is held the same way.
+        line.HasIndex(x => new { x.CompanyId, x.SourceSystem, x.SourceId }).IsUnique().HasFilter("[Released] = 0")
+            .HasDatabaseName("UX_OpeningBatchLines_ActiveSource");
+        line.HasIndex(x => new { x.CompanyId, x.LabelCode }).IsUnique().HasFilter("[Released] = 0")
+            .HasDatabaseName("UX_OpeningBatchLines_ActiveLabelCode");
         line.HasIndex(x => new { x.CompanyId, x.LabelId }).IsUnique();
         line.HasOne<InventoryOpeningBatchRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.BatchId })
             .OnDelete(DeleteBehavior.Restrict);

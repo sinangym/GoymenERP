@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -30,13 +30,14 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     DecidedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                     DecisionReason = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     Version = table.Column<long>(type: "bigint", nullable: false),
-                    CorrelationId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false)
+                    CorrelationId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
+                    ApplyFailureCode = table.Column<string>(type: "varchar(64)", unicode: false, maxLength: 64, nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_OpeningBatches", x => new { x.CompanyId, x.Id });
                     table.CheckConstraint("CK_OpeningBatches_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000'");
-                    table.CheckConstraint("CK_OpeningBatches_State", "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [LineCount] > 0 AND [TotalKg] > 0 AND (([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy]))");
+                    table.CheckConstraint("CK_OpeningBatches_State", "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [LineCount] > 0 AND [TotalKg] > 0 AND (([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy])) AND ([ApplyFailureCode] IS NULL OR [Status] = 2)");
                     table.CheckConstraint("CK_OpeningBatches_Text", "LEN([ContentSha256]) = 64 AND LEN(LTRIM(RTRIM([FileName]))) > 0 AND LEN([SubmittedBy]) > 0 AND LEN([CorrelationId]) > 0");
                     table.ForeignKey(
                         name: "FK_OpeningBatches_Companies_CompanyId",
@@ -66,7 +67,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                     CoilNumber = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: true),
                     ProductId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     ProductVersion = table.Column<string>(type: "varchar(32)", unicode: false, maxLength: 32, nullable: false),
-                    QuantityKg = table.Column<decimal>(type: "decimal(18,3)", precision: 18, scale: 3, nullable: false)
+                    QuantityKg = table.Column<decimal>(type: "decimal(18,3)", precision: 18, scale: 3, nullable: false),
+                    Released = table.Column<bool>(type: "bit", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -109,11 +111,20 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                 columns: new[] { "CompanyId", "LocationId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_OpeningBatchLines_CompanyId_SourceSystem_SourceId",
+                name: "UX_OpeningBatchLines_ActiveLabelCode",
+                schema: "inventory",
+                table: "OpeningBatchLines",
+                columns: new[] { "CompanyId", "LabelCode" },
+                unique: true,
+                filter: "[Released] = 0");
+
+            migrationBuilder.CreateIndex(
+                name: "UX_OpeningBatchLines_ActiveSource",
                 schema: "inventory",
                 table: "OpeningBatchLines",
                 columns: new[] { "CompanyId", "SourceSystem", "SourceId" },
-                unique: true);
+                unique: true,
+                filter: "[Released] = 0");
         }
 
         /// <inheritdoc />

@@ -52,6 +52,12 @@ public static class InventoryOpeningBatchCodesV1
     public const string AlreadyDecided = "inventory_opening_batch_already_decided";
     public const string SelfDecision = "inventory_opening_batch_self_decision";
     public const string ReasonRequired = "inventory_opening_batch_reason_required";
+
+    /// <summary>The approval's re-validation found lines the stored file can no longer record (issues name them).</summary>
+    public const string Stale = "inventory_opening_batch_stale";
+
+    /// <summary>Applying the approved batch stopped at a location the opening-count core refused; the batch shows the code.</summary>
+    public const string ApplyRefused = "inventory_opening_batch_apply_refused";
 }
 
 /// <summary>One refused cell of the file: its line (1 = header), column and reason code.</summary>
@@ -64,12 +70,19 @@ public sealed record InventoryOpeningBatchLocationTotalV1(string LocationCode, i
 public sealed record InventoryOpeningBatchPreviewV1(string FileName, string ContentSha256, DateOnly CountedOn, int LineCount,
     string TotalKg, IReadOnlyList<InventoryOpeningBatchLocationTotalV1> Locations, IReadOnlyList<InventoryOpeningBatchIssueV1> Issues);
 
-/// <summary>A stored batch as read back.</summary>
+/// <summary>
+/// A stored batch as read back. <paramref name="AppliedPieces"/> counts the lines whose opening count is recorded (derived
+/// from the recorded counts, never stored); <paramref name="ApplyFailureCode"/> is the core's refusal code when applying an
+/// approved batch stopped.
+/// </summary>
 public sealed record InventoryOpeningBatchViewV1(Guid BatchId, string Status, string FileName, string ContentSha256,
     DateOnly CountedOn, int LineCount, string TotalKg, string SubmittedBy, DateTimeOffset SubmittedAtUtc, string? DecidedBy,
-    DateTimeOffset? DecidedAtUtc, string? DecisionReason, long Version);
+    DateTimeOffset? DecidedAtUtc, string? DecisionReason, long Version, int AppliedPieces, string? ApplyFailureCode);
 
-/// <summary>The approver's queue: batches still waiting for a decision, newest first (at most <see cref="MaximumItems"/>).</summary>
+/// <summary>
+/// The approver's queue: batches still waiting for a decision and approved ones whose application has not completed,
+/// newest first (at most <see cref="MaximumItems"/>).
+/// </summary>
 public sealed record InventoryOpeningBatchQueueV1(IReadOnlyList<InventoryOpeningBatchViewV1> Items)
 {
     public const int MaximumItems = 50;
@@ -150,8 +163,9 @@ public static class InventoryOpeningBatchHttpCodesV1
 
     public static IReadOnlyList<string> Status409Codes { get; } =
     [
-        InventoryOpeningBatchCodesV1.AlreadyDecided, InventoryOpeningBatchCodesV1.HashMismatch,
-        InventoryOpeningBatchCodesV1.SelfDecision, InventoryOpeningBatchCodesV1.SourceAlreadyLoaded,
+        InventoryOpeningBatchCodesV1.AlreadyDecided, InventoryOpeningBatchCodesV1.ApplyRefused,
+        InventoryOpeningBatchCodesV1.HashMismatch, InventoryOpeningBatchCodesV1.SelfDecision,
+        InventoryOpeningBatchCodesV1.SourceAlreadyLoaded, InventoryOpeningBatchCodesV1.Stale,
         InventoryOpeningBatchCodesV1.VersionConflict, InventoryOpeningCodesV1.IdempotencyConflict,
     ];
 
@@ -162,4 +176,37 @@ public static class InventoryOpeningBatchHttpCodesV1
         InventoryOpeningCodesV1.LocationUnavailable, InventoryOpeningCodesV1.PermissionUnregistered,
         InventoryOpeningCodesV1.ProductEligibilityUnavailable,
     ];
+}
+
+/// <summary>
+/// The decision's answer: the batch and how many of its pieces are recorded after it (all of them once an approval completes;
+/// 0 on a rejection).
+/// </summary>
+public sealed record InventoryOpeningBatchDecisionResultV1(InventoryOpeningBatchViewV1 Batch, int RecordedPieces, int TotalPieces);
+
+/// <summary>A decision answer with the replay facts the route turns into <c>Idempotency-Replayed</c> headers.</summary>
+public sealed record InventoryOpeningBatchDecisionOutcomeV1(InventoryOpeningBatchDecisionResultV1 Result, bool Replayed,
+    string? OriginalCorrelationId);
+
+/// <summary>A submit answer with the replay facts the route turns into a 200 with <c>Idempotency-Replayed</c> headers.</summary>
+public sealed record InventoryOpeningBatchSubmitResultV1(InventoryOpeningBatchViewV1 View, bool Replayed, string? OriginalCorrelationId);
+
+/// <summary>
+/// P2-b (YOL-D51, YOL-D54): the opening batch owner's commands and reads as the routes call them. Preview, submit and the
+/// preparer's read measure <see cref="InventoryPermissionManifestV1.OpeningStockRecord"/>; the queue, the review read and
+/// the decision measure <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>.
+/// </summary>
+public interface IInventoryOpeningBatchServiceV1
+{
+    Task<InventoryOpeningBatchPreviewV1> PreviewAsync(string fileName, byte[] content, DateOnly countedOn, CancellationToken cancellationToken);
+
+    Task<InventoryOpeningBatchSubmitResultV1> SubmitAsync(string fileName, byte[] content, DateOnly countedOn, string expectedContentSha256,
+        InventoryCommandMetadata metadata, CancellationToken cancellationToken);
+
+    Task<InventoryOpeningBatchDecisionOutcomeV1> DecideAsync(Guid batchId, DecideInventoryOpeningBatchV1 request,
+        InventoryCommandMetadata metadata, CancellationToken cancellationToken);
+
+    Task<InventoryOpeningBatchViewV1> ReadAsync(Guid batchId, bool forDecision, CancellationToken cancellationToken);
+
+    Task<InventoryOpeningBatchQueueV1> ListForDecisionAsync(CancellationToken cancellationToken);
 }

@@ -1145,7 +1145,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AK-4b (KLN-D119, SAT-D434): Allocations.AllocatedPieces/RemainingPieces with CK_Allocations_Pieces; no query filter or bypass change (3f6624d9… -> fb2fc9f9…).
                 // Source candidate cf039b3eb: measured ffbe903d -> 614f1c07; semantic K3 acceptance remains pending.
                 // P2-b (YOL-D51): opening batch tables and their decision-only update allowance; no query filter or bypass change (ae706996 -> 074e2da5).
-                "074e2da5b2af6485d809b3a0b24f42cdf8ece63ca25d7b9fa5a38ee21bb4d27d",
+                // P2-b review fix: released lines, filtered uniqueness, apply failure code and their update allowance (074e2da5 -> 6dd4a922).
+                "6dd4a9223a97be5eeca86a257c8ec58134d27ac7fa6dc8fadfa8c99ea918a926",
             ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/"
              + "Persistence/ProductDbContext.cs"] =
                 "f9d6ed01001b1cbfcb725a21daaae4c9f393564e804f1f1293ce9e3717128b04",
@@ -2292,7 +2293,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for AK-8 (SAT-D433/SAT-D441/SAT-D445): gated source-label supplier return; value from guard_fingerprint.py (73eba049… -> 134b730d…).
                 // Source candidate cf039b3eb: measured 134b730d -> b0f58691; semantic K3 acceptance remains pending.
                 // P2-b (YOL-D51): registers the opening batch service and forwards the opening command interface; value from guard_fingerprint.py (b0f58691 -> 408ea0d9).
-                        "408ea0d9c2ad77ffa450accf7d0886937c2eb843e4568e5d09f708a4004d0f13",
+                // P2-b review fix: forwards the new opening batch service interface for the routes (408ea0d9 -> 962a9016).
+                        "962a90166c8aa48ef56c75e197008112f6382f7b55793eda1f07052630f18e40",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -4938,9 +4940,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Generated receipt-line identity; Down refuses collapsing distinct native physical cost shares with THROW 52539. SQL/K3 pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261130092718_BindUnorderedBaseCostSharesToReceiptLines.cs"] =
                     new("1095a4c5678a61b75d3e37d9b602e06d55534abf930cac6ad8cca8965214962d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
-                // P2-b (YOL-D51); K3 review pending. Down refuses (52540, used by no other migration) while any opening batch exists; AddInventoryOpeningBatches is not rolled back (forward fix). Up is pure DDL. 1 lexical Sql call(s); real SQL executed locally.
-                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261202155736_AddInventoryOpeningBatches.cs"] =
-                    new("90e08a2a5c6ea89231f3f33f71724a8ac90fbcd6ba831ba9cf78d32d41f0e8b0", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // P2-b (YOL-D51); K3 review A P1-1 fix regenerated it (released lines, filtered source/label-code uniqueness, apply failure code). Down refuses (52540, used by no other migration) while any opening batch exists; AddInventoryOpeningBatches is not rolled back (forward fix). Up is pure DDL. 1 lexical Sql call(s); real SQL executed locally.
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261202185154_AddInventoryOpeningBatches.cs"] =
+                    new("e080f0e99b4f2e5d641fa8e66e972f1f60c566109a35c50fb3ab5acd1ca183a5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129150137_BindUnorderedBaseCostSharesToInvoiceLines.cs"] =
                     new("fb69123b12702be9fe3052ee56eabbbc3bbaeab8b64dd8f5eaf53c3c2e65d458", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261128234223_InventoryBaseUnitTransfersV2.cs"] =

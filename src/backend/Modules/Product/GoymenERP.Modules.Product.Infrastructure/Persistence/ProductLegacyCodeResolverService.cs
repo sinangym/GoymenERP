@@ -11,7 +11,8 @@ namespace GoymenERP.Modules.Product.Infrastructure.Persistence;
 /// Product-owned runtime for <see cref="IProductLegacyCodeResolverV1"/> (P2-b). Authority is the operational selection
 /// read's, measured through the central port before the read and again after it, so a revocation in flight is seen; the
 /// refusal is the one <c>product_access_denied</c> 403 before any row is read. One no-tracking query over the non-current
-/// code registrations and their cards; at most 1000 distinct storage-compatible codes per call.
+/// code registrations and their cards; at most 1000 distinct codes per call (a code the registration column cannot hold is
+/// absent from the answer).
 /// </summary>
 public sealed class ProductLegacyCodeResolverService(ProductDbContext database, ICompanyContext companyContext,
     ICurrentUser currentUser, IErpAuthorityRevalidationService authority) : IProductLegacyCodeResolverV1
@@ -27,9 +28,13 @@ public sealed class ProductLegacyCodeResolverService(ProductDbContext database, 
         ArgumentNullException.ThrowIfNull(legacyCodes);
         var requested = legacyCodes.ToArray();
         if (requested.Length is < 1 or > MaximumCodes
-            || requested.Any(code => code is null || code != code.Trim() || !ProductCodeRegistration.IsStorageCompatibleLegacyCode(code))
+            || requested.Any(code => code is null || code != code.Trim())
             || requested.Distinct(StringComparer.Ordinal).Count() != requested.Length)
             throw new ProductOperationException(InvalidQueryCode, 400);
+        // A code the registration column cannot hold byte-for-byte was never registered: it is absent from the answer (the
+        // caller reports it as unknown), never a refusal of the whole batch.
+        requested = [.. requested.Where(ProductCodeRegistration.IsStorageCompatibleLegacyCode)];
+        if (requested.Length == 0) return [];
 
         List<ProductLegacyCodeV1> rows;
         try

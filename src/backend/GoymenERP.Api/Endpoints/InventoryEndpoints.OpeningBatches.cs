@@ -4,7 +4,6 @@ using GoymenERP.Api.OpenApi;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
-using GoymenERP.Modules.Inventory.Infrastructure;
 
 namespace GoymenERP.Api.Endpoints;
 
@@ -28,7 +27,7 @@ public static partial class InventoryEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapPost($"{InventoryOpeningBatchHttpCodesV1.Path}/preview", async (
                 HttpContext httpContext,
-                InventoryOpeningBatchService service,
+                IInventoryOpeningBatchServiceV1 service,
                 ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
             {
@@ -74,7 +73,7 @@ public static partial class InventoryEndpoints
 
         endpoints.MapPost(InventoryOpeningBatchHttpCodesV1.Path, async (
                 HttpContext httpContext,
-                InventoryOpeningBatchService service,
+                IInventoryOpeningBatchServiceV1 service,
                 ICurrentUser currentUser,
                 ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
@@ -84,11 +83,14 @@ public static partial class InventoryEndpoints
                 if (read.Problem is not null) return read.Problem;
                 try
                 {
-                    var view = await service.SubmitAsync(read.Request!.FileName, read.Request.Content, read.Request.CountedOn,
+                    var submitted = await service.SubmitAsync(read.Request!.FileName, read.Request.Content, read.Request.CountedOn,
                         read.Request.ExpectedContentSha256,
                         StockCountTransport(currentUser, correlation, read.Key, ErpPermissions.InventoryOpeningStockRecord),
                         cancellationToken);
-                    return Results.Json(view, StockCountJson, statusCode: StatusCodes.Status201Created);
+                    // ADR-011: the first apply is 201; a replay of the same key and payload is 200 with the replay headers.
+                    if (!submitted.Replayed) return Results.Json(submitted.View, StockCountJson, statusCode: StatusCodes.Status201Created);
+                    ApplyReplayHeaders(httpContext, submitted.OriginalCorrelationId!);
+                    return Results.Json(submitted.View, StockCountJson, statusCode: StatusCodes.Status200OK);
                 }
                 catch (InventoryOpeningBatchException exception)
                 {
@@ -104,9 +106,11 @@ public static partial class InventoryEndpoints
             .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
             .RequireCompanyContext()
             .RequireAuthorization(ErpPermissions.InventoryOpeningStockRecord)
-            .WithIdempotencyContract(StatusCodes.Status201Created)
+            // The first apply is 201; only its replay (200) carries the replay headers.
+            .WithIdempotencyContract(StatusCodes.Status200OK)
             .Accepts<SubmitInventoryOpeningBatchV1>("application/json")
             .Produces<InventoryOpeningBatchViewV1>(StatusCodes.Status201Created)
+            .Produces<InventoryOpeningBatchViewV1>(StatusCodes.Status200OK)
             .ProducesErpBadRequest([.. InventoryOpeningBatchHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)])
             .ProducesErpUnsupportedMediaType()
             .ProducesErpConflict([.. InventoryOpeningBatchHttpCodesV1.Status409Codes.Order(StringComparer.Ordinal)])
@@ -117,7 +121,7 @@ public static partial class InventoryEndpoints
         endpoints.MapPost(OpeningBatchDecisionRoute, async (
                 Guid batchId,
                 HttpContext httpContext,
-                InventoryOpeningBatchService service,
+                IInventoryOpeningBatchServiceV1 service,
                 ICurrentUser currentUser,
                 ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
@@ -127,10 +131,11 @@ public static partial class InventoryEndpoints
                 if (read.Problem is not null) return read.Problem;
                 try
                 {
-                    var result = await service.DecideAsync(batchId, read.Request!,
+                    var decided = await service.DecideAsync(batchId, read.Request!,
                         StockCountTransport(currentUser, correlation, read.Key, ErpPermissions.InventoryOpeningStockApprove),
                         cancellationToken);
-                    return Results.Json(result, StockCountJson);
+                    if (decided.Replayed) ApplyReplayHeaders(httpContext, decided.OriginalCorrelationId!);
+                    return Results.Json(decided.Result, StockCountJson);
                 }
                 catch (InventoryOpeningBatchException exception)
                 {
@@ -158,7 +163,7 @@ public static partial class InventoryEndpoints
 
         endpoints.MapGet($"{InventoryOpeningBatchHttpCodesV1.Path}/review-queue", async (
                 HttpContext httpContext,
-                InventoryOpeningBatchService service,
+                IInventoryOpeningBatchServiceV1 service,
                 ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
             {
@@ -198,7 +203,7 @@ public static partial class InventoryEndpoints
         endpoints.MapGet(route, async (
                 Guid batchId,
                 HttpContext httpContext,
-                InventoryOpeningBatchService service,
+                IInventoryOpeningBatchServiceV1 service,
                 ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
             {

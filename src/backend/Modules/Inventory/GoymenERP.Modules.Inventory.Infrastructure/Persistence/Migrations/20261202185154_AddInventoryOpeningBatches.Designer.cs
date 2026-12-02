@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(InventoryDbContext))]
-    [Migration("20261202155736_AddInventoryOpeningBatches")]
+    [Migration("20261202185154_AddInventoryOpeningBatches")]
     partial class AddInventoryOpeningBatches
     {
         /// <inheritdoc />
@@ -1087,6 +1087,9 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<bool>("Released")
+                        .HasColumnType("bit");
+
                     b.Property<string>("SourceId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -1102,13 +1105,20 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "BatchId", "LineNumber");
 
+                    b.HasIndex("CompanyId", "LabelCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OpeningBatchLines_ActiveLabelCode")
+                        .HasFilter("[Released] = 0");
+
                     b.HasIndex("CompanyId", "LabelId")
                         .IsUnique();
 
                     b.HasIndex("CompanyId", "LocationId");
 
                     b.HasIndex("CompanyId", "SourceSystem", "SourceId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("UX_OpeningBatchLines_ActiveSource")
+                        .HasFilter("[Released] = 0");
 
                     b.ToTable("OpeningBatchLines", "inventory", t =>
                         {
@@ -1125,6 +1135,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApplyFailureCode")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
 
                     b.Property<string>("ContentSha256")
                         .IsRequired()
@@ -1187,7 +1202,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_OpeningBatches_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_OpeningBatches_State", "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [LineCount] > 0 AND [TotalKg] > 0 AND (([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy]))");
+                            t.HasCheckConstraint("CK_OpeningBatches_State", "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [LineCount] > 0 AND [TotalKg] > 0 AND (([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy])) AND ([ApplyFailureCode] IS NULL OR [Status] = 2)");
 
                             t.HasCheckConstraint("CK_OpeningBatches_Text", "LEN([ContentSha256]) = 64 AND LEN(LTRIM(RTRIM([FileName]))) > 0 AND LEN([SubmittedBy]) > 0 AND LEN([CorrelationId]) > 0");
                         });

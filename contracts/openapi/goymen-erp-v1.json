@@ -58242,8 +58242,10 @@
             "x-erp-problem-codes": [
               "idempotency_conflict",
               "inventory_opening_batch_already_decided",
+              "inventory_opening_batch_apply_refused",
               "inventory_opening_batch_hash_mismatch",
               "inventory_opening_batch_self_decision",
+              "inventory_opening_batch_stale",
               "inventory_opening_batch_version_conflict",
               "organization.company.setup_pending",
               "source_already_loaded"
@@ -58278,6 +58280,27 @@
           },
           "201": {
             "description": "Created",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Server-resolved correlation identifier.",
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._:-]+$",
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryOpeningBatchViewV1"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
             "headers": {
               "X-Correlation-Id": {
                 "description": "Server-resolved correlation identifier.",
@@ -58569,8 +58592,10 @@
             "x-erp-problem-codes": [
               "idempotency_conflict",
               "inventory_opening_batch_already_decided",
+              "inventory_opening_batch_apply_refused",
               "inventory_opening_batch_hash_mismatch",
               "inventory_opening_batch_self_decision",
+              "inventory_opening_batch_stale",
               "inventory_opening_batch_version_conflict",
               "organization.company.setup_pending",
               "source_already_loaded"
@@ -330962,7 +330987,9 @@
           "decidedBy",
           "decidedAtUtc",
           "decisionReason",
-          "version"
+          "version",
+          "appliedPieces",
+          "applyFailureCode"
         ],
         "type": "object",
         "properties": {
@@ -331027,6 +331054,20 @@
               "string"
             ],
             "format": "int64"
+          },
+          "appliedPieces": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "applyFailureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

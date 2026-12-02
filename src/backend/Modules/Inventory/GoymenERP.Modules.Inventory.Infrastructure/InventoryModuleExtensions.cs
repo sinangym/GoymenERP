@@ -105,6 +105,7 @@ public static class InventoryModuleExtensions
             serviceProvider.GetRequiredService<InventoryOpeningCommandService>());
         // P2-b (YOL-D51): the opening-count file as a hash-bound batch; approval records through the same opening core.
         services.AddScoped<InventoryOpeningBatchService>();
+        services.AddScoped<IInventoryOpeningBatchServiceV1>(provider => provider.GetRequiredService<InventoryOpeningBatchService>());
         services.AddInventoryStockPositions();
         services.AddInventoryLabelDetails();
         services.AddInventoryMovementTimeline();
