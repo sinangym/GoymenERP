@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "1a5c5c246e8f781105ec027269ee94df0cc7fb5050f6d5ded26ae806f8ff3cf9",
+ "source_set_sha256": "60677122f0109cabda0d916ca84108e5668f6c706699aacd870c5f9f4886a9dc",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -918,7 +918,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
    "kind": "sinan_kararlari",
-   "sha256": "5ed6f27ca1d68e037900ba75607b71d0b9febcf85c0916835133c069a7c848ca"
+   "sha256": "07e55e2a9d2219e8106e5519d8247f44fb8a47425e33072d8f5c84457bf2719d"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_PR1210.md",
@@ -959,11 +959,11 @@
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 217,
-  "masked_record_count": 217,
+  "personal_data_candidate_count": 218,
+  "masked_record_count": 218,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1324,
-   "yerel_kalir": 235
+   "bulut_uygun_aday": 1323,
+   "yerel_kalir": 236
   }
  },
  "records": [
@@ -48180,7 +48180,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 92
+    "line": 94
    },
    "also_seen_in": [],
    "scope": {
@@ -48211,7 +48211,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 93
+    "line": 95
    },
    "also_seen_in": [],
    "scope": {
@@ -48242,7 +48242,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 94
+    "line": 96
    },
    "also_seen_in": [],
    "scope": {
@@ -48271,7 +48271,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 95
+    "line": 97
    },
    "also_seen_in": [],
    "scope": {
@@ -48302,7 +48302,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 96
+    "line": 98
    },
    "also_seen_in": [],
    "scope": {
@@ -48331,7 +48331,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 97
+    "line": 99
    },
    "also_seen_in": [],
    "scope": {
@@ -48362,7 +48362,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 98
+    "line": 100
    },
    "also_seen_in": [],
    "scope": {
@@ -48394,7 +48394,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 99
+    "line": 101
    },
    "also_seen_in": [],
    "scope": {
@@ -48426,7 +48426,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 100
+    "line": 102
    },
    "also_seen_in": [],
    "scope": {
@@ -48455,7 +48455,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 101
+    "line": 103
    },
    "also_seen_in": [],
    "scope": {
@@ -48486,7 +48486,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 102
+    "line": 104
    },
    "also_seen_in": [],
    "scope": {
@@ -48515,7 +48515,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 103
+    "line": 105
    },
    "also_seen_in": [],
    "scope": {
@@ -48544,7 +48544,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 104
+    "line": 106
    },
    "also_seen_in": [],
    "scope": {
@@ -48575,7 +48575,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 105
+    "line": 107
    },
    "also_seen_in": [],
    "scope": {
@@ -48606,7 +48606,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 106
+    "line": 108
    },
    "also_seen_in": [],
    "scope": {
@@ -48635,7 +48635,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 107
+    "line": 109
    },
    "also_seen_in": [],
    "scope": {
@@ -48666,7 +48666,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 108
+    "line": 110
    },
    "also_seen_in": [],
    "scope": {
@@ -48695,7 +48695,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 109
+    "line": 111
    },
    "also_seen_in": [],
    "scope": {
@@ -48730,7 +48730,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 110
+    "line": 112
    },
    "also_seen_in": [],
    "scope": {
@@ -48762,7 +48762,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 111
+    "line": 113
    },
    "also_seen_in": [],
    "scope": {
@@ -48791,7 +48791,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 112
+    "line": 114
    },
    "also_seen_in": [],
    "scope": {
@@ -48820,7 +48820,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 113
+    "line": 115
    },
    "also_seen_in": [],
    "scope": {
@@ -48849,7 +48849,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 114
+    "line": 116
    },
    "also_seen_in": [],
    "scope": {
@@ -48878,7 +48878,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 115
+    "line": 117
    },
    "also_seen_in": [],
    "scope": {
@@ -48907,7 +48907,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 116
+    "line": 118
    },
    "also_seen_in": [],
    "scope": {
@@ -48936,7 +48936,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 117
+    "line": 119
    },
    "also_seen_in": [],
    "scope": {
@@ -48958,14 +48958,14 @@
    "id": "KIM-D65",
    "kind": "sinan_karari",
    "title": "Yurt dışı cari kimliği",
-   "text": "VKN alanına yer tutucu numara (ör. 1111111111) yazılmaz. Yurt dışı carinin kartında ülke kodu ve o ülkenin vergi/şirket numarası (varsa) ayrı alanda tutulur; aynı ülke + numara mükerrer uyarısı verir; mükerrer kontrolü yer tutucuları dışlar. Yer tutucular yalnız belge anında üretilir: yurt dışı alıcıya e-Arşiv faturada alıcı VKN 2222222222; ihracat e-Faturasında (İHRACAT senaryosu) muhatap Gümrük ve Ticaret Bakanlığı (VKN 1460415308), gerçek alıcı BuyerCustomerParty alanında. Mikro aktarımı yer tutucu isterse eşleme ayarından gelir. Kesin kurallar entegratör kılavuzu ve mali müşavirle doğrulanır.",
+   "text": "VKN alanına yer tutucu numara (ör. 1111111111) yazılmaz. Yurt dışı carinin kartında ülke kodu ve o ülkenin vergi/şirket numarası (varsa) ayrı alanda tutulur; aynı ülke + numara mükerrer uyarısı verir; mükerrer kontrolü yer tutucuları dışlar. Yer tutucular yalnız belge anında üretilir: yurt dışı alıcıya e-Arşiv faturada alıcı VKN 2222222222; ihracat e-Faturasında (İHRACAT senaryosu) muhatap Gümrük ve Ticaret Bakanlığı (VKN 1460415308), gerçek alıcı BuyerCustomerParty alanında. Mikro aktarımı yer tutucu isterse eşleme ayarından gelir. [KİŞİ]'ın talimatıyla (soru 78) bu kural mali müşavir onayı beklenmeden uygulanır; entegratör seçildiğinde onun kılavuzundaki alan adlarına uyarlanır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 118
+    "line": 120
    },
    "also_seen_in": [],
    "scope": {
@@ -48975,33 +48975,38 @@
    "references": [],
    "relations": [],
    "superseded_by": [],
-   "data_class_candidate": "kisisel_veri_isareti_yok",
-   "personal_data_signals": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
    "commercial_signals": [],
-   "masked": false,
-   "cloud_eligibility": "bulut_uygun_aday",
-   "cloud_data_class": "internal",
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
    "id": "KIM-D66",
    "kind": "sinan_karari",
    "title": "Ürün aileleri ve çift stok miktarı (Q-UNITS'i kısmen kapatır; KIM-D44–D46'yı uygular)",
-   "text": "GDC ilk kullanım aileleri: sıcak hadde rulo/sac, soğuk hadde ve kaplamalı (galvaniz, boyalı), dilinmiş bant, boru/profil (ERW), inşaat demiri, HEB, HEA, köşebent, lama, silme, kare, NPU, NPI, IPE. Boru, profil ve uzun ürünlerde stok, satış biriminden bağımsız olarak hem kg hem adet/metre olarak tutulur; satış iki birimden biriyle yapılabilir. Sevk ve fatura kantar gerçek kg ile yapılır; teorik kg yalnız kontrol ve fark uyarısıdır. Aile alanları, değer listeleri ve standart ağırlıklar Claude tarafından araştırılıp taslak olarak hazırlanır; üretim/satış sorumlusu düzeltir, [KİŞİ] onaylayıp yayımlar; onaysız yayımlanmaz.",
+   "text": "GDC ilk kullanım aileleri: sıcak hadde rulo/sac, soğuk hadde ve kaplamalı (galvaniz, boyalı), dilinmiş bant, boru/profil (ERW), inşaat demiri, HEB, HEA, köşebent, lama, silme, kare, NPU, NPI, IPE. Boru, profil ve uzun ürünlerde stok, satış biriminden bağımsız olarak hem kg hem adet/metre olarak tutulur; sevkte her iki miktar kaydedilir. Ürün kartında siparişin varsayılan satış (fiyat) birimi seçilir; sipariş sırasında satır bazında değiştirilebilir (ALS-D51/ALS-D60'ın satış karşılığı). Fatura, siparişten çektiği satırın biriminde kesilir: adet fiyatlı satır sevk edilen adetle, kg fiyatlı satır kantarın gerçek kg'ı ile faturalanır (soru 77); teorik kg yalnız kontrol ve fark uyarısıdır. Aile alanları, değer listeleri ve standart ağırlıklar Claude tarafından araştırılıp taslak olarak hazırlanır; üretim/satış sorumlusu düzeltir, [KİŞİ] onaylayıp yayımlar; onaysız yayımlanmaz.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 119
+    "line": 121
    },
    "also_seen_in": [],
    "scope": {
     "area": "Ürün aileleri ve çift stok miktarı (Q-UNITS'i kısmen kapatır; KIM-D44–D46'yı uygular)",
     "affected": "Ürün aile tanımları, stok, satış, sevk"
    },
-   "references": [],
+   "references": [
+    "ALS-D51",
+    "ALS-D60"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_adayi",
@@ -49025,7 +49030,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 120
+    "line": 122
    },
    "also_seen_in": [],
    "scope": {
@@ -49054,7 +49059,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 121
+    "line": 123
    },
    "also_seen_in": [],
    "scope": {
@@ -49083,7 +49088,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 122
+    "line": 124
    },
    "also_seen_in": [],
    "scope": {
@@ -49112,7 +49117,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 123
+    "line": 125
    },
    "also_seen_in": [],
    "scope": {
@@ -49143,7 +49148,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 124
+    "line": 126
    },
    "also_seen_in": [],
    "scope": {
@@ -49172,7 +49177,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 125
+    "line": 127
    },
    "also_seen_in": [],
    "scope": {
@@ -49201,7 +49206,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 126
+    "line": 128
    },
    "also_seen_in": [],
    "scope": {
@@ -49230,7 +49235,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 127
+    "line": 129
    },
    "also_seen_in": [],
    "scope": {
@@ -49261,7 +49266,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 128
+    "line": 130
    },
    "also_seen_in": [],
    "scope": {
@@ -49290,7 +49295,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 129
+    "line": 131
    },
    "also_seen_in": [],
    "scope": {
@@ -49319,7 +49324,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 130
+    "line": 132
    },
    "also_seen_in": [],
    "scope": {
@@ -49348,7 +49353,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 131
+    "line": 133
    },
    "also_seen_in": [],
    "scope": {
@@ -49377,7 +49382,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 132
+    "line": 134
    },
    "also_seen_in": [],
    "scope": {
@@ -49406,7 +49411,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 133
+    "line": 135
    },
    "also_seen_in": [],
    "scope": {
@@ -49435,7 +49440,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 134
+    "line": 136
    },
    "also_seen_in": [],
    "scope": {
@@ -49466,7 +49471,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 135
+    "line": 137
    },
    "also_seen_in": [],
    "scope": {
@@ -49495,7 +49500,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 136
+    "line": 138
    },
    "also_seen_in": [],
    "scope": {
@@ -49524,7 +49529,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 137
+    "line": 139
    },
    "also_seen_in": [],
    "scope": {
@@ -49553,7 +49558,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 138
+    "line": 140
    },
    "also_seen_in": [],
    "scope": {
@@ -49582,7 +49587,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 139
+    "line": 141
    },
    "also_seen_in": [],
    "scope": {
@@ -49611,7 +49616,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 140
+    "line": 142
    },
    "also_seen_in": [],
    "scope": {
@@ -49640,7 +49645,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 141
+    "line": 143
    },
    "also_seen_in": [],
    "scope": {
@@ -49669,7 +49674,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 142
+    "line": 144
    },
    "also_seen_in": [],
    "scope": {
@@ -49702,7 +49707,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 143
+    "line": 145
    },
    "also_seen_in": [],
    "scope": {
@@ -49731,7 +49736,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 144
+    "line": 146
    },
    "also_seen_in": [],
    "scope": {
@@ -49760,7 +49765,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 145
+    "line": 147
    },
    "also_seen_in": [],
    "scope": {
@@ -49789,7 +49794,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 146
+    "line": 148
    },
    "also_seen_in": [],
    "scope": {
@@ -49820,7 +49825,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 147
+    "line": 149
    },
    "also_seen_in": [],
    "scope": {
@@ -49853,7 +49858,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 148
+    "line": 150
    },
    "also_seen_in": [],
    "scope": {
