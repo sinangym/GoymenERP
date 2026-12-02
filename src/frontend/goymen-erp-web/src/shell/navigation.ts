@@ -150,6 +150,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'accounting.purchase-cost-differences.prepare',
   'accounting.purchase-cost-differences.approve',
   'inventory.opening-stock.record',
+  'inventory.opening-stock.approve',
   'inventory.stock-positions.list',
   'inventory.subcontract-allocations.release-unused',
   'inventory.stock-transfer.write',
@@ -395,6 +396,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'inventory.transfer-loss.work-decision': '',
   'inventory.opening-cost.work-decision': '',
   'inventory.opening-stock.record': 'Açılış stokları',
+  'inventory.opening-stock.approve': 'Açılış partisi onayları',
   'inventory.stock-positions.list': 'Stok / Malzeme Pozisyonu',
   'inventory.subcontract-allocations.release-unused': 'Kullanılmayan fason ayırmayı bırak',
   'inventory.stock-transfer.write': 'Depo transferi planlama',
@@ -698,6 +700,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       // KIM-D34: the group-wide login attempt limit is a sign-in security setting inside Sistem Yönetimi.
       'settings.login-rate-limit.manage',
       'inventory.opening-stock.record',
+      'inventory.opening-stock.approve',
     ],
     subheadings: {
       'organization.sites.list': 'Ana Veriler',

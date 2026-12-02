@@ -107,7 +107,7 @@ public sealed partial class InventoryStore
                 throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.HashMismatch);
             // YOL-D51 / FNS-D23: the preparer never decides their own file (the schema enforces it too).
             if (string.Equals(row.SubmittedBy, metadata.ActorId.Trim(), StringComparison.Ordinal))
-                throw new InventoryOpeningBatchException(403, InventoryOpeningBatchCodesV1.SelfDecision);
+                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.SelfDecision);
             var before = JsonSerializer.Serialize(OpeningBatchView(row), Json);
             row.Status = request.Approve ? BatchApproved : BatchRejected;
             row.DecidedBy = metadata.ActorId.Trim();

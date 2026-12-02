@@ -699,7 +699,8 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     expect(NAV_CAPABILITIES.filter((entry) => entry === OPENING)).toHaveLength(1)
     const owners = NAV_GROUPS.filter((group) => group.entries.includes(OPENING))
     expect(owners.map((group) => group.label)).toEqual(['Ayarlar'])
-    expect(owners[0].entries.at(-1)).toBe(OPENING)
+    // P2-b (YOL-D51): the opening batch approver's queue closes the same "İlk kurulum ve veri aktarımı" section.
+    expect(owners[0].entries.slice(-2)).toEqual([OPENING, CAPABILITY.inventoryOpeningBatchApprove])
     expect(NAV_GROUPS.find((group) => group.id === 'product')?.entries)
       .toEqual([CAPABILITY.productItemsList, CAPABILITY.productPaintMemberships])
     expect(NAV_GROUPS.find((group) => group.id === 'stock-logistics')?.entries)

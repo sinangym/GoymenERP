@@ -1,0 +1,129 @@
+import type { OpeningBatchStatus } from './openingBatchContract'
+
+/** P2-b (YOL-D51, YOL-D54): Turkish texts of the opening batch screens; the server's closed codes map to these. */
+export const OPENING_BATCH_TEXT = {
+  eyebrow: 'P2-B-OPENING-BATCH',
+  uploadTitle: 'Toplu açılış stoku (dosyadan)',
+  uploadIntro: 'ERP açılış şablonundaki (stock-opening-count) CSV dosyasını seçin. Önizleme hiçbir şey yazmaz; '
+    + 'sorunsuz dosya gönderildikten sonra başka bir yetkili kişi dosyanın tamamını onaylar veya reddeder.',
+  fileLabel: 'Açılış sayım dosyası (CSV)',
+  countedOnLabel: 'Sayım tarihi',
+  previewAction: 'Önizle',
+  previewing: 'Dosya denetleniyor…',
+  submitAction: 'Onaya gönder',
+  submitting: 'Gönderiliyor…',
+  resendAction: 'Aynı anahtarla yeniden gönder',
+  previewTitle: 'Önizleme',
+  linesLabel: 'Satır',
+  totalKgLabel: 'Toplam kg',
+  hashLabel: 'İçerik özeti (SHA-256)',
+  locationsTitle: 'Lokasyon toplamları',
+  locationColumn: 'Lokasyon',
+  piecesColumn: 'Parça',
+  kgColumn: 'Kg',
+  issuesTitle: 'Düzeltilmesi gereken satırlar',
+  noIssues: 'Sorun yok; dosya onaya gönderilebilir.',
+  lineColumn: 'Satır',
+  fieldColumn: 'Alan',
+  reasonColumn: 'Sorun',
+  submittedTitle: 'Dosya onaya gönderildi',
+  submittedReplay: 'Bu dosya aynı anahtarla daha önce gönderilmişti; kayıtlı parti gösteriliyor.',
+  openBatch: 'Parti durumunu aç',
+  homeLink: '← Açılış stokları',
+  fileTooLarge: 'Dosya 8 MB sınırını aşıyor.',
+  fileUnreadable: 'Dosya okunamadı; yeniden seçin.',
+  fileRequired: 'Bir dosya ve geçerli bir sayım tarihi seçin.',
+  fileChanged: 'Dosya veya tarih önizlemeden sonra değişti; yeniden önizleyin.',
+  statusTitle: 'Açılış partisi',
+  statusLabel: 'Durum',
+  fileNameLabel: 'Dosya',
+  submittedByLabel: 'Gönderen',
+  submittedAtLabel: 'Gönderilme',
+  decidedByLabel: 'Karar veren',
+  decidedAtLabel: 'Karar zamanı',
+  reasonLabel: 'Gerekçe',
+  queueTitle: 'Açılış partisi onayları',
+  queueIntro: 'Onay bekleyen açılış dosyaları. Kendi gönderdiğiniz dosyaya karar veremezsiniz.',
+  queueEmpty: 'Onay bekleyen açılış dosyası yok.',
+  reviewAction: 'İncele',
+  approveAction: 'Partiyi onayla ve stoka kaydet',
+  rejectAction: 'Partiyi reddet',
+  rejectReasonLabel: 'Ret gerekçesi',
+  deciding: 'Karar kaydediliyor…',
+  approvedResult: (recorded: number) => `Parti onaylandı; ${recorded} parça açılış stoku olarak kaydedildi.`,
+  rejectedResult: 'Parti reddedildi; stoka hiçbir şey yazılmadı.',
+  decisionReplay: 'Bu karar aynı anahtarla daha önce kaydedilmişti.',
+  unknownOutcome: 'Sonuç bilinmiyor (bağlantı veya sunucu yanıtı). Aynı anahtarla yeniden göndermek güvenlidir.',
+} as const
+
+export const OPENING_BATCH_STATUS_TEXT: Readonly<Record<OpeningBatchStatus, string>> = {
+  Submitted: 'Onay bekliyor',
+  Approved: 'Onaylandı',
+  Rejected: 'Reddedildi',
+}
+
+/** The column names of the template as the user sees them. */
+export const OPENING_BATCH_FIELD_TEXT: Readonly<Record<string, string>> = {
+  '*': 'Satırın tamamı',
+  sourceSystem: 'Kaynak sistem',
+  sourceId: 'Kaynak kimliği',
+  locationCode: 'Lokasyon kodu',
+  labelCode: 'Etiket kodu',
+  productLegacyCode: 'Ürün eski kodu',
+  heatNumber: 'Döküm no',
+  coilNumber: 'Rulo no',
+  quantityKg: 'Kg',
+  baseQuantity: 'Temel birim miktarı',
+  ownerPartyCode: 'Sahip cari kodu',
+}
+
+/** Per-line reason codes (`InventoryOpeningBatchCodesV1`). */
+export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
+  inventory_opening_batch_file_invalid: 'Sütun sayısı şablonla uyuşmuyor.',
+  required: 'Zorunlu alan boş.',
+  too_long: 'Değer çok uzun veya geçersiz karakter içeriyor.',
+  duplicate_in_file: 'Dosyada tekrar ediyor.',
+  source_already_loaded: 'Bu kaynak kaydı daha önce yüklendi.',
+  location_unknown: 'Lokasyon kodu bu şirkette yok.',
+  location_inactive: 'Lokasyon pasif.',
+  location_external: 'Dış lokasyona açılış stoku yazılamaz.',
+  product_unknown: 'Ürün eski kodu tanınmıyor.',
+  product_not_eligible: 'Ürün bu tarihte stokta izlenemiyor.',
+  label_code_taken: 'Etiket kodu başka bir etikette kullanılıyor.',
+  quantity_invalid: 'Kg pozitif ve en çok 3 ondalıklı olmalı.',
+  base_unit_not_supported: 'Temel birimli açılış bu sürümde desteklenmiyor.',
+  owner_party_not_supported: 'Müşteri malı açılışı bu sürümde desteklenmiyor.',
+}
+
+/** Whole-request refusal codes (`InventoryOpeningBatchHttpCodesV1`). */
+export const OPENING_BATCH_PROBLEM_TEXT: Readonly<Record<string, string>> = {
+  inventory_opening_batch_empty: 'Dosya boş veya yalnız başlık satırı içeriyor.',
+  inventory_opening_batch_file_invalid: 'Dosya adı, tarih veya CSV biçimi geçersiz.',
+  inventory_opening_batch_header_invalid: 'Başlık satırı ERP açılış şablonuyla birebir aynı değil.',
+  inventory_opening_batch_too_large: 'Dosya boyut veya satır sınırını aşıyor.',
+  inventory_opening_batch_reason_required: 'Ret için gerekçe yazın.',
+  inventory_opening_batch_has_issues: 'Dosyada düzeltilmesi gereken satırlar var; hiçbir şey kaydedilmedi.',
+  inventory_opening_batch_hash_mismatch: 'Dosya önizlemeden sonra değişti; yeniden önizleyin.',
+  inventory_opening_batch_not_found: 'Parti bulunamadı.',
+  inventory_opening_batch_version_conflict: 'Parti siz bakarken değişti; listeyi yenileyin.',
+  inventory_opening_batch_already_decided: 'Bu partiye zaten karar verilmiş.',
+  inventory_opening_batch_self_decision: 'Kendi gönderdiğiniz partiye karar veremezsiniz.',
+  source_already_loaded: 'Dosyadaki bir kaynak kaydı bu arada yüklendi; yeniden önizleyin.',
+  idempotency_conflict: 'Aynı istek anahtarı farklı içerikle kullanılmış; formu yenileyin.',
+  validation_failed: 'İstek biçimi geçersiz.',
+}
+
+export function openingBatchIssueText(code: string): string {
+  return OPENING_BATCH_ISSUE_TEXT[code] ?? `Tanınmayan sorun kodu: ${code}`
+}
+
+export function openingBatchFieldText(field: string): string {
+  return OPENING_BATCH_FIELD_TEXT[field] ?? field
+}
+
+export function openingBatchProblemText(status: number, code: string | null): string {
+  if (status === 401) return 'Oturumunuz sona erdi; yeniden giriş yapın.'
+  if (status === 403) return 'Bu işlem için yetkiniz yok.'
+  if (code !== null && OPENING_BATCH_PROBLEM_TEXT[code] !== undefined) return OPENING_BATCH_PROBLEM_TEXT[code]
+  return `İstek reddedildi (HTTP ${status}${code === null ? '' : `, ${code}`}).`
+}

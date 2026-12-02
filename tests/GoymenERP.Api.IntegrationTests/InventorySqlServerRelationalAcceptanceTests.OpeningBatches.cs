@@ -67,7 +67,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
         var approve = new DecideInventoryOpeningBatchV1(true, submitted.Version, submitted.ContentSha256, null);
         await using (var scope = BatchService(run, submitter, codes))
-            Assert.Equal((403, InventoryOpeningBatchCodesV1.SelfDecision), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.SelfDecision), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
                 () => scope.Service.DecideAsync(submitted.BatchId, approve, Metadata(run, "self", "corr-self") with { ActorId = submitter.ToString("D") }, default))));
         await using (var scope = BatchService(run, approver, codes))
         {

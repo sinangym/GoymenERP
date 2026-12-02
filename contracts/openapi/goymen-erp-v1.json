@@ -58243,6 +58243,7 @@
               "idempotency_conflict",
               "inventory_opening_batch_already_decided",
               "inventory_opening_batch_hash_mismatch",
+              "inventory_opening_batch_self_decision",
               "inventory_opening_batch_version_conflict",
               "organization.company.setup_pending",
               "source_already_loaded"
@@ -58569,6 +58570,7 @@
               "idempotency_conflict",
               "inventory_opening_batch_already_decided",
               "inventory_opening_batch_hash_mismatch",
+              "inventory_opening_batch_self_decision",
               "inventory_opening_batch_version_conflict",
               "organization.company.setup_pending",
               "source_already_loaded"

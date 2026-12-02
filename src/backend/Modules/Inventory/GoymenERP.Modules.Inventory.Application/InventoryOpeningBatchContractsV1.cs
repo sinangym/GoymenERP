@@ -151,8 +151,8 @@ public static class InventoryOpeningBatchHttpCodesV1
     public static IReadOnlyList<string> Status409Codes { get; } =
     [
         InventoryOpeningBatchCodesV1.AlreadyDecided, InventoryOpeningBatchCodesV1.HashMismatch,
-        InventoryOpeningBatchCodesV1.SourceAlreadyLoaded, InventoryOpeningBatchCodesV1.VersionConflict,
-        InventoryOpeningCodesV1.IdempotencyConflict,
+        InventoryOpeningBatchCodesV1.SelfDecision, InventoryOpeningBatchCodesV1.SourceAlreadyLoaded,
+        InventoryOpeningBatchCodesV1.VersionConflict, InventoryOpeningCodesV1.IdempotencyConflict,
     ];
 
     public static IReadOnlyList<string> Status422Codes { get; } = [InventoryOpeningBatchCodesV1.HasIssues];
