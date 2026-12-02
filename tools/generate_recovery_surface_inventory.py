@@ -113,7 +113,7 @@ EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2016
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '88c30023247eba524e4c29b9f5dbf1b570f9141acc3d3dd85fd4acd585913217'
+    '14b125895403e3bfd00cef803d421dcca28cb4746561a7b0ed05c8b7e4287bb5'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1786,7 +1786,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     'src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsTransferDepartureOwner.cs': '5f4b17b228d7cb9211c38fd4e1d99dfcd07afaae983f5c773ec6a6a55f698e4c',
     'src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanyOpeningV1.cs': 'ca610ba6233dbea7440c294f76c53bc3718a0e6b5c834bbe308fcca284ef0ac9',
     'src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/PriceLists/ProductPaintMembershipService.cs': 'f92ce179bcb00200f361a6ff41ea5e1eb27840db9ff54f22966c8192d9b35355',
-    'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.IncomingInvoices.cs': '577495faed3c9e35d52ad5b9cf4692862a48de3b704cca95a68c05d6bc02dc3e',
+    'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.IncomingInvoices.cs': '16db6c6d48218dcd25a29cc2b66100be6cf56dbee4fec279104c5327b75c8318',
     'src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.InvoiceImports.cs': '087ef79936d91f86345379055410440d9d398fac469ee49452c11da0e5e24249',
     'src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SubcontractLifecycle.cs': '583995aaf2ce4411664bda8e31e726079d86a6176a3e0b3baf3a35b8e976a789',
     # W8 actual Finance outbox owner sources; technical inventory, K3 review pending.
