@@ -37,11 +37,14 @@ import { AccountStatusControl, AccountStatusRecoveryNotice } from './AccountStat
 import { CariCompanyRelationships } from './CariCompanyRelationships'
 import { CariTaxIdentityPanel } from './CariTaxIdentityPanel'
 import { CariTradeNamePanel } from './CariTradeNamePanel'
+import { CariGroupCompanyLinkPanel } from './CariGroupCompanyLinkPanel'
 import { CariLegalNamePanel } from './CariLegalNamePanel'
 import { CariMergePanel } from './CariMergePanel'
 import { CariIdentityHistoryPanel, IDENTITY_HISTORY_QUERY_KIND } from './CariIdentityHistoryPanel'
 import { CariCustomerGroupPanel } from './CariCustomerGroupPanel'
 import { CariEDocumentPanel } from './CariEDocumentPanel'
+import { CariPartyIbanPanel } from './CariPartyIbanPanel'
+import { PARTY_IBAN_CAPABILITY } from './partyIban'
 import {
   armTaxIdentityDiscard,
   forgetTaxIdentityAttempt,
@@ -63,6 +66,7 @@ import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { useCompanyDirectory } from '../shell/useShellOrchestrator'
 import { StateBlock } from '../shell/StateBlock'
 import styles from './CariDetailPage.module.css'
+import { RecordNotesSection } from '../work/RecordNotesSection'
 
 /** See CariListPage: a contract refusal is about this client, never about the record. */
 const CONTRACT_PROBLEM_CODES = new Set<string>([
@@ -381,6 +385,7 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
     <section aria-labelledby="cari-detail-heading" className={styles.page}>
       <h1 id="cari-detail-heading">{detail.legalName}</h1>
       <BackToList />
+      <RecordNotesSection recordType="counterparty" recordId={detail.id} />
 
       {/**
         * TWO SECTIONS, and the split is not cosmetic.
@@ -437,6 +442,15 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             onChanged={onNamesChanged}
           />
         ) : null}
+        {/* YOL-D31 (WP14): which Göymen group company this party is — the intercompany report's only definition. */}
+        {namespace !== null && activeCompanyId !== null ? (
+          <CariGroupCompanyLinkPanel
+            partyId={detail.id}
+            companyId={activeCompanyId}
+            namespace={namespace}
+            contractContext={contractContext}
+          />
+        ) : null}
         {namespace !== null && activeCompanyId !== null ? (
           <CariTaxIdentityPanel
             partyId={detail.id}
@@ -449,6 +463,7 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             unmerge). Its own read, bound to the selected company. */}
         {namespace !== null && activeCompanyId !== null ? (
           <CariMergePanel
+            entryGeneration={entryGeneration}
             partyId={detail.id}
             companyId={activeCompanyId}
             namespace={namespace}
@@ -522,6 +537,12 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             namespace={namespace}
             contractContext={contractContext}
           />
+        ) : null}
+        {/* FNS-D121: the cari IBAN list in the selected company (Confidential, its own read and manage names). */}
+        {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId &&
+        hasCapability(shell, PARTY_IBAN_CAPABILITY.read) ? (
+          <CariPartyIbanPanel partyId={detail.id} companyId={activeCompanyId} namespace={namespace}
+            canManage={hasCapability(shell, PARTY_IBAN_CAPABILITY.manage)} />
         ) : null}
         {/* F018 §L3: Finance's credit limit and collateral figures of this account. Read only; Finance owns them. */}
         {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId &&

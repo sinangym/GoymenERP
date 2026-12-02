@@ -29,7 +29,7 @@ public sealed class FinanceOfficialInvoiceIdentityClaimPersistenceModelTests
     }
 
     [Fact]
-    public void Each_identity_generation_is_unique_per_company_and_the_holder_is_an_uploaded_file()
+    public void Each_identity_generation_is_unique_per_company_and_the_holder_is_a_Finance_admission_receipt()
     {
         using var context = Context();
         var claims = context.GetService<IDesignTimeModel>().Model
@@ -40,7 +40,7 @@ public sealed class FinanceOfficialInvoiceIdentityClaimPersistenceModelTests
         Assert.Equal(["CompanyId", "IdentityKind", "IdentityValue", "Generation"],
             unique.Properties.Select(property => property.Name));
         Assert.Contains(claims.GetForeignKeys(), key =>
-            key.PrincipalEntityType.ClrType == typeof(FinanceOfficialInvoiceImportBatchRow)
+            key.PrincipalEntityType.ClrType == typeof(FinanceOpenItemSourceBatchRow)
             && key.DeleteBehavior == DeleteBehavior.Restrict
             && key.Properties.Select(property => property.Name).SequenceEqual(
                 [nameof(FinanceOfficialInvoiceIdentityClaimRow.CompanyId),
@@ -108,6 +108,36 @@ public sealed class FinanceOfficialInvoiceIdentityClaimPersistenceModelTests
         Assert.Contains("[finance].[OfficialInvoiceIdentityClaims]", guard, StringComparison.Ordinal);
         Assert.Contains("forward fix", guard, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+    }
+
+    [Fact]
+    public void Admission_receipt_FK_migration_refuses_orphans_and_has_a_native_holder_forward_fix_Down()
+    {
+        using var context = Context();
+        Assert.Equal(new[] { "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts",
+                "20261128150123_AddNonCashCreditActuals", "20261128175517_AddVerifiedBankTransactionClaims",
+                "20261129132840_AddBankStatementRegisteredCounterpartyIbans",
+                "20261129143902_ScopeBankStatementTransferMatchesToAccountLegs",
+                "20261129170457_RequireParsedBankStatementEvidence",
+                "20261129213530_RetainInvoiceEconomicDates", "20261129220448_RetainAllocationEconomicDates",
+                "20261129224042_RetainCancellationEconomicDates" },
+            context.Database.GetMigrations().TakeLast(9));
+        Assert.False(context.Database.HasPendingModelChanges());
+        var migration = new BindOfficialInvoiceClaimsToAdmissionReceipts();
+        var up = Assert.IsType<SqlOperation>(migration.UpOperations[0]).Sql;
+        var down = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 51373", up);
+        Assert.Contains("[finance].[OpenItemSourceBatches]", up);
+        Assert.Contains("without backfill", up);
+        Assert.Contains("THROW 51374", down);
+        Assert.Contains("[finance].[OfficialInvoiceImportBatches]", down);
+        Assert.Contains("forward fix", down);
+        Assert.Single(migration.UpOperations.OfType<SqlOperation>());
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        var foreignKey = Assert.Single(migration.UpOperations.OfType<AddForeignKeyOperation>());
+        Assert.Equal("OpenItemSourceBatches", foreignKey.PrincipalTable);
+        Assert.Equal(new[] { "CompanyId", "HolderBatchId" }, foreignKey.Columns);
+        Assert.Equal(new[] { "CompanyId", "Id" }, foreignKey.PrincipalColumns);
     }
 
     private static FinanceDbContext Context()

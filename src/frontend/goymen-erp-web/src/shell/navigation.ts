@@ -29,6 +29,7 @@ import type { PriceListCapabilityId } from '../product/priceLists/capabilities'
  */
 /** Exported for `navEntryPointInvariant.test.ts`: the nav list and the label table must agree. */
 export const NAV_CAPABILITIES: readonly CapabilityId[] = [
+  'work.delegations.manage',
   'finance.credits.workspace',
   'finance.official-sales-invoices.record',
   'finance.official-sales-invoices.approve',
@@ -73,6 +74,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'finance.party-ledger.accounting',
   'finance.party-ledger.cari',
   'finance.party-balance-transfers.record',
+  'finance.bank-statements.read',
   /**
    * Listed together with the route that serves it, on purpose: a nav entry whose route
    * is not mounted is a link to the not-found block. It still renders only where the
@@ -138,6 +140,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'accounting.periods.list',
   'accounting.journals.list',
   'accounting.posting-queues',
+  'accounting.fiscal-classifications.manage',
   'accounting.source-vouchers.list',
   'accounting.posting-mappings.read',
   'accounting.invoiced-shipment-costs.prepare',
@@ -173,6 +176,7 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
    * under K5, and each detail is reached from a row. Submit and approve are controls inside their
    * respective details, never routes or navigation items.
    */
+  'purchasing.unordered-acceptances.record',
   'purchasing.requests.list',
   'purchasing.orders.list',
   'purchasing.invoices.list',
@@ -206,6 +210,10 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'settings.finance-opening-period.manage',
   'settings.manufacturing-scrap-cost.manage',
   'settings.notification-retention.manage',
+  'settings.work-approval-duration.manage',
+  'settings.ai-gateway.manage',
+  'settings.legal-deadline-calendar.manage',
+  'settings.legal-deadlines.read',
   'settings.document-number-series.manage',
   'settings.finance-policies.prepare',
   'settings.cash-count-difference-policies.prepare',
@@ -231,7 +239,10 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
 
 /** Nav label per capability. Only rendered when the server granted the capability. */
 export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
+  'work.delegations.manage': 'Work yönetimi',
   'cari.parties.list': 'Cari Kartlar',
+  'cari.tax-identity-change.work-decision': '',
+  'cari.legal-name-change.work-decision': '',
   // No nav entry, and this one is a DECISION rather than the usual "reached from a row": K5 (Sinan,
   // 20 Eylül 2026, #66 5748258299) puts creation inside the relevant list as a single authorised
   // "Yeni …" action and names cari among the modules whose parallel sidebar-create must not be
@@ -263,7 +274,21 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'organization.work-centers.detail': '',
   // ORG-05: its only entry point is the sidebar.
   'organization.company.tax-id': 'Şirket Vergi Numarası',
+  'organization.company-tax-id-change.work-decision': '',
   'sales.drafts.list': 'Satış Siparişleri',
+  'identity.access-grant-request.work-decision': '',
+  'sales.contract-discount.work-decision': '',
+  'sales.customer-return.work-decision': '',
+  'sales.remainder-change.work-decision': '',
+  'sales.risk-exception.work-decision': '',
+  'sales.over-delivery-request.work-decision': '',
+  'sales.discount-exception.work-decision': '',
+  'sales.price-floor-exception.work-decision': '',
+  'sales.quote-conversion-request.work-decision': '',
+  'sales.request.work-decision': '',
+  'sales.order-draft.work-decision': '',
+  'sales.invoice.work-decision': '',
+  'sales.subcontract-invoice.work-decision': '',
   // K5: creation is reached through the list's authorised action, never a parallel sidebar entry.
   'sales.drafts.create': '',
   // Nor this one: the 360 is reached from a list row, never from the sidebar.
@@ -284,6 +309,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   // `NAV_CAPABILITIES` gains exactly ONE Manufacturing entry.
   'manufacturing.orders.detail': '',
   // K5: creation is reached from the order list; detail is reached from the saved plan result.
+  'manufacturing.plans.work-decision': '',
   'manufacturing.plans.create': '',
   'manufacturing.plans.detail': '',
   // MFG-PLAN-LIST: reached from the order list and plan detail, so the sidebar keeps ONE Manufacturing entry.
@@ -300,6 +326,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'finance.party-ledger.accounting': 'Cari Hesaplar',
   'finance.party-ledger.cari': 'Cari Hesap Takibi',
   'finance.party-balance-transfers.record': 'Cari Bakiye Devri',
+  'finance.bank-statements.read': 'Banka Ekstresi',
   'finance.receipts.reverse.approve': 'Ters Kayıt Onayları',
   'finance.bank-accounts.list': 'Banka Hesapları',
   // None of these three: the new draft is entered from a Cari account, the detail from a list row and
@@ -317,6 +344,26 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'finance.credit-limits.list': 'Kredi Limitleri',
   'finance.collaterals.list': 'Müşteri Teminatları',
   'finance.opening-balances.list': 'Açılış Bakiyeleri',
+  'finance.manual-bank-payment.work-decision': '',
+  'price-lists.price-list-version.work-decision': '',
+  'price-lists.package-standard-version.work-decision': '',
+  'finance.bank-account-iban-change.work-decision': '',
+  'finance.bank-account.work-decision': '',
+  'finance.party-credit-limit.work-decision': '',
+  'finance.credit-movement.work-decision': '',
+  'finance.cash-exchange-book-value.work-decision': '',
+  'finance.bank-credit-limit.work-decision': '',
+  'finance.opening-balance.work-decision': '',
+  'finance.opening-balance-reversal.work-decision': '',
+  'finance.expense-payment.work-decision': '',
+  'finance.manual-bank-payment-reversal.work-decision': '',
+  'finance.manual-receipt-reversal.work-decision': '',
+  'finance.official-sales-invoice.work-decision': '',
+  'finance.official-invoice-import.work-decision': '',
+  'finance.cash-account.work-decision': '',
+  'finance.cash-account-passivation.work-decision': '',
+  'finance.cash-account-reactivation.work-decision': '',
+  'finance.credit-account.work-decision': '',
   'finance.credits.workspace': 'Krediler',
   'finance.official-sales-invoices.record': 'Resmî satış faturaları',
   'finance.official-sales-invoices.approve': 'Resmî satış faturası onayları',
@@ -329,6 +376,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'accounting.periods.list': 'Muhasebe Dönemleri',
   'accounting.journals.list': 'Muhasebe Fişleri',
   'accounting.posting-queues': 'Muhasebe Kontrol',
+  'accounting.fiscal-classifications.manage': 'Mali sınıflandırma',
   // Staged until the actual M-06 browser acceptance; no sidebar publication yet.
   'accounting.trial-balance': '',
   'accounting.source-vouchers.list': 'Kaynak fişler',
@@ -341,6 +389,11 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'accounting.purchase-cost-differences.approve': 'Alış maliyeti farkı onayı',
   // NAV-OPENING-01: the one-time opening count is set-up work, drawn under Ayarlar (see NAV_GROUPS). Same route,
   // same capability; only the sidebar place and its wording changed.
+  'inventory.transfer-overage.work-decision': '',
+  'inventory.stock-scrap.work-decision': '',
+  'inventory.stock-count.work-decision': '',
+  'inventory.transfer-loss.work-decision': '',
+  'inventory.opening-cost.work-decision': '',
   'inventory.opening-stock.record': 'Açılış stokları',
   'inventory.stock-positions.list': 'Stok / Malzeme Pozisyonu',
   'inventory.subcontract-allocations.release-unused': 'Kullanılmayan fason ayırmayı bırak',
@@ -377,6 +430,10 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'settings.finance-opening-period.manage': 'Finans açılış dönemi',
   'settings.manufacturing-scrap-cost.manage': 'Fire maliyete katılımı',
   'settings.notification-retention.manage': 'Bildirim etkinlik süresi',
+  'settings.work-approval-duration.manage': 'Onay süreleri',
+  'settings.ai-gateway.manage': 'Yapay zekâ yönetimi',
+  'settings.legal-deadline-calendar.manage': 'Yasal süre takvimi',
+  'settings.legal-deadlines.read': 'Yaklaşan yasal süreler',
   'settings.document-number-series.manage': 'Belge numara serileri',
   'settings.finance-policies.prepare': 'Finans onay politikaları',
   'settings.cash-count-difference-policies.prepare': 'Kasa sayım fark politikaları',
@@ -393,6 +450,18 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'accounting.normal-journal-drafts.create': '',
   'accounting.normal-journal-drafts.detail': '',
   'accounting.normal-journal-drafts.approve': '',
+  'accounting.manufacturing-cost-difference.work-decision': '',
+  'accounting.invoice-line-cogs-correction.work-decision': '',
+  'accounting.inventory-cost-cancellation.work-decision': '',
+  'accounting.source-voucher.work-decision': '',
+  'accounting.invoiced-shipment-cost.work-decision': '',
+  'accounting.purchase-cost-difference.work-decision': '',
+  'accounting.posting-mapping.work-decision': '',
+  'accounting.approved-source-catalog.work-decision': '',
+  'accounting.journal-reversal.work-decision': '',
+  'accounting.period-opening.work-decision': '',
+  'accounting.period-reopening.work-decision': '',
+  'accounting.normal-journal-draft.work-decision': '',
   'logistics.instructions.list': 'Yükleme Talimatları',
   'logistics.subcontract-deliveries.list': 'Fason teslimler',
   'logistics.subcontract-deliveries.create': '',
@@ -410,8 +479,19 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   // AT-025: one sidebar entry per section, because each section is its own grant.
   'logistics.operations-work.sales': 'Operasyon işleri — Satış',
   'logistics.operations-work.purchase': 'Operasyon işleri — Satın alma',
+  'logistics.dispatch-note.work-decision': '',
+  'logistics.customer-return.work-decision': '',
+  'logistics.weighing-difference.work-decision': '',
+  'logistics.plan-excess.work-decision': '',
   'logistics.shipments.plan-excess.approve': 'Plan üstü sevk onayı',
   'logistics.transfer-departures.record': 'Transfer çıkışları',
+  'purchasing.request.work-decision': '',
+  'purchasing.order.work-decision': '',
+  'purchasing.supplier-return-cost-exception.work-decision': '',
+  'purchasing.goods-receipt-batch.work-decision': '',
+  'purchasing.invoice-variance.work-decision': '',
+  'purchasing.service-order.work-decision': '',
+  'purchasing.unordered-acceptances.record': 'Siparişsiz kabul',
   'purchasing.requests.list': 'Satın alma talepleri',
   // K5: create is reached through the list's single action; detail is reached from a row.
   'purchasing.requests.create': '',
@@ -446,6 +526,7 @@ export const NAV_PURPOSE_CAPABILITIES: Readonly<Partial<Record<NavEntryId, reado
 }
 
 export type NavGroupId =
+  | 'work'
   | 'sales'
   | 'purchasing'
   | 'manufacturing'
@@ -472,7 +553,7 @@ export interface NavGroup {
  * The sidebar's work-area groups, in drawn order. KLN-D1/D2 (Sinan, 3 November 2026,
  * `docs/decisions/SINAN_KARARLARI_2026-11-03_MENU.md`) replaced the UX v1.2 order: Satış · Satın Alma · Üretim ·
  * Stok & Lojistik · Ürün & Hizmet · Cari · Finans & Hazine · Muhasebe · Ayarlar (Ana Veriler / Sistem Yönetimi).
- * Çalışma Merkezi, Belgeler and Raporlar are menu headings in KLN-D1 too, but no published entry belongs to them
+ * Belgeler and Raporlar are menu headings in KLN-D1 too, but no published entry belongs to them
  * yet, so they are not drawn (below). "Ana sayfa" is not a group: it is the single `NAV_HOME` link above them.
  * Only WHERE entries are drawn changed; every capability, route and leaf label is the same.
  *
@@ -487,12 +568,13 @@ export interface NavGroup {
  * "Satış siparişleri", "Stok durumu") belong to their pages and are not this package's to change.
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: 'work', label: 'Çalışma Merkezi', entries: ['work.delegations.manage'] },
   {
     id: 'sales',
     label: 'Satış',
     entries: ['sales.requests.list', 'sales.quotes.list', 'sales.drafts.list', 'sales.dispatches.list', 'sales.invoice-candidates.list', 'sales.invoices.list', 'sales.invoices.official-cancellation', 'sales.customer-returns.list', 'sales.reports.view', 'price-lists.list'],
   },
-  { id: 'purchasing', label: 'Satın Alma', entries: ['purchasing.requests.list', 'purchasing.orders.list', 'purchasing.service-orders.list', 'purchasing.invoices.list'] },
+  { id: 'purchasing', label: 'Satın Alma', entries: ['purchasing.requests.list', 'purchasing.orders.list', 'purchasing.unordered-acceptances.record', 'purchasing.service-orders.list', 'purchasing.invoices.list'] },
   { id: 'manufacturing', label: 'Üretim', entries: ['manufacturing.orders.list'] },
   {
     id: 'stock-logistics',
@@ -524,6 +606,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     entries: [
       'finance.credits.workspace',
       'finance.party-balance-transfers.record',
+      'finance.bank-statements.read',
       'finance.official-sales-invoices.record',
       'finance.official-sales-invoices.approve',
       'finance.receipts.list',
@@ -547,7 +630,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'accounting',
     label: 'Muhasebe',
-    entries: ['accounting.journals.list', 'accounting.periods.list', 'accounting.posting-queues', 'accounting.source-vouchers.list', 'accounting.posting-mappings.read', 'accounting.invoiced-shipment-costs.prepare', 'accounting.invoiced-shipment-costs.approve', 'accounting.invoiced-shipment-costs.reverse', 'accounting.invoiced-shipment-costs.reverse-approve', 'accounting.purchase-cost-differences.prepare', 'accounting.purchase-cost-differences.approve', 'finance.party-ledger.accounting',
+    entries: ['accounting.journals.list', 'accounting.periods.list', 'accounting.posting-queues', 'accounting.fiscal-classifications.manage', 'accounting.source-vouchers.list', 'accounting.posting-mappings.read', 'accounting.invoiced-shipment-costs.prepare', 'accounting.invoiced-shipment-costs.approve', 'accounting.invoiced-shipment-costs.reverse', 'accounting.invoiced-shipment-costs.reverse-approve', 'accounting.purchase-cost-differences.prepare', 'accounting.purchase-cost-differences.approve', 'finance.party-ledger.accounting',
       'accounting.manufacturing-cost-differences.prepare', 'accounting.manufacturing-cost-differences.approve',
       'accounting.invoice-line-cogs.prepare', 'accounting.invoice-line-cogs.approve'],
   },
@@ -587,6 +670,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   'settings.finance-opening-period.manage',
   'settings.manufacturing-scrap-cost.manage',
   'settings.notification-retention.manage',
+  'settings.work-approval-duration.manage',
+  'settings.ai-gateway.manage',
+  'settings.legal-deadline-calendar.manage',
+  'settings.legal-deadlines.read',
       'settings.document-number-series.manage',
       'settings.finance-policies.prepare',
       'settings.cash-count-difference-policies.prepare',

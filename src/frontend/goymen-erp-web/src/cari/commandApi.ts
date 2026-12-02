@@ -22,7 +22,7 @@ import { decodeCounterpartyMutation, type CounterpartyMutationResult } from './m
 import { decodeLinkCandidatePage, type LinkCandidatePage } from './candidateContract'
 import { accountStatusPath, type AccountStatusPayload } from './accountStatusContract'
 import { PROBLEM_CODE, problemCodeOf, type PartyKind, type ProblemCode } from './contract'
-import { isLosslessVersion } from './wireGuards'
+import { isBoundUuid, isLosslessVersion } from './wireGuards'
 import {
   beginContractRead,
   commandAckOutcome,
@@ -50,6 +50,7 @@ export interface CreateCounterpartyPayload {
   readonly legalName: string
   readonly tradeName: string | null
   readonly roles: number
+  readonly taxIdentityNumber?: string | null
 }
 
 /** The link request body — roles only. No reason, no company, no version (§7.4). */
@@ -115,6 +116,8 @@ export type CommandOutcome<T> =
        * as `false`, never as a guess.
        */
       readonly replayed?: boolean
+      /** Native atomic creation can commit before a final authority refusal is returned. */
+      readonly mayHaveCommitted?: boolean
     }
   /** A 201 arrived and its body did not match the contract. The record may exist. */
   | { readonly type: 'malformed' }
@@ -334,6 +337,11 @@ export async function postCommand<T>(
  * here; only `expectedVersion` is owned by this function, and it overrides any
  * same-named key a caller might carry.
  */
+export interface CounterpartyMergeCommandPurpose {
+  readonly kind: 'counterparty-merge'
+  readonly seenImpactDigest: string
+}
+
 export async function putVersionedCommand(
   path: string,
   context: CommandContext,
@@ -358,11 +366,22 @@ export async function putVersionedCommand(
    * the fence, the key, the exact-204 and acknowledgment rules — is identical.
    */
   method: 'PUT' | 'POST' = 'PUT',
+  purpose?: CounterpartyMergeCommandPurpose,
 ): Promise<CommandOutcome<null>> {
   // Same write gate as every command: proven compatibility in THIS context first.
   if (!isCommandContractReady(context.contract)) return { type: 'contract-not-ready' }
   if (!(isLosslessVersion(expectedVersion) || (allowZeroVersion && expectedVersion === '0'))) {
     return { type: 'unfenced' }
+  }
+
+  // A fixed purpose header cannot override identity, company, key or compatibility headers.
+  if (purpose !== undefined) {
+    const prefix = '/counterparties/'
+    const suffix = '/merge'
+    const partyId = path.startsWith(prefix) && path.endsWith(suffix) ? path.slice(prefix.length, -suffix.length) : ''
+    if (purpose.kind !== 'counterparty-merge' || method !== 'PUT' || !isLosslessVersion(expectedVersion) || partyId.length !== 36 || !isBoundUuid(partyId)
+      || typeof purpose.seenImpactDigest !== 'string' || purpose.seenImpactDigest.length !== 64
+      || !/^[A-F0-9]+$/.test(purpose.seenImpactDigest)) return { type: 'unfenced' }
   }
 
   const headers: Record<string, string> = {
@@ -372,6 +391,8 @@ export async function putVersionedCommand(
     'X-Company-Id': context.companyId,
     'Idempotency-Key': context.idempotencyKey,
   }
+
+  if (purpose !== undefined) headers['X-Counterparty-Merge-Seen-Impact'] = purpose.seenImpactDigest
 
   let response: Response
   try {
@@ -477,16 +498,23 @@ export function createCounterparty(
     legalName: payload.legalName,
     tradeName: payload.tradeName,
     ...(payload.roles === 0 ? {} : { roles: payload.roles }),
+    ...(payload.taxIdentityNumber == null ? {} : { taxIdentityNumber: payload.taxIdentityNumber }),
   }
   return postCommand(
     '/counterparties',
     context,
     body,
-    (raw) => decodeCounterpartyMutation(raw, { activeCompanyId: context.companyId }),
+    (raw) => {
+      const result=decodeCounterpartyMutation(raw, { activeCompanyId: context.companyId })
+      if(payload.taxIdentityNumber==null)return result
+      if(result===null || result.version!=='2' || result.account.version!=='1' || typeof raw!=='object' || raw===null || Object.keys(raw).sort().join(',')!==['id','code','kind','legalName','tradeName','isActive','version','companyAccounts'].sort().join(','))return null
+      return result
+    },
     // `CreateCounterpartyV1` stores only its 201: no failure of a create is a replay.
     NO_REPLAYABLE_FAILURE,
     signal,
-  )
+  ).then(outcome=>payload.taxIdentityNumber!=null && outcome.type==='http' && outcome.status===403
+    ?{...outcome,mayHaveCommitted:true}:outcome)
 }
 
 /**

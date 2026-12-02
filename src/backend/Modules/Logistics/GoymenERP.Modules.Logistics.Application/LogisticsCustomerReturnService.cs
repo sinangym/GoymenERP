@@ -10,7 +10,7 @@ namespace GoymenERP.Modules.Logistics.Application;
 /// Dependency-ready customer-return orchestration. It is intentionally not registered until the
 /// Inventory participant, persistent store and central permissions/endpoints are supplied by their owners.
 /// </summary>
-public sealed class LogisticsCustomerReturnService(
+public sealed partial class LogisticsCustomerReturnService(
     ILogisticsCustomerReturnScopeV1 scopes,
     ILogisticsCustomerReturnSourceReadV1 sources,
     ILogisticsCustomerReturnStoreV1 store,
@@ -35,7 +35,7 @@ public sealed class LogisticsCustomerReturnService(
 
         try
         {
-            return await FaultFencedAsync(
+            return await ProvenAsync(FaultFencedAsync(
                 () => transactions.ExecuteLogisticsAsync(scope.CompanyId, async token =>
                 {
                     var replay = await GuardedAsync(scope, bindings.RequestPermission,
@@ -53,7 +53,7 @@ public sealed class LogisticsCustomerReturnService(
                     var stored = await store.StoreRequestAsync(envelope, hash, customerReturn, token);
                     return Response(stored.Return, stored.Outcome == LogisticsWriteOutcome.Replayed, stored.OriginalCorrelationId);
                 }, token => scopes.RequireStillAsync(scope, bindings.RequestPermission, token), cancellationToken),
-                () => scopes.RequireStillAsync(scope, bindings.RequestPermission, cancellationToken));
+                () => scopes.RequireStillAsync(scope, bindings.RequestPermission, cancellationToken)));
         }
         catch (CustomerReturnRuleException exception) { throw Rule(exception); }
         catch (ArgumentException exception) when (string.Equals(exception.ParamName, "reason", StringComparison.Ordinal))
@@ -131,7 +131,7 @@ public sealed class LogisticsCustomerReturnService(
         {
             if (!approving)
             {
-                return await FaultFencedAsync(
+                return await ProvenAsync(FaultFencedAsync(
                     () => transactions.ExecuteLogisticsAsync(scope.CompanyId, async token =>
                     {
                         var replay = await GuardedAsync(scope, bindings.DecisionPermission,
@@ -142,10 +142,10 @@ public sealed class LogisticsCustomerReturnService(
                         var saved = await store.StoreDecisionAsync(envelope, hash, command, pending, token);
                         return Response(saved.Return, saved.Outcome == LogisticsWriteOutcome.Replayed, saved.OriginalCorrelationId);
                     }, token => scopes.RequireStillAsync(scope, bindings.DecisionPermission, token), cancellationToken),
-                    () => RequireCommandStillAsync(scope, bindings.DecisionPermission, command, cancellationToken));
+                    () => RequireCommandStillAsync(scope, bindings.DecisionPermission, command, cancellationToken)));
             }
 
-            return await FaultFencedAsync(
+            return await ProvenAsync(FaultFencedAsync(
                 () => transactions.ExecuteApprovalAsync(scope.CompanyId, async (stock, token) =>
                 {
                     // Inventory authority is checked before any replay oracle is released.
@@ -155,6 +155,14 @@ public sealed class LogisticsCustomerReturnService(
                     if (replay is not null) return Replayed(replay);
                     var pending = await RequirePendingAsync(scope, bindings.DecisionPermission, customerReturnId, token);
                     pending.RequireDecision(expectedVersion, scope.ActorId);
+
+                    // LOJ-D22: piece returns use their own immutable actual weighing, never a shipment ratio.
+                    if (pending.Quantity.Unit == QuantityUnit.Piece && pending.Weighing is null)
+                        throw new LogisticsCustomerReturnServiceException(503, LogisticsCustomerReturnCodesV1.InventoryUnavailable);
+                    if (pending.Quantity.Unit == QuantityUnit.Piece && pending.Quantity.Value > int.MaxValue)
+                        throw new LogisticsCustomerReturnServiceException(503, LogisticsCustomerReturnCodesV1.InventoryUnavailable);
+                    var physicalKg = pending.Weighing?.Net.Value ?? pending.Quantity.Value;
+                    int? pieces = pending.Quantity.Unit == QuantityUnit.Piece ? checked((int)pending.Quantity.Value) : null;
 
                     var source = await GuardedAsync(scope, bindings.DecisionPermission,
                         () => sources.FindDeliveryAsync(pending.LoadingInstructionId, pending.LoadingInstructionLineId,
@@ -173,12 +181,12 @@ public sealed class LogisticsCustomerReturnService(
                     var stockRequest = new LogisticsCustomerReturnStockRequestV1(scope.CompanyId, pending.Id,
                         pending.LoadingInstructionId, pending.LoadingInstructionLineId, pending.SourceDeliveryId,
                         pending.SourceShipmentId, pending.SourceOrderId, pending.SourceOrderLineId, pending.UnitId,
-                        pending.Quantity.Value, inventoryMovementId!.Value, pending.OccurredAtUtc);
+                        pending.Quantity.Value, inventoryMovementId!.Value, pending.OccurredAtUtc, pending.Weighing?.Net.Value, pieces);
                     var staged = await stock.StageAsync(stockRequest, envelope, token);
                     if (staged.CompanyId != scope.CompanyId || staged.CustomerReturnId != pending.Id
                         || staged.SourceShipmentId != pending.SourceShipmentId || staged.InventoryMovementId != inventoryMovementId
                         || staged.OriginalShipmentMovementId == Guid.Empty || staged.OriginalLabelId == Guid.Empty
-                        || staged.Quantity != pending.Quantity.Value)
+                        || staged.Quantity != physicalKg || staged.PieceCount != pieces)
                         throw new LogisticsCustomerReturnServiceException(503, LogisticsCustomerReturnCodesV1.InventoryInvalid);
 
                     pending.Approve(expectedVersion, scope.ActorId, staged.InventoryMovementId, staged.OriginalLabelId,
@@ -193,7 +201,7 @@ public sealed class LogisticsCustomerReturnService(
                     await scopes.RequireStillAsync(scope, bindings.DecisionPermission, token);
                     await stock.RequireStillAsync(token);
                 }, cancellationToken),
-                () => RequireCommandStillAsync(scope, bindings.DecisionPermission, command, cancellationToken));
+                () => RequireCommandStillAsync(scope, bindings.DecisionPermission, command, cancellationToken)));
         }
         catch (CustomerReturnVersionConflictException exception)
         {
@@ -282,7 +290,7 @@ public sealed class LogisticsCustomerReturnService(
                     return await store.RecordRefusalAsync(envelope, requestHash, command, refusal, token);
                 }, token => RequireCommandStillAsync(scope, permission, command, token), cancellationToken),
                 () => RequireCommandStillAsync(scope, permission, command, cancellationToken));
-            return Resolve(recorded.Replay, recorded.Outcome == LogisticsWriteOutcome.Replayed);
+            return Resolve(recorded.Replay, recorded.Outcome == LogisticsWriteOutcome.Replayed) with { CommandReceiptProven = true };
         }
         catch (LogisticsStoreException raced) when (raced.Code == LogisticsStoreCodes.ConcurrentChange)
         {
@@ -303,7 +311,7 @@ public sealed class LogisticsCustomerReturnService(
             }, token => RequireCommandStillAsync(scope, permission, command, token), cancellationToken),
             () => RequireCommandStillAsync(scope, permission, command, cancellationToken));
         if (winner is null) throw original;
-        return Replayed(winner);
+        return Replayed(winner) with { CommandReceiptProven = true };
     }
 
     private static CustomerReturnResponseV1 Resolve(CustomerReturnReplayV1 replay, bool isReplay)
@@ -316,6 +324,11 @@ public sealed class LogisticsCustomerReturnService(
     }
 
     private static CustomerReturnResponseV1 Replayed(CustomerReturnReplayV1 replay) => Resolve(replay, isReplay: true);
+
+    // The runner has finished its owned commit (or bounded read-only lookup of the original receipt).
+    // Never set provenance on a domain-shaped result before that await completes.
+    private static async Task<CustomerReturnResponseV1> ProvenAsync(Task<CustomerReturnResponseV1> operation) =>
+        (await operation) with { CommandReceiptProven = true };
 
     private async Task RequireCommandStillAsync(LogisticsCustomerReturnScopeV1 scope, string permission, string command,
         CancellationToken cancellationToken)
@@ -396,7 +409,7 @@ public sealed class LogisticsCustomerReturnService(
         item.SourceOrderId, item.SourceOrderLineId, item.UnitId, Text(item.Quantity), Text(item.SourceDeliveredQuantity),
         item.Status.ToString(), item.Version.ToString(CultureInfo.InvariantCulture), item.Reason, item.RequestedBy,
         item.OccurredAtUtc, item.RequestedAtUtc, item.DecidedBy, item.DecidedAtUtc, item.DecisionNote,
-        item.InventoryMovementId, item.OriginalLabelId, item.OriginalShipmentMovementId);
+        item.InventoryMovementId, item.OriginalLabelId, item.OriginalShipmentMovementId, WeighingView(item.Weighing));
 
     private static string Text(Quantity quantity) => quantity.Value.ToString(CultureInfo.InvariantCulture);
 }

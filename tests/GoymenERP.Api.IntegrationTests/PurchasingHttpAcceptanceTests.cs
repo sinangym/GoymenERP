@@ -12,15 +12,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>The purchasing routes' wire contract over a stub service (the Sales / Logistics HTTP acceptance pattern): metadata, statuses, headers, code boundary.</summary>
-public sealed partial class PurchasingHttpAcceptanceTests(GoymenErpApiFactory factory) : IClassFixture<GoymenErpApiFactory>
+public sealed class PurchasingHttpAcceptanceTests(GoymenErpApiFactory factory) : PurchasingHttpAcceptanceTestBase, IClassFixture<GoymenErpApiFactory>
 {
-    private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
-    private static readonly Guid PurchaseOrderId = Guid.Parse("10000000-0000-0000-0000-000000000001");
-    private static readonly Guid AcceptanceId = Guid.Parse("20000000-0000-0000-0000-000000000002");
-    private static readonly Guid PurchaseOrderLineId = Guid.Parse("30000000-0000-0000-0000-000000000003");
-    private static readonly Guid ProductId = Guid.Parse("40000000-0000-0000-0000-000000000004");
-    private static readonly Guid UnitId = Guid.Parse("50000000-0000-0000-0000-000000000005");
-
     [Theory]
     [InlineData("permission_unregistered")]
     [InlineData("counterparty_provider_unavailable")]
@@ -700,9 +693,6 @@ public sealed partial class PurchasingHttpAcceptanceTests(GoymenErpApiFactory fa
         Assert.Equal(0, service.Calls);
     }
 
-    private static string ReceiptPath(Guid orderId, Guid acceptanceId) =>
-        $"{PurchasingApiV1.OrdersPath}/{orderId:D}/goods-receipts/{acceptanceId:D}";
-
     private static PurchaseGoodsReceiptViewV1 ReceiptDetail() => new(
         CompanyA, AcceptanceId, PurchaseOrderId, PurchaseOrderLineId, "7", ProductId, "3", UnitId,
         "100.25", "400.75", Guid.NewGuid(), Guid.NewGuid(), "SENTETIK-RECEIPT-DETAIL", "1",
@@ -1283,13 +1273,6 @@ public sealed partial class PurchasingHttpAcceptanceTests(GoymenErpApiFactory fa
     private static string RequestBody(string source = "") =>
         $$"""{"effectiveOn":"2026-09-19","lines":[{"lineId":"{{Guid.NewGuid():D}}","productId":"{{Guid.NewGuid():D}}","expectedProductVersion":"7","unitId":"{{Guid.NewGuid():D}}","quantity":"6"{{source}}}]}""";
 
-    private static HttpRequestMessage Post(string path, string key, string json, string mediaType = "application/json")
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(json, Encoding.UTF8, mediaType) };
-        request.Headers.Add("Idempotency-Key", key);
-        return request;
-    }
-
     [Fact]
     public async Task A_general_line_is_closed_and_reopened_over_its_own_routes_with_a_strict_body_and_replayed_terminal_refusals()
     {
@@ -1424,10 +1407,6 @@ public sealed partial class PurchasingHttpAcceptanceTests(GoymenErpApiFactory fa
         }
     }
 
-    private static PurchaseOrderDetailView OrderDetail(Guid id, string status = "Draft", string version = "2") => new(
-        new PurchaseOrderSummaryView(id, CompanyA, status, version, Guid.NewGuid(), Guid.NewGuid(), null, new DateOnly(2026, 9, 19), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1),
-        [new PurchaseOrderLineView(Guid.NewGuid(), 1, "General", null, null, Guid.NewGuid(), "7", Guid.NewGuid(), "6", "0", "6", "0", "6")]);
-
     private static PurchaseRequestDetailView RequestDetail(Guid id, string status, string version) => new(
         new PurchaseRequestSummaryView(id, CompanyA, status, version, new DateOnly(2026, 9, 19), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1),
         [new PurchaseRequestLineView(Guid.NewGuid(), 1, Guid.NewGuid(), "7", Guid.NewGuid(), "6")]);
@@ -1456,26 +1435,8 @@ public sealed partial class PurchasingHttpAcceptanceTests(GoymenErpApiFactory fa
             }
         }));
 
-    private static HttpClient CreateClient(WebApplicationFactory<Program> host)
-        => CreateClient(host, TestUsers.CompanyA, CompanyA);
-
-    private static HttpClient CreateClient(WebApplicationFactory<Program> host, string userId, Guid companyId)
-    {
-        var client = host.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Development-User", userId);
-        client.DefaultRequestHeaders.Add("X-Company-Id", companyId.ToString("D"));
-        client.DefaultRequestHeaders.Add("X-Correlation-Id", Guid.NewGuid().ToString("N"));
-        return client;
-    }
-
     private static string ComparisonPath(Guid purchaseOrderId, Guid acceptanceId) =>
         $"/api/v1/purchasing/orders/{purchaseOrderId:D}/goods-receipts/{acceptanceId:D}/quantity-comparison";
-
-    private static void AssertPrivateNoStore(HttpResponseMessage response)
-    {
-        Assert.True(response.Headers.CacheControl?.Private);
-        Assert.True(response.Headers.CacheControl?.NoStore);
-    }
 
     private sealed class StubService : IPurchasingService, IPurchaseGoodsReceiptQuantityComparisonServiceV1,
         IPurchaseGoodsReceiptServiceV1

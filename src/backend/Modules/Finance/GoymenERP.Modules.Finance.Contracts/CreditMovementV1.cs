@@ -3,7 +3,11 @@ using System.Text.Json.Serialization;
 namespace GoymenERP.Modules.Finance.Contracts;
 
 [JsonConverter(typeof(JsonStringEnumConverter<CreditMovementKindV1>))]
-public enum CreditMovementKindV1 { Drawdown = 1, Repayment = 2, InterestAccrual = 3, OpeningBalance = 4 }
+public enum CreditMovementKindV1
+{
+    Drawdown = 1, Repayment = 2, InterestAccrual = 3, OpeningBalance = 4,
+    NonCashCompensation = 5, NonCashRepayment = 6
+}
 [JsonConverter(typeof(JsonStringEnumConverter<CreditMovementStatusV1>))]
 public enum CreditMovementStatusV1 { Proposed = 1, Approved = 2, Rejected = 3 }
 public sealed record CreditMovementComponentV1(string Kind, string Amount, string? FunctionalAmount);
@@ -13,7 +17,12 @@ public sealed record CreditBankEffectV1(Guid BankAccountId, string Amount, strin
 public sealed record CreditMovementProposeV1(Guid CreditAccountId, string ExpectedCreditVersion,
     CreditMovementKindV1 Kind, CreditSourceDocumentV1 SourceDocument, DateOnly TransactionDate,
     DateOnly AccountingDate, IReadOnlyList<CreditMovementComponentV1> Components, CreditBankEffectV1? BankEffect,
-    Guid? ReplacesOpeningMovementId, string? ExpectedOpeningMovementVersion, string Reason);
+    Guid? ReplacesOpeningMovementId, string? ExpectedOpeningMovementVersion, string Reason)
+{
+    // Omitted on the original four kinds: retained JSON and idempotency payloads remain unchanged.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CreditNonCashActualV1? NonCashActual { get; init; }
+}
 public sealed record CreditMovementDecisionV1(Guid MovementId, string ExpectedVersion, bool Approve, string? Reason);
 public sealed record CreditMovementDecisionBodyV1(string ExpectedVersion, bool Approve, string? Reason);
 public sealed record CreditMovementViewV1(Guid Id, Guid CompanyId, string Version, CreditMovementStatusV1 Status,
@@ -22,7 +31,10 @@ public sealed record CreditMovementViewV1(Guid Id, Guid CompanyId, string Versio
     string? OpeningPeriodVersion, CreditPlanToleranceSnapshotV1 MoneyProfile);
 public sealed record CreditMovementPageV1(Guid CompanyId, IReadOnlyList<CreditMovementViewV1> Items);
 public sealed record CreditMovementResultV1(CommandOutcome Outcome, CreditMovementViewV1? Resource, bool IsReplay,
-    string OriginalCorrelationId, IReadOnlyList<ValidationIssue> Issues);
+    string OriginalCorrelationId, IReadOnlyList<ValidationIssue> Issues)
+{
+    [JsonIgnore] public FinanceCreditMovementDecisionReceiptV1? DecisionReceipt { get; init; }
+}
 public interface IFinanceCreditMovementServiceV1
 {
     Task<CreditMovementResultV1> ProposeAsync(FinanceContext context, CommandMetadata metadata,
@@ -36,7 +48,11 @@ public interface IFinanceCreditMovementServiceV1
 public sealed record FinanceCreditMovementRecordedV1(Guid EventId, Guid CompanyId, Guid MovementId, Guid CreditAccountId,
     Guid CurrencyId, CreditMovementKindV1 Kind, CreditSourceDocumentV1 SourceDocument, DateOnly TransactionDate,
     DateOnly AccountingDate, IReadOnlyList<CreditMovementComponentV1> Components, CreditBankEffectV1? BankEffect,
-    Guid? ReversesMovementId, string ApprovedBy, string Reason);
+    Guid? ReversesMovementId, string ApprovedBy, string Reason)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CreditNonCashActualV1? NonCashActual { get; init; }
+}
 public static class FinanceCreditMovementEventsV1
 {
     public const string SourceName = "finance.outbox.v1";

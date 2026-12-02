@@ -1,3 +1,4 @@
+import { WORK_INBOX_KINDS } from '../work/workInboxKinds'
 import { describe, expect, it } from 'vitest'
 import { matchPath, matchRoutes } from 'react-router'
 import {
@@ -14,6 +15,7 @@ import {
   INVENTORY_TRANSFER_ACTION_ROUTE,
   inventoryFutureAllocationPath,
 } from '../inventory/capabilities'
+import { workRoutes } from '../work/workRoutes'
 import { inventoryRoutes } from '../inventory/inventoryRoutes'
 import { INVENTORY_LABEL_DETAIL_ROUTE } from '../inventory/labelDetailRoute'
 import { NAV_CAPABILITIES } from './AppShell'
@@ -86,7 +88,7 @@ describe('shell ↔ Inventory opening-stock contract', () => {
       expect(CAPABILITY_ROUTE[capability as keyof typeof CAPABILITY_ROUTE]).toBe(path)
       const route = matchRoutes(inventoryRoutes, path)?.at(-1)?.route
       expect(route?.path).toBe(path.slice(1))
-      expect((route?.element as { props?: { capability?: string } }).props?.capability).toBe(capability)
+      expect((route?.element as { props?: { capability?: string } } | undefined)?.props?.capability).toBe(capability)
       expect(NAV_CAPABILITIES.filter(item => item === capability)).toHaveLength(1)
       expect(NAV_GROUPS.find(group => group.id === 'stock-logistics')?.entries).toContain(capability)
     }
@@ -100,4 +102,69 @@ it('mounts explicit unused subcontract release independently of stock display ca
   expect(matchRoutes(inventoryRoutes, CAPABILITY_ROUTE[capability])?.at(-1)?.route.path).toBe('stok/fason-ayirma-birak')
   expect(NAV_CAPABILITIES).toContain(capability)
   expect(CAPABILITY_NAV_LABEL[capability]).toBe('Kullanılmayan fason ayırmayı bırak')
+})
+
+
+it('registers the existing native opening-cost purpose literal and its separate Work mount exactly', () => {
+ // InventoryShellCapabilityProvider's existing declaration; no new permission or native inventory route.
+ expect(CAPABILITY.inventoryOpeningCostWorkDecision).toBe('inventory.opening-cost.work-decision')
+ expect(CAPABILITY_ROUTE[CAPABILITY.inventoryOpeningCostWorkDecision]).toBe('/onaylarim/inventory.opening-cost.v1/:approvalId')
+ expect(CAPABILITY_NAV_LABEL[CAPABILITY.inventoryOpeningCostWorkDecision]).toBe('')
+ expect(matchRoutes(workRoutes,'/onaylarim/inventory.opening-cost.v1/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path)
+  .toBe('onaylarim/inventory.opening-cost.v1/:approvalId')
+ expect(inventoryRoutes).toHaveLength(16)
+})
+
+
+it('mounts the loss Work purpose separately from the unchanged native loss approval screen', () => {
+ expect(CAPABILITY.inventoryTransferLossWorkDecision).toBe('inventory.transfer-loss.work-decision')
+ expect(CAPABILITY_ROUTE[CAPABILITY.inventoryTransferLossWorkDecision]).toBe('/onaylarim/inventory.transfer-loss.v1/:approvalId')
+ expect(CAPABILITY_NAV_LABEL[CAPABILITY.inventoryTransferLossWorkDecision]).toBe('')
+ expect(matchRoutes(workRoutes,'/onaylarim/inventory.transfer-loss.v1/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path)
+  .toBe('onaylarim/inventory.transfer-loss.v1/:approvalId')
+ expect(CAPABILITY.inventoryTransferLossApproval).toBe('inventory.stock-transfer.loss-approve')
+ expect(CAPABILITY_ROUTE[CAPABILITY.inventoryTransferLossApproval]).toBe('/stok/transferler/kayip-onaylari')
+ expect(matchRoutes(inventoryRoutes,'/stok/transferler/kayip-onaylari')?.at(-1)?.route.path).toBe('stok/transferler/kayip-onaylari')
+ expect(inventoryRoutes).toHaveLength(16)
+})
+
+
+it('mounts overage Work purpose independently of its unchanged native approval screen',()=>{
+ expect(CAPABILITY.inventoryTransferOverageWorkDecision).toBe('inventory.transfer-overage.work-decision')
+ expect(CAPABILITY_ROUTE[CAPABILITY.inventoryTransferOverageWorkDecision]).toBe('/onaylarim/inventory.transfer-overage.v1/:approvalId')
+ expect(CAPABILITY_NAV_LABEL[CAPABILITY.inventoryTransferOverageWorkDecision]).toBe('')
+ const route=matchRoutes(workRoutes,'/onaylarim/inventory.transfer-overage.v1/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route
+ expect(route?.path).toBe('onaylarim/inventory.transfer-overage.v1/:approvalId')
+ expect((route?.element as {props?:{capability?:readonly string[]}} | undefined)?.props?.capability).toEqual(['inventory.transfer-overage.work-decision'])
+ expect(CAPABILITY.inventoryTransferOverageApproval).toBe('inventory.stock-transfer.overage-approve')
+ expect(CAPABILITY_ROUTE[CAPABILITY.inventoryTransferOverageApproval]).toBe('/stok/transferler/fazla-kabul-onaylari')
+ expect(inventoryRoutes).toHaveLength(16)
+})
+
+
+it('mounts stock count under its exact standalone Work capability without changing native label routes',()=>{
+ const capability=CAPABILITY.inventoryStockCountWorkDecision
+ expect(capability).toBe('inventory.stock-count.work-decision')
+ expect(CAPABILITY_ROUTE[capability]).toBe('/onaylarim/inventory.stock-count.v1/:approvalId')
+ expect(CAPABILITY_NAV_LABEL[capability]).toBe('');expect(NAV_CAPABILITIES).not.toContain(capability)
+ const matches=matchRoutes(workRoutes,'/onaylarim/inventory.stock-count.v1/cccccccc-0000-4000-8000-000000000001')
+ const route=matches?.at(-1)?.route
+ expect(route?.path).toBe('onaylarim/inventory.stock-count.v1/:approvalId')
+ expect((route?.element as {props?:{capability?:readonly string[]}}|undefined)?.props?.capability).toEqual(['inventory.stock-count.work-decision'])
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='inventory.stock-count.v1')).toEqual([{kind:'inventory.stock-count.v1',module:'inventory',capability}])
+ expect(inventoryRoutes).toHaveLength(16)
+ expect(matchRoutes(inventoryRoutes,'/stok/etiket/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path).toBe(INVENTORY_LABEL_DETAIL_ROUTE.slice(1))
+})
+
+
+it('mounts stock scrap with its exact Work capability without replacing the native label route',()=>{
+ const capability=CAPABILITY.inventoryStockScrapWorkDecision
+ expect(capability).toBe('inventory.stock-scrap.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe('/onaylarim/inventory.stock-scrap.v1/:approvalId')
+ expect(CAPABILITY_NAV_LABEL[capability]).toBe('');expect(NAV_CAPABILITIES).not.toContain(capability)
+ const route=matchRoutes(workRoutes,'/onaylarim/inventory.stock-scrap.v1/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route
+ expect(route?.path).toBe('onaylarim/inventory.stock-scrap.v1/:approvalId')
+ expect((route?.element as {props?:{capability?:readonly string[]}}|undefined)?.props?.capability).toEqual(['inventory.stock-scrap.work-decision'])
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='inventory.stock-scrap.v1')).toEqual([{kind:'inventory.stock-scrap.v1',module:'inventory',capability}])
+ expect(inventoryRoutes).toHaveLength(16)
+ expect(matchRoutes(inventoryRoutes,'/stok/etiket/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path).toBe(INVENTORY_LABEL_DETAIL_ROUTE.slice(1))
 })

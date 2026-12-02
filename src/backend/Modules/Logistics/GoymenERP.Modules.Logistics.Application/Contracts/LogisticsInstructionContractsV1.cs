@@ -191,7 +191,11 @@ public sealed record SalesOrderDispatchNoteView(Guid DispatchNoteId, Guid Instru
 /// <summary>One line of the draft on the asked order: the order line, the shipment and the shipped quantity (exact text) in its unit.</summary>
 public sealed record SalesOrderDispatchNoteLineView(int LineNo, Guid SourceOrderLineId, Guid ShipmentId, Guid UnitId, string Quantity);
 
-public sealed record LoadingInstructionResponse(LoadingInstructionDetailView Detail, bool IsReplay, string OriginalCorrelationId);
+public sealed record LoadingInstructionResponse(LoadingInstructionDetailView Detail, bool IsReplay, string OriginalCorrelationId,
+    [property: JsonIgnore] LogisticsDispatchNoteApprovalReceiptV1? DispatchNoteApprovalReceipt = null)
+{
+    [JsonIgnore] public bool CommandReceiptProven => DispatchNoteApprovalReceipt is not null;
+}
 
 public sealed record LoadingInstructionListResponse(IReadOnlyList<LoadingInstructionSummaryView> Items, string? NextCursor);
 
@@ -272,6 +276,9 @@ public static class LogisticsProblemCodesV1
     /// cancel a Draft or Approved note, the e-İrsaliye number an Approved note without one.
     /// </summary>
     public const string DispatchNoteState = "logistics_dispatch_note_state";
+
+    /// <summary>409, terminal (§7; ROL-D14 maker ≠ checker): the actor prepared the draft dispatch note and may not approve it.</summary>
+    public const string DispatchNoteSelfApproval = "logistics_dispatch_note_self_approval";
 
     /// <summary>409, terminal (§7): the e-İrsaliye number is already on another dispatch note of this company.</summary>
     public const string EDispatchNumberInUse = "logistics_e_dispatch_number_in_use";

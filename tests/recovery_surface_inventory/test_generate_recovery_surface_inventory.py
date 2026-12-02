@@ -37,6 +37,13 @@ MODULE_SPEC.loader.exec_module(generator)
 
 
 EXPECTED_STORES = {
+    ("purchasing", "SupplierConfirmations"): ("PurchaseSupplierConfirmationRow", "idempotency", "PurchasingDbContext"),
+    ("ai", "FeedbackIdentities"): ("AiFeedbackIdentityRow", "idempotency", "AiKnowledgeDbContext"),
+    ("aiknowledge", "CommandAttempts"): ("AiKnowledgeCommandAttemptRow", "idempotency", "AiKnowledgeDbContext"),
+    ("reporting", "CommandAttempts"): ("ReportingAttemptRow", "idempotency", "ReportingDbContext"),
+    ("work", "CollaborationAttempts"): ("WorkCollaborationAttemptRow", "idempotency", "WorkDbContext"),
+    ('sales', 'ApprovalRequestAttempts'): ('ApprovalRequestAttemptRow', 'idempotency', 'SalesDbContext'),
+    ('sales', 'OrderSignedApprovalAttempts'): ('OrderSignedApprovalAttemptRow', 'idempotency', 'SalesDbContext'),
     ('sales', 'OfficialInvoiceCancellationDeliveries'): ('OfficialInvoiceCancellationDeliveryRow', 'delivery', 'SalesDbContext'),
     ('work', 'NotificationInbox'): ('WorkNotificationInboxRow', 'inbox', 'WorkDbContext'),
     ('documents', 'DocumentBrandingAttempts'): ('DocumentBrandingAttemptRow', 'idempotency', 'DocumentsDbContext'),
@@ -183,18 +190,7 @@ def extract_csharp_method(text: str, signature: str) -> str:
 
 
 def accounting_writer_in_disabled_region(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n#if false\n"
-        + call
-        + "\n#endif\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text, "#if false\n        {expression};\n#endif")
 
 
 def accounting_writer_in_unknown_preprocessor_region(text: str) -> str:
@@ -204,60 +200,22 @@ def accounting_writer_in_unknown_preprocessor_region(text: str) -> str:
 
 
 def accounting_writer_in_string_only(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    token = "dbContext.Commands.Add(new AccountingCommandRow"
-    replacement = (
-        signature.removesuffix(" =>")
-        + f'\n    {{\n        _ = "{token}";\n    }}'
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text, '        _ = "dbContext.Commands.Add(new AccountingCommandRow";')
 
 
 def accounting_writer_in_deferred_lambda(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        Action deferredWrite = () =>\n        {\n"
-        + call
-        + "\n        };\n        GC.KeepAlive(deferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        "        Action deferredWrite = () =>\n        {{{expression};\n        }};\n        GC.KeepAlive(deferredWrite);")
 
 
 def accounting_writer_in_anonymous_delegate(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        Action deferredWrite = delegate\n        {\n"
-        + call
-        + "\n        };\n        GC.KeepAlive(deferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        "        Action deferredWrite = delegate\n        {{{expression};\n        }};\n        GC.KeepAlive(deferredWrite);")
 
 
 def accounting_writer_in_local_function(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        void DeferredWrite()\n        {\n"
-        + call
-        + "\n        }\n        GC.KeepAlive((Action)DeferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        "        void DeferredWrite()\n        {{{expression};\n        }}\n        GC.KeepAlive((Action)DeferredWrite);")
 
 
 def accounting_writer_in_attributed_local_function(text: str) -> str:
@@ -277,19 +235,8 @@ def accounting_writer_in_escaped_local_function(text: str) -> str:
 
 
 def accounting_writer_in_tuple_local_function(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        (string Proof, int Count) DeferredWrite()\n        {\n"
-        + call
-        + '\n            return ("deferred", 1);\n'
-        + "        }\n        GC.KeepAlive(DeferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        '        (string Proof, int Count) DeferredWrite()\n        {{{expression};\n            return ("deferred", 1);\n        }}\n        GC.KeepAlive(DeferredWrite);')
 
 
 def accounting_writer_in_same_line_local_function(text: str) -> str:
@@ -301,18 +248,8 @@ def accounting_writer_in_same_line_local_function(text: str) -> str:
 
 
 def accounting_writer_in_expression_lambda_with_initializer(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        Action deferredWrite = () =>\n"
-        + call
-        + "\n        GC.KeepAlive(deferredWrite);\n    }"
-    )
-    return text[:start] + replacement + text[end:]
+    return _accounting_writer_in_block(text,
+        "        Action deferredWrite = () =>\n        {expression};\n        GC.KeepAlive(deferredWrite);")
 
 
 def accounting_writer_in_global_return_local_function(text: str) -> str:
@@ -360,18 +297,23 @@ def accounting_writer_in_literal_unicode_local_function(text: str) -> str:
 
 
 def _accounting_writer_expression(text: str) -> tuple[int, int, str, str]:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
+    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record)"
+    method = extract_csharp_method(text, signature)
     start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    return start, end, signature.removesuffix(" =>"), call.strip().removesuffix(";")
+    call_start = method.index("dbContext.Commands.Add(new AccountingCommandRow")
+    call_end = method.index("        });", call_start) + len("        });")
+    expression = method[call_start:call_end].strip().removesuffix(";")
+    if method.count(expression + ";") != 1:
+        raise AssertionError("The actual Accounting writer must contain one append statement.")
+    return start, start + len(method), signature, expression
 
 
 def _accounting_writer_in_block(text: str, statements: str, return_type: str = "void") -> str:
     start, end, signature, expression = _accounting_writer_expression(text)
-    signature = signature.replace("private void AddCommand", f"private {return_type} AddCommand", 1)
-    replacement = signature + "\n    {\n" + statements.format(expression=expression) + "\n    }"
+    method = text[start:end]
+    # Preserve the real owned-approval checks; change only the operative write statement.
+    replacement = method.replace(expression + ";", statements.format(expression=expression).strip(), 1)
+    replacement = replacement.replace(signature, signature.replace("private void AddCommand", f"private {return_type} AddCommand", 1), 1)
     return text[:start] + replacement + text[end:]
 
 
@@ -479,20 +421,282 @@ def accounting_writer_call_sites_removed(text: str) -> str:
 
 
 def accounting_writer_in_unused_method(text: str) -> str:
-    signature = "    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>"
-    start = text.index(signature)
-    end = text.index("        });", start) + len("        });")
-    method = text[start:end]
-    _, call = method.split("\n", 1)
-    replacement = (
-        signature.removesuffix(" =>")
-        + "\n    {\n        GC.KeepAlive(record);\n    }\n\n"
-        + "    private void UnusedRecoveryWriter(Guid companyId, AccountingCommandRecord record)\n"
-        + "    {\n"
-        + call
-        + "\n    }"
+    _, _, signature, expression = _accounting_writer_expression(text)
+    changed = _accounting_writer_in_block(text, "        GC.KeepAlive(record);")
+    method = extract_csharp_method(changed, signature)
+    end = changed.index(signature) + len(method)
+    unused = ("\n\n    private void UnusedRecoveryWriter(Guid companyId, AccountingCommandRecord record)\n"
+        "    {\n        " + expression + ";\n    }")
+    return changed[:end] + unused + changed[end:]
+
+
+def _store_schema_evidence_matches(record: dict[str, str], spec: generator.DurableStoreSpec) -> bool:
+    # This native context owns two schemas. Bind its named alias to the exact table/configuration,
+    # not a free-standing schema token or a broad exception for every store in the context.
+    if record["id"] == "ai.feedback-identities" or spec.identifier == "ai.feedback-identities":
+        root = "src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/Persistence/"
+        return (
+            (record["id"], record["schema"], record["table"], record["dbContext"], record["entityType"])
+            == ("ai.feedback-identities", "ai", "FeedbackIdentities", "AiKnowledgeDbContext", "AiFeedbackIdentityRow")
+            and any(evidence.path == root + "AiKnowledgeDbContext.Commands.cs"
+                    and 'CommandSchema = "ai"' in evidence.required_tokens for evidence in spec.evidence)
+            and any(evidence.path == root + "AiKnowledgeDbContext.Feedback.cs"
+                    and 'ToTable("FeedbackIdentities", CommandSchema' in evidence.required_tokens for evidence in spec.evidence)
+        )
+    tokens = [token for evidence in spec.evidence for token in evidence.required_tokens]
+    return any(
+        token == f'Schema = "{record["schema"]}"'
+        or token == f'ToTable("{record["table"]}", "{record["schema"]}"'
+        or (record["id"] in ("idempotency.command-executions", "identity.outbox")
+            and token == f'"{record["schema"]}",')
+        for token in tokens
     )
-    return text[:start] + replacement + text[end:]
+
+
+class Sha256ReplayDiscoveryTests(unittest.TestCase):
+    """Bounded native-source proof: no full inventory producer, SQL, or backend build."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        identifiers = {"aiknowledge.command-attempts", "ai.feedback-identities", "reporting.command-attempts", "work.collaboration-attempts"}
+        cls.specs = tuple(spec for spec in generator.DURABLE_STORE_SPECS if spec.identifier in identifiers)
+        paths = {evidence.path for spec in cls.specs for evidence in spec.evidence}
+        paths.update((
+            "src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/Persistence/Migrations/AiKnowledgeDbContextModelSnapshot.cs",
+            "src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/Persistence/Migrations/ReportingDbContextModelSnapshot.cs",
+            "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/Migrations/WorkDbContextModelSnapshot.cs",
+        ))
+        files = {path: subprocess.run(["git", "show", f"{SOURCE_COMMIT}:{path}"], cwd=REPOSITORY_ROOT,
+                    check=True, capture_output=True).stdout for path in sorted(paths)}
+        cls.snapshot = generator.SourceSnapshot(REPOSITORY_ROOT, SOURCE_COMMIT, files)
+        cls.mappings = generator._discover_snapshot_table_mappings(cls.snapshot)
+
+    def test_feedback_schema_alias_requires_its_exact_native_declaration_and_table_binding(self) -> None:
+        spec = next(spec for spec in self.specs if spec.identifier == "ai.feedback-identities")
+        record = {"id": spec.identifier, "schema": spec.schema, "table": spec.table,
+                  "dbContext": spec.db_context, "entityType": spec.entity_type}
+        self.assertTrue(_store_schema_evidence_matches(record, spec))
+        for expected in ('CommandSchema = "ai"', 'ToTable("FeedbackIdentities", CommandSchema'):
+            evidence = next(item for item in spec.evidence if expected in item.required_tokens)
+            self.assertIn(expected, generator._read_csharp(self.snapshot, evidence.path))
+            for wrong in ("missing", expected.replace("CommandSchema", "Schema")):
+                changed = spec._replace(evidence=tuple(
+                    item._replace(required_tokens=tuple(wrong if token == expected else token for token in item.required_tokens))
+                    for item in spec.evidence))
+                with self.subTest(anchor=expected, mutation=wrong):
+                    self.assertFalse(_store_schema_evidence_matches(record, changed))
+        for field in ("id", "schema", "table", "dbContext", "entityType"):
+            with self.subTest(field=field):
+                self.assertFalse(_store_schema_evidence_matches({**record, field: "wrong"}, spec))
+        wrong_path = spec._replace(evidence=tuple(item._replace(path="unrelated.cs") for item in spec.evidence))
+        self.assertFalse(_store_schema_evidence_matches(record, wrong_path))
+
+    def test_native_sha256_stores_are_all_real_unique_replay_identities_not_metadata(self) -> None:
+        expected = {("aiknowledge", "CommandAttempts"), ("ai", "FeedbackIdentities"),
+                    ("reporting", "CommandAttempts"), ("work", "CollaborationAttempts")}
+        self.assertEqual(4, len(self.specs))
+        found = {pair for pair in generator._discover_idempotency_key_tables(self.snapshot, self.mappings) if pair != ("audit", "AuditEvents")}
+        self.assertEqual(expected, found)
+        self.assertTrue(expected.issubset(generator._discover_replay_enforcement_tables(self.snapshot, self.mappings)))
+        self.assertEqual((("audit", "AuditEvents"),), generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
+        for spec in self.specs:
+            with self.subTest(store=spec.identifier):
+                mapping = next(row for row in self.mappings if (row.schema, row.table) == (spec.schema, spec.table))
+                self.assertEqual("idempotency", spec.kind)
+                self.assertEqual((spec.entity_type, spec.kind, spec.db_context), EXPECTED_STORES[(spec.schema, spec.table)])
+                self.assertIn("CompanyId", mapping.property_names)
+                self.assertIn("RequestSha256", mapping.property_names)
+                self.assertIn("CorrelationId", mapping.property_names)
+                if spec.table == "FeedbackIdentities":
+                    self.assertEqual(("CompanyId", "AnswerId", "Version"), mapping.primary_key)
+                    self.assertIn(("CompanyId", "ActorId", "IdempotencyKeySha256"), mapping.unique_indexes)
+                else:
+                    self.assertEqual(("CompanyId", "ActorUserId", "IdempotencyKeySha256"), mapping.primary_key)
+                writer = next(evidence for evidence in spec.evidence if evidence.live_code)
+                method = generator.WRITER_METHOD_SCOPES[(spec.identifier, writer.path)]
+                content = generator._read_csharp(self.snapshot, writer.path)
+                generator._require_reviewed_live_source(self.snapshot, writer.path)
+                generator._require_reviewed_method_fingerprint(content, writer.path, method)
+                generator._require_method_tokens(content, writer.path, method, writer.required_tokens)
+                for evidence in spec.evidence:
+                    if not evidence.live_code:
+                        generator._require_live_csharp_tokens(generator._read_csharp(self.snapshot, evidence.path), evidence.path, evidence.required_tokens)
+
+    def test_hash_column_alone_does_not_invent_database_replay_enforcement(self) -> None:
+        for spec in self.specs:
+            with self.subTest(store=spec.identifier):
+                mapping = next(row for row in self.mappings if (row.schema, row.table) == (spec.schema, spec.table))
+                changed = mapping._replace(primary_key=tuple(name for name in mapping.primary_key if name != "IdempotencyKeySha256"),
+                    unique_indexes=tuple(index for index in mapping.unique_indexes if "IdempotencyKeySha256" not in index))
+                self.assertEqual(((spec.schema, spec.table),), generator._discover_idempotency_key_tables(self.snapshot, (changed,)))
+                self.assertEqual((), generator._discover_replay_enforcement_tables(self.snapshot, (changed,)))
+
+    def test_both_known_hash_spellings_are_discovered_without_matching_unrelated_hash_metadata(self) -> None:
+        for name in generator.IDEMPOTENCY_KEY_HASH_PROPERTIES:
+            with self.subTest(property=name):
+                mapping = generator.ModelTableMapping("Replay", "test", "NewReplay", ("CompanyId", name), ("CompanyId", name), ())
+                self.assertEqual((("test", "NewReplay"),), generator._discover_idempotency_key_tables(self.snapshot, (mapping,)))
+                self.assertEqual((("test", "NewReplay"),), generator._discover_replay_enforcement_tables(self.snapshot, (mapping,)))
+                self.assertNotIn(("test", "NewReplay"), generator.EXPECTED_IDEMPOTENCY_KEY_TABLES)
+        unrelated = generator.ModelTableMapping("Metadata", "test", "Metadata", ("CompanyId", "RequestSha256"), ("CompanyId", "RequestSha256"), ())
+        self.assertEqual((), generator._discover_idempotency_key_tables(self.snapshot, (unrelated,)))
+        self.assertEqual((), generator._discover_replay_enforcement_tables(self.snapshot, (unrelated,)))
+
+    def test_new_native_writer_actor_body_and_correlation_cannot_drift_or_become_metadata(self) -> None:
+        for spec in self.specs:
+            writer = next(evidence for evidence in spec.evidence if evidence.live_code)
+            method = generator.WRITER_METHOD_SCOPES[(spec.identifier, writer.path)]
+            content = generator._read_csharp(self.snapshot, writer.path)
+            body = generator._csharp_method_body(content, method, writer.path, mask_nested=False)
+            tokens = ("ActorId = request.ActorId", "RequestSha256 = hash", "CorrelationId = request.CorrelationId") if spec.table == "FeedbackIdentities" else (
+                "ActorUserId = scope.ActorUserId", "RequestSha256 = requestHash", "CorrelationId = metadata.CorrelationId")
+            for token in tokens:
+                with self.subTest(store=spec.identifier, field=token):
+                    self.assertIn(token, body)
+                    # Mutate only the exact retained writer method, never the first unrelated file token.
+                    def mutate(text: str, token: str = token) -> str:
+                        marker = re.search(rf"(?:private|public)\s+(?:async\s+)?[^;{{}}=]*\b{re.escape(method)}\s*\(", text)
+                        self.assertIsNotNone(marker)
+                        start = marker.start()
+                        tail = text[start:]
+                        self.assertIn(token, tail)
+                        replacement = token.split(" = ", 1)[0] + (" = Guid.Empty" if token.startswith("Actor") else ' = string.Empty')
+                        return text[:start] + tail.replace(token, replacement, 1)
+                    changed = mutate_snapshot(self.snapshot, writer.path, mutate)
+                    with self.assertRaisesRegex(generator.InventoryError, "blob drifted"):
+                        generator._require_reviewed_live_source(changed, writer.path)
+                    with self.assertRaisesRegex(generator.InventoryError, "fingerprint drifted"):
+                        generator._require_reviewed_method_fingerprint(generator._read_csharp(changed, writer.path), writer.path, method)
+            # Removing the actual database Add anchor cannot be accepted by the native writer-method proof.
+            token = writer.required_tokens[0]
+            self.assertIn(token, body)
+            self.assertEqual(1, content.count(token))
+            changed_content = content.replace(token, token.replace(".Add(", ".Removed("), 1)
+            with self.assertRaisesRegex(generator.InventoryError, "operative-method anchor"):
+                generator._require_method_tokens(changed_content, writer.path, method, writer.required_tokens)
+
+
+class SupplierConfirmationReplayDiscoveryTests(unittest.TestCase):
+    """One source-bound native B3 ledger; no whole producer, SQL, or backend build."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.spec = next(spec for spec in generator.DURABLE_STORE_SPECS if spec.identifier == "purchasing.supplier-confirmations")
+        paths = {evidence.path for evidence in cls.spec.evidence}
+        paths.add("src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/PurchasingDbContextModelSnapshot.cs")
+        files = {path: subprocess.run(["git", "-c", "core.longpaths=true", "show", f"{SOURCE_COMMIT}:{path}"], cwd=REPOSITORY_ROOT,
+                    check=True, capture_output=True).stdout for path in sorted(paths)}
+        cls.snapshot = generator.SourceSnapshot(REPOSITORY_ROOT, SOURCE_COMMIT, files)
+        cls.mapping = next(mapping for mapping in generator._discover_snapshot_table_mappings(cls.snapshot)
+            if (mapping.schema, mapping.table) == (cls.spec.schema, cls.spec.table))
+
+    def test_native_confirmation_is_source_bound_unique_company_key_replay_not_transport_or_audit_metadata(self) -> None:
+        spec, mapping = self.spec, self.mapping
+        self.assertEqual(("PurchaseSupplierConfirmationRow", "idempotency", "PurchasingDbContext"),
+            EXPECTED_STORES[(spec.schema, spec.table)])
+        self.assertEqual(("CompanyId", "Id"), mapping.primary_key)
+        self.assertIn(("CompanyId", "KeyHash"), mapping.unique_indexes)
+        expected = (("purchasing", "SupplierConfirmations"),)
+        self.assertEqual(expected, generator._discover_idempotency_key_tables(self.snapshot, (mapping,)))
+        self.assertEqual(expected, generator._discover_replay_enforcement_tables(self.snapshot, (mapping,)))
+        self.assertNotIn(expected[0], generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
+        self.assertNotIn("KeyHash", generator.IDEMPOTENCY_KEY_HASH_PROPERTIES)
+        self.assertEqual(73, len(generator.DURABLE_STORE_SPECS))
+        for evidence in spec.evidence:
+            content = generator._read_csharp(self.snapshot, evidence.path)
+            if evidence.live_code:
+                method = generator.WRITER_METHOD_SCOPES[(spec.identifier, evidence.path)]
+                self.assertEqual("RecordCore", method)
+                generator._require_reviewed_live_source(self.snapshot, evidence.path)
+                generator._require_reviewed_method_fingerprint(content, evidence.path, method)
+                generator._require_method_tokens(content, evidence.path, method, evidence.required_tokens)
+            else:
+                generator._require_live_csharp_tokens(content, evidence.path, evidence.required_tokens)
+
+    def test_keyhash_alias_is_closed_to_the_exact_native_entity_table_schema_and_retained_proof(self) -> None:
+        for field in ("schema", "table", "entity_type"):
+            with self.subTest(field=field):
+                changed = self.mapping._replace(**{field: "unrelated"})
+                self.assertEqual((), generator._discover_idempotency_key_tables(self.snapshot, (changed,)))
+                self.assertEqual((), generator._discover_replay_enforcement_tables(self.snapshot, (changed,)))
+        for name in ("CompanyId", "Id", "KeyHash", "RequestHash", "RecordJson", "RecordHash", "ActorId", "CorrelationId", "OrderId", "OrderVersion"):
+            with self.subTest(property=name):
+                changed = self.mapping._replace(property_names=tuple(p for p in self.mapping.property_names if p != name))
+                self.assertEqual((), generator._discover_idempotency_key_tables(self.snapshot, (changed,)))
+        unrelated = generator.ModelTableMapping("Metadata", "test", "Metadata", ("CompanyId", "KeyHash"), ("CompanyId", "KeyHash"), ())
+        self.assertEqual((), generator._discover_idempotency_key_tables(self.snapshot, (unrelated,)))
+
+    def test_company_key_database_enforcement_cannot_be_replaced_by_hash_metadata_or_a_global_unique_key(self) -> None:
+        for indexes in ((), (("KeyHash",),), (("CompanyId", "RequestHash"),)):
+            with self.subTest(indexes=indexes):
+                changed = self.mapping._replace(unique_indexes=indexes)
+                self.assertEqual((("purchasing", "SupplierConfirmations"),), generator._discover_idempotency_key_tables(self.snapshot, (changed,)))
+                self.assertEqual((), generator._discover_replay_enforcement_tables(self.snapshot, (changed,)))
+        changed = self.mapping._replace(primary_key=("Id",))
+        self.assertEqual((), generator._discover_replay_enforcement_tables(self.snapshot, (changed,)))
+
+    def test_native_replay_actor_request_original_receipt_source_and_audit_anchors_cannot_drift(self) -> None:
+        for evidence in self.spec.evidence:
+            content = generator._read_csharp(self.snapshot, evidence.path)
+            for token in evidence.required_tokens:
+                with self.subTest(path=evidence.path, anchor=token):
+                    self.assertIn(token, content)
+                    changed = content.replace(token, "removed-native-proof")
+                    with self.assertRaises(generator.InventoryError):
+                        if evidence.live_code:
+                            generator._require_method_tokens(changed, evidence.path, "RecordCore", evidence.required_tokens)
+                        else:
+                            generator._require_live_csharp_tokens(changed, evidence.path, evidence.required_tokens)
+
+
+class SignedApprovalCoreScopeTests(unittest.TestCase):
+    """One-file operative proof; final reviewed blob pins remain an independent integration gate."""
+
+    PATH = "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs"
+    CORE = "RecordSignedApprovalRefusalCoreAsync"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        raw = subprocess.run(["git", "show", f"{SOURCE_COMMIT}:{cls.PATH}"], cwd=REPOSITORY_ROOT,
+                             check=True, capture_output=True).stdout
+        cls.snapshot = generator.SourceSnapshot(REPOSITORY_ROOT, SOURCE_COMMIT, {cls.PATH: raw})
+        cls.content = generator._read_csharp(cls.snapshot, cls.PATH)
+        cls.spec = next(item for item in generator.DURABLE_STORE_SPECS if item.identifier == "sales.order-signed-approval-attempts")
+        cls.writer = next(item for item in cls.spec.evidence if item.live_code)
+
+    def test_core_has_direct_append_save_and_the_existing_post_read_authority_fence(self) -> None:
+        self.assertEqual(self.CORE, generator.WRITER_METHOD_SCOPES[(self.spec.identifier, self.PATH)])
+        generator._require_reviewed_method_fingerprint(self.content, self.PATH, self.CORE)
+        generator._require_method_tokens(self.content, self.PATH, self.CORE, self.writer.required_tokens)
+        core = generator._csharp_method_body(self.content, self.CORE, self.PATH, mask_nested=False)
+        self.assertLess(core.index("await FindSignedApprovalAttemptAsync("), core.index("await SignedApprovalDecisionFenceAsync("))
+        self.assertLess(core.index("await SignedApprovalDecisionFenceAsync("), core.index("dbContext.OrderSignedApprovalAttempts.Add("))
+        self.assertLess(core.index("dbContext.OrderSignedApprovalAttempts.Add("), core.index("await SaveAsync("))
+        wrapper = generator._csharp_method_body(self.content, "RecordSignedApprovalRefusalAsync", self.PATH, mask_nested=False)
+        self.assertIn("await InSignedApprovalDecisionAsync(companyId, freshDecisionFence,", wrapper)
+        self.assertIn("() => RecordSignedApprovalRefusalCoreAsync(", wrapper)
+
+    def test_erasing_the_core_append_cannot_preserve_operative_writer_evidence(self) -> None:
+        original = extract_csharp_method(self.content, f"    private async Task<bool> {self.CORE}(")
+        changed = self.content.replace(original, original.replace(self.writer.required_tokens[0], "UnrelatedAttemptWriter(", 1), 1)
+        self.assertNotEqual(self.content, changed)
+        with self.assertRaisesRegex(generator.InventoryError, "operative-method anchor drifted"):
+            generator._require_method_tokens(changed, self.PATH, self.CORE, self.writer.required_tokens)
+        with self.assertRaisesRegex(generator.InventoryError, "fingerprint drifted"):
+            generator._require_reviewed_method_fingerprint(changed, self.PATH, self.CORE)
+
+    def test_unused_intact_core_is_rejected_by_the_full_source_blob_binding(self) -> None:
+        # A method-only fingerprint cannot establish that a callback consumes the core.
+        # Keep the full reviewed source binding; removing the call must fail even if the core remains intact.
+        generator._require_reviewed_live_source(self.snapshot, self.PATH)
+        call = ("() => RecordSignedApprovalRefusalCoreAsync(envelope, requestHash, commandName, orderId, refusal,\n"
+                "                companyId, keyHash, freshDecisionFence, cancellationToken)")
+        changed = mutate_snapshot(self.snapshot, self.PATH, lambda text: text.replace(call, "() => Task.FromResult(true)", 1))
+        altered = generator._read_csharp(changed, self.PATH)
+        self.assertEqual(generator._csharp_method_fingerprint(self.content, self.CORE, self.PATH),
+                         generator._csharp_method_fingerprint(altered, self.CORE, self.PATH))
+        with self.assertRaisesRegex(generator.InventoryError, "blob drifted"):
+            generator._require_reviewed_live_source(changed, self.PATH)
 
 
 class RecoverySurfaceInventoryTests(unittest.TestCase):
@@ -503,7 +707,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
 
     def test_current_source_inventory_is_exact_and_schema_valid(self) -> None:
         self.assertEqual(
-            {"dbContexts": 19, "migrations": 360, "durableStores": 66},
+            {"dbContexts": 21, "migrations": 425, "durableStores": 73},
             self.inventory["counts"],
         )
         actual = {
@@ -513,13 +717,13 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
             for store in self.inventory["durableStores"]
         }
         self.assertEqual(EXPECTED_STORES, actual)
-        self.assertEqual(66, len(actual))
+        self.assertEqual(73, len(actual))
         self.assertEqual(self.inventory, generator.build_inventory(REPOSITORY_ROOT, SOURCE_COMMIT))
         generator.validate_inventory(REPOSITORY_ROOT, self.inventory)
 
     def test_store_evidence_binds_the_actual_company_setup_producers(self) -> None:
         specs_by_id = {spec.identifier: spec for spec in generator.DURABLE_STORE_SPECS}
-        self.assertEqual(66, len(specs_by_id))
+        self.assertEqual(73, len(specs_by_id))
         # W8 OpenAsync now actually enqueues the existing company-opened outbox in its owner transaction.
         # Every inventoried durable store must retain real operative writer evidence; none is inferred.
         self.assertEqual(
@@ -533,19 +737,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
             self.assertEqual({evidence.path for evidence in spec.evidence}, paths)
             self.assertTrue(any("/Migrations/" in path for path in paths), record["id"])
             self.assertTrue(any("ToTable" in token for token in tokens), record["id"])
-            self.assertTrue(
-                any(
-                    token == f'Schema = "{record["schema"]}"'
-                    or token == f'ToTable("{record["table"]}", "{record["schema"]}"'
-                    or (
-                        # Both contexts split ToTable(name, schema, ...) over several lines.
-                        record["id"] in ("idempotency.command-executions", "identity.outbox")
-                        and token == f'"{record["schema"]}",'
-                    )
-                    for token in tokens
-                ),
-                record["id"],
-            )
+            self.assertTrue(_store_schema_evidence_matches(record, spec), record["id"])
             if record["id"] == "organization.company-setup-outbox":
                 self.assertTrue(any(item.live_code for item in spec.evidence))
                 self.assertEqual("OpenAsync", generator.WRITER_METHOD_SCOPES[(spec.identifier,
@@ -553,6 +745,16 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
                 self.assertIn("database.CompanySetupOutboxMessages.Add(new OrganizationCompanySetupOutboxMessage(", tokens)
                 self.assertIn("database.CompanySetupOutboxMessages.AsNoTracking()", tokens)
                 self.assertEqual(("organization", "CompanySetupOutboxMessages"), (record["schema"], record["table"]))
+            elif record["id"] in ("sales.quote-attempts", "sales.request-attempts"):
+                family = "Quote" if record["id"] == "sales.quote-attempts" else "Request"
+                writer = next(item for item in spec.evidence if item.live_code)
+                helper = f"Add{family}Attempt"
+                self.assertEqual((helper + "(", "await SaveAsync(cancellationToken)"), writer.required_tokens)
+                self.assertEqual(f"Store{family}Async", generator.WRITER_METHOD_SCOPES[(spec.identifier, writer.path)])
+                content = generator._read_csharp(self.snapshot, writer.path)
+                generator._require_method_tokens(content, writer.path, f"Store{family}Async", writer.required_tokens)
+                generator._require_method_tokens(content, writer.path, helper,
+                    (f"dbContext.{family}Attempts.Add(new {family}AttemptRow",))
             else:
                 self.assertTrue(
                     any(re.search(r"\.(?:Add|AddAsync|AddRange|AddRangeAsync|InsertAsync)\s*\(", token)
@@ -586,15 +788,18 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
     def test_snapshot_discovery_is_exact_and_excludes_only_audit_metadata(self) -> None:
         discovered = generator._discover_idempotency_key_tables(self.snapshot)
         self.assertEqual(generator.EXPECTED_IDEMPOTENCY_KEY_TABLES, discovered)
-        self.assertEqual(49, len(discovered))
+        # The source-bound SupplierConfirmations ledger adds one replay store; Audit remains metadata only.
+        self.assertEqual(56, len(discovered))
         replay_tables = set(generator._discover_replay_enforcement_tables(self.snapshot))
         specified = {
             (spec.schema, spec.table)
             for spec in generator.DURABLE_STORE_SPECS
             if spec.kind == "idempotency"
         }
-        self.assertEqual(48, len(replay_tables))
+        self.assertEqual(55, len(replay_tables))
         self.assertEqual(specified, replay_tables)
+        self.assertIn(("purchasing", "SupplierConfirmations"), replay_tables)
+        self.assertEqual({("audit", "AuditEvents")}, set(discovered) - replay_tables)
         self.assertEqual((("audit", "AuditEvents"),), generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
 
         audit_snapshot = next(
@@ -790,6 +995,79 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(generator.InventoryError, "live-source surface drifted"):
             generator._require_discovered_durable_surfaces(changed_projection)
 
+    def test_sales_approval_attempts_are_real_keyed_replay_stores_with_native_writer_proof(self) -> None:
+        expected = {
+            ("sales", "ApprovalRequestAttempts"): ("sales.approval-request-attempts", "RecordApprovalRequestRefusalAsync"),
+            ("sales", "OrderSignedApprovalAttempts"): ("sales.order-signed-approval-attempts", "RecordSignedApprovalRefusalCoreAsync"),
+        }
+        mappings = generator._discover_snapshot_table_mappings(self.snapshot)
+        for table, (identifier, method) in expected.items():
+            with self.subTest(table=table):
+                mapping = next(item for item in mappings if (item.schema, item.table) == table)
+                self.assertEqual(("CompanyId", "CommandName", "IdempotencyKeyHash"), mapping.primary_key)
+                self.assertTrue({"ActorId", "RequestHash", "CorrelationId", "Outcome", "RefusalJson"}.issubset(mapping.property_names))
+                spec = next(item for item in generator.DURABLE_STORE_SPECS if item.identifier == identifier)
+                self.assertEqual("idempotency", spec.kind)
+                self.assertNotIn(table, generator.METADATA_ONLY_IDEMPOTENCY_KEY_TABLES)
+                writer = next(item for item in spec.evidence if item.live_code)
+                self.assertEqual(method, generator.WRITER_METHOD_SCOPES[(identifier, writer.path)])
+                content = generator._read_csharp(self.snapshot, writer.path)
+                generator._require_reviewed_live_source(self.snapshot, writer.path)
+                generator._require_reviewed_method_fingerprint(content, writer.path, method)
+                generator._require_method_tokens(content, writer.path, method, writer.required_tokens)
+                signature = (f"    private async Task<bool> {method}(" if method == "RecordSignedApprovalRefusalCoreAsync"
+                             else f"    public async Task {method}(")
+                operative = extract_csharp_method(content, signature)
+                self.assertEqual(1, content.count(operative))
+                self.assertIn(writer.required_tokens[0], operative)
+                changed_operative = operative.replace(writer.required_tokens[0], "UnrelatedAttemptWriter(", 1)
+                altered = content.replace(operative, changed_operative, 1)
+                self.assertNotEqual(content, altered)
+                with self.assertRaisesRegex(generator.InventoryError, "fingerprint drifted"):
+                    generator._require_reviewed_method_fingerprint(altered, writer.path, method)
+
+    def test_sales_quote_and_request_evidence_binds_consumed_create_helper_and_save(self) -> None:
+        root = "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/"
+        for family in ("Quote", "Request"):
+            with self.subTest(family=family):
+                identifier = f"sales.{family.lower()}-attempts"
+                path = root + f"SalesStore.{family}s.cs"
+                method = f"Store{family}Async"
+                helper = f"Add{family}Attempt"
+                spec = next(item for item in generator.DURABLE_STORE_SPECS if item.identifier == identifier)
+                writer = next(item for item in spec.evidence if item.live_code)
+                self.assertEqual(method, generator.WRITER_METHOD_SCOPES[(identifier, path)])
+                self.assertEqual((helper + "(", "await SaveAsync(cancellationToken)"), writer.required_tokens)
+                content = generator._read_csharp(self.snapshot, path)
+                generator._require_reviewed_live_source(self.snapshot, path)
+                generator._require_reviewed_method_fingerprint(content, path, method)
+                generator._require_method_tokens(content, path, method, writer.required_tokens)
+                # The call above must reach the actual append, not merely an unused name.
+                append = f"dbContext.{family}Attempts.Add(new {family}AttemptRow"
+                generator._require_method_tokens(content, path, helper, (append,))
+                changed = mutate_snapshot(self.snapshot, path, lambda text: text.replace(append, "UnusedAttemptAppend(", 1))
+                with self.assertRaisesRegex(generator.InventoryError, "blob drifted"):
+                    generator._require_reviewed_live_source(changed, path)
+
+    def test_work_business_inbox_projections_cannot_gain_transport_semantics(self) -> None:
+        tables = {"ApprovalInboxEvents", "InboxDigestItems", "InboxDigests", "InboxNotificationReads", "InboxNotifications"}
+        snapshot_path = next(path for path in self.snapshot.files if path.endswith("WorkDbContextModelSnapshot.cs"))
+        mappings = generator._discover_snapshot_table_mappings(self.snapshot)
+        for table in sorted(tables):
+            with self.subTest(table=table):
+                mapping = next(item for item in mappings if (item.schema, item.table) == ("work", table))
+                self.assertIn(("work", table), generator.NON_MESSAGE_DELIVERY_TABLES)
+                self.assertFalse(generator._is_message_or_dedup_mapping("", "", mapping.property_names, mapping.primary_key, mapping.unique_indexes))
+                marker = f'b.ToTable("{table}", "work"'
+                def promote(text: str, marker: str = marker) -> str:
+                    self.assertEqual(1, text.count(marker))
+                    return text.replace(marker, 'b.Property<string>("MessageId");\n                    b.Property<DateTimeOffset>("ProcessedAtUtc");\n                    ' + marker, 1)
+                changed = mutate_snapshot(self.snapshot, snapshot_path, promote)
+                with self.assertRaisesRegex(generator.InventoryError, "gained durable message semantics"):
+                    generator._require_discovered_durable_surfaces(changed)
+        self.assertIn(("work", "NotificationInbox"), generator.EXPECTED_MESSAGE_DELIVERY_TABLES)
+        self.assertNotIn(("work", "NotificationInbox"), generator.NON_MESSAGE_DELIVERY_TABLES)
+
     def test_new_snapshot_replay_table_fails_closed(self) -> None:
         unexpected = tuple(
             sorted((*generator.EXPECTED_IDEMPOTENCY_KEY_TABLES, ("test", "NewReplay")))
@@ -812,7 +1090,7 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
         # F-029 S4b: + settings.SalesDeliveryToleranceVersions, a business table whose name matches "deliver".
         # tren-1 W7: two setup inboxes and the physical Organization setup outbox are message surfaces.
         # W8: Finance outbox, official cancellation delivery history and Work notification inbox are actual message surfaces.
-        self.assertEqual(24, len(discovered))
+        self.assertEqual(29, len(discovered))
         self.assertEqual(expected_message | expected_business, discovered)
 
         live_snippets = (
@@ -2010,8 +2288,8 @@ internal {{declaration}} : IDocumentObjectStoreV1
     def test_context_and_migration_declaration_sets_fail_closed(self) -> None:
         contexts = generator._discover_csharp_subclasses(self.snapshot, "DbContext")
         migrations = generator._discover_csharp_subclasses(self.snapshot, "Migration")
-        self.assertEqual(19, len(contexts))
-        self.assertEqual(360, len(migrations))
+        self.assertEqual(21, len(contexts))
+        self.assertEqual(425, len(migrations))
         accepted_main_migrations = {
             "20261014120000_AddManufacturingPlanCutLines.cs",
             "20261015110000_ReleaseHotRolledCutSheetPlateTechnicalDefinition.cs",

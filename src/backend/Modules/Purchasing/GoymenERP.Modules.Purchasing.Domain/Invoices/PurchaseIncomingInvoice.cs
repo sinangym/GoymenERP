@@ -64,7 +64,7 @@ public sealed record PurchaseInvoiceInstallment(Guid Id, Guid OpenItemId, int Se
 public enum PurchaseIncomingInvoiceStatus { Recorded = 1, Matched = 2, FinancePending = 3, FinanceAccepted = 4 }
 
 /// <summary>ALS-D8/D14/D15/D41/D59/D64. Finalisation freezes one admission and one event; Finance acknowledges in a separate step.</summary>
-public sealed class PurchaseIncomingInvoice
+public sealed partial class PurchaseIncomingInvoice
 {
     // SQL decimal(24,6) storage bound, not a currency rounding policy. Actual scales come from Settings.
     public const int MaximumStoredScale = 6;
@@ -137,6 +137,9 @@ public sealed class PurchaseIncomingInvoice
             || source.OfficialNumber != source.OfficialNumber.Trim() || source.Sha256 is null || source.Sha256.Length != 64
             || source.Sha256.Any(character => !char.IsAsciiHexDigit(character)))
             throw new ArgumentException("Resmî belge kimliği, tarih, sürüm ve dosya özeti zorunludur.", nameof(source));
+        if (source.ImportProof?.DraftEvidence is { } draftEvidence
+            && (source.ImportProof.ImportId != id || !draftEvidence.Matches(companyId, recordedBy, source)))
+            throw new ArgumentException("AI taslak makbuzu faturanın şirketi, aktörü ve değişmez belge kaynağıyla uyuşmuyor.", nameof(source));
         var foreign = currencyId != functionalCurrencyId;
         if (foreign != (officialRate is > 0) || foreign != (functionalAmounts is not null) || (!foreign && officialRate is not null))
             throw new ArgumentException("Dövizli faturada resmî kur ve TL tutarlar birlikte gerekir.");
@@ -279,6 +282,21 @@ public sealed class PurchaseIncomingInvoice
         MatchedBy = actor; Status = PurchaseIncomingInvoiceStatus.Matched; Version = checked(Version + 1);
     }
 
+    /// <summary>
+    /// The users who may not decide this invoice's variance: its recorder and matcher (maker ≠ checker, ROL-D14) and, by
+    /// ROL-D10, the approvers of the purchase orders the invoice is matched to ("siparişi onaylayan Satınalma Müdürü
+    /// onaylamaz"). YOL-D23: no one else is excluded. The Work inbox reads this set (WP1 D4); blank entries are dropped.
+    /// </summary>
+    public IReadOnlyList<string> VarianceDeciderExclusions(IEnumerable<string?> matchedOrderApprovers)
+    {
+        ArgumentNullException.ThrowIfNull(matchedOrderApprovers);
+        return new[] { RecordedBy, MatchedBy }.Concat(matchedOrderApprovers)
+            .Where(actor => !string.IsNullOrWhiteSpace(actor))
+            .Select(actor => actor!.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+    }
+
     public void ApproveVariance(long expectedVersion, string approvedBy, string reason, DateTimeOffset now)
     {
         RequireVersion(expectedVersion); RequireStatus(PurchaseIncomingInvoiceStatus.Matched);
@@ -292,7 +310,7 @@ public sealed class PurchaseIncomingInvoice
     public void Finalize(long expectedVersion, Guid admissionId, string finalizedBy, DateTimeOffset now)
     {
         RequireVersion(expectedVersion); RequireStatus(PurchaseIncomingInvoiceStatus.Matched);
-        if (Policy is null || Matches.Count + AdditionalCosts.Count == 0) throw new PurchasingRuleException(MatchRequired, "Üçlü kontrol eksik.");
+        if (UnorderedMatches.Count == 0 && UnorderedServiceMatches.Count == 0 && (Policy is null || Matches.Count + AdditionalCosts.Count == 0)) throw new PurchasingRuleException(MatchRequired, "Üçlü kontrol eksik.");
         if (Variances.Count != 0 && VarianceDecision is null)
             throw new PurchasingRuleException(VarianceApprovalRequired, "Fiyat, miktar veya kur farkı onaylanmalıdır.");
         Identity.Require(admissionId, nameof(admissionId)); var actor = Actor(finalizedBy);

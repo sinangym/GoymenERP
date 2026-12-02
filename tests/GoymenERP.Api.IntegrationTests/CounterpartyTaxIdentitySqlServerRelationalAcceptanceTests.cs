@@ -26,7 +26,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// Actors: the group administrator is the maker (it ALSO holds approve, so its refusal is the maker-checker rule, not a
 /// missing grant); company-a-user / company-b-user are the checkers of their companies.
 /// </summary>
-public sealed class CounterpartyTaxIdentitySqlServerRelationalAcceptanceTests
+public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptanceTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const string Vkn = "1234567890";
     private const string OtherVkn = "9876543217";
@@ -516,7 +516,7 @@ public sealed class CounterpartyTaxIdentitySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task The_migration_rolls_back_empty_and_refuses_with_51059_while_a_number_exists()
     {
-        await using var test = new TaxTest();
+        await using var test = new TaxTest(safeDiagnosticOutput: output.WriteLine);
         using var maker = test.Client();
         var party = await CreateAsync(maker, "Geri alma");
         await using var scope = test.Factory.Services.CreateAsyncScope();
@@ -536,6 +536,12 @@ public sealed class CounterpartyTaxIdentitySqlServerRelationalAcceptanceTests
         var newerFence = await Assert.ThrowsAsync<SqlException>(() =>
             migrator.MigrateAsync("20260912003000_AddCompanyAccountContactInformation"));
         Assert.Equal(51799, newerFence.Number);
+        // EF Core commits each migration: later migrations without their own evidence (IBANs, group links) may roll back
+        // before the barrier. The barrier itself and the tax identity stay applied; restore the schema before reading.
+        Assert.Contains((await db.Database.GetAppliedMigrationsAsync()), x => x.EndsWith("_RepairPartyIdentityRevisionTaxNumberFormat", StringComparison.Ordinal));
+        await migrator.MigrateAsync();
+        Assert.False(db.Database.HasPendingModelChanges());
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.Equal(before, (await ReadAsync(maker, PathFor(party))).GetRawText());
     }
 
@@ -608,6 +614,15 @@ public sealed class CounterpartyTaxIdentitySqlServerRelationalAcceptanceTests
             bool grant = true,
             IErpAuthorityRevalidationService? freshAuthority = null,
             params IInterceptor[] interceptors)
+            : this(null, grant, freshAuthority, interceptors)
+        {
+        }
+
+        public TaxTest(
+            Action<string>? safeDiagnosticOutput,
+            bool grant = true,
+            IErpAuthorityRevalidationService? freshAuthority = null,
+            params IInterceptor[] interceptors)
         {
             Factory = new SqlServerRelationalApiFactory(_baseConnection, services =>
             {
@@ -634,7 +649,7 @@ public sealed class CounterpartyTaxIdentitySqlServerRelationalAcceptanceTests
                     operatorRole.Permissions.Add(ErpPermissions.CounterpartyPartiesRead);
                     operatorRole.Permissions.Add(CounterpartyTaxIdentityPermissionsV1.Approve);
                 });
-            });
+            }, safeDiagnosticOutput: safeDiagnosticOutput);
         }
 
         public SqlServerRelationalApiFactory Factory { get; }

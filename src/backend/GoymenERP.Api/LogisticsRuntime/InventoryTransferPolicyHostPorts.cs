@@ -78,11 +78,25 @@ internal sealed class SettingsInventoryTransferScaleSource(ISettingsWarehouseTra
 }
 
 internal sealed class InventoryLogisticsTransferReferenceSource(IInventoryTransferReaderV1 source,
-    ICompanyContext company, ICurrentUser user) : ILogisticsTransferReferenceSourceV1
+    ICompanyContext company, ICurrentUser user, IInventoryTransferPhysicalReferenceReaderV2? physical = null) : ILogisticsTransferReferenceSourceV1
 {
     public async Task<LogisticsTransferReferenceV1?> ReadAsync(Guid companyId, Guid transferId, CancellationToken cancellationToken = default)
     {
         var actor = TransferHostFence.Member(company, user, companyId, cancellationToken);
+        if (physical is not null)
+        {
+            var actual = await physical.ReadPhysicalReferenceAsync(transferId, cancellationToken);
+            TransferHostFence.Still(company, user, companyId, actor, cancellationToken);
+            if (actual is null) return null;
+            if (actual.CompanyId != companyId || actual.TransferId != transferId || actual.SourceLocationId == Guid.Empty
+                || actual.QuantityKind is not ("Kilograms" or "BaseUnit")
+                || !long.TryParse(actual.Version, NumberStyles.None, CultureInfo.InvariantCulture, out var actualVersion) || actualVersion < 1
+                || actual.Version != actualVersion.ToString(CultureInfo.InvariantCulture) || actual.OrderedLineIds.Count is < 1 or > 200
+                || actual.OrderedLineIds.Any(id => id == Guid.Empty) || actual.OrderedLineIds.Distinct().Count() != actual.OrderedLineIds.Count)
+                throw new LogisticsTransferDepartureException(503, "logistics_transfer_departure_unavailable");
+            return new(companyId, transferId, actual.SourceLocationId, actual.Status, actualVersion, actual.DispatchedAtUtc,
+                actual.OrderedLineIds.ToArray());
+        }
         var value = await source.ReadAsync(transferId, cancellationToken);
         TransferHostFence.Still(company, user, companyId, actor, cancellationToken);
         if (value is null) return null;

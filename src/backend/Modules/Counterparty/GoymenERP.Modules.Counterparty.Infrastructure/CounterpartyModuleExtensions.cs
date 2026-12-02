@@ -1,5 +1,7 @@
+using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Shell;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
+using GoymenERP.Modules.Counterparty.Infrastructure.Ai;
 using GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
 using GoymenERP.Modules.Counterparty.Infrastructure.Shell;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +44,17 @@ public static class CounterpartyModuleExtensions
             configureDbContext?.Invoke(serviceProvider, options);
         });
         services.AddScoped<ICounterpartyReadService, CounterpartyReadService>();
+        services.AddScoped<ICounterpartyUnorderedSupplierSelectionV1, CounterpartyUnorderedSupplierSelectionV1>();
+        // WP7-2 (AI-D31/AI-D32): the read-only Work inbox source(s) of Counterparty pending decisions; they decide nothing.
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<GoymenERP.BuildingBlocks.Work.WorkInboxCompanyWideFenceV1>(services);
+        services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.CounterpartyTaxIdentityChangeWorkInboxSourceV1>();
+        services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.CounterpartyLegalNameChangeWorkInboxSourceV1>();
+        // WP-A3a: Cari owner READ tools over the authorized list/detail read (registration only; Ai:AllowedTools stays
+        // empty, so the catalog admits none).
+        services.AddScoped<IAiOwnerToolV1, CounterpartyPartyLookupAiTool>();
+        services.AddScoped<IAiOwnerToolV1, CounterpartyPartySummaryAiTool>();
+        services.AddScoped<IAiOwnerToolV1, CounterpartyRoleCountsAiTool>();
+        services.AddScoped<IAiOwnerToolV1, CounterpartyPartyContactsAiTool>();
         services.AddScoped<
             ICounterpartyPartyDisplayBatchReadServiceV1,
             CounterpartyPartyDisplayBatchReadServiceV1>();
@@ -109,10 +122,16 @@ public static class CounterpartyModuleExtensions
             provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyTradeNameService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
+        // YOL-D31 (WP14): the party ↔ group company link and its owner read port.
+        services.AddScoped<ICounterpartyGroupCompanyLinkService>(provider =>
+            provider.GetRequiredService<CounterpartyCommandService>());
+        services.AddScoped<ICounterpartyGroupCompanyLinkReadPortV1, CounterpartyGroupCompanyLinkReadPortV1>();
         services.AddScoped<ICounterpartyLegalNameService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyPartyMergeService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
+        services.AddScoped<ICounterpartyPartyMergePurposeV1>(provider =>
+            (ICounterpartyPartyMergePurposeV1)provider.GetRequiredService<ICounterpartyPartyMergeService>());
         services.AddScoped<ICounterpartyCustomerGroupService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyEDocumentProfileService>(provider =>
@@ -120,6 +139,9 @@ public static class CounterpartyModuleExtensions
         services.AddScoped<ICounterpartyIdentityHistoryService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyCompanyAccountLinkService, CounterpartyCompanyAccountLinkService>();
+        // FNS-D121: the cari IBAN list (owner commands and the read for the Finance statement matching).
+        services.AddScoped<ICounterpartyPartyIbanService, CounterpartyPartyIbanService>();
+        services.AddScoped<ICounterpartyPartyIbanSourceV1, CounterpartyPartyIbanSourceV1>();
         // ALS-D99/D100: owner modules register ICounterpartyDeactivationExposureSourceV1 adapters in the API host; with none
         // registered every warning line reads as unavailable (fail-closed), never as "nothing open".
         services.AddScoped<ICounterpartyDeactivationExposureReader, CounterpartyDeactivationExposureReader>();

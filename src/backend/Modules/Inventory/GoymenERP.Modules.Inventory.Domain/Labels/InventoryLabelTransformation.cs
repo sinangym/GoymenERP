@@ -17,19 +17,35 @@ public enum InventoryLabelTransformationKind
 }
 
 /// <summary>A whole source label. <paramref name="Pieces"/> is its stored piece count (KLN-D119), null when it tracks none.</summary>
-public sealed record InventoryLabelTransformationSource(
-    MaterialLabel Label,
-    StockPosition Position,
-    Kilograms Quantity,
-    long ExpectedVersion,
-    PieceCount? Pieces = null);
+public sealed record InventoryLabelTransformationSource
+{
+    public InventoryLabelTransformationSource(MaterialLabel Label, StockPosition Position, Kilograms Quantity, long ExpectedVersion, PieceCount? Pieces = null)
+        : this(Label, Position, StockPhysicalQuantityV1.FromKilograms(Quantity), ExpectedVersion, Pieces) { }
+    public InventoryLabelTransformationSource(MaterialLabel label, StockPosition position, StockPhysicalQuantityV1 quantity, long expectedVersion, PieceCount? pieces = null)
+    { Label = label; Position = position; PhysicalQuantity = quantity ?? throw new ArgumentNullException(nameof(quantity)); ExpectedVersion = expectedVersion; Pieces = pieces; }
+    public MaterialLabel Label { get; init; }
+    public StockPosition Position { get; init; }
+    public StockPhysicalQuantityV1 PhysicalQuantity { get; init; }
+    public Kilograms Quantity
+    { get => PhysicalQuantity.RequireKilograms(); init => PhysicalQuantity = StockPhysicalQuantityV1.FromKilograms(value); }
+    public long ExpectedVersion { get; init; }
+    public PieceCount? Pieces { get; init; }
+}
 
-/// <summary>A new output label. <paramref name="Pieces"/> is its piece count when the sources track pieces (KLN-D119).</summary>
-public sealed record InventoryLabelTransformationOutput(
-    MaterialLabel Label,
-    StockPosition Position,
-    Kilograms Quantity,
-    PieceCount? Pieces = null);
+/// <summary>A new physical label retaining exactly the source quantity carrier.</summary>
+public sealed record InventoryLabelTransformationOutput
+{
+    public InventoryLabelTransformationOutput(MaterialLabel Label, StockPosition Position, Kilograms Quantity, PieceCount? Pieces = null)
+        : this(Label, Position, StockPhysicalQuantityV1.FromKilograms(Quantity), Pieces) { }
+    public InventoryLabelTransformationOutput(MaterialLabel label, StockPosition position, StockPhysicalQuantityV1 quantity, PieceCount? pieces = null)
+    { Label = label; Position = position; PhysicalQuantity = quantity ?? throw new ArgumentNullException(nameof(quantity)); Pieces = pieces; }
+    public MaterialLabel Label { get; init; }
+    public StockPosition Position { get; init; }
+    public StockPhysicalQuantityV1 PhysicalQuantity { get; init; }
+    public Kilograms Quantity
+    { get => PhysicalQuantity.RequireKilograms(); init => PhysicalQuantity = StockPhysicalQuantityV1.FromKilograms(value); }
+    public PieceCount? Pieces { get; init; }
+}
 
 /// <summary>
 /// One same-company physical repack event (DEC-LBL-002/003, AT-038). A split consumes one whole
@@ -122,8 +138,8 @@ public sealed class InventoryLabelTransformation
             throw Invalid("Birleştirme en az iki kaynak etiketi tek yeni etikete dönüştürmelidir.");
         }
 
-        if (sources.Any(source => source is null || source.Label is null || source.Position is null)
-            || outputs.Any(output => output is null || output.Label is null || output.Position is null))
+        if (sources.Any(source => source is null || source.Label is null || source.Position is null || source.PhysicalQuantity is null)
+            || outputs.Any(output => output is null || output.Label is null || output.Position is null || output.PhysicalQuantity is null))
         {
             throw Invalid("Etiket dönüşüm satırı eksik olamaz.");
         }
@@ -153,8 +169,13 @@ public sealed class InventoryLabelTransformation
             RequireOutputMatches(output, baseline);
         }
 
-        var sourceTotal = sources.Aggregate(Kilograms.Zero, (sum, source) => sum + source.Quantity);
-        var outputTotal = outputs.Aggregate(Kilograms.Zero, (sum, output) => sum + output.Quantity);
+        var binding = baseline.PhysicalQuantity.Binding;
+        if (sources.Any(source => source.PhysicalQuantity.Binding != binding || source.Label.BaseUnitBinding != binding)
+            || outputs.Any(output => output.PhysicalQuantity.Binding != binding || output.Label.BaseUnitBinding != binding)
+            || binding is not null && (binding.CompanyId != CompanyId || sources.Any(source => source.Pieces is not null) || outputs.Any(output => output.Pieces is not null)))
+            throw Invalid("Etiket dönüşümünde temel birim ve onaylı profil korunmalıdır.");
+        var sourceTotal = sources.Sum(source => source.PhysicalQuantity.Value);
+        var outputTotal = outputs.Sum(output => output.PhysicalQuantity.Value);
         if (sourceTotal != outputTotal)
         {
             throw Invalid("Etiket dönüşümünde kaynak ve çıktı kilogram toplamları eşit olmalıdır.");
@@ -211,7 +232,7 @@ public sealed class InventoryLabelTransformation
         InventoryLabelTransformationSource source,
         InventoryLabelTransformationSource baseline)
     {
-        if (source.ExpectedVersion < 1 || source.Quantity.Value <= 0m)
+        if (source.ExpectedVersion < 1 || source.PhysicalQuantity.Value <= 0m)
         {
             throw Invalid("Kaynak etiket sürümü ve miktarı pozitif olmalıdır.");
         }
@@ -234,7 +255,7 @@ public sealed class InventoryLabelTransformation
         InventoryLabelTransformationOutput output,
         InventoryLabelTransformationSource baseline)
     {
-        if (output.Quantity.Value <= 0m || output.Label.CompanyId != CompanyId
+        if (output.PhysicalQuantity.Value <= 0m || output.Label.CompanyId != CompanyId
             || output.Position.CompanyId != CompanyId || output.Position.LabelId != output.Label.Id
             || output.Position.ProductId != output.Label.ProductId)
         {

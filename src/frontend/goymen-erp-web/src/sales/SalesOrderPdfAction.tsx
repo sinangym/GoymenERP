@@ -8,10 +8,11 @@
  * other answer, offline or a body that is not a PDF; try again).
  */
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react'
 import { Button } from '../ui/Button'
 import { downloadOrderPdf, saveOrderPdf } from './orderPdf'
 import { SALES_ORDER_PDF_TEXT as T } from './salesText'
+import { SIGNED_APPROVAL_TEXT } from './signedApprovalText'
 import styles from './SalesOrderPdfAction.module.css'
 
 type Problem = 'forbidden' | 'notFound' | 'changed' | 'tooLarge' | 'customerRevisionPending' | 'failed'
@@ -49,36 +50,42 @@ function problemOf(status: number, code: string | null): Problem {
   return 'failed'
 }
 
-export function SalesOrderPdfAction({
-  draftId,
-  companyId,
-  documentNo,
-}: {
+type Props = {
   readonly draftId: string
-  /** The committed shell company the order was read under. */
   readonly companyId: string
-  /** Only the fallback file name when the server names none. */
   readonly documentNo: string
-}) {
+  readonly variant?: 'order' | 'contract'
+  readonly securityBinding?: string
+  readonly enabled?: boolean
+}
+export function SalesOrderPdfAction(props: Props) {
+  return <PdfActionBody key={JSON.stringify([props.draftId, props.companyId, props.variant, props.securityBinding, props.enabled])} {...props} />
+}
+function PdfActionBody({ draftId, companyId, documentNo, variant = 'order', securityBinding = '', enabled = true }: Props) {
   const noteId = useId()
+  const testId = variant === 'contract' ? 'sales-order-contract-pdf' : 'sales-order-pdf'
+  const context = JSON.stringify([draftId, companyId, variant, securityBinding, enabled])
+  const current = useRef(context)
+  useLayoutEffect(() => { current.current = context }, [context])
   const [state, setState] = useState<State>({ kind: 'idle' })
   const inFlight = useRef<AbortController | null>(null)
 
   // Leaving the page abandons the read; nothing is saved for a page that is gone.
-  useEffect(() => () => inFlight.current?.abort(), [])
+  useEffect(() => () => { inFlight.current?.abort(); inFlight.current = null }, [context])
 
   const loading = state.kind === 'loading'
 
   async function download() {
-    if (inFlight.current !== null) return
+    if (!enabled || inFlight.current !== null) return
+    const captured = current.current
     const controller = new AbortController()
     inFlight.current = controller
     setState({ kind: 'loading' })
-    const outcome = await downloadOrderPdf(draftId, companyId, controller.signal)
-    if (inFlight.current !== controller || controller.signal.aborted || outcome.type === 'aborted') return
+    const outcome = await downloadOrderPdf(draftId, companyId, controller.signal, variant)
+    if (captured !== current.current || inFlight.current !== controller || controller.signal.aborted || outcome.type === 'aborted') return
     inFlight.current = null
     if (outcome.type === 'ok') {
-      const fileName = outcome.fileName ?? `${documentNo}.pdf`
+      const fileName = outcome.fileName ?? `${documentNo}${variant === 'contract' ? '_Sozlesme' : ''}.pdf`
       saveOrderPdf(outcome.blob, fileName)
       setState({ kind: 'saved', fileName })
       return
@@ -89,26 +96,26 @@ export function SalesOrderPdfAction({
   const retryable = state.kind === 'problem' && (state.problem === 'changed' || state.problem === 'failed')
 
   return (
-    <div className={styles.action} data-testid="sales-order-pdf" data-pdf-state={state.kind === 'problem' ? state.problem : state.kind}>
+    <div className={styles.action} data-testid={testId} data-pdf-state={state.kind === 'problem' ? state.problem : state.kind}>
       <Button
         type="button"
         size="sm"
         onClick={() => void download()}
-        disabled={loading}
+        disabled={loading || !enabled}
         aria-busy={loading}
         aria-describedby={noteId}
-        data-testid="sales-order-pdf-download"
+        data-testid={`${testId}-download`}
       >
-        {loading ? T.preparing : T.download}
+        {loading ? T.preparing : variant === 'contract' ? SIGNED_APPROVAL_TEXT.contractPdf : T.download}
       </Button>
       <p id={noteId} className={styles.note}>
-        {T.note}
+        {variant === 'contract' ? SIGNED_APPROVAL_TEXT.contractNote : T.note}
       </p>
-      <p role="status" className={styles.status} data-testid="sales-order-pdf-status">
+      <p role="status" className={styles.status} data-testid={`${testId}-status`}>
         {loading ? T.preparing : state.kind === 'saved' ? T.saved(state.fileName) : ''}
       </p>
       {state.kind === 'problem' ? (
-        <div role="alert" className={styles.problem} data-testid="sales-order-pdf-problem">
+        <div role="alert" className={styles.problem} data-testid={`${testId}-problem`}>
           <p>{PROBLEM_TEXT[state.problem]}</p>
           {retryable ? (
             <Button type="button" size="sm" variant="ghost" onClick={() => void download()}>

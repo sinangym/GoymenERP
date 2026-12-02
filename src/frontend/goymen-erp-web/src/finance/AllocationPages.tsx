@@ -1,3 +1,5 @@
+import { isDateOnly } from './dateOnly'
+import { ALLOCATION_ECONOMIC_DATE_TEXT as DATE } from './allocationEconomicDateText'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
@@ -117,6 +119,8 @@ function AllocationFacts({ detail }: { readonly detail: FinanceAllocationDetail 
   return <dl className={styles.facts}><div><dt>Dağıtım</dt><dd className={styles.mono}>{item.id}</dd></div>
     <div><dt>Kaynak</dt><dd className={styles.mono}>{item.sourceId}</dd></div>
     <div><dt>Açık kalem</dt><dd className={styles.mono}>{item.openItemId}</dd></div>
+    <div><dt>{DATE.create}</dt><dd>{item.economicDate ?? DATE.unknown}</dd></div>
+    {item.status !== 'Released' ? null : <div><dt>{DATE.release}</dt><dd>{item.releaseEconomicDate ?? DATE.unknown}</dd></div>}
     <div><dt>Tutar</dt><dd>{item.amount}</dd></div><div><dt>Sürüm</dt><dd>{item.version}</dd></div></dl>
 }
 
@@ -133,6 +137,10 @@ function ReleaseAllocation({ detail, onChanged }: { readonly detail: FinanceAllo
     return recovered?.snapshot.request.operation === 'allocation-release'
       ? recovered.snapshot.request.body.reason
       : ''
+  })
+  const [economicDate, setEconomicDate] = useState(() => {
+    const recovered = slot === null ? null : recallAllocationReleaseAttempt(slot)
+    return recovered?.snapshot.request.operation === 'allocation-release' ? recovered.snapshot.request.body.economicDate ?? '' : ''
   })
   const [message, setMessage] = useState<string | null>(() =>
     slot !== null && recallAllocationReleaseAttempt(slot) !== null
@@ -156,7 +164,7 @@ function ReleaseAllocation({ detail, onChanged }: { readonly detail: FinanceAllo
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (bound === null || slot === null || pending?.phase === 'submitting' || reason.trim() === '') return
+    if (bound === null || slot === null || pending?.phase === 'submitting' || reason.trim() === '' || (economicDate !== '' && !isDateOnly(economicDate))) return
     const wasUnknown = pending?.phase === 'unknown'
     let attempt: AllocationReleaseAttempt | null
     if (pending === null) {
@@ -170,6 +178,7 @@ function ReleaseAllocation({ detail, onChanged }: { readonly detail: FinanceAllo
             expectedAllocationVersion: detail.allocation.version,
             expectedOpenItemVersion: detail.openItemVersion,
             reason: reason.trim(),
+            ...(economicDate === '' ? {} : { economicDate }),
           },
         },
       }
@@ -183,6 +192,7 @@ function ReleaseAllocation({ detail, onChanged }: { readonly detail: FinanceAllo
         setPending(existing)
         setReason(existing.snapshot.request.operation === 'allocation-release'
           ? existing.snapshot.request.body.reason : reason)
+        if (existing.snapshot.request.operation === 'allocation-release') setEconomicDate(existing.snapshot.request.body.economicDate ?? '')
         setMessage('Sonuç bilinmiyor; aynı anahtar ve içerikle yeniden deneyin.')
       }
       return
@@ -224,9 +234,12 @@ function ReleaseAllocation({ detail, onChanged }: { readonly detail: FinanceAllo
   const busy = pending?.phase === 'submitting'
   const frozen = pending !== null
   return <form aria-label="Dağıtımı bırak" onSubmit={(event) => void submit(event)}>
+    <label>{DATE.release}<input type="date" value={economicDate} disabled={frozen}
+      onChange={(event) => setEconomicDate(event.target.value)} /></label>
+    <p>{DATE.help}</p>
     <label>Bırakma nedeni<input value={reason} disabled={frozen}
       onChange={(event) => setReason(event.target.value)} /></label>
-    <button type="submit" disabled={busy || reason.trim() === ''}>
+    <button type="submit" disabled={busy || reason.trim() === '' || (economicDate !== '' && !isDateOnly(economicDate))}>
       {pending?.phase === 'unknown' ? 'Aynı anahtarla yeniden dene' : 'Dağıtımı bırak'}
     </button>
     {message === null ? null : <p role="status">{message}</p>}

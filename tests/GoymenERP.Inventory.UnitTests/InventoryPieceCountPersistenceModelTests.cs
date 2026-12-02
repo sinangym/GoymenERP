@@ -59,7 +59,7 @@ public sealed class InventoryPieceCountPersistenceModelTests
         "CK_Balances_PieceCount" => InventoryDbContext.BalancePieceCountCheck,
         "CK_MovementLines_PieceCount" => InventoryDbContext.MovementLinePieceCountCheck,
         "CK_StockCounts_PieceCount" => InventoryDbContext.StockCountPieceCountCheck,
-        _ => InventoryDbContext.LabelTransformationPieceCountCheck,
+        _ => InventoryDbContext.LabelTransformationPhysicalPieceCountCheck,
     };
 
     private static InventoryDbContext Context()

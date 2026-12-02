@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed class OrganizationRuntimeSeedSqlServerRelationalAcceptanceTests
+public sealed partial class OrganizationRuntimeSeedSqlServerRelationalAcceptanceTests
 {
     private const string PreFiscalMigration =
         "20260827174140_AddSqlRowVersionConcurrency";

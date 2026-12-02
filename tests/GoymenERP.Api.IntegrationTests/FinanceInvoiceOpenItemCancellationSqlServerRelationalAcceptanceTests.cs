@@ -5,9 +5,11 @@ using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -19,7 +21,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// invoice never admitted, another version, an active allocation or a missing authority cancels nothing; the
 /// migration's Down refuses while a cancellation is stored. Party, authority and ledger grants are SENTETIK inputs.
 /// </summary>
-public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceInvoiceOpenItemCancellationSqlServerRelationalAcceptanceTests
 {
     private const string Actor = "SENTETIK-invoice-canceller";
     private const string BeforeCancellations = "20261102220923_AddOpenItemInvoiceExchange";
@@ -159,14 +161,18 @@ public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAccepta
     public async Task A_confirmed_cancellation_releases_the_allocation_and_the_advance_stays_without_a_cash_movement()
     {
         await using var run = await Run.StartAsync();
-        var invoice = Invoice(FinanceInvoiceProducerV1.Sales, Installment(1, "300.00"), Installment(2, "200.00"));
+        var economicDateRollbackGuard = Assert.IsType<SqlOperation>(new RetainCancellationEconomicDates().DownOperations[0]).Sql;
+        Assert.Equal(1, await run.ScalarAsync<int>(economicDateRollbackGuard + "\nSELECT 1;"));
+        var invoice = Invoice(FinanceInvoiceProducerV1.Sales, Installment(1, "300.00"), Installment(2, "200.00")) with { EconomicDate = new(2026, 11, 1) };
         Assert.Equal(CommandOutcome.Succeeded, (await run.AdmitAsync("confirm-1", invoice)).Outcome);
-        var allocationId = await run.AllocateAsync(invoice.Installments[1].OpenItemId);
+        var allocationId = await run.AllocateAsync(invoice.Installments[1].OpenItemId, new(2026, 11, 10));
 
-        var confirmation = Cancellation(invoice) with { ReleaseActiveAllocations = true };
+        var confirmation = Cancellation(invoice) with { ReleaseActiveAllocations = true, EconomicDate = new(2026, 11, 15) };
         var confirmed = await run.CancelAsync("confirm-cancel", confirmation);
         Assert.Equal(CommandOutcome.Succeeded, confirmed.Outcome);
         Assert.Equal(2, confirmed.OpenItemIds.Count);
+        var refusedDateRollback = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(economicDateRollbackGuard + "\nSELECT 1;"));
+        Assert.Equal(52454, refusedDateRollback.Number);
 
         Assert.Equal(2, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.OpenItems WHERE SourceId = @id AND Status = 3 AND OutstandingAmountText = N'0'",
@@ -174,6 +180,18 @@ public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAccepta
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.Allocations WHERE Id = @id AND Status = 2 AND Version = 2 AND ReleaseReason IS NOT NULL",
             ("@id", allocationId)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.Allocations a INNER JOIN finance.InvoiceCancellationItems i "
+            + "ON i.CompanyId=a.CompanyId AND i.OpenItemId=a.OpenItemId AND i.CancellationId=a.ReleaseCancellationId "
+            + "INNER JOIN finance.InvoiceCancellations c ON c.CompanyId=i.CompanyId AND c.Id=i.CancellationId "
+            + "WHERE a.Id=@id AND a.ReleaseEconomicDate=c.EconomicDate AND c.EconomicDate=@date",
+            ("@id", allocationId), ("@date", new DateTime(2026, 11, 15))));
+        foreach (var (date, expected) in new[] { (new DateOnly(2026, 11, 9), "200.00"), (new DateOnly(2026, 11, 10), "150.00"), (new DateOnly(2026, 11, 15), "0.00") })
+        {
+            var historical = await run.ReadAsOfAsync(date);
+            Assert.Equal(ReadOutcome.Found, historical.Outcome);
+            Assert.Equal(expected, Assert.Single(historical.Resource!.Items, item => item.Id == invoice.Installments[1].OpenItemId).OutstandingAmount.Money!.Amount);
+        }
         // The 50.00 returns to the receipt's unallocated remainder: the customer advance stays.
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.SourceAllocationStates WHERE UnallocatedAmountText = N'50.00' AND Version = 3"));
@@ -189,6 +207,8 @@ public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAccepta
         // The same confirmed cancellation replays; the unconfirmed payload under the same id is an identity conflict.
         var replay = await run.CancelAsync("confirm-cancel", confirmation);
         Assert.True(replay.IsReplay);
+        Assert.Equal(CommandOutcome.IdempotencyConflict,
+            (await run.CancelAsync("confirm-cancel", confirmation with { EconomicDate = new(2026, 11, 16) })).Outcome);
         var conflict = await run.CancelAsync("confirm-other-key", confirmation with { ReleaseActiveAllocations = false });
         Assert.Contains(conflict.Issues,
             issue => issue.Code == FinanceInvoiceOpenItemCancellationService.CancellationIdentityConflictCode);
@@ -355,7 +375,7 @@ public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAccepta
     private static FinanceInvoiceOpenItemCancellationV1 Cancellation(FinanceInvoiceOpenItemAdmissionV1 invoice) =>
         new(Guid.NewGuid(), invoice.Producer, invoice.InvoiceId, invoice.InvoiceVersion, "SENTETIK e-Fatura RED");
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
 
@@ -415,6 +435,15 @@ public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAccepta
                 new CommandMetadata($"f2b-{key}"), cancellation, CancellationToken.None);
         }
 
+        public async Task<ReadResult<FinanceOpenItemPageV1>> ReadAsOfAsync(DateOnly date)
+        {
+            var company = new CompanyContext(); company.Set(CompanyA);
+            await using var db = Context(CompanyA, null);
+            return await new FinanceOpenItemReadService(db, company, new FixedCurrentUser(Actor, CompanyA), new AllowAllLedgerPermissions())
+                .ListAsOfAuthorizedAsync(new FinanceContext(CompanyA, Actor, "SENTETIK-asof", null), date,
+                    FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), CancellationToken.None);
+        }
+
         public async Task<PartyLedgerResult> LedgerAsync()
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -432,7 +461,7 @@ public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAccepta
         }
 
         /// <summary>SENTETIK: a recorded receipt with an ACTIVE allocation to the open item (outstanding unchanged).</summary>
-        public async Task<Guid> AllocateAsync(Guid openItemId)
+        public async Task<Guid> AllocateAsync(Guid openItemId, DateOnly? economicDate = null)
         {
             await using var db = Context(CompanyA, null);
             var now = DateTimeOffset.UtcNow;
@@ -494,6 +523,9 @@ public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAccepta
             item.OutstandingAmountText = FinanceExactDecimalText.TryParseNonNegative(item.OriginalAmountText, out var original)
                 && FinanceExactDecimalText.TryParseNonNegative("50.00", out var fifty)
                 ? original.Subtract(fifty).Text : throw new InvalidOperationException("Fixture amount.");
+            // The explicitly dated fixture carries the native allocation's own single open-item version increment.
+            // Legacy fixture calls retain their original history unchanged.
+            if (economicDate is not null) item.Version = checked(item.Version + 1);
             var allocationId = Guid.NewGuid();
             db.Allocations.Add(new FinanceAllocationRow
             {
@@ -504,6 +536,7 @@ public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAccepta
                 CurrencyId = Lira,
                 AmountText = "50.00",
                 Reason = "SENTETIK F2b allocation fixture",
+                EconomicDate = economicDate,
                 Status = FinanceAllocationStatuses.Active,
                 Version = 1,
                 CreatedBy = "synthetic-f2b-fixture",
@@ -616,6 +649,15 @@ public sealed class FinanceInvoiceOpenItemCancellationSqlServerRelationalAccepta
     /// <summary>SENTETIK: the ledger read and amount authorities. Not a grant.</summary>
     private sealed class AllowAllLedgerPermissions : IFinancePermissionPort
     {
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.Equal(CompanyA, context.CompanyId); Assert.Equal(Actor, context.ActorId);
+            // Explicit synthetic metadata+amount image for the actual owner read; no generic action fallback.
+            return Task.FromResult<FinanceOpenItemReadAuthorityV1?>(new(context.CompanyId, context.ActorId,
+                PermissionDecision.Allowed, PermissionDecision.Allowed));
+        }
+
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId,
             CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);
     }

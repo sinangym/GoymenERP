@@ -1,6 +1,7 @@
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Monetary;
 using GoymenERP.Modules.Accounting.Domain.Posting;
+using GoymenERP.Modules.Accounting.Application.Inbox;
 
 namespace GoymenERP.Modules.Accounting.Application;
 
@@ -13,16 +14,24 @@ public static class CreditMovementJournalComponentsV1
     public static string? Purpose(string kind) => kind switch {
         "Drawdown" => "finance.credit.drawdown", "Repayment" => "finance.credit.repayment",
         "InterestAccrual" => "finance.credit.interest-accrual", _ => null };
+    public static string? Purpose(CreditMovementSourceV1 source) => !CreditMovementProposalInboxConsumerV1.ValidNonCashShape(source) ? null
+        : source.Kind switch
+        {
+            "NonCashCompensation" when source.NonCashActual!.Funding == "BankOwnFunds" => "finance.credit.non-cash-compensation.bank-own-funds",
+            "NonCashCompensation" when source.NonCashActual!.Funding == "CompanyDirectDebit" => "finance.credit.non-cash-compensation.company-direct-debit",
+            "NonCashRepayment" => "finance.credit.non-cash-repayment",
+            _ => Purpose(source.Kind),
+        };
 
     public static IReadOnlyList<NormalJournalExactSourceLineV1>? TryCreate(CreditMovementSourceV1 source,
         NormalJournalPostingRuleV1 rule, int scale)
     {
-        if (source.ReversesMovementId is not null || Purpose(source.Kind) is not { } purpose || rule.PostingPurpose != purpose
-            || scale is < 0 or > Money.MaximumScale || source.Components is not { Count: > 0 and <= 6 }) return null;
+        if (source.ReversesMovementId is not null || Purpose(source) is not { } purpose || rule.PostingPurpose != purpose
+            || scale is < 0 or > Money.MaximumScale || source.Components is not { Count: > 0 and <= 7 }) return null;
         var amounts = new Dictionary<string, decimal>(StringComparer.Ordinal);
         foreach (var component in source.Components)
         {
-            if (component.Kind is not ("principal" or "interest" or "bsmv" or "kkdf" or "commission" or "fee")
+            if (component.Kind is not ("principal" or "interest" or "bsmv" or "kkdf" or "commission" or "fee" or "vat")
                 || !Read(component.Amount, scale, out var amount) || amounts.ContainsKey(ComponentKey(component.Kind))) return null;
             amounts.Add(ComponentKey(component.Kind), amount);
         }
@@ -30,11 +39,14 @@ public static class CreditMovementJournalComponentsV1
         if (positive.Count == 0) return null;
         if (source.BankEffect is { } bank)
         {
-            if (!Read(bank.Amount, scale, out var amount) || amount <= 0 || source.Kind is not ("Drawdown" or "Repayment")) return null;
+            if (!Read(bank.Amount, scale, out var amount) || amount <= 0
+                || source.Kind is not ("Drawdown" or "Repayment" or "NonCashCompensation" or "NonCashRepayment")) return null;
             positive.Add(BankKey, amount);
         }
-        // An approved bankless accrual mapping may use the exact documented component total on its counterpart side.
+        // An approved bankless accrual/own-funds compensation mapping may use the exact documented component total.
         // It is never the bank amount of a drawdown/repayment, nor a calculated interest or tax.
+        // No residual debt, proportional allocation or tax is calculated for a partial direct debit; without exact
+        // documented components and an approved balanced mapping that source remains unavailable for journal preparation.
         else if (rule.Mappings.Any(x => x.MappingKey == TotalKey))
         {
             var total = positive.Values.Aggregate(AccountingInventoryCostAmountsV1.FromDecimal(0m),

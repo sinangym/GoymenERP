@@ -5,10 +5,32 @@ using GoymenERP.Modules.Inventory.Domain.Stock;
 namespace GoymenERP.Modules.Inventory.Domain.Balances;
 
 /// <summary>
-/// One bucket's current physical quantity. <paramref name="Pieces"/> (KLN-D119, AK-2) is the bucket's piece count on a
+/// One bucket's current physical quantity. <see cref="Pieces"/> (KLN-D119, AK-2) is the bucket's piece count on a
 /// piece-tracking label and null on a label without one.
 /// </summary>
-public sealed record StockBalance(StockPosition Position, Kilograms Quantity, PieceCount? Pieces = null);
+public sealed record StockBalance
+{
+    private readonly StockPhysicalQuantityV1 physical;
+    public StockBalance(StockPosition Position, Kilograms Quantity, PieceCount? Pieces = null)
+    { this.Position = Position; physical = StockPhysicalQuantityV1.FromKilograms(Quantity); this.Pieces = Pieces; }
+    private StockBalance(StockPosition position, StockPhysicalQuantityV1 quantity) { Position = position; physical = quantity; }
+    public StockPosition Position { get; init; }
+    public Kilograms Quantity
+    {
+        get => physical.RequireKilograms();
+        init
+        {
+            if (physical?.Binding is not null) throw new InvalidOperationException("A base-unit balance cannot be relabelled as kilograms.");
+            physical = StockPhysicalQuantityV1.FromKilograms(value);
+        }
+    }
+    public PieceCount? Pieces { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public StockPhysicalQuantityV1 PhysicalQuantity => physical;
+    public static StockBalance InBaseUnit(StockPosition position, StockBaseUnitBindingV1 binding, decimal quantity) =>
+        new(position, StockPhysicalQuantityV1.InBaseUnit(binding, quantity));
+    public void Deconstruct(out StockPosition Position, out Kilograms Quantity, out PieceCount? Pieces)
+    { Position = this.Position; Quantity = this.Quantity; Pieces = this.Pieces; }
+}
 
 /// <summary>
 /// Stock balances kept together with the movements that produced them (§7.1: the movement
@@ -44,6 +66,7 @@ public sealed class StockLedger
 {
     private readonly Dictionary<StockPosition, decimal> balances = [];
     private readonly Dictionary<StockPosition, int> pieces = [];
+    private readonly Dictionary<Guid, StockBaseUnitBindingV1?> unitBindings = [];
     private readonly List<StockMovement> applied = [];
     private readonly HashSet<Guid> appliedIds = [];
 
@@ -61,7 +84,9 @@ public sealed class StockLedger
         foreach (var balance in storedBalances)
         {
             ArgumentNullException.ThrowIfNull(balance);
-            if (!ledger.balances.TryAdd(balance.Position, balance.Quantity.Value))
+            ledger.RequireUnitBinding(balance.Position, balance.PhysicalQuantity, balance.Pieces);
+            ledger.unitBindings[balance.Position.LabelId] = balance.PhysicalQuantity.Binding;
+            if (!ledger.balances.TryAdd(balance.Position, balance.PhysicalQuantity.Value))
             {
                 throw new InventoryRuleException(
                     InventoryRuleCodes.InvalidMovement, "Aynı pozisyon için iki kayıtlı bakiye olamaz.");
@@ -104,10 +129,33 @@ public sealed class StockLedger
     /// <summary>Every non-zero bucket.</summary>
     public IReadOnlyList<StockBalance> Balances =>
         [.. balances.Where(entry => entry.Value != 0m)
-            .Select(entry => new StockBalance(entry.Key, Kilograms.Of(entry.Value), PiecesAt(entry.Key)))];
+            .Select(entry => BalanceOf(entry.Key, entry.Value))];
 
-    public Kilograms QuantityAt(StockPosition position) =>
-        balances.TryGetValue(position, out var quantity) ? Kilograms.Of(quantity) : Kilograms.Zero;
+    public Kilograms QuantityAt(StockPosition position)
+    {
+        RequireKilogramLabel(position.LabelId);
+        return balances.TryGetValue(position, out var quantity) ? Kilograms.Of(quantity) : Kilograms.Zero;
+    }
+    public StockPhysicalQuantityV1 PhysicalQuantityAt(StockPosition position, StockBaseUnitBindingV1 binding)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        if (position.CompanyId != binding.CompanyId || !unitBindings.TryGetValue(position.LabelId, out var actual) || actual != binding)
+            throw new InvalidOperationException("The recorded physical unit identity does not match.");
+        return StockPhysicalQuantityV1.InBaseUnit(binding, balances.GetValueOrDefault(position));
+    }
+    private StockBalance BalanceOf(StockPosition position, decimal quantity) => unitBindings.GetValueOrDefault(position.LabelId) is { } binding
+        ? StockBalance.InBaseUnit(position, binding, quantity) : new(position, Kilograms.Of(quantity), PiecesAt(position));
+    private void RequireKilogramLabel(Guid labelId)
+    {
+        if (unitBindings.GetValueOrDefault(labelId) is not null)
+            throw new InvalidOperationException("A base-unit label cannot enter a legacy kilogram consumer.");
+    }
+    private void RequireUnitBinding(StockPosition position, StockPhysicalQuantityV1 quantity, PieceCount? count)
+    {
+        if (quantity.Binding is { } binding && (binding.CompanyId != position.CompanyId || count is not null)
+            || unitBindings.TryGetValue(position.LabelId, out var actual) && actual != quantity.Binding)
+            throw new InvalidOperationException("A label retains one immutable physical unit binding, including at zero quantity.");
+    }
 
     /// <summary>KLN-D119: the bucket's piece count, or null when its label does not track pieces.</summary>
     public PieceCount? PiecesAt(StockPosition position) =>
@@ -122,18 +170,16 @@ public sealed class StockLedger
     /// is required: a customer's goods kept by us are never part of our own stock (§5, §7.1).
     /// </summary>
     public Kilograms PhysicalTotal(Guid companyId, StockOwner owner, Guid productId) =>
-        Kilograms.Of(balances
-            .Where(entry => entry.Key.CompanyId == companyId && entry.Key.Owner == owner
-                && entry.Key.ProductId == productId)
-            .Sum(entry => entry.Value));
-
-    /// <summary>The free part only, for one owner: blocked stock is physically there but not free.</summary>
+        LegacyTotal(companyId, owner, productId, freeOnly: false);
     public Kilograms FreeTotal(Guid companyId, StockOwner owner, Guid productId) =>
-        Kilograms.Of(balances
-            .Where(entry => entry.Key.CompanyId == companyId && entry.Key.Owner == owner
-                && entry.Key.ProductId == productId && entry.Key.Block == BlockState.Free)
-            .Sum(entry => entry.Value));
-
+        LegacyTotal(companyId, owner, productId, freeOnly: true);
+    private Kilograms LegacyTotal(Guid companyId, StockOwner owner, Guid productId, bool freeOnly)
+    {
+        var selected = balances.Where(entry => entry.Key.CompanyId == companyId && entry.Key.Owner == owner
+            && entry.Key.ProductId == productId && (!freeOnly || entry.Key.Block == BlockState.Free)).ToArray();
+        foreach (var entry in selected) RequireKilogramLabel(entry.Key.LabelId);
+        return Kilograms.Of(selected.Sum(entry => entry.Value));
+    }
     public void Apply(StockMovement movement)
     {
         ArgumentNullException.ThrowIfNull(movement);
@@ -144,6 +190,10 @@ public sealed class StockLedger
         }
 
         RequireSourceUnused(movement);
+        foreach (var line in movement.Lines) RequireUnitBinding(line.Position, line.PhysicalQuantity, line.Pieces);
+        foreach (var label in movement.Lines.GroupBy(line => line.Position.LabelId))
+            if (label.Select(line => line.PhysicalQuantity.Binding).Distinct().Count() != 1)
+                throw new InvalidOperationException("A movement cannot mix unit bindings on one label.");
 
         // Check every line against the resulting balance BEFORE changing anything: a movement
         // either applies whole or not at all.
@@ -154,10 +204,12 @@ public sealed class StockLedger
             var current = next.TryGetValue(line.Position, out var pending)
                 ? pending
                 : balances.GetValueOrDefault(line.Position);
-            var delta = line.Direction == StockDirection.In ? line.Quantity.Value : -line.Quantity.Value;
+            var delta = line.Direction == StockDirection.In ? line.PhysicalQuantity.Value : -line.PhysicalQuantity.Value;
             var result = current + delta;
             if (result < 0m)
             {
+                if (line.PhysicalQuantity.Binding is not null)
+                    throw new InventoryRuleException(InventoryRuleCodes.NegativePhysicalStock, "Temel birimli stok sıfırın altına düşemez.");
                 // SAT-D318: the refusal names the failing line and what its bucket held just before it.
                 throw new InventoryRuleException(
                     new StockShortfall(movement.Kind, movement.Source, line.Position, line.Quantity,
@@ -191,6 +243,7 @@ public sealed class StockLedger
             pieces[position] = count;
         }
 
+        foreach (var line in movement.Lines) unitBindings[line.Position.LabelId] = line.PhysicalQuantity.Binding;
         appliedIds.Add(movement.Id);
         applied.Add(movement);
     }
@@ -343,34 +396,55 @@ public sealed class StockLedger
     {
         ArgumentNullException.ThrowIfNull(storedBalances);
         ArgumentNullException.ThrowIfNull(movements);
-        var stored = new Dictionary<StockPosition, decimal>();
+        var balances = storedBalances.ToArray(); var trace = movements.ToArray();
+        if (trace.Any(movement => movement is null))
+            throw new InventoryRuleException(InventoryRuleCodes.DuplicateMovement, "Uzlaştırmaya aynı hareket iki kez verilemez.");
+        if (balances.Any(balance => balance.PhysicalQuantity.Binding is not null)
+            || trace.SelectMany(movement => movement.Lines).Any(line => line.PhysicalQuantity.Binding is not null))
+            throw new InvalidOperationException("Base-unit reconciliation requires its explicit physical unit result.");
+        return [.. ReconcilePhysical(balances, trace)
+            .Select(difference => new StockReconciliationDifference(difference.Position, difference.Balance, difference.FromMovements))];
+    }
+
+    /// <summary>Same physical reconciliation arithmetic for both carriers; a historical binding is never converted or omitted.</summary>
+    public static IReadOnlyList<StockPhysicalReconciliationDifference> ReconcilePhysical(
+        IEnumerable<StockBalance> storedBalances, IEnumerable<StockMovement> movements)
+    {
+        ArgumentNullException.ThrowIfNull(storedBalances); ArgumentNullException.ThrowIfNull(movements);
+        var stored = new Dictionary<StockPosition, decimal>(); var rebuilt = new Dictionary<StockPosition, decimal>();
+        var bindings = new Dictionary<Guid, StockBaseUnitBindingV1?>();
+        void RequireBinding(StockPosition position, StockPhysicalQuantityV1 quantity)
+        {
+            if (quantity.Binding is { } binding && binding.CompanyId != position.CompanyId
+                || bindings.TryGetValue(position.LabelId, out var previous) && previous != quantity.Binding)
+                throw new InvalidOperationException("Reconciliation cannot combine different historical physical units.");
+            bindings[position.LabelId] = quantity.Binding;
+        }
         foreach (var balance in storedBalances)
         {
-            stored[balance.Position] = stored.GetValueOrDefault(balance.Position) + balance.Quantity.Value;
+            RequireBinding(balance.Position, balance.PhysicalQuantity);
+            stored[balance.Position] = stored.GetValueOrDefault(balance.Position) + balance.PhysicalQuantity.Value;
         }
-
-        var rebuilt = new Dictionary<StockPosition, decimal>();
-        var seen = new HashSet<Guid>();
-        var trace = movements.ToArray();
+        var seen = new HashSet<Guid>(); var trace = movements.ToArray();
         if (trace.Any(movement => movement is null || !seen.Add(movement.Id)))
-        {
-            // A movement read twice would double its effect and look like a missing balance.
-            throw new InventoryRuleException(
-                InventoryRuleCodes.DuplicateMovement, "Uzlaştırmaya aynı hareket iki kez verilemez.");
-        }
-
+            throw new InventoryRuleException(InventoryRuleCodes.DuplicateMovement, "Uzlaştırmaya aynı hareket iki kez verilemez.");
         foreach (var line in trace.SelectMany(movement => movement.Lines))
         {
-            var delta = line.Direction == StockDirection.In ? line.Quantity.Value : -line.Quantity.Value;
+            RequireBinding(line.Position, line.PhysicalQuantity);
+            var delta = line.Direction == StockDirection.In ? line.PhysicalQuantity.Value : -line.PhysicalQuantity.Value;
             rebuilt[line.Position] = rebuilt.GetValueOrDefault(line.Position) + delta;
         }
-
         return [.. stored.Keys.Union(rebuilt.Keys)
-            .Select(position => new StockReconciliationDifference(
-                position, stored.GetValueOrDefault(position), rebuilt.GetValueOrDefault(position)))
+            .Select(position => new StockPhysicalReconciliationDifference(position, bindings[position.LabelId],
+                stored.GetValueOrDefault(position), rebuilt.GetValueOrDefault(position)))
             .Where(difference => difference.Balance != difference.FromMovements)];
     }
+
 }
 
 /// <summary>A bucket whose balance does not match what its movements add up to.</summary>
 public sealed record StockReconciliationDifference(StockPosition Position, decimal Balance, decimal FromMovements);
+
+/// <summary>Physical trace discrepancy with the explicit historical unit; null binding means legacy kilograms.</summary>
+public sealed record StockPhysicalReconciliationDifference(StockPosition Position, StockBaseUnitBindingV1? Binding,
+    decimal Balance, decimal FromMovements);

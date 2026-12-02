@@ -1,3 +1,4 @@
+import { INVOICE_LIST_TEXT as PRICE_TEXT } from './invoiceListText'
 /**
  * F2 "Fason hizmet faturası taslağı hazırla", SENTETIK consumer tests (NOT_ENV): the shell hooks are mocked and the panel is
  * mounted as the order detail mounts it on a subcontract service order with `sales.invoices.write`. Proves: the body names the
@@ -17,6 +18,7 @@ import {
   SUBCONTRACT_ORDER_ID,
   WEIGHING_ID,
   subcontractInvoiceDetail,
+  subcontractInvoiceLine,
 } from './subcontractInvoiceTestData'
 
 const boundary = vi.hoisted(() => ({ capture: vi.fn(() => ({ token: 1 })), report: vi.fn() }))
@@ -123,6 +125,22 @@ describe('F2 subcontract service invoice create', () => {
     const line = within(created).getByTestId('sales-subcontract-invoice-line-1')
     expect(line.textContent).toContain('1234.560')
     expect(line.textContent).toContain('0.81')
+  })
+
+  it('keeps the committed success receipt while rendering withheld amounts as hidden without retrying', async () => {
+    const calls = serve(() => json(subcontractInvoiceDetail({ amountDisclosure: 'Withheld', totals: null, lifecycle: null,
+      lines: [subcontractInvoiceLine({ netUnitPrice: null, vatPercent: null, withholdingShare: null, amounts: null })] }), 201))
+    const { panel, onCreated } = mount()
+    fill(panel); create(panel)
+    expect((await notice()).textContent).toContain(S.completed(SUBCONTRACT_INVOICE_NO))
+    const created = screen.getByTestId('sales-subcontract-invoice-created')
+    expect(within(created).getByRole('status').textContent).toBe(PRICE_TEXT.withheldLabel)
+    expect(within(created).getByTestId('sales-subcontract-invoice-payable').textContent).toBe(PRICE_TEXT.withheld)
+    expect(created.textContent).not.toContain('1180.40')
+    expect(created.textContent).not.toContain('0.81')
+    expect(onCreated).toHaveBeenCalledTimes(1); expect(calls).toHaveLength(1)
+    expect(within(panel).queryByTestId('sales-subcontract-invoice-retry')).toBeNull()
+    expect(boundary.report).not.toHaveBeenCalled()
   })
 
   it('refuses a missing or malformed id locally and sends nothing', () => {

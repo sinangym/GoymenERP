@@ -674,3 +674,37 @@ The strict UI decoder accepts the additive generation proof while legacy null-om
 API, Accounting.UnitTests, IntegrationTests and TypeScript source builds exit0; SQL/unit/Vitest/browser/CI runtime
 acceptance remains NOT_RUN. Generation exclusivity is serialized in Accounting; the separate Sales owner reread
 is a freshness check, not a cross-module borrowed-transaction claim.
+
+YOL-D40: EF-generated `20261126223339_AddStaleCostProposalClosure` adds the immutable proposal rowversion outbox cursor,
+its company-scoped cursor index and one stale closure per proposal, and extends the proposal state constraint with
+`Stale` (7). Approval-time stale detection for initial `SalesInvoicedShipment` and `PurchaseInvoiceDifference` appends
+"Bayatladı", audit and the idempotent conflict receipt atomically. Existing Prepare creates one fresh proposal with
+`RenewedFrom` lineage and current classification/plan/profile while preserving the old closed proposal and its event.
+No new valuation or financial movement is introduced. Component-cancellation and invoice-line classification-correction
+stale families are outside this migration. Down first refuses retained stale closure evidence with **52140** or fresh
+proposal lineage with **52141**, requiring a forward fix; empty/legacy-only stores remain rollback-safe. The generated
+snapshot matches the model. API source build and pending-model checks exit0; tests and real SQL acceptance remain NOT_RUN.
+No database migration, backfill, SQL guard allowlist, permission or activation change was applied.
+
+The stale closure owner event also carries mandatory `costKind` (1 or 2) from the immutable Accounting proposal.
+Work records and returns this metadata so the preparer can locate the existing authorized preparation list and proposal.
+The event remains price-free; no journal, formula, source identity or proposal lifecycle changes accompany this metadata.
+
+
+### CLASSIFY-MIN: unposted source quantity revisions
+ALS-D132's first bounded write supports actual `AdmissionWaiting` purchase invoices with a frozen owner quantity/profile.
+The existing invoice admission consumes recorded purpose shares, preserving the original net, tax, payable and source hash;
+existing exact ratios and `Money` round cumulative boundaries. Zero-money portions keep their quantity history without zero journal lines.
+`20261128190952_AddAccountingFiscalClassificationRevisions` adds append-only company/source/line revisions and optional consumed
+revision provenance on the native voucher. Down first locks and refuses either history with **52367**; retained history requires a forward fix.
+Already created `AwaitingPosting` vouchers, posted corrections and missing historical/manual source proof remain separate pending work.
+These source and SQL acceptance cases are not a claim of executed SQL, full CI, browser or K3 acceptance.
+
+Unposted `AwaitingPosting` quantity revisions additionally retain the exact functional NET/money-profile/mapped-account snapshot
+inside the same append-only revision JSON. The native voucher header CAS points at that revision; List/Find/decision/approval/reversal
+compose only its source-line inventory debit. Original base rows, tax/payable, source checksum and mapping version stay immutable.
+The normal native voucher approval posts those composed lines and revalidates the dated money-profile identity/version/scale.
+Missing frozen source-line proof, missing mapping or a posted voucher remains closed. Four additional native SQL test sources cover
+consumption/posting, actual-audit rollback, approval race and a tiny positive NET with zero-money quantity portions; not yet executed here.
+
+CORRECTION-MIN: `20261129111600_AddAccountingFiscalCorrections` adds company-scoped frozen proposals and native journal provenance. Down refuses with **THROW 52420** before any drop while a correction row exists; empty stores may roll back. No automatic Mikro export or verified external reconciliation is inferred. Migration generated locally; actual SQL acceptance is pending.

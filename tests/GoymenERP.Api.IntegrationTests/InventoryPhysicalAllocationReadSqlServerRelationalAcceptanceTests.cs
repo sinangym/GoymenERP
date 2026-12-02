@@ -120,7 +120,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal((409, InventoryPhysicalAllocationReadCodesV1.ReadConflict),
                 (conflict.StatusCode, conflict.Code));
         }
-        Assert.True(interceptor.Triggered);
+        Assert.True(interceptor.Triggered, "The first kilogram allocation entity capture must reach the torn-read probe.");
 
         await ExecuteAsync(run,
             "UPDATE inventory.Allocations SET DemandProductId = @product WHERE CompanyId = @company AND Id = @id",
@@ -195,7 +195,14 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             DbDataReader result,
             CancellationToken cancellationToken = default)
         {
-            if (!Triggered && command.CommandText.Contains("[inventory].[Allocations]", StringComparison.Ordinal))
+            // BaseUnitAllocations shares this TPH table. Its preceding existence guard
+            // must not mutate the version before the kilogram entity window is captured.
+            var columns = Enumerable.Range(0, result.FieldCount).Select(result.GetName)
+                .ToHashSet(StringComparer.Ordinal);
+            if (!Triggered && command.CommandText.Contains("[inventory].[Allocations]", StringComparison.Ordinal)
+                && columns.Contains("Id") && columns.Contains("Version")
+                && columns.Contains("AllocatedKg") && columns.Contains("RemainingKg")
+                && columns.Contains("ReleasedKg"))
             {
                 Triggered = true;
                 await action();

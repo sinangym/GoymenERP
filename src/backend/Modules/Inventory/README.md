@@ -996,3 +996,30 @@ Down first refuses with **THROW 51926** while either proof table contains rows. 
 - `20261122141220_AddInventoryAllocationPieces` adds the two nullable columns and `CK_Allocations_Pieces` (pure DDL). Down
   first refuses with **THROW 52022** while any allocation carries pieces (forward fix). Real SQL acceptance:
   `InventorySqlServerRelationalAcceptanceTests.AllocationPieces.cs`, **NOT_RUN** locally.
+
+
+### Native base-unit physical storage (URN-D27)
+
+`20261128183429_AddInventoryBaseUnitPhysicalQuantities` keeps the existing `Balances`, `MovementLines`,
+`ExactCostPools` and `MovementCostStamps` tables. Legacy rows retain quantity kind 1 and their kg values/hashes;
+base quantities carry an explicit immutable unit/profile and no kg placeholder. Down first refuses with
+**THROW 52365** while any base label, physical row, cost pool or cost stamp remains (forward fix).
+Model/Down sources: `InventoryBaseUnitPhysicalModelTests`; real SQL rollback and legacy round-trip sources:
+`InventorySqlServerRelationalAcceptanceTests.BaseUnitRollback.cs`. These new checks are **NOT_RUN** locally;
+SQL, combined CI and independent K3 acceptance remain required.
+
+### Native base-unit scrap
+
+`20261128213012_AddInventoryBaseUnitStockScraps` discriminates quantities in the existing `StockScraps`
+table and retains the native immutable decision, movement and command ledgers. Legacy kg rows default to kind 1.
+Down first locks and refuses with **THROW 52377** while a base quantity or frozen unit proof remains.
+`InventoryBaseUnitScrapModelTests` and `InventorySqlServerRelationalAcceptanceTests.BaseUnitScraps.cs`
+contain model/guard/native-command sources; real SQL, full CI and independent K3 remain pending.
+
+- `20261128215859_AddInventoryBaseUnitAllocations`: same-table base-unit allocations and changes; legacy kind remains 1. Generated from the combined model; no data rewrite. Down first refuses protected history with locked THROW 52378 (forward fix). SQL execution and train pins/CI/K3 remain pending.
+
+- `20261128234223_InventoryBaseUnitTransfersV2`: native transfer tables retain nullable original kg columns and add explicit frozen base-unit quantities and acceptance occurrence/bucket evidence. Existing kg rows default to kind 1 and acceptance sequence 1; no second stock ledger or physical backfill. Down first refuses with **THROW 52380** while base quantities, multiple acceptance occurrences or typed document evidence would be lost (forward fix). Generated source only, not applied; real SQL, train pins/full CI/browser and two independent K3 remain pending.
+
+- 20261129150137_BindUnorderedBaseCostSharesToInvoiceLines: existing immutable cost evidence now retains each fiscal invoice line of a shared actual acceptance. No value, quantity, table, trigger or historic row is rewritten. Down first refuses duplicate old-grain evidence with locked THROW 52492. Generated migration; SQL and full K3 pending.
+
+- 20261130092718_BindUnorderedBaseCostSharesToReceiptLines: generated widened native key/index retain existing physical movement and receipt-line cost identity. No column, data backfill, quantity or historic value is changed. Down refuses collapse of distinct physical lines with locked THROW 52539 before DDL. Real SQL and exact-head K3 acceptance pending.

@@ -1,0 +1,25 @@
+import {
+  SALES_WORK_DECISION_CAPABILITY,
+} from '../../sales/capabilities'
+import type { WorkInboxKind } from './types'
+
+/** Sales approval kinds of the Work inbox (one file per module so packages add their kinds without touching the others). */
+export const SALES_INBOX_KINDS: readonly WorkInboxKind[] = [
+  { kind: 'sales.remainder-change.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.remainderChange },
+  { kind: 'sales.price-floor-exception.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.priceFloor },
+  { kind: 'sales.discount-exception.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.discount },
+  { kind: 'sales.risk-exception.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.riskException },
+  // WP1 D5: the native D-05 sales order draft is in the one inbox too (the owner's `sales.orders.approve`).
+  { kind: 'sales.order-draft.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.order },
+  // WP4: the remaining Sales approval kinds, each with the owner's existing approve control (none is new).
+  { kind: 'sales.request.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.request },
+  { kind: 'sales.invoice.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.invoice },
+  // Native subcontract lifecycle purpose: invoice approval + price read, with no order browse grant.
+  { kind: 'sales.subcontract-invoice.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.subcontractInvoice },
+  { kind: 'sales.customer-return.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.customerReturn },
+  { kind: 'sales.contract-discount.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.contractDiscount },
+  // SAT-D476 / SAT-D475: only a REQUEST waits — the conversion request of an expired quote (decided by the quote's own
+  // expired-conversion approval) and the over-delivery request the shipment gate opened (decided on the order screen).
+  { kind: 'sales.quote-conversion-request.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.quoteConversion },
+  { kind: 'sales.over-delivery-request.v1', module: 'sales', capability: SALES_WORK_DECISION_CAPABILITY.overDeliveryRequest },
+]

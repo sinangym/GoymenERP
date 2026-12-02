@@ -62,6 +62,8 @@ internal static class FinanceAllocationPolicy
         RequireVersion(request.ExpectedSourceVersion, source.Version);
         RequireVersion(request.ExpectedOpenItemVersion, openItem.Version);
         RequireReason(request.Reason);
+        if (request.EconomicDate == default(DateOnly))
+            throw new FinanceAllocationPolicyException("economicDate", "finance_allocation_economic_date_invalid");
 
         if (source.Id != request.SourceId || openItem.Id != request.OpenItemId
             || source.CompanyId != openItem.CompanyId
@@ -128,6 +130,10 @@ internal static class FinanceAllocationPolicy
         RequireVersion(request.ExpectedAllocationVersion, allocation.Version);
         RequireVersion(request.ExpectedOpenItemVersion, openItem.Version);
         RequireReason(request.Reason);
+        if (request.EconomicDate == default(DateOnly)
+            || (request.EconomicDate.HasValue && allocation.EconomicDate.HasValue
+                && request.EconomicDate.Value < allocation.EconomicDate.Value))
+            throw new FinanceAllocationPolicyException("economicDate", "finance_allocation_economic_date_invalid");
 
         if (allocation.Id != request.AllocationId
             || allocation.Status != FinanceAllocationStatuses.Active
@@ -179,6 +185,8 @@ internal static class FinanceAllocationPolicy
         RequireVersion(request.ExpectedPaymentVersion, payment.Version);
         RequireVersion(request.ExpectedOpenItemVersion, openItem.Version);
         RequireReason(request.Reason);
+        if (request.EconomicDate == default(DateOnly))
+            throw new FinanceAllocationPolicyException("economicDate", "finance_allocation_economic_date_invalid");
 
         if (payment.Id != request.PaymentId || openItem.Id != request.OpenItemId
             || payment.CompanyId != openItem.CompanyId
@@ -222,6 +230,10 @@ internal static class FinanceAllocationPolicy
         RequireVersion(request.ExpectedAllocationVersion, allocation.Version);
         RequireVersion(request.ExpectedOpenItemVersion, openItem.Version);
         RequireReason(request.Reason);
+        if (request.EconomicDate == default(DateOnly)
+            || (request.EconomicDate.HasValue && allocation.EconomicDate.HasValue
+                && request.EconomicDate.Value < allocation.EconomicDate.Value))
+            throw new FinanceAllocationPolicyException("economicDate", "finance_allocation_economic_date_invalid");
 
         if (allocation.Id != request.AllocationId
             || allocation.Status != FinanceAllocationStatuses.Active

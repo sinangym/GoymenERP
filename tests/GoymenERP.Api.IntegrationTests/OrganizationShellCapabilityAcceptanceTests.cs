@@ -34,11 +34,13 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         var providers = container.GetServices<IShellCapabilityProvider>().ToArray();
         var registry = new ShellCapabilityRegistry(providers, new ShellCapabilityAuthorityCatalog([authority]));
         Assert.Equal(authority, registry.Revision);
-        // Counterparty's four plus Organization's THIRTEEN (ORG-03 joined the four ORG-01/02 declarations,
-        // ORG-04's work-centre card the fifth, the master edit's five controls, B-15's calendar edit
-        // control, then KIM-S23's company tax-id route). Measured, not incremented: the count is asserted
-        // here so that a declaration appearing or vanishing has to be stated rather than absorbed.
-        Assert.Equal(17, registry.Registrations.Count);
+        // Counterparty has nine declarations: list/create/detail, the staged company-link route,
+        // merge, both IBAN controls and both native WP8 decisions. Organization has fourteen:
+        // its existing master/calendar controls, native tax-id route and its WP8 decision.
+        // These exact owner counts include unavailable declarations; none is an authorization grant.
+        Assert.Equal(9, registry.Registrations.Count(item => item.Owner == CounterpartyShellCapabilityProvider.OwnerId));
+        Assert.Equal(14, registry.Registrations.Count(item => item.Owner == OrganizationShellCapabilityProvider.OwnerId));
+        Assert.Equal(23, registry.Registrations.Count);
         Assert.Throws<InvalidOperationException>(() => new ShellCapabilityRegistry(
             providers, new ShellCapabilityAuthorityCatalog(
                 [ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail])));
@@ -81,6 +83,7 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         OrganizationPermissionManifestV1.WorkCentersWrite,
         OrganizationPermissionManifestV1.WorkCenterCalendarsWrite,
         ErpPermissions.OrganizationContextRead,
+        OrganizationCompanyTaxIdPermissionsV1.Approve,
     ];
 
     /// <summary>
@@ -252,6 +255,8 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         // (scope kind 0); a site / location / work-centre scoped grant never publishes it.
         if ((permissions & Bit(ErpPermissions.OrganizationContextRead)) != 0 && scope == 0)
             expected.Add(OrganizationShellCapabilityProvider.CompanyTaxIdCapabilityId);
+        if ((permissions & Bit(OrganizationCompanyTaxIdPermissionsV1.Approve)) != 0 && scope == 0)
+            expected.Add(OrganizationShellCapabilityProvider.CompanyTaxIdWorkDecisionCapabilityId);
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), snapshot.Capabilities);
     }

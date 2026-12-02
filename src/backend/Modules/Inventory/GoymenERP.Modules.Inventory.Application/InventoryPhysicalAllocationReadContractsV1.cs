@@ -6,6 +6,11 @@ namespace GoymenERP.Modules.Inventory.Application;
 /// </summary>
 public interface IInventoryPhysicalAllocationReadsV1
 {
+    Task<InventoryPhysicalAllocationReadsV2> SearchBaseAsync(InventoryPhysicalAllocationReadQueryV1 query, CancellationToken cancellationToken = default) =>
+        Task.FromException<InventoryPhysicalAllocationReadsV2>(new InventoryPhysicalAllocationReadException(503, InventoryPhysicalAllocationReadCodesV1.Unavailable));
+    Task<InventoryLabelPhysicalAllocationsV2> ReadBaseLabelAsync(Guid labelId, CancellationToken cancellationToken = default) =>
+        Task.FromException<InventoryLabelPhysicalAllocationsV2>(new InventoryPhysicalAllocationReadException(503, InventoryPhysicalAllocationReadCodesV1.Unavailable));
+
     Task<InventoryPhysicalAllocationReadsV1> SearchAsync(
         InventoryPhysicalAllocationReadQueryV1 query,
         CancellationToken cancellationToken = default);

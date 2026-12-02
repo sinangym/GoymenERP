@@ -249,6 +249,66 @@ public sealed class ProductPurchaseSelectionTests
         ReferencesJson = JsonSerializer.Serialize(new ProductReferences(Units: units ?? new(Stock: StockUnitId,
             Sales: SalesUnitId, Purchase: PurchaseUnit)), new JsonSerializerOptions(JsonSerializerDefaults.Web)),
     };
+
+    [Fact]
+    public async Task Unordered_form_reuses_native_candidates_and_eligibility_under_only_its_existing_record_permission()
+    {
+        var w = new PurchaseWorld(); var service = w.Unordered();
+        var candidate = Assert.Single((await service.SearchAsync(new(null, On), default)).Items);
+        Assert.Equal((ProductId, Version, PurchaseUnit), (candidate.ProductId, candidate.ProductVersion, candidate.UnitId));
+        Assert.NotNull((await service.EvaluateAsync(Selection, default)).Snapshot);
+        Assert.NotEmpty(w.Common.Authorization.AskedPermissions);
+        Assert.All(w.Common.Authorization.AskedPermissions, p => Assert.Equal(ErpPermissions.PurchasingGoodsReceiptsRecord, p));
+        w.Common.Authorization.AskedPermissions.Clear();
+        Assert.NotNull((await w.Service().EvaluateAsync(Selection, default)).Snapshot);
+        Assert.All(w.Common.Authorization.AskedPermissions, p => Assert.Equal(ProductPermissionManifestV1.OperationalSelectionRead, p));
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Unordered_record_permission_denial_is_checked_before_any_product_or_candidate_read(bool search)
+    {
+        var w = new PurchaseWorld(); w.Common.Authorization.Granted = false;
+        var service = w.Unordered();
+        var failure = search
+            ? await Assert.ThrowsAsync<ProductOperationException>(() => service.SearchAsync(new(null, On), default))
+            : await Assert.ThrowsAsync<ProductOperationException>(() => service.EvaluateAsync(Selection, default));
+        Assert.Equal(403, failure.StatusCode); Assert.Equal(0, w.Reader.Reads);
+    }
+
+    [Theory]
+    [InlineData("window", "grant")] [InlineData("window", "company")] [InlineData("window", "actor")]
+    [InlineData("record", "grant")] [InlineData("record", "company")] [InlineData("record", "actor")]
+    [InlineData("settings", "grant")] [InlineData("settings", "company")] [InlineData("settings", "actor")]
+    public async Task Unordered_owner_boundaries_preserve_the_native_late_revocation_and_context_fence(string stage, string change)
+    {
+        var w = new PurchaseWorld(); var service = w.Unordered();
+        void Change() { if (change == "grant") w.Common.Authorization.Granted = false; else w.Common.Change(change); }
+        if (stage == "settings") w.Common.Settings.During = Change; else w.Reader.During = Change;
+        var failure = stage == "window"
+            ? await Assert.ThrowsAsync<ProductOperationException>(() => service.SearchAsync(new(null, On), default))
+            : await Assert.ThrowsAsync<ProductOperationException>(() => service.EvaluateAsync(Selection, default));
+        Assert.Equal(403, failure.StatusCode);
+        Assert.All(w.Common.Authorization.AskedPermissions, p => Assert.Equal(ErpPermissions.PurchasingGoodsReceiptsRecord, p));
+    }
+
+    [Fact]
+    public async Task Unordered_form_does_not_bypass_native_stale_version_or_unit_selection()
+    {
+        var w = new PurchaseWorld(); var service = w.Unordered();
+        Assert.Null((await service.EvaluateAsync(Selection with { ExpectedProductVersion = "999" }, default)).Snapshot);
+        Assert.Null((await service.EvaluateAsync(Selection with { UnitId = Guid.NewGuid() }, default)).Snapshot);
+    }
+
+    [Fact]
+    public async Task Unordered_owner_itself_requires_company_wide_record_authority_even_without_the_HTTP_boundary()
+    {
+        var w = new PurchaseWorld(); w.Common.Authorization.CompanyWide = false; var service = w.Unordered();
+        Assert.Equal(403, (await Assert.ThrowsAsync<ProductOperationException>(() => service.SearchAsync(new(null, On), default))).StatusCode);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ProductOperationException>(() => service.EvaluateAsync(Selection, default))).StatusCode);
+        Assert.Equal(0, w.Reader.Reads);
+    }
+
     private sealed class PurchaseWorld
     {
         public World Common { get; } = new();
@@ -256,6 +316,8 @@ public sealed class ProductPurchaseSelectionTests
         public ProductPurchaseEligibilityService Service() => new(Common.Company, Common.User, Common.Authorization,
             Reader, new FamilyAdapter(Common.Family), new(Common.Settings, Common.Company));
         public ProductPurchaseCandidateService Candidates() => new(Common.Company, Common.User, Common.Authorization, Reader, Service());
+        public ProductUnorderedAcceptanceSelectionServiceV1 Unordered() => new(Common.Company, Common.User, Common.Authorization,
+            Reader, Reader, new FamilyAdapter(Common.Family), new(Common.Settings, Common.Company));
     }
     private sealed class FamilyAdapter(Family family) : IProductPurchaseFamilyRequirementPolicyV1
     {

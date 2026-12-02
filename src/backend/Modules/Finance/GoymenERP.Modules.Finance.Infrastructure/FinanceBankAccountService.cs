@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Data;
+using Microsoft.EntityFrameworkCore.Storage;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -60,7 +62,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// (<see cref="FinanceBankAccountEnvelopes"/>).</item>
 /// </list>
 /// </summary>
-public sealed class FinanceBankAccountService(
+public sealed partial class FinanceBankAccountService(
     FinanceDbContext dbContext,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
@@ -68,7 +70,7 @@ public sealed class FinanceBankAccountService(
     ISettingsMoneyCandidateReader currencies,
     IAuditEventCollector auditEvents,
     FinanceBankAccountEnvelopes envelopes,
-    TimeProvider timeProvider) : IFinanceBankAccountMaster, IFinanceBankAccountReader
+    TimeProvider timeProvider, IAuditTransactionWriterV1? approvalAuditWriter = null) : IFinanceBankAccountMaster, IFinanceBankAccountReader
 {
     public const string ProposeCommand = "finance.bank-account.propose";
     public const string ApproveCommand = "finance.bank-account.approve";
@@ -77,8 +79,8 @@ public sealed class FinanceBankAccountService(
     public const string ProposeIbanChangeCommand = "finance.bank-account.iban-change.propose";
     public const string ApproveIbanChangeCommand = "finance.bank-account.iban-change.approve";
     private const string EntityType = "Finance.BankAccount";
-    private const int Proposed = 1;
-    private const int Approved = 2;
+    internal const int Proposed = 1;
+    internal const int Approved = 2;
     private const int IdentityMaximumLength = 128;
     private const int DisplayNameMaximumLength = 200;
 
@@ -204,6 +206,12 @@ public sealed class FinanceBankAccountService(
             return Refused(context, CommandOutcome.ValidationFailed, Issue("expectedVersion", "identity_required"));
         }
 
+        return await RunBankApprovalAsync(context, metadata, request, cancellationToken);
+    }
+
+    private async Task<BankAccountCommandResult> ApproveCoreAsync(FinanceContext context, CommandMetadata metadata,
+        BankAccountApproveRequest request, bool replayOnly, CancellationToken cancellationToken)
+    {
         var payloadHash = PayloadHash(ApproveCommand, request);
         if (await PriorAsync(context, metadata, FinanceAction.ApproveBankAccount, ApproveCommand, payloadHash, cancellationToken)
             is { } prior)
@@ -211,12 +219,14 @@ public sealed class FinanceBankAccountService(
             return prior;
         }
 
+        if (replayOnly) return Refused(context, CommandOutcome.VersionConflict, Issue("request", "concurrent_change"));
+
         var row = await dbContext.BankAccounts.SingleOrDefaultAsync(candidate => candidate.Id == request.AccountId, cancellationToken);
         if (row is null)
         {
             // Another company's account is not visible either: the same answer, nothing leaks. Terminal
             // (ADR-011 §7): the key keeps this answer, with no target to point at.
-            return await TerminalAsync(context, metadata, FinanceAction.ApproveBankAccount, ApproveCommand, payloadHash,
+            return await BankApprovalTerminalAsync(context, metadata, payloadHash,
                 accountId: null, Refused(context, CommandOutcome.ValidationFailed, Issue("accountId", "bank_account_not_found")),
                 cancellationToken);
         }
@@ -224,7 +234,7 @@ public sealed class FinanceBankAccountService(
         if (!string.Equals(VersionText(row.Version), request.ExpectedVersion, StringComparison.Ordinal))
         {
             // Terminal (§7): a retry of this key answers the same conflict even after the account moves on.
-            return await TerminalAsync(context, metadata, FinanceAction.ApproveBankAccount, ApproveCommand, payloadHash,
+            return await BankApprovalTerminalAsync(context, metadata, payloadHash,
                 row.Id, Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
                 cancellationToken);
         }
@@ -261,9 +271,138 @@ public sealed class FinanceBankAccountService(
         Audit(context, metadata, envelopes.Approve, row.Id, "finance.bank-account.approved.v1", "Approve", versionBefore,
             row.Version, before, AccountAudit(row), approval,
             "Finans banka hesabı onayı (hazırlayandan farklı tek onay; para etkisi yok)");
-        return await SaveAsync(context, metadata, FinanceAction.ApproveBankAccount, ApproveCommand, payloadHash, result,
-            cancellationToken);
+        var saved = await SaveBankApprovalAsync(context, row.Id, result, cancellationToken);
+        return saved with { ApprovalReceipt = new(context.CompanyId, row.Id, ApproveCommand, context.ActorId, now) };
     }
+
+    private bool bankApprovalActive;
+
+    private async Task<BankAccountCommandResult> RunBankApprovalAsync(FinanceContext context, CommandMetadata metadata,
+        BankAccountApproveRequest request, CancellationToken token)
+        => await RunBankApprovalAsync(context, FinanceAction.ApproveBankAccount, request.AccountId,
+            (replayOnly, current) => ApproveCoreAsync(context, metadata, request, replayOnly, current), token);
+
+    private async Task<BankAccountCommandResult> RunBankApprovalAsync(FinanceContext context, FinanceAction action,
+        Guid accountId, Func<bool, CancellationToken, Task<BankAccountCommandResult>> execute, CancellationToken token)
+    {
+        BankAccountCommandResult result;
+        try { result = await RunOwnedBankApprovalAsync(context, action, accountId, execute, false, token); }
+        catch (BankApprovalSaveRace)
+        {
+            // The failed writer has rolled back and disposed before this bounded, read-only receipt lookup.
+            result = await RunOwnedBankApprovalAsync(context, action, accountId, execute, true, token);
+        }
+        // The owned transaction, audit cleanup and disposal have finished. A late grant loss withholds
+        // the approved card, never rolls back a committed effect or replaces its original replay receipt.
+        if (result.Outcome == CommandOutcome.Succeeded
+            && await FenceAsync(context, action, accountId, token) is { } refused) return refused;
+        return result;
+    }
+
+    private async Task<BankAccountCommandResult> RunOwnedBankApprovalAsync(FinanceContext context, FinanceAction action,
+        Guid accountId, Func<bool, CancellationToken, Task<BankAccountCommandResult>> execute, bool replayOnly, CancellationToken token)
+    {
+        // Caller work is refused before the owned cleanup scope. The public auth/body preflight reads no Finance row.
+        if (approvalAuditWriter is null || System.Transactions.Transaction.Current is not null
+            || !dbContext.Database.IsRelational() || dbContext.Database.CurrentTransaction is not null
+            || dbContext.ChangeTracker.HasChanges() || approvalAuditWriter.HasPendingDrafts || bankApprovalActive)
+            return Refused(context, CommandOutcome.Unavailable, Issue("request", "bank_account_approval_unavailable"));
+        bankApprovalActive = true;
+        try
+        {
+            await using var owned = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+            var commitStarted = false;
+            try
+            {
+                await RequireBankApprovalFenceAsync(context, accountId, token, action);
+                var result = await execute(replayOnly, token);
+                await RequireBankApprovalFenceAsync(context, accountId, token, action);
+                if (approvalAuditWriter.HasPendingDrafts)
+                {
+                    await approvalAuditWriter.WritePendingAsync(owned.GetDbTransaction(), token);
+                    await RequireBankApprovalFenceAsync(context, accountId, token, action);
+                }
+                if (approvalAuditWriter.HasPendingDrafts) throw new InvalidOperationException("Bank approval audit is still pending.");
+                await RequireBankApprovalFenceAsync(context, accountId, token, action);
+                commitStarted = true;
+                await owned.CommitAsync(token);
+                return result;
+            }
+            catch (Exception error)
+            {
+                // A provider-completed transaction cannot be rolled back: SQL may already have
+                // committed before a committed interceptor failed, or aborted a deadlock victim.
+                // Preserve that original failure after cleanup; it is not a save-race retry signal.
+                var providerCompleted = owned.GetDbTransaction() is SqlTransaction { Connection: null };
+                // Both cleanup operations run even if rollback or dispose itself fails. Such failure never starts a replay.
+                try { if (!providerCompleted) await owned.RollbackAsync(CancellationToken.None); }
+                finally
+                {
+                    try { await owned.DisposeAsync(); }
+                    finally
+                    {
+                        try { dbContext.ChangeTracker.Clear(); }
+                        finally { approvalAuditWriter.DiscardPending(); }
+                    }
+                }
+                // ADR-011 §8: a SQL1205 victim before the commit started is a lost decision race SQL Server already
+                // rolled back in full (the import approval boundary uses the same rule). After this cleanup it may
+                // inspect the original key once, read-only; it never reruns the mutation. A commit-time failure stays.
+                if (!replayOnly && !commitStarted && IsBankApprovalDeadlock(error)) throw new BankApprovalSaveRace(error);
+                if (providerCompleted) throw;
+                if (error is BankApprovalRefusal refused) return refused.Result;
+                if (error is DbUpdateException update && (update is DbUpdateConcurrencyException
+                    || update.InnerException is SqlException { Number: 2601 or 2627 }))
+                {
+                    if (replayOnly) return Refused(context, CommandOutcome.VersionConflict, Issue("request", "concurrent_change"));
+                    throw new BankApprovalSaveRace(update);
+                }
+                throw;
+            }
+        }
+        finally { bankApprovalActive = false; }
+    }
+
+    private async Task RequireBankApprovalFenceAsync(FinanceContext context, Guid accountId, CancellationToken token,
+        FinanceAction action = FinanceAction.ApproveBankAccount)
+    {
+        if (await FenceAsync(context, action, accountId, token) is { } refusal)
+            throw new BankApprovalRefusal(refusal);
+    }
+
+    private async Task<BankAccountCommandResult> SaveBankApprovalAsync(FinanceContext context, Guid? accountId,
+        BankAccountCommandResult result, CancellationToken token, FinanceAction action = FinanceAction.ApproveBankAccount)
+    {
+        if (await FenceAsync(context, action, accountId, token) is { } refusal)
+            throw new BankApprovalRefusal(refusal);
+        // Flush the actual collector in this same transaction before Save; no interceptor-attached batch can survive a failed save.
+        await approvalAuditWriter!.WritePendingAsync(dbContext.Database.CurrentTransaction!.GetDbTransaction(), token);
+        if (await FenceAsync(context, action, accountId, token) is { } afterAudit)
+            throw new BankApprovalRefusal(afterAudit);
+        await dbContext.SaveChangesAsync(token);
+        if (await FenceAsync(context, action, accountId, token) is { } afterSave)
+            throw new BankApprovalRefusal(afterSave);
+        return result;
+    }
+
+    private Task<BankAccountCommandResult> BankApprovalTerminalAsync(FinanceContext context, CommandMetadata metadata,
+        string payloadHash, Guid? accountId, BankAccountCommandResult refusal, CancellationToken token,
+        FinanceAction action = FinanceAction.ApproveBankAccount, string command = ApproveCommand)
+    {
+        AddCommand(context, metadata, command, payloadHash, accountId, refusal, timeProvider.GetUtcNow());
+        return SaveBankApprovalAsync(context, accountId, refusal, token, action);
+    }
+
+    private sealed class BankApprovalRefusal(BankAccountCommandResult result) : Exception
+    { internal BankAccountCommandResult Result { get; } = result; }
+    private sealed class BankApprovalSaveRace(Exception inner) : Exception("Bank approval save race.", inner);
+
+    // EF's non-retrying execution strategy wraps a query/save deadlock victim in InvalidOperationException.
+    internal static bool IsBankApprovalDeadlock(Exception error) => error is SqlException { Number: 1205 }
+        || error is DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException
+            { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
 
     /// <summary>
     /// D4 (Sinan #66 5749046401): propose a new IBAN for an APPROVED account. The value is written
@@ -362,7 +501,9 @@ public sealed class FinanceBankAccountService(
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
         var result = Succeeded(context, row);
-        AddCommand(context, metadata, ProposeIbanChangeCommand, payloadHash, row.Id, result, now);
+        AddCommand(context, metadata, ProposeIbanChangeCommand, payloadHash, row.Id, result, now,
+            new(ProposeIbanChangeCommand, context.CompanyId, row.Id, context.ActorId, now.ToUniversalTime(), row.Version, null,
+                payloadHash, IbanChangeFactsDigest(row.Iban, proposedIban, request.Reason)));
         Audit(context, metadata, envelopes.Propose, row.Id, "finance.bank-account.iban-change-proposed.v1",
             "ProposeIbanChange", versionBefore, row.Version, before, AccountAudit(row), approvalContextJson: null,
             "Finans banka hesabı IBAN değişikliği önerisi (onaya kadar para yolunda kullanılmaz)");
@@ -399,6 +540,13 @@ public sealed class FinanceBankAccountService(
             return Refused(context, CommandOutcome.ValidationFailed, Issue("expectedVersion", "identity_required"));
         }
 
+        return await RunBankApprovalAsync(context, FinanceAction.ApproveBankAccountIbanChange, request.AccountId,
+            (replayOnly, token) => ApproveIbanChangeCoreAsync(context, metadata, request, replayOnly, token), cancellationToken);
+    }
+
+    private async Task<BankAccountCommandResult> ApproveIbanChangeCoreAsync(FinanceContext context, CommandMetadata metadata,
+        BankAccountIbanChangeApproveRequest request, bool replayOnly, CancellationToken cancellationToken)
+    {
         var payloadHash = PayloadHash(ApproveIbanChangeCommand, request);
         if (await PriorAsync(context, metadata, FinanceAction.ApproveBankAccountIbanChange, ApproveIbanChangeCommand,
             payloadHash, cancellationToken) is { } prior)
@@ -406,20 +554,21 @@ public sealed class FinanceBankAccountService(
             return prior;
         }
 
+        if (replayOnly) return Refused(context, CommandOutcome.VersionConflict, Issue("request", "concurrent_change"));
+
         var row = await dbContext.BankAccounts.SingleOrDefaultAsync(candidate => candidate.Id == request.AccountId, cancellationToken);
         if (row is null)
         {
-            return await TerminalAsync(context, metadata, FinanceAction.ApproveBankAccountIbanChange, ApproveIbanChangeCommand,
-                payloadHash, accountId: null,
+            return await BankApprovalTerminalAsync(context, metadata, payloadHash, accountId: null,
                 Refused(context, CommandOutcome.ValidationFailed, Issue("accountId", "bank_account_not_found")),
-                cancellationToken);
+                cancellationToken, FinanceAction.ApproveBankAccountIbanChange, ApproveIbanChangeCommand);
         }
 
         if (!string.Equals(VersionText(row.Version), request.ExpectedVersion, StringComparison.Ordinal))
         {
-            return await TerminalAsync(context, metadata, FinanceAction.ApproveBankAccountIbanChange, ApproveIbanChangeCommand,
-                payloadHash, row.Id, Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
-                cancellationToken);
+            return await BankApprovalTerminalAsync(context, metadata, payloadHash, row.Id,
+                Refused(context, CommandOutcome.VersionConflict, Issue("expectedVersion", "version_conflict")),
+                cancellationToken, FinanceAction.ApproveBankAccountIbanChange, ApproveIbanChangeCommand);
         }
 
         if (row.PendingIban is not { } pendingIban || row.PendingIbanProposedBy is not { } pendingBy
@@ -437,6 +586,7 @@ public sealed class FinanceBankAccountService(
         var versionBefore = row.Version;
         var before = AccountAudit(row);
         var previousIban = row.Iban;
+        var proposedAt = row.PendingIbanProposedAtUtc;
         row.Iban = pendingIban;
         row.PendingIban = null;
         row.PendingIbanProposedBy = null;
@@ -445,15 +595,19 @@ public sealed class FinanceBankAccountService(
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
         var result = Succeeded(context, row);
-        AddCommand(context, metadata, ApproveIbanChangeCommand, payloadHash, row.Id, result, now);
+        IbanChangeReceiptProof? ibanProof = proposedAt is { } knownProposalTime && versionBefore > 1 && !string.IsNullOrWhiteSpace(pendingBy)
+                ? new(ApproveIbanChangeCommand, context.CompanyId, row.Id, pendingBy, knownProposalTime.ToUniversalTime(),
+                    versionBefore, row.Version, payloadHash, IbanChangeFactsDigest(previousIban, pendingIban, pendingReason))
+                : null; // Native legacy approval remains valid; an absent original fact is never invented.
+        AddCommand(context, metadata, ApproveIbanChangeCommand, payloadHash, row.Id, result, now, ibanProof);
         var approval = JsonSerializer.Serialize(
             new { rule = "O4", proposedBy = pendingBy, approvedBy = context.ActorId, previousIban, newIban = pendingIban, reason = pendingReason },
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Audit(context, metadata, envelopes.Approve, row.Id, "finance.bank-account.iban-change-approved.v1",
             "ApproveIbanChange", versionBefore, row.Version, before, AccountAudit(row), approval,
             "Finans banka hesabı IBAN değişikliği onayı (öneren≠onaylayan; eski değer audit'te korunur)");
-        return await SaveAsync(context, metadata, FinanceAction.ApproveBankAccountIbanChange, ApproveIbanChangeCommand, payloadHash,
-            result, cancellationToken);
+        var saved = await SaveBankApprovalAsync(context, row.Id, result, cancellationToken, FinanceAction.ApproveBankAccountIbanChange);
+        return saved with { IbanApprovalReceipt = IbanApprovalStamp(ibanProof, context.ActorId, now, FinanceCommandKeys.Hash(metadata.IdempotencyKey)) };
     }
 
     /// <summary>
@@ -595,7 +749,7 @@ public sealed class FinanceBankAccountService(
     /// back door, and a card whose declaration is NULL stays unusable however complete it looks.
     /// </para>
     /// </summary>
-    private static BankAccountView View(BankAccountRow row) =>
+    internal static BankAccountView View(BankAccountRow row) =>
         new BankAccountView(row.Id, row.CompanyId, row.CurrencyId, row.DisplayName,
             IsActive: row.Status == Approved,
             IsUsableForReceipt: row.Status == Approved && row.MoneyMovementEligible == true,
@@ -743,9 +897,17 @@ public sealed class FinanceBankAccountService(
             return fenced;
         }
 
-        var stored = JsonSerializer.Deserialize<BankAccountCommandResult>(prior.ResultJson, Json)
-            ?? throw new InvalidOperationException("Kayıtlı komut sonucu okunamadı.");
-        return stored with { IsReplay = true };
+        var stored = RestoreBankCommandResult(prior);
+        var ibanProof = command == ApproveIbanChangeCommand ? ReadIbanChangeReceiptProof(prior) : null;
+        return stored with
+        {
+            IsReplay = true,
+            IbanApprovalReceipt = IbanApprovalStamp(ibanProof, prior.ActorId, prior.RecordedAtUtc, prior.IdempotencyKeyHash),
+            // The command row and its immutable original JSON own this evidence. Later card/IBAN changes are irrelevant.
+            ApprovalReceipt = command == ApproveCommand && stored.Outcome == CommandOutcome.Succeeded
+                && stored.Resource is { } approved && prior.BankAccountId == approved.Id && prior.CompanyId == approved.CompanyId
+                ? new(prior.CompanyId, approved.Id, prior.CommandName, prior.ActorId, prior.RecordedAtUtc) : null,
+        };
     }
 
     /// <summary>The currency must be one of Settings' candidates now; an unavailable source refuses.</summary>
@@ -843,7 +1005,7 @@ public sealed class FinanceBankAccountService(
         && companyContext.CompanyId == context.CompanyId && currentUser.CanAccessCompany(context.CompanyId);
 
     private void AddCommand(FinanceContext context, CommandMetadata metadata, string command, string payloadHash,
-        Guid? accountId, BankAccountCommandResult result, DateTimeOffset now) =>
+        Guid? accountId, BankAccountCommandResult result, DateTimeOffset now, IbanChangeReceiptProof? ibanProof = null) =>
         dbContext.Commands.Add(new FinanceCommandRow
         {
             CompanyId = context.CompanyId,
@@ -852,7 +1014,7 @@ public sealed class FinanceBankAccountService(
             ActorId = context.ActorId,
             PayloadHash = payloadHash,
             BankAccountId = accountId,
-            ResultJson = JsonSerializer.Serialize(result, Json),
+            ResultJson = ibanProof is null ? JsonSerializer.Serialize(result, Json) : SerializeIbanChangeReceipt(result, ibanProof),
             CorrelationId = context.CorrelationId,
             RecordedAtUtc = now,
         });

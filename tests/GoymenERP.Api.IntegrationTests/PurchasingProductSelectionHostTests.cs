@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using GoymenERP.Api.Endpoints;
+using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
@@ -19,6 +20,36 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
     private static readonly Guid ProductId = Guid.Parse("77777777-7777-7777-7777-777777777777");
     private static readonly Guid UnitId = Guid.Parse("88888888-8888-8888-8888-888888888888");
     private static readonly Guid ProfileId = Guid.Parse("99999999-9999-9999-9999-999999999999");
+
+    [Fact]
+    public async Task Unordered_form_permission_admits_only_the_dedicated_bounded_candidate_path_not_general_order_creation()
+    {
+        var authority = new ControlledAuthority { AllowedPermission = PurchasingPermissionManifestV1.GoodsReceiptsRecord };
+        var owner = new StubCandidates(new([new(ProductId, "7", "PRD-7", "Bant", UnitId, "kg", ProfileId, "3")], false));
+        using var host = CreateHost(authority, owner); using var client = CreateClient(host);
+        using var response = await client.GetAsync(PurchasingProductCandidateEndpoints.UnorderedPath + "?effectiveOn=2026-09-23&limit=12");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); AssertPrivateNoStore(response);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(new[] { "productId", "productVersion", "code", "name", "unitId", "unitCode", "profileId", "profileVersion" },
+            Assert.Single(json.RootElement.GetProperty("items").EnumerateArray()).EnumerateObject().Select(p => p.Name));
+        Assert.Single(owner.Queries);
+        using var ordinary = await client.GetAsync(PurchasingProductCandidateEndpoints.Path + "?effectiveOn=2026-09-23");
+        Assert.Equal(HttpStatusCode.Forbidden, ordinary.StatusCode); Assert.Single(owner.Queries);
+    }
+
+    [Theory]
+    [InlineData("ordinary-permission")] [InlineData("scoped")] [InlineData("revoked")]
+    public async Task Unordered_form_requires_its_current_company_wide_record_authority(string fault)
+    {
+        var authority = new ControlledAuthority { AllowedPermission = fault == "ordinary-permission"
+            ? PurchasingPermissionManifestV1.OrdersCreate : PurchasingPermissionManifestV1.GoodsReceiptsRecord,
+            CompanyWide = fault != "scoped" };
+        var owner = new StubCandidates(new([], false)) { During = fault == "revoked" ? () => authority.Granted = false : null };
+        using var host = CreateHost(authority, owner); using var client = CreateClient(host);
+        using var response = await client.GetAsync(PurchasingProductCandidateEndpoints.UnorderedPath + "?effectiveOn=2026-09-23");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode); AssertPrivateNoStore(response);
+        if (fault != "revoked") Assert.Empty(owner.Queries); else Assert.Single(owner.Queries);
+    }
 
     [Fact]
     public async Task Authorized_consumer_gets_exact_purchase_candidates_with_private_no_store()
@@ -119,7 +150,75 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
         Assert.Empty(owner.Queries);
     }
 
-    private WebApplicationFactory<Program> CreateHost(ControlledAuthority authority, StubCandidates owner) =>
+    [Theory]
+    [InlineData("suppliers")] [InlineData("services")] [InlineData("units")]
+    public async Task Unordered_native_form_lists_only_narrow_owner_fields_under_receipt_authority(string kind)
+    {
+        var authority = new ControlledAuthority { AllowedPermission = PurchasingPermissionManifestV1.GoodsReceiptsRecord };
+        var masters = new FormMasters();
+        using var host = CreateHost(authority, new StubCandidates(new([], false)), services => AddFormMasters(services, masters));
+        using var client = CreateClient(host);
+        using var response = await client.GetAsync(PurchasingEndpoints.UnorderedAcceptancesPath + "/form-" + kind
+            + (kind == "units" ? "?effectiveOn=2026-09-23" : ""));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); AssertPrivateNoStore(response);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var item = Assert.Single(body.RootElement.GetProperty("items").EnumerateArray());
+        Assert.DoesNotContain(item.EnumerateObject(), field => new[]{"price","cost","balance","iban","taxIdentityNumber"}.Contains(field.Name));
+        if(kind == "suppliers") Assert.Equal(TestCompanyIds.CompanyA, item.GetProperty("companyId").GetGuid());
+        if(kind == "services") Assert.Equal("9007199254740993", item.GetProperty("serviceTypeVersion").GetString());
+        if(kind == "units") Assert.Equal("9007199254740993", item.GetProperty("profileVersion").GetString());
+        Assert.True(authority.FreshCalls >= 2);
+    }
+    [Theory]
+    [InlineData("suppliers")] [InlineData("services")] [InlineData("units")]
+    public async Task Unordered_form_rechecks_authority_after_actual_owner_read_and_releases_no_departed_data(string kind)
+    {
+        var authority = new ControlledAuthority { AllowedPermission = PurchasingPermissionManifestV1.GoodsReceiptsRecord };
+        var masters = new FormMasters { During = () => authority.Granted = false };
+        using var host = CreateHost(authority, new StubCandidates(new([], false)), services => AddFormMasters(services, masters));
+        using var client = CreateClient(host);
+        using var response = await client.GetAsync(PurchasingEndpoints.UnorderedAcceptancesPath + "/form-" + kind
+            + (kind == "units" ? "?effectiveOn=2026-09-23" : ""));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode); AssertPrivateNoStore(response);
+        Assert.DoesNotContain("Synthetic form", await response.Content.ReadAsStringAsync());
+    }
+    [Fact]
+    public async Task Unordered_form_denies_order_permission_and_malformed_query_without_owner_dispatch()
+    {
+        var masters = new FormMasters();
+        using var host = CreateHost(new ControlledAuthority(), new StubCandidates(new([], false)), services => AddFormMasters(services, masters));
+        using var client = CreateClient(host);
+        using var denied = await client.GetAsync(PurchasingEndpoints.UnorderedAcceptancesPath + "/form-suppliers?unknown=x");
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode); Assert.Equal(0, masters.Calls);
+    }
+    private static void AddFormMasters(IServiceCollection services, FormMasters masters)
+    {
+        services.RemoveAll<ICounterpartyUnorderedSupplierSelectionV1>(); services.AddSingleton<ICounterpartyUnorderedSupplierSelectionV1>(masters);
+        services.RemoveAll<ISettingsReferenceListReaderV1>(); services.AddSingleton<ISettingsReferenceListReaderV1>(masters);
+        services.RemoveAll<ISettingsUnitIdentityCatalogV1>(); services.AddSingleton<ISettingsUnitIdentityCatalogV1>(masters);
+        services.RemoveAll<ISettingsPrerequisiteProvider>(); services.AddSingleton<ISettingsPrerequisiteProvider>(masters);
+    }
+    private sealed class FormMasters : ICounterpartyUnorderedSupplierSelectionV1, ISettingsReferenceListReaderV1,
+        ISettingsUnitIdentityCatalogV1, ISettingsPrerequisiteProvider
+    {
+        public Action? During; public int Calls;
+        private void Read() { Calls++; During?.Invoke(); }
+        public Task<CounterpartyUnorderedSupplierPageV1> SearchAsync(string? query, int limit, CancellationToken token=default)
+        { Read(); return Task.FromResult(new CounterpartyUnorderedSupplierPageV1([new(ProductId, ProductId, TestCompanyIds.CompanyA,
+            "Synthetic form", "Synthetic form", "1", "2")], false)); }
+        public Task<CounterpartyUnorderedSupplierV1?> ReadAsync(Guid partyId, Guid accountId, CancellationToken token=default)=>throw new NotSupportedException();
+        public Task<SettingsReferenceListV1> ListAsync(Guid companyId,SettingsReferenceListKindV1 kind,CancellationToken cancellationToken=default)
+        { Read();return Task.FromResult(new SettingsReferenceListV1(companyId,kind,true,[new(ProductId,"SYN","Synthetic form",true,9007199254740993L)])); }
+        public Task<SettingsReferenceListLookupV1> GetAsync(Guid companyId,SettingsReferenceListKindV1 kind,Guid entryId,CancellationToken cancellationToken=default)=>throw new NotSupportedException();
+        public Task<IReadOnlyList<UnitIdentityV1>> ListAsync(CancellationToken cancellationToken=default)
+        { Read();return Task.FromResult<IReadOnlyList<UnitIdentityV1>>([new(UnitId,"kg","mass",true)]); }
+        public Task<UnitIdentityV1?> ReadAsync(Guid unitId,CancellationToken cancellationToken=default)=>throw new NotSupportedException();
+        public Task<UnitProfileV1> GetUnitProfileAsync(Guid unitId,DateOnly effectiveOn,CancellationToken cancellationToken=default)
+        { Read();return Task.FromResult(new UnitProfileV1(TestCompanyIds.CompanyA,unitId,"kg","mass",true,new(ProductId,9007199254740993L),3,true,effectiveOn,null)); }
+        public Task<MoneyProfileV1> GetMoneyProfileAsync(Guid currencyId,string operation,DateOnly effectiveOn,CancellationToken cancellationToken=default)=>throw new NotSupportedException();
+        public Task<PeriodEligibilityV1> GetPeriodEligibilityAsync(string operation,DateOnly occurredOn,DateOnly? valueOn,CancellationToken cancellationToken=default)=>throw new NotSupportedException();
+    }
+    private WebApplicationFactory<Program> CreateHost(ControlledAuthority authority, StubCandidates owner, Action<IServiceCollection>? additional = null) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IErpAuthorizationService>();
@@ -128,6 +227,9 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
             services.AddSingleton<IErpAuthorityRevalidationService>(authority);
             services.RemoveAll<ProductContracts.IProductPurchaseCandidatesV1>();
             services.AddSingleton<ProductContracts.IProductPurchaseCandidatesV1>(owner);
+            services.RemoveAll<ProductContracts.IProductUnorderedAcceptanceSelectionV1>();
+            services.AddSingleton<ProductContracts.IProductUnorderedAcceptanceSelectionV1>(owner);
+            additional?.Invoke(services);
         }));
 
     private static HttpClient CreateClient(WebApplicationFactory<Program> host)
@@ -146,8 +248,10 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
     }
 
     private sealed class StubCandidates(ProductContracts.ProductPurchaseCandidatesV1 result)
-        : ProductContracts.IProductPurchaseCandidatesV1
+        : ProductContracts.IProductUnorderedAcceptanceSelectionV1
     {
+        public Task<ProductContracts.ProductPurchaseEligibilityV1> EvaluateAsync(ProductContracts.ProductPurchaseSelectionV1 selection,
+            CancellationToken cancellationToken) => throw new NotSupportedException("Candidate HTTP read must not execute a save or eligibility command.");
         public List<ProductContracts.ProductPurchaseCandidateQueryV1> Queries { get; } = [];
         public Action? During { get; init; }
         public string? Failure { get; init; }
@@ -172,6 +276,8 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
     private sealed class ControlledAuthority : IErpAuthorizationService, IErpAuthorityRevalidationService
     {
         public bool Granted { get; set; } = true;
+        public bool CompanyWide { get; init; } = true;
+        public string AllowedPermission { get; init; } = PurchasingPermissionManifestV1.OrdersCreate;
         public int FreshCalls { get; private set; }
 
         public Task<bool> HasPermissionAsync(string permission, Guid companyId,
@@ -182,10 +288,10 @@ public sealed class PurchasingProductCandidateHttpAcceptanceTests(GoymenErpApiFa
         {
             FreshCalls++;
             var allowed = Granted
-                && permission == PurchasingPermissionManifestV1.OrdersCreate
+                && permission == AllowedPermission
                 && companyId == TestCompanyIds.CompanyA;
             return Task.FromResult(allowed
-                ? new PermissionScope(true, true, new HashSet<string>(StringComparer.Ordinal),
+                ? new PermissionScope(true, CompanyWide, new HashSet<string>(StringComparer.Ordinal),
                     new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
         }

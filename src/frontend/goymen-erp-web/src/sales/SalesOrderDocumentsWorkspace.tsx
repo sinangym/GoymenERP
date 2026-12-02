@@ -90,6 +90,7 @@ export function SalesOrderDocumentsWorkspace({
       />
       <DocumentsPanel
         ownerKind={OWNER_KIND.salesOrder}
+        emailRecipientPartyId={party.partyId}
         ownerId={orderId}
         companyId={companyId}
         namespace={namespace}

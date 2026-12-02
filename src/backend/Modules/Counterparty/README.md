@@ -274,3 +274,55 @@ Up replaces only this check constraint; no column or data is changed. Down first
 while any tax-number history (`Attribute = 1`) exists, then restores the previous constraint. With only legal-name
 history or an empty table the guard passes. Existing tax history is retained; use a reviewed forward fix instead.
 The model, ASCII/trailing-space SQL regression and Down guard evidence remain subject to the final K3 review.
+
+## WP7-2 — Work inbox sources (AI-D31/AI-D32)
+
+Read-only `IWorkInboxSourceV1` sources: `counterparty.tax-identity-change.v1` (pending VKN/TCKN change requests;
+`counterparty.parties.tax-identity.approve` + `counterparty.parties.read`, company-wide; maker = requester) and
+`counterparty.legal-name-change.v1` (pending legal name change requests; `counterparties.legal_name.approve` +
+`counterparty.parties.read`; maker = proposer). Both flag a request prepared against a party version that moved since. The
+tax numbers are never put into the inbox. The party merge (`ApproveCounterpartyPartyMergeV1`) is a single-step approved record
+with no pending state, so it has no inbox source: nothing waits for a decision.
+## FNS-D121 / FNS-D122 — IBAN list on the Cari card (Sinan, 2026-11-22/23) — K3
+
+The Counterparty owner keeps each party's IBAN list in `counterparty.PartyIbans` (IBAN, bank name, optional description;
+versioned, audited). FNS-D122: an IBAN of any registered country passes ISO 13616 — the per-country length table of
+`IbanRegistryV1` (BuildingBlocks, source: SWIFT IBAN Registry) plus mod-97; a Turkish IBAN keeps `TR` + 24 digits. An
+unknown country, a wrong length and wrong check digits are refused with their own codes
+(`counterparty_party_iban_country_unknown`, `_length_invalid`, `_check_digits_invalid`; malformed text `_invalid`). The
+value is stored normalized (no spaces, upper case, `varchar(34)`); the SQL check keeps the shape and the TR rule. Personal data class Confidential (AI-D42: `iban` in `CounterpartyAiRelease`).
+
+| Part | What |
+|---|---|
+| Permissions | `counterparty.party-ibans.read`, `counterparty.party-ibans.manage` (company-wide, no grant) |
+| Endpoints | `GET/POST /api/v1/counterparties/{partyId}/ibans`, `POST …/ibans/{ibanId}/deactivate` (expected version + reason) |
+| Skeleton | Fence, Idempotency-Key replay, expected version, one save of row + command record + audit (`counterparty.party-iban.added.v1`, `.deactivated.v1`) |
+| Rules | One active row per (company, party, IBAN); deactivation is the only change (version 1 → 2); no delete |
+| Migration | `20261123075528_AddPartyIbans`; Down refuses with **THROW 52252** while rows exist (forward fix) |
+| Read port | `ICounterpartyPartyIbanSourceV1` answers Finance's statement IBAN question (active rows, same company) |
+
+Shell (Counterparty 1.6): controls `cari.party-ibans.read` and `cari.party-ibans.manage` inside C-03 (same route,
+context and scope as the detail; declarations grant nothing). The Cari detail draws the panel only with the read control
+and its add/deactivate controls only with the manage control; the API re-checks each request. The two disposable C-01
+envelopes and the CARI-ACCEPTANCE-006 profile keep both controls closed/outside. The screen pre-checks only the ISO 13616
+shape and check digits; the country length table stays the server's.
+Real SQL facts are written and NOT_RUN locally.
+## Grup şirketi bağlantısı (WP14, YOL-D31)
+
+`Party.GroupCompanyId` cari kartının hangi Göymen grup şirketi olduğunu tutar (grup geneli; cari gibi bütün şirketlerde aynı).
+Grup içi işlem dökümü grup şirketini **yalnız** bu bağlantıyla tanır; VKN eşleşmesi grup şirketi saymaz.
+
+- `GET /api/v1/counterparties/{partyId}/group-company-link` (`counterparty.parties.read`): bağlantı, PARTY sürümü, izin bilgisi.
+- `PUT …/group-company-link` (`counterparty.parties.group-company-link.update` + read; kayıtlı, **kimseye verilmedi**):
+  `{ expectedVersion, groupCompanyId | null }`; tek Idempotency-Key, PARTY sürüm çiti, gerçek değişiklikte bir audit olayı
+  (`counterparty.party.group-company-link.changed.v1`), aynı değer no-op. Hedef Organization'ın şirket yaşam döngüsü
+  okumasında etkin bir şirket değilse 400; dizin bağlı değilse 503.
+- Okuma portu `ICounterpartyGroupCompanyLinkReadPortV1` bütün bağlantıları verir (yetki taşımaz, yazmaz).
+- Migration `AddPartyGroupCompanyLink`: nullable kolon, filtreli indeks, `organization.Companies`'e Restrict FK. Down guard
+  **52271** bağlantılı cari varken reddeder (forward fix); bağlantı yoksa geri alınır. Party yazma koruması bu komutta yalnız
+  `GroupCompanyId`, `Version`, `UpdatedAtUtc`, `RowVersion` değişimine izin verir.
+
+
+## Pasif IBAN kanıtı NULL koruması
+
+`20261129171245_RequireInactivePartyIbanEvidence`, pasifleştiren kişi ve gerekçe için SQL CHECK UNKNOWN boşluğunu kapatır. Up eksik geçmiş kanıtı `THROW 52495` ile reddeder; kayıtları kendiliğinden düzeltmez. Down, pasif IBAN varken güvenceyi zayıflatmamak için `THROW 52496` ile durur. Eski migration korunur; mevcut SQL fact'ı iki NULL reddi, legacy ön kontrolü ve transaction rollback ile geçmişin korunmasını kapsar. Gerçek SQL ve K3 kabulü bekler.

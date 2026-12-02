@@ -23,6 +23,25 @@ namespace GoymenERP.Api.IntegrationTests;
 /// </summary>
 public sealed class LogisticsPermissionAndShellRegistrationTests
 {
+    [Fact]
+    public void Return_weighing_control_preserves_the_real_registry_parent_contract_before_normal_host_repin()
+    {
+        IShellCapabilityProvider[] providers = [new LogisticsShellCapabilityProvider()];
+        // Validates the actual registry rules, without replacing a reviewed normal-host authority pin.
+        var candidate = ShellCapabilityRegistry.ComputeCandidateRevision(providers);
+        var registry = new ShellCapabilityRegistry(providers, new ShellCapabilityAuthorityCatalog([candidate]));
+        var parent = Assert.Single(registry.Registrations,
+            item => item.Declaration.CapabilityId == LogisticsShellCapabilityProvider.DetailCapabilityId).Declaration;
+        var control = Assert.Single(registry.Registrations,
+            item => item.Declaration.CapabilityId == LogisticsShellCapabilityProvider.CustomerReturnsWeighingRecordCapabilityId).Declaration;
+        Assert.Equal(parent.ContextRequirement, control.ContextRequirement);
+        Assert.Equal(parent.ScopeRequirement, control.ScopeRequirement);
+        Assert.Equal(parent.CapabilityId, control.ParentCapabilityId);
+        Assert.True(control.ImplementationAvailable);
+        Assert.Equal([LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.CustomerReturnsRead,
+            LogisticsPermissionManifestV1.WeighingsRecord], control.RequiredPermissions);
+    }
+
     [Theory]
     [InlineData(LogisticsPermissionManifestV1.InstructionsCreate, ErpPermissions.LogisticsLoadingInstructionsCreate)]
     [InlineData(LogisticsPermissionManifestV1.InstructionsRead, ErpPermissions.LogisticsLoadingInstructionsRead)]
@@ -95,25 +114,30 @@ public sealed class LogisticsPermissionAndShellRegistrationTests
             .ToArray();
         // The list, the new-instruction workspace and the detail are published; each still requires its owner permission.
         // AT-025: plus the operations work list's two separate sections (L-01 sales, L-09 purchase), each behind its own name.
-        Assert.Equal(22, logistics.Length);
+        Assert.Equal(27, logistics.Length);
         string[] published =
         [
+            "logistics.customer-return.work-decision",
             "logistics.customer-returns.approve",
             "logistics.customer-returns.read",
+            "logistics.customer-returns.record-weighing",
             "logistics.customer-returns.reject",
             "logistics.customer-returns.request",
             "logistics.deliveries.record",
+            "logistics.dispatch-note.work-decision",
             "logistics.instructions.create",
             "logistics.instructions.detail",
             "logistics.instructions.list",
             "logistics.operations-work.purchase",
             "logistics.operations-work.sales",
+            "logistics.plan-excess.work-decision",
             "logistics.shipments.record",
             "logistics.transfer-departures.record",
+            "logistics.weighing-difference.work-decision",
         ];
         Assert.Equal(published, logistics.Where(item => item.Declaration.ImplementationAvailable)
             .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
-        Assert.Equal(7, logistics.Count(item => item.Declaration.ParentCapabilityId == LogisticsShellCapabilityProvider.DetailCapabilityId));
+        Assert.Equal(8, logistics.Count(item => item.Declaration.ParentCapabilityId == LogisticsShellCapabilityProvider.DetailCapabilityId));
 
         var declarations = logistics.ToDictionary(item => item.Declaration.CapabilityId, item => item.Declaration,
             StringComparer.Ordinal);

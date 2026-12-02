@@ -1,5 +1,35 @@
 # Göymen ERP Karar Sicili v1.0
 
+Son yaşlandırma kararı: [YOL-D45 — ekonomik işlem tarihi, vade tarihi ve ayrı ERP kayıt izi](SINAN_KARARLARI_2026-11-30_YASLANDIRMA.md). Geç kaydedilen geçmiş işlemler yeniden oluşturulan tarihli rapora ekonomik tarihleriyle girer; sonraki ödeme geçmiş bakiyeyi azaltmaz. Eski çıktılar/kapalı dönemler değişmez, bilinmeyen tarihler tahmin edilmez.
+
+Son mali düzeltme kararları: [ALS-D134/D135 — kesinleşmiş kaynak miktarının kayıtlı değer payı](SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md). Önceki kısmi düzeltmelerle miktar/değer sınırı korunur; mevcut fiş, vergi, cari borç ve fiziksel stok değişmez; ROL-D26 maker/checker ve dönem kuralları sürer. ERP iç düzeltmesi ile Mikro dış mutabakatı ayrıdır; doğrulanmış Mikro kanıtına kadar Work takibi açık, otomatik aktarım kapalıdır.
+
+Son dar kaynak kapsamı: [YOL-D44 / AI-D58 — mevcut SLA istisnaları ve C2 üç Work komut ailesi](SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md). Yeni eşik, yetki motoru, grant veya aktivasyon açılmaz; C3 bilinmeyen owner değerlendirmesini güvenli saymaz.
+
+Son kapanış kararları: [ALS-D133 / URN-D28 / AI-D57 — siparişsiz hizmette dar tek kontrol, temel birim transferinde kısmi kabul ve C8 üç araçlık sayı kapsamı](SINAN_KARARLARI_2026-11-29_KAPANIS_KARARLARI.md). Kontrol gerçek kabulün içerik/sürümüne bağlıdır; kalan transfer miktarı yoldaki stokta açık kalır. C8 yalnız yetkili şirkete ait toplu sayı/tamlık/iş tarihini verir. Otomatik grant, tolerans, kayıp, stok silme veya dış aktivasyon açılmaz.
+
+Son zamanlı görev yönetimi kararı: [AI-D54 — mevcut şirket AI yönetim izniyle yalnız görev meta verisi ve kapatma](SINAN_KARARLARI_2026-11-29_ZAMANLI_AI_YONETIMI.md). Özet ve kişisel hafıza açılmaz; başka kullanıcı adına oluşturma, değiştirme veya yeniden etkinleştirme verilmez.
+
+Son bağlantı kararları: [AI-D55/D56 — kayda bağlı e-postada dar gönderim yetkisi ve mevcut Belge Kasası saklaması](SINAN_KARARLARI_2026-11-29_EPOSTA.md). İnsan somut içeriği onaylar; grant, gerçek hesap ve otomatik gönderim açılmaz.
+
+Son tarihli mali sınıflandırma kararı: [ALS-D132 — kesinleşmemiş alış satırında miktar oranlı net tutar dağıtımı](SINAN_KARARLARI_2026-11-28_FORM_BANKA_ZAMANLI_AI.md). Mevcut yuvarlama kullanılır, son pay kaynak tutarı kapatır; miktar, vergi, cari borç ve fiziksel stok değişmez. Kesin fiş ve stok değerleme politikaları korunur.
+
+Son tarihli bağlantı kararları: [ALS-D131 / FNS-D130 / AI-D53 — siparişsiz formda dar seçim, doğrulanmış ortak banka kimliği ve zamanlı AI görev sınırı/bütçesi](SINAN_KARARLARI_2026-11-28_FORM_BANKA_ZAMANLI_AI.md). Mevcut yetkiler ve altyapılar kullanılır; genel veri erişimi, yeni grant veya aktivasyon verilmez.
+
+Son tarihli kredi kararı: [FNS-D129 — gayrinakdi tazmin borcu ve gerçek geri ödeme](SINAN_KARARLARI_2026-11-28_GAYRINAKDI_TAZMIN.md). FNS-D125'i tamamlar; banka özkaynak tazmini şirket banka bakiyesini değiştirmez, gerçek şirket ödemesi ilgili borca bağlı tek hareket olur; kısmi işlemler ve ayrı bileşenler korunur.
+
+Son tarihli ürün/maliyet kararı: [URN-D27 — onaylı temel birim üzerinden mevcut hareketli ortalama](SINAN_KARARLARI_2026-11-28_TEMEL_BIRIM_MALIYET.md). Sinan'ın son doğrudan cevabı önceki kapalı bırakma cevabının yerini alır; çelik kg hesabı ve geçmiş kayıtlar korunur, onaysız dönüşüm veya yapay kg oluşturulmaz.
+
+Son tarihli cari ek kararı: [KIM-D59 — tek adımlı cari birleştirme ve etki önizlemesi](SINAN_KARARLARI_2026-11-28_CARI_BIRLESTIRME.md). Sinan'ın doğrudan cevabıdır; ayrı bekleyen onay, yeni izin veya bakiye devri oluşturmaz.
+
+Son tarihli finans ek kararı: [FNS-D128 — kayda özel IBAN değişikliği karar önizlemesi](SINAN_KARARLARI_2026-11-27_IBAN_ONAY_ONIZLEMESI.md). Sinan'ın doğrudan cevabıdır; genel banka, bakiye, rapor, AI, dışa aktarım veya ödeme onayı erişimi kazandırmaz.
+
+Son tarihli müşteri iadesi kararı: [LOJ-D22 — gerçek adet, fiilî net tartım ve bekleyen kabul](SINAN_KARARLARI_2026-11-27_MUSTERI_IADESI.md). Sinan'ın bu oturumdaki doğrudan cevabıdır; tartımsız kesin stok girişi veya yeni tolerans politikası açılmaz.
+
+Son tarihli ek karar: [LOJ-D21 — şirket genelinde hareket payı kimliği ve geçmiş çakışma kapısı](SINAN_KARARLARI_2026-11-27_LOJISTIK_SHARE_ID.md). Sinan'ın 27 Kasım doğrudan cevabıdır; aşağıdaki kaynak önceliğine göre uygulanır.
+
+Son tarihli AI ek kararı: [AI-D51/D52 — geri bildirim nedenleri ve tekil aylık sayım](SINAN_KARARLARI_2026-11-27_AI_GERI_BILDIRIM.md). Sinan’ın bu oturumdaki iki doğrudan cevabıdır; AI veya rol aktivasyonu değildir.
+
 Bu sicil, Master Rapor v3.0 ile 26 Ağustos 2026 tarihli son kullanıcı cevaplarını uygulama kararlarına dönüştürür.
 
 ## Durumlar
@@ -56,7 +86,7 @@ Son kullanıcı kararı > bu karar sicili > Master Rapor v3.0 > eski prototip/St
 | DEC-STK-007 | Stok | Sayım farkı sebep ve yetki gerektirir; kritik farkta ikinci onay uygulanabilir; geçmiş hareket silinmez. | KILITLI | K1 | Kullanıcı kararı | Sinan Göymen | Ters/düzeltme zinciri auditlidir. |
 | DEC-STK-008 | Stok | Dış fason ve transfer iki bacaklı çıkış/yolda/hedef kabul akışıdır; mülkiyet değişmez, konum ve sorumluluk değişir; kısmi dönüş ve giriş/çıkış irsaliyesi izlenir. | KILITLI | K1 | Kullanıcı kararı | Sinan Göymen | Kayıp/hasar/eksik kabul ayrı olaydır. |
 | DEC-STK-009 | Stok | Kantar/yükleme toleransı ürün ve işlem profiline göre ayarlanır; kod içine tek ±kg değeri gömülmez. | KILITLI | K1 | Kullanıcı kararı | Sinan Göymen | Kesin eşikler saha kararıdır. |
-| DEC-SAL-001 | Sipariş | Sipariş yaşam döngüsü, iç onay, kaynak/tahsis, gerçekleşme, faturalama, finansal kapanış ve müşteri onayı ayrı durum eksenleridir. | KILITLI | K0 | Kullanıcı kararı | Sinan Göymen | UI tek özet durum türetebilir. |
+| DEC-SAL-001 | Sipariş | Sipariş yaşam döngüsü, iç onay, kaynak/tahsis, gerçekleşme, faturalama, finansal kapanış ve müşteri onayı ayrı durum eksenleridir. SAT-D478/479 (27 Kasım 2026): kaynak kapanışı yalnız siparişin doğrulanmış sevk ve tamamlanmış kaynak paylarına; finansal kapanış kesinleşmiş faturaların geçerli mahsuplarla kapanmasına dayanır. Banka mutabakatı bağımsızdır; bütün eksenler ve kullanıcı kapatma işlemi korunur. | KILITLI | K0 | Kullanıcı kararı | Sinan Göymen | UI tek özet durum türetebilir. |
 | DEC-SAL-002 | Sipariş | Cari, ürün, miktar, fiyat, iskonto, para, vade ve risk istisnası değişirse yeni revizyon ve yeniden onay gerekir. | KILITLI | K0 | Kullanıcı kararı | Sinan Göymen | Rev.0 korunur; iç not/etiket açıklaması yeniden onay istemeyebilir. Ek: KDV/tevkifat değişikliği de revizyondur (SAT-D105); iç yeniden onay beklenirken fiziksel sevk son onaylı revizyonla sürer, o siparişin faturası onaya kadar bekler ve AT-023 bu süre için daraltılır (SAT-D103/D104/D111 — `SINAN_KARARLARI_2026-10-28_SATIS_EK13.md`); müşteri kabulü beklenirken sevk ve fatura bekler, müşteri reddinde son kabul edilen revizyonla devam edilir, miktar yüklenmiş toplamın altına indirilemez (SAT-D112…D115 — `SINAN_KARARLARI_2026-10-28_SATIS_EK14.md`); kabul beklenirken fatura beklemesi tüm revizyon türlerinde geçerlidir (SAT-D121 — `SINAN_KARARLARI_2026-10-31_SATIS_EK17.md`). |
 | DEC-SAL-003 | Sipariş | Termin üst bilgi, satır ve miktar dilimleriyle izlenir; termin güncellemesi planlama/sevkiyat rolündedir ve yeniden onay gerektirmez, ancak auditlidir. | KILITLI | K1 | Kullanıcı kararı | Sinan Göymen | Sözleşme notuna ek madde olarak verilebilir. |
 | DEC-SAL-004 | Sipariş | Sipariş satırı fiziksel stok, onaylı alış, üretim planı, dış tedarik veya karma kaynakla karşılanabilir. | KILITLI | K0 | Kullanıcı kararı | Sinan Göymen | Sistem/AI önerir; yetkili kullanıcı değiştirir. Öneri: serbest stok yeterliyse stok, değilse ürün tipine göre üretim/satın alma; karma kaynak miktar olarak bölünür, parçaların toplamı satır miktarına eşittir; plan teslime kadar yeniden onay/revizyon olmadan değişir, tamamen teslim edilmiş satırda değişmez, kısmen teslim edilmiş satırda yalnız teslim edilmemiş kalan miktarın planı değişir; bağlı açık üretim/alış varsa uyarıyla değişir, bağlı iş sahibi modülde ayrıca ele alınır; plandaki stok kısmı mevcut tahsisten türetilir, ikinci ayırma yapısı yoktur (SAT-D251…SAT-D255 — `SINAN_KARARLARI_2026-11-09_SATIS_EK50.md`; SAT-D255 Sinan'ın açık devriyle seçildi). |

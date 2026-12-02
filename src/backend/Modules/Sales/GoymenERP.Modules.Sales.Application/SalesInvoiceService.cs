@@ -294,14 +294,17 @@ public sealed partial class SalesInvoiceService(
             throw new SalesDraftServiceException(404, "not_found");
         }
 
-        // The last fences that can still prevent the write; none after the commit.
+        // The owner also measures this request's authority after its reads and after SaveChanges, before commit.
         await RequireStillAsync(scope, permission, cancellationToken);
         await RequirePriceReadAsync(scope, cancellationToken);
         SalesInvoiceStoreResult? result;
         try
         {
-            result = await invoices.DecideInvoiceAsync(envelope, requestHash, commandName, invoiceId,
-                (target, now) => decide(target, scope.ActorId, expectedVersion, now), audit, cancellationToken);
+            result = await invoices.DecideInvoiceGuardedAsync(envelope, requestHash, commandName, invoiceId,
+                (target, now) => decide(target, scope.ActorId, expectedVersion, now), audit, async token =>
+                {
+                    await RequireDecisionReleaseAsync(scope, permission, token);
+                }, cancellationToken);
         }
         catch (SalesVersionConflictException exception)
         {
@@ -361,11 +364,11 @@ public sealed partial class SalesInvoiceService(
         }
         catch (SalesDraftStoreException exception)
         {
-            await RequireStillAsync(scope, permission, cancellationToken);
+            await RequireDecisionReleaseAsync(scope, permission, cancellationToken);
             throw Store(exception);
         }
 
-        await RequireStillAsync(scope, permission, cancellationToken);
+        await RequireDecisionReleaseAsync(scope, permission, cancellationToken);
         return replay;
     }
 
@@ -905,6 +908,24 @@ public sealed partial class SalesInvoiceService(
         }
     }
 
+    // Invoice decisions require BOTH the operation grant and PriceRead. They are not a
+    // redacted read path: measure the pair together after every owned decision/replay await.
+    private async Task RequireDecisionReleaseAsync(Scope scope, string permission, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var batch = await authority.RevalidatePermissionScopesAsync([permission, PriceReadPermission], scope.CompanyId, token);
+        token.ThrowIfCancellationRequested();
+        if (!Matches(scope.CompanyId, scope.ActorId)) throw new SalesDraftServiceException(403, "forbidden");
+        if (batch is { IsDenied: true } && batch.CompanyId == scope.CompanyId) throw new SalesDraftServiceException(403, "forbidden");
+        if (batch is null || batch.IsDenied || batch.Snapshot is null || batch.CompanyId != scope.CompanyId || batch.ActorId != scope.ActorId
+            || batch.Snapshot.PermissionScopes.Count != 2
+            || !batch.Snapshot.PermissionScopes.TryGetValue(permission, out var operation)
+            || !batch.Snapshot.PermissionScopes.TryGetValue(PriceReadPermission, out var price))
+            throw new SalesDraftServiceException(503, "service_unavailable");
+        if (!operation.IsGranted || !operation.IsCompanyWide || !price.IsGranted || !price.IsCompanyWide)
+            throw new SalesDraftServiceException(403, "forbidden");
+    }
+
     /// <summary>
     /// SAT-D238: the price read ASKED, never required — the operation's own name was required before this. Unregistered → 503 (a
     /// setup gap, never a grant); granted company-wide for this actor in this company → <c>Visible</c>; anything else →
@@ -955,11 +976,11 @@ public sealed partial class SalesInvoiceService(
 
     private static SalesDraftServiceException Store(SalesDraftStoreException exception) => exception.Code switch
     {
-        SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch),
-        SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange),
-        SalesDraftStoreCodes.InvalidCursor => new SalesDraftServiceException(400, SalesDraftProblemCodesV1.InvalidCursor),
-        SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden"),
-        _ => new SalesDraftServiceException(503, "service_unavailable"),
+        SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch, innerException: exception),
+        SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange, innerException: exception),
+        SalesDraftStoreCodes.InvalidCursor => new SalesDraftServiceException(400, SalesDraftProblemCodesV1.InvalidCursor, innerException: exception),
+        SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden", innerException: exception),
+        _ => new SalesDraftServiceException(503, "service_unavailable", innerException: exception),
     };
 
     private static SalesDraftServiceException NotReady(IReadOnlyList<SalesDraftFieldError> reasons) =>

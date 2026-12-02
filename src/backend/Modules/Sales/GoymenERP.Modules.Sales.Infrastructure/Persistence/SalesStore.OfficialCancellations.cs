@@ -81,8 +81,9 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
     public Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         SalesOfficialInvoiceKindV1 kind, Guid invoiceId, long expectedVersion, string reason,
         SalesOfficialInvoiceCancellationEvidenceV1 evidence, Func<CancellationToken, Task> freshFence,
-        CancellationToken cancellationToken = default) => OfficialTransaction(async () =>
+        CancellationToken cancellationToken = default, DateOnly? economicDate = null) => OfficialTransaction(async () =>
     {
+        if (economicDate == default(DateOnly)) throw InvalidOfficial();
         const string command = SalesOfficialInvoiceCancellationCommandsV1.Record;
         RequireOfficialCommand(envelope, requestHash, command);
         var companyId = RequireResolvedCompany();
@@ -109,7 +110,7 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
         var nextVersion = checked(target.Version + 1);
         var view = new SalesOfficialInvoiceCancellationViewV1(companyId, cancellationId, invoiceId, kind,
             Number(nextVersion), target.Admission.InvoiceVersion, target.Admission.AdmissionId, target.OfficialInvoiceNo,
-            target.Ettn, envelope.ActorId, now, reason, evidence);
+            target.Ettn, envelope.ActorId, now, reason, evidence, EconomicDate: economicDate);
         ValidateOfficialView(view, companyId, cancellationId);
         dbContext.OfficialInvoiceCancellations.Add(new()
         {
@@ -189,8 +190,8 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
             || admission.InvoiceVersion != view.FinalizedVersion || admission.OfficialInvoiceNo != view.OfficialInvoiceNo
             || admission.Ettn != view.Ettn) throw InvalidOfficial();
         var target = await LoadOfficialTarget(view.Kind, view.InvoiceId, freshFence, cancellationToken) ?? throw InvalidOfficial();
-        if (target.Target.Version != row.InvoiceVersion || target.Target.Admission != admission
-            && JsonSerializer.Serialize(target.Target.Admission, Json) != row.AdmissionJson) throw InvalidOfficial();
+        if (target.Target.Version != row.InvoiceVersion
+            || !MatchesRetainedOfficialAdmission(target.Target.Admission, admission, row.AdmissionJson)) throw InvalidOfficial();
         var decision = target.Normal?.Decision ?? target.Subcontract!.Decision;
         if ((int)(target.Normal?.State ?? (SalesInvoiceState)(int)target.Subcontract!.State) != 7
             || decision.CancelledBy != view.RecordedBy || decision.CancelledAtUtc != view.RecordedAtUtc || decision.CancellationReason != view.Reason)
@@ -280,7 +281,8 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
             invoice.RestoreFinalization(SalesInvoiceRows.ToFinalizationFacts(final));
             return new(new(companyId, id, kind, row.Version, match.OfficialInvoiceNo, match.Ettn,
                 Admission(invoice.Id, invoice.Header.PartyId, invoice.Header.CompanyAccountId, invoice.Header.CurrencyId,
-                    invoice.Header.Rate?.Rate, invoice.Finalization!, match.OfficialInvoiceNo, match.Ettn)), invoice, null);
+                    invoice.Header.Rate?.Rate, invoice.Finalization!, match.OfficialInvoiceNo, match.Ettn,
+                    invoice.Match is { } matched && matched.HasCompleteSourceProof(companyId) ? matched.InvoiceDate : null)), invoice, null);
         }
         if (kind != SalesOfficialInvoiceKindV1.Subcontract) throw InvalidOfficial();
         var serviceRow = await dbContext.SubcontractServiceInvoices.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
@@ -291,15 +293,27 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
         if (service.Match is not { } source || service.Finalization is not { } finalization) throw new GoymenERP.Modules.Sales.Domain.SalesRuleException(
             GoymenERP.Modules.Sales.Domain.SalesRuleCodes.StateConflict, "Fason fatura kesinleşmiş değil.");
         return new(new(companyId, id, kind, service.Version, source.OfficialNo, source.Ettn,
-            Admission(service.Id, service.Header.PartyId, service.Header.CompanyAccountId, service.Header.CurrencyId, service.Rate?.Rate, finalization, source.OfficialNo, source.Ettn)), null, service);
+            Admission(service.Id, service.Header.PartyId, service.Header.CompanyAccountId, service.Header.CurrencyId, service.Rate?.Rate, finalization, source.OfficialNo, source.Ettn,
+                source.HasCompleteSourceProof(companyId) ? source.InvoiceDate : null)), null, service);
     }
     private static SalesOfficialCancellationAdmissionV1 Admission(Guid invoiceId, Guid partyId, Guid accountId, Guid currencyId,
-        decimal? rate, SalesInvoiceFinalization final, string officialNo, string ettn) => new(final.AdmissionId, invoiceId, Number(final.FinalizedVersion), partyId,
+        decimal? rate, SalesInvoiceFinalization final, string officialNo, string ettn, DateOnly? economicDate) => new(final.AdmissionId, invoiceId, Number(final.FinalizedVersion), partyId,
         accountId, currencyId, rate, final.Plan.Select(x => new SalesFinanceInstalmentV1(x.OpenItemId, x.InstallmentId,
             x.SequenceNo, x.DueDate, Decimal(x.Amount), x.FunctionalAmount is { } amount ? Decimal(amount) : null)).ToArray(),
-        final.FinanceStatus == SalesInvoiceFinanceStatus.Admitted, officialNo, ettn);
+        final.FinanceStatus == SalesInvoiceFinanceStatus.Admitted, officialNo, ettn, economicDate);
+
+    internal static bool MatchesRetainedOfficialAdmission(SalesOfficialCancellationAdmissionV1 current,
+        SalesOfficialCancellationAdmissionV1 retained, string retainedJson)
+    {
+        if (retained.EconomicDate == default(DateOnly)) return false;
+        // An old retained offer did not carry this fact. Do not backfill its date or alter its replay payload.
+        // Every pre-existing identity, amount and source field is still compared byte-for-byte as before.
+        var comparable = retained.EconomicDate is null ? current with { EconomicDate = null } : current;
+        return JsonSerializer.Serialize(comparable, Json) == retainedJson;
+    }
     private async Task<T> OfficialTransaction<T>(Func<Task<T>> action, Func<CancellationToken, Task> fence, CancellationToken ct)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         var writer = officialCancellationAuditWriter ?? throw new SalesDraftStoreException(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Denetim işlem yazıcısı yok.");
         if (writer.HasPendingDrafts) throw InvalidOfficial();
         var companyId = RequireResolvedCompany();
@@ -347,7 +361,7 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
             || view.FinalizedVersion != Number(finalized)
             || view.InvoiceVersion != Number(checked(finalized + 1)) || view.AdmissionId == Guid.Empty
             || !Guid.TryParseExact(view.RecordedBy, "D", out var actor) || actor == Guid.Empty
-            || view.RecordedAtUtc == default || view.RecordedAtUtc.Offset != TimeSpan.Zero || string.IsNullOrWhiteSpace(view.Reason)
+            || view.EconomicDate == default(DateOnly) || view.RecordedAtUtc == default || view.RecordedAtUtc.Offset != TimeSpan.Zero || string.IsNullOrWhiteSpace(view.Reason)
             || view.Evidence is null || !view.Evidence.IsValidFor(companyId, view.InvoiceId, view.OfficialInvoiceNo, view.Ettn)
             || view.Evidence.OfficiallyCancelledAtUtc > view.RecordedAtUtc || view.DeliveryVersion < 0
             || view.FinanceStatus is not ("Pending" or "Cancelled" or "AllocationConfirmationRequired")) throw InvalidOfficial();

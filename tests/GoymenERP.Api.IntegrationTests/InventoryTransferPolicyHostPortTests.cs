@@ -1,4 +1,6 @@
 using GoymenERP.Api.LogisticsRuntime;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 
@@ -10,6 +12,59 @@ public sealed class InventoryTransferPolicyHostPortTests
     private static readonly Guid Transfer = Guid.Parse("d384b48c-c438-4f26-bc61-8023901f1a22");
     private static readonly Guid Location = Guid.Parse("a73880de-a9c7-43df-9d10-49a2b65c5cf2");
     private static readonly DateTimeOffset At = new(2026, 11, 1, 0, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData("Kilograms")]
+    [InlineData("BaseUnit")]
+    public async Task Physical_reference_reuses_the_native_ordered_identity_without_any_KG_read_or_error_fallback(string kind)
+    {
+        var company = new PhysicalCompany(); var legacy = new LegacyReader();
+        var native = new PhysicalReader(kind);
+        var owner = new InventoryLogisticsTransferReferenceSource(legacy, company, new PhysicalUser(), native);
+        var result = await owner.ReadAsync(Company, Transfer);
+        Assert.NotNull(result);
+        Assert.Equal(Transfer, result.TransferId); Assert.Equal(Company, result.CompanyId);
+        Assert.Equal(native.Value.OrderedLineIds, result.OrderedLineIds);
+        Assert.Equal(9007199254740993L, result.Version);
+        Assert.Equal(0, legacy.Calls);
+    }
+
+    [Fact]
+    public async Task Foreign_or_late_company_physical_proof_never_falls_back_to_legacy_quantity_read()
+    {
+        var company = new PhysicalCompany(); var legacy = new LegacyReader(); var native = new PhysicalReader("BaseUnit");
+        var owner = new InventoryLogisticsTransferReferenceSource(legacy, company, new PhysicalUser(), native);
+        native.Value = native.Value with { CompanyId = Guid.NewGuid() };
+        await Assert.ThrowsAsync<LogisticsTransferDepartureException>(() => owner.ReadAsync(Company, Transfer));
+        native.Value = native.Value with { CompanyId = Company };
+        native.After = () => company.CompanyId = Guid.NewGuid();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => owner.ReadAsync(Company, Transfer));
+        Assert.Equal(0, legacy.Calls);
+    }
+
+    private sealed class LegacyReader : IInventoryTransferReaderV1
+    {
+        public int Calls { get; private set; }
+        public Task<InventoryTransferViewV1?> ReadAsync(Guid id, CancellationToken token = default)
+        { Calls++; throw new InvalidOperationException("The configured physical owner must not read KG or mask failure with fallback."); }
+    }
+    private sealed class PhysicalReader(string kind) : IInventoryTransferPhysicalReferenceReaderV2
+    {
+        public InventoryTransferPhysicalReferenceV2 Value { get; set; } = new(Company, Transfer, kind, "9007199254740993",
+            "Dispatched", Location, "Company", Company, Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001"), "Company", Company,
+            At, At.AddMinutes(1), [Guid.Parse("bbbbbbbb-0000-4000-8000-000000000001")]);
+        public Action? After { get; set; }
+        public Task<InventoryTransferPhysicalReferenceV2?> ReadPhysicalReferenceAsync(Guid id, CancellationToken token = default)
+        { After?.Invoke(); return Task.FromResult<InventoryTransferPhysicalReferenceV2?>(Value); }
+    }
+    private sealed class PhysicalCompany : ICompanyContext
+    { public bool IsResolved => true; public Guid CompanyId { get; set; } = Company; public void Set(Guid companyId) => CompanyId = companyId; }
+    private sealed class PhysicalUser : ICurrentUser
+    {
+        public bool IsAuthenticated => true; public string UserId => "synthetic-physical-user";
+        public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { Company };
+        public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
+    }
 
     [Theory]
     [InlineData(LogisticsTransferEDispatchAssociationV1.Unknown)]

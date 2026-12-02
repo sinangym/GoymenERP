@@ -207,6 +207,9 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         // SAT-D216: the recording actor, compared ordinally by Sales (binary collation); null only for pre-column shares.
         entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.HasIndex(x => new { x.CompanyId, x.InstructionId, x.ShareId }).IsUnique().HasDatabaseName("UX_LoadingShares_ShareId");
+        // LOJ-D21: retained shares, including cancelled instructions, reserve their identity for this company.
+        // Keep the instruction-scoped index above: PlanExcess uses its composite principal key.
+        entity.HasIndex(x => new { x.CompanyId, x.ShareId }).IsUnique().HasDatabaseName("UX_LoadingShares_CompanyId_ShareId");
         entity.Property(x => x.Quantity).HasPrecision(18, 3);
         entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
         entity.HasOne<LoadingInstructionRow>().WithMany()
@@ -407,13 +410,9 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                 + $"AND [SourceOrderLineId] <> {EmptyGuid} AND [UnitId] <> {EmptyGuid}");
             table.HasCheckConstraint("CK_CustomerReturns_Quantity",
                 "[QuantityUnit] IN (1, 2) AND [Quantity] > 0 AND [SourceDeliveredQuantity] > 0 AND [Quantity] <= [SourceDeliveredQuantity]");
-            table.HasCheckConstraint("CK_CustomerReturns_State", "([Status] = 1 AND [Version] = 1 AND [DecidedBy] IS NULL "
-                + "AND [DecidedAtUtc] IS NULL AND [InventoryMovementId] IS NULL AND [OriginalLabelId] IS NULL AND [OriginalShipmentMovementId] IS NULL) "
-                + "OR ([Status] = 2 AND [Version] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL "
-                + "AND [InventoryMovementId] IS NOT NULL AND [OriginalLabelId] IS NOT NULL AND [OriginalShipmentMovementId] IS NOT NULL) "
-                + "OR ([Status] = 3 AND [Version] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL "
-                + "AND [InventoryMovementId] IS NULL AND [OriginalLabelId] IS NULL AND [OriginalShipmentMovementId] IS NULL)");
+            table.HasCheckConstraint("CK_CustomerReturns_State", CustomerReturnStateCheck);
             table.HasCheckConstraint("CK_CustomerReturns_Actors", "LEN([Reason]) > 0 AND LEN([RequestedBy]) > 0");
+            table.HasCheckConstraint("CK_CustomerReturns_Weighing", CustomerReturnWeighingCheck);
         });
         item.HasKey(x => new { x.CompanyId, x.CustomerReturnId });
         item.Property(x => x.Version).IsConcurrencyToken();
@@ -423,6 +422,12 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         item.Property(x => x.Reason).IsRequired();
         item.Property(x => x.RequestedBy).HasMaxLength(128).IsRequired();
         item.Property(x => x.DecidedBy).HasMaxLength(128);
+        item.Property(x => x.WeighingRecordedBy).HasMaxLength(128);
+        item.Property(x => x.FirstWeighingKg).HasPrecision(18, 3);
+        item.Property(x => x.SecondWeighingKg).HasPrecision(18, 3);
+        item.Property(x => x.NetWeighingKg).HasPrecision(18, 3);
+        item.HasIndex(x => new { x.CompanyId, x.WeighingId }).IsUnique().HasFilter("[WeighingId] IS NOT NULL")
+            .HasDatabaseName("UX_CustomerReturns_WeighingId");
         item.HasIndex(x => new { x.CompanyId, x.SourceDeliveryId, x.Status, x.CustomerReturnId })
             .HasDatabaseName("IX_CustomerReturns_DeliveryStatus");
         item.HasIndex(x => new { x.CompanyId, x.SourceOrderId, x.SourceOrderLineId })
@@ -769,6 +774,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                         nameof(CustomerReturnRow.DecidedAtUtc), nameof(CustomerReturnRow.DecisionNote),
                         nameof(CustomerReturnRow.InventoryMovementId), nameof(CustomerReturnRow.OriginalLabelId),
                         nameof(CustomerReturnRow.OriginalShipmentMovementId),
+                        .. CustomerReturnWeighingColumns,
                     ],
                     TransferOutgoingDocumentRow =>
                     [
@@ -871,13 +877,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
 
                 break;
             case CustomerReturnRow:
-                var returnStatus = entry.Property(nameof(CustomerReturnRow.Status));
-                var returnVersion = entry.Property(nameof(CustomerReturnRow.Version));
-                if (!returnStatus.IsModified || (int)returnStatus.OriginalValue! != 1
-                    || (int)returnStatus.CurrentValue! is not (2 or 3)
-                    || !returnVersion.IsModified || (long)returnVersion.OriginalValue! != 1L
-                    || (long)returnVersion.CurrentValue! != 2L)
-                    throw new InvalidOperationException("Musteri iadesi yalniz bekliyor durumundan onayli veya reddedildi durumuna bir kez gecer.");
+                RequireCustomerReturnForwardOnly(entry);
                 break;
             case TransferOutgoingDocumentRow:
                 var documentStatus = entry.Property(nameof(TransferOutgoingDocumentRow.Status));

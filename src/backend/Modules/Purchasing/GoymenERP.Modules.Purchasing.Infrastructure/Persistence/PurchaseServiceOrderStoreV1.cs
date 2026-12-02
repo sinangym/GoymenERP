@@ -14,22 +14,47 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 
 /// <summary>Own Serializable transaction, immutable snapshots/attempts and Audit owner append. Borrowed state is never cleared.</summary>
-public sealed class PurchaseServiceOrderStoreV1(PurchasingDbContext database, ICompanyContext company,
+public sealed partial class PurchaseServiceOrderStoreV1(PurchasingDbContext database, ICompanyContext company,
     IAuditEventCollector audit, IAuditTransactionWriterV1 auditWriter, ISettingsDocumentNumberSeriesV1 numbers) : IPurchaseServiceOrderStoreV1,
     IPurchaseSubcontractOrderReadPortV1, IPurchaseServiceAcceptanceReadPortV1
 {
     internal static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-    public async Task<PurchaseServiceOrderState?> ReadAsync(Guid orderId, CancellationToken token)
+    public Task<PurchaseServiceOrderState?> ReadAsync(Guid orderId, CancellationToken token) =>
+        ReadOwnerAsync(orderId, null, token);
+
+    public Task<PurchaseServiceOrderState?> ReadForApprovalPreparationAsync(Guid orderId,
+        Func<CancellationToken, Task> freshFence, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(freshFence);
+        return ReadOwnerAsync(orderId, freshFence, token);
+    }
+
+    private async Task<PurchaseServiceOrderState?> ReadOwnerAsync(Guid orderId,
+        Func<CancellationToken, Task>? freshFence, CancellationToken token)
     {
         var scope = Company();
+        if (freshFence is not null) await Fence();
         var parent = await database.ServiceOrders.AsNoTracking().SingleOrDefaultAsync(x => x.OrderId == orderId, token);
+        if (freshFence is not null) await Fence();
         if (parent is null) return null;
+        if (freshFence is not null) await Fence();
         var revision = await database.ServiceOrderRevisions.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.OrderId == orderId && x.Version == parent.Version, token) ?? throw new InvalidOperationException("Hizmet siparişi sürümü okunamadı.");
+            .SingleOrDefaultAsync(x => x.OrderId == orderId && x.Version == parent.Version, token);
+        if (freshFence is not null) await Fence();
+        if (revision is null) throw new InvalidOperationException("Hizmet siparişi sürümü okunamadı.");
         var value = Restore(revision.SnapshotJson);
         if (Company() != scope || value.CompanyId != scope || value.OrderId != orderId || value.Version != parent.Version)
             throw new InvalidOperationException("Hizmet siparişi kapsamı değişti.");
         return value;
+
+        async Task Fence()
+        {
+            token.ThrowIfCancellationRequested();
+            if (Company() != scope) throw new InvalidOperationException("Hizmet siparişi kapsamı değişti.");
+            await freshFence!(token);
+            token.ThrowIfCancellationRequested();
+            if (Company() != scope) throw new InvalidOperationException("Hizmet siparişi kapsamı değişti.");
+        }
     }
     public async Task<IReadOnlyList<PurchaseServiceOrderState>> ListAsync(CancellationToken token)
     {
@@ -92,14 +117,39 @@ public sealed class PurchaseServiceOrderStoreV1(PurchasingDbContext database, IC
         if (database.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
             || database.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw new InvalidOperationException("Hizmet komutu kendi temiz işlemini gerektirir.");
         var scope = Company();
+        var linkedPrices = command == PurchaseServiceOrderCommandsV1.SetSupplierRevisionPrices;
+        var linkedCommitted = false;
+        if (linkedPrices)
+        {
+            token.ThrowIfCancellationRequested(); await requireStill(token); token.ThrowIfCancellationRequested();
+            if (Company() != scope || database.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null
+                || database.ChangeTracker.HasChanges() || auditWriter.HasPendingDrafts) throw new PurchasingServiceException(503, "service_unavailable");
+        }
         await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
         try
         {
             await requireStill(token);
             var replay = await ReplayAsync(command, envelope, hash, token);
             if (replay is not null) { await requireStill(token); return replay; }
-            var before = await ReadAsync(orderId, token);
+            if (command == PurchaseServiceOrderCommandsV1.Approve)
+            {
+                var bound = await PurchasingStore.ReadMixedOwnerAsync(() => database.OrderServiceMemberships.AsNoTracking()
+                    .AnyAsync(x => x.CompanyId == scope && x.ServiceOrderId == orderId, token), requireStill, token);
+                if (bound) throw new PurchasingServiceException(503, "service_unavailable");
+            }
+            var before = command == PurchaseServiceOrderCommandsV1.SetSupplierRevisionPrices
+                ? await ReadOwnerAsync(orderId, requireStill, token) : await ReadAsync(orderId, token);
             if (before is null && command != PurchaseServiceOrderCommandsV1.Create) return null;
+            if (command == PurchaseServiceOrderCommandsV1.RevisePrices)
+                await RequireBoundPriceRevisionDraftAsync(orderId, before, requireStill, token);
+            if (command == PurchaseServiceOrderCommandsV1.SetSupplierRevisionPrices)
+            {
+                // Read-only reuse of the same parent's original-artifact codec, with the SAME Db/collector/writer/TX.
+                // The child-snapshot locator alone grants nothing; no parent command or second transaction is invoked.
+                var originalOwner = new PurchasingStore(database, company, audit, TimeProvider.System, decisionAuditWriter: auditWriter);
+                await originalOwner.RequireMixedSupplierOriginAsync(before!, requireStill, token);
+                await requireStill(token);
+            }
             PurchaseServiceOrderState? after = null; PurchasingTerminalRefusal? refusal = null;
             try { after = await mutate(before, token); }
             catch (PurchaseServiceOrderException exception) { refusal = new PurchasingTerminalRefusal(409, exception.Code, []); }
@@ -125,42 +175,35 @@ public sealed class PurchaseServiceOrderStoreV1(PurchasingDbContext database, IC
                         throw new InvalidOperationException("Numara kaynağı doğrulanamadı.");
                     after = after with { DocumentNumber = reserved.Number };
                 }
-                var parent = await database.ServiceOrders.SingleOrDefaultAsync(x => x.OrderId == orderId, token);
-                if (parent is null) database.ServiceOrders.Add(new PurchaseServiceOrderRow() { CompanyId = scope, OrderId = orderId, Version = after.Version });
-                else { if (parent.Version != before!.Version) throw new DbUpdateConcurrencyException(); parent.Version = after.Version; }
-                snapshot = JsonSerializer.Serialize(after, Json);
-                database.ServiceOrderRevisions.Add(new PurchaseServiceOrderRevisionRow() { CompanyId = scope, OrderId = orderId, Version = after.Version, SnapshotJson = snapshot });
-                foreach (var acceptance in after.Acceptances.Where(x => before is null || before.Acceptances.All(old => old.AcceptanceId != x.AcceptanceId)))
-                {
-                    var acceptedLine = after.Lines.Single(x => x.LineId == acceptance.LineId);
-                    database.ServiceAcceptances.Add(new PurchaseServiceAcceptanceRow() { CompanyId = scope, OrderId = orderId, LineId = acceptance.LineId,
-                        AcceptanceId = acceptance.AcceptanceId, Quantity = acceptance.Quantity, OrderVersionAfter = acceptance.OrderVersionAfter,
-                        SupplierPartyId = after.SupplierPartyId, CompanyAccountId = after.CompanyAccountId, CurrencyId = after.Money.CurrencyId,
-                        ServiceTypeId = acceptedLine.ServiceTypeId, UnitId = acceptedLine.UnitId });
-                }
+                snapshot = await StageStateAsync(database, scope, orderId, before, after, token, linkedPrices ? requireStill : null);
             }
             database.ServiceOrderAttempts.Add(new PurchaseServiceOrderAttemptRow() { CompanyId = scope, Command = command, KeyHash = Hash(envelope.IdempotencyKey),
                 RequestHash = hash, ActorId = envelope.ActorId, CorrelationId = envelope.CorrelationId,
                 SnapshotJson = snapshot, RefusalJson = refusal is null ? null : JsonSerializer.Serialize(refusal, Json) });
             await requireStill(token);
+            if (linkedPrices) token.ThrowIfCancellationRequested();
             await database.SaveChangesAsync(token);
+            if (linkedPrices) { token.ThrowIfCancellationRequested(); await requireStill(token); token.ThrowIfCancellationRequested(); }
             audit.Enqueue(new AuditEventDraft(scope, command.Replace(".v1", ".recorded.v1", StringComparison.Ordinal),
                 "Purchasing.ServiceOrder", orderId.ToString("D"), refusal is null ? command : "Refuse", before?.Version,
                 after?.Version ?? before?.Version ?? 0, AuditActorTypes.User, envelope.ActorId, envelope.PermissionCode,
                 envelope.RoleCodes, before is null ? "{}" : JsonSerializer.Serialize(before, Json), snapshot ?? JsonSerializer.Serialize(refusal, Json),
                 reason, null, AuditAiInvolvement.None, null, envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent,
                 envelope.CorrelationId, envelope.CausationId, envelope.IdempotencyKey));
+            if (linkedPrices) { await requireStill(token); token.ThrowIfCancellationRequested(); }
             await auditWriter.WritePendingAsync(transaction.GetDbTransaction(), token);
             await requireStill(token);
+            if (linkedPrices) token.ThrowIfCancellationRequested();
             await transaction.CommitAsync(token);
+            if (linkedPrices) { linkedCommitted = true; token.ThrowIfCancellationRequested(); await requireStill(token); token.ThrowIfCancellationRequested(); }
             return new PurchaseServiceOrderWriteV1(after, refusal, false, envelope.CorrelationId);
         }
         catch (DbUpdateConcurrencyException)
-        { await transaction.RollbackAsync(CancellationToken.None); database.ChangeTracker.Clear(); auditWriter.DiscardPending(); throw new PurchasingServiceException(409, PurchasingProblemCodesV1.ConcurrentChange); }
+        { if (!linkedCommitted) await transaction.RollbackAsync(CancellationToken.None); database.ChangeTracker.Clear(); auditWriter.DiscardPending(); throw new PurchasingServiceException(409, PurchasingProblemCodesV1.ConcurrentChange); }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
-        { await transaction.RollbackAsync(CancellationToken.None); database.ChangeTracker.Clear(); auditWriter.DiscardPending(); throw new PurchasingServiceException(409, PurchasingProblemCodesV1.ConcurrentChange); }
+        { if (!linkedCommitted) await transaction.RollbackAsync(CancellationToken.None); database.ChangeTracker.Clear(); auditWriter.DiscardPending(); throw new PurchasingServiceException(409, PurchasingProblemCodesV1.ConcurrentChange); }
         catch
-        { await transaction.RollbackAsync(CancellationToken.None); database.ChangeTracker.Clear(); auditWriter.DiscardPending(); throw; }
+        { if (!linkedCommitted) await transaction.RollbackAsync(CancellationToken.None); database.ChangeTracker.Clear(); auditWriter.DiscardPending(); throw; }
     }
     public async Task<PurchaseSubcontractOrderAnswerV1> GetAsync(Guid companyId, Guid orderId, CancellationToken token = default)
     {

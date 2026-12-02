@@ -1,3 +1,5 @@
+import { isDateOnly } from './dateOnly'
+import { ALLOCATION_ECONOMIC_DATE_TEXT as DATE } from './allocationEconomicDateText'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
@@ -56,6 +58,7 @@ interface AllocationCreateFieldsProps {
   readonly openItemId: string
   readonly amount: string
   readonly reason: string
+  readonly economicDate: string
   readonly frozen: boolean
   readonly unknown: boolean
   readonly canSubmit: boolean
@@ -65,6 +68,7 @@ interface AllocationCreateFieldsProps {
   readonly onOpenItem: (value: string) => void
   readonly onAmount: (value: string) => void
   readonly onReason: (value: string) => void
+  readonly onEconomicDate: (value: string) => void
   readonly onSubmit: () => void
   readonly onSourcePrevious?: () => void
   readonly onSourceNext?: () => void
@@ -116,6 +120,9 @@ export function AllocationCreateFields(props: AllocationCreateFieldsProps) {
       <input value={props.amount} disabled={props.frozen} inputMode="decimal"
         onChange={(event) => props.onAmount(event.target.value)} />
     </label>
+    <label>{DATE.create}<input type="date" value={props.economicDate} disabled={props.frozen}
+      onChange={(event) => props.onEconomicDate(event.target.value)} /></label>
+    <p>{DATE.help}</p>
     <label>Dağıtım nedeni
       <input value={props.reason} disabled={props.frozen} maxLength={1000}
         onChange={(event) => props.onReason(event.target.value)} />
@@ -172,6 +179,7 @@ export function AllocationCreateForm({ onCreated }: { readonly onCreated: (alloc
   const [openItemId, setOpenItemId] = useState('')
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
+  const [economicDate, setEconomicDate] = useState('')
   const [pending, setPending] = useState<AllocationCreateAttempt | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const namespace = bound?.namespace ?? 'unbound'
@@ -253,6 +261,7 @@ export function AllocationCreateForm({ onCreated }: { readonly onCreated: (alloc
       setOpenItemId(body.openItemId)
       setAmount(body.amount.replace('.', ','))
       setReason(body.reason)
+      setEconomicDate(body.economicDate ?? '')
       setMessage('Önceki gönderimin sonucu bilinmiyor; yalnız aynı anahtar ve içerikle yeniden deneyebilirsiniz.')
     }
   }, [slot])
@@ -304,7 +313,7 @@ export function AllocationCreateForm({ onCreated }: { readonly onCreated: (alloc
 
   const submit = () => {
     if (slot === null || bound === null || pending !== null || sourceDetail === null || selectedOpenItem === null
-      || !parsedAmount.ok || reason.trim() === '') return
+      || !parsedAmount.ok || reason.trim() === '' || (economicDate !== '' && !isDateOnly(economicDate))) return
     const snapshot: FinanceAllocationWireSnapshot = {
       key: globalThis.crypto.randomUUID(),
       binding: bound.binding,
@@ -318,6 +327,7 @@ export function AllocationCreateForm({ onCreated }: { readonly onCreated: (alloc
           expectedOpenItemVersion: selectedOpenItem.version,
           amount: parsedAmount.wire,
           reason: reason.trim(),
+          ...(economicDate === '' ? {} : { economicDate }),
           ...(position === undefined ? {} : { allocationPartyId: position.partyId, allocationAccountId: position.companyAccountId }),
         },
       },
@@ -379,10 +389,11 @@ export function AllocationCreateForm({ onCreated }: { readonly onCreated: (alloc
     openItemId={openItemId}
     amount={amount}
     reason={reason}
+    economicDate={economicDate}
     frozen={frozen}
     unknown={pending?.phase === 'unknown'}
     canSubmit={bound !== null && sourceDetail !== null && selectedOpenItem !== null
-      && visibleUnallocated(sourceDetail) !== null && parsedAmount.ok && reason.trim() !== ''}
+      && visibleUnallocated(sourceDetail) !== null && parsedAmount.ok && reason.trim() !== '' && (economicDate === '' || isDateOnly(economicDate))}
     message={message}
     onSource={(value) => {
       setSourceId(value)
@@ -400,6 +411,7 @@ export function AllocationCreateForm({ onCreated }: { readonly onCreated: (alloc
     onOpenItem={setOpenItemId}
     onAmount={setAmount}
     onReason={setReason}
+    onEconomicDate={setEconomicDate}
     onSubmit={pending?.phase === 'unknown' ? resend : submit}
     onSourcePrevious={sourceCursors.length <= 1 ? undefined : () => {
       setSourceCursors((current) => current.slice(0, -1))

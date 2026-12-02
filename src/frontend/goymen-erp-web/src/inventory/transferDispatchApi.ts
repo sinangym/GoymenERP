@@ -47,11 +47,26 @@ export function validDispatchTransfer(value: TransferDetail): boolean {
     && value.lines.every((line) => typeof line.status === 'string' && kilograms(line.plannedKg)
       && (line.actualShippedKg === null || kilograms(line.actualShippedKg)))
 }
+/** Quantity-free source identity shared by native KG and base-unit owners. */
+export interface TransferOutgoingOwner {
+  readonly companyId: string
+  readonly transferId: string
+  readonly lineIds: readonly string[]
+}
+function validOutgoingOwner(owner: TransferOutgoingOwner): boolean {
+  return isTransferGuid(owner.companyId) && isTransferGuid(owner.transferId) && owner.lineIds.length > 0 && owner.lineIds.length <= 200
+    && owner.lineIds.every(isTransferGuid) && new Set(owner.lineIds.map(value => value.toLowerCase())).size === owner.lineIds.length
+}
 export function decodeTransferOutgoingDocument(raw: unknown, transfer: TransferDetail): TransferOutgoingDocument | null {
+  return validDispatchTransfer(transfer) ? decodeTransferOutgoingDocumentForOwner(raw, {
+    companyId: transfer.companyId, transferId: transfer.transferId, lineIds: transfer.lines.map(line => line.lineId),
+  }) : null
+}
+export function decodeTransferOutgoingDocumentForOwner(raw: unknown, transfer: TransferOutgoingOwner): TransferOutgoingDocument | null {
   if (!obj(raw) || !exact(raw, ['companyId', 'documentId', 'transferId', 'orderedTransferLineIds', 'eDispatchNumber', 'status', 'version',
     'createdBy', 'createdAtUtc', 'effectiveBy', 'effectiveAtUtc', 'cancelledBy', 'cancelledAtUtc', 'cancellationReason'])
-    || !validDispatchTransfer(transfer) || !id(raw.companyId, transfer.companyId) || !id(raw.transferId, transfer.transferId)
-    || !isTransferGuid(raw.documentId) || !Array.isArray(raw.orderedTransferLineIds) || !sameIds(raw.orderedTransferLineIds, transfer.lines.map((line) => line.lineId))
+    || !validOutgoingOwner(transfer) || !id(raw.companyId, transfer.companyId) || !id(raw.transferId, transfer.transferId)
+    || !isTransferGuid(raw.documentId) || !Array.isArray(raw.orderedTransferLineIds) || !sameIds(raw.orderedTransferLineIds, transfer.lineIds)
     || !(raw.eDispatchNumber === null || text(raw.eDispatchNumber, 64)) || !positive(raw.version)
     || !text(raw.createdBy, 128) || !transferDispatchUtc(raw.createdAtUtc)) return null
   const effective = raw.status === 'Effective' || raw.status === 'Cancelled' && raw.version === 3
@@ -65,14 +80,23 @@ export function decodeTransferOutgoingDocument(raw: unknown, transfer: TransferD
   return raw as unknown as TransferOutgoingDocument
 }
 export function decodeTransferOutgoingRead(raw: unknown, transfer: TransferDetail): TransferOutgoingRead | null {
+  return validDispatchTransfer(transfer) ? decodeTransferOutgoingReadForOwner(raw, {
+    companyId: transfer.companyId, transferId: transfer.transferId, lineIds: transfer.lines.map(line => line.lineId),
+  }) : null
+}
+export function decodeTransferOutgoingReadForOwner(raw: unknown, transfer: TransferOutgoingOwner): TransferOutgoingRead | null {
   if (!obj(raw) || !exact(raw, ['document', 'association', 'departureVersion'])) return null
-  const document = decodeTransferOutgoingDocument(raw.document, transfer); if (document === null) return null
+  const document = decodeTransferOutgoingDocumentForOwner(raw.document, transfer); if (document === null) return null
   if (raw.association === 0 ? raw.departureVersion !== null : (raw.association !== 1 && raw.association !== 2) || !positive(raw.departureVersion)) return null
   if (raw.association === 1 && document.eDispatchNumber !== null) return null
   return { document, association: raw.association as 0 | 1 | 2, departureVersion: raw.departureVersion as number | null }
 }
 export async function fetchTransferOutgoing(transfer: TransferDetail, signal?: AbortSignal): Promise<ViewOutcome<TransferOutgoingRead>> {
   if (!validDispatchTransfer(transfer)) return { type: 'malformed' }
+  return fetchTransferOutgoingForOwner({ companyId: transfer.companyId, transferId: transfer.transferId, lineIds: transfer.lines.map(line => line.lineId) }, signal)
+}
+export async function fetchTransferOutgoingForOwner(transfer: TransferOutgoingOwner, signal?: AbortSignal): Promise<ViewOutcome<TransferOutgoingRead>> {
+  if (!validOutgoingOwner(transfer)) return { type: 'malformed' }
   let response: Response
   try { response = await fetch(`${API_BASE}${TRANSFER_OUTGOING_PATH}/by-transfer/${encodeURIComponent(transfer.transferId)}`,
     { headers: inventoryHeaders(transfer.companyId), cache: 'no-store', signal }) }
@@ -80,7 +104,7 @@ export async function fetchTransferOutgoing(transfer: TransferDetail, signal?: A
   let raw: unknown = null; try { raw = await response.json() } catch { /* A malformed read never enables a command. */ }
   if (signal?.aborted) return { type: 'fence-stale' }
   if (response.status !== 200) return { type: 'http', status: response.status, body: raw }
-  const value = decodeTransferOutgoingRead(raw, transfer); return value === null ? { type: 'malformed' } : { type: 'ok-single', data: value }
+  const value = decodeTransferOutgoingReadForOwner(raw, transfer); return value === null ? { type: 'malformed' } : { type: 'ok-single', data: value }
 }
 function immutableDocument(command: Exclude<TransferDispatchCommand, { readonly kind: 'create' }>, document: TransferOutgoingDocument): boolean {
   const prior = command.document

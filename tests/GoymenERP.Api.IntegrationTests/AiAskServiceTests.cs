@@ -1,6 +1,8 @@
+using GoymenERP.Api.Ai.Answers;
 using System.Text.Json;
 using GoymenERP.Api.Ai;
 using GoymenERP.Api.Ai.External;
+using GoymenERP.Api.Ai.Gateway;
 using GoymenERP.Api.Shell;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Multitenancy;
@@ -22,7 +24,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// pins the shipped starting limits and their fail-closed reading; ASSUMPTION-AI-POLICYREF-1 pins the policy reference
 /// every Group E event carries.
 /// </summary>
-public sealed class AiAskServiceTests
+public sealed partial class AiAskServiceTests
 {
     private const string ToolId = "test.item-summary.v1";
     private const string ToolVersion = "1";
@@ -159,6 +161,127 @@ public sealed class AiAskServiceTests
                 Assert.Equal(SecurityEventOutcomesV1.Allowed, completed.Outcome);
             });
         harness.AssertEveryEventIsValid();
+    }
+
+    [Fact]
+    public async Task An_allowed_read_is_answered_in_natural_language_from_the_tool_source_with_its_citation()
+    {
+        var harness = new Harness();
+
+        var result = await harness.Service().AskAsync(Ask());
+
+        Assert.Equal(AiAskStatusV1.Answered, result.Status);
+        Assert.Equal(AiAskOutcomesV1.Answered, result.Response!.Outcome);
+        var answer = Assert.IsType<AiAnswerV1>(result.Response.Answer);
+        Assert.Contains("SENTETIK kalem", answer.Text, StringComparison.Ordinal);
+        var citation = Assert.Single(answer.Citations);
+        Assert.Equal(ToolId, citation.ToolId);
+        Assert.Equal(Target, citation.TargetId);
+        Assert.Equal("rv-1", citation.SourceVersion);
+        Assert.Equal("ai.gateway-policy:7", answer.PolicyVersion);
+        Assert.Equal(InMemoryAiGatewayStore.LocalDeployment, answer.ModelDeployment);
+        var reservation = Assert.Single(harness.GatewayStore.Reservations);
+        Assert.Equal(Company, reservation.CompanyId);
+        Assert.Equal(Actor.ToString("D"), reservation.ActorId);
+        Assert.Equal("corr-ai-sentetik", reservation.CorrelationId);
+    }
+
+    [Fact]
+    public async Task A_not_found_read_has_no_source_so_the_ask_cannot_answer_and_no_budget_is_used()
+    {
+        var harness = new Harness();
+        harness.Tool.NextResult = new AiReadResultV1(AiToolOutcomeV1.NotFound, null, null);
+
+        var result = await harness.Service().AskAsync(Ask());
+
+        Assert.Equal(AiAskStatusV1.Answered, result.Status);
+        Assert.Equal(AiAskOutcomesV1.CannotAnswer, result.Response!.Outcome);
+        Assert.Null(result.Response.Answer);
+        Assert.Equal(AiToolResultOutcomesV1.NotFound, Assert.Single(result.Response.ToolResults).Outcome);
+        Assert.Empty(harness.GatewayStore.Reservations);
+    }
+
+    [Fact]
+    public async Task Without_any_tool_call_the_ask_cannot_answer_and_no_model_composes_text()
+    {
+        var harness = new Harness();
+
+        var result = await harness.Service().AskAsync(new AiAskRequestV1("SENTETIK serbest soru?", null, null, null));
+
+        Assert.Equal(AiAskStatusV1.Answered, result.Status);
+        Assert.Equal(AiAskOutcomesV1.CannotAnswer, result.Response!.Outcome);
+        Assert.Empty(result.Response.ToolResults);
+        Assert.Null(result.Response.Answer);
+        Assert.Empty(harness.GatewayStore.Reservations);
+    }
+
+    [Fact]
+    public async Task A_switched_off_panel_feature_answers_feature_disabled_and_records_the_refusal()
+    {
+        var harness = new Harness();
+        harness.GatewayStore.Policy = harness.GatewayStore.Policy with
+        {
+            EnabledFeatures = new HashSet<AiFeatureV1> { AiFeatureV1.Query },
+        };
+
+        var result = await harness.Service().AskAsync(Ask());
+
+        Assert.Equal(AiAskStatusV1.FeatureDisabled, result.Status);
+        Assert.Null(result.Response);
+        Assert.Empty(harness.GatewayStore.Reservations);
+        var refusal = harness.Writer.Events[^1];
+        Assert.Equal(SecurityEventTypesV1.AiRequestRefused, refusal.EventType);
+        Assert.Equal(SecurityEventReasonCodesV1.PolicyRefused, refusal.ReasonCode);
+        harness.AssertEveryEventIsValid();
+    }
+
+    [Fact]
+    public async Task A_reached_monthly_ceiling_answers_budget_exhausted_and_releases_no_text()
+    {
+        var harness = new Harness();
+        harness.GatewayStore.Policy = harness.GatewayStore.Policy with { MonthlyUsageCeiling = 100, MaxUnitsPerRequest = 500 };
+
+        var result = await harness.Service().AskAsync(Ask());
+
+        Assert.Equal(AiAskStatusV1.BudgetExhausted, result.Status);
+        Assert.Null(result.Response);
+        Assert.Equal(SecurityEventReasonCodesV1.PolicyRefused, harness.Writer.Events[^1].ReasonCode);
+        harness.AssertEveryEventIsValid();
+    }
+
+    [Fact]
+    public async Task A_source_without_a_route_for_its_data_class_is_refused_as_ai_data_class_not_allowed()
+    {
+        var harness = new Harness();
+        harness.GatewayStore.Policy = harness.GatewayStore.Policy with
+        {
+            Routes = [new(AiTaskKindV1.Answer, AiDataClassV1.Public, AiModelPlacementV1.Cloud, InMemoryAiGatewayStore.CloudDeployment)],
+        };
+
+        var result = await harness.Service().AskAsync(Ask());
+
+        Assert.Equal(AiAskStatusV1.Refused, result.Status);
+        Assert.Null(result.Response);
+        var refusal = harness.Writer.Events[^1];
+        Assert.Equal(SecurityEventTypesV1.AiRequestRefused, refusal.EventType);
+        Assert.Equal(SecurityEventReasonCodesV1.AiDataClassNotAllowed, refusal.ReasonCode);
+        Assert.Empty(harness.GatewayStore.Reservations);
+        harness.AssertEveryEventIsValid();
+    }
+
+    [Fact]
+    public async Task A_tool_outside_the_actor_authority_is_refused_and_never_reaches_the_gateway()
+    {
+        var harness = new Harness();
+        harness.Authority.Revoke(ToolPermission);
+
+        var result = await harness.Service().AskAsync(Ask());
+
+        Assert.Equal(AiAskStatusV1.Refused, result.Status);
+        Assert.Empty(harness.Tool.Contexts);
+        Assert.Equal(0, harness.GatewayStore.PolicyReads);
+        Assert.Empty(harness.GatewayStore.Reservations);
+        Assert.Equal(SecurityEventTypesV1.AiAuthorizationDenied, Assert.Single(harness.Writer.Events).EventType);
     }
 
     [Fact]
@@ -367,9 +490,9 @@ public sealed class AiAskServiceTests
         var options = Harness.ReadyOptions();
         options.AllowedTools =
         [
-            new AiAllowedToolOptions { ToolId = ToolId, Version = ToolVersion },
-            new AiAllowedToolOptions { ToolId = "test.duplicate.v1", Version = ToolVersion },
-            new AiAllowedToolOptions { ToolId = "test.draft-tool.v1", Version = ToolVersion },
+            new AiAllowedToolOptions { ToolId = ToolId, Version = ToolVersion, DescriptionSha256 = AiToolDescriptionPinV1.Compute(read.Descriptor) },
+            new AiAllowedToolOptions { ToolId = "test.duplicate.v1", Version = ToolVersion, DescriptionSha256 = AiToolDescriptionPinV1.Compute(duplicateA.Descriptor) },
+            new AiAllowedToolOptions { ToolId = "test.draft-tool.v1", Version = ToolVersion, DescriptionSha256 = AiToolDescriptionPinV1.Compute(draft.Descriptor) },
         ];
 
         var catalog = new AiToolCatalog([read, duplicateA, duplicateB, draft, notAllowlisted], Options.Create(options));
@@ -528,6 +651,7 @@ public sealed class AiAskServiceTests
             ["Ai:MaxDataClass"] = "Internal",
             ["Ai:AllowedTools:0:ToolId"] = ToolId,
             ["Ai:AllowedTools:0:Version"] = ToolVersion,
+            ["Ai:AllowedTools:0:DescriptionSha256"] = AiToolDescriptionPinV1.Compute(Descriptor(ToolId, AiToolRiskClassV1.Read, ["itemId"])),
         };
         var valid = BoundOptions(settings);
         settings[$"Ai:{key}"] = value;
@@ -628,7 +752,8 @@ public sealed class AiAskServiceTests
         companyScope.Set(Company);
         var service = new AiAskService(options, new TestHostEnvironment("Development"), harness.Provider,
             new AiToolCatalog([harness.Tool], options), new TestUser(Actor, Company), companyScope, harness.Authority,
-            new FixedSessionResolver(), correlation, harness.Writer, TimeProvider.System);
+            new FixedSessionResolver(), correlation, harness.Writer, TimeProvider.System,
+            AiGatewayTestDoubles.Gateway(Harness.ReadyOptions(), harness.GatewayStore));
 
         var result = await service.AskAsync(Ask());
 
@@ -689,6 +814,13 @@ public sealed class AiAskServiceTests
             options = ReadyOptions();
             configure?.Invoke(options);
             Tool = new FakeReadTool(Descriptor(ToolId, AiToolRiskClassV1.Read, allowlist ?? ["itemId"]));
+            // WP-A6: the harness approves the pin of the card it registers, unless a test configured its own pin.
+            foreach (var entry in options.AllowedTools.Where(entry => entry.ToolId == ToolId && entry.Version == ToolVersion
+                         && entry.DescriptionSha256 is null))
+            {
+                entry.DescriptionSha256 = AiToolDescriptionPinV1.Compute(Tool.Descriptor);
+            }
+
             CompanyScope.Set(Company);
             Correlation.Set("corr-ai-sentetik", null, SourceChannels.Web, null, null);
         }
@@ -696,8 +828,11 @@ public sealed class AiAskServiceTests
         public CountingProvider Provider { get; } = new();
         public FakeReadTool Tool { get; }
         public RecordingWriter Writer { get; } = new();
+        public InMemoryAiGatewayStore GatewayStore { get; } = new(Company);
         public FakeAuthority Authority { get; } = new(ErpPermissions.AiPanelUse, ToolPermission);
         public ICompanyContext CompanyScope { get; set; } = new CompanyContext();
+        public AnswerReceiptTestStore ReceiptStore { get; } = new();
+        public IAiAnswerReceiptWriterV1 ReceiptWriter => new AiAnswerReceiptWriterV1(ReceiptStore, TimeProvider.System);
         public CorrelationContext Correlation { get; } = new();
 
         public static AiRuntimeOptions ReadyOptions() => new()
@@ -713,7 +848,7 @@ public sealed class AiAskServiceTests
             AllowedTools = [new AiAllowedToolOptions { ToolId = ToolId, Version = ToolVersion }],
         };
 
-        public AiAskService Service() => new(
+        public AiAskService Service(IEnumerable<IAiAnswerComposerV1>? composers = null, bool receiptsAvailable = true, IAiAnswerReceiptWriterV1? receiptWriter = null) => new(
             Options.Create(options),
             new TestHostEnvironment("Development"),
             Provider,
@@ -724,7 +859,8 @@ public sealed class AiAskServiceTests
             new FixedSessionResolver(),
             Correlation,
             Writer,
-            TimeProvider.System);
+            TimeProvider.System,
+            AiGatewayTestDoubles.Gateway(options, GatewayStore, composers), receiptsAvailable ? receiptWriter ?? ReceiptWriter : null);
 
         public AiCapabilityService CapabilityService() => new(
             Options.Create(options),
@@ -797,8 +933,25 @@ public sealed class AiAskServiceTests
 
         public void Revoke(string permission) => grants.Remove(permission);
 
-        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(ScopeOf(permission, companyId));
+        public Action<string>? BeforeSingleRead { get; set; }
+        public Action? BeforeBatchRead { get; set; }
+        public Func<AuthorityRevalidationBatch, AuthorityRevalidationBatch?>? TransformBatch { get; set; }
+
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
+        {
+            BeforeSingleRead?.Invoke(permission);
+            return Task.FromResult(ScopeOf(permission, companyId));
+        }
+
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId,
+            CancellationToken cancellationToken = default)
+        {
+            BeforeBatchRead?.Invoke();
+            var image = new AuthorityRevalidationBatch(companyId, Actor.ToString("D"),
+                new AuthorizationSnapshot("SENTETIK-coherent-authority", companyId == Company ? new HashSet<Guid> { Company } : new HashSet<Guid>(),
+                    permissions.ToDictionary(permission => permission, permission => ScopeOf(permission, companyId), StringComparer.Ordinal)));
+            return Task.FromResult(TransformBatch is { } transform ? transform(image) : image);
+        }
 
         public Task<PermissionScope> GetPermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ScopeOf(permission, companyId));

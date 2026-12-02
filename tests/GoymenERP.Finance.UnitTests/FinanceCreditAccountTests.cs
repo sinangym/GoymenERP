@@ -318,7 +318,7 @@ public sealed partial class FinanceCreditAccountTests
         await using var run = new Run();
 
         var proposed = await run.ProposeAsync(Maker, Request() with { Group = group, Profile = Profile(group),
-            Installments = group == CreditAccountGroup.NonCash ? [] : Plan() });
+            Installments = PlanFor(group) });
 
         Assert.Equal(group, proposed.Resource!.Group);
         Assert.Equal(code, (await run.RowAsync(proposed.Resource.Id)).CreditGroup);
@@ -655,6 +655,15 @@ public sealed partial class FinanceCreditAccountTests
         new(2, new DateOnly(2027, 1, 15), "530.917", "500.00", "25.000", "1.250", "4.667"),
     ];
 
+    private static List<CreditPlanInstallmentInput> PlanFor(CreditAccountGroup group) => group switch
+    {
+        CreditAccountGroup.NonCash => [],
+        CreditAccountGroup.Leasing => [
+            new(1, new(2026, 12, 15), "541.2345", "500.00", "33.0000", "0", "0", Vat: "8.2345"),
+            new(2, new(2027, 1, 15), "530.917", "500.00", "25.000", "0", "0", Vat: "5.917")],
+        _ => Plan()
+    };
+
     private static CreditAccountProposeRequest Request() =>
         new(CreditAccountGroup.Cash, Lender, Contract, Currency, "1000.00", Start, Plan(), Profile(CreditAccountGroup.Cash));
 
@@ -662,9 +671,11 @@ public sealed partial class FinanceCreditAccountTests
         Guid.Parse("f4710000-0000-4000-8000-000000000001"), Guid.Parse("f4710000-0000-4000-8000-000000000002"),
         new("SENTETIK banka planı", Start, "1"), group == CreditAccountGroup.NonCash ? CreditPlanNatureV1.SourceMovements : CreditPlanNatureV1.Installments,
         Cash: group == CreditAccountGroup.Cash ? new(CreditCashKindV1.Installment, Start.AddYears(1)) : null,
-        NonCash: group == CreditAccountGroup.NonCash ? new(CreditNonCashKindV1.Guarantee, "SENTETIK lehtar", true, null) : null,
-        InstrumentAndFactoring: group == CreditAccountGroup.InstrumentAndFactoring ? new(CreditInstrumentKindV1.Factoring, true, [], ["SENTETIK-FAT-1"]) : null,
-        Leasing: group == CreditAccountGroup.Leasing ? new("SENTETIK varlık", Start, Start.AddYears(2)) : null);
+        NonCash: group == CreditAccountGroup.NonCash ? new(CreditNonCashKindV1.Guarantee, "SENTETIK lehtar", true, null,
+            RiskAmount: "1000.00") : null,
+        InstrumentAndFactoring: group == CreditAccountGroup.InstrumentAndFactoring ? new(CreditInstrumentKindV1.Factoring, true, [], ["SENTETIK-FAT-1"],
+            MaturityDate: Start.AddYears(1), Deductions: new("0", "0", "0")) : null,
+        Leasing: group == CreditAccountGroup.Leasing ? new("SENTETIK varlık", Start, Start.AddYears(2), ContractDate: Start) : null);
 
     private static FinanceDbContext Context()
     {

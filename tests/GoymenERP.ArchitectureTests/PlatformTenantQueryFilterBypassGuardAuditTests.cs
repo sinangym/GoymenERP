@@ -43,11 +43,20 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     private const string WorkDbContextAuditEventPath =
         "src/backend/Modules/Work/"
         + "GoymenERP.Modules.Work.Infrastructure/Persistence/WorkDbContext.cs";
+    // WP14: the report centre appends its export and saved-view audit events in the same save, under the same company filter.
+    private const string ReportingDbContextAuditEventPath =
+        "src/backend/Modules/Reporting/"
+        + "GoymenERP.Modules.Reporting.Infrastructure/Persistence/ReportingDbContext.cs";
     // SAT-D61…D70: Settings writes its discount limit audit events in the same save (one context per company of a
     // multi-company binding write, each with its own company context), under the same safe company filter.
     private const string SettingsDbContextAuditEventPath =
         "src/backend/Modules/Settings/"
         + "GoymenERP.Modules.Settings.Infrastructure/Persistence/SettingsDbContext.cs";
+    // WP-A4: the AI knowledge approvals append their audit events in the same save, under the same company filter (the
+    // group-wide approval row itself has no company filter, AI-D46; its audit event lives in the approving origin company).
+    private const string AiKnowledgeDbContextAuditEventPath =
+        "src/backend/Modules/AiKnowledge/"
+        + "GoymenERP.Modules.AiKnowledge.Infrastructure/Persistence/AiKnowledgeDbContext.cs";
     private const string WorkMigrationDesignerAuditModelPath =
         "src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Persistence/"
         + "Migrations/20261005190000_InitialWorkDesiredStateStorage.Designer.cs";
@@ -89,7 +98,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             [PurchasingDbContextAuditEventPath] = "PurchasingDbContext",
             [DocumentsDbContextAuditEventPath] = "DocumentsDbContext",
             [WorkDbContextAuditEventPath] = "WorkDbContext",
+            [ReportingDbContextAuditEventPath] = "ReportingDbContext",
             [SettingsDbContextAuditEventPath] = "SettingsDbContext",
+            [AiKnowledgeDbContextAuditEventPath] = "AiKnowledgeDbContext",
         };
 
     [Fact]
@@ -155,6 +166,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     [InlineData(PurchasingDbContextAuditEventPath)]
     [InlineData(DocumentsDbContextAuditEventPath)]
     [InlineData(WorkDbContextAuditEventPath)]
+    [InlineData(ReportingDbContextAuditEventPath)]
     public void Audit_event_context_inventory_is_receiver_name_independent(string sourcePath)
     {
         var repositoryRoot = FindRepositoryRoot();
@@ -566,6 +578,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         + "companyContextServiceType);\n"
         + "ServiceCollectionServiceExtensions.AddSingleton(builder.Services, "
         + "companyContextServiceType, typeof(AlternateCompanyContext));")]
+    [InlineData("builder.Services.AddScoped(provider => provider.GetRequiredService<ICompanyContext>());")]
+    [InlineData("builder.Services.AddSingleton(provider.GetRequiredService<ICompanyContext>());")]
+    [InlineData("builder.Services.AddScoped<ITool>(provider => { builder.Services.AddSingleton(provider.GetRequiredService<ICompanyContext>()); return new Tool(); });")]
     public void Adding_a_later_company_context_lifetime_override_is_rejected(
         string unsafeRegistration)
     {
@@ -718,6 +733,17 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
 
     private static bool IsCompanyContextServiceMutationStatement(string statement)
     {
+        // Consuming the scoped context inside another service factory does not register that context.
+        var explicitOtherService = Regex.Match(statement,
+            @"\b(?:Add|TryAdd)(?:Scoped|Singleton|Transient)<(?<type>[\w.]+)>",
+            RegexOptions.CultureInvariant);
+        if (explicitOtherService.Success
+            && Regex.Matches(statement, @"\b(?:Add|TryAdd)(?:Scoped|Singleton|Transient)(?:<|\()",
+                RegexOptions.CultureInvariant).Count == 1
+            && !explicitOtherService.Groups["type"].Value.Split('.').Last().Equals("ICompanyContext", StringComparison.Ordinal))
+            statement = Regex.Replace(statement,
+                @"\bGet(?:Required)?Service<(?:[\w]+\.)*ICompanyContext>\(\)",
+                string.Empty, RegexOptions.CultureInvariant);
         if (!statement.Contains("ICompanyContext", StringComparison.Ordinal))
         {
             return false;
@@ -727,7 +753,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             || statement.Contains("AddSingleton", StringComparison.Ordinal)
             || statement.Contains("AddTransient", StringComparison.Ordinal)
             || statement.Contains("typeof(", StringComparison.Ordinal)
-            || statement.Contains("TryAdd", StringComparison.Ordinal)
+            || Regex.IsMatch(statement, @"\bTryAdd(?:Scoped|Singleton|Transient)?(?:<|\()", RegexOptions.CultureInvariant)
             || statement.Contains("ServiceDescriptor", StringComparison.Ordinal)
             || statement.Contains("ServiceLifetime", StringComparison.Ordinal)
             || statement.Contains("RemoveAll", StringComparison.Ordinal)
@@ -739,7 +765,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         var repositoryRoot = FindRepositoryRoot();
         return File.ReadAllText(Path.Combine(
             repositoryRoot,
-            sourcePath.Replace('/', Path.DirectorySeparatorChar)));
+            sourcePath.Replace('/', Path.DirectorySeparatorChar))).Replace("\r\n", "\n", StringComparison.Ordinal);
     }
 
     private static Dictionary<string, string> ReadBackendSources(string repositoryRoot)

@@ -1,3 +1,5 @@
+import { SupplierConfirmationPanel } from './SupplierConfirmationPanel'
+import { RecordNotesSection } from '../work/RecordNotesSection'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
@@ -30,6 +32,7 @@ import { AllocationLinkPanel } from './AllocationLinkPanel'
 import { PurchaseOrderCancellationPanel } from './PurchaseOrderCancellationPanel'
 import { LineSchedulePanel } from './LineSchedulePanel'
 import { SupplierRevisionPanel } from './SupplierRevisionPanel'
+import { MixedServicePriceRevisionPanel } from './MixedServicePriceRevisionPanel'
 import { ORDER_CANCELLATION_TEXT, PURCHASE_ORDER_STATUS_LABEL } from './purchasingText'
 import { PURCHASE_ORDER_STATUS_TONE } from './purchaseOrderStatus'
 import type { PurchaseKgPrice, PurchaseOrderCurrency, PurchaseOrderLine, PurchaseOrderRealization } from './contract'
@@ -371,9 +374,15 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
       fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} order={order} lines={lines} actorId={actorId}
       sessionEpoch={shell.sessionEpoch} canEdit={hasCapability(shell, PURCHASING_CAPABILITY.orderSupplierRevise)}
       hasCurrency={state.data.currency !== null && state.data.currency !== undefined} onSettled={() => query.refetch()} /></div> : null}
+    {isCurrentDetail && namespace !== null ? <div className={styles.section}><MixedServicePriceRevisionPanel
+      fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} actorId={actorId}
+      sessionEpoch={shell.sessionEpoch} order={order} canEdit={hasCapability(shell, PURCHASING_CAPABILITY.orderSupplierRevise)}
+      onSettled={() => query.refetch()} /></div> : null}
     {isCurrentDetail && namespace !== null ? <div className={styles.section}><GoodsReceiptBatchPanel
       fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} orderId={order.id}
       orderVersion={order.version} /></div> : null}
+    {/* W1-C: notes on this order; the server answers readability, write permission and mentions. */}
+    {isCurrentDetail && namespace !== null ? <RecordNotesSection recordType="purchase-order" recordId={order.id} /> : null}
     {/* B-19 (ALC-S5; SAT-D306, SAT-D393): the order's returns to supplier, read only and loaded only when opened. */}
     {isCurrentDetail && namespace !== null ? <div className={styles.section}><SupplierReturnPanel
       fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} orderId={order.id}
@@ -412,11 +421,13 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
     </section> : null}
     {isCurrentDetail && namespace !== null ? <DocumentsPanel
       ownerKind={OWNER_KIND.purchasingPurchaseOrder}
+      emailRecipientPartyId={order.supplierPartyId}
       ownerId={order.id}
       companyId={companyId}
       namespace={namespace}
       entryGeneration={shell.routeEntryGeneration}
     /> : null}
+    {isCurrentDetail && namespace !== null ? <SupplierConfirmationPanel companyId={companyId} orderId={order.id} orderVersion={order.version} namespace={namespace} /> : null}
     {canApprove ? outcomeNotice : null}
     {canApprove && (order.status === 'Draft' || unresolved) ? <section className={styles.section}><h2>{T.approvalHeading}</h2><p>{T.approvalNote}</p>{attempt.phase === 'unknown' ? <p role="alert" className={styles.warning}>{T.approvalUnknown}</p> : null}<Button type="button" variant="primary" disabled={attempt.phase === 'submitting'} onClick={() => void sendApproval(attempt.phase === 'unknown' ? attempt.snapshot : undefined)}>{attempt.phase === 'submitting' ? T.approvalSending : attempt.phase === 'unknown' ? T.approvalRetry : T.approve}</Button></section> : null}
     {isCurrentDetail && namespace !== null && actorId !== null

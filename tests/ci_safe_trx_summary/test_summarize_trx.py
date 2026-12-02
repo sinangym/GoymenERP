@@ -23,8 +23,18 @@ VERIFIER_SPEC = importlib.util.spec_from_file_location(
 assert VERIFIER_SPEC is not None and VERIFIER_SPEC.loader is not None
 VERIFIER = importlib.util.module_from_spec(VERIFIER_SPEC)
 VERIFIER_SPEC.loader.exec_module(VERIFIER)
+# Re-fingerprinted for WP16: backend-build gained two offline preflight steps (AI knowledge base tests,
+# deterministic credential scan and action pin audit) and docs/decisions left the skipped-prose path filter.
+# Re-fingerprinted for the consumed role-draft Markdown trigger in both events only;
+# every job remains byte-identical. Exact-head independent K3 acceptance is pending.
+# Re-measured for 11a27618c: source-bound A/B/C prior-failure regression precedes
+# full acceptance entry jobs; regression receipts remain separate diagnostic evidence.
+# Normal regression restored after native 7/7 PASS on 20bb4f045 in CI 46417914335.
+# Representatives still run first; full acceptance requires separate complete proofs.
+# 1 December 2026 ("Shard sayısını artır"): only the broad relational matrix changes, A/B/C -> nine parts
+# A1..C3 (BROAD_SHARD_PARTS); the regression gate stays A/B/C; budget unchanged (1ec4957b -> 92e25c29).
 REVIEWED_CONTINUOUS_INTEGRATION_WORKFLOW_FINGERPRINT = (
-    "7190110523c47a2669c374d00cd53937eed3f78c95fcfbc3b9c297d7915801bd"
+    "92e25c29a7f8dfa93c8614057acaf6c9031150ac7b3e6ea9da092e516893f9c6"
 )
 REVIEWED_RECOVERY_SURFACE_INVENTORY_JOB_FINGERPRINT = (
     "d04b7794ab2a9a180539258568d3d810ec2437ee468657e27574a50db4c04459"
@@ -58,6 +68,37 @@ def definition(test_id: str, class_name: str, method_name: str) -> str:
 
 
 class SafeTrxSummaryTests(unittest.TestCase):
+    def test_framework_origin_is_closed_optional_and_never_echoes_payload(self) -> None:
+        for origin in ("dependency_injection", "ef_query", "json", "unknown"):
+            source = trx(
+                '<UnitTestResult testId="f" outcome="Failed"><Output><StdOut>'
+                f'CI_SAFE_FRAMEWORK_ORIGIN:{origin}\ncredential=DO_NOT_EXPORT'
+                '</StdOut></Output></UnitTestResult>',
+                definition("f", "GoymenERP.Tests.PriceTests", "Fails"),
+            )
+            summary, encoded = self._summary(source)
+            self.assertEqual(origin, summary["failureGroups"][0]["frameworkOrigin"])
+            self.assertNotIn("DO_NOT_EXPORT", encoded)
+        for text in (
+            "CI_SAFE_FRAMEWORK_ORIGIN:private_payload",
+            "CI_SAFE_FRAMEWORK_ORIGIN:json\nCI_SAFE_FRAMEWORK_ORIGIN:ef_query",
+            "CI_SAFE_FRAMEWORK_ORIGIN:json\u202e",
+        ):
+            self.assertEqual("unknown", SUMMARIZER.closed_framework_marker(text))
+
+    def test_framework_origin_is_not_exported_from_success_or_invalid_stdout(self) -> None:
+        for outcome, stdout in (
+            ("Passed", '<StdOut>CI_SAFE_FRAMEWORK_ORIGIN:json</StdOut>'),
+            ("Failed", '<StdOut>CI_SAFE_FRAMEWORK_ORIGIN:json<x /></StdOut>'),
+            ("Failed", '<StdOut>CI_SAFE_FRAMEWORK_ORIGIN:json</StdOut><StdOut>second</StdOut>'),
+            ("Failed", '<StdOut>CI_SAFE_FRAMEWORK_ORIGIN:json' + "x" * 17000 + '</StdOut>'),
+        ):
+            summary, encoded = self._summary(trx(
+                f'<UnitTestResult testId="f" outcome="{outcome}"><Output>{stdout}</Output></UnitTestResult>',
+                definition("f", "GoymenERP.Tests.PriceTests", "Fails"),
+            ))
+            self.assertNotIn("frameworkOrigin", encoded)
+
     def test_only_canonical_method_metadata_and_fixed_categories_are_emitted(self) -> None:
         source = trx(
             '<UnitTestResult testId="pass" testName="Pass(secret=NO)" outcome="Passed" />'
@@ -243,6 +284,13 @@ class SafeTrxSummaryTests(unittest.TestCase):
 
     def test_failed_stdout_emits_exact_finance_and_product_phase_markers(self) -> None:
         cases = (
+            *(("CI_SAFE_DIAGNOSTIC:" + code, code) for code in (
+                "acc_normal_draft_startup", "acc_normal_draft_create", "acc_normal_draft_restore",
+                "acc_normal_draft_approve", "acc_normal_draft_reopen", "acc_normal_draft_late_fence",
+                "acc_normal_draft_race",
+                "fin_import_pending_startup", "fin_import_pending_arrange", "fin_import_pending_list",
+                "fin_import_pending_detail", "fin_import_pending_isolation", "fin_import_pending_approval",
+            )),
             (
                 "CI_SAFE_DIAGNOSTIC:acc_nj_sql_receipt_record_replay",
                 "acc_nj_sql_receipt_record_replay",
@@ -809,6 +857,7 @@ class SafeTrxSummaryTests(unittest.TestCase):
             )
         }
         required_jobs = {
+            "sql-regression",
             "backend-build",
             "backend-test-group",
             "backend",
@@ -824,12 +873,23 @@ class SafeTrxSummaryTests(unittest.TestCase):
             "release-manifest",
         }
         self.assertEqual(required_jobs, set(jobs))
+        self._assert_sql_regression_gate_contract(workflow)
         self._assert_recovery_surface_inventory_job_contract(
             jobs["recovery-surface-inventory"]
         )
         self._assert_release_manifest_job_contract(jobs["release-manifest"])
 
         summaries = {
+            "sql-regression": (
+                "Produce secret-free SQL regression summary",
+                "Upload secret-free SQL regression summary",
+                "artifacts/ci-test-results/sql-regression",
+                f'"artifacts/ci-safe-test-summary/regression-{shard_ref}.json"',
+                f"artifacts/ci-safe-test-summary/regression-{shard_ref}.json",
+                f"ci-test-summary-sql-regression-{shard_ref}-{head_ref}",
+                "artifacts/ci-test-results/sql-regression/*.trx",
+                "sql-regression",
+            ),
             "backend-build": (
                 "Produce secret-free backend test summary",
                 "Upload secret-free backend test summary",
@@ -899,7 +959,9 @@ class SafeTrxSummaryTests(unittest.TestCase):
                     ],
                 )
                 upload_glob = (
-                    "artifacts/ci-safe-test-summary/shard-*.json"
+                    "artifacts/ci-safe-test-summary/regression-*.json"
+                    if job_name == "sql-regression"
+                    else "artifacts/ci-safe-test-summary/shard-*.json"
                     if job_name == "relational-shard"
                     else "artifacts/ci-safe-test-summary/backend-*.json"
                     if job_name == "backend-test-group"
@@ -919,7 +981,7 @@ class SafeTrxSummaryTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     body.count("actions/upload-artifact@v7"),
-                    2 if job_name in ("relational-shard", "backend-test-group") else 1,
+                    2 if job_name in ("sql-regression", "relational-shard", "backend-test-group") else 1,
                 )
             except AssertionError as error:
                 raise AssertionError(f"{job_name}: {error}") from error
@@ -1020,12 +1082,144 @@ class SafeTrxSummaryTests(unittest.TestCase):
                     self.assertIn("if-no-files-found: error", body)
                 else:
                     self.assertNotIn("actions/upload-artifact@v7", body)
-        self.assertEqual(workflow.count("tools/ci/summarize_trx.py"), 4)
-        self.assertEqual(workflow.count("actions/upload-artifact@v7"), 7)
+        self.assertEqual(workflow.count("tools/ci/summarize_trx.py"), 5)
+        self.assertEqual(workflow.count("actions/upload-artifact@v7"), 9)
         self.assertNotRegex(workflow, r"(?m)^\s*path:\s*[^\n]*ci-test-results")
         self.assertNotRegex(workflow, r"(?m)^\s*path:\s*[^\n]*\.trx\b")
         self.assertIn("permissions:\n  contents: read", workflow)
         self.assertNotIn("continue-on-error", workflow)
+
+    def _assert_sql_regression_gate_contract(self, workflow: str) -> None:
+        regression = self._workflow_job_body(workflow, "sql-regression")
+        full_shard = self._workflow_job_body(workflow, "relational-shard")
+        self.assertNotRegex(regression, r"(?m)^    (?:needs|if|continue-on-error):")
+        self.assertEqual(re.findall(r"(?m)^    runs-on: (.+)$", regression), ["ubuntu-latest"])
+        self.assertIn("    strategy:\n      fail-fast: false\n      matrix:\n        shard: [A, B, C]\n", regression)
+        self.assertEqual(
+            regression[regression.index("    env:\n"):regression.index("    steps:\n")],
+            full_shard[full_shard.index("    env:\n"):full_shard.index("    steps:\n")],
+            "Regression must retain the full shard's native SQL Server service and readiness contract",
+        )
+        for step in (".NET bootstrap integrity preflight", "Setup .NET 10", "Restore relational test packages"):
+            self.assertEqual(self._workflow_step_lines(regression, step), self._workflow_step_lines(full_shard, step))
+        self.assertEqual(
+            self._workflow_step_lines(regression, "Run source-bound prior SQL failures before full acceptance"),
+            [
+                "run: |",
+                "python3 -I -S -B tools/validate_dotnet_bootstrap_integrity.py",
+                "python3 -I -S -B tools/verify_rcsi_relational_acceptance.py \\",
+                '--regression-shard "${{ matrix.shard }}" \\',
+                '--trx-output "artifacts/ci-test-results/sql-regression/broad-${{ matrix.shard }}.trx" \\',
+                '--regression-output "artifacts/ci-sql-regression-receipts/regression-${{ matrix.shard }}.json" \\',
+                '--source-head "${{ github.event.pull_request.head.sha || github.sha }}" \\',
+                '--tested-commit "$(git rev-parse HEAD)"',
+            ],
+        )
+        self.assertEqual(
+            self._workflow_step_lines(regression, "Upload source-bound SQL regression receipt"),
+            ["uses: actions/upload-artifact@v7", "with:",
+             "name: ci-sql-regression-receipt-${{ matrix.shard }}",
+             "path: artifacts/ci-sql-regression-receipts/regression-${{ matrix.shard }}.json",
+             "if-no-files-found: error", "retention-days: 7"],
+        )
+        self.assertNotIn("ci-relational-proofs", regression)
+        self.assertNotIn("ci-relational-shard-proof", regression)
+        self.assertNotIn("--proof-output", regression)
+        self.assertNotIn("--diagnostic-only", regression)
+        for job in ("backend-build", "backend-test-group", "frontend-static", "frontend-test", "relational-shard", "relational-rcsi", "contract-drift"):
+            body = self._workflow_job_body(workflow, job)
+            self.assertEqual(re.findall(r"(?m)^    needs: (.+)$", body), ["[sql-regression]"], job)
+            self.assertNotRegex(body, r"(?m)^    if:", job)
+        for job in ("recovery-surface-inventory", "release-manifest"):
+            self.assertNotRegex(self._workflow_job_body(workflow, job), r"(?m)^    needs:", job)
+        # Full acceptance still downloads only its own exact proofs and waits for both full SQL jobs.
+        aggregate = self._workflow_job_body(workflow, "relational")
+        self.assertIn("    needs: [relational-shard, relational-rcsi]\n", aggregate)
+        self.assertNotIn("regression", aggregate)
+
+    def test_sql_regression_gate_rejects_dependency_bypass_and_proof_masquerade_even_after_fingerprint_refresh(self) -> None:
+        workflow = (REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assert_ci_workflow_summary_contract(workflow)
+        mutations = [("missing regression job", self._workflow_without_job(workflow, "sql-regression"))]
+        for job in ("backend-build", "backend-test-group", "frontend-static", "frontend-test", "relational-shard", "relational-rcsi", "contract-drift"):
+            body = self._workflow_job_body(workflow, job)
+            for label, replacement in (("missing dependency", ""), ("wrong dependency", "    needs: [recovery-surface-inventory]\n"),
+                                       ("failure bypass", "    needs: [sql-regression]\n    if: always()\n")):
+                mutations.append((job + " " + label, self._workflow_with_job_body(workflow, job, body.replace("    needs: [sql-regression]\n", replacement, 1))))
+        regression = self._workflow_job_body(workflow, "sql-regression")
+        for label, original, replacement in (
+            ("missing shard", "shard: [A, B, C]", "shard: [A, B]"),
+            ("foreign runner", "runs-on: ubuntu-latest", "runs-on: self-hosted"),
+            ("wrong SQL engine", "server:2022-latest", "server:2019-latest"),
+            ("source mismatch", '--source-head "${{ github.event.pull_request.head.sha || github.sha }}"', '--source-head "${{ github.sha }}"'),
+            ("commit mismatch", '--tested-commit "$(git rev-parse HEAD)"', '--tested-commit "${{ github.sha }}"'),
+            ("full mode masquerade", "--regression-shard", "--shard"),
+            ("diagnostic mode blocks full acceptance", '--regression-shard "${{ matrix.shard }}"', '--regression-shard "${{ matrix.shard }}" --representative-only'),
+            ("acceptance proof masquerade", "--regression-output", "--proof-output"),
+            ("acceptance artifact masquerade", "name: ci-sql-regression-receipt-${{ matrix.shard }}", "name: ci-relational-shard-proof-${{ matrix.shard }}"),
+            ("receipt path masquerade", "path: artifacts/ci-sql-regression-receipts/regression-${{ matrix.shard }}.json", "path: artifacts/ci-relational-proofs/proof-${{ matrix.shard }}.json"),
+            ("skip required run", "        run: |\n          python3", "        if: false\n        run: |\n          python3"),
+            ("nonblocking native failure", '--regression-shard "${{ matrix.shard }}"', '--regression-shard "${{ matrix.shard }}" || true'),
+        ):
+            self.assertIn(original, regression)
+            mutations.append((label, self._workflow_with_job_body(workflow, "sql-regression", regression.replace(original, replacement, 1))))
+        for job in ("recovery-surface-inventory", "release-manifest"):
+            mutations.append((job + " wrongly gated", self._workflow_with_job_body(workflow, job, "    needs: [sql-regression]\n" + self._workflow_job_body(workflow, job))))
+        aggregate = self._workflow_job_body(workflow, "relational")
+        mutations.append(("regression receipts accepted as full proofs", self._workflow_with_job_body(workflow, "relational", aggregate.replace("pattern: ci-relational-shard-proof-*", "pattern: ci-sql-regression-receipt-*", 1))))
+        for label, changed in mutations:
+            with self.subTest(mutant=label):
+                self.assertNotEqual(workflow, changed)
+                # Prove semantic checks reject the mutation independently of the complete workflow hash.
+                with mock.patch.dict(globals(), {"REVIEWED_CONTINUOUS_INTEGRATION_WORKFLOW_FINGERPRINT": reviewed_source_fingerprint(changed)}):
+                    with self.assertRaises(AssertionError):
+                        self.assert_ci_workflow_summary_contract(changed)
+
+    def test_regression_receipt_and_safe_summary_cannot_certify_full_acceptance(self) -> None:
+        selected = {"GoymenERP.Tests.Regression.Case": 1}
+        with mock.patch.object(VERIFIER, "regression_executions", return_value=(selected, "f" * 64)):
+            receipt = VERIFIER.expected_regression_receipt("A", "a" * 40, "b" * 40)
+            self.assertEqual("sql-regression-only", receipt["evidenceKind"])
+            self.assertIs(False, receipt["fullShardAcceptance"])
+            self.assertEqual(("a" * 40, "b" * 40, 1, 1),
+                             (receipt["sourceHead"], receipt["testedCommit"], receipt["testCount"], receipt["executionCount"]))
+            self.assertNotIn("shard", receipt)
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                # Renaming diagnostic artifacts into the complete full-proof layout still cannot upgrade them.
+                for shard, (group, _, _) in VERIFIER.BROAD_SHARDS.items():
+                    artifact = root / f"ci-relational-shard-proof-{shard}"
+                    artifact.mkdir()
+                    (artifact / f"proof-{shard}.json").write_text(json.dumps(
+                        VERIFIER.expected_regression_receipt(group, "a" * 40, "b" * 40)), encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "does not match the exact source and inventory"):
+                    VERIFIER.verify_aggregate_proofs(root, "a" * 40, "b" * 40, "success", "success")
+                path = root / "result.trx"
+                path.write_text(trx('<UnitTestResult testId="pass" outcome="Passed" />',
+                                    definition("pass", "GoymenERP.Tests.Regression", "Case")), encoding="utf-8")
+                summary = SUMMARIZER.build_summary([path], "a" * 40, "b" * 40, "sql-regression", "sql-regression", 50)
+                self.assertEqual("sql-regression", summary["phase"])
+                self.assertEqual("not_evaluated", summary["jobAcceptance"])
+                self.assertEqual("unknown", summary["groupCompleteness"])
+                self.assertEqual("observed_trx_results_only", summary["evidenceScope"])
+
+    def test_regression_native_batch_retains_skip_zero_even_with_passed_counters_or_diagnostic_mode(self) -> None:
+        expected = {"GoymenERP.Tests.Regression.Case": 1}
+        counters = ('<ResultSummary><Counters total="1" executed="1" passed="1" failed="0" error="0" '
+                    'timeout="0" aborted="0" inconclusive="0" notExecuted="0" /></ResultSummary>')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "regression.trx"
+            source = trx('<UnitTestResult testId="case" executionId="00000000-0000-0000-0000-000000000001" outcome="Passed" />',
+                         definition("case", "GoymenERP.Tests.Regression", "Case"))
+            source = source.replace("</TestRun>", counters + "</TestRun>")
+            path.write_text(source, encoding="utf-8")
+            self.assertEqual(expected, VERIFIER.verify_sql_batch_trx(path, expected, set()))
+            for diagnostic in (False, True):
+                for skipped in ("NotExecuted", "Skipped"):
+                    with self.subTest(diagnostic=diagnostic, outcome=skipped):
+                        path.write_text(source.replace('outcome="Passed"', f'outcome="{skipped}"'), encoding="utf-8")
+                        with self.assertRaisesRegex(RuntimeError, "skipped=0"):
+                            VERIFIER.verify_sql_batch_trx(path, expected, set(), diagnostic_only=diagnostic)
 
     def test_recovery_surface_inventory_job_is_artifact_free_and_fail_closed(self) -> None:
         workflow = (REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml").read_text(

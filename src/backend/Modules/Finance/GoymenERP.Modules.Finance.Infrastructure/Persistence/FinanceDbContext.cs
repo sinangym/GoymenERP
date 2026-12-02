@@ -30,6 +30,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     /// <summary>Binary collation: an actor id compares exactly (no case folding).</summary>
     public const string IdentityCollation = "Latin1_General_100_BIN2";
+    internal const string OpenItemEconomicDateCheck = "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'";
 
     internal DbSet<ReceiptDraftRow> ReceiptDrafts => Set<ReceiptDraftRow>();
 
@@ -176,7 +177,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureCreditLimits(modelBuilder);
         ConfigurePartyBalanceTransfers(modelBuilder);
         ConfigurePeriodCarry(modelBuilder);
+        ConfigureBankStatements(modelBuilder);
         ConfigureDocumentNumbers(modelBuilder);
+        ConfigureBankTransactionClaims(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -478,8 +481,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             .HasDatabaseName("IX_OfficialInvoiceIdentityClaims_Holder");
         claim.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
-        // The holder is always an uploaded file of the same company.
-        claim.HasOne<FinanceOfficialInvoiceImportBatchRow>().WithMany()
+        // Both CSV and native Sales admissions own this Finance receipt. No synthetic upload parent is created.
+        claim.HasOne<FinanceOpenItemSourceBatchRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.HolderBatchId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
@@ -606,6 +609,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             // F2b: 3 = cancelled by its invoice's cancellation (SAT-D96), outstanding zero, reversed by its own fact.
             table.HasCheckConstraint("CK_OpenItems_Status", "[Status] IN (1, 2, 3)");
             table.HasCheckConstraint("CK_OpenItems_Version", "[Version] >= 1");
+            table.HasCheckConstraint("CK_OpenItems_EconomicDate", OpenItemEconomicDateCheck);
             // MOD-15: a receivable (1) or a payable (2); a known official kind can carry only its own direction.
             table.HasCheckConstraint("CK_OpenItems_Direction",
                 "[Direction] IN (1, 2) AND "
@@ -632,6 +636,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.OutstandingAmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.ExchangeRateText).HasMaxLength(FinanceOpenItemExchange.RateMaximumLength).IsUnicode(false);
         entity.Property(x => x.FunctionalAmountText).HasColumnType("varchar(max)").IsUnicode(false);
+        entity.Property(x => x.EconomicDate).HasColumnType("date");
         entity.Property(x => x.DueOn).HasColumnType("date");
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
@@ -652,6 +657,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         var header = modelBuilder.Entity<FinanceInvoiceCancellationRow>();
         header.ToTable("InvoiceCancellations", Schema, table =>
         {
+            table.HasCheckConstraint("CK_InvoiceCancellations_EconomicDate", "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'");
             table.HasCheckConstraint("CK_InvoiceCancellations_Identity",
                 "[Id] <> '00000000-0000-0000-0000-000000000000' AND "
                 + "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND "
@@ -666,6 +672,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         header.Property(x => x.Id).ValueGeneratedNever();
         header.Property(x => x.SourceKind).HasMaxLength(128).IsUnicode(false).IsRequired();
         header.Property(x => x.InvoiceVersion).HasMaxLength(128).IsUnicode(false).IsRequired();
+        header.Property(x => x.EconomicDate).HasColumnType("date");
         header.Property(x => x.Reason).HasMaxLength(FinanceInvoiceCancellationRules.ReasonMaximumLength).IsRequired();
         header.Property(x => x.IdempotencyKeyHash).HasMaxLength(64).IsUnicode(false).IsFixedLength().IsRequired();
         header.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsFixedLength().IsRequired();
@@ -683,6 +690,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         item.ToTable("InvoiceCancellationItems", Schema, table =>
             table.HasCheckConstraint("CK_InvoiceCancellationItems_Amount", "LEN([ReversedAmountText]) > 0"));
         item.HasKey(x => new { x.CompanyId, x.OpenItemId });
+        item.HasAlternateKey(x => new { x.CompanyId, x.OpenItemId, x.CancellationId });
         item.Property(x => x.ReversedAmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         item.HasIndex(x => new { x.CompanyId, x.CancellationId });
         item.HasOne<FinanceInvoiceCancellationRow>().WithMany()
@@ -796,6 +804,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 "LEN([AmountText]) > 0 AND LEN([Reason]) > 0 AND LEN([CreatedBy]) > 0");
             table.HasCheckConstraint("CK_Allocations_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_Allocations_Status", AllocationStatusCheck);
+            table.HasCheckConstraint("CK_Allocations_EconomicDates", AllocationEconomicDatesCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -803,6 +812,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         entity.Property(x => x.Version).IsConcurrencyToken();
+        entity.Property(x => x.EconomicDate).HasColumnType("date");
+        entity.Property(x => x.ReleaseEconomicDate).HasColumnType("date");
+        entity.HasOne<FinanceInvoiceCancellationItemRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.OpenItemId, x.ReleaseCancellationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.OpenItemId, x.CancellationId })
+            .OnDelete(DeleteBehavior.Restrict);
         entity.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ReleasedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.Property(x => x.ReleaseReason).HasMaxLength(1000);
@@ -862,6 +877,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 "LEN([AmountText]) > 0 AND LEN([Reason]) > 0 AND LEN([CreatedBy]) > 0");
             table.HasCheckConstraint("CK_PaymentAllocations_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_PaymentAllocations_Status", AllocationStatusCheck);
+            table.HasCheckConstraint("CK_PaymentAllocations_EconomicDates", AllocationEconomicDatesCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -869,6 +885,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         entity.Property(x => x.Version).IsConcurrencyToken();
+        entity.Property(x => x.EconomicDate).HasColumnType("date");
+        entity.Property(x => x.ReleaseEconomicDate).HasColumnType("date");
+        entity.HasOne<FinanceInvoiceCancellationItemRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.OpenItemId, x.ReleaseCancellationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.OpenItemId, x.CancellationId })
+            .OnDelete(DeleteBehavior.Restrict);
         entity.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ReleasedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.Property(x => x.ReleaseReason).HasMaxLength(1000);
@@ -2103,9 +2125,11 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_CreditAccountInstallments_Sequence", "[Sequence] >= 1");
             table.HasCheckConstraint("CK_CreditAccountInstallments_Amounts", CreditAccountInstallmentAmountsCheck);
             table.HasCheckConstraint("CK_CreditAccountInstallments_Charges", CreditAccountInstallmentChargesCheck);
+            table.HasCheckConstraint("CK_CreditAccountInstallments_Vat", CreditAccountInstallmentVatCheck);
         });
         installment.HasKey(x => new { x.CompanyId, x.CreditAccountId, x.Sequence });
         installment.Property(x => x.ChargesJson).HasColumnType("nvarchar(max)");
+        installment.Property(x => x.VatText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation);
         installment.Property(x => x.DueDate).HasColumnType("date");
         installment.Property(x => x.InstallmentText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation)
             .IsRequired();
@@ -2175,6 +2199,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "AND [MoneyProfileId] IS NOT NULL AND [MoneyProfileId] <> '00000000-0000-0000-0000-000000000000' "
         + "AND [MoneyProfileVersion] IS NOT NULL AND [MoneyProfileVersion] > 0 "
         + "AND [CurrencyScale] IS NOT NULL AND [CurrencyScale] BETWEEN 0 AND 28)";
+
+    internal const string CreditAccountInstallmentVatCheck = "[VatText] IS NULL OR (LEN([VatText]) > 0"
+        + " AND [VatText] NOT LIKE '%[^0-9.]%' AND [VatText] NOT LIKE '%.%.%'"
+        + " AND [VatText] NOT LIKE '.%' AND [VatText] NOT LIKE '%.' )";
 
     internal const string CreditAccountInstallmentChargesCheck = "[ChargesJson] IS NULL OR ISJSON([ChargesJson]) = 1";
 
@@ -2320,6 +2348,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     {
         GuardCashExchangeBookValues();
         GuardDocumentNumbers();
+        GuardBankTransactionClaims();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");
@@ -2373,6 +2402,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             {
                 throw new InvalidOperationException("Finans kayıtları silinmez.");
             }
+            GuardAllocationEconomicDates(entry.Entity);
+            if (entry.Entity is FinanceInvoiceCancellationRow { EconomicDate: { } cancellationDate } && cancellationDate == default)
+                throw new InvalidOperationException("Invoice cancellation economic date must be valid.");
 
             if (entry.Entity.CompanyId == Guid.Empty)
             {
@@ -2494,8 +2526,44 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         "Resmî satış faturası kaydı yalnız bekleyen durumdan bir kez onay, ret veya geri çekme ile değişir.");
                 }
 
+                if (entry.Entity is FinanceBankStatementImportRow statementImport
+                    && (entry.State != EntityState.Modified
+                        || entry.Property(nameof(FinanceBankStatementImportRow.State)).OriginalValue is not FinanceBankStatementImportStates.Reserved
+                        || statementImport.State != FinanceBankStatementImportStates.Parsed
+                        || entry.Property(nameof(FinanceBankStatementImportRow.Version)).OriginalValue is not long previousVersion
+                        || statementImport.Version != previousVersion + 1))
+                {
+                    // WP12: an import changes once, Reserved -> Parsed with one version step; a parsed import never changes.
+                    throw new InvalidOperationException("Banka ekstresi içe alma kaydı yalnız bir kez, dosya okunduğunda değişir.");
+                }
+
+                if (entry.Entity is FinanceBankStatementMatchRow statementMatch
+                    && (entry.State != EntityState.Modified
+                        || entry.Property(nameof(FinanceBankStatementMatchRow.ReversalId)).OriginalValue is not null
+                        || statementMatch.ReversalId is null
+                        || entry.Property(nameof(FinanceBankStatementMatchRow.Version)).OriginalValue is not 1L
+                        || statementMatch.Version != 2))
+                {
+                    // FNS-D113: a confirmed match is never deleted; it changes once, when its reversal record is linked.
+                    throw new InvalidOperationException("Banka ekstresi eşleşmesi silinmez; yalnız bir kez ters kayıtla geri alınır.");
+                }
+
                 string[] allowed = entry.Entity switch
                 {
+                    // FNS-D113: only the link to the reversal record; the match itself never changes.
+                    FinanceBankStatementMatchRow => [nameof(FinanceBankStatementMatchRow.ReversalId)],
+                    // WP12: only the parse result; the account, format and bank key never change. Lines are append-only.
+                    FinanceBankStatementImportRow =>
+                    [
+                        nameof(FinanceBankStatementImportRow.State), nameof(FinanceBankStatementImportRow.DocumentId),
+                        nameof(FinanceBankStatementImportRow.DocumentVersion), nameof(FinanceBankStatementImportRow.DocumentSha256),
+                        nameof(FinanceBankStatementImportRow.CsvMappingProfileId),
+                        nameof(FinanceBankStatementImportRow.CsvMappingProfileVersion),
+                        nameof(FinanceBankStatementImportRow.LineCount), nameof(FinanceBankStatementImportRow.DuplicateLineCount),
+                        nameof(FinanceBankStatementImportRow.FirstTransactionOn),
+                        nameof(FinanceBankStatementImportRow.LastTransactionOn),
+                        nameof(FinanceBankStatementImportRow.ParsedBy), nameof(FinanceBankStatementImportRow.ParsedAtUtc),
+                    ],
                     FinanceCreditLimitRow => [nameof(FinanceCreditLimitRow.Status), nameof(FinanceCreditLimitRow.DecidedBy),
                         nameof(FinanceCreditLimitRow.DecidedAtUtc), nameof(FinanceCreditLimitRow.RejectionReason)],
                     FinanceCreditMovementRow => [nameof(FinanceCreditMovementRow.Status), nameof(FinanceCreditMovementRow.DecidedBy),
@@ -2631,12 +2699,12 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     FinanceAllocationRow =>
                     [
                         nameof(FinanceAllocationRow.Status), nameof(FinanceAllocationRow.ReleasedBy),
-                        nameof(FinanceAllocationRow.ReleasedAtUtc), nameof(FinanceAllocationRow.ReleaseReason),
+                        nameof(FinanceAllocationRow.ReleasedAtUtc), nameof(FinanceAllocationRow.ReleaseEconomicDate), nameof(FinanceAllocationRow.ReleaseCancellationId), nameof(FinanceAllocationRow.ReleaseReason),
                     ],
                     FinancePaymentAllocationRow =>
                     [
                         nameof(FinancePaymentAllocationRow.Status), nameof(FinancePaymentAllocationRow.ReleasedBy),
-                        nameof(FinancePaymentAllocationRow.ReleasedAtUtc),
+                        nameof(FinancePaymentAllocationRow.ReleasedAtUtc), nameof(FinancePaymentAllocationRow.ReleaseEconomicDate), nameof(FinancePaymentAllocationRow.ReleaseCancellationId),
                         nameof(FinancePaymentAllocationRow.ReleaseReason),
                     ],
                     FinancePaymentAllocationStateRow =>
@@ -2866,6 +2934,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && current.Version == checked(originalVersion + 1)
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleasedBy)] is null
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleasedAtUtc)] is null
+            && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseEconomicDate)] is null
+            && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseCancellationId)] is null
             && entry.OriginalValues[nameof(FinanceAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null
@@ -2883,6 +2953,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             && current.Version == checked(originalVersion + 1)
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleasedBy)] is null
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleasedAtUtc)] is null
+            && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseEconomicDate)] is null
+            && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseCancellationId)] is null
             && entry.OriginalValues[nameof(FinancePaymentAllocationRow.ReleaseReason)] is null
             && !string.IsNullOrWhiteSpace(current.ReleasedBy)
             && current.ReleasedAtUtc is not null

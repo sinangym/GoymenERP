@@ -82,7 +82,9 @@ public sealed partial class SalesDraftService(
     ISalesOrderFutureDemandReductionParticipantV1? futureDemandReduction = null,
     ISalesMarginCostReadPortV1? marginCosts = null,
     ISalesOrderInvoicedQuantityReadPortV1? invoicedQuantities = null,
-    IProductTheoreticalKilogramsPerUnitReadPortV1? kilogramsPerUnitSource = null) : ISalesDraftService, ISalesRequestService, ISalesQuoteService, ISalesReportService
+    IProductTheoreticalKilogramsPerUnitReadPortV1? kilogramsPerUnitSource = null,
+    ISalesPartyRiskReadPortV2? partyRiskV2 = null) : ISalesDraftService, ISalesRequestService, ISalesQuoteService, ISalesReportService,
+    ISalesOrderCustomerAcceptanceWithSignedApprovalV1
 {
     private const int DefaultPageSize = 50;
     private const int MaximumPageSize = 100;
@@ -503,6 +505,24 @@ public sealed partial class SalesDraftService(
             cancellationToken);
 
     /// <summary>
+    /// WP13 / SAT-D471: the SAME customer acceptance command (permission, persona and re-approval floor fences, expected version,
+    /// idempotency, the accepted revision's demand reduction, attempt and audit), with the signed approval rows staged into the same
+    /// save by <paramref name="stage"/>. A replay of the acceptance key stages nothing (the caller refuses it).
+    /// </summary>
+    public Task<SalesOrderDraftResponse> RecordCustomerAcceptanceWithAsync(Guid draftId, SalesDraftStateCommandRequest request,
+        SalesCommandMetadata metadata, Func<SalesOrderDraft, DateTimeOffset, CancellationToken, Task> stage,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        return StateCommandAsync(draftId, request, metadata, SalesDraftCommands.RecordCustomerAcceptanceV1,
+            bindings.CustomerAcceptancePermission,
+            (draft, actor, expected, now) => draft.RecordCustomerAcceptance(expected, actor, now),
+            new SalesDraftStateAudit("sales.order-draft.customer-acceptance-recorded.v1", "RecordCustomerAcceptance",
+                "İmzalı sipariş sözleşmesiyle müşteri kabulü kaydedildi"),
+            cancellationToken, stage);
+    }
+
+    /// <summary>
     /// SAT-D115 (EK14): records the customer's rejection of the current approved revision awaiting acceptance, with a required
     /// reason, under the customer-acceptance name (the same authority records the customer's answer either way). The order
     /// continues on the revision the customer last accepted; nothing is deleted.
@@ -668,9 +688,14 @@ public sealed partial class SalesDraftService(
     /// approving actor and reason to the current immutable list/version/unit/net/floor snapshot and is invalidated by the
     /// next commercial revision. Its dedicated permission confers neither price write nor order approval.
     /// </summary>
-    public async Task<SalesOrderDraftResponse> ApprovePriceFloorExceptionsAsync(Guid draftId,
+    public Task<SalesOrderDraftResponse> ApprovePriceFloorExceptionsAsync(Guid draftId,
         SalesDraftPriceFloorExceptionApprovalRequest request, SalesCommandMetadata metadata,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => priceFloorApprovalSafety
+        ? RunPriceFloorApprovalAsync(draftId, request, metadata, cancellationToken)
+        : ApprovePriceFloorExceptionsCoreAsync(draftId, request, metadata, cancellationToken);
+
+    private async Task<SalesOrderDraftResponse> ApprovePriceFloorExceptionsCoreAsync(Guid draftId,
+        SalesDraftPriceFloorExceptionApprovalRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(metadata);
@@ -678,20 +703,7 @@ public sealed partial class SalesDraftService(
 
         var permission = bindings.PriceFloorExceptionApprovePermission;
         var scope = await RequireAsync(permission, cancellationToken);
-        var validationErrors = new List<SalesDraftFieldError>();
-        if (!long.TryParse(request.ExpectedVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var expectedVersion)
-            || expectedVersion < 1)
-        {
-            validationErrors.Add(new("expectedVersion", "validation_failed"));
-        }
-        if (request.Lines is null || request.Lines.Any(static line => line is null))
-        {
-            validationErrors.Add(new("lines", "validation_failed"));
-        }
-        if (validationErrors.Count > 0)
-        {
-            throw new SalesDraftServiceException(400, "validation_failed", validationErrors);
-        }
+        var expectedVersion = ValidatePriceFloorApprovalShape(request);
         var lines = request.Lines!;
 
         const string commandName = SalesDraftCommands.ApprovePriceFloorExceptionsV1;
@@ -979,7 +991,8 @@ public sealed partial class SalesDraftService(
 
     private async Task<SalesOrderDraftResponse> StateCommandAsync(Guid draftId, SalesDraftStateCommandRequest request,
         SalesCommandMetadata metadata, string commandName, string? permission,
-        Action<SalesOrderDraft, string, long, DateTimeOffset> transition, SalesDraftStateAudit audit, CancellationToken cancellationToken)
+        Action<SalesOrderDraft, string, long, DateTimeOffset> transition, SalesDraftStateAudit audit, CancellationToken cancellationToken,
+        Func<SalesOrderDraft, DateTimeOffset, CancellationToken, Task>? stage = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(metadata);
@@ -1006,8 +1019,8 @@ public sealed partial class SalesDraftService(
 
         // D2 (Sinan 5749046401): the persona fences are AUTHORITY questions about THIS draft, so the draft is read first
         // and the fence is asked before the transition — the price-write fence's shape: a refusal is 403, never recorded,
-        // code-less on the wire. Approve/Reject of one's OWN draft (the one the actor CREATED) needs the separate
-        // own-decision name (registered to nobody); Withdraw is the CREATOR's alone. A draft another company owns is
+        // code-less on the wire. YOL-D23 (2026-11-22, settled by Sinan on 2026-12-02) excludes the creator from
+        // Approve/Reject in every persona; an authorized submitter or contributor is not excluded. Withdraw is the CREATOR's alone. A draft another company owns is
         // null under the tenant filter and stays a 404, never a 403.
         //
         // What this pre-read asks and what it does not confer (measured on main before D2, this file :458/:466/:482/:531):
@@ -1066,9 +1079,15 @@ public sealed partial class SalesDraftService(
             ? await PrepareKilogramsPerUnitAsync(scope, permission, current, cancellationToken)
             : [];
 
-        // The last fence that can still prevent the write; none after the commit (ORG #321 P3-1).
+        // Repeated inside the native decision transaction as well; none after commit (ORG #321 P3-1).
         scope = await RequireStillAsync(scope, permission, cancellationToken);
         await RequirePersonaFenceAsync(scope, commandName, current, cancellationToken);
+        async Task FreshDecisionFence(SalesOrderDraft actual, CancellationToken token)
+        {
+            scope = await RequireStillAsync(scope, permission, token); // Revalidates the active Work delegation when present.
+            if (actual.Id != draftId || actual.CompanyId != scope.CompanyId) throw new SalesDraftServiceException(403, "forbidden");
+            await RequirePersonaFenceAsync(scope, commandName, actual, token);
+        }
         SalesDraftStateResult? result;
         try
         {
@@ -1083,8 +1102,8 @@ public sealed partial class SalesDraftService(
             };
             if (CompletesReducedRevision(current, expectedVersion, commandName))
             {
-                result = await store.UpdateDraftStateWithTransactionAsync(envelope, requestHash, commandName, draftId,
-                    mutate, audit, async (draft, previouslyAcceptedRevision, transaction, token) =>
+                Func<SalesOrderDraft, int?, System.Data.IDbTransaction, CancellationToken, Task> within =
+                    async (draft, previouslyAcceptedRevision, transaction, token) =>
                     {
                         scope = await RequireStillAsync(scope, permission, token);
                         var reductions = ReducedRevisionLines(draft, previouslyAcceptedRevision);
@@ -1112,11 +1131,25 @@ public sealed partial class SalesDraftService(
                             new SalesOrderFutureDemandReductionRequestV1(draft.Id, draft.Revision, lines,
                                 SalesOrderFutureDemandReductionTextsV1.AcceptedRevision, envelope), token);
                         scope = await RequireStillAsync(scope, permission, token);
-                    }, cancellationToken, riskWarning);
+                    };
+                result = commandName is SalesDraftCommands.ApproveV1 or SalesDraftCommands.RejectV1
+                    ? await store.UpdateDraftDecisionWithFenceAsync(envelope, requestHash, commandName, draftId,
+                        mutate, audit, FreshDecisionFence, within, cancellationToken, riskWarning)
+                    : stage is null
+                    ? await store.UpdateDraftStateWithTransactionAsync(envelope, requestHash, commandName, draftId,
+                        mutate, audit, within, cancellationToken, riskWarning)
+                    : await store.UpdateDraftStateStagedAsync(envelope, requestHash, commandName, draftId, mutate, audit, within,
+                        stage, cancellationToken);
             }
             else
-                result = await store.UpdateDraftStateAsync(envelope, requestHash, commandName, draftId,
-                    mutate, audit, cancellationToken, riskWarning);
+                result = commandName is SalesDraftCommands.ApproveV1 or SalesDraftCommands.RejectV1
+                    ? await store.UpdateDraftDecisionWithFenceAsync(envelope, requestHash, commandName, draftId,
+                        mutate, audit, FreshDecisionFence, cancellationToken: cancellationToken, riskWarning: riskWarning)
+                    : stage is null
+                    ? await store.UpdateDraftStateAsync(envelope, requestHash, commandName, draftId,
+                        mutate, audit, cancellationToken, riskWarning)
+                    : await store.UpdateDraftStateStagedAsync(envelope, requestHash, commandName, draftId, mutate, audit, null,
+                        stage, cancellationToken);
         }
         catch (SalesFutureAllocationReleaseException exception) when (exception.Terminal)
         {
@@ -1196,10 +1229,9 @@ public sealed partial class SalesDraftService(
     }
 
     /// <summary>
-    /// D2's two persona fences use the stored creator (<c>CreatedBy</c>), never the submitter. Approve/Reject is refused
-    /// only when that creator's fresh Identity role set contains <c>SALES_SUPPORT</c>; a dual role does not bypass it and
-    /// personas D2 did not name retain main behavior. Withdraw remains creator-only. Both are server fences; the screen
-    /// only mirrors the resulting relationship flags.
+    /// YOL-D23 (2026-11-22) supersedes the older D2 persona exception for decisions: the stored creator cannot
+    /// approve/reject in any persona and needs another approver. An authorized submitter or contributor decides
+    /// (Sinan 2026-12-02, 5750987986 point 2). Withdraw remains creator-only.
     /// </summary>
     private static Task RequirePersonaFenceAsync(Scope scope, string commandName, SalesOrderDraft current, CancellationToken cancellationToken)
     {
@@ -1207,7 +1239,7 @@ public sealed partial class SalesDraftService(
         switch (commandName)
         {
             case SalesDraftCommands.ApproveV1 or SalesDraftCommands.RejectV1
-                when IsOwn(scope, current) && scope.IsSalesSupport:
+                when IsPreparer(scope, current):
                 throw new SalesDraftServiceException(403, "forbidden");
             case SalesDraftCommands.WithdrawV1 when !IsOwn(scope, current):
                 throw new SalesDraftServiceException(403, "forbidden");
@@ -1870,12 +1902,12 @@ public sealed partial class SalesDraftService(
 
     private static SalesDraftServiceException Store(SalesDraftStoreException exception) => exception.Code switch
     {
-        SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch),
-        SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange),
-        SalesDraftStoreCodes.InvalidCursor => new SalesDraftServiceException(400, SalesDraftProblemCodesV1.InvalidCursor),
-        SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden"),
-        SalesDraftStoreCodes.ValueDoesNotFit => new SalesDraftServiceException(422, "validation_failed", [new("draft", exception.Code)]),
-        _ => new SalesDraftServiceException(503, "service_unavailable"),
+        SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch, innerException: exception),
+        SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange, innerException: exception),
+        SalesDraftStoreCodes.InvalidCursor => new SalesDraftServiceException(400, SalesDraftProblemCodesV1.InvalidCursor, innerException: exception),
+        SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden", innerException: exception),
+        SalesDraftStoreCodes.ValueDoesNotFit => new SalesDraftServiceException(422, "validation_failed", [new("draft", exception.Code)], innerException: exception),
+        _ => new SalesDraftServiceException(503, "service_unavailable", innerException: exception),
     };
 
     // ---- mapping --------------------------------------------------------------------------------

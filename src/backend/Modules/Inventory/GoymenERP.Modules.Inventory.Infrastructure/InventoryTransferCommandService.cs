@@ -15,7 +15,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure;
 /// permission, evaluates the KLN-D25/KLN-D27 window from stored and fresh owner facts, records a closed window as a
 /// terminal refusal (the closure is final), and writes the reverse movement only after the required confirmations.
 /// </summary>
-public sealed class InventoryTransferCommandService : IInventoryTransferCommandV1
+public sealed partial class InventoryTransferCommandService : IInventoryTransferCommandV1
 {
     private readonly ICompanyContext companyContext;
     private readonly ICurrentUser currentUser;

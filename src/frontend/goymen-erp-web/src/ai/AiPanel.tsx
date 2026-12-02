@@ -1,11 +1,17 @@
+import { BankInstitutionPreparationPanel } from './BankInstitutionPreparationPanel'
+import { BANK_PREPARATION_TEXT } from './bankInstitutionPreparationText'
+import { WorkCommandPreparationPanel, type WorkCommandRecord } from './WorkCommandPreparationPanel'
+import { WORK_COMMAND_TEXT } from './workCommandText'
+import { AiFeedbackPanel } from './AiFeedbackPanel'
 /**
  * Plan AI-5 — her sayfada sağ AI paneli; plan AI-3 — salt-okuma runtime'ı.
  *
  * Panel açılınca sunucunun AI yeteneğini okur (`GET /api/v1/ai/capabilities`, şirket istek bağlamıdır). AI kapalıysa,
- * yapılandırma hazır değilse, yetki yoksa veya okunabilir araç yoksa yalnız dürüst durum çizilir: giriş alanı, sahte
+ * yapılandırma hazır değilse veya yetki yoksa yalnız dürüst durum çizilir: giriş alanı, sahte
  * cevap veya çalışmayan düğme yoktur (ERP-000J §17, DEC-AI-001). Araç varsa soru, sunucunun izin verdiği salt-okuma
  * araçlarından biriyle sorulur; cevap yalnız sunucunun döndürdüğü araç sonucu ve kaynak kaydıdır. Şirket bilgisi
- * gövdede veya araç argümanında gönderilmez. ERP akışı panelden bağımsızdır.
+ * gövdede veya araç argümanında gönderilmez. Genel sohbet ayrı moddur, ERP aracı ve kaynak taşımadan aynı API’ye gider.
+ * ERP akışı panelden bağımsızdır.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react'
@@ -18,29 +24,48 @@ import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { askAi, fetchAiCapabilities } from './aiApi'
 import {
   AI_AVAILABILITY,
+  AI_ASK_MODE,
+  type AiAskMode,
   AI_PROBLEM_CODE,
   AI_TOOL_RESULT_OUTCOME,
   parseToolArguments,
   problemCode,
   problemInvalidFields,
   type AiAskAnswer,
+  type AiAskRequest,
   type AiCapabilities,
+  type AiComposedAnswer,
   type AiInvalidField,
   type AiToolCapability,
   type AiToolResult,
 } from './aiContract'
+import { useAiWorkRecordContext, workRecordRoute } from './aiWorkRecordContextState'
+import { hasOpenRecordTool, unsupportedOpenRecordScreen, type AiOpenRecordScreen } from './aiOpenRecordContext'
 import { AI_DATA_CLASS_LABEL, AI_TEXT } from './aiText'
+import { DocumentDraftPanel } from './DocumentDraftPanel'
+import { DRAFT_TEXT } from './documentDraftText'
 import styles from './AiPanel.module.css'
+import { AiDefinedQueryFields } from './AiDefinedQueryFields'
+import { buildOtifQueryArguments, EMPTY_OTIF_QUERY, isOtifQueryTool, type OtifQueryFields } from './aiDefinedQuery'
 
 export const AI_PANEL_ID = 'ai-panel'
 
 export function AiPanel({
   onClose,
   returnFocusRef,
+  routeKey, recordScreen, recordAllowed,
 }: {
+  readonly routeKey: string
+  readonly recordScreen: AiOpenRecordScreen | null
+  readonly recordAllowed: boolean
   readonly onClose: () => void
   readonly returnFocusRef: RefObject<HTMLButtonElement | null>
 }) {
+  const work = useAiWorkRecordContext()
+  const workRoute = workRecordRoute(routeKey) !== null
+  const effectiveRecord = workRoute ? work?.screen ?? null : recordScreen
+  const effectiveAllowed = workRoute ? effectiveRecord !== null : recordAllowed
+  const workUnavailable = workRoute && effectiveRecord === null
   const state = useShellState()
   const panelRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -91,7 +116,7 @@ export function AiPanel({
         <PanelNotice kind="disabled" />
       ) : (
         // Remounted per committed context: nothing of one company's AI state survives into another.
-        <AiPanelBody key={namespace} namespace={namespace} companyId={companyId} />
+        <AiPanelBody key={`${namespace}:${JSON.stringify(effectiveRecord?.context)}`} namespace={namespace} companyId={companyId} routeKey={routeKey} recordScreen={effectiveRecord} recordAllowed={effectiveAllowed} workUnavailable={workUnavailable} />
       )}
     </aside>
   )
@@ -125,7 +150,14 @@ function noticeFor(capabilities: AiCapabilities): NoticeKind | null {
   return null
 }
 
-function AiPanelBody({ namespace, companyId }: { readonly namespace: string; readonly companyId: string }) {
+interface RecordProps {
+  readonly workUnavailable: boolean
+  readonly routeKey: string
+  readonly recordScreen: AiOpenRecordScreen | null
+  readonly recordAllowed: boolean
+}
+
+function AiPanelBody({ namespace, companyId, ...recordProps }: { readonly namespace: string; readonly companyId: string } & RecordProps) {
   const boundary = useAuthBoundary()
   const read = useQuery({
     queryKey: [namespace, 'ai-capabilities'],
@@ -146,8 +178,57 @@ function AiPanelBody({ namespace, companyId }: { readonly namespace: string; rea
     return <StateBlock state={classifyOutcome(outcome)} subject={AI_TEXT.stateSubject} onRetry={() => void read.refetch()} />
   }
   const notice = noticeFor(outcome.data)
-  if (notice !== null) return <PanelNotice kind={notice} />
-  return <AskForm companyId={companyId} tools={outcome.data.tools} />
+  // A closed, unready or forbidden panel shows only its notice. A usable panel without read tools still offers the
+  // document draft section (WP-B3); the server checks that section's own permissions on every request.
+  if (notice !== null && notice !== 'no-tools') return <PanelNotice kind={notice} />
+  return <PanelSections key={`${recordProps.routeKey}:${recordProps.recordAllowed}`} companyId={companyId} tools={outcome.data.tools} {...recordProps} />
+}
+
+const WORK_NOTE_RECORD_TYPES: Readonly<Partial<Record<AiOpenRecordScreen['context']['targetKind'], WorkCommandRecord['type']>>> = {
+  'sales.order.draft-summary': 'sales-order-draft',
+  'counterparty.party.summary': 'counterparty',
+  'purchasing.order.summary': 'purchase-order',
+  'purchasing.invoice.status': 'purchase-incoming-invoice',
+  'finance.receipt.summary': 'finance-manual-receipt',
+  'inventory.label.summary': 'stock-label',
+  'manufacturing.plan.summary': 'manufacturing-plan',
+  'manufacturing.order.summary': 'manufacturing-order',
+  'logistics.loading-instruction.shipment-status': 'loading-instruction',
+}
+
+function PanelSections({ companyId, tools, routeKey, recordScreen, recordAllowed, workUnavailable }: { readonly companyId: string; readonly tools: readonly AiToolCapability[] } & RecordProps) {
+  const [section, setSection] = useState<'ask' | 'draft' | 'settings' | 'commands'>('ask')
+  const [mode, setMode] = useState<AiAskMode>(AI_ASK_MODE.erp)
+  const noteType = recordAllowed && recordScreen ? WORK_NOTE_RECORD_TYPES[recordScreen.context.targetKind] : undefined
+  const commandRecord = noteType && recordScreen ? { type: noteType, id: recordScreen.context.targetId } : undefined
+  return (
+    <>
+      <div role="group" aria-label={DRAFT_TEXT.tabsLabel} className={styles.form}>
+        <button type="button" aria-pressed={section === 'ask'} onClick={() => setSection('ask')}>
+          {DRAFT_TEXT.tabAsk}
+        </button>
+        <button type="button" aria-pressed={section === 'draft'} onClick={() => setSection('draft')}>
+          {DRAFT_TEXT.tabDraft}
+        </button>
+        <button type="button" aria-pressed={section === 'settings'} onClick={() => setSection('settings')}>{BANK_PREPARATION_TEXT.tab}</button>
+        <button type="button" aria-pressed={section === 'commands'} onClick={() => setSection('commands')}>{WORK_COMMAND_TEXT.tab}</button>
+      </div>
+      {section === 'commands' ? <WorkCommandPreparationPanel companyId={companyId} record={commandRecord} /> : section === 'settings' ? <BankInstitutionPreparationPanel companyId={companyId} /> : section === 'draft' ? (
+        <DocumentDraftPanel companyId={companyId} />
+      ) : <>
+        <div role="group" aria-label={AI_TEXT.modesLabel} className={styles.form}>
+          <button type="button" aria-pressed={mode === AI_ASK_MODE.erp} onClick={() => setMode(AI_ASK_MODE.erp)}>{AI_TEXT.erpMode}</button>
+          <button type="button" aria-pressed={mode === AI_ASK_MODE.generalChat} onClick={() => setMode(AI_ASK_MODE.generalChat)}>{AI_TEXT.generalMode}</button>
+        </div>
+        {mode === AI_ASK_MODE.erp && (workUnavailable || unsupportedOpenRecordScreen(routeKey) !== null
+          || (recordScreen !== null && (!recordAllowed || !hasOpenRecordTool(recordScreen, tools))))
+          ? <p role="status" className={styles.state}>{AI_TEXT.recordContextUnavailable}</p>
+          : mode === AI_ASK_MODE.erp && tools.length === 0 ? <PanelNotice kind="no-tools" />
+          : <AskForm key={mode} mode={mode} companyId={companyId} tools={tools} recordScreen={recordScreen} />}
+      </>}
+
+    </>
+  )
 }
 
 type AskView =
@@ -168,6 +249,12 @@ function viewOf(outcome: ViewOutcome<AiAskAnswer>): AskView {
   if (outcome.status === 503 && code === AI_PROBLEM_CODE.disabled) {
     return { kind: 'notice', title: AI_TEXT.askDisabledTitle, body: AI_TEXT.askDisabledBody }
   }
+  if (outcome.status === 503 && code === AI_PROBLEM_CODE.featureDisabled) {
+    return { kind: 'notice', title: AI_TEXT.askFeatureDisabledTitle, body: AI_TEXT.askFeatureDisabledBody }
+  }
+  if (outcome.status === 503 && code === AI_PROBLEM_CODE.budgetExhausted) {
+    return { kind: 'notice', title: AI_TEXT.askBudgetExhaustedTitle, body: AI_TEXT.askBudgetExhaustedBody }
+  }
   if (outcome.status === 503 && code === AI_PROBLEM_CODE.toolUnavailable) {
     return { kind: 'notice', title: AI_TEXT.askToolUnavailableTitle, body: AI_TEXT.askToolUnavailableBody }
   }
@@ -179,30 +266,41 @@ function toolKey(tool: AiToolCapability): string {
   return `${tool.toolId}@${tool.version}`
 }
 
-function AskForm({ companyId, tools }: { readonly companyId: string; readonly tools: readonly AiToolCapability[] }) {
+function AskForm({ companyId, tools, mode, recordScreen }: { readonly companyId: string; readonly tools: readonly AiToolCapability[]; readonly mode: AiAskMode; readonly recordScreen: AiOpenRecordScreen | null }) {
+  const general = mode === AI_ASK_MODE.generalChat
+  const bound = !general && recordScreen !== null
   const boundary = useAuthBoundary()
   const [question, setQuestion] = useState('')
   const [selected, setSelected] = useState(() => (tools.length > 0 ? toolKey(tools[0] as AiToolCapability) : ''))
   const [argumentsText, setArgumentsText] = useState('')
+  const [otifQuery, setOtifQuery] = useState<OtifQueryFields>(EMPTY_OTIF_QUERY)
+  const definedOtif = !general && !bound && isOtifQueryTool(tools.find(candidate => toolKey(candidate) === selected))
   const [localInvalid, setLocalInvalid] = useState<readonly AiInvalidField[]>([])
   const [view, setView] = useState<AskView>({ kind: 'idle' })
   const inFlight = useRef<AbortController | null>(null)
 
   // A late answer never lands after the panel closed or the context changed (the body remounts per context).
-  useEffect(() => () => inFlight.current?.abort(), [])
+  useLayoutEffect(() => () => { inFlight.current?.abort(); inFlight.current = null }, [])
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (view.kind === 'pending') return
     const trimmed = question.trim()
     const tool = tools.find((candidate) => toolKey(candidate) === selected)
-    const parsedArguments = parseToolArguments(argumentsText)
+    const parsedArguments = definedOtif ? buildOtifQueryArguments(otifQuery) : parseToolArguments(argumentsText)
     const invalid: AiInvalidField[] = []
     if (trimmed === '') invalid.push('question')
-    if (tool === undefined) invalid.push('tool')
-    if (parsedArguments === 'invalid') invalid.push('arguments')
+    if (!general && !bound && tool === undefined) invalid.push('tool')
+    if (!general && !bound && parsedArguments === 'invalid') invalid.push('arguments')
     setLocalInvalid(invalid)
-    if (invalid.length > 0 || tool === undefined || parsedArguments === 'invalid') return
+    if (invalid.length > 0) return
+    let request: AiAskRequest
+    if (general) request = { question: trimmed, mode: AI_ASK_MODE.generalChat }
+    else if (bound) request = { question: trimmed, toolId: null, toolVersion: null, arguments: null, openRecordContext: recordScreen.context }
+    else {
+      if (tool === undefined || parsedArguments === 'invalid') return
+      request = { question: trimmed, toolId: tool.toolId, toolVersion: tool.version, arguments: parsedArguments }
+    }
 
     inFlight.current?.abort()
     const controller = new AbortController()
@@ -210,7 +308,7 @@ function AskForm({ companyId, tools }: { readonly companyId: string; readonly to
     setView({ kind: 'pending' })
     const snapshot = boundary.capture()
     const outcome = await askAi(
-      { question: trimmed, toolId: tool.toolId, toolVersion: tool.version, arguments: parsedArguments },
+      request,
       companyId,
       controller.signal,
     )
@@ -226,7 +324,10 @@ function AskForm({ companyId, tools }: { readonly companyId: string; readonly to
 
   return (
     <div className={styles.ask}>
-      <p className={styles.hint}>{AI_TEXT.readOnlyNotice}</p>
+      <p className={styles.hint}>{general ? AI_TEXT.generalNotice : AI_TEXT.readOnlyNotice}</p>
+      {bound ? <p className={styles.hint}>{recordScreen.context.targetKind === 'counterparty.party.summary' ? AI_TEXT.recordParty
+        : recordScreen.context.targetKind === 'logistics.loading-instruction.shipment-status' ? AI_TEXT.recordInstruction
+          : AI_TEXT.recordOther}: {recordScreen.context.targetId}. {AI_TEXT.recordContextNotice}</p> : null}
       <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate aria-busy={pending || undefined}>
         <label className={styles.field}>
           {AI_TEXT.questionLabel}
@@ -242,9 +343,9 @@ function AskForm({ companyId, tools }: { readonly companyId: string; readonly to
           {isInvalid('question') ? AI_TEXT.questionInvalid : AI_TEXT.questionHint}
         </p>
         <p id="ai-question-sensitive" className={styles.hint}>
-          {AI_TEXT.questionSensitiveReminder}
+          {general ? AI_TEXT.generalSensitiveReminder : AI_TEXT.questionSensitiveReminder}
         </p>
-        <label className={styles.field}>
+        {!general && !bound ? <><label className={styles.field}>
           {AI_TEXT.toolLabel}
           <select
             value={selected}
@@ -259,7 +360,7 @@ function AskForm({ companyId, tools }: { readonly companyId: string; readonly to
           </select>
         </label>
         {isInvalid('tool') ? <p className={styles.fieldError}>{AI_TEXT.toolInvalid}</p> : null}
-        <label className={styles.field}>
+        {definedOtif ? <AiDefinedQueryFields value={otifQuery} onChange={setOtifQuery} invalid={isInvalid('arguments')} disabled={pending} /> : <label className={styles.field}>
           {AI_TEXT.argumentsLabel}
           <textarea
             value={argumentsText}
@@ -269,20 +370,22 @@ function AskForm({ companyId, tools }: { readonly companyId: string; readonly to
             aria-describedby="ai-arguments-hint"
             onChange={(event) => setArgumentsText(event.target.value)}
           />
-        </label>
+        </label>}
         <p id="ai-arguments-hint" className={isInvalid('arguments') ? styles.fieldError : styles.hint}>
           {isInvalid('arguments') ? AI_TEXT.argumentsInvalid : AI_TEXT.argumentsHint}
-        </p>
+        </p></> : null}
+        {isInvalid('openRecordContext') ? <p className={styles.fieldError}>{AI_TEXT.recordContextInvalid}</p> : null}
+        {isInvalid('mode') ? <p className={styles.fieldError}>{AI_TEXT.modeInvalid}</p> : null}
         <button type="submit" className={styles.submitButton} disabled={pending}>
           {pending ? AI_TEXT.submitting : AI_TEXT.submit}
         </button>
       </form>
-      <AskResult view={view} />
+      <AskResult view={view} companyId={companyId} />
     </div>
   )
 }
 
-function AskResult({ view }: { readonly view: AskView }) {
+function AskResult({ view, companyId }: { readonly view: AskView; readonly companyId: string }) {
   switch (view.kind) {
     case 'pending':
       return <StateBlock state={{ kind: 'initial-loading' }} subject={AI_TEXT.stateSubject} />
@@ -301,16 +404,44 @@ function AskResult({ view }: { readonly view: AskView }) {
           <h3 id="ai-answer-heading" className={styles.answerHeading}>
             {AI_TEXT.answerHeading}
           </h3>
+          {view.answer.answer !== null ? (
+            <><ComposedAnswerView answer={view.answer.answer} />
+            {(view.answer.mode === AI_ASK_MODE.generalChat || view.answer.answer.grounded !== false) && view.answer.answer.answerId !== undefined
+              ? <AiFeedbackPanel key={view.answer.answer.answerId} companyId={companyId} answerId={view.answer.answer.answerId}/> : null}</>
+          ) : (
+            <p data-ai-answer="cannot-answer">{view.answer.mode === AI_ASK_MODE.generalChat ? AI_TEXT.generalCannotAnswer : AI_TEXT.cannotAnswer}</p>
+          )}
+          {view.answer.mode === AI_ASK_MODE.generalChat ? null : <>
+          <h4 className={styles.answerHeading}>{AI_TEXT.readSourcesHeading}</h4>
           {view.answer.toolResults.length === 0 ? (
             <p>{AI_TEXT.answerEmpty}</p>
           ) : (
             view.answer.toolResults.map((result, index) => <ToolResultView key={`${result.toolId}-${index}`} result={result} />)
-          )}
+          )}</>}
         </section>
       )
     default:
       return null
   }
+}
+
+function ComposedAnswerView({ answer }: { readonly answer: AiComposedAnswer }) {
+  return (
+    <div data-ai-answer="answered">
+      {/* Composed text is shown as text, never as markup. */}
+      <p className={styles.content}>{answer.text}</p>
+      {answer.grounded === false ? <p className={styles.hint}>{AI_TEXT.generalUngrounded}</p> : <>
+      <h4 className={styles.answerHeading}>{AI_TEXT.citationsHeading}</h4>
+      <ul>
+        {answer.citations.map((citation) => (
+          <li key={`${citation.toolId}-${citation.targetId}-${citation.sourceVersion}`}>
+            {citation.title} · {AI_TEXT.sourceVersion} {citation.sourceVersion} ·{' '}
+            <time dateTime={citation.asOfUtc}>{citation.asOfUtc}</time>
+          </li>
+        ))}
+      </ul></>}
+    </div>
+  )
 }
 
 function ToolResultView({ result }: { readonly result: AiToolResult }) {

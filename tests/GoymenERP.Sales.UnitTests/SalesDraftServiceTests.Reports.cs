@@ -111,7 +111,7 @@ public sealed partial class SalesDraftServiceTests
 
         // Rev.1 approved inside, the customer has not accepted it: still 1.25 − 1 open; the +0.75 awaits acceptance (Rev.1).
         await world.Service().SubmitDraftAsync(approved.Draft.Id, Command("6"), Metadata("k-submit-1"));
-        await world.Service().ApproveDraftAsync(approved.Draft.Id, Command("7"), Metadata("k-approve-1"));
+        await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(approved.Draft.Id, Command("7"), Metadata("k-approve-1")));
         world.Reports.Orders[0] = (await world.Store.FindDraftAsync(approved.Draft.Id))!;
         var awaiting = Assert.Single((await world.Service().GetOpenOrderReportAsync(query)).Groups);
         Assert.Equal(("1.25", "1", "0.25", "0.75"), (awaiting.ApprovedQuantity, awaiting.ShippedQuantity, awaiting.RemainingQuantity,
@@ -468,7 +468,7 @@ public sealed partial class SalesDraftServiceTests
             var party = Guid.Parse($"b7100000-0000-4000-8000-{index:D12}");
             var id = (await world.Service().CreateDraftAsync(Request() with { PartyId = party }, Metadata($"many-{index}-create"))).Detail.Draft.Id;
             await world.Service().SubmitDraftAsync(id, Command("2"), Metadata($"many-{index}-submit"));
-            await world.Service().ApproveDraftAsync(id, Command("3"), Metadata($"many-{index}-approve"));
+            await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(id, Command("3"), Metadata($"many-{index}-approve")));
             var accepted = (await world.Service().RecordCustomerAcceptanceAsync(id, Command("4"), Metadata($"many-{index}-accept"))).Detail;
             world.Reports!.Orders.Add((await world.Store.FindDraftAsync(id))!);
             orders.Add((id, accepted.Lines[0].LineId, party));

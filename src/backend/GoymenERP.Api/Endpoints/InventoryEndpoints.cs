@@ -96,6 +96,7 @@ public static partial class InventoryEndpoints
         MapLabelClassificationEndpoint(endpoints);
         endpoints.MapInventoryStockCountEndpoints();
         endpoints.MapInventoryStockScrapEndpoints();
+        endpoints.MapInventoryStockScrapV2Endpoints();
         endpoints.MapInventoryOpeningCostEndpoints();
         MapInventoryTransferEndpoints(endpoints);
         MapInventoryTransferListEndpoint(endpoints);

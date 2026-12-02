@@ -76,7 +76,10 @@ public sealed record InvoiceLineCogsCorrectionViewV1(Guid ProposalId, Guid Compa
     Guid? ReversingCorrectionJournalId, Guid? ReplacementCorrectionJournalId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<InvoiceLineCogsAttributedEvidenceV1>? AttributedEvidence = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<InvoiceLineCogsAttributedCorrectionV1>? AttributedCorrections = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<InvoiceLineCogsPurchaseAttributedEvidenceV1>? PurchaseAttributedEvidence = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<InvoiceLineCogsPurchaseAttributedEvidenceV1>? PurchaseAttributedEvidence = null)
+{
+    [JsonIgnore] public InvoiceLineCogsApprovalReceiptV1? ApprovalReceipt { get; init; }
+}
 
 public sealed record InvoiceLineCogsHistoryV1(Guid CompanyId, Guid InvoiceId, Guid InvoiceLineId,
     FinalizedInvoiceLineReferenceV1 Source, long LineVersion, InvoiceLineCogsRevisionViewV1? Current,
@@ -121,6 +124,11 @@ public sealed record ApproveInvoiceLineCogsCorrectionV1([property: JsonRequired]
 
 public interface IInvoiceLineCogsCorrectionStoreV1
 {
+    // Production approval owns the complete command, including the first original-key lookup.
+    Task<AccountingApiResult<InvoiceLineCogsCorrectionViewV1>> RunApprovalAsync(
+        Func<bool, Task<AccountingApiResult<InvoiceLineCogsCorrectionViewV1>>> nativeAttempt,
+        Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new AccountingApiResult<InvoiceLineCogsCorrectionViewV1>(AccountingApiStatus.Unavailable, null, false, null));
     Task<InvoiceLineCogsOptionsV1> OptionsAsync(CancellationToken cancellationToken = default);
     Task RecordAttemptAsync(AccountingCommandRecord record, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
     Task<InvoiceLineCogsHistoryV1> ReadAsync(FinalizedInvoiceLineSourceV1 source, CancellationToken cancellationToken = default);

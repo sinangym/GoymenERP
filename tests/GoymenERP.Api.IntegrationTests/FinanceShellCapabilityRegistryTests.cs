@@ -25,6 +25,34 @@ public sealed class FinanceShellCapabilityRegistryTests
     ];
 
     [Fact]
+    public void Import_purpose_is_paired_single_company_company_wide_approve_only_without_source_browse()
+    {
+        var provider = new FinanceShellCapabilityProvider();
+        var registry = new ShellCapabilityRegistry([provider],
+            new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision([provider])]));
+        var purpose = Assert.Single(registry.Registrations, row => row.Declaration.CapabilityId == FinanceShellCapabilityProvider.OfficialInvoiceImportWorkDecisionCapabilityId).Declaration;
+        Assert.True(purpose.ImplementationAvailable); Assert.Null(purpose.ParentCapabilityId);
+        Assert.Equal("/onaylarim/finance.official-invoice-import.v1/:approvalId", purpose.RoutePath);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
+        Assert.Equal([FinanceOfficialInvoiceImportPermissionNamesV1.Approve], purpose.RequiredPermissions);
+    }
+
+    [Fact]
+    public void Official_sales_invoice_purpose_is_paired_with_only_native_companywide_approve()
+    {
+        var provider = new FinanceShellCapabilityProvider();
+        var registry = new ShellCapabilityRegistry([provider],
+            new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision([provider])]));
+        var purpose = Assert.Single(registry.Registrations, row => row.Declaration.CapabilityId == FinanceShellCapabilityProvider.OfficialSalesInvoiceWorkDecisionCapabilityId).Declaration;
+        Assert.True(purpose.ImplementationAvailable); Assert.Null(purpose.ParentCapabilityId);
+        Assert.Equal("/onaylarim/finance.official-sales-invoice.v1/:approvalId", purpose.RoutePath);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
+        Assert.Equal([FinanceOfficialSalesInvoicePermissionNamesV1.Approve], purpose.RequiredPermissions);
+    }
+
+    [Fact]
     public void Party_balance_transfer_mount_preserves_the_staged_company_wide_record_and_amount_read_gate()
     {
         var declaration = Assert.Single(new FinanceShellCapabilityProvider().GetDeclarations(),
@@ -37,6 +65,20 @@ public sealed class FinanceShellCapabilityRegistryTests
             FinancePermissionNames.PartyLedgerAmountRead], declaration.RequiredPermissions);
     }
     [Fact]
+    public void The_credit_limit_purpose_is_single_company_company_wide_approve_without_browse_read()
+    {
+        var provider = new FinanceShellCapabilityProvider();
+        var registry = new ShellCapabilityRegistry([provider],
+            new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision([provider])]));
+        var purpose = Assert.Single(registry.Registrations, row => row.Declaration.CapabilityId == FinanceShellCapabilityProvider.PartyCreditLimitWorkDecisionCapabilityId).Declaration;
+        Assert.True(purpose.ImplementationAvailable); Assert.Null(purpose.ParentCapabilityId);
+        Assert.Equal("/onaylarim/finance.party-credit-limit.v1/:approvalId", purpose.RoutePath);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
+        Assert.Equal([GoymenERP.BuildingBlocks.Security.ErpPermissions.FinanceCreditLimitsApprove], purpose.RequiredPermissions);
+    }
+
+    [Fact]
     public void The_registry_accepts_the_Finance_provider_with_one_screen_per_route_and_the_approval_as_a_control()
     {
         var provider = new FinanceShellCapabilityProvider();
@@ -47,9 +89,20 @@ public sealed class FinanceShellCapabilityRegistryTests
             [
                 ("finance.allocations.list", "F-03", null),
                 ("finance.allocations.write", "F-03", "finance.allocations.list"),
+                ("finance.bank-account-iban-change.work-decision", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", null),
+                ("finance.bank-account.work-decision", "F-BANK-ACCOUNT-WORK-DECISION", null),
                 ("finance.bank-accounts.approve", "F-04", "finance.bank-accounts.list"),
                 ("finance.bank-accounts.list", "F-04", null),
                 ("finance.bank-accounts.propose", "F-04-NEW", null),
+                ("finance.bank-credit-limit.work-decision", "F-BANK-CREDIT-LIMIT-WORK-DECISION", null),
+                // WP12 (Finance 1.18, FNS-D13/D113): import and match are controls of the statement workspace.
+                ("finance.bank-statements.import", "F-13-BANK-STATEMENT", "finance.bank-statements.read"),
+                ("finance.bank-statements.match", "F-13-BANK-STATEMENT", "finance.bank-statements.read"),
+                ("finance.bank-statements.read", "F-13-BANK-STATEMENT", null),
+                ("finance.cash-account-passivation.work-decision", "W-FIN-CASH-ACCOUNT-PASSIVATION-01", null),
+                ("finance.cash-account-reactivation.work-decision", "W-FIN-CASH-ACCOUNT-REACTIVATION-01", null),
+                ("finance.cash-account.work-decision", "W-FIN-CASH-ACCOUNT-01", null),
+                ("finance.cash-exchange-book-value.work-decision", "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", null),
                 ("finance.cash-exchange-book-values.approve", "F-32-EXCHANGE-BOOK-APPROVE", null),
                 ("finance.cash-exchange-book-values.prepare", "F-32-EXCHANGE-BOOK-PREPARE", null),
                 // FNS-D24 (Finance 1.11): one transfer is one transaction; the commit is a control of the workspace.
@@ -59,18 +112,23 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.collaterals.list", "F-18-COLLATERALS", null),
                 ("finance.collaterals.record", "F-18-COLLATERALS", "finance.collaterals.list"),
                 // F-018 L1 (Finance 1.10, FNS-D27 / FNS-D27a; one step, FNS-D57(3)): propose and approve are controls.
+                ("finance.credit-account.work-decision", "W-FIN-CREDIT-ACCOUNT-01", null),
                 ("finance.credit-limits.approve", "F-18-CREDIT-LIMITS", "finance.credit-limits.list"),
                 ("finance.credit-limits.list", "F-18-CREDIT-LIMITS", null),
                 ("finance.credit-limits.propose", "F-18-CREDIT-LIMITS", "finance.credit-limits.list"),
+                ("finance.credit-movement.work-decision", "F-CREDIT-MOVEMENT-WORK-DECISION", null),
                 ("finance.credits.approve", "F-47-CREDITS", "finance.credits.workspace"),
                 ("finance.credits.propose", "F-47-CREDITS", "finance.credits.workspace"),
                 ("finance.credits.workspace", "F-47-CREDITS", null),
                 ("finance.customer-instruments.list", "F-02-INSTRUMENTS", null),
+                ("finance.expense-payment.work-decision", "F-EXPENSE-PAYMENT-WORK-DECISION", null),
                 // FNS-D25 (Finance 1.9): the payment not tied to a party; its commands are controls of the workspace.
                 ("finance.expense-payments.approve", "F-25-EXPENSE-PAYMENTS", "finance.expense-payments.workspace"),
                 ("finance.expense-payments.draft", "F-25-EXPENSE-PAYMENTS", "finance.expense-payments.workspace"),
                 ("finance.expense-payments.record", "F-25-EXPENSE-PAYMENTS", "finance.expense-payments.workspace"),
                 ("finance.expense-payments.workspace", "F-25-EXPENSE-PAYMENTS", null),
+                ("finance.manual-bank-payment-reversal.work-decision", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION", null),
+                ("finance.manual-bank-payment.work-decision", "F-MANUAL-BANK-PAYMENT-WORK-DECISION", null),
                 ("finance.manual-bank-payments.approve", "F-02-PAYMENT-DETAIL", "finance.manual-bank-payments.detail"),
                 ("finance.manual-bank-payments.create", "F-02-PAYMENT-NEW", null),
                 ("finance.manual-bank-payments.detail", "F-02-PAYMENT-DETAIL", null),
@@ -79,18 +137,24 @@ public sealed class FinanceShellCapabilityRegistryTests
                 // API-23 (Finance 1.8): the maker-checker payment reversal controls of the payment detail.
                 ("finance.manual-bank-payments.reverse.approve", "F-02-PAYMENT-DETAIL", "finance.manual-bank-payments.detail"),
                 ("finance.manual-bank-payments.reverse.propose", "F-02-PAYMENT-DETAIL", "finance.manual-bank-payments.detail"),
+                ("finance.manual-receipt-reversal.work-decision", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION", null),
                 ("finance.official-invoice-import.approve", "F-02-OFFICIAL-INVOICE-APPROVALS", null),
                 ("finance.official-invoice-import.upload", "F-02-OFFICIAL-INVOICE-UPLOAD", null),
+                ("finance.official-invoice-import.work-decision", "F-OFFICIAL-INVOICE-IMPORT-WORK-DECISION", null),
+                ("finance.official-sales-invoice.work-decision", "F-OFFICIAL-SALES-INVOICE-WORK-DECISION", null),
                 ("finance.official-sales-invoices.approve", "F-005-OFFICIAL-APPROVAL", null),
                 ("finance.official-sales-invoices.record", "F-005-OFFICIAL", null),
                 ("finance.official-sales-invoices.withdraw", "F-005-OFFICIAL", "finance.official-sales-invoices.record"),
                 ("finance.open-items.detail", "F-03-OPEN-ITEM-DETAIL", null),
                 ("finance.open-items.list", "F-03-OPEN-ITEMS", null),
+                ("finance.opening-balance-reversal.work-decision", "F-OPENING-BALANCE-REVERSAL-WORK-DECISION", null),
+                ("finance.opening-balance.work-decision", "F-OPENING-BALANCE-WORK-DECISION", null),
                 // FIN-S9 (Finance 1.13, FNS-D23): propose and approve are controls of the opening balance list.
                 ("finance.opening-balances.approve", "F-23-OPENING-BALANCES", "finance.opening-balances.list"),
                 ("finance.opening-balances.list", "F-23-OPENING-BALANCES", null),
                 ("finance.opening-balances.propose", "F-23-OPENING-BALANCES", "finance.opening-balances.list"),
                 ("finance.party-balance-transfers.record", "F-32-PARTY-BALANCE-TRANSFER", null),
+                ("finance.party-credit-limit.work-decision", "F-PARTY-CREDIT-LIMIT-WORK-DECISION", null),
                 ("finance.party-ledger.accounting", "M-03", null),
                 ("finance.party-ledger.cari", "C-04", null),
                 ("finance.receipts.detail", "F-02-DETAIL", null),
@@ -122,7 +186,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(48, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(69, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]

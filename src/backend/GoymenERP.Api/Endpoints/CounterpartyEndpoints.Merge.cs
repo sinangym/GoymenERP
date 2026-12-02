@@ -25,6 +25,7 @@ public static partial class CounterpartyEndpoints
 {
     private static void MapPartyMergeEndpoints(RouteGroupBuilder group)
     {
+        MapPartyMergePurposePreview(group);
         group.MapGet("/{partyId:guid}/merge", async (
             Guid partyId, ICounterpartyPartyMergeService service,
             HttpContext context, CancellationToken cancellationToken) =>
@@ -56,6 +57,40 @@ public static partial class CounterpartyEndpoints
             .ProducesErpConflict(CounterpartyClientContract.RequiredCode, CounterpartyClientContract.UnsupportedCode)
             .ProducesErpAuthenticatedProblems();
 
+        group.MapPost("/{partyId:guid}/merge/preview", async (
+            Guid partyId, PreviewCounterpartyPartyMergeV1 command, ICounterpartyPartyMergeService service,
+            HttpContext context, CancellationToken token) =>
+        {
+            SetPrivateNoStore(context.Response.Headers);
+            if (context.Request.Query.Count != 0)
+                return ValidationProblem("Birleştirme önizlemesi geçersiz.", "Sorgu parametresi kabul edilmez.");
+            try
+            {
+                var answer = await service.PreviewMergeAsync(partyId, command, token);
+                return answer switch
+                {
+                    { Status: CounterpartyPartyMergePreviewStatusV1.Found, Preview: { } preview } => Results.Ok(preview),
+                    { Status: CounterpartyPartyMergePreviewStatusV1.NotFound, Preview: null } => NotFound(),
+                    { Status: CounterpartyPartyMergePreviewStatusV1.Changed, Preview: null } => Results.Problem(statusCode: 409, title: "Birleştirme önizlemesi değişti."),
+                    _ => Results.Problem(statusCode: 503, title: "Birleştirme önizlemesi kullanılamıyor."),
+                };
+            }
+            catch (UnauthorizedAccessException) { return Results.Problem(statusCode: 403); }
+            catch (ArgumentException error) { return ValidationProblem("Birleştirme önizlemesi geçersiz.", error.Message); }
+        })
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.CounterpartyPartiesRead)
+            .RequireAuthorization(ErpPermissions.CounterpartyPartiesMergeApprove)
+            .RequiresNonEmptyGuidPathParameter("partyId")
+            .WithName("PreviewCounterpartyPartyMergeV1")
+            .Accepts<PreviewCounterpartyPartyMergeV1>("application/json")
+            .Produces<CounterpartyPartyMergeImpactPreviewV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(CounterpartyProblemCodesV1.ValidationFailed)
+            .ProducesErpNotFound(CounterpartyProblemCodesV1.NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
         group.MapPut("/{partyId:guid}/merge", async (
             Guid partyId, ApproveCounterpartyPartyMerge command,
             ICounterpartyPartyMergeService service, ICurrentUser user,
@@ -76,7 +111,22 @@ public static partial class CounterpartyEndpoints
             CounterpartyCommandExecution execution;
             try
             {
-                execution = await service.ApproveMergeAsync(partyId, command, metadata, cancellationToken);
+                if (context.Request.Headers.TryGetValue(MergeSeenImpactHeader, out var seen))
+                {
+                    if (seen.Count != 1 || !IsMergeSeenImpactDigest(seen[0]))
+                        return ValidationProblem(CounterpartyMergePurposeTexts.InvalidRequestTitle, CounterpartyMergePurposeTexts.InvalidImpactDetail);
+                    var purpose = context.RequestServices.GetService<ICounterpartyPartyMergePurposeV1>();
+                    if (purpose is null) return Results.Problem(statusCode: 503);
+                    var answer = await purpose.ApprovePurposeAsync(partyId, command, seen[0]!, metadata,
+                        token => RequireMergeHttpContext(user, company, correlation, metadata.CompanyId, metadata.ActorId, metadata.CorrelationId, token), cancellationToken);
+                    if (answer is { Status: CounterpartyPartyMergePurposeStatusV1.Changed, Execution: null })
+                        return CounterpartyProblem(409, CounterpartyProblemCodesV1.PartyMergeImpactChanged,
+                            CounterpartyMergePurposeTexts.ChangedTitle, CounterpartyMergePurposeTexts.ChangedDetail);
+                    if (answer is not { Status: CounterpartyPartyMergePurposeStatusV1.Executed, Execution: { } original })
+                        return Results.Problem(statusCode: 503);
+                    execution = original;
+                }
+                else execution = await service.ReplayMergeAsync(partyId, command, metadata, cancellationToken);
             }
             catch (UnauthorizedAccessException)
             {
@@ -108,7 +158,9 @@ public static partial class CounterpartyEndpoints
                 CounterpartyProblemCodesV1.PartyAlreadyMerged,
                 CounterpartyProblemCodesV1.PartyMergeTargetMerged,
                 CounterpartyProblemCodesV1.PartyMergeTaxIdentityMismatch,
+                CounterpartyProblemCodesV1.PartyMergeImpactChanged,
                 CounterpartyClientContract.RequiredCode, CounterpartyClientContract.UnsupportedCode)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ProducesErpAuthenticatedProblems();
     }
 

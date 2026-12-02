@@ -108,6 +108,12 @@ public sealed class FinancePermissionPort(
         FinanceAction.ProposeCredit => ErpPermissions.FinanceCreditsPropose,
         FinanceAction.ApproveCredit => ErpPermissions.FinanceCreditsApprove,
         FinanceAction.RecordPartyBalanceTransfer => FinancePartyBalanceTransferPermissionsV1.Record,
+        // WP12 (FNS-D13/D52): the statement import's own names, registered centrally (company-wide; not Critical; no grant).
+        FinanceAction.ImportBankStatement => FinanceBankStatementPermissionsV1.Import,
+        FinanceAction.ReadBankStatements => FinanceBankStatementPermissionsV1.Read,
+        FinanceAction.MatchBankStatement => FinanceBankStatementPermissionsV1.Match,
+        // AI-D43 (WP-A3c): the ledger balance's own name, registered centrally (company-wide; not Critical; no grant).
+        FinanceAction.ReadTreasuryBalances => FinancePermissionNames.TreasuryBalanceRead,
         _ => null,
     };
 
@@ -134,6 +140,36 @@ public sealed class FinancePermissionPort(
 
         _roleCodes[action] = [.. scope.RoleCodes.Order(StringComparer.Ordinal)];
         return PermissionDecision.Allowed;
+    }
+
+    public async Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        cancellationToken.ThrowIfCancellationRequested();
+        _roleCodes.Remove(FinanceAction.ReadOpenItems); _roleCodes.Remove(FinanceAction.ReadOpenItemAmount);
+        FinanceOpenItemReadAuthorityV1 Denied() => new(context.CompanyId, context.ActorId, PermissionDecision.Denied, PermissionDecision.Denied);
+        if (!IsRequestContext(context)) return Denied();
+        var read = NameOf(FinanceAction.ReadOpenItems); var amount = NameOf(FinanceAction.ReadOpenItemAmount);
+        if (read is null || amount is null || !ErpPermissions.IsKnown(read) || !ErpPermissions.IsKnown(amount)) return null;
+        AuthorityRevalidationBatch? image;
+        try { image = await authority.RevalidatePermissionScopesAsync([read, amount], context.CompanyId, cancellationToken); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        { cancellationToken.ThrowIfCancellationRequested(); return null; }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IsRequestContext(context)) return Denied();
+        if (image is { IsDenied: true } && image.CompanyId == context.CompanyId) return Denied();
+        if (image is null || image.IsDenied || image.CompanyId != context.CompanyId || image.ActorId != context.ActorId
+            || image.Snapshot is null || image.Snapshot.PermissionScopes.Count != 2
+            || !image.Snapshot.PermissionScopes.TryGetValue(read, out var readScope)
+            || !image.Snapshot.PermissionScopes.TryGetValue(amount, out var amountScope)) return null;
+        if (!image.Snapshot.AllowedCompanyIds.Contains(context.CompanyId)) return Denied();
+        var readAllowed = readScope.IsGranted && readScope.IsCompanyWide;
+        var amountAllowed = amountScope.IsGranted && amountScope.IsCompanyWide;
+        if (readAllowed) _roleCodes[FinanceAction.ReadOpenItems] = [.. readScope.RoleCodes.Order(StringComparer.Ordinal)];
+        if (amountAllowed) _roleCodes[FinanceAction.ReadOpenItemAmount] = [.. amountScope.RoleCodes.Order(StringComparer.Ordinal)];
+        return new(context.CompanyId, context.ActorId, readAllowed ? PermissionDecision.Allowed : PermissionDecision.Denied,
+            amountAllowed ? PermissionDecision.Allowed : PermissionDecision.Denied);
     }
 
     private IReadOnlyCollection<string> Current(FinanceAction action) =>

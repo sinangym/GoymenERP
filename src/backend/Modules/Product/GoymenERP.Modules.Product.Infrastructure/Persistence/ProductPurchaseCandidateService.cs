@@ -11,6 +11,11 @@ public sealed class ProductPurchaseCandidateService(ICompanyContext company, ICu
 {
     private readonly ProductPurchaseReadFence fence = new(company, user, authority);
 
+    internal ProductPurchaseCandidateService(ICompanyContext company, ICurrentUser user,
+        IErpAuthorityRevalidationService authority, IProductPurchaseCandidateReader records,
+        IProductPurchaseEligibilityV1 eligibility, ProductPurchaseReadPurpose purpose) : this(company, user, authority, records, eligibility)
+        => fence = new(company, user, authority, purpose);
+
     public async Task<ProductPurchaseCandidatesV1> SearchAsync(ProductPurchaseCandidateQueryV1 query,
         CancellationToken cancellationToken)
     {

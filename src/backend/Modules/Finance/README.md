@@ -559,7 +559,7 @@ written.
 | HTTP | `/api/v1/finance/expense-payments`: `POST` save draft (`SaveFinanceExpensePaymentDraftV1`), `POST …/{paymentId}/approval` (`ApproveFinanceExpensePaymentV1`), `POST …/{paymentId}/record` (`RecordFinanceExpensePaymentV1`), `GET` list (`GetFinanceExpensePaymentsV1`) and detail (`GetFinanceExpensePaymentV1`), `GET …/expense-items` (`GetFinanceExpenseItemsV1`), `GET …/draft-context` (`GetFinanceExpensePaymentDraftContextV1`). Commands take the `Idempotency-Key` header (surrounding whitespace refused) and a strict JSON body; 401/403/404/503 code-less; replay headers on a replay |
 | Authority | `finance.expense-payment.draft.save`, `.draft.read`, `.approve`, `.record`: registered and company-wide, granted to no role or seed (a human gate). Fenced before the first read, on replay and right before the save |
 | Rules | Source `Bank` (an approved, money-movement-eligible bank account) or `Cash` (an approved cash account; a passive one is refused); the amount is checked against Settings' approved money profile. Description required (trimmed, ≤ 1000): `expense_payment_description_required`, `expense_payment_description_too_long`. Expense item required and known: `expense_item_required`, `expense_item_unknown`. Approval by the preparer is refused (`payment_approval_invalid`, also `CK_ExpensePayments_Status`). Record needs `paymentConfirmed` (`expense_payment_not_confirmed`) and an approved payment (`expense_payment_not_approved`) |
-| Expense item | One item, `general-expense`, with a fixed identity (`SingleExpenseItemCatalog`); the screen sends the id, the label comes from the frontend text file. Whether it moves to a Settings-managed catalog is NEEDS-SINAN |
+| Expense item | FNS-D51/KIM-D49: current active `ExpenseType` entries from the existing Settings read port; empty without seed. The screen uses the owner name and retains the item id. Draft/Record recheck the latest list and Finance authority; historical reads and original-key replay retain their stored identity/result. Account mapping remains a separate gate. |
 | Balance (FNS-D11/D22) | `IFinanceTreasuryBalanceGuard` answers sufficient / insufficient / unavailable; insufficient is a 422 (`finance_treasury_balance_insufficient`), never clipped. No treasury balance source exists yet, so the only registration (`UnavailableTreasuryBalanceGuard`) answers unavailable and a record returns 503 (fail-closed) |
 | Cash passivation | Once a cash account has a recorded expense payment, `ExpensePaymentAwareCashAccountBalanceReader` stops answering `Zero` for it, so its passivation is refused until a real balance reading exists |
 | Money operation | Temporarily the manual bank payment profile (`finance.manual-bank-payment.v1`) through `ExpensePaymentBinding`; a dedicated key is asked of the Settings owner (NEEDS-SINAN). Stored rows carry the profile id and version |
@@ -868,3 +868,115 @@ transaction includes Finance evidence, original receipt, approved outbox and the
 late authority loss or Audit failure rolls all of it back. No table in another module is written directly.
 Migration SQL, new entity construction and the owner Audit binding remain in the K3 review scope. Model/SQL/HTTP
 and UI test sources are written; runtime, DB apply, browser and CI remain **NOT_RUN**.
+
+## WP12 / DALGA_PLANI_v2 1.13: bank statement import and matching (FNS-D13, FNS-D52, FNS-D113, FNS-D114, FNS-D119, FNS-D120, FNS-D121, FNS-D122) — Finance K3
+
+> **Two independent exact-head reviews (K3):** DB migrations/constraints, permission registration, cross-module contracts
+> (vault owner kind, Settings mapping port, cari IBAN port) and money-adjacent matching. Code complete, **activation is a
+> human gate**: the three permissions are registered and granted to nobody.
+
+**Flow.** `POST /api/v1/finance/bank-statement-imports` reserves an import (client-chosen `importId`, an **approved**
+Finance bank account; `Csv` with the Settings bank key, `Mt940`/`Xlsx` without one). The client uploads the file to the
+vault on owner kind `finance.bank-statement-import` (the only owner that accepts the FNS-D52 kinds; B-26 allowlist, content
+check and malware scan stay the vault's). `POST …/{importId}/parse` reads that exact vault version once. `GET …` lists the
+latest 100 imports (optional `bankAccountId`); `GET …/{importId}` returns the lines with fresh suggestions and active
+matches. `POST …/{importId}/matches` confirms a match; `POST /api/v1/finance/bank-statement-matches/{matchId}/reverse`
+reverses one.
+
+**Parse rules.** CSV uses the bank's active `ISettingsBankCsvMappingProviderV1` mapping exactly; no fallback, no guessed
+column. MT940: `:25:` account (refused when it is a valid IBAN other than the account's approved IBAN), `:60F/M:` currency,
+`:61:` line (entry date = transaction date, else value date; `RC`/`RD` keep the direction they produce), `:86:` description.
+XLSX: only the known headers of `FinanceBankStatementXlsxHeadersV1` (Turkish case-insensitive); the header row is the
+first row with a known date header; amounts as numeric cells either from one signed `Tutar` column (FNS-D120: minus is
+an outflow, plus an inflow, zero refused) or from the explicit inflow/outflow pair — a file carrying both forms is refused
+(`xlsx_amount_columns_conflict`); formulas, macros, external links and the 1904 date system are refused. Any issue
+refuses the whole file; nothing is stored. Text cells starting with `= + - @` are stored with a `'` prefix.
+
+**Duplicate protection.** Each line's SHA-256 fingerprint (dates, direction, exact amount without trailing fraction
+zeros, balance, currency, reference, description) plus its occurrence ordinal in the file is unique per bank account; an
+overlapping later file stores only its new lines; the same file (SHA-256) twice for the account is refused.
+
+**Suggestions (FNS-D113, a read).** No tolerance: a candidate is an unmatched recorded movement of the same bank account
+with the same direction, exactly the same amount and the line's transaction date (receipts at bank net for POS, party
+payments, recorded expense payments, transfer legs). The line's single IBAN (FNS-D122: any registered country, ISO 13616
+through `IbanRegistryV1`; TR keeps TR + 24 digits) is compared where a source exists
+(FNS-D114): the **cari IBAN list** through `IFinancePartyIbanReadPortV1` for a party record, the other own account's
+approved IBAN for a transfer. A Mismatch removes the candidate; a Verified one wins over NotAvailable ones; exactly one
+remaining candidate (not pointed at by another line) is Suggested with its `CounterpartyCheck`; everything else is Manual.
+An IBAN is never learned from a statement or written to a cari card.
+
+**Cari IBAN list (FNS-D114, FNS-D121).** The Counterparty owner keeps the list (`counterparty.PartyIbans`, see the
+Counterparty README); the host registers `CounterpartyFinancePartyIbanReadPortV1`, which asks only the active entries of the
+same company. A source failure answers Unavailable (party IBAN check `NotAvailable`, never a guess).
+
+**Confirmation (FNS-D113).** A match is final only when a person confirms it: the record must be a recorded movement of the
+line's bank account with the same direction and exactly the same amount (the date is the person's decision); a proven
+counterparty Mismatch is refused; neither the line nor the record may hold another active match (filtered unique indexes).
+A confirmed match is immutable; it is undone only by a reversal record (`BankStatementMatchReversals`, mandatory reason)
+which links to the match once (version 1 → 2); nothing is deleted. FNS-D119: the person who confirmed may also reverse
+(the single `.match` permission covers both; the reason is mandatory and audited). No movement, allocation or journal is created.
+
+| Part | What |
+|---|---|
+| Permissions | `finance.bank-statements.import`, `.read`, `.match` (company-wide, not Critical, no grant) |
+| Migrations | `20261122201621_AddBankStatementImports` (Down **THROW 52250**); `20261122220335_AddBankStatementMatches` (Down **THROW 52251**); both refuse while rows exist (forward fix) |
+| Command skeleton | Fence before/after each await, Idempotency-Key replay (same actor + payload) before validation, expected version (Parse, Reverse), one Serializable save of rows + command record + audit (`finance.bank-statement-import.reserved/parsed.v1`, `finance.bank-statement-match.confirmed/reversed.v1`) |
+| Write guard | An import changes once (Reserved → Parsed); a match changes once (its reversal link); lines, reversals and command records are append-only |
+
+**Screen.** `/finans/banka-ekstresi` (`F-13-BANK-STATEMENT`, Finance shell 1.18): route `finance.bank-statements.read`,
+controls `finance.bank-statements.import` and `.match` inside it; declarations grant nothing. Pins (OpenAPI, guard fingerprints, relational fingerprint, recovery, release manifest)
+are produced at the tren-2 head. Real SQL facts are written and **NOT_RUN** locally.
+
+## FNS-D124–D127 kredi alan listesi bağlantısı
+
+Host, v1.2 onaylı dört grubun alan kapısını kullanır. Bir izin/grant, muhasebe eşlemesi veya canlı aktivasyon eklenmez.
+FNS-D127 leasing planında kaynaktaki KDV ayrı nullable `VatText` alanıdır; eski BSMV/KKDF dönüştürülmez. Leasing'de bu iki
+vergi yerine belgede verilen KDV girilir; hesaplayıcı yalnız tam tutarları toplar. Hareketin `vat` bileşeni mevcut muhasebe
+kaynağına geçer; `credit.component.vat` için onaylı eşleme yoksa mevcut fiş kaynağı hazır olmaz. Hesap/oran seçilmez.
+`20261126181654_AddLeasingInstallmentVat` EF üretimidir; Down KDV kaynağı varken `THROW 52360` ile durur (forward fix).
+SQL/pin/tam CI/K3 ve grup alanlarının bütünleşik işletme kabulü tren kapanışında bekler.
+
+FNS-D129: gayrinakdi tazmin/bağlı gerçek geri ödeme mevcut CreditMovements sahibi ve exact tutar çekirdeğini kullanır; facility onayı para hareketi oluşturmaz. EF migration 20261128150123_AddNonCashCreditActuals yalnız tür/banka check'lerini ve şirket genelindeki yeni kaynak tekilliğini genişletir. Down, herhangi bir yeni tazmin/geri ödeme kaynağı varken ilk işlemde THROW 52362 ile durur (forward fix); geçmiş kaydı dönüştürmez. GerçekSQL/Work-tarayıcı/CI/ikiK3 kabulü ayrıca zorunludur.
+
+
+## FNS-D130 doğrulanmış ortak banka hareketi kimliği
+
+Altı mevcut sahip yol (tahsilat, manuel ödeme, banka masrafı, çek/senet tahsilatı, virmanın banka bacakları ve kredi)
+aynı `IFinanceBankTransactionEvidenceV1` sözleşmesini kullanır. Serbest referans, ekstre fingerprint'i veya tarih/tutar
+eşleşmesi doğrulanmış banka kimliği değildir. Üretimde kanıt sağlayıcı adapter'ı henüz yapılandırılmamıştır; bilinmeyen
+kanıt yeni banka etkisini kesinleştirmez. Taslak/hazırlık ve özgün komut replay'i korunur. Kasa işlemleri bağımsızdır;
+POS'ta mevcut net banka tutarı ile müşterinin brüt alacağı ayrı kalır.
+
+`BankTransactionClaims`, yeni mali defter veya ikinci para hareketi değildir: şirket + gerçek banka hesabı + doğrulanmış
+kimlik hash'i kalıcı olarak tekildir. Claim native etki, komut ve audit/outbox ile aynı SERIALIZABLE işlemde yazılır.
+İptal/ters kayıt claim'i serbest bırakmaz; tarihî kayıtlar dönüştürülmez.
+`20261128175517_AddVerifiedBankTransactionClaims` EF üretimidir; Down, herhangi bir claim varken ilk adımda
+`THROW 52363` ile durur (forward fix). Sentetik sağlayıcı yalnız test fixture'larında kullanılır.
+Kaynak/model/rollback/HTTP bilinmeyen kanıt ve eşzamanlılık testleri vardır; gerçek SQL, tarayıcı, tam CI ve iki bağımsız
+exact-head K3 kabulü ayrıca gereklidir.
+
+## Ekstre para birimi ve kayıtlı uluslararası IBAN bütünlüğü
+
+Ekstrede açık para birimi varsa mevcut Settings para birimi sahibinin kodu, onaylı banka hesabıyla tekrar doğrulanır;
+uyuşmayan veya doğrulanamayan satır öneri/kesin eşleme üretmez. Kur dönüşümü yapılmaz. Para birimi belirtilmeyen
+CSV/XLSX satırlarının mevcut onaylı hesap bağlamı korunur.
+
+`20261129132840_AddBankStatementRegisteredCounterpartyIbans`, mevcut IBAN sicilinin ülke/uzunluk kurallarını ekstre
+satırına taşır; sütun üst sınırı aynı sicilin 34 karakteridir. Eski migration ve kayıtlar değiştirilmez. Down'ın ilk
+işlemi, eski 26 karakter kuralına sığmayan kayıt varken `THROW 52421` ile durur (forward fix). SQL, tam CI ve bağımsız
+K3 kabulü ayrıca zorunludur.
+
+## İki banka hesaplı virman mutabakatı
+
+Mevcut Transfer sözleşmesindeki her hesap bacağı aynı kaynak virman kimliğiyle ayrı eşlenir. Diğer hareketlerde şirket/işlem tekilliği korunur; aynı hesap bacağı tekrar eşlenemez. Yeni para hareketi oluşturulmaz.
+20261129143902_ScopeBankStatementTransferMatchesToAccountLegs EF üretimidir. Down, iki bacağın aktif eşlemelerini eski tek kayıt kısıtına sığdıramıyorsa ilk işlemde THROW 52491 ile durur; geçmiş eşlemeler değiştirilmez. Gerçek SQL ve bağımsız K3 kabulü bekler.
+
+## İşlenmiş ekstrede zorunlu belge kanıtı
+
+`20261129170457_RequireParsedBankStatementEvidence`, SQL CHECK'in NULL/UNKNOWN boşluğunu beş mevcut zorunlu alan için kapatır. Up önce eksik geçmiş kanıtı `THROW 52493` ile reddeder; geçmişi doldurmaz veya değiştirmez. Down, işlenmiş ekstre varken belge güvencesini zayıflatmamak için `THROW 52494` ile durur. Boş veya yalnız rezerve kayıtlar geri alınabilir. Mevcut SQL fact'ı beş NULL reddini, eski eksik kanıtın ön kontrolünü ve rollback ile geçmişin korunmasını kapsar; gerçek SQL kabulü ayrıca gerekir.
+
+## YOL-D45 geçmiş tarihli yaşlandırma
+
+`20261129213530_RetainInvoiceEconomicDates`, sahip faturanın doğrulanmış ekonomik tarihini nullable `OpenItems.EconomicDate` alanında korur; geçmiş bilinmeyen tarihleri doldurmaz. Vade yaşlandırma, kayıt zamanı denetim amacıyla korunur. Down ilk adımda doğrulanmış tarih varsa `THROW 52450` ile durur (forward fix). Tarihli fatura ve iade payları mevcut Finance okuma portundan WP14'e bağlanır. Ekonomik tarihi kanıtlanamayan mahsup/ters işlem geçmişi tahmin edilmez ve sonuç açıkça `Unavailable` kalır. Gerçek SQL, tam CI ve bağımsız K3 kabulü bekler.
+
+`20261129220448_RetainAllocationEconomicDates`, tahsilat/ödeme mahsuplarının oluşturma ve bırakma ekonomik tarihlerini ayrı nullable alanlarda korur. Eski tarihsiz kayıtlar değiştirilmez; istemciler tarih tahmin etmez. Down doğrulanmış tarihli kayıt varsa ilk adımda `THROW 52453` ile durur. Tarihsiz veya doğrulanamayan ters işlem geçmişi geçmiş tarihli raporda açıkça `Unavailable` kalır. Migration ve tarih sözleşmesi dar Finance koşusunda 68 testle geçti; gerçek SQL ve tam kabul bekler.

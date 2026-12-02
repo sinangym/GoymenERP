@@ -102,7 +102,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public int DocumentReads { get; private set; }
         public PurchaseInvoiceImport Imports(object store) => new(this, this, this, this, (IPurchaseInvoiceImportReservationStoreV1)store, this, new PurchaseInvoiceFileReader());
         public PurchaseInvoiceImportAdmission Admission(IPurchaseInvoiceImportV1 imports, object store) => new(this, this, this, this, imports,
-            (IPurchasingIncomingInvoiceStoreV1)store, this, this, this, this, TimeProvider.System, this, this, itemTypes: this);
+            (IPurchasingIncomingInvoiceStoreV1)store, this, this, this, this, TimeProvider.System, this, this, itemTypes: this,
+            duplicates: (IPurchasingInvoiceDuplicateCandidateSourceV1)store);
         public PurchaseInvoiceImportAdmissionRequestV1 Request() => new(new("1", documentId, 1, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
             new(PurchaseInvoiceFileFormatV1.Csv, Columns: Columns.ToDictionary(x => x, x => x), Delimiter: ';')), "0", partyId, accountId, "1", "1",
             SettingsCurrencyIdentitiesV1.TurkishLira, [new("001", lineId, productId, "1", UnitId, "Steel", "resale", "0015", ExpectedItemTypeVersion: "7")],

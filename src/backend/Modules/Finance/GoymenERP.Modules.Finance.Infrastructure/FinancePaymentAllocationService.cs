@@ -154,6 +154,7 @@ public sealed class FinancePaymentAllocationService(
             Version = 1,
             CreatedBy = context.ActorId,
             CreatedAtUtc = now,
+            EconomicDate = request.EconomicDate,
         };
         dbContext.PaymentAllocations.Add(allocation);
         var result = Succeeded(context, allocation);
@@ -221,6 +222,7 @@ public sealed class FinancePaymentAllocationService(
         allocation.Version = checked(allocation.Version + 1);
         allocation.ReleasedBy = context.ActorId;
         allocation.ReleasedAtUtc = now;
+        allocation.ReleaseEconomicDate = request.EconomicDate;
         allocation.ReleaseReason = normalizedRequest.Reason;
         paymentState.UnallocatedAmountText = mutation.SourceUnallocated;
         paymentState.Version = checked(paymentState.Version + 1);
@@ -405,7 +407,7 @@ public sealed class FinancePaymentAllocationService(
         row.Id, row.CompanyId, row.PaymentId, row.OpenItemId, row.CurrencyId, row.AmountText,
         (FinanceAllocationStatus)row.Status, row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
         row.Reason, row.CreatedBy, row.CreatedAtUtc, row.ReleasedBy, row.ReleasedAtUtc, row.ReleaseReason,
-        row.AllocationPartyId, row.AllocationAccountId);
+        row.AllocationPartyId, row.AllocationAccountId, row.EconomicDate, row.ReleaseEconomicDate);
 
     private static string AuditJson(FinancePaymentAllocationRow row) => JsonSerializer.Serialize(View(row), Json);
 

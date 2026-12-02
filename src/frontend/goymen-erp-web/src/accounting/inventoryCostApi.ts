@@ -1,3 +1,4 @@
+import { validInventoryCostStaleEvidence, type InventoryCostStaleClosure, type InventoryCostRenewal } from './inventoryCostStaleContract'
 import type { ViewOutcome } from '../shell/uiState'
 import { isDateOnly } from '../finance/dateOnly'
 import { ACCOUNTING_BASE, devHeaders } from './api'
@@ -23,6 +24,7 @@ export interface InventoryCostProposal {
   readonly proposalId: string; readonly companyId: string; readonly eventId: string; readonly kind: InventoryCostKind
   readonly invoiceId: string; readonly invoiceVersion: number; readonly admissionId: string; readonly invoiceDate: string
   readonly officialInvoiceNumber: string | null; readonly version: number; readonly status: string; readonly sourceOccurredAtUtc: string; readonly exactTlAmount: string
+  readonly staleClosure?: InventoryCostStaleClosure; readonly renewedFrom?: InventoryCostRenewal
   readonly unpostedTlAmountText?: string
   readonly component: { readonly componentKey: string; readonly productId: string; readonly invoiceLineId: string | null
     readonly invoiceLineNumber: number | null; readonly locationId: string | null
@@ -47,7 +49,7 @@ export interface InventoryCostProposal {
   readonly componentCancellation?: InventoryCostCancellation | null
 }
 export type InventoryCostAttempt = { readonly id: string; readonly kind: InventoryCostKind; readonly key: string; readonly actor: string } & (
-  { readonly operation: 'prepare'; readonly request: { readonly expectedVersion: number; readonly periodId: string; readonly accountingDate: string
+  { readonly operation: 'prepare'; readonly renewalClosureEventId?: string; readonly request: { readonly expectedVersion: number; readonly periodId: string; readonly accountingDate: string
     readonly transactionDate: string; readonly counterAccountId: string; readonly reason: string } }
   | { readonly operation: 'approve'; readonly request: { readonly expectedVersion: number } }
   | { readonly operation: 'approve-cancellation'; readonly request: { readonly expectedVersion: number; readonly expectedCancellationVersion: number } }
@@ -76,7 +78,7 @@ const LIST_KEYS = ['companyId', 'items'] as const
 const PROPOSAL_KEYS = ['proposalId', 'companyId', 'eventId', 'kind', 'invoiceId', 'invoiceVersion', 'admissionId', 'invoiceDate',
   'officialInvoiceNumber', 'component', 'version', 'status', 'sourceOccurredAtUtc'] as const
 const PROPOSAL_OPTIONAL_KEYS = ['preparation', 'approvedBy', 'approvedAtUtc', 'journalId', 'cancellationId', 'reversalProposal',
-  'currentPostedJournalId', 'componentCancellation', 'exactTlAmount', 'unpostedTlAmountText'] as const
+  'currentPostedJournalId', 'componentCancellation', 'exactTlAmount', 'unpostedTlAmountText', 'staleClosure', 'renewedFrom'] as const
 const COMPONENT_KEYS = ['componentKey', 'productId', 'invoiceLineId', 'invoiceLineNumber', 'locationId', 'signedTlAmount',
   'sourceProofJson', 'sourceProofSha256'] as const
 const COMPONENT_OPTIONAL_KEYS = ['salesPhysicalClaims', 'alreadyPostedComponents', 'recordedRounding', 'unpostedTlAmount',
@@ -94,19 +96,19 @@ const CLASSIFICATION_KEYS = ['classification', 'accountId', 'origin', 'productVe
 const ACCOUNT_KEYS = ['accountId', 'code', 'name'] as const
 const OPTIONS_KEYS = ['companyId', 'accounts', 'openPeriods'] as const
 const PERIOD_OPTION_KEYS = ['periodId', 'startsOn', 'endsOn'] as const
-const physicalClaim = (v: unknown) => rec(v) && exactKeys(v, PHYSICAL_CLAIM_KEYS) && guid(v.shipmentId) && guid(v.movementId)
+export const physicalClaim = (v: unknown) => rec(v) && exactKeys(v, PHYSICAL_CLAIM_KEYS) && guid(v.shipmentId) && guid(v.movementId)
   && guid(v.productId) && version(v.movementLineNumber) && (typeof v.quantityKg === 'number' || typeof v.quantityKg === 'string')
-const account = (v: unknown): v is InventoryCostAccount => rec(v) && exactKeys(v, ACCOUNT_KEYS) && guid(v.accountId) && text(v.code) && text(v.name)
-const costRatio = (value: unknown): value is { numerator: string; denominator: string } => rec(value) && exactKeys(value, RATIO_KEYS)
+export const account = (v: unknown): v is InventoryCostAccount => rec(v) && exactKeys(v, ACCOUNT_KEYS) && guid(v.accountId) && text(v.code) && text(v.name)
+export const costRatio = (value: unknown): value is { numerator: string; denominator: string } => rec(value) && exactKeys(value, RATIO_KEYS)
   && typeof value.numerator === 'string' && /^-?(0|[1-9][0-9]*)$/.test(value.numerator) && value.numerator !== '-0'
   && typeof value.denominator === 'string' && /^[1-9][0-9]*$/.test(value.denominator)
 const ratioDisplay = (value: unknown, ratio: { numerator: string; denominator: string }) => canonicalDecimal(value)
   || value === `${ratio.numerator} / ${ratio.denominator}`
-const roundingProof = (value: unknown): value is InventoryCostRounding => rec(value) && exactKeys(value, ROUNDING_KEYS, ROUNDING_OPTIONAL_KEYS)
+export const roundingProof = (value: unknown): value is InventoryCostRounding => rec(value) && exactKeys(value, ROUNDING_KEYS, ROUNDING_OPTIONAL_KEYS)
   && value.ruleVersion === 'accounting.inventory-cost-component-total.v1' && costRatio(value.exactSignedAmount)
   && costRatio(value.exactSignedResidue) && canonicalDecimal(value.roundedSignedAmount)
   && ratioDisplay(value.exactSignedAmountText, value.exactSignedAmount) && ratioDisplay(value.exactSignedResidueText, value.exactSignedResidue)
-const equalRounding = (a: InventoryCostRounding, b: InventoryCostRounding) => a.ruleVersion === b.ruleVersion
+export const equalRounding = (a: InventoryCostRounding, b: InventoryCostRounding) => a.ruleVersion === b.ruleVersion
   && a.roundedSignedAmount === b.roundedSignedAmount && a.exactSignedAmountText === b.exactSignedAmountText
   && a.exactSignedResidueText === b.exactSignedResidueText
   && a.exactSignedAmount.numerator === b.exactSignedAmount.numerator && a.exactSignedAmount.denominator === b.exactSignedAmount.denominator
@@ -132,7 +134,7 @@ export function decodeInventoryCost(body: unknown, company: string, kind: Invent
   if (!rec(body) || !exactKeys(body, PROPOSAL_KEYS, PROPOSAL_OPTIONAL_KEYS) || !['proposalId', 'companyId', 'eventId', 'invoiceId', 'admissionId'].every(k => guid(body[k]))
     || !same(body.companyId as string, company) || body.kind !== kind || !version(body.invoiceVersion) || !version(body.version)
     || !date(body.invoiceDate) || !utc(body.sourceOccurredAtUtc) || !text(body.exactTlAmount) || body.officialInvoiceNumber !== null && !text(body.officialInvoiceNumber)
-    || !['AwaitingPreparation', 'Prepared', 'Posted', 'NoCost', 'RoundedNoCost', 'RoundedNoCostCancelled', 'Cancelled', 'CancellationReversalPending', 'CancelledByReversal', 'AlreadyAccounted', 'AttributedCancellationPending', 'MixedCancellationPending'].includes(body.status as string)) return null
+    || !['Stale', 'AwaitingPreparation', 'Prepared', 'Posted', 'NoCost', 'RoundedNoCost', 'RoundedNoCostCancelled', 'Cancelled', 'CancellationReversalPending', 'CancelledByReversal', 'AlreadyAccounted', 'AttributedCancellationPending', 'MixedCancellationPending'].includes(body.status as string)) return null
   const c = body.component
   if (!rec(c) || !exactKeys(c, COMPONENT_KEYS, COMPONENT_OPTIONAL_KEYS) || typeof c.sourceProofJson !== 'string'
     || c.salesPhysicalClaims != null && (!Array.isArray(c.salesPhysicalClaims) || !c.salesPhysicalClaims.every(physicalClaim))
@@ -203,7 +205,7 @@ export function decodeInventoryCost(body: unknown, company: string, kind: Invent
       || cl.origin === 'InvoiceLine' && (!version(cl.invoiceLineRevision) || cl.productVersion !== null || cl.classificationVersion !== null || cl.mappingVersion !== null)
       || cl.origin !== 'Product' && cl.origin !== 'InvoiceLine') return null
   }
-  if (['Prepared', 'Posted', 'CancellationReversalPending', 'CancelledByReversal', 'RoundedNoCost', 'RoundedNoCostCancelled'].includes(body.status as string) && p === null) return null
+  if (['Stale', 'Prepared', 'Posted', 'CancellationReversalPending', 'CancelledByReversal', 'RoundedNoCost', 'RoundedNoCostCancelled'].includes(body.status as string) && p === null) return null
   if ((['AwaitingPreparation', 'NoCost'].includes(body.status as string) || attributed) && p !== null) return null
   if (body.status === 'NoCost' ? firstPurchase || c.signedTlAmount.numerator !== '0' || c.signedTlAmount.denominator !== '1' || body.exactTlAmount !== '0'
     : body.status !== 'Cancelled' && !attributed && !firstPurchase && !mixedCancelled && postingRatio.numerator === '0') return null
@@ -227,6 +229,7 @@ export function decodeInventoryCost(body: unknown, company: string, kind: Invent
   if (body.reversalProposal !== null && reversal === null) return null
   if (reversal !== null && (typeof currentJournal !== 'string' || !same(reversal.sourceJournalId, currentJournal)
     || !['CancellationReversalPending', 'CancelledByReversal'].includes(body.status as string))) return null
+  if (!validInventoryCostStaleEvidence(body)) return null
   return { ...body, currentPostedJournalId: currentJournal, reversalProposal: reversal } as unknown as InventoryCostProposal
 }
 
@@ -264,7 +267,13 @@ export async function sendInventoryCost(company: string, attempt: InventoryCostA
     const body: unknown = await response.json().catch(() => null)
     if (response.status === 200) {
       const value = decodeInventoryCost(body, company, attempt.kind)
-      if (value === null || !same(value.proposalId, attempt.id)) return { type: 'unknown' }
+      if (value === null) return { type: 'unknown' }
+      const identityMatches = attempt.operation === 'prepare' && attempt.renewalClosureEventId !== undefined
+        ? !same(value.proposalId, attempt.id) && value.renewedFrom !== undefined
+          && same(value.renewedFrom.previousProposalId, attempt.id) && value.renewedFrom.previousClosedVersion === attempt.request.expectedVersion
+          && same(value.renewedFrom.closureEventId, attempt.renewalClosureEventId)
+        : same(value.proposalId, attempt.id)
+      if (!identityMatches) return { type: 'unknown' }
       const valid = attempt.operation === 'prepare' ? value.status === 'Prepared' && value.version === attempt.request.expectedVersion + 1
         && value.preparation !== null && same(value.preparation.preparedBy, attempt.actor) && same(value.preparation.periodId, attempt.request.periodId)
         && value.preparation.accountingDate === attempt.request.accountingDate && value.preparation.transactionDate === attempt.request.transactionDate

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
@@ -67,7 +68,10 @@ public sealed record NormalJournalDraftViewV1(
     DateOnly TransactionDate,
     DateOnly AccountingDate,
     DateOnly? ValueDate,
-    IReadOnlyList<NormalJournalDraftLineViewV1> Lines);
+    IReadOnlyList<NormalJournalDraftLineViewV1> Lines)
+{
+    [JsonIgnore] public NormalJournalDraftApprovalReceiptV1? ApprovalReceipt { get; init; }
+}
 
 public sealed record NormalJournalPreparedCreateLineV2(Guid AccountId, PostingSide Side, decimal Amount);
 
@@ -100,10 +104,19 @@ public static class NormalJournalDraftStoreCodesV1
     public const string NotPending = "accounting_normal_journal_draft_not_pending";
     public const string PostingConflict = "accounting_normal_journal_draft_posting_conflict";
     public const string CreditSelfApproval = "accounting_credit_journal_self_approval";
+
+    /// <summary>ROL-D14: the preparer of a normal journal draft may not approve it (403).</summary>
+    public const string SelfApproval = "accounting_normal_journal_draft_self_approval";
 }
 
 public interface IAccountingNormalJournalDraftStore
 {
+    /// <summary>Only the real guarded owner supplies this boundary. Unsupported ports cannot execute an approval.</summary>
+    Task<AccountingApiResult<NormalJournalDraftViewV1>> RunNormalApprovalAsync(
+        Func<bool, Task<AccountingApiResult<NormalJournalDraftViewV1>>> nativeAttempt,
+        Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new AccountingApiResult<NormalJournalDraftViewV1>(AccountingApiStatus.Unavailable, null, false, null));
+
     Task<(NormalJournalDraftRecordV1 Record, AccountingWriteOutcome Outcome)> CreateNormalDraftAsync(
         NormalJournalDraftV1 draft,
         Func<CancellationToken, Task> freshAuthorityFence,
@@ -124,7 +137,12 @@ public interface IAccountingNormalJournalDraftStore
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>Signals that the final authority fence failed. It is never persisted as a successful command.</summary>
+/// <summary>A lost native approval must abort before its one original-key read-only pass.</summary>
+public sealed class NormalJournalApprovalRaceException(string noWinnerCode, Exception inner)
+    : Exception("The owned normal approval must abort before reading its original winner.", inner)
+{ public string NoWinnerCode { get; } = noWinnerCode; }
+
+/// <summary>Signals fresh authority loss; never persisted as a successful command.</summary>
 public sealed class NormalJournalAuthorityDeniedException()
     : Exception("The normal journal approval authority is no longer valid.")
 {
@@ -159,7 +177,7 @@ public interface INormalJournalDraftLifecycleV1
 /// binds actor, exact permission, ADR-011 replay, approval eligibility and the store's final fence.
 /// It registers or grants no permission and imports no account-plan file.
 /// </summary>
-public sealed class NormalJournalDraftServiceV1(
+public sealed partial class NormalJournalDraftServiceV1(
     IAccountingNormalJournalDraftStore drafts,
     IAccountingCommandLog commands,
     NormalJournalDraftApprovalPolicyV1 approvalPolicy,
@@ -266,7 +284,13 @@ public sealed class NormalJournalDraftServiceV1(
             return Task.FromResult(Invalid("draft"));
         }
 
-        return RunAsync(
+        if (string.IsNullOrWhiteSpace(idempotencyKey)) return Task.FromResult(new AccountingApiResult<NormalJournalDraftViewV1>(
+            AccountingApiStatus.Invalid, null, false, AccountingApiCodes.RequestInvalid, "idempotencyKey"));
+        if (!HasContext() || ActorGuid() is not { } capturedActor) return Task.FromResult(Denied());
+        var capturedCompany = companyContext.CompanyId;
+        return drafts.RunNormalApprovalAsync(async replayOnly =>
+        {
+            var answer = await RunAsync(
             permissions.ApprovePermission,
             idempotencyKey,
             NormalJournalCommandNamesV1.ApproveDraft,
@@ -275,7 +299,9 @@ public sealed class NormalJournalDraftServiceV1(
             async (metadata, actor) =>
             {
                 var snapshot = await drafts.FindNormalDraftAsync(draftId, cancellationToken);
+                await FenceAsync(permissions.ApprovePermission, actor, cancellationToken, capturedCompany);
                 var eligible = await approvalPolicy.CheckAsync(snapshot, expectedVersion, cancellationToken);
+                await FenceAsync(permissions.ApprovePermission, actor, cancellationToken, capturedCompany);
                 if (eligible.Status != AccountingApiStatus.Ok)
                 {
                     return new AccountingApiResult<NormalJournalDraftViewV1>(eligible.Status, null, false,
@@ -290,7 +316,7 @@ public sealed class NormalJournalDraftServiceV1(
                         expectedVersion,
                         periodId,
                         actor,
-                        token => FenceAsync(permissions.ApprovePermission, actor, token),
+                        token => FenceAsync(permissions.ApprovePermission, actor, token, capturedCompany),
                         metadata,
                         cancellationToken);
                 }
@@ -308,7 +334,10 @@ public sealed class NormalJournalDraftServiceV1(
                 return new AccountingApiResult<NormalJournalDraftViewV1>(AccountingApiStatus.Ok, View(record), false, null);
             },
             stored => View((NormalJournalDraftRecordV1)stored),
-            cancellationToken);
+            cancellationToken, capturedCompany, replayOnly);
+            return await AttachNormalApprovalReceiptAsync(answer, draftId, expectedVersion, periodId, idempotencyKey, capturedCompany, capturedActor, cancellationToken);
+        },
+            token => FenceAsync(permissions.ApprovePermission, capturedActor, token, capturedCompany), cancellationToken);
     }
 
     public async Task<AccountingApiResult<NormalJournalDraftViewV1>> ReadAsync(
@@ -348,7 +377,7 @@ public sealed class NormalJournalDraftServiceV1(
         AccountingApiStatus successStatus,
         Func<AccountingCommandMetadata, Guid, Task<AccountingApiResult<T>>> write,
         Func<object, T> view,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid? approvalCompany = null, bool replayOnly = false)
         where T : class
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))
@@ -362,9 +391,12 @@ public sealed class NormalJournalDraftServiceV1(
             return Denied<T>();
         }
 
-        var company = companyContext.CompanyId;
+        var company = approvalCompany ?? companyContext.CompanyId;
+        if (approvalCompany is not null) cancellationToken.ThrowIfCancellationRequested();
         var scope = await authority.RevalidatePermissionScopeAsync(permission, company, cancellationToken);
-        if (!scope.IsGranted || !scope.IsCompanyWide || !HasContext())
+        if (approvalCompany is not null) cancellationToken.ThrowIfCancellationRequested();
+        if (!scope.IsGranted || !scope.IsCompanyWide || !HasContext()
+            || approvalCompany is not null && (companyContext.CompanyId != company || ActorGuid() != actor))
         {
             return Denied<T>();
         }
@@ -372,14 +404,17 @@ public sealed class NormalJournalDraftServiceV1(
         var actorId = currentUser.UserId!;
         var keyHash = AccountingApiService.Sha256(idempotencyKey.Trim());
         var requestHash = AccountingApiService.Sha256(commandName + "|" + JsonSerializer.Serialize(canonicalRequest, Json));
-        if (await commands.FindCommandAsync(commandName, keyHash, cancellationToken) is { } prior)
-        {
-            return Answer<T>(prior, actorId, requestHash);
-        }
+        var prior = await commands.FindCommandAsync(commandName, keyHash, cancellationToken);
+        if (approvalCompany is not null && !await ApprovalRelease()) return Denied<T>();
+        if (prior is not null) return Answer<T>(prior, actorId, requestHash);
+        // A save loser may read only this original key after owned abort/dispose. Never invoke write or record a synthetic 409.
+        if (replayOnly) return new(AccountingApiStatus.Conflict, null, false, AccountingStoreCodes.ConcurrentChange);
 
         var second = await authority.RevalidatePermissionScopeAsync(permission, company, cancellationToken);
+        if (approvalCompany is not null) cancellationToken.ThrowIfCancellationRequested();
         if (!second.IsGranted || !second.IsCompanyWide || !HasContext()
-            || !string.Equals(currentUser.UserId, actorId, StringComparison.Ordinal))
+            || !string.Equals(currentUser.UserId, actorId, StringComparison.Ordinal)
+            || approvalCompany is not null && companyContext.CompanyId != company)
         {
             return Denied<T>();
         }
@@ -423,6 +458,7 @@ public sealed class NormalJournalDraftServiceV1(
         }
         catch (AccountingStoreException exception) when (exception.Code == AccountingStoreCodes.ConcurrentChange)
         {
+            if (approvalCompany is not null) throw new NormalJournalApprovalRaceException(exception.Code, exception);
             return await commands.FindCommandAsync(commandName, keyHash, cancellationToken) is { } winner
                 ? Answer<T>(winner, actorId, requestHash)
                 : new AccountingApiResult<T>(AccountingApiStatus.Conflict, null, false, exception.Code);
@@ -431,6 +467,7 @@ public sealed class NormalJournalDraftServiceV1(
             exception.Code == NormalJournalDraftStoreCodesV1.PostingConflict
             && string.Equals(commandName, NormalJournalCommandNamesV1.ApproveDraft, StringComparison.Ordinal))
         {
+            if (approvalCompany is not null) throw new NormalJournalApprovalRaceException(exception.Code, exception);
             // An approval that read the draft pending while a racing approval of it committed is refused by the store
             // (nothing of it is saved). When that winner answered under THIS key with the same actor and request, its
             // recorded answer is this key's replay (ADR-011), exactly as for a lost save; otherwise it stays 409.
@@ -445,7 +482,8 @@ public sealed class NormalJournalDraftServiceV1(
             {
                 NormalJournalDraftStoreCodesV1.NotFound or AccountingStoreCodes.PeriodNotFound =>
                     new AccountingApiResult<T>(AccountingApiStatus.NotFound, null, false, null),
-                AccountingStoreCodes.CompanyContextMismatch or NormalJournalDraftStoreCodesV1.CreditSelfApproval => Denied<T>(),
+                AccountingStoreCodes.CompanyContextMismatch or NormalJournalDraftStoreCodesV1.CreditSelfApproval
+                    or NormalJournalDraftStoreCodesV1.SelfApproval => Denied<T>(),
                 NormalJournalDraftStoreCodesV1.ContentConflict or NormalJournalDraftStoreCodesV1.NotPending
                     or NormalJournalDraftStoreCodesV1.PostingConflict =>
                     new AccountingApiResult<T>(AccountingApiStatus.Conflict, null, false, exception.Code),
@@ -460,6 +498,7 @@ public sealed class NormalJournalDraftServiceV1(
 
         if (completed is not null && result.Status == successStatus)
         {
+            if (approvalCompany is not null && !await ApprovalRelease()) return Denied<T>();
             return result;
         }
 
@@ -473,14 +512,22 @@ public sealed class NormalJournalDraftServiceV1(
 
         try
         {
+            if (approvalCompany is not null && !await ApprovalRelease()) return Denied<T>();
             await commands.RecordCommandAsync(Record(commandName, keyHash, actorId, requestHash, result), cancellationToken);
+            if (approvalCompany is not null && !await ApprovalRelease()) return Denied<T>();
             return result;
         }
         catch (AccountingStoreException exception) when (exception.Code == AccountingStoreCodes.ConcurrentChange)
         {
+            if (approvalCompany is not null) throw new NormalJournalApprovalRaceException(exception.Code, exception);
             return await commands.FindCommandAsync(commandName, keyHash, cancellationToken) is { } winner
                 ? Answer<T>(winner, actorId, requestHash)
                 : result;
+        }
+        async Task<bool> ApprovalRelease()
+        {
+            try { await FenceAsync(permission, actor, cancellationToken, company); return true; }
+            catch (NormalJournalAuthorityDeniedException) { return false; }
         }
     }
 
@@ -525,11 +572,13 @@ public sealed class NormalJournalDraftServiceV1(
         return prior is null ? null : Answer<NormalJournalDraftViewV1>(prior, actorId, requestHash);
     }
 
-    private async Task FenceAsync(string permission, Guid actor, CancellationToken cancellationToken)
+    private async Task FenceAsync(string permission, Guid actor, CancellationToken cancellationToken, Guid? capturedCompany = null)
     {
-        var company = companyContext.CompanyId;
+        if (capturedCompany is not null) cancellationToken.ThrowIfCancellationRequested();
+        var company = capturedCompany ?? companyContext.CompanyId;
         var scope = await authority.RevalidatePermissionScopeAsync(permission, company, cancellationToken);
-        if (!scope.IsGranted || !scope.IsCompanyWide || !HasContext()
+        if (capturedCompany is not null) cancellationToken.ThrowIfCancellationRequested();
+        if (!scope.IsGranted || !scope.IsCompanyWide || !HasContext() || capturedCompany is not null && companyContext.CompanyId != company
             || !Guid.TryParse(currentUser.UserId, out var currentActor) || currentActor != actor)
         {
             throw new NormalJournalAuthorityDeniedException();

@@ -30,6 +30,9 @@ export async function recordInvoiceImport(company: string, id: string, snapshot:
       'Content-Type': 'application/json', 'Idempotency-Key': key, 'X-Correlation-Id': correlation }, body: JSON.stringify(snapshot.request) })
     let body: unknown = null; try { body = await response.json() } catch { /* A malformed success remains unresolved. */ }
     const header = response.headers.get('Idempotency-Replayed'), replay = header === 'true'
+    // A native commit can precede the final AI/owner disclosure fence. Keep the first body/key on authority loss.
+    if (snapshot.request.draft !== undefined && (response.status === 401 || response.status === 403))
+      return { type: 'unknown', reason: 'network-error', status: response.status }
     if (response.status >= 500) return { type: 'unknown', reason: 'service-unavailable' }
     if (response.status !== 200) {
       if (response.status >= 200 && response.status < 300) return { type: 'unknown', reason: 'malformed' }

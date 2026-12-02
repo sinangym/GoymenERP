@@ -147,10 +147,54 @@ public sealed class PurchasingPersistenceModelTests
     public void The_request_and_order_screens_and_their_controls_are_published()
     {
         var declarations = new PurchasingShellCapabilityProvider().GetDeclarations();
-        Assert.Equal("1.15", PurchasingShellCapabilityProvider.OwnerContractVersion);
-        Assert.Equal(29, declarations.Count);
-        Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal), declaration.ImplementationAvailable));
+        Assert.Equal("1.27", PurchasingShellCapabilityProvider.OwnerContractVersion);
+        Assert.Equal(39, declarations.Count);
+        Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal) && declaration.CapabilityId != PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId, declaration.ImplementationAvailable));
         var byId = declarations.ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
+        var unordered = byId[PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId];
+        Assert.Null(unordered.ParentCapabilityId);
+        Assert.Equal("/satinalma/siparissiz-kabul", unordered.RoutePath);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, unordered.ScopeRequirement);
+        Assert.Equal([PurchasingPermissionManifestV1.GoodsReceiptsRecord], unordered.RequiredPermissions);
+        Assert.True(unordered.ImplementationAvailable);
+        var review = byId[PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId];
+        Assert.False(review.ImplementationAvailable);
+        Assert.Equal(PurchasingShellCapabilityProvider.InvoiceDetailCapabilityId, review.ParentCapabilityId);
+        Assert.Equal([PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead,
+            PurchaseUnorderedCommercialReviewContractV1.Permission], review.RequiredPermissions);
+        var variancePurpose = byId[PurchasingShellCapabilityProvider.InvoiceVarianceWorkDecisionCapabilityId];
+        Assert.Null(variancePurpose.ParentCapabilityId);
+        Assert.Equal("/onaylarim/purchasing.incoming-invoice-variance.v1/:approvalId", variancePurpose.RoutePath);
+        Assert.Equal([PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance, PurchasingPermissionManifestV1.OrdersPriceRead], variancePurpose.RequiredPermissions);
+        Assert.True(variancePurpose.ImplementationAvailable);
+        var purpose = byId[PurchasingShellCapabilityProvider.RequestWorkDecisionCapabilityId];
+        Assert.Equal("/onaylarim/purchasing.request.v1/:approvalId", purpose.RoutePath);
+        Assert.Equal("purchasing-request-work-decision", purpose.RouteId);
+        Assert.Equal("W-PURCHASING-REQUEST-01", purpose.ScreenId);
+        Assert.Null(purpose.ParentCapabilityId);
+        Assert.Equal(ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, purpose.RoutePrecedence);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
+        Assert.Equal([PurchasingPermissionManifestV1.RequestsApprove], purpose.RequiredPermissions);
+        var orderPurpose = byId[PurchasingShellCapabilityProvider.OrderWorkDecisionCapabilityId];
+        Assert.Equal("purchasing.order.work-decision", orderPurpose.CapabilityId);
+        Assert.Equal("/onaylarim/purchasing.order.v1/:approvalId", orderPurpose.RoutePath);
+        Assert.Equal("purchasing-order-work-decision", orderPurpose.RouteId);
+        Assert.Equal("W-PURCHASING-ORDER-01", orderPurpose.ScreenId);
+        Assert.Null(orderPurpose.ParentCapabilityId);
+        Assert.Equal(ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, orderPurpose.RoutePrecedence);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, orderPurpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, orderPurpose.ScopeRequirement);
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersApprove], orderPurpose.RequiredPermissions);
+        var servicePurpose = byId[PurchasingShellCapabilityProvider.ServiceOrderWorkDecisionCapabilityId];
+        Assert.Equal("/onaylarim/purchasing.service-order.v1/:approvalId", servicePurpose.RoutePath);
+        Assert.Equal("purchasing-service-order-work-decision", servicePurpose.RouteId);
+        Assert.Equal("W-PURCHASING-SERVICE-ORDER-01", servicePurpose.ScreenId);
+        Assert.Null(servicePurpose.ParentCapabilityId);
+        Assert.Equal(ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, servicePurpose.RoutePrecedence);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, servicePurpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, servicePurpose.ScopeRequirement);
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersApprove], servicePurpose.RequiredPermissions);
         var import = byId[PurchasingShellCapabilityProvider.InvoiceImportCapabilityId];
         var invoiceList = byId[PurchasingShellCapabilityProvider.InvoiceListCapabilityId];
         Assert.Equal(invoiceList.CapabilityId, import.ParentCapabilityId);
@@ -213,7 +257,11 @@ public sealed class PurchasingPersistenceModelTests
             byId[PurchasingShellCapabilityProvider.ApproveCapabilityId].ContextRequirement);
         Assert.All(declarations, declaration =>
             Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, declaration.ContextRequirement));
-        Assert.Equal(19, PurchasingPermissionManifestV1.Names.Count);
+        // ALS-D133 adds purchasing.unordered-service-control.decide and the registered unordered commercial review decide;
+        // both are names only (company-wide, not Critical, never automatically granted).
+        Assert.Equal(21, PurchasingPermissionManifestV1.Names.Count);
+        Assert.Contains(PurchasingPermissionManifestV1.UnorderedServiceControlDecide, PurchasingPermissionManifestV1.Names);
+        Assert.Contains(PurchasingPermissionManifestV1.UnorderedCommercialReviewDecide, PurchasingPermissionManifestV1.Names);
         // ALC-S3 (ALS-D83/D85): the release name measures the link drop and the drop-and-cancel / drop-and-close commands; no shell
         // control (the screen lives under the order detail capability).
         Assert.Contains("purchasing.future-allocation.release", PurchasingPermissionManifestV1.Names);
@@ -223,10 +271,18 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Contains("purchasing.supplier-returns.record", PurchasingPermissionManifestV1.Names);
         Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.SupplierReturnsRecord],
             byId[PurchasingShellCapabilityProvider.SupplierReturnCapabilityId].RequiredPermissions);
-        // ALC-S16 (KLN-D45): the variance approval name measures the bulk receipt approval and rejection only; no shell control yet.
+        // WP8: a standalone approval-purpose screen does not grant order browsing or prices.
         Assert.Contains("purchasing.goods-receipts.approve-variance", PurchasingPermissionManifestV1.Names);
-        Assert.DoesNotContain(declarations, declaration =>
+        var receiptPurpose = Assert.Single(declarations, declaration =>
             declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance));
+        Assert.Equal(PurchasingShellCapabilityProvider.GoodsReceiptBatchWorkDecisionCapabilityId, receiptPurpose.CapabilityId);
+        Assert.Equal("/onaylarim/purchasing.goods-receipt-batch.v1/:approvalId", receiptPurpose.RoutePath);
+        Assert.Equal("purchasing-goods-receipt-batch-work-decision", receiptPurpose.RouteId);
+        Assert.Equal("W-PURCHASING-GOODS-RECEIPT-BATCH-01", receiptPurpose.ScreenId);
+        Assert.Null(receiptPurpose.ParentCapabilityId);
+        Assert.Equal(ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, receiptPurpose.RoutePrecedence);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, receiptPurpose.ScopeRequirement);
+        Assert.Equal([PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance], receiptPurpose.RequiredPermissions);
         // API-11 (ALS-D10/D12): the close name measures the line closure and reopening commands only; no shell control yet (frontend lane).
         Assert.Contains("purchasing.orders.close", PurchasingPermissionManifestV1.Names);
         Assert.DoesNotContain(declarations, declaration => declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.OrdersClose));
@@ -250,8 +306,12 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Contains("purchasing.orders.price.read", PurchasingPermissionManifestV1.Names);
         Assert.All(declarations.Where(declaration => declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.OrdersPriceRead)),
             declaration => Assert.True(declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal)
+                || declaration.CapabilityId == PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId
+                || declaration.CapabilityId == PurchasingShellCapabilityProvider.InvoiceVarianceWorkDecisionCapabilityId
                 || declaration.CapabilityId == PurchasingShellCapabilityProvider.AdditionalCostReadCapabilityId
                 || declaration.CapabilityId == PurchasingShellCapabilityProvider.AdditionalCostRecordCapabilityId));
+        Assert.Equal([PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance, PurchasingPermissionManifestV1.OrdersPriceRead],
+            byId[PurchasingShellCapabilityProvider.InvoiceVarianceWorkDecisionCapabilityId].RequiredPermissions);
         Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.OrdersPriceRead],
             byId[PurchasingShellCapabilityProvider.AdditionalCostReadCapabilityId].RequiredPermissions);
         Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.OrdersPriceRead, PurchasingPermissionManifestV1.OrdersRevise],
@@ -292,8 +352,7 @@ public sealed class PurchasingPersistenceModelTests
     public void The_A1_1_A1_1b_A1_2_A1_3_A2a_1_A2a_1c_A2a_2_A2a_5a_A3_API_30_API_11_and_ALC_S16_migrations_are_the_last_ones_and_the_snapshot_matches_the_model()
     {
         using PurchasingDbContext context = Context();
-        Assert.Equal(["20261103053923_AddPurchaseOrderCancellation",
-                "20261107063820_AddPurchaseOrderLinePrice", "20261107131321_AddPurchaseOrderUnitPriceScale",
+        Assert.Equal(["20261107131321_AddPurchaseOrderUnitPriceScale",
                 "20261107151838_AddPurchaseOrderLineDeferral", "20261111182351_AddPurchaseOrderApproval",
                 "20261112014446_AddPurchaseOrderLineDeliverySchedule", "20261115132609_AddPurchaseOrderLineClosure",
                 "20261115184944_AddPurchaseGoodsReceiptBatches", "20261116104436_AddPurchaseOrderExchangeRate",
@@ -307,8 +366,15 @@ public sealed class PurchasingPersistenceModelTests
                 "20261120103531_AddPurchaseSupplierReturnCostAllocations", "20261122095454_AddPurchasePieceKilogramFacts",
                 "20261122122332_AddPurchaseSupplierReturnLineageSource",
                 "20261122141554_AddPurchaseGoodsReceiptBatchPieceFacts", "20261122142515_AddPurchaseSupplierReturnLineageParts",
-                "20261122205751_AllowPurchaseSupplierReturnReplacement"],
-            context.Database.GetMigrations().TakeLast(27));
+                "20261122200945_AddPurchaseIncomingInvoiceDuplicateFacts",
+                "20261122205751_AllowPurchaseSupplierReturnReplacement",
+                "20261127183937_AddPurchaseUnorderedAcceptanceFacts",
+                "20261128042229_AddPurchaseOrderServiceMemberships",
+                "20261128184113_AddUnorderedPhysicalReceiptClaims",
+                "20261128193148_AddUnorderedCommercialReviewHistory", "20261128200729_AddUnorderedInvoiceReceiptBindings",
+                "20261128215848_AddPurchaseUnorderedServiceAndMaterialShares",
+                "20261130014746_RetainPurchaseSupplierConfirmations"],
+            context.Database.GetMigrations().TakeLast(33));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var requests = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(PurchaseRequestRow))!;

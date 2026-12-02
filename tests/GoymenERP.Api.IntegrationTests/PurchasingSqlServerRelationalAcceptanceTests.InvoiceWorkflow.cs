@@ -61,7 +61,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     {
         var company = new CompanyContext(); company.Set(CompanyA);
         var correlation = new CorrelationContext(); correlation.Set(run.Correlation, null, SourceChannels.Web, null, null);
-        return new(company, new NumberTestUser { UserId = run.Actor }, new NumberTestAuthority(), correlation,
+        return new(company, new NumberTestUser { UserId = run.Actor }, new NumberTestAuthority(run.Actor, CompanyA), correlation,
             (IPurchasingIncomingInvoiceStoreV1)scope.Store, TimeProvider.System, finance, matching: matching);
     }
     // Purchasing SQL/commit proof only. Finance business acceptance is deliberately not claimed by this probe.

@@ -22,8 +22,8 @@ export function inventoryLabelStockScrapsPath(labelId: string): string {
   return `${API_BASE}/inventory/labels/${encodeURIComponent(labelId)}/stock-scraps`
 }
 
-export type StockScrapCommandOutcome =
-  | { readonly type: 'applied'; readonly response: StockScrapView; readonly replayed: boolean }
+export type StockScrapCommandOutcome<T = StockScrapView> =
+  | { readonly type: 'applied'; readonly response: T; readonly replayed: boolean }
   | { readonly type: 'failed'; readonly status: number; readonly code: string | null; readonly detail?: string }
   | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'service-unavailable' | 'undecodable' | 'unexpected-status' }
 
@@ -52,12 +52,13 @@ function physicalStockRefusalDetail(body: unknown, status: number): string | nul
  * any code-less or other 5xx, and any transport failure, is UNKNOWN: the caller resends with the same key and
  * payload — never a new key. A 503 with one of STOCK_SCRAP_DEFINITE_UNAVAILABLE_CODES is raised before any write.
  */
-async function send(
+export async function sendStockScrapCommand<T>(
   url: string,
   payload: unknown,
   context: { readonly companyId: string; readonly idempotencyKey: string },
-  describes: (view: StockScrapView) => boolean,
-): Promise<StockScrapCommandOutcome> {
+  describes: (view: T) => boolean,
+  decode: (body: unknown) => T | null,
+): Promise<StockScrapCommandOutcome<T>> {
   let response: Response
   try {
     response = await fetch(url, {
@@ -74,7 +75,7 @@ async function send(
   }
   const body = await bodyOf(response)
   if (response.status === 200 || response.status === 201) {
-    const decoded = decodeStockScrapView(body)
+    const decoded = decode(body)
     const replayHeader = response.headers.get('Idempotency-Replayed')
     const originalHeader = response.headers.get('Idempotency-Original-Correlation-Id')
     const replayed = response.status === 200
@@ -102,8 +103,8 @@ export function recordStockScrap(
   request: StockScrapRequest,
   context: { readonly companyId: string; readonly idempotencyKey: string },
 ): Promise<StockScrapCommandOutcome> {
-  return send(INVENTORY_STOCK_SCRAPS_PATH, request, context,
-    (view) => describesRecordedScrap(view, request, context.companyId))
+  return sendStockScrapCommand(INVENTORY_STOCK_SCRAPS_PATH, request, context,
+    (view) => describesRecordedScrap(view, request, context.companyId), decodeStockScrapView)
 }
 
 export function decideStockScrap(
@@ -111,8 +112,8 @@ export function decideStockScrap(
   request: StockScrapDecisionRequest,
   context: { readonly companyId: string; readonly idempotencyKey: string },
 ): Promise<StockScrapCommandOutcome> {
-  return send(inventoryStockScrapDecisionPath(scrapId), request, context,
-    (view) => describesScrapDecision(view, scrapId, request, context.companyId))
+  return sendStockScrapCommand(inventoryStockScrapDecisionPath(scrapId), request, context,
+    (view) => describesScrapDecision(view, scrapId, request, context.companyId), decodeStockScrapView)
 }
 
 export async function fetchLabelStockScraps(

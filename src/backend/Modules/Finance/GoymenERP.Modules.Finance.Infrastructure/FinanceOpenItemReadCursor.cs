@@ -43,7 +43,8 @@ internal static class FinanceOpenItemReadCursor
     public static (DateTimeOffset CreatedAtUtc, Guid Id)? Decode(
         string cursor,
         Guid companyId,
-        string actorId)
+        string actorId,
+        string query = ListQuery)
     {
         if (string.IsNullOrEmpty(cursor) || cursor.Length > MaximumLength
             || cursor.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not '-' and not '_'))
@@ -66,7 +67,7 @@ internal static class FinanceOpenItemReadCursor
         if (payload is null
             || payload.CompanyId != companyId
             || !string.Equals(payload.ActorId, actorId, StringComparison.Ordinal)
-            || !string.Equals(payload.Query, ListQuery, StringComparison.Ordinal)
+            || !string.Equals(payload.Query, query, StringComparison.Ordinal)
             || !string.Equals(payload.Ordering, Ordering, StringComparison.Ordinal)
             || payload.Id == Guid.Empty
             || payload.CreatedAtUtc is null

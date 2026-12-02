@@ -400,7 +400,7 @@ internal sealed class Harness
     public const string ProducerCommand = "sentetik.material-label.print";
 
     public Harness(Guid company, IDocumentContentScannerV1? scanner = null, bool withObjects = true, string? actor = Actor, long maximumBytes = 4096,
-        SharedWorld? world = null)
+        SharedWorld? world = null, IDocumentRecordEmailRetentionReadV1? emailRetention = null)
     {
         World = world ?? new SharedWorld();
         Company = new CompanyContext();
@@ -422,7 +422,7 @@ internal sealed class Harness
         Scanner = scanner;
         Service = new DocumentService(Company, User, Authority, Correlation, [Owner, LinkTarget, ClosedTarget, GeneratedTarget, StatementTarget], Store,
             withObjects ? Objects : null,
-            scanner, new DocumentsServiceBindings(maximumBytes), TimeProvider.System);
+            scanner, new DocumentsServiceBindings(maximumBytes), TimeProvider.System, emailRetention);
     }
 
     public SharedWorld World { get; }

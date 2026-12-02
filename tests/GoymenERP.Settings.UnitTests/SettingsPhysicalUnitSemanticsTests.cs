@@ -25,6 +25,27 @@ public sealed class SettingsPhysicalUnitSemanticsTests
         Assert.Equal(kg.SourceVersion, tonne.SourceVersion); Assert.NotNull(kg.SourceVersion);
     }
 
+    // Guid theory rows are not pre-enumerated at discovery; canonical "D" strings keep discovery and execution 1:1
+    // (the backend group verifier requires exact multiplicity). The parsed identity is asserted unchanged.
+    public static TheoryData<string> IdentityOnlyUnits => new()
+    {
+        SettingsUnitIdentitiesV1.Litre.ToString("D"), SettingsUnitIdentitiesV1.Kit.ToString("D"), SettingsUnitIdentitiesV1.Set.ToString("D"),
+        SettingsUnitIdentitiesV1.Hour.ToString("D"), SettingsUnitIdentitiesV1.Day.ToString("D"), SettingsUnitIdentitiesV1.Service.ToString("D"),
+    };
+
+    [Theory]
+    [MemberData(nameof(IdentityOnlyUnits))]
+    public async Task A_known_business_unit_does_not_inherit_piece_or_mass_conversion_semantics(string unitText)
+    {
+        var unit = Guid.ParseExact(unitText, "D");
+        var identities = new ApprovedSettingsUnitIdentityCatalog();
+        Assert.NotNull(await identities.ReadAsync(unit));
+        var result = await new ApprovedSettingsPhysicalUnitSemanticsV1(identities).ReadAsync(unit);
+        Assert.Equal(SettingsPhysicalUnitStatusV1.Unavailable, result.Status);
+        Assert.Equal(unit, result.UnitId);
+        Assert.Null(result.Kind); Assert.Null(result.KgPerUnit); Assert.Null(result.SourceVersion);
+    }
+
     [Fact]
     public async Task Unknown_identity_is_not_found_while_a_kg_named_foreign_identity_or_inconsistent_source_is_unavailable()
     {

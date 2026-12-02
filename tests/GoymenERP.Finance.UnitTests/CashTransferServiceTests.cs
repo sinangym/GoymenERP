@@ -531,7 +531,7 @@ public sealed class CashTransferServiceTests
                 rate ?? new UnavailableCurrencyExchangeRateRule(), new SettingsPort(), period ?? new FixedPeriod(
                     RecordPeriodOutcome.Open), collector, new CashTransferBinding(operation),
                 new CashTransferAuditEnvelopes(Envelope(FinancePermissionNames.CashTransferCommit)),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers());
+                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new Scope(context, service,
                 new FinanceContext(Company, actor, $"fns-d24-{Guid.NewGuid():N}", null));
         }

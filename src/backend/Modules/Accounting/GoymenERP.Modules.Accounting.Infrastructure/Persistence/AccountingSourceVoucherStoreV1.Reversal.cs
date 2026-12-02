@@ -41,7 +41,10 @@ public sealed partial class AccountingSourceVoucherStoreV1
                 .Where(x => x.SourceJournalId == journalId).ToListAsync(cancellationToken);
             var lines = await db.SourceDocumentVoucherDraftLines.AsNoTracking().Where(x => x.DraftId == id)
                 .OrderBy(x => x.LineNumber).ToListAsync(cancellationToken);
-            var before = WithCancellation(View(row, lines, cancellation.Reason), cancellation, existing);
+            var effective = await AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db, row, lines, cancellationToken);
+            await freshAuthorityFence(cancellationToken);
+            RequireCompany(companyId);
+            var before = WithCancellation(View(row, effective.Lines, cancellation.Reason), cancellation, existing);
             if (existing.Any(x => x.Status is (int)AccountingJournalReversalProposalStatusV1.Pending
                 or (int)AccountingJournalReversalProposalStatusV1.Approved)
                 || await db.Journals.AnyAsync(x => x.Kind == (int)JournalKind.Reversal && x.LinkedJournalId == journalId, cancellationToken))

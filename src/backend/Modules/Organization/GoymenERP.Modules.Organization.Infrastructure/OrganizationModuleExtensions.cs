@@ -44,6 +44,9 @@ public static class OrganizationModuleExtensions
             configureDbContext?.Invoke(serviceProvider, options);
         });
         services.AddScoped<OrganizationBootstrapWriteScope>();
+        // WP7-2 (AI-D31/AI-D32): the read-only Work inbox source(s) of Organization pending decisions; they decide nothing.
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<GoymenERP.BuildingBlocks.Work.WorkInboxCompanyWideFenceV1>(services);
+        services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.OrganizationCompanyTaxIdChangeWorkInboxSourceV1>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<OrganizationCompanyLifecycleReader>();
         services.AddScoped<ICompanyLifecycleReadPortV1>(sp => sp.GetRequiredService<OrganizationCompanyLifecycleReader>());
@@ -54,7 +57,11 @@ public static class OrganizationModuleExtensions
         services.AddScoped<IOrganizationMasterDataService, OrganizationMasterDataService>();
         // B-15 calendar master: the same command protocol and helpers as the master edit (one partial class).
         services.AddScoped<IOrganizationWorkCenterCalendarService, OrganizationMasterDataService>();
-        services.AddScoped<IOrganizationCompanyTaxIdService, OrganizationMasterDataService>();
+        services.AddScoped<IOrganizationCompanyTaxIdService>(sp =>
+            ((OrganizationMasterDataService)sp.GetRequiredService<IOrganizationMasterDataService>())
+                .WithCompanyTaxIdApprovalSafety(sp.GetService<GoymenERP.Modules.Audit.Application.Contracts.IAuditTransactionWriterV1>()));
+        services.AddScoped<IOrganizationCompanyTaxIdDecisionReadV1>(sp =>
+            (IOrganizationCompanyTaxIdDecisionReadV1)sp.GetRequiredService<IOrganizationCompanyTaxIdService>());
         services.TryAddScoped<IOrganizationLocationOperatorEligibilityPortV1, UnavailableOrganizationLocationOperatorEligibilityPortV1>();
         services.AddScoped<IOrganizationTransferDestinationSourceV1, OrganizationTransferDestinationSourceV1>();
         // The module read for other modules' commands: company-scoped, no user permission gate.

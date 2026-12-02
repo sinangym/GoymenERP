@@ -21,7 +21,13 @@ public sealed record InventoryPurchaseInvoiceGoodsCostSourceV1(Guid ProductId, G
 
 /// <summary>Only official net cost enters Inventory. VAT/withholding, service and expense amounts are not stock cost.</summary>
 public sealed record InventoryPurchaseInvoiceCostLineV1(Guid LineId, int LineNo, string? ItemType, string? LinePurpose,
-    decimal? Net, decimal? FunctionalNet, InventoryPurchaseInvoiceGoodsCostSourceV1? GoodsCostSource = null);
+    decimal? Net, decimal? FunctionalNet, InventoryPurchaseInvoiceGoodsCostSourceV1? GoodsCostSource = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1? UnorderedGoodsCostSource = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InventoryPurchaseInvoiceFiscalQuantityProofV1? QuantityProof = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1>? UnorderedGoodsCostShares = null);
 
 public sealed record InventoryPurchaseInvoiceCostSourceV1(Guid CompanyId, Guid InvoiceId, long Version,
     Guid AdmissionId, Guid CurrencyId, decimal? Net, decimal? FunctionalNet, DateOnly InvoiceDate,
@@ -45,4 +51,28 @@ public sealed record InventoryPurchaseInvoiceCostReceiptV1(Guid InvoiceLineId, i
 
 public sealed record InventoryPurchaseInvoiceCostProjectionV1(Guid CompanyId, Guid InvoiceId, long InvoiceVersion,
     Guid AdmissionId, DateOnly InvoiceDate, string FinalizedBy, InventoryPurchaseInvoiceOfficialDocumentV1 OfficialDocument,
-    IReadOnlyList<InventoryPurchaseInvoiceCostReceiptV1> Receipts);
+    IReadOnlyList<InventoryPurchaseInvoiceCostReceiptV1> Receipts,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<InventoryPurchaseInvoiceUnorderedReceiptCostV1>? UnorderedReceipts = null);
+
+/// <summary>Distinct genuine NOPO identity; it never supplies a fabricated PO or kilogram share.</summary>
+public sealed record InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1(Guid ReviewId, string ReviewSha256, long SourceInvoiceVersion,
+    Guid AcceptanceId, Guid AcceptanceLineId, long AcceptanceVersion, Guid ReceiptId, Guid MovementId, Guid LabelId,
+    string LabelVersion, Guid ProductId, string ProductVersion, Guid UnitId, Guid UnitProfileId,
+    long UnitProfileVersion, int QuantityScale, decimal MatchedQuantity,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? AcceptedQuantity = null);
+public sealed record InventoryPurchaseInvoiceFiscalQuantityProofV1(Guid SourceLineId, Guid ProductId, Guid UnitId,
+    decimal Quantity, Guid UnitProfileId, long UnitProfileVersion, int QuantityScale);
+public sealed record InventoryPurchaseInvoiceUnorderedReceiptCostV1(Guid InvoiceLineId, int InvoiceLineNo,
+    InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1 Source, InventoryExactCostRatioV1 TlNetValue);
+/// <summary>Initial full untouched base-unit receipt recognition, retained in the existing invoice-cost effect ledger.
+/// This is not a historical movement stamp rewrite, SMM allocation or a late cost-difference proposal.</summary>
+public sealed record InventoryUnorderedBaseUnitCostRecognitionV1(string RecognitionVersion, Guid CompanyId,
+    Guid InvoiceId, long InvoiceVersion, Guid SourceEventId, Guid AdmissionId, Guid InvoiceLineId, int InvoiceLineNo,
+    Guid AcceptanceId, Guid AcceptanceLineId, Guid ReceiptId, Guid MovementId, Guid LabelId, Guid ProductId, Guid LocationId,
+    Guid UnitId, Guid UnitProfileId, long UnitProfileVersion, int QuantityScale, decimal Quantity,
+    Guid CurrencyId, InventoryExactCostRatioV1 InvoiceValue, decimal AverageCostPerBaseUnit,
+    InventoryExactCostRatioV1 RecordedPoolValue, InventoryExactCostRatioV1 AverageRoundingResidue,
+    long PoolVersionBefore, long PoolVersionAfter, long LabelVersionBefore, long LabelVersionAfter,
+    string PhysicalSourceJson, string PhysicalSourceSha256);

@@ -1,13 +1,19 @@
 import { API_BASE, devHeaders } from './http'
 import { COMMAND_RESULT_FIELDS, hasExactKeys, replayHeadersAgree } from './wireShape'
-import { isBoundUuid, isInstant, isOpaqueVersion } from './contract'
+import { isBoundUuid, isInstant, isOpaqueVersion, isPositiveInt64Text } from './contract'
 import { isDateOnly } from './dateOnly'
 import { isNonNegativeDecimalText, isPositiveDecimalText } from './decimalText'
 import type { ViewOutcome } from '../shell/uiState'
 import { decodeBankAccountMasterPage } from './bankAccountContract'
 
-export type CreditMovementKind = 'Drawdown' | 'Repayment' | 'InterestAccrual' | 'OpeningBalance'
-export type CreditComponentKind = 'principal' | 'interest' | 'bsmv' | 'kkdf' | 'commission' | 'fee'
+export type CreditMovementKind = 'Drawdown' | 'Repayment' | 'InterestAccrual' | 'OpeningBalance' | 'NonCashCompensation' | 'NonCashRepayment'
+export interface CreditNonCashActual {
+  readonly occurrenceReference: string
+  readonly funding: 'BankOwnFunds' | 'CompanyDirectDebit' | null
+  readonly originalDebt: { readonly compensationMovementId: string; readonly expectedCompensationVersion: string } | null
+  readonly principalSettledAtCompensation: string | null
+}
+export type CreditComponentKind = 'principal' | 'interest' | 'bsmv' | 'kkdf' | 'commission' | 'fee' | 'vat'
 export interface CreditMovementInput {
   readonly creditAccountId: string; readonly expectedCreditVersion: string; readonly kind: CreditMovementKind
   readonly sourceDocument: { readonly reference: string; readonly documentDate: string; readonly revision: string }
@@ -15,6 +21,7 @@ export interface CreditMovementInput {
   readonly components: readonly { readonly kind: CreditComponentKind; readonly amount: string; readonly functionalAmount: string | null }[]
   readonly bankEffect: { readonly bankAccountId: string; readonly amount: string; readonly sourceReference: string } | null
   readonly replacesOpeningMovementId: string | null; readonly expectedOpeningMovementVersion: string | null; readonly reason: string
+  readonly nonCashActual?: CreditNonCashActual | null
 }
 export interface CreditMovement {
   readonly id: string; readonly companyId: string; readonly version: string; readonly status: 'Proposed' | 'Approved' | 'Rejected'
@@ -29,7 +36,6 @@ export type MovementOutcome = { readonly type: 'applied'; readonly value: Credit
   | { readonly type: 'refused'; readonly status: number; readonly codes: readonly string[] }
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
-const date = (value: unknown): value is string => typeof value === 'string' && isDateOnly(value)
 const nullableId = (value: unknown) => value === null || isBoundUuid(value)
 const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical) : record(value)
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value
@@ -44,7 +50,21 @@ const BANK_EFFECT_FIELDS = ['amount', 'bankAccountId', 'sourceReference']
 const PROFILE_FIELDS = ['currencyScale', 'profileId', 'profileVersion', 'smallestCurrencyUnit']
 const PAGE_FIELDS = ['companyId', 'items']
 const ISSUE_FIELDS = ['code', 'field']
-export function decodeCreditMovement(value: unknown, company: string, accountId: string): CreditMovement | null {
+const nonCashAmount = (value: unknown): value is string => typeof value === 'string' && value.length <= 128
+  && value === value.trim() && /^[0-9]+(?:\.[0-9]+)?$/.test(value)
+// Only native shape/syntax is checked. Remaining debt and settlement/component limits stay with Finance.
+export function validCreditNonCashSource(kind: unknown, actual: unknown, bank: unknown): boolean {
+  if (kind !== 'NonCashCompensation' && kind !== 'NonCashRepayment') return actual === undefined || actual === null
+  if (!record(actual) || !hasExactKeys(actual, ['occurrenceReference', 'funding', 'originalDebt', 'principalSettledAtCompensation'])
+    || !text(actual.occurrenceReference) || actual.occurrenceReference.length > 200 || actual.occurrenceReference !== actual.occurrenceReference.trim()) return false
+  if (kind === 'NonCashRepayment') return actual.funding === null && actual.principalSettledAtCompensation === null && bank !== null
+    && record(actual.originalDebt) && hasExactKeys(actual.originalDebt, ['compensationMovementId', 'expectedCompensationVersion'])
+    && isBoundUuid(actual.originalDebt.compensationMovementId) && isPositiveInt64Text(actual.originalDebt.expectedCompensationVersion)
+  return actual.originalDebt === null && (actual.funding === 'BankOwnFunds' ? bank === null && actual.principalSettledAtCompensation === null
+    : actual.funding === 'CompanyDirectDebit' && bank !== null && nonCashAmount(actual.principalSettledAtCompensation))
+}
+export function decodeCreditMovement(value: unknown, company: string, accountId: string, dateValidator: (value: string) => boolean = isDateOnly): CreditMovement | null {
+  const date = (value: unknown): value is string => typeof value === 'string' && dateValidator(value)
   if (!record(value) || !hasExactKeys(value, MOVEMENT_FIELDS) || !isBoundUuid(value.id) || value.companyId !== company || !isOpaqueVersion(value.version)
     || !['Proposed', 'Approved', 'Rejected'].includes(value.status as string) || !isBoundUuid(value.currencyId)
     || typeof value.isOwnProposal !== 'boolean' || !isInstant(value.proposedAtUtc)
@@ -53,18 +73,23 @@ export function decodeCreditMovement(value: unknown, company: string, accountId:
   if (value.status === 'Proposed' ? value.decidedAtUtc !== null || value.rejectionReason !== null
     : value.decidedAtUtc === null || value.status === 'Rejected' && !text(value.rejectionReason)) return null
   const source = value.source
-  if (!record(source) || !hasExactKeys(source, SOURCE_FIELDS) || source.creditAccountId !== accountId || !isOpaqueVersion(source.expectedCreditVersion)
-    || !['Drawdown', 'Repayment', 'InterestAccrual', 'OpeningBalance'].includes(source.kind as string)
+  if (!record(source) || !hasExactKeys(source, SOURCE_FIELDS, ['nonCashActual']) || source.creditAccountId !== accountId || !isOpaqueVersion(source.expectedCreditVersion)
+    || !['Drawdown', 'Repayment', 'InterestAccrual', 'OpeningBalance', 'NonCashCompensation', 'NonCashRepayment'].includes(source.kind as string)
     || !record(source.sourceDocument) || !hasExactKeys(source.sourceDocument, DOCUMENT_FIELDS) || !text(source.sourceDocument.reference) || !date(source.sourceDocument.documentDate)
     || !text(source.sourceDocument.revision) || !date(source.transactionDate) || !date(source.accountingDate) || !text(source.reason)
     || !nullableId(source.replacesOpeningMovementId) || source.expectedOpeningMovementVersion !== null && !isOpaqueVersion(source.expectedOpeningMovementVersion)
-    || !Array.isArray(source.components) || source.components.length === 0 || source.components.length > 6
-    || source.components.some(x => !record(x) || !hasExactKeys(x, COMPONENT_FIELDS) || !['principal', 'interest', 'bsmv', 'kkdf', 'commission', 'fee'].includes(x.kind as string)
+    || !Array.isArray(source.components) || source.components.length === 0 || source.components.length > 7
+    || source.components.some(x => !record(x) || !hasExactKeys(x, COMPONENT_FIELDS) || !['principal', 'interest', 'bsmv', 'kkdf', 'commission', 'fee', 'vat'].includes(x.kind as string)
       || !isNonNegativeDecimalText(x.amount) || x.functionalAmount !== null && !isNonNegativeDecimalText(x.functionalAmount))
     || new Set(source.components.map(x => x.kind)).size !== source.components.length) return null
   if (source.bankEffect !== null && (!record(source.bankEffect) || !hasExactKeys(source.bankEffect, BANK_EFFECT_FIELDS) || !isBoundUuid(source.bankEffect.bankAccountId)
     || !isPositiveDecimalText(source.bankEffect.amount) || !text(source.bankEffect.sourceReference)
-    || !['Drawdown', 'Repayment'].includes(source.kind as string))) return null
+    || !['Drawdown', 'Repayment', 'NonCashCompensation', 'NonCashRepayment'].includes(source.kind as string))) return null
+  if (!validCreditNonCashSource(source.kind, source.nonCashActual, source.bankEffect)
+    || source.kind === 'NonCashCompensation' && !source.components.some(x => x.kind === 'principal' && isPositiveDecimalText(x.amount))
+    || source.kind === 'NonCashRepayment' && record(source.nonCashActual) && record(source.nonCashActual.originalDebt)
+      && source.nonCashActual.originalDebt.compensationMovementId === value.id
+    || (source.kind === 'NonCashCompensation' || source.kind === 'NonCashRepayment') && source.replacesOpeningMovementId !== null) return null
   const profile = value.moneyProfile
   if (!record(profile) || !hasExactKeys(profile, PROFILE_FIELDS) || !isBoundUuid(profile.profileId) || !Number.isSafeInteger(profile.profileVersion) || (profile.profileVersion as number) < 1
     || !Number.isInteger(profile.currencyScale) || (profile.currencyScale as number) < 0 || (profile.currencyScale as number) > 28

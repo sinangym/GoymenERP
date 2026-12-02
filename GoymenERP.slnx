@@ -16,6 +16,10 @@
     <Project Path="src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Domain/GoymenERP.Modules.Accounting.Domain.csproj" />
     <Project Path="src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/GoymenERP.Modules.Accounting.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/backend/Modules/AiKnowledge/">
+    <Project Path="src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Domain/GoymenERP.Modules.AiKnowledge.Domain.csproj" />
+    <Project Path="src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/GoymenERP.Modules.AiKnowledge.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/backend/Modules/Audit/">
     <Project Path="src/backend/Modules/Audit/GoymenERP.Modules.Audit.Application/GoymenERP.Modules.Audit.Application.csproj" />
     <Project Path="src/backend/Modules/Audit/GoymenERP.Modules.Audit.Domain/GoymenERP.Modules.Audit.Domain.csproj" />
@@ -73,6 +77,10 @@
     <Project Path="src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Domain/GoymenERP.Modules.Purchasing.Domain.csproj" />
     <Project Path="src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/GoymenERP.Modules.Purchasing.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/backend/Modules/Reporting/">
+    <Project Path="src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Domain/GoymenERP.Modules.Reporting.Domain.csproj" />
+    <Project Path="src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/GoymenERP.Modules.Reporting.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/backend/Modules/Sales/">
     <Project Path="src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/GoymenERP.Modules.Sales.Application.csproj" />
     <Project Path="src/backend/Modules/Sales/GoymenERP.Modules.Sales.Domain/GoymenERP.Modules.Sales.Domain.csproj" />
@@ -114,6 +122,7 @@
     <Project Path="tests/GoymenERP.Logistics.UnitTests/GoymenERP.Logistics.UnitTests.csproj" />
     <Project Path="tests/GoymenERP.DocumentGeneration.Pdf.Tests/GoymenERP.DocumentGeneration.Pdf.Tests.csproj" />
     <Project Path="tests/GoymenERP.Documents.UnitTests/GoymenERP.Documents.UnitTests.csproj" />
+    <Project Path="tests/GoymenERP.Reporting.UnitTests/GoymenERP.Reporting.UnitTests.csproj" />
     <Project Path="tests/GoymenERP.Work.UnitTests/GoymenERP.Work.UnitTests.csproj" />
   </Folder>
   <Folder Name="/tools/">

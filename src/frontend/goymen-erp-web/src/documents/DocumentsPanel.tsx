@@ -31,6 +31,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { RecordEmailPanel } from '../ai/RecordEmailPanel'
 import {
   appendDocumentVersion,
   documentsQueryKey,
@@ -124,6 +125,7 @@ export function DocumentsPanel({
   namespace,
   entryGeneration,
   heading = TEXT.heading,
+  emailRecipientPartyId,
 }: {
   readonly ownerKind: OwnerKind
   readonly ownerId: string
@@ -132,6 +134,8 @@ export function DocumentsPanel({
   readonly entryGeneration: number
   /** The panel's own heading; a screen holding two owners' panels names each one (S-11). */
   readonly heading?: string
+  /** Actual party from the owning record's native detail; never an entered identifier. */
+  readonly emailRecipientPartyId?: string
 }) {
   const queryClient = useQueryClient()
   const headingId = useId()
@@ -158,6 +162,7 @@ export function DocumentsPanel({
           ownerKind={ownerKind}
           ownerId={ownerId}
           companyId={companyId}
+          emailRecipientPartyId={emailRecipientPartyId}
           scope={`${namespace}|${entryGeneration}|${companyId}|${ownerKind}|${ownerId}`}
           onStored={() => void queryClient.invalidateQueries({ queryKey })}
         />
@@ -180,6 +185,7 @@ function DocumentsBody({
   companyId,
   scope,
   onStored,
+  emailRecipientPartyId,
 }: {
   readonly list: DocumentList
   readonly ownerKind: OwnerKind
@@ -187,10 +193,15 @@ function DocumentsBody({
   readonly companyId: string
   readonly scope: string
   readonly onStored: () => void
+  readonly emailRecipientPartyId?: string
 }) {
   return (
     <div className={styles.body}>
       <p className={styles.note}>{TEXT.note}</p>
+      {ownerKind === 'counterparty.party' || ((ownerKind === 'sales.order' || ownerKind === 'purchasing.purchase-order') && emailRecipientPartyId !== undefined) ? (
+        <RecordEmailPanel key={`${scope}|${emailRecipientPartyId ?? ownerId}`} companyId={companyId} ownerKind={ownerKind}
+          ownerId={ownerId} recipientPartyId={emailRecipientPartyId ?? ownerId} documents={list.items} />
+      ) : null}
       {list.canUpload ? (
         <UploadForm list={list} ownerKind={ownerKind} ownerId={ownerId} companyId={companyId} onStored={onStored} />
       ) : null}

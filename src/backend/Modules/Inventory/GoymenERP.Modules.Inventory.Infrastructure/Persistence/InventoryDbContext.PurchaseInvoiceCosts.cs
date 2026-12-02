@@ -43,8 +43,8 @@ public sealed partial class InventoryDbContext
             table.HasCheckConstraint("CK_PurchaseInvoiceReceiptCostEffects_Source", PurchaseInvoiceReceiptCostEffectSourceCheck);
             table.HasCheckConstraint("CK_PurchaseInvoiceReceiptCostEffects_Quantity", PurchaseInvoiceReceiptCostEffectQuantityCheck);
         });
-        effect.HasKey(row => new { row.CompanyId, row.SourceEventId, row.AcceptanceId });
-        effect.HasIndex(row => new { row.CompanyId, row.AcceptanceId, row.SourceEventId }).IsUnique();
+        effect.HasKey(row => new { row.CompanyId, row.SourceEventId, row.AcceptanceId, row.InvoiceLineId, row.MovementId, row.MovementLineNumber });
+        effect.HasIndex(row => new { row.CompanyId, row.AcceptanceId, row.SourceEventId, row.InvoiceLineId, row.MovementId, row.MovementLineNumber }).IsUnique();
         var exactDecimal = new ValueConverter<decimal, string>(value => value.ToString("0.############################", CultureInfo.InvariantCulture),
             value => decimal.Parse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture));
         effect.Property(row => row.MatchedQuantity).HasConversion(exactDecimal).HasColumnType("varchar(64)");

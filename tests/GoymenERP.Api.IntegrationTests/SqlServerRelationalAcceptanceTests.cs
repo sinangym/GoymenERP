@@ -16,12 +16,14 @@ using GoymenERP.Modules.Organization.Infrastructure.Persistence;
 using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Product.Infrastructure.PriceLists;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -1174,6 +1176,7 @@ public sealed class SqlServerFactAttribute : FactAttribute
 internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _databaseConnectionString;
+    private readonly Action<string>? _safeDiagnosticOutput;
     private readonly Action<IServiceCollection>? _configureServices;
     private readonly bool _applyTestCompanyBTopologyTemplates;
     private readonly IReadOnlyDictionary<string, string?> _configurationOverrides;
@@ -1184,9 +1187,11 @@ internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Prog
         bool applyTestCompanyBTopologyTemplates = true,
         string? databaseName = null,
         IReadOnlyDictionary<string, string?>? configurationOverrides = null,
-        SqlServerTestDatabase? testDatabase = null)
+        SqlServerTestDatabase? testDatabase = null,
+        Action<string>? safeDiagnosticOutput = null)
     {
         _configureServices = configureServices;
+        _safeDiagnosticOutput = safeDiagnosticOutput;
         _applyTestCompanyBTopologyTemplates = applyTestCompanyBTopologyTemplates;
         _configurationOverrides = configurationOverrides
             ?? new Dictionary<string, string?>();
@@ -1238,6 +1243,15 @@ internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Prog
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        if (_safeDiagnosticOutput is not null)
+        {
+            var diagnostics = new NativeSqlDiagnosticLoggerProvider(_safeDiagnosticOutput);
+            builder.ConfigureLogging(logging => logging.AddProvider(
+                diagnostics));
+            builder.ConfigureServices(services => services.Insert(0,
+                ServiceDescriptor.Singleton<IExceptionHandler>(provider => new NativeSqlDiagnosticExceptionObserver(
+                    provider.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>(), diagnostics))));
+        }
         builder.UseSetting("DB_CONNECTION_STRING", _databaseConnectionString);
         foreach (var (key, value) in _configurationOverrides)
         {
@@ -1281,6 +1295,9 @@ internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Prog
 
             configuration.AddInMemoryCollection(testConfiguration);
         });
+        // Explicit synthetic issuer for this test-only SQL HTTP host. No production bank evidence is configured.
+        builder.ConfigureServices(services => services.AddScoped<
+            GoymenERP.Modules.Finance.Contracts.IFinanceBankTransactionEvidenceV1, SyntheticFinanceBankEvidence>());
         if (_configureServices is not null)
         {
             builder.ConfigureServices(services =>

@@ -78,6 +78,17 @@ SHARD_MODULES = {
     "B": ("finance", "accounting", "product", "identity", "organization", "logistics"),
     "C": ("counterparty", "sales", "platform"),
 }
+# 1 December 2026 (user decision "Shard sayısını artır"; the 10800s budget rule is unchanged): run
+# 46323558374 hit the global deadline in all three broad shards (A 824, B 560, C 731 results), so each
+# module group's broad run is split into parts. The A/B/C groups and the regression gate stay as they
+# are; the group's FQNs are dealt to its parts in turn, module by module in the group's order over each
+# module's ordinal-sorted inventory, so every module spreads evenly and the parts partition the group.
+BROAD_SHARD_PARTS = {"A": 2, "B": 4, "C": 3}
+BROAD_SHARDS = {
+    f"{group}{part}": (group, part, BROAD_SHARD_PARTS[group])
+    for group in SHARD_MODULES
+    for part in range(1, BROAD_SHARD_PARTS.get(group, 0) + 1)
+}
 TEST_NAMESPACE = "GoymenERP.Api.IntegrationTests."
 # A test class belongs to the module its name starts with; the Cari journey class, whose name has no
 # module prefix, is Counterparty's; every other class is central (platform).
@@ -101,6 +112,26 @@ INVENTORY_TEST_NAME = re.compile(
     r"\.[A-Za-z_][A-Za-z0-9_]*"
 )
 INVENTORY_LINE = re.compile(r"(?P<name>\S+)(?:  x(?P<count>[0-9]+)  # (?P<reason>\S.*))?")
+REGRESSION_MANIFEST_NAME = "sql-regression-46323558374.json"
+PREVIOUS_FAILURE_MAP_HASH = "ff63db94584c22e460295e96380706f978449e1ed4b35e50fe87afd2d9ef0df9"
+REGRESSION_SUPPLEMENTAL_HASH = "66d1b067463587aa50cd0198df1720f878e4b0b505c69ecbf57f5a3b4a5e2b11"
+# Closed representatives of observed native failure families in run 46380399155.
+# These are a prerequisite only: the complete regression inventory must run again.
+REGRESSION_REPRESENTATIVES = {
+    "A": (
+        "InventorySqlServerRelationalAcceptanceTests.Base_allocation_and_scrap_still_refuse_multiple_live_positions_after_a_real_return",
+        "ManufacturingApiSqlServerRelationalAcceptanceTests.A_late_actual_inventory_generation_failure_rolls_back_the_HTTP_close_release_audit_and_key_then_the_same_key_succeeds",
+        "WorkOutboxDispatchSqlServerRelationalAcceptanceTests.Racing_overlapping_delegations_leave_one_record_one_attempt_and_one_owned_audit_then_restart_replays_it",
+    ),
+    "B": (
+        "AccountingSourceDocumentAdmissionSqlServerRelationalAcceptanceTests.Concurrent_partial_correction_approvals_cannot_exceed_the_same_original_quantity_or_value",
+        "FinanceBankAccountSqlServerRelationalAcceptanceTests.Native_bank_and_iban_delegation_lease_holds_Work_and_both_Identity_actor_locks_through_commit_and_original_replay",
+    ),
+    "C": (
+        "CounterpartyIdentityDecisionSafetySqlServerRelationalAcceptanceTests.Identity_decisions_roll_back_late_authority_actor_company_and_delegation_loss_then_retry_and_replay_the_original_204_legal_name_approve",
+        "SalesOrderSignedApprovalSqlServerRelationalAcceptanceTests.A_signed_approval_is_recorded_in_one_save_superseded_by_a_newer_one_and_the_database_keeps_one_active_record_and_every_fact",
+    ),
+}
 
 
 def module_of(test_name: str) -> str:
@@ -126,7 +157,8 @@ def load_broad_inventory(directory: Path) -> dict[str, dict[str, int]]:
     except OSError as exception:
         raise RuntimeError(f"Relational inventory directory is unreadable: {exception}") from exception
     expected_files = [f"{module}.txt" for module in INVENTORY_MODULES]
-    unknown = sorted(set(present) - set(expected_files))
+    # The one reviewed regression manifest is metadata, never a replacement module inventory.
+    unknown = sorted(set(present) - set(expected_files) - {REGRESSION_MANIFEST_NAME})
     missing = sorted(set(expected_files) - set(present))
     if unknown or missing:
         raise RuntimeError(
@@ -348,8 +380,28 @@ def shard_executions(shard: str) -> dict[str, int]:
     return expected
 
 
+def broad_shard_executions(shard: str) -> dict[str, int]:
+    if set(BROAD_SHARD_PARTS) != set(SHARD_MODULES) or any(
+            type(parts) is not int or not 1 <= parts <= 9 for parts in BROAD_SHARD_PARTS.values()):
+        raise RuntimeError("Every relational shard group needs one bounded broad part count.")
+    if shard not in BROAD_SHARDS:
+        raise RuntimeError("Unknown relational broad shard.")
+    group, part, parts = BROAD_SHARDS[shard]
+    shard_executions(group)  # The A/B/C groups must still partition every inventory module exactly once.
+    expected: dict[str, int] = {}
+    dealt = 0
+    for module in SHARD_MODULES[group]:
+        for name, count in sorted(BROAD_INVENTORY[module].items()):
+            if dealt % parts == part - 1:
+                expected[name] = count
+            dealt += 1
+    if not expected:
+        raise RuntimeError("Relational broad shard cannot be empty.")
+    return expected
+
+
 def verify_shard_trx_results(path: Path, shard: str) -> None:
-    expected = shard_executions(shard)
+    expected = broad_shard_executions(shard)
     verify_trx(path, sum(expected.values()))
     if trx_test_executions(path) != expected:
         raise RuntimeError("Relational shard TRX must equal its exact FQN and execution inventory.")
@@ -373,7 +425,7 @@ def _canonical_head(value: str, name: str) -> str:
 
 
 def expected_shard_proof(shard: str, source_head: str, tested_commit: str) -> dict[str, object]:
-    expected = shard_executions(shard)
+    expected = broad_shard_executions(shard)
     return {
         "schemaVersion": 1,
         "shard": shard,
@@ -395,6 +447,95 @@ def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
+def regression_executions(shard: str) -> tuple[dict[str, int], str]:
+    """Fixed historical failures plus reviewed native regressions, counted by today's full catalog."""
+    full_shard = shard_executions(shard)
+    path = INVENTORY_DIRECTORY / REGRESSION_MANIFEST_NAME
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 131072:
+            raise RuntimeError("SQL regression manifest must be a bounded regular source file.")
+        raw = path.read_bytes()
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exception:
+        raise RuntimeError("SQL regression manifest is unavailable or malformed.") from exception
+    keys = {"schemaVersion", "previousRunId", "previousSourceHead", "previousTestedCommit",
+            "previousFailureFqns", "supplementalRegressions"}
+    if (not isinstance(data, dict) or set(data) != keys or type(data["schemaVersion"]) is not int
+            or data["schemaVersion"] != 1 or data["previousRunId"] != "46323558374"
+            or data["previousSourceHead"] != "feee5d066aa7293707f32ca916266f09169468b7"
+            or data["previousTestedCommit"] != "f60d3fd7687431622a1c241c64f5d7a57acb6f0b"):
+        raise RuntimeError("SQL regression manifest must retain its reviewed previous-run provenance.")
+    previous = data["previousFailureFqns"]
+    if (not isinstance(previous, list) or not all(isinstance(name, str) for name in previous)
+            or len(previous) != 278 or previous != sorted(set(previous))
+            or any(INVENTORY_TEST_NAME.fullmatch(name) is None for name in previous)
+            or _map_hash({name: 1 for name in previous}) != PREVIOUS_FAILURE_MAP_HASH):
+        raise RuntimeError("SQL regression manifest must retain all 278 unique observed failing FQNs.")
+    extras = data["supplementalRegressions"]
+    if not isinstance(extras, list) or not extras:
+        raise RuntimeError("SQL regression manifest needs its reviewed native regression fixtures.")
+    supplemental: list[str] = []
+    root = Path(__file__).resolve().parent.parent
+    fixture_root = root / "tests" / "GoymenERP.Api.IntegrationTests"
+    for entry in extras:
+        if (not isinstance(entry, dict) or set(entry) != {"testFqn", "fixturePath", "reason"}
+                or not all(isinstance(value, str) for value in entry.values())
+                or entry["reason"] not in {"native_audit_channel", "native_delegation_lease", "native_commit_authority", "historical_reporting", "native_receipt_identity"}
+                or INVENTORY_TEST_NAME.fullmatch(entry["testFqn"]) is None):
+            raise RuntimeError("SQL regression supplemental entry is unknown or malformed.")
+        name = entry["testFqn"]
+        relative = Path(entry["fixturePath"])
+        fixture = root / relative
+        if (relative.is_absolute() or relative.as_posix() != entry["fixturePath"]
+                or relative.parts[:2] != ("tests", "GoymenERP.Api.IntegrationTests")
+                or len(relative.parts) != 3 or fixture.suffix != ".cs" or fixture.is_symlink()
+                or fixture.resolve().parent != fixture_root or not fixture.is_file()):
+            raise RuntimeError("SQL regression fixture must be a current native test source file.")
+        try:
+            source = fixture.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError) as exception:
+            raise RuntimeError("SQL regression fixture source is unavailable.") from exception
+        test_class, method = name.rsplit(".", 2)[-2:]
+        if (re.search(r"\bclass\s+" + re.escape(test_class) + r"\b", source) is None
+                or re.search(r"\[(?:SqlServerFact|CounterpartySqlServerTheory)\]\s*(?:\[InlineData\([^\n]*\)\]\s*)*public\s+(?:async\s+)?Task\s+" + re.escape(method) + r"\s*\(", source) is None):
+            raise RuntimeError("SQL regression fixture must define the selected native SQL test.")
+        supplemental.append(name)
+    if supplemental != sorted(set(supplemental)):
+        raise RuntimeError("SQL regression supplemental FQNs must be unique and sorted.")
+    encoded_extras = json.dumps(extras, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    if hashlib.sha256(encoded_extras).hexdigest() != REGRESSION_SUPPLEMENTAL_HASH:
+        raise RuntimeError("SQL regression supplemental fixtures must retain their reviewed complete selection.")
+    selected = set(previous) | set(supplemental)
+    if not selected.issubset(BROAD_EXECUTIONS):
+        raise RuntimeError("SQL regression FQNs must belong to the exact current full inventory.")
+    expected = {name: count for name, count in full_shard.items() if name in selected}
+    if not expected:
+        raise RuntimeError("SQL regression shard cannot be empty.")
+    return expected, hashlib.sha256(raw).hexdigest()
+
+
+def expected_regression_receipt(shard: str, source_head: str, tested_commit: str) -> dict[str, object]:
+    expected, manifest_hash = regression_executions(shard)
+    return {
+        "schemaVersion": 1, "evidenceKind": "sql-regression-only", "regressionShard": shard,
+        "sourceHead": _canonical_head(source_head, "source head"),
+        "testedCommit": _canonical_head(tested_commit, "tested commit"),
+        "previousRunId": "46323558374", "manifestHash": manifest_hash,
+        "catalogHash": _map_hash(BROAD_EXECUTIONS), "executionMapHash": _map_hash(expected),
+        "testCount": len(expected), "executionCount": sum(expected.values()),
+        "fullShardAcceptance": False,
+    }
+
+
+def resolve_regression_path(repository_root: Path, requested: Path, shard: str) -> Path:
+    if (repository_root / requested).is_symlink():
+        raise RuntimeError("SQL regression receipt cannot be a symlink.")
+    path = resolve_proof_path(repository_root, requested)
+    if path.name != f"regression-{shard}.json":
+        raise RuntimeError("SQL regression receipt must have its distinct regression-SHARD.json name.")
+    return path
+
+
 def verify_aggregate_proofs(
     directory: Path,
     source_head: str,
@@ -408,7 +549,7 @@ def verify_aggregate_proofs(
         raise RuntimeError("Every SQL shard and the separate RCSI job must succeed.")
     if BROAD_INVENTORY_ERROR is not None:
         raise BROAD_INVENTORY_ERROR
-    expected_names = {f"ci-relational-shard-proof-{shard}" for shard in SHARD_MODULES}
+    expected_names = {f"ci-relational-shard-proof-{shard}" for shard in BROAD_SHARDS}
     try:
         actual_names = {entry.name for entry in directory.iterdir()}
     except OSError as exception:
@@ -416,7 +557,7 @@ def verify_aggregate_proofs(
     if actual_names != expected_names:
         raise RuntimeError("Relational shard proofs are missing, duplicated or unknown.")
     covered: dict[str, int] = {}
-    for shard in SHARD_MODULES:
+    for shard in BROAD_SHARDS:
         artifact = directory / f"ci-relational-shard-proof-{shard}"
         try:
             contents = {entry.name for entry in artifact.iterdir()} if artifact.is_dir() else set()
@@ -433,7 +574,7 @@ def verify_aggregate_proofs(
             raise RuntimeError("Relational shard proof is unreadable or malformed.") from exception
         if proof != expected_shard_proof(shard, source_head, tested_commit):
             raise RuntimeError("Relational shard proof does not match the exact source and inventory.")
-        for name, count in shard_executions(shard).items():
+        for name, count in broad_shard_executions(shard).items():
             if name in covered:
                 raise RuntimeError("Relational shard proofs overlap.")
             covered[name] = count
@@ -812,6 +953,7 @@ def verify_sql_batch_trx(
 
 def run_sql_batches(
     repository_root: Path, trx_path: Path, expected: dict[str, int],
+    *, execution_deadline: float | None = None,
 ) -> dict[str, int]:
     batches = plan_sql_batches(expected)
     paths = tuple(trx_path.with_name(f"{trx_path.stem}.batch-{index:04d}.trx")
@@ -819,7 +961,8 @@ def run_sql_batches(
     if (any(path.exists() or path.is_symlink() for path in paths)
             or any(trx_path.parent.glob(f"{trx_path.stem}.batch-*.trx"))):
         raise RuntimeError("SQL batch TRX outputs must be fresh; existing evidence cannot be reused.")
-    deadline = time.monotonic() + SQL_SHARD_EXECUTION_TIMEOUT_SECONDS
+    deadline = (time.monotonic() + SQL_SHARD_EXECUTION_TIMEOUT_SECONDS
+                if execution_deadline is None else execution_deadline)
     executed: dict[str, int] = {}
     seen_execution_ids: set[str] = set()
     first_test_failure: NativeTestFailure | None = None
@@ -860,25 +1003,61 @@ def run_sql_batches(
     return executed
 
 
+def regression_representative_executions(shard: str, expected: dict[str, int]) -> dict[str, int]:
+    names = tuple(TEST_NAMESPACE + name for name in REGRESSION_REPRESENTATIVES[shard])
+    if not names or len(set(names)) != len(names) or not set(names) <= expected.keys():
+        raise RuntimeError("SQL regression representatives must be a closed subset of its exact current inventory.")
+    return {name: expected[name] for name in names}
+
+
+def run_regression_batches(
+    repository_root: Path, trx_path: Path, expected: dict[str, int], shard: str,
+    *, representative_only: bool = False,
+) -> dict[str, int]:
+    deadline = time.monotonic() + SQL_SHARD_EXECUTION_TIMEOUT_SECONDS
+    representative_path = trx_path.with_name(f"{trx_path.stem}.representative.trx")
+    try:
+        representatives = regression_representative_executions(shard, expected)
+        executed = run_sql_batches(repository_root, representative_path, representatives, execution_deadline=deadline)
+    except Exception:
+        print("SQLSERVER_REGRESSION_PHASE representative=FAIL fullRegression=NOT_RUN", flush=True)
+        raise
+    if representative_only:
+        print("SQLSERVER_REGRESSION_PHASE representative=PASS fullRegression=NOT_RUN", flush=True)
+        return executed
+    print("SQLSERVER_REGRESSION_PHASE representative=PASS fullRegression=RUNNING", flush=True)
+    # No subtraction, reuse of representative executions or renewed time budget.
+    return run_sql_batches(repository_root, trx_path, expected, execution_deadline=deadline)
+
+
 def main() -> int:
     repository_root = Path(__file__).resolve().parent.parent
     if not (repository_root / "GoymenERP.slnx").is_file():
-        raise RuntimeError("Göymen ERP repository root could not be resolved.")
+        raise RuntimeError("GÃƒÂ¶ymen ERP repository root could not be resolved.")
 
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--broad", action="store_true")
     mode.add_argument("--rcsi", action="store_true")
-    mode.add_argument("--shard", choices=tuple(SHARD_MODULES))
+    mode.add_argument("--shard", choices=tuple(BROAD_SHARDS))
+    mode.add_argument("--regression-shard", choices=tuple(SHARD_MODULES))
     mode.add_argument("--aggregate", action="store_true")
     parser.add_argument("--trx-output", type=Path)
     parser.add_argument("--proof-output", type=Path)
+    parser.add_argument("--regression-output", type=Path)
+    parser.add_argument("--representative-only", action="store_true",
+                        help="Diagnose regression representatives only; exit 2 without a receipt on success.")
     parser.add_argument("--proof-directory", type=Path)
     parser.add_argument("--source-head")
     parser.add_argument("--tested-commit")
     parser.add_argument("--worker-result")
     parser.add_argument("--rcsi-result")
     args = parser.parse_args()
+
+    if args.representative_only and not args.regression_shard:
+        raise RuntimeError("Representative-only diagnosis requires regression-shard mode.")
+    if not args.regression_shard and args.regression_output is not None:
+        raise RuntimeError("Only regression mode can write a diagnostic regression receipt.")
 
     if args.aggregate:
         if (args.trx_output is not None or args.proof_output is not None
@@ -899,11 +1078,29 @@ def main() -> int:
         )
         return 0
 
+    regression_receipt = None
+    regression_path = None
+    if args.regression_shard:
+        if args.regression_output is None:
+            raise RuntimeError("Regression mode requires its bounded diagnostic output.")
+        # A failed invocation must not leave an earlier PASS receipt, even when its
+        # source manifest or commit arguments are invalid. Validate the bounded target
+        # before clearing only this shard's diagnostic artifact.
+        regression_path = resolve_regression_path(repository_root, args.regression_output, args.regression_shard)
+        regression_path.parent.mkdir(parents=True, exist_ok=True)
+        regression_path.unlink(missing_ok=True)
     if not os.environ.get("GOYMEN_ERP_TEST_SQLSERVER_CONNECTION", "").strip():
         raise RuntimeError(
             "GOYMEN_ERP_TEST_SQLSERVER_CONNECTION must be injected by the relational runner."
         )
-    if args.shard:
+    if args.regression_shard:
+        if (args.regression_output is None or args.trx_output is None
+                or args.source_head is None or args.tested_commit is None
+                or any(value is not None for value in (args.proof_output, args.proof_directory,
+                                                       args.worker_result, args.rcsi_result))):
+            raise RuntimeError("Regression mode requires only exact source-bound diagnostic outputs.")
+        regression_receipt = expected_regression_receipt(args.regression_shard, args.source_head, args.tested_commit)
+    elif args.shard:
         if (args.proof_output is None or args.source_head is None or args.tested_commit is None
                 or args.proof_directory is not None or args.worker_result is not None
                 or args.rcsi_result is not None):
@@ -927,8 +1124,14 @@ def main() -> int:
         expected_total = len(EXPECTED_TESTS)
         verify_discovered = verify_discovery
         gate_name = "RCSI_RELATIONAL_ACCEPTANCE"
+    elif args.regression_shard:
+        expected, _ = regression_executions(args.regression_shard)
+        filter_value = "|".join(f"FullyQualifiedName={name}" for name in sorted(expected))
+        expected_total = sum(expected.values())
+        verify_discovered = verify_broad_discovery
+        gate_name = f"SQLSERVER_REGRESSION_SHARD_{args.regression_shard}"
     else:
-        expected = shard_executions(args.shard)
+        expected = broad_shard_executions(args.shard)
         filter_value = "|".join(f"FullyQualifiedName={name}" for name in sorted(expected))
         expected_total = sum(expected.values())
         verify_discovered = verify_broad_discovery
@@ -945,7 +1148,7 @@ def main() -> int:
             "--no-restore",
             "--list-tests",
             "--filter",
-            BROAD_FILTER if args.shard else filter_value,
+            BROAD_FILTER if args.shard or args.regression_shard else filter_value,
             "--logger",
             "console;verbosity=quiet",
         ],
@@ -1004,8 +1207,11 @@ def main() -> int:
             sys.stderr.write(run_result.stderr)
             verify_rcsi_trx_results(trx_path)
         else:
-            expected = BROAD_EXECUTIONS if args.broad else shard_executions(args.shard)
-            executed = run_sql_batches(repository_root, trx_path, expected)
+            expected = (BROAD_EXECUTIONS if args.broad else regression_executions(args.regression_shard)[0]
+                        if args.regression_shard else broad_shard_executions(args.shard))
+            executed = (run_regression_batches(repository_root, trx_path, expected, args.regression_shard,
+                                               representative_only=args.representative_only)
+                        if args.regression_shard else run_sql_batches(repository_root, trx_path, expected))
             if args.broad:
                 for module in INVENTORY_MODULES:
                     tests = BROAD_INVENTORY[module]
@@ -1015,6 +1221,17 @@ def main() -> int:
                         f"executions={sum(tests.values())} "
                         f"executed={sum(executed.get(name, 0) for name in tests)}"
                     )
+            elif args.regression_shard:
+                assert regression_path is not None and regression_receipt is not None
+                if expected_regression_receipt(args.regression_shard, args.source_head, args.tested_commit) != regression_receipt:
+                    raise RuntimeError("SQL regression source inventory changed during execution.")
+                if args.representative_only:
+                    # Successful diagnosis is deliberately incomplete: block downstream
+                    # acceptance jobs and never publish a full regression receipt/PASS.
+                    return 2
+                temporary_receipt = regression_path.with_suffix(".tmp")
+                temporary_receipt.write_text(json.dumps(regression_receipt, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+                temporary_receipt.replace(regression_path)
             else:
                 assert proof_path is not None
                 proof = expected_shard_proof(args.shard, args.source_head, args.tested_commit)

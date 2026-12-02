@@ -1,10 +1,14 @@
+using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Sales.Application;
+using GoymenERP.Modules.Sales.Application.Ai;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Infrastructure.Persistence;
+using GoymenERP.Modules.Sales.Infrastructure.WorkInbox;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -56,6 +60,7 @@ public static class SalesModuleExtensions
         services.AddScoped<ISalesOfficialInvoiceCancellationServiceV1, SalesOfficialInvoiceCancellationServiceV1>();
         services.AddScoped<ISalesOrderDraftStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         services.AddScoped<ISalesOrderInvoicedQuantityReadPortV1, SalesOrderInvoicedQuantityReadPortV1>();
+        services.AddScoped<ISalesFinalizedInvoiceIdentityReadPortV1, SalesFinalizedInvoiceIdentityReadPortV1>();
         // API-20 / API-21: the sales request store is the same Sales store (one context, one attempt table).
         services.AddScoped<ISalesRequestStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         // API-22…24: the sales quote store is the same Sales store (the conversion writes the order in the quote's one save).
@@ -66,11 +71,19 @@ public static class SalesModuleExtensions
         // provider, the optional Product eligibility port and the central authority; the shell
         // capability provider is registered by the host once the Sales names are in the catalogue.
         services.TryAddSingleton(new SalesDraftServiceBindings());
-        services.AddScoped(CreateDraftService);
+        services.AddScoped(sp => CreateDraftService(sp).WithRequestApprovalSafety().WithQuoteApprovalSafety().WithPriceFloorApprovalSafety().WithDiscountApprovalSafety().WithOverDeliveryRequestApprovalSafety().WithRemainderDecisionSafety());
         services.AddScoped<ISalesDraftService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         // API-20 / API-21: the request use cases share the draft service's fence and owner reads (one scoped instance).
         services.AddScoped<ISalesRequestService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
+        services.AddScoped<ISalesRequestDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         services.AddScoped<ISalesQuoteService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
+        services.AddScoped<ISalesQuoteConversionDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
+        services.AddScoped<ISalesPriceFloorDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
+        services.AddScoped<ISalesDiscountDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
+        services.AddScoped<ISalesOverDeliveryRequestDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
+        services.AddScoped<ISalesRemainderDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
+        // WP13 / SAT-D471: the signed approval performs the customer acceptance through the SAME draft command.
+        services.AddScoped<ISalesOrderCustomerAcceptanceWithSignedApprovalV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         // API-41 / API-42: the Sales reports share the draft service's fence, measurement basis and price-read decision.
         services.AddScoped<ISalesReportService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         // MOD-03 → Sales: the order's tax reads share the draft service's fence and price-read decision.
@@ -79,10 +92,33 @@ public static class SalesModuleExtensions
         services.AddScoped<ISalesOrderPrintReadServiceV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         services.AddScoped<ISalesOrderDraftPendingApprovalReadServiceV1,
             SalesOrderDraftPendingApprovalReadServiceV1>();
+        services.AddScoped<SalesOrderWorkDecisionReadV1>();
+        // WP-A3a: Sales owner READ tools over the owner's own measured reads (registration only; Ai:AllowedTools stays
+        // empty, so the catalog admits none).
+        services.AddScoped<IAiOwnerToolV1, SalesPendingApprovalsAiTool>();
+        services.AddScoped<IAiOwnerToolV1, SalesQuoteStatusAiTool>();
+        services.AddScoped<IAiOwnerToolV1, SalesOrderStatusAiTool>();
+        // W1-A (AI-D31, AI-D32): the read-only Work inbox sources over Sales's own pending exception approvals.
+        services.AddScoped<ISalesWorkInboxStoreV1, SalesWorkInboxStoreV1>();
+        services.AddScoped<IWorkInboxSourceV1, SalesPriceFloorExceptionWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, SalesDiscountExceptionWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, SalesRiskExceptionWorkInboxSourceV1>();
+        // WP4: the remaining Sales approval kinds in the one Work inbox.
+        services.AddScoped<ISalesWorkInboxApprovalStoreV1, SalesWorkInboxApprovalStoreV1>();
+        services.AddScoped<IWorkInboxSourceV1, SalesRequestWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, SalesInvoiceWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, SalesSubcontractInvoiceWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, SalesCustomerReturnWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, SalesContractDiscountWorkInboxSourceV1>();
+        // SAT-D475 / SAT-D476: the request-based kinds (an expired quote or an over-delivery waits only through its request).
+        services.AddScoped<IWorkInboxSourceV1, SalesQuoteConversionRequestWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, SalesOverDeliveryRequestWorkInboxSourceV1>();
         // SALES-A1: the Sales-owned line reference port (Business 5737989917 = B) for the allocation
         // and loading consumers, over the same company-filtered store. Registered here, in the module
         // (no host file), so that a consumer module reads Sales only through this port.
         services.AddScoped<ISalesOrderLineReferencePortV1, SalesOrderLineReferencePort>();
+        // WP14 (YOL-D29): order lines by promised day for the OTIF report; no authority, creates nothing.
+        services.AddScoped<ISalesOrderPromiseReadPortV1, SalesOrderPromiseReadPort>();
         services.AddScoped<ISalesOrderCostRateSourceReadPortV1, SalesOrderCostRateSourceReadPortV1>();
         // S-3 / SAT-D175 (EK25): the Sales-owned subcontract service order read port for the Production consumer (URT-D22), over
         // the same company-filtered store; the Production lane binds its consumer to it.
@@ -120,7 +156,9 @@ public static class SalesModuleExtensions
         services.AddScoped<ISalesRiskExceptionStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         // EK56 SAT-D284: the request's within-limit refusal reads the same deterministic risk evaluation as the S-04 risk check.
         services.AddScoped<ISalesOrderRiskOutcomeSource>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
-        services.AddScoped<ISalesRiskExceptionService>(CreateRiskExceptionService);
+        services.AddScoped<SalesRiskExceptionService>(CreateRiskExceptionService);
+        services.AddScoped<ISalesRiskExceptionService>(p => p.GetRequiredService<SalesRiskExceptionService>());
+        services.AddScoped<ISalesRiskExceptionDecisionReadV1>(p => p.GetRequiredService<SalesRiskExceptionService>());
         services.AddScoped<ISalesShipmentRiskExceptionReadPortV1, SalesShipmentRiskExceptionReadPort>();
         // LOJ-D19 (SAT-D285): the usage mirror of the Logistics definite-shipment events over the Sales store, and its inbox
         // consumer. The host hands the consumer to the Work dispatcher (SAT-S10, AddSalesRiskExceptionUsageInbox) after the Logistics
@@ -131,16 +169,41 @@ public static class SalesModuleExtensions
         // evaluation as a company-scoped system read, with the shipment's risk exception embedded. Read-only; amount-free.
         services.AddScoped<ISalesShipmentRiskGateSource>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         services.AddScoped<ISalesShipmentRiskGateReadPortV1, SalesShipmentRiskGateReadPort>();
+        // WP4 (SAT-D475 / SAT-D476): the approval requests — store, service and the Logistics over-delivery gate port.
+        services.AddScoped<ISalesApprovalRequestStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
+        services.AddScoped<ISalesApprovalRequestService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
+        services.AddScoped<ISalesOverDeliveryGatePortV1, SalesOverDeliveryGatePort>();
         // API-40 (SAT-D288…SAT-D294): the customer return invoice over the Sales store and the invoice store. The Finance reversal
         // port is the Finance owner's and is NOT composed here: without it the finalisation is 503 before any read (SAT-D294).
         services.AddScoped<ISalesCustomerReturnStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
-        services.AddScoped<ISalesCustomerReturnService>(CreateCustomerReturnService);
+        services.AddScoped<SalesCustomerReturnService>(CreateCustomerReturnService);
+        services.AddScoped<ISalesCustomerReturnService>(serviceProvider => serviceProvider.GetRequiredService<SalesCustomerReturnService>());
+        services.AddScoped<ISalesCustomerReturnDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesCustomerReturnService>());
         // S-11 (SAT-D28, NS-13, SAT-D346): the sales contract over the Sales store. The discount limit source is the Settings
         // owner's and is NOT composed here: without it no limit is defined and every discount goes to approval (SAT-D346).
         services.AddScoped<ISalesContractStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
-        services.AddScoped<ISalesContractService>(CreateContractService);
+        services.AddScoped<SalesContractService>(CreateContractService);
+        services.AddScoped<ISalesContractService>(serviceProvider => serviceProvider.GetRequiredService<SalesContractService>());
+        services.AddScoped<ISalesContractDiscountDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesContractService>());
+        // WP13 (YOL-D11): the order's signed approval records over the Sales store. The Document Vault port is the host's (Api) and
+        // is NOT composed here: without it a record is 503 before anything is written (fail-closed).
+        services.AddScoped<ISalesOrderSignedApprovalStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
+        services.AddScoped<ISalesOrderSignedApprovalServiceV1>(CreateSignedApprovalService);
         return services;
     }
+
+    // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
+    // A missing Document Vault port stays null: a record fails closed (503), never a guessed document.
+    private static SalesOrderSignedApprovalService CreateSignedApprovalService(IServiceProvider serviceProvider) =>
+        new SalesOrderSignedApprovalService(
+            serviceProvider.GetRequiredService<ICompanyContext>(),
+            serviceProvider.GetRequiredService<ICurrentUser>(),
+            serviceProvider.GetRequiredService<IErpAuthorityRevalidationService>(),
+            serviceProvider.GetRequiredService<ICorrelationContext>(),
+            serviceProvider.GetRequiredService<ISalesOrderSignedApprovalStore>(),
+            serviceProvider.GetRequiredService<TimeProvider>(),
+            serviceProvider.GetService<ISalesOrderSignedApprovalDocumentPortV1>(),
+            serviceProvider.GetService<ISalesOrderCustomerAcceptanceWithSignedApprovalV1>());
 
     // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
     // A missing discount limit source stays null: "sınır tanımlı değil", every discount goes to approval (SAT-D346).
@@ -153,7 +216,7 @@ public static class SalesModuleExtensions
         serviceProvider.GetRequiredService<ISalesPartyAccountPortV1>(),
         serviceProvider.GetRequiredService<ISettingsPrerequisiteProvider>(),
         serviceProvider.GetRequiredService<TimeProvider>(),
-        serviceProvider.GetService<ISalesContractDiscountLimitSourceV1>());
+        serviceProvider.GetService<ISalesContractDiscountLimitSourceV1>()).WithContractDiscountDecisionSafety();
 
     // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
     // A missing Finance port stays null: the finalisation fails closed, never a silent admission.
@@ -165,7 +228,7 @@ public static class SalesModuleExtensions
         serviceProvider.GetRequiredService<ISalesCustomerReturnStore>(),
         serviceProvider.GetRequiredService<ISalesInvoiceStore>(),
         serviceProvider.GetRequiredService<TimeProvider>(),
-        serviceProvider.GetService<ISalesCustomerReturnFinancePortV1>());
+        serviceProvider.GetService<ISalesCustomerReturnFinancePortV1>()).WithCustomerReturnDecisionSafety();
 
     // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
     private static SalesRiskExceptionService CreateRiskExceptionService(IServiceProvider serviceProvider) => new SalesRiskExceptionService(
@@ -176,7 +239,7 @@ public static class SalesModuleExtensions
         serviceProvider.GetRequiredService<ISalesRiskExceptionStore>(),
         serviceProvider.GetRequiredService<ISalesOrderDraftStore>(),
         serviceProvider.GetRequiredService<TimeProvider>(),
-        serviceProvider.GetRequiredService<ISalesOrderRiskOutcomeSource>());
+        serviceProvider.GetRequiredService<ISalesOrderRiskOutcomeSource>()).WithRiskExceptionDecisionSafety();
 
     // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
     // A missing Logistics port stays null: the overdue check answers Unavailable, never a silent zero.
@@ -333,7 +396,8 @@ public static class SalesModuleExtensions
         invoicedQuantities: serviceProvider.GetService<ISalesOrderInvoicedQuantityReadPortV1>(),
         // SAT-D437 (AK-4): the Product owner's theoretical kg/unit read, pinned on piece lines at the internal approval. Absent, a
         // piece line's approval is refused (fail-closed); kilogram lines never read it.
-        kilogramsPerUnitSource: serviceProvider.GetService<GoymenERP.Modules.Product.Application.Contracts.IProductTheoreticalKilogramsPerUnitReadPortV1>());
+        kilogramsPerUnitSource: serviceProvider.GetService<GoymenERP.Modules.Product.Application.Contracts.IProductTheoreticalKilogramsPerUnitReadPortV1>(),
+        partyRiskV2: serviceProvider.GetService<ISalesPartyRiskReadPortV2>());
 
     /// <summary>Applies Sales's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializeSalesModuleAsync(

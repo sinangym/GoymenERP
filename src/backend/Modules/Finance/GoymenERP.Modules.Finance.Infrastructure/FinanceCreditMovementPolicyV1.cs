@@ -5,7 +5,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// <summary>Source shape only. It calculates neither interest nor tax, bank net, exchange rate or installment settlement.</summary>
 public static class FinanceCreditMovementPolicyV1
 {
-    private static readonly HashSet<string> Kinds = ["principal", "interest", "bsmv", "kkdf", "commission", "fee"];
+    private static readonly HashSet<string> Kinds = ["principal", "interest", "bsmv", "kkdf", "commission", "fee", "vat"];
     public static IReadOnlyList<ValidationIssue> Validate(CreditMovementProposeV1 value)
     {
         var issues = new List<ValidationIssue>();
@@ -18,7 +18,7 @@ public static class FinanceCreditMovementPolicyV1
         if (value.ReplacesOpeningMovementId is null && value.AccountingDate != value.TransactionDate)
             Issue("accountingDate", "credit_movement_date_must_equal_transaction_date");
         if (!Text(value.Reason, 1000)) Issue("reason", "credit_movement_reason_required");
-        if (value.Components is null || value.Components.Count is < 1 or > 6 || value.Components.Any(x => x is null))
+        if (value.Components is null || value.Components.Count is < 1 or > 7 || value.Components.Any(x => x is null))
             Issue("components", "credit_movement_components_required");
         else
         {
@@ -38,12 +38,19 @@ public static class FinanceCreditMovementPolicyV1
                 Issue("components", "credit_accrual_cannot_change_principal");
         }
         if (value.BankEffect is { } bank && (bank.BankAccountId == Guid.Empty || !Amount(bank.Amount, false) || !Text(bank.SourceReference, 200)
-            || value.Kind is not (CreditMovementKindV1.Drawdown or CreditMovementKindV1.Repayment)))
+            || value.Kind is not (CreditMovementKindV1.Drawdown or CreditMovementKindV1.Repayment
+                or CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment)))
             Issue("bankEffect", "credit_movement_bank_effect_invalid");
         if (value.ReplacesOpeningMovementId is { } replaces && (replaces == Guid.Empty || value.Kind != CreditMovementKindV1.OpeningBalance
             || !Text(value.ExpectedOpeningMovementVersion, 64))) Issue("replacesOpeningMovementId", "credit_opening_correction_invalid");
         if (value.ReplacesOpeningMovementId is null && value.ExpectedOpeningMovementVersion is not null)
             Issue("expectedOpeningMovementVersion", "credit_opening_correction_invalid");
+        if (value.Kind == CreditMovementKindV1.NonCashCompensation)
+            issues.AddRange(FinanceCreditNonCashActualPolicyV1.ValidateCompensation(value, value.NonCashActual));
+        else if (value.Kind == CreditMovementKindV1.NonCashRepayment)
+            issues.AddRange(FinanceCreditNonCashActualPolicyV1.ValidateRepayment(value, value.NonCashActual));
+        else if (value.NonCashActual is not null)
+            Issue("nonCashActual", FinanceCreditNonCashActualPolicyV1.InvalidActualCode);
         return issues;
     }
     internal static bool Text(string? value, int maximum) => !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim();

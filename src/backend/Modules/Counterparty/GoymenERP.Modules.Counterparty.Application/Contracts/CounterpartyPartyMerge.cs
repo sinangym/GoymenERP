@@ -25,11 +25,22 @@ public static class CounterpartyPartyMergePermissionsV1
 /// </summary>
 public interface ICounterpartyPartyMergeService
 {
+    /// <summary>All selected-pair holding accounts, released only after both native permissions in every holding company.</summary>
+    Task<CounterpartyPartyMergePreviewResultV1> PreviewMergeAsync(Guid survivorPartyId,
+        PreviewCounterpartyPartyMergeV1 command, CancellationToken cancellationToken) =>
+        Task.FromResult(new CounterpartyPartyMergePreviewResultV1(CounterpartyPartyMergePreviewStatusV1.Unavailable, null));
+
     /// <summary>
     /// The party's merge state, its same-number duplicate candidates in the active company and whether this reader may
     /// approve a merge here; null when the active company holds no account for the party.
     /// </summary>
     Task<CounterpartyPartyMergeView?> GetMergeAsync(Guid partyId, CancellationToken cancellationToken);
+
+    /// <summary>Reads only an original exact native command receipt; missing proof never creates a merge or refusal receipt.</summary>
+    Task<CounterpartyCommandExecution> ReplayMergeAsync(
+        Guid survivorPartyId, ApproveCounterpartyPartyMerge command,
+        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken) =>
+        throw new ArgumentException(CounterpartyPartyMergeTextsV1.PreviewRequired);
 
     /// <summary>Merges <see cref="ApproveCounterpartyPartyMerge.MergedPartyId"/> into the route's surviving party.</summary>
     Task<CounterpartyCommandExecution> ApproveMergeAsync(

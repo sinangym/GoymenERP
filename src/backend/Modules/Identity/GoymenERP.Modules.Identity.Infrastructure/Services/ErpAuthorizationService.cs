@@ -104,10 +104,14 @@ internal sealed class ErpAuthorizationService(
         return scope.IsGranted;
     }
 
-    private async Task<IReadOnlyList<AuthorizationSnapshotProjection>> ReadSnapshotRowsAsync(
-        Guid userId,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
+    private Task<IReadOnlyList<AuthorizationSnapshotProjection>> ReadSnapshotRowsAsync(
+        Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        ReadSnapshotRowsAsync(dbContext, userId, now, cancellationToken);
+
+    // The transaction-bound Identity owner uses the exact same native predicate/projection.
+    // Capability cache and canonical revision semantics remain unchanged.
+    internal static async Task<IReadOnlyList<AuthorizationSnapshotProjection>> ReadSnapshotRowsAsync(
+        IdentityDbContext dbContext, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         async Task<List<AuthorizationSnapshotProjection>> ReadAsync()
         {
@@ -139,7 +143,8 @@ internal sealed class ErpAuthorizationService(
                         role.Version,
                         role.Code,
                         scope.ScopeType,
-                        scope.ScopeId))
+                        scope.ScopeId,
+                        assignment.ValidUntilUtc))
                 .Distinct()
                 .ToListAsync(cancellationToken);
         }
@@ -152,7 +157,7 @@ internal sealed class ErpAuthorizationService(
         return await ReadAsync();
     }
 
-    private static AuthorizationSnapshot BuildSnapshot(
+    internal static AuthorizationSnapshot BuildSnapshot(
         Guid userId,
         Guid companyId,
         IReadOnlyCollection<string> requestedPermissions,
@@ -270,6 +275,30 @@ internal sealed class ErpAuthorizationService(
         return await ReadAndCachePermissionScopeAsync((userId, companyId, permission), cancellationToken);
     }
 
+    public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(
+        IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(permissions);
+        cancellationToken.ThrowIfCancellationRequested();
+        var requested = permissions.Order(StringComparer.Ordinal).ToArray();
+        if (requested.Length == 0 || requested.Any(p => string.IsNullOrWhiteSpace(p) || p != p.Trim() || !ErpPermissions.IsKnown(p))
+            || requested.Distinct(StringComparer.Ordinal).Count() != requested.Length)
+            return null;
+        var actor = currentUser.UserId;
+        bool SameActor() => currentUser.IsAuthenticated && currentUser.UserId == actor
+            && currentUser.CanAccessCompany(companyId);
+        if (companyId == Guid.Empty || !Guid.TryParse(actor, out var userId) || userId == Guid.Empty || !SameActor()) return null;
+        // Reuse the native single-statement/RCSI projection, never the cached capability rowset.
+        snapshotReadObserver?.ObserveDatabaseRead();
+        var rows = await ReadSnapshotRowsAsync(userId, DateTimeOffset.UtcNow, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!SameActor()) return null;
+        var snapshot = BuildSnapshot(userId, companyId, requested, rows);
+        foreach (var permission in requested)
+            _requestCache[(userId, companyId, permission)] = snapshot.PermissionScopes[permission];
+        return new AuthorityRevalidationBatch(companyId, actor!, snapshot);
+    }
+
     /// <summary>
     /// Reads active role membership without joining RolePermissions. This is deliberately not part
     /// of the permission cache: persona fences need the assignment that stands now, including when
@@ -381,7 +410,7 @@ internal sealed class ErpAuthorizationService(
         AccessScopeType Type,
         Guid Id);
 
-    private sealed record AuthorizationSnapshotProjection(
+    internal sealed record AuthorizationSnapshotProjection(
         string? Permission,
         Guid CompanyId,
         Guid AssignmentId,
@@ -390,5 +419,6 @@ internal sealed class ErpAuthorizationService(
         long RoleVersion,
         string RoleCode,
         AccessScopeType ScopeType,
-        Guid ScopeId);
+        Guid ScopeId,
+        DateTimeOffset? ValidUntilUtc);
 }

@@ -1,4 +1,5 @@
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
+using GoymenERP.Modules.AiKnowledge.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
@@ -9,6 +10,7 @@ using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 using GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Identity.Domain.Assignments;
 using GoymenERP.Modules.Organization.Infrastructure.Persistence;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
@@ -16,6 +18,7 @@ using GoymenERP.Modules.Sales.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Infrastructure.Persistence;
 using GoymenERP.Modules.Identity.Infrastructure.Persistence;
 using GoymenERP.Modules.SecurityEvents.Infrastructure.Persistence;
+using GoymenERP.Modules.Reporting.Infrastructure.Persistence;
 using GoymenERP.Modules.Work.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -86,6 +89,9 @@ public sealed class GoymenErpApiFactory : WebApplicationFactory<Program>
     /// </summary>
     internal static void UseInMemoryDatabases(IServiceCollection services, string databaseName)
     {
+        // SENTETIK host protocol fixture only. Production Finance registers no evidence issuer or fallback.
+        // Bank-proof absence tests explicitly remove this synthetic issuer before resolving native services.
+        services.TryAddSingleton<IFinanceBankTransactionEvidenceV1, SyntheticFinanceBankEvidence>();
         services.RemoveAll<DbContextOptions<OrganizationDbContext>>();
         services.RemoveAll<IDbContextOptionsConfiguration<OrganizationDbContext>>();
         services.AddDbContext<OrganizationDbContext>((serviceProvider, options) =>
@@ -186,12 +192,28 @@ public sealed class GoymenErpApiFactory : WebApplicationFactory<Program>
             options.UseInMemoryDatabase($"{databaseName}-work")
                 .AddInterceptors(serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>()));
 
+        // The report centre is host-wired since WP14; without this the in-memory host would try to
+        // migrate it against the placeholder SQL connection string at startup.
+        services.RemoveAll<DbContextOptions<ReportingDbContext>>();
+        services.RemoveAll<IDbContextOptionsConfiguration<ReportingDbContext>>();
+        services.AddDbContext<ReportingDbContext>((serviceProvider, options) =>
+            options.UseInMemoryDatabase($"{databaseName}-reporting")
+                .AddInterceptors(serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>()));
+
         // The document vault is host-wired since ERP-000G / AT-065; without this the in-memory host
         // would try to migrate it against the placeholder SQL connection string at startup.
         services.RemoveAll<DbContextOptions<DocumentsDbContext>>();
         services.RemoveAll<IDbContextOptionsConfiguration<DocumentsDbContext>>();
         services.AddDbContext<DocumentsDbContext>((serviceProvider, options) =>
             options.UseInMemoryDatabase($"{databaseName}-documents")
+                .AddInterceptors(serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>()));
+
+        // WP-A4: the AI knowledge approvals are host-wired; without this the in-memory host would try to migrate them
+        // against the placeholder SQL connection string at startup.
+        services.RemoveAll<DbContextOptions<AiKnowledgeDbContext>>();
+        services.RemoveAll<IDbContextOptionsConfiguration<AiKnowledgeDbContext>>();
+        services.AddDbContext<AiKnowledgeDbContext>((serviceProvider, options) =>
+            options.UseInMemoryDatabase($"{databaseName}-ai-knowledge")
                 .AddInterceptors(serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>()));
     }
 

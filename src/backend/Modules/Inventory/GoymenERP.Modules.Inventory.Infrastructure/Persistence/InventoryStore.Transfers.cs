@@ -605,13 +605,15 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
         if (limit is < 1 or > 50) throw TransferError(400, InventoryTransferCodesV1.ValidationFailed);
         var rows = await dbContext.Transfers.AsNoTracking().OrderByDescending(row => row.PlannedAtUtc)
             .ThenBy(row => row.Id).Take(limit + 1).ToListAsync(cancellationToken);
+        if (rows.Any(row => row.QuantityKind is not (1 or 2))) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         var ids = rows.Take(limit).Select(row => row.Id).ToArray();
         var dispatches = await dbContext.TransferDispatches.AsNoTracking().Where(row => ids.Contains(row.TransferId))
             .ToDictionaryAsync(row => row.TransferId, row => row.DispatchedAtUtc, cancellationToken);
         return new(companyContext.CompanyId, [.. rows.Take(limit).Select(row => new InventoryTransferListItemV1(
             row.Id, row.CompanyId, row.Version.ToString(CultureInfo.InvariantCulture),
             ((InventoryTransferStatus)row.Status).ToString(), row.SourceLocationId, row.DestinationLocationId,
-            row.PlannedAtUtc, dispatches.TryGetValue(row.Id, out var dispatched) ? dispatched : null))], rows.Count > limit);
+            row.PlannedAtUtc, dispatches.TryGetValue(row.Id, out var dispatched) ? dispatched : null,
+            row.QuantityKind == 2 ? "BaseUnit" : null))], rows.Count > limit);
     }
 
     private async Task StageTransferMovementAsync(
@@ -706,6 +708,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
     {
         var row = await dbContext.Transfers.AsNoTracking().SingleAsync(candidate => candidate.Id == transferId,
             cancellationToken);
+        if (row.QuantityKind != 1) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         var lines = await dbContext.TransferLines.AsNoTracking().Where(line => line.TransferId == transferId)
             .OrderBy(line => line.Sequence).ToListAsync(cancellationToken);
         var dispatch = await dbContext.TransferDispatches.AsNoTracking()
@@ -980,15 +983,24 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
         CancellationToken cancellationToken)
     {
         var labelIds = lines.Select(line => line.LabelId).ToArray();
-        var labelCount = await dbContext.Labels.AsNoTracking()
-            .CountAsync(row => labelIds.Contains(row.Id), cancellationToken);
+        var labels = await dbContext.Labels.AsNoTracking()
+            .Where(row => labelIds.Contains(row.Id))
+            .Select(row => new { row.Id, row.StockQuantityKind }).ToArrayAsync(cancellationToken);
         var sourceExists = await dbContext.Set<OrganizationLocationReference>().AsNoTracking()
             .AnyAsync(row => row.CompanyId == companyId && row.Id == sourceLocationId, cancellationToken);
         await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
 
-        if (labelCount != labelIds.Length)
+        if (labels.Length != labelIds.Length)
         {
             throw TransferError(404, InventoryTransferCodesV1.LabelNotFound);
+        }
+
+        // V1 plan quantities and every later dispatch/receipt row are kilograms. A base label cannot acquire
+        // an invented KG plan merely because no physical effect is written until dispatch. Its immutable
+        // quantity kind must be supported before creating the plan, command receipt or audit record.
+        if (labels.Any(label => label.StockQuantityKind != 1))
+        {
+            throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         }
 
         if (!sourceExists)

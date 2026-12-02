@@ -34,7 +34,7 @@ namespace GoymenERP.Modules.Sales.Application;
 /// The contract is a separate record: no order, quote or price is read or changed. The agreement price tier (SAT-D58) is not
 /// evaluated here.
 /// </summary>
-public sealed class SalesContractService(
+public sealed partial class SalesContractService(
     ICompanyContext companyContext,
     ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority,
@@ -172,7 +172,14 @@ public sealed class SalesContractService(
         return new SalesContractListResponse([.. items.Select(item => View(item, today, disclosure))]);
     }
 
-    private async Task<SalesContractCommandResult> DecideAsync(Guid contractId, SalesDraftStateCommandRequest? request,
+    private Task<SalesContractCommandResult> DecideAsync(Guid contractId, SalesDraftStateCommandRequest? request,
+        string commandName, SalesCommandMetadata metadata, Action<SalesContract, string, long, DateTimeOffset> decide,
+        SalesDraftStateAudit audit, CancellationToken cancellationToken) => contractDiscountDecisionSafety
+            ? RunContractDiscountDecisionAsync(contractId, request ?? throw new ArgumentNullException(nameof(request)),
+                commandName, metadata, decide, audit, cancellationToken)
+            : DecideCoreAsync(contractId, request, commandName, metadata, decide, audit, cancellationToken);
+
+    private async Task<SalesContractCommandResult> DecideCoreAsync(Guid contractId, SalesDraftStateCommandRequest? request,
         string commandName, SalesCommandMetadata metadata, Action<SalesContract, string, long, DateTimeOffset> decide,
         SalesDraftStateAudit audit, CancellationToken cancellationToken)
     {
@@ -601,11 +608,11 @@ public sealed class SalesContractService(
 
     private static SalesDraftServiceException Store(SalesDraftStoreException exception) => exception.Code switch
     {
-        SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch),
-        SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange),
-        SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden"),
-        SalesDraftStoreCodes.ValueDoesNotFit => new SalesDraftServiceException(422, "validation_failed", [new("contract", exception.Code)]),
-        _ => new SalesDraftServiceException(503, "service_unavailable"),
+        SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch, innerException: exception),
+        SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange, innerException: exception),
+        SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden", innerException: exception),
+        SalesDraftStoreCodes.ValueDoesNotFit => new SalesDraftServiceException(422, "validation_failed", [new("contract", exception.Code)], innerException: exception),
+        _ => new SalesDraftServiceException(503, "service_unavailable", innerException: exception),
     };
 
     private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes);

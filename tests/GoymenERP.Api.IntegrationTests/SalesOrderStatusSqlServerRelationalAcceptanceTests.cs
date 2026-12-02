@@ -36,7 +36,8 @@ namespace GoymenERP.Api.IntegrationTests;
 /// company's delivery tolerance from the REAL Settings Sales policy record (<see cref="ApprovedSalesPolicyCatalog"/>, SAT-D5
 /// 1 / 2 / 3 % for GDC from 2026-10-25): half shipped is partial and not banded (SAT-D16); 99.5 of 100 kg is within 1 % and
 /// "Completed" (SAT-D5); an order whose business date precedes every approved tolerance is "PolicyUnavailable" — never a
-/// default. Source, invoicing and financial closure are "NoSource". The read writes nothing in any module; another company's
+/// default. Unapproved shipment evidence keeps source/invoicing open and financial closure unreadable.
+/// The read writes nothing in any module; another company's
 /// shipments never reach the order and another company cannot read it (404); without the draft read it is 403.
 /// <para>
 /// The Sales drafts are stored and approved through the real Sales store from ISOLATED SYNTHETIC owner snapshots (the
@@ -87,7 +88,8 @@ public sealed class SalesOrderStatusSqlServerRelationalAcceptanceTests
         Assert.Equal(("4", "Rev.0", "Active", "Approved", "NotRequired"), (status.GetProperty("draftVersion").GetString(),
             status.GetProperty("revision").GetString(), State(status, "lifecycle"), State(status, "internalApproval"),
             State(status, "customerAcceptance")));
-        Assert.Equal(("NoSource", "NoSource", "NoSource"), (State(status, "source"), State(status, "invoicing"), State(status, "financialClosure")));
+        // The real composed owner sees physical shipment quantity without an approved note; this is not a missing owner.
+        Assert.Equal(("Partial", "Partial", "Unreadable"), (State(status, "source"), State(status, "invoicing"), State(status, "financialClosure")));
         Assert.Equal("Partial", State(status, "realization"));
         Assert.Equal(JsonValueKind.False, status.GetProperty("realization").GetProperty("warning").ValueKind);
         // The tolerance is the REAL approved GDC record, asked for the order's business date.
@@ -112,9 +114,10 @@ public sealed class SalesOrderStatusSqlServerRelationalAcceptanceTests
             completed.GetProperty("realization").GetProperty("basisRevision").GetString()));
         Assert.Equal((orderLine.Id.ToString("D"), "100", "99.5", "0", "Completed", "Under", "0.5", "Within", null), Line(completed));
         // SAT-D32 "tüm eksenler": approved, acceptance not required and realization complete, but source, invoicing and
-        // financial closure have no owner on main (NoSource is never complete) — NOT ready to close; and nothing closes the
+        // financial closure still lack approved shipment/invoice evidence — NOT ready to close; nothing closes the
         // order: the stored lifecycle stays Draft (1).
-        Assert.Equal(("NoSource", "NoSource", "NoSource"), (State(completed, "source"), State(completed, "invoicing"),
+        // The real composed owner sees physical shipment quantity without an approved note; this is not a missing owner.
+        Assert.Equal(("Partial", "Partial", "Unreadable"), (State(completed, "source"), State(completed, "invoicing"),
             State(completed, "financialClosure")));
         Assert.Equal(JsonValueKind.False, completed.GetProperty("readyToClose").ValueKind);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT [State] FROM [sales].[Drafts] WHERE [Id] = @id", ("@id", draft.Id)));

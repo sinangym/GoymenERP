@@ -25,7 +25,8 @@ export type AllocationSettlement =
 function resourceAnswers(request: AllocationCommandRequest, resource: FinanceAllocation): boolean {
   if (resource.id !== request.body.allocationId) return false
   if (request.operation === 'allocation-release') return resource.status === 'Released'
-  return resource.status === 'Active' && resource.sourceId === request.body.sourceId &&
+    && (resource.releaseEconomicDate ?? undefined) === request.body.economicDate
+  return resource.status === 'Active' && (resource.economicDate ?? undefined) === request.body.economicDate && resource.sourceId === request.body.sourceId &&
     resource.openItemId === request.body.openItemId
     && (request.body.allocationAccountId === undefined || (resource.allocationAccountId === request.body.allocationAccountId
       && resource.allocationPartyId === request.body.allocationPartyId))

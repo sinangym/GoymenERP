@@ -1,4 +1,7 @@
+using GoymenERP.BuildingBlocks.Ai;
+using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Ai;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -54,7 +57,8 @@ public static class AccountingModuleExtensions
         services.AddScoped<IAccountingPeriodStore>(serviceProvider => serviceProvider.GetRequiredService<AccountingStore>());
         services.AddScoped<IAccountingPostingStore>(serviceProvider => serviceProvider.GetRequiredService<AccountingStore>());
         services.AddScoped<IAccountingCommandLog>(serviceProvider => serviceProvider.GetRequiredService<AccountingStore>());
-        services.AddScoped<IAccountingNormalJournalDraftStore>(serviceProvider => serviceProvider.GetRequiredService<AccountingStore>());
+        services.AddScoped<IAccountingNormalJournalDraftStore>(serviceProvider =>
+            serviceProvider.GetRequiredService<AccountingStore>().WithNormalDraftApprovalSafety());
         services.AddScoped<IAccountingJournalReversalProposalStoreV1>(serviceProvider =>
             serviceProvider.GetRequiredService<AccountingStore>());
         services.TryAddSingleton<IApprovedAccountingSourcePackageParserV1,
@@ -74,6 +78,8 @@ public static class AccountingModuleExtensions
             FinanceFinancialMovementNormalJournalSourceProviderV1>();
         services.AddScoped<NormalJournalDraftApprovalPolicyV1>();
         services.AddScoped<NormalJournalDraftServiceV1>();
+        services.AddScoped<INormalJournalDraftDecisionReadV1>(serviceProvider =>
+            serviceProvider.GetRequiredService<NormalJournalDraftServiceV1>());
         services.AddScoped<INormalJournalDraftLifecycleV1>(serviceProvider =>
             serviceProvider.GetRequiredService<NormalJournalDraftServiceV1>());
         services.AddScoped<NormalJournalDraftPublicServiceV1>();
@@ -81,10 +87,13 @@ public static class AccountingModuleExtensions
         services.AddScoped<NormalJournalDraftAccountReadServiceV1>();
         services.AddScoped<NormalJournalDraftSourceReadServiceV1>();
         services.AddScoped<AccountingJournalReversalServiceV1>();
+        services.AddScoped<IAccountingJournalReversalDecisionReadV1>(provider => provider.GetRequiredService<AccountingJournalReversalServiceV1>());
         services.AddScoped<IAccountingJournalReversalLifecycleV1>(serviceProvider =>
             serviceProvider.GetRequiredService<AccountingJournalReversalServiceV1>());
         services.AddScoped<AccountingJournalReversalPublicServiceV1>();
         services.AddScoped<ApprovedAccountingSourceCatalogServiceV1>();
+        services.AddScoped<IApprovedAccountingSourceCatalogDecisionReadV1>(serviceProvider =>
+            serviceProvider.GetRequiredService<ApprovedAccountingSourceCatalogServiceV1>());
         // FIN-S16 (M-05): the read-only active account plan; no bypass, no permission granted here.
         services.AddScoped<IActiveAccountPlanReaderV1, ApprovedActiveAccountPlanReaderV1>();
         services.AddScoped<AccountPlanReadServiceV1>();
@@ -95,6 +104,8 @@ public static class AccountingModuleExtensions
         services.AddScoped<IAccountingPostingAccountMappingResolverV1>(serviceProvider =>
             serviceProvider.GetRequiredService<AccountingPostingAccountMappingStoreV1>());
         services.AddScoped<AccountingPostingAccountMappingServiceV1>();
+        services.AddScoped<IAccountingPostingAccountMappingDecisionReadV1>(serviceProvider =>
+            serviceProvider.GetRequiredService<AccountingPostingAccountMappingServiceV1>());
         // B-04b: the source document acceptance port. The authority measurement is host-provided (never registered here:
         // with none composed the port answers Unavailable); no permission and no grant are added.
         services.TryAddScoped<IAccountingSourceDocumentAdmissionAuthorityV1,
@@ -103,16 +114,28 @@ public static class AccountingModuleExtensions
         services.AddScoped<IAccountingSourceDocumentAdmissionPortV1, AccountingSourceDocumentAdmissionServiceV1>();
         services.AddScoped<IAccountingSourceVoucherStoreV1, AccountingSourceVoucherStoreV1>();
         services.AddScoped<AccountingSourceVoucherServiceV1>();
+        services.AddScoped<IAccountingSourceVoucherDecisionReadV1>(sp => sp.GetRequiredService<AccountingSourceVoucherServiceV1>());
         services.TryAddScoped<IAccountingSourceInvoiceCancellationAuthorityV1, UnavailableAccountingSourceInvoiceCancellationAuthorityV1>();
         services.AddScoped<IAccountingSourceInvoiceCancellationStoreV1, AccountingSourceInvoiceCancellationStoreV1>();
         services.AddScoped<IAccountingSourceInvoiceCancellationPortV1, AccountingSourceInvoiceCancellationServiceV1>();
         services.AddScoped<AccountingApiService>();
+        services.AddScoped<IAccountingPeriodDecisionReadV1>(provider => provider.GetRequiredService<AccountingApiService>());
+        // WP-A3c: the narrow read view of the same authorized service, and the Accounting READ tools of the AI catalog.
+        // Registration only makes them candidates of the default-deny catalog; Ai:AllowedTools stays empty.
+        services.AddScoped<IAccountingOwnerReadV1>(provider => provider.GetRequiredService<AccountingApiService>());
+        services.AddScoped<IAiOwnerToolV1, AccountingPeriodStatusAiTool>();
+        services.AddScoped<IAiOwnerToolV1, AccountingPostingQueuesAiTool>();
+        services.AddScoped<IAiOwnerToolV1, AccountingPeriodJournalsAiTool>();
         services.AddScoped<IManufacturingCostDifferenceStoreV1, ManufacturingCostDifferenceStoreV1>();
         services.AddScoped<ManufacturingPostedCostAttributionStoreV1>();
         services.AddScoped<IPostedManufacturingShipmentCostReaderV1>(provider => provider.GetRequiredService<ManufacturingPostedCostAttributionStoreV1>());
         services.AddScoped<ManufacturingCostDifferenceServiceV1>();
+        services.AddScoped<IManufacturingCostDifferenceDecisionReadV1>(serviceProvider =>
+            serviceProvider.GetRequiredService<ManufacturingCostDifferenceServiceV1>());
         services.AddScoped<IInvoiceLineCogsCorrectionStoreV1, InvoiceLineCogsCorrectionStoreV1>();
         services.AddScoped<InvoiceLineCogsCorrectionServiceV1>();
+        services.AddScoped<IInvoiceLineCogsDecisionReadV1>(serviceProvider =>
+            serviceProvider.GetRequiredService<InvoiceLineCogsCorrectionServiceV1>());
         services.AddScoped<ICreditMovementProposalStoreV1, CreditMovementProposalStoreV1>();
         services.AddScoped<CreditMovementProposalServiceV1>();
         services.AddScoped<IFinanceJournalSourceStoreV1, FinanceJournalSourceStoreV1>();
@@ -120,6 +143,20 @@ public static class AccountingModuleExtensions
         services.AddScoped<FinanceJournalSourceInboxConsumerV1>();
         services.AddScoped<GoymenERP.Modules.Accounting.Application.Inbox.CreditMovementProposalInboxConsumerV1>();
         services.AddScoped<GoymenERP.Modules.Accounting.Application.Inbox.ManufacturingCostDifferenceInboxConsumerV1>();
+        // W1-A (AI-D31): Accounting's own pending approvals for the Work inbox. Read-only, company-wide approvers only.
+        services.AddScoped<WorkInbox.AccountingWorkInboxFence>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingPeriodOpeningWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingPeriodReopeningWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingNormalJournalDraftWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingJournalReversalWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingApprovedSourceCatalogWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingPostingAccountMappingWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingManufacturingCostDifferenceWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingInvoicedShipmentCostWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingPurchaseCostDifferenceWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingInventoryCostCancellationWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.AccountingSourceVoucherWorkInboxSourceV1>();
         return services;
     }
 

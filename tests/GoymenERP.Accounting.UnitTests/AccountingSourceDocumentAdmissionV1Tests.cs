@@ -455,6 +455,8 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
 
         public CollectingAudit Audit { get; } = new();
 
+        public AccountingFiscalClassificationAdmissionV1? FiscalClassifications { get; set; }
+
         public Harness ForCompany(Guid companyId) => new(root, database) { company = companyId };
 
         public async Task<AccountingSourceDocumentAdmissionAnswerV1> AdmitAsync(AccountingSourceDocumentAdmissionRequestV1 request)
@@ -467,8 +469,27 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
 
             await using var db = NewContext(companyContext);
             var store = new AccountingSourceDocumentAdmissionStoreV1(db, companyContext, Audit, new FixedTimeProvider(Now));
-            var service = new AccountingSourceDocumentAdmissionServiceV1(store, Mappings, Authority, companyContext, new FixedCorrelation(ResolveCorrelation));
+            var service = new AccountingSourceDocumentAdmissionServiceV1(store, Mappings, Authority, companyContext, new FixedCorrelation(ResolveCorrelation), FiscalClassifications);
             return await service.AdmitAsync(request);
+        }
+
+        public async Task SeedFiscalClassificationAsync(AccountingFiscalClassificationRevisionV1 record)
+        {
+            var context = new CompanyContext(); context.Set(company);
+            await using var db = NewContext(context);
+            var json = System.Text.Json.JsonSerializer.Serialize(record, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            db.FiscalClassificationRevisions.Add(new() { CompanyId = company, SourceDocumentId = record.Source.SourceDocumentId!.Value,
+                SourceLineId = record.Source.SourceLineId, Version = record.Version, RecordJson = json,
+                RecordHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json))).ToLowerInvariant() });
+            await db.SaveChangesAsync();
+        }
+
+        public async Task<AccountingFiscalClassificationPostingStateV1?> PostingStateAsync(AccountingSourceDocumentAdmissionRequestV1 request)
+        {
+            var context = new CompanyContext(); context.Set(company);
+            await using var db = NewContext(context);
+            return await new AccountingFiscalClassificationPostingStateReaderV1(db, context).ReadAsync(company,
+                request.InvoiceId, request.FinalizedVersion, request.SourceDocumentId);
         }
 
         public Task<List<AccountingSourceDocumentAdmissionRow>> AdmissionsAsync() =>

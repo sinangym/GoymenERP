@@ -140,6 +140,8 @@ public sealed class AccountingPostingAccountMappingHttpAcceptanceTests(GoymenErp
             """{"expectedVersion":1,"expectedActiveMappingVersion":0}""", "k-self");
         Assert.Equal(HttpStatusCode.Forbidden, self.StatusCode);
         await AssertNoResourceAsync(self);
+        Assert.Equal(1, store.Writes);
+        Assert.Null(await store.ReadActiveAsync());
 
         using var read = await client.GetAsync(Path + "/1");
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
@@ -205,6 +207,16 @@ public sealed class AccountingPostingAccountMappingHttpAcceptanceTests(GoymenErp
         public bool Fail { get; init; }
         public int Writes { get; private set; }
         public List<AccountingCommandRecord> Log { get; } = [];
+
+        // Exercise the HTTP/service refusal inside the store's activation boundary.
+        // Successful activation and its transactional owner remain covered by real SQL.
+        public async Task<AccountingApiResult<AccountingPostingAccountMappingViewV1>> RunActivationAsync(
+            Func<bool, Task<AccountingApiResult<AccountingPostingAccountMappingViewV1>>> attempt,
+            Func<CancellationToken, Task> freshFence, CancellationToken token = default)
+        {
+            await freshFence(token);
+            return await attempt(false);
+        }
 
         public Task<AccountingPostingAccountMappingRecordV1?> ReadAsync(long mappingVersion,
             CancellationToken cancellationToken = default) =>

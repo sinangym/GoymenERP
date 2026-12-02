@@ -66,8 +66,10 @@ public sealed class InventoryMovementCostModelTests
         var model = context.GetService<IDesignTimeModel>().Model;
         var stamp = model.FindEntityType(typeof(MovementCostStampRow))!;
         Assert.Equal(["CompanyId", "MovementId", "LineNumber", "CurrencyId"], stamp.FindPrimaryKey()!.Properties.Select(p => p.Name));
-        var line = Assert.Single(stamp.GetForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(MovementLineRow));
+        var line = Assert.Single(stamp.GetForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(MovementLineStorageRow));
+        Assert.Equal(typeof(MovementLineStorageRow), model.FindEntityType(typeof(MovementLineRow))!.GetRootType().ClrType);
         Assert.Equal(["CompanyId", "MovementId", "LineNumber"], line.Properties.Select(p => p.Name));
+        Assert.Equal(["CompanyId", "MovementId", "LineNumber"], line.PrincipalKey.Properties.Select(p => p.Name));
         Assert.Equal(DeleteBehavior.Restrict, line.DeleteBehavior);
         Assert.Equal("varchar(64)", stamp.FindProperty(nameof(MovementCostStampRow.Amount))!.GetColumnType());
         Assert.Contains(stamp.GetCheckConstraints(), c => c.Name == "CK_MovementCostStamps_Currency" && c.Sql.Contains("[EntryExchangeRate] > 0", StringComparison.Ordinal));

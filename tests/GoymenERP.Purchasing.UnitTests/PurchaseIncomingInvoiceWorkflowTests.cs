@@ -7,7 +7,7 @@ using GoymenERP.Modules.Purchasing.Domain.Invoices;
 
 namespace GoymenERP.Purchasing.UnitTests;
 
-public sealed class PurchaseIncomingInvoiceWorkflowTests
+public sealed partial class PurchaseIncomingInvoiceWorkflowTests
 {
     private static readonly Guid Company = Guid.Parse("b0d19f04-3b9d-4871-9ca6-c0ba77c12760");
     private static readonly DateTimeOffset Now = new(2026, 11, 17, 10, 0, 0, TimeSpan.Zero);
@@ -251,7 +251,7 @@ public sealed class PurchaseIncomingInvoiceWorkflowTests
     private static PurchasingCommandMetadata Metadata(string key) => new("SENTETIK-" + key, "SENTETIK-correlation", "SENTETIK-cause", Now);
     private sealed class World
     {
-        public World(bool withVariance = false, bool recorded = false) { Company.Set(PurchaseIncomingInvoiceWorkflowTests.Company); Store = new(Invoice(withVariance, !recorded)); }
+        public World(bool withVariance = false, bool recorded = false) { Company.Set(PurchaseIncomingInvoiceWorkflowTests.Company); Store = new(Invoice(withVariance, !recorded)); Authority.ActorSource = () => User.Actor; }
         public MutableCompany Company { get; } = new();
         public UserStub User { get; } = new();
         public Authority Authority { get; } = new();
@@ -290,10 +290,34 @@ public sealed class PurchaseIncomingInvoiceWorkflowTests
     }
     private sealed class Authority : IErpAuthorityRevalidationService
     {
+        public Func<string> ActorSource { get; set; } = () => "SENTETIK-actor";
+        public string? BatchFault { get; set; }
+        public Action? BeforeBatch { get; set; }
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            BeforeBatch?.Invoke();
+            // Synthetic owner state is sampled once, after all deliberately injected mutations.
+            foreach (var permission in permissions) AfterMeasure?.Invoke(permission);
+            if (BatchFault == "unsupported") return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var scopes = permissions.ToDictionary(permission => permission, permission => new PermissionScope(permission != Denied,
+                BatchFault != "scoped", new HashSet<string> { "SENTETIK-role" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            if (BatchFault == "missing") scopes.Remove(permissions.First());
+            if (BatchFault == "extra") scopes.Add("SENTETIK-extra", PermissionScope.Denied);
+            var snapshot = new AuthorizationSnapshot("SENTETIK-native-image",
+                BatchFault == "membership" ? new HashSet<Guid>() : new HashSet<Guid> { companyId }, scopes);
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(BatchFault == "company" ? Guid.NewGuid() : companyId,
+                BatchFault == "actor" ? "SENTETIK-other" : ActorSource(), snapshot));
+        }
         public string? Denied { get; set; }
-        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PermissionScope(permission != Denied, true, new HashSet<string> { "SENTETIK-role" },
+        public Action<string>? AfterMeasure;
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
+        {
+            var granted = permission != Denied;
+            AfterMeasure?.Invoke(permission);
+            return Task.FromResult(new PermissionScope(granted, true, new HashSet<string> { "SENTETIK-role" },
                 new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+        }
     }
     private sealed class Correlation : ICorrelationContext
     {
@@ -325,6 +349,8 @@ public sealed class PurchaseIncomingInvoiceWorkflowTests
     }
     private sealed class Store(PurchaseIncomingInvoice initial) : IPurchasingIncomingInvoiceStoreV1
     {
+        public Action? BeforeReplayAnswer;
+        public Action? AfterMutationRelease;
         public PurchaseIncomingInvoiceSnapshot Current { get; private set; } = PurchaseIncomingInvoiceSnapshot.Capture(initial);
         public int Reads { get; private set; }
         public bool InMutation { get; private set; }
@@ -347,6 +373,7 @@ public sealed class PurchaseIncomingInvoiceWorkflowTests
             Reads++;
             if (!attempts.TryGetValue((command, envelope.IdempotencyKey), out var result)) return Task.FromResult<PurchasingIncomingInvoiceWriteResult?>(null);
             if (result.Hash != requestHash || result.Actor != envelope.ActorId) throw new PurchasingStoreException(PurchasingStoreCodes.SameKeyPayloadMismatch, "SENTETIK");
+            BeforeReplayAnswer?.Invoke();
             return Task.FromResult<PurchasingIncomingInvoiceWriteResult?>(result.Result with { IsReplay = true });
         }
         public async Task<PurchasingIncomingInvoiceWriteResult?> MutateIncomingInvoiceAsync(Guid invoiceId, string command,
@@ -367,7 +394,7 @@ public sealed class PurchaseIncomingInvoiceWorkflowTests
                 attempts.Add((command, envelope.IdempotencyKey), (requestHash, envelope.ActorId, result));
                 return result;
             }
-            finally { InMutation = false; }
+            finally { InMutation = false; AfterMutationRelease?.Invoke(); }
         }
         public async Task<PurchasingIncomingInvoiceWriteResult> RecordIncomingInvoiceRefusalAsync(string command,
             PurchasingWriteEnvelope envelope, string requestHash, PurchasingTerminalRefusal refusal,

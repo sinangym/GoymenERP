@@ -1,5 +1,7 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Contracts;
@@ -24,7 +26,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// Every identity and currency below is SENTETIK / NOT_ENV test data.
 /// </para>
 /// </summary>
-public sealed class FinanceBankAccountSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceBankAccountSqlServerRelationalAcceptanceTests
 {
     private const string Operation = "SENTETIK-operation";
     private const string Proposer = "SENTETIK-proposer";
@@ -103,8 +105,9 @@ public sealed class FinanceBankAccountSqlServerRelationalAcceptanceTests
         // "no money was moved" by itself — the table now exists whether or not anything is in it. The inventory
         // is kept (a new Finance table must be a deliberate edit here) and the claim it used to carry is stated
         // directly underneath: approving a bank account writes NO money event.
-        // Explicit 60-table owner snapshot inventory; retain the separate zero-money-effect assertion.
-        Assert.Equal("Allocations,BankAccounts,CashAccountCommands,CashAccounts,CashExchangeBookValueCommands,CashExchangeBookValueDecisions,CashExchangeBookValueProposals,CashTransferCommands,CashTransfers,Commands,CreditAccountCommands,CreditAccountInstallments,CreditAccounts,CreditLimits,CreditMovementCommands,CreditMovements,CustomerInstrumentMovements,CustomerInstruments,CustomerReturnCreditItems,CustomerReturnCredits,CustomerReturnInvoiceStates,ExpensePaymentCommands,ExpensePayments,InvoiceCancellationItems,InvoiceCancellations,ManualBankPayments,MoneyEvents,OfficialInvoiceIdentityClaims,OfficialInvoiceImportApprovals,OfficialInvoiceImportBatches,OfficialInvoiceImportCommands,OfficialInvoiceImportWorkDeliveries,OfficialSalesInvoiceCommands,OfficialSalesInvoiceReservations,OfficialSalesInvoices,OpenItemSourceBatches,OpenItems,OpeningBalanceCommands,OpeningBalanceMovements,OpeningBalanceReversals,OpeningBalances,OutboxMessages,OutgoingMoneyEventReversals,OutgoingMoneyEvents,PartyBalanceAssignments,PartyBalanceTransferCommands,PartyBalanceTransfers,PartyCollateralCommands,PartyCollaterals,PartyCreditLimitCommands,PartyCreditLimits,PaymentAllocationStates,PaymentAllocations,PaymentReversalProposals,PeriodCarryReversals,PeriodCarryVouchers,ReceiptDrafts,ReversalProposals,SourceAllocationStates,__EFMigrationsHistory", await run.ScalarAsync<string>(
+        // Explicit 66-table owner snapshot: the five WP12 statement tables and shared bank identity claims
+        // are native migrated Finance tables; keep the separate zero-money-effect assertion unchanged.
+        Assert.Equal("Allocations,BankAccounts,BankStatementCommands,BankStatementImports,BankStatementLines,BankStatementMatchReversals,BankStatementMatches,BankTransactionClaims,CashAccountCommands,CashAccounts,CashExchangeBookValueCommands,CashExchangeBookValueDecisions,CashExchangeBookValueProposals,CashTransferCommands,CashTransfers,Commands,CreditAccountCommands,CreditAccountInstallments,CreditAccounts,CreditLimits,CreditMovementCommands,CreditMovements,CustomerInstrumentMovements,CustomerInstruments,CustomerReturnCreditItems,CustomerReturnCredits,CustomerReturnInvoiceStates,ExpensePaymentCommands,ExpensePayments,InvoiceCancellationItems,InvoiceCancellations,ManualBankPayments,MoneyEvents,OfficialInvoiceIdentityClaims,OfficialInvoiceImportApprovals,OfficialInvoiceImportBatches,OfficialInvoiceImportCommands,OfficialInvoiceImportWorkDeliveries,OfficialSalesInvoiceCommands,OfficialSalesInvoiceReservations,OfficialSalesInvoices,OpenItemSourceBatches,OpenItems,OpeningBalanceCommands,OpeningBalanceMovements,OpeningBalanceReversals,OpeningBalances,OutboxMessages,OutgoingMoneyEventReversals,OutgoingMoneyEvents,PartyBalanceAssignments,PartyBalanceTransferCommands,PartyBalanceTransfers,PartyCollateralCommands,PartyCollaterals,PartyCreditLimitCommands,PartyCreditLimits,PaymentAllocationStates,PaymentAllocations,PaymentReversalProposals,PeriodCarryReversals,PeriodCarryVouchers,ReceiptDrafts,ReversalProposals,SourceAllocationStates,__EFMigrationsHistory", await run.ScalarAsync<string>(
             "SELECT STRING_AGG(name, ',') WITHIN GROUP (ORDER BY name COLLATE Latin1_General_BIN2) FROM sys.tables WHERE schema_id = SCHEMA_ID(N'finance')"));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents"));
     }
@@ -651,10 +654,12 @@ public sealed class FinanceBankAccountSqlServerRelationalAcceptanceTests
         private Scope Open(Guid company, string actor, bool realSettings, IFinancePermissionPort permissions,
             Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] extra, bool approvedSettings = false)
         {
-            var companyContext = new CompanyContext();
+            var auditScope = Factory.Services.CreateScope();
+            var companyContext = auditScope.ServiceProvider.GetRequiredService<ICompanyContext>();
             companyContext.Set(company);
             var currentUser = new FixedCurrentUser(actor, company);
-            var collector = new AuditEventCollector();
+            var collector = auditScope.ServiceProvider.GetRequiredService<AuditEventCollector>();
+            var writer = auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var interceptors = new List<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor>
             {
                 new AuditSaveChangesInterceptor(collector, companyContext),
@@ -675,12 +680,12 @@ public sealed class FinanceBankAccountSqlServerRelationalAcceptanceTests
                 new FinanceBankAccountEnvelopes(
                     new FinanceAuditEnvelope(FinanceBankAccountService.ProposeCommand, ["SENTETIK-FINANCE"], "Web"),
                     new FinanceAuditEnvelope(FinanceBankAccountService.ApproveCommand, ["SENTETIK-FINANCE"], "Web")),
-                TimeProvider.System);
+                TimeProvider.System, writer);
             // The draft service reads bank accounts through the REAL persisted reader above.
             var drafts = new ReceiptDraftService(dbContext, companyContext, currentUser, permissions, accounts,
                 new SyntheticParty(company), new SyntheticSettings(company), collector, new FinanceReceiptDraftBinding(Operation),
-                new FinanceAuditEnvelope(ReceiptDraftService.SaveDraftCommand, ["SENTETIK-FINANCE"], "Web"), TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers());
-            return new Scope(dbContext, accounts, drafts, new FinanceContext(company, actor, Correlation, null));
+                new FinanceAuditEnvelope(ReceiptDraftService.SaveDraftCommand, ["SENTETIK-FINANCE"], "Web"), TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+            return new Scope(dbContext, accounts, drafts, new FinanceContext(company, actor, Correlation, null), auditScope);
         }
 
         public async Task<T> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)
@@ -734,13 +739,14 @@ public sealed class FinanceBankAccountSqlServerRelationalAcceptanceTests
     }
 
     private sealed class Scope(FinanceDbContext dbContext, FinanceBankAccountService accounts, ReceiptDraftService drafts,
-        FinanceContext context) : IAsyncDisposable
+        FinanceContext context, IServiceScope? auditScope = null) : IAsyncDisposable
     {
         public FinanceBankAccountService Accounts => accounts;
         public IManualReceiptService Drafts => drafts;
         public FinanceContext Context => context;
 
-        public ValueTask DisposeAsync() => dbContext.DisposeAsync();
+        public async ValueTask DisposeAsync()
+        { try { await dbContext.DisposeAsync(); } finally { auditScope?.Dispose(); } }
     }
 
     /// <summary>SENTETIK: allows every Finance action. Not a grant; there is no Finance permission on main.</summary>

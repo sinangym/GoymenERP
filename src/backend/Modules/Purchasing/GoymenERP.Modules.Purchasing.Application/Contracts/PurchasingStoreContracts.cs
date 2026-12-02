@@ -111,6 +111,7 @@ public static class PurchasingCommands
     public static bool IsMutation(string commandName) => IsRequestMutation(commandName) || IsOrderMutation(commandName);
 
     public static bool IsKnown(string commandName) => IsRequestCommand(commandName) || IsOrderCommand(commandName)
+        || commandName == PurchaseMixedServicePriceIntentV1.Command
         || commandName is PurchaseReceiptReversalApiV1.CommandName or PurchaseReceiptReversalBatchApiV1.CommandName or PurchaseSupplierReturnCommandsV1.CreateV1
             or PurchaseSupplierReturnCommandsV1.ApproveCostExceptionV1;
 }
@@ -237,6 +238,14 @@ public interface IPurchasingStore
         Guid requestId, Action<PurchaseRequest, PurchaseRequestBindingFacts, DateTimeOffset> mutate, PurchasingMutationAudit audit,
         CancellationToken cancellationToken = default);
 
+    /// <summary>The same native transition with a fresh caller authority fence after all owner reads, before staging
+    /// the row, attempt and audit. The fence also guards a replay found by the store after the service's initial miss.
+    /// It is checked again after the save, before the owned transaction commits: a failed fence rolls back
+    /// row, attempt and audit. The callback is request-local and never part of the wire/hash or a grant.</summary>
+    Task<PurchasingRequestStoreResult?> MutateRequestGuardedAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
+        Guid requestId, Action<PurchaseRequest, PurchaseRequestBindingFacts, DateTimeOffset> mutate, PurchasingMutationAudit audit,
+        Func<CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default);
+
     Task<StoredPurchaseRequest?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
 
     /// <summary>The company's requests, newest first, by opaque company-bound cursor; <paramref name="status"/> narrows to one status.</summary>
@@ -260,6 +269,13 @@ public interface IPurchasingStore
     /// </summary>
     Task<PurchasingOrderStoreResult?> MutateOrderAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
         Guid orderId, Action<PurchaseOrder, DateTimeOffset> mutate, PurchasingMutationAudit audit, CancellationToken cancellationToken = default);
+
+    /// <summary>Native order approval with the real consumer authority fence after owner reads and before staging,
+    /// and again after Save before the store-owned transaction commits. Unsupported stores fail closed.</summary>
+    Task<PurchasingOrderStoreResult?> MutateOrderGuardedAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
+        Guid orderId, Action<PurchaseOrder, DateTimeOffset> mutate, PurchasingMutationAudit audit,
+        Func<CancellationToken, Task> freshDecisionFence, CancellationToken cancellationToken = default) =>
+        throw new PurchasingServiceException(503, "service_unavailable");
 
     /// <summary>
     /// F-017 §3.5 F17-4 (ALS-D85, §3.6): <see cref="MutateOrderAsync"/> with a <paramref name="participant"/> that runs inside the

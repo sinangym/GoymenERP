@@ -33,8 +33,11 @@
  */
 
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { createDraft, type AccountOption, type ProductOffer, type ProductOption } from './api'
+import { Link, useLocation } from 'react-router'
+import { CariQuickCreate } from '../cari/CariQuickCreate'
+import { findQuickCreatedOffer } from '../cari/quickCreateSelection'
+import { PARTY_ROLE_FLAG } from '../cari/contract'
+import { createDraft, fetchAccountOptions, type AccountOption, type ProductOffer, type ProductOption } from './api'
 import { SALES_DRAFT_PATH, SALES_PROBLEM_CODE } from './contract'
 import {
   abandon,
@@ -97,6 +100,9 @@ import { SalesDueTermsEditor } from './SalesDueTermsEditor'
 import { BuyerTaxFields } from './SalesTaxFields'
 import { EMPTY_BUYER_TAX_INPUT, readOptions, situationOf } from './orderTax'
 import { useTaxOptions } from './useTaxOptions'
+import { AI_DOCUMENT_DRAFT_STATE_KEY, decodeDocumentDraftHandoff } from '../ai/documentDraftContract'
+import { DOCUMENT_DRAFT_OWNER_TEXT as DOCUMENT } from '../ai/documentDraftOwnerText'
+import { prepareSalesDocumentLines, verifiedDocumentDate } from './documentDraftHandoff'
 import styles from './SalesDraftCreatePage.module.css'
 
 
@@ -159,6 +165,10 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
   const company = directory.find((entry) => entry.id === companyId)
   // UI-14: the shell's price-write control, re-read on every render (a capability refresh hides the fields at once).
   const priceWrite = hasCapability(shell, SALES_PRICE_WRITE_CAPABILITY)
+  const location = useLocation()
+  const draftContext = hasCapability(shell, SALES_CAPABILITY.draftsCreate) && shell.sessionBinding && shell.activeContext?.userId
+    ? { companyId, actorId: shell.activeContext.userId, sessionEpoch: shell.sessionEpoch, sessionBinding: shell.sessionBinding } : null
+  const documentDraft = decodeDocumentDraftHandoff(location.state?.[AI_DOCUMENT_DRAFT_STATE_KEY], draftContext, 'sales.drafts.create')
 
   const [recalled] = useState(() => recallDraftAttempt(binding))
   const [values, setValues] = useState<OrderDraftFormValues>(() =>
@@ -181,6 +191,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
   // the choice (no extra read), so the select keeps showing it and the submit is validated against the list shown.
   const [accountSearchInput, setAccountSearchInput] = useState('')
   const [accountSearch, setAccountSearch] = useState('')
+  const [quickUnresolved, setQuickUnresolved] = useState(false)
   const [chosenAccount, setChosenAccount] = useState<AccountOption | null>(null)
   const [productSearchInput, setProductSearchInput] = useState('')
   const [productSearch, setProductSearch] = useState('')
@@ -379,6 +390,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault()
+    if (quickUnresolved) return
     if (options === null) return
     // The same list the select renders from, the chosen account merged in: screen and payload never disagree.
     const validation = validateOrderDraft(
@@ -485,6 +497,22 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
         ) : null}
       </header>
 
+      {documentDraft === null ? null : <section aria-label={DOCUMENT.heading}>
+        <h2>{DOCUMENT.heading}</h2><p>{DOCUMENT.notice}</p>
+        <p>{DOCUMENT.source}: {documentDraft.source.sha256}</p>
+        <Button type="button" disabled={attempt.phase !== 'idle' || values.businessDate !== '' || verifiedDocumentDate(documentDraft) === null}
+          onClick={() => { if (attempt.phase === 'idle' && values.businessDate === '') setValues(current => ({ ...current, businessDate: verifiedDocumentDate(documentDraft) ?? '' })) }}>{DOCUMENT.date}</Button>
+        <Button type="button" disabled={attempt.phase !== 'idle' || sourceOptions === null}
+          onClick={() => {
+            if (attempt.phase !== 'idle' || sourceOptions === null) return
+            const prepared = prepareSalesDocumentLines(documentDraft, values, sourceOptions)
+            if (prepared === null) { setServerMessages([DOCUMENT.unavailable]); return }
+            setChosenProducts(sourceOptions.products.filter(product => prepared.lines.some(line => line.productId === product.productId))
+              .map(option => ({ effectiveOn: values.businessDate, option })))
+            setValues(prepared); setErrors({}); setServerMessages([])
+          }}>{DOCUMENT.lines}</Button>
+      </section>}
+
       {notice === null ? null : (
         <div
           className={styles.notice}
@@ -589,6 +617,19 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                   </select>
                 )}
               </Field>
+              <CariQuickCreate onUnresolvedChange={setQuickUnresolved} initialRoles={PARTY_ROLE_FLAG.Customer} disabled={frozen} onCreated={async (record, signal) => {
+                if (record.account.companyId !== companyId) return false
+                const security = boundary.capture()
+                const found = await findQuickCreatedOffer(signal, async cursor => {
+                  const result = await fetchAccountOptions(companyId, signal, { q: record.code, cursor })
+                  if (result.type === 'http' && (result.status === 401 || result.status === 403)) boundary.report(result.status, security)
+                  return result.type === 'ready' ? { items: result.accounts, nextCursor: result.nextCursor } : null
+                }, item => item.partyId === record.id && item.companyAccountId === record.account.id)
+                if (found === null || signal.aborted) return false
+                setChosenAccount(found)
+                setValues(current => setAccount(current, found.partyId, found.companyAccountId))
+                return true
+              }} />
               </div>
               {accountsOffer !== null ? (
                 <p className={styles.readStatus} data-testid="sales-customer-more-status">
@@ -937,7 +978,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
 
           {options === null ? null : (
             <div className={styles.actions}>
-              <Button type="submit" variant="primary" disabled={frozen} aria-busy={frozen}>
+              <Button type="submit" variant="primary" disabled={frozen || quickUnresolved} aria-busy={frozen}>
                 {T.save}
               </Button>
             </div>

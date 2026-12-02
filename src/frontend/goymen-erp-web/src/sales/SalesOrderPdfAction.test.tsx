@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import detailResponseRaw from './examples/detail-response.json?raw'
 import { SalesOrderPdfAction } from './SalesOrderPdfAction'
 import { attachmentFileName, salesDraftPdfPath } from './orderPdf'
+import { SIGNED_APPROVAL_TEXT } from './signedApprovalText'
 import { SALES_ORDER_PDF_TEXT as T } from './salesText'
 import { COMPANY_A, deferred, installFetch, json, renderSalesApp } from './testHarness'
 
@@ -200,5 +201,27 @@ describe('MOD-07 on the S-04 detail', () => {
     const pdfCall = fetch.calls.find((call) => call.url.endsWith('/pdf'))
     expect(pdfCall?.url).toBe(`/api/v1${salesDraftPdfPath(DRAFT)}`)
     expect(pdfCall?.companyId).toBe(COMPANY_A)
+  })
+})
+
+
+describe('WP13 contract PDF reuses the native PDF transport', () => {
+  it('reads only the contract route and preserves the server attachment name', async () => {
+    const saves = captureSaves(), fetcher = vi.fn(async () => pdf())
+    vi.stubGlobal('fetch', fetcher)
+    render(<SalesOrderPdfAction draftId={DRAFT} companyId={COMPANY_A} documentNo="SO-1" variant="contract" />)
+    await userEvent.click(screen.getByRole('button', { name: SIGNED_APPROVAL_TEXT.contractPdf }))
+    await waitFor(() => expect(saves.downloads).toEqual([FILE_NAME]))
+    expect(fetcher.mock.calls as unknown[]).toHaveLength(1)
+    expect((fetcher.mock.calls as unknown as [string][])[0][0]).toBe(`/api/v1/sales/drafts/${DRAFT}/contract-pdf`)
+  })
+  it.each(['session-b', 'company-b', 'capability-b'])('never releases a late PDF after boundary changes to %s', async boundary => {
+    const saves = captureSaves(), answer = deferred<Response>()
+    vi.stubGlobal('fetch', vi.fn(async () => answer.promise))
+    const view = render(<SalesOrderPdfAction draftId={DRAFT} companyId={COMPANY_A} documentNo="SO-1" variant="contract" securityBinding="scope-a" />)
+    await userEvent.click(screen.getByRole('button', { name: SIGNED_APPROVAL_TEXT.contractPdf }))
+    view.rerender(<SalesOrderPdfAction draftId={DRAFT} companyId={COMPANY_A} documentNo="SO-1" variant="contract" securityBinding={boundary} />)
+    answer.resolve(pdf()); await waitFor(() => expect(screen.getByRole('button', { name: SIGNED_APPROVAL_TEXT.contractPdf })).toBeTruthy())
+    expect(saves.downloads).toEqual([])
   })
 })

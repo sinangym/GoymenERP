@@ -155,25 +155,25 @@ public sealed class SalesShellCapabilitySqlServerRelationalAcceptanceTests
                 Assert.Empty(SalesOnly(await ReadAsync(ungranted)));
             }
 
-            // The decision name alone: the control needs the detail's read beside it, so nothing opens.
+            // The purpose-only Work route uses the native decision grant; general request browsing still needs its own read.
             await GrantAsync(factory, TestUsers.CompanyA, CompanyA, SalesPermissionManifestV1.RequestsApprove, AccessScopeType.Company, CompanyA);
             using (var approverOnly = factory.CreateClientFor(TestUsers.CompanyA, CompanyA))
             {
-                Assert.Empty(SalesOnly(await ReadAsync(approverOnly)));
+                Assert.Equal(new[] { "sales.request.work-decision" }, SalesOnly(await ReadAsync(approverOnly)));
             }
 
             // + the request read: the list, the detail and the decision control — not the create screen, no quote, no order.
             await GrantAsync(factory, TestUsers.CompanyA, CompanyA, SalesPermissionManifestV1.RequestsRead, AccessScopeType.Company, CompanyA);
             using (var approver = factory.CreateClientFor(TestUsers.CompanyA, CompanyA))
             {
-                Assert.Equal(new[] { "sales.requests.approve", "sales.requests.detail", "sales.requests.list" }, SalesOnly(await ReadAsync(approver)));
+                Assert.Equal(new[] { "sales.request.work-decision", "sales.requests.approve", "sales.requests.detail", "sales.requests.list" }, SalesOnly(await ReadAsync(approver)));
             }
 
             // + the request write: the create screen joins.
             await GrantAsync(factory, TestUsers.CompanyA, CompanyA, SalesPermissionManifestV1.RequestsWrite, AccessScopeType.Company, CompanyA);
             using (var requester = factory.CreateClientFor(TestUsers.CompanyA, CompanyA))
             {
-                Assert.Equal(new[] { "sales.requests.approve", "sales.requests.create", "sales.requests.detail", "sales.requests.list" },
+                Assert.Equal(new[] { "sales.request.work-decision", "sales.requests.approve", "sales.requests.create", "sales.requests.detail", "sales.requests.list" },
                     SalesOnly(await ReadAsync(requester)));
             }
 

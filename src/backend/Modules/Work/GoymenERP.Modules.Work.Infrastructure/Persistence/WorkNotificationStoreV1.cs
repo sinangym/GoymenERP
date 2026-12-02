@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Modules.Work.Infrastructure.Persistence;
 
-/// <summary>Derived notification/inbox effects only; original stock and money audit histories remain with their owners.</summary>
+/// <summary>D9 (WP2): writes into the single store <c>work.InboxNotifications</c> (kinds 4 and 5). Derived notification/inbox effects only; original stock and money audit histories remain with their owners.</summary>
 public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompanyContext company,
     IWorkNotificationRecipientReaderV1 recipients, IWorkNotificationRetentionReaderV1 retention, TimeProvider time,
     IWorkPurchaseNotificationRecipientReaderV1 purchaseRecipients)
@@ -66,22 +66,24 @@ public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompan
                 EventId = command.EventId, EventType = command.EventType, SchemaVersion = command.SchemaVersion,
                 PayloadSha256 = fingerprint, RecordedAtUtc = now });
             foreach (var (target, recipient) in resolved)
-                database.Notifications.Add(new WorkNotificationRow() { Id = Guid.NewGuid(), CompanyId = companyId, SourceName = command.SourceName,
-                    EventId = command.EventId, Kind = (int)command.Kind, RecipientUserId = recipient.UserId!.Value,
-                    SalesOrderId = target.SalesOrderId, SalesOrderLineId = target.SalesOrderLineId,
-                    ObservedSalesOrderVersion = recipient.ObservedSalesOrderVersion!.Value, SourceEntityId = command.SourceEntityId,
-                    SourceVersion = command.SourceVersion, ReasonCode = command.ReasonCode, ReasonText = command.ReasonText,
-                    OccurredAtUtc = command.OccurredAtUtc, RecordedAtUtc = now,
-                    CorrelationId = command.CorrelationId, CausationId = command.CausationId });
+                database.InboxNotifications.Add(Row(companyId, command, recipient.UserId!.Value, now, row =>
+                {
+                    row.SalesOrderId = target.SalesOrderId;
+                    row.SalesOrderLineId = target.SalesOrderLineId;
+                    row.ObservedSalesOrderVersion = recipient.ObservedSalesOrderVersion!.Value;
+                }));
             if (purchase is not null)
                 foreach (var recipientId in purchase.UserIds)
-                    database.Notifications.Add(new WorkNotificationRow() { Id = Guid.NewGuid(), CompanyId = companyId, SourceName = command.SourceName,
-                        EventId = command.EventId, Kind = (int)command.Kind, RecipientUserId = recipientId,
-                        PurchaseOrderId = purchase.PurchaseOrderId, PurchaseOrderLineId = purchase.PurchaseOrderLineId,
-                        ObservedPurchaseOrderVersion = purchase.ObservedOrderVersion, SourceEntityId = command.SourceEntityId,
-                        SourceVersion = command.SourceVersion, ReasonCode = command.ReasonCode, ReasonText = command.ReasonText,
-                        OccurredAtUtc = command.OccurredAtUtc, RecordedAtUtc = now,
-                        CorrelationId = command.CorrelationId, CausationId = command.CausationId });
+                    database.InboxNotifications.Add(Row(companyId, command, recipientId, now, row =>
+                    {
+                        row.PurchaseOrderId = purchase.PurchaseOrderId;
+                        row.PurchaseOrderLineId = purchase.PurchaseOrderLineId;
+                        row.ObservedPurchaseOrderVersion = purchase.ObservedOrderVersion;
+                    }));
+            if (command.PreparedByUserId is { } preparer)
+                database.InboxNotifications.Add(Row(companyId, command, preparer, now, _ => { }));
+            if (command.ScheduledTaskOwnerUserId is { } taskOwner)
+                database.InboxNotifications.Add(Row(companyId, command, taskOwner, now, _ => { }));
             RequireOriginalCompany(companyId);
             await database.SaveChangesAsync(cancellationToken);
             RequireOriginalCompany(companyId);
@@ -108,7 +110,7 @@ public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompan
         try
         {
             await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-            var expired = await database.Notifications.AsNoTracking()
+            var expired = await EventRows(database).AsNoTracking()
                 .Where(row => row.CompanyId == companyId && row.RecordedAtUtc <= cutoff
                     && !database.NotificationPassivations.Any(passive => passive.NotificationId == row.Id))
                 .OrderBy(row => row.Id).Select(row => row.Id).ToArrayAsync(cancellationToken);
@@ -121,6 +123,43 @@ public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompan
         }
         finally { database.ChangeTracker.Clear(); }
     }
+    /// <summary>
+    /// D9 (WP2): the single notification store row of one event-derived notification. Kind 1 → 4 (allocation released),
+    /// kind 2 → 5 (purchase supply revived); "özet" class (AI-D29); the source id is the row's own id.
+    /// </summary>
+    internal static WorkInboxNotificationKindV1 StoredKind(WorkNotificationKindV1 kind) => kind switch
+    {
+        WorkNotificationKindV1.AllocationReleased => WorkInboxNotificationKindV1.AllocationReleased,
+        WorkNotificationKindV1.PurchaseSupplyRevived => WorkInboxNotificationKindV1.PurchaseSupplyRevived,
+        WorkNotificationKindV1.AccountingCostProposalStale => WorkInboxNotificationKindV1.AccountingCostProposalStale,
+        WorkNotificationKindV1.AiScheduledTaskStopped => WorkInboxNotificationKindV1.AiScheduledTaskStopped,
+        _ => throw new OutboxPermanentFailureException("notification_event_invalid", "The notification kind is unknown."),
+    };
+
+    private static WorkInboxNotificationRow Row(Guid companyId, DeliverWorkNotificationV1 command, Guid recipient,
+        DateTimeOffset now, Action<WorkInboxNotificationRow> target)
+    {
+        var id = Guid.NewGuid();
+        var kind = StoredKind(command.Kind);
+        var row = new WorkInboxNotificationRow
+        {
+            CompanyId = companyId, Id = id, RecipientUserId = recipient, Kind = (int)kind,
+            Class = (int)WorkInboxNotificationClassesV1.Of(kind), SourceId = id, RecordedAtUtc = now,
+            CorrelationId = command.CorrelationId, CausationId = command.CausationId, SourceName = command.SourceName,
+            EventId = command.EventId, SourceEntityId = command.SourceEntityId, SourceVersion = command.SourceVersion,
+            ReasonCode = command.ReasonCode, ReasonText = command.ReasonText, OccurredAtUtc = command.OccurredAtUtc, CostKind = command.CostKind,
+        };
+        target(row);
+        return row;
+    }
+
+    private static readonly int[] EventKinds =
+        [(int)WorkInboxNotificationKindV1.AllocationReleased, (int)WorkInboxNotificationKindV1.PurchaseSupplyRevived,
+         (int)WorkInboxNotificationKindV1.AccountingCostProposalStale, (int)WorkInboxNotificationKindV1.AiScheduledTaskStopped];
+
+    internal static IQueryable<WorkInboxNotificationRow> EventRows(WorkDbContext database) =>
+        database.InboxNotifications.Where(row => EventKinds.Contains(row.Kind));
+
     private Guid RequireCompany() => company.IsResolved && company.CompanyId != Guid.Empty ? company.CompanyId
         : throw new InvalidOperationException("A resolved notification company is required.");
     private void RequireOriginalCompany(Guid expected)
@@ -140,11 +179,7 @@ public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompan
         if (value is null || value.CompanyId == Guid.Empty || value.EventId == Guid.Empty || value.SourceEntityId == Guid.Empty
             || !WorkOutboxRegistrationNamesV1.IsValidName(value.SourceName)
             || value.SchemaVersion != 1
-            || (value.Kind == WorkNotificationKindV1.AllocationReleased
-                ? value.EventType != "inventory.future-allocation.released.v1" || value.Targets?.Count != 1 || value.PurchaseTarget is not null
-                : value.Kind != WorkNotificationKindV1.PurchaseSupplyRevived || value.EventType != "purchasing.order-line.revived.v1"
-                    || value.PurchaseTarget is not { PurchaseOrderId: var orderId, PurchaseOrderLineId: var lineId }
-                    || orderId == Guid.Empty || lineId == Guid.Empty || value.SourceEntityId != lineId)
+            || !ValidKindTarget(value)
             || !long.TryParse(value.SourceVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version < 1
             || value.SourceVersion != version.ToString(CultureInfo.InvariantCulture)
             || string.IsNullOrWhiteSpace(value.PayloadJson) || string.IsNullOrWhiteSpace(value.ReasonCode) || value.ReasonCode.Length > 64
@@ -155,6 +190,26 @@ public sealed class WorkNotificationStoreV1(IServiceScopeFactory scopes, ICompan
             || value.Targets.Distinct().Count() != value.Targets.Count)
             throw new OutboxPermanentFailureException("notification_event_invalid", "The notification event contract is invalid.");
     }
+
+    private static bool ValidKindTarget(DeliverWorkNotificationV1 value) => value.Kind switch
+    {
+        WorkNotificationKindV1.AllocationReleased => value.EventType == "inventory.future-allocation.released.v1"
+            && value.ScheduledTaskOwnerUserId is null && value.Targets?.Count == 1 && value.PurchaseTarget is null && value.PreparedByUserId is null && value.CostKind is null,
+        WorkNotificationKindV1.PurchaseSupplyRevived => value.EventType == "purchasing.order-line.revived.v1"
+            && value.ScheduledTaskOwnerUserId is null && value.PreparedByUserId is null && value.CostKind is null && value.PurchaseTarget is { } target && target.PurchaseOrderId != Guid.Empty
+            && target.PurchaseOrderLineId != Guid.Empty && value.SourceEntityId == target.PurchaseOrderLineId,
+        WorkNotificationKindV1.AccountingCostProposalStale => value.SourceName == "accounting.cost-proposals"
+            && value.EventType == "accounting.inventory-cost.proposal-stale.v1" && value.ScheduledTaskOwnerUserId is null && value.Targets?.Count == 0
+            && value.PurchaseTarget is null && value.PreparedByUserId is { } preparer && preparer != Guid.Empty
+            && value.CostKind is 1 or 2 && value.ReasonCode == "inventory_cost_preparation_stale" && value.ReasonText == "Bayatladı",
+        WorkNotificationKindV1.AiScheduledTaskStopped => value.SourceName == "ai.scheduled-tasks"
+            && value.EventType == "ai.scheduled-task.authority-stopped.v1" && value.Targets?.Count == 0
+            && value.PurchaseTarget is null && value.PreparedByUserId is null && value.CostKind is null
+            && value.ScheduledTaskOwnerUserId is { } owner && owner != Guid.Empty
+            && value.ReasonCode == "ai_scheduled_task_authority_revoked"
+            && value.ReasonText == "Zamanlı görev, geçerli kullanıcı yetkisi bulunmadığı için durduruldu.",
+        _ => false,
+    };
 }
 
 public sealed class WorkNotificationReadV1(WorkDbContext database, ICompanyContext company, ICurrentUser user,
@@ -168,7 +223,8 @@ public sealed class WorkNotificationReadV1(WorkDbContext database, ICompanyConte
         await RequireStillAsync(companyId, actor!, cancellationToken);
         await maintenance.PassivateExpiredAsync(cancellationToken);
         await RequireStillAsync(companyId, actor!, cancellationToken);
-        var own = database.Notifications.AsNoTracking().Where(item => item.CompanyId == companyId && item.RecipientUserId == userId);
+        var own = WorkNotificationStoreV1.EventRows(database).AsNoTracking()
+            .Where(item => item.CompanyId == companyId && item.RecipientUserId == userId);
         if (beforeId is { } cursor)
         {
             var before = await own.Where(item => item.Id == cursor).Select(item => new { item.Id, item.RecordedAtUtc }).SingleOrDefaultAsync(cancellationToken);
@@ -182,9 +238,12 @@ public sealed class WorkNotificationReadV1(WorkDbContext database, ICompanyConte
             from passive in passives.DefaultIfEmpty()
             where item.CompanyId == companyId && item.RecipientUserId == userId && (includePassive || passive == null)
             orderby item.RecordedAtUtc descending, item.Id
-            select new WorkNotificationItemV1(item.Id, item.CompanyId, item.Kind == 1 ? "allocation-released" : "purchase-supply-revived", item.SalesOrderId, item.SalesOrderLineId,
-                item.SourceEntityId, item.SourceVersion, item.ReasonCode, item.ReasonText, item.OccurredAtUtc,
-                item.RecordedAtUtc, passive == null ? null : passive.PassivatedAtUtc, item.PurchaseOrderId, item.PurchaseOrderLineId)).Take(101).ToArrayAsync(cancellationToken);
+            select new WorkNotificationItemV1(item.Id, item.CompanyId,
+                item.Kind == (int)WorkInboxNotificationKindV1.AllocationReleased ? "allocation-released"
+                    : item.Kind == (int)WorkInboxNotificationKindV1.PurchaseSupplyRevived ? "purchase-supply-revived" : item.Kind == (int)WorkInboxNotificationKindV1.AccountingCostProposalStale ? "accounting-cost-proposal-stale" : "ai-scheduled-task-stopped",
+                item.SalesOrderId, item.SalesOrderLineId, item.SourceEntityId!.Value, item.SourceVersion!, item.ReasonCode!,
+                item.ReasonText!, item.OccurredAtUtc!.Value, item.RecordedAtUtc, passive == null ? null : passive.PassivatedAtUtc,
+                item.PurchaseOrderId, item.PurchaseOrderLineId, item.CostKind)).Take(101).ToArrayAsync(cancellationToken);
         await RequireStillAsync(companyId, actor!, cancellationToken);
         return new WorkNotificationPageV1(companyId, rows.Take(100).ToArray(), rows.Length > 100, rows.Length > 100 ? rows[99].Id : null);
     }

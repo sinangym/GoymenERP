@@ -3,6 +3,9 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
@@ -17,7 +20,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// Real SQL Server persistence evidence for the approved v1 application CSV carrier. Every row and
 /// permission in this class is SENTETIK test data; this is not a real invoice file, mapping, grant or UAT.
 /// </summary>
-public sealed class FinanceOfficialInvoiceImportApprovalSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceOfficialInvoiceImportApprovalSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly Guid Batch = Guid.Parse("81000000-0000-0000-0000-000000000001");
@@ -79,25 +82,31 @@ public sealed class FinanceOfficialInvoiceImportApprovalSqlServerRelationalAccep
     public async Task Concurrent_uploads_and_approvals_keep_one_winner_and_no_loser_side_effects()
     {
         await using var run = await Run.StartAsync();
-        using (var uploadBarrier = new Barrier(2))
+        var uploadBarrier = new ImportReadBarrier();
+        using (var uploadDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(45)))
         await using (var first = run.Service(Company, "SENTETIK-uploader-a", new BarrierAuthority(3, uploadBarrier)))
         await using (var second = run.Service(Company, "SENTETIK-uploader-b", new BarrierAuthority(3, uploadBarrier)))
         {
             var results = await Task.WhenAll(
-                first.Service.UploadAsync(first.Context, new CommandMetadata("upload-a"), Request(), default),
-                second.Service.UploadAsync(second.Context, new CommandMetadata("upload-b"), Request(), default));
+                first.Service.UploadAsync(first.Context, new CommandMetadata("upload-a"), Request(), uploadDeadline.Token),
+                second.Service.UploadAsync(second.Context, new CommandMetadata("upload-b"), Request(), uploadDeadline.Token));
+            Assert.Equal(2, uploadBarrier.Arrivals);
             Assert.Single(results, result => result.Outcome == CommandOutcome.Succeeded);
             Assert.Single(results, result => result.Outcome == CommandOutcome.VersionConflict);
         }
 
-        using (var approvalBarrier = new Barrier(2))
-        await using (var first = run.Service(Company, "SENTETIK-checker-a", new BarrierAuthority(3, approvalBarrier)))
-        await using (var second = run.Service(Company, "SENTETIK-checker-b", new BarrierAuthority(3, approvalBarrier)))
+        var approvalBarrier = new ImportReadBarrier();
+        using (var approvalDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(45)))
+        // Entry, owned transaction fence, core entry, original-key read, then batch/approval read.
+        // Both native serializable readers must reach the actual read boundary before either writes.
+        await using (var first = run.Service(Company, "SENTETIK-checker-a", new BarrierAuthority(5, approvalBarrier)))
+        await using (var second = run.Service(Company, "SENTETIK-checker-b", new BarrierAuthority(5, approvalBarrier)))
         {
             var request = new FinanceOfficialInvoiceImportApproveRequestV1(Batch, "1");
             var results = await Task.WhenAll(
-                first.Service.ApproveAsync(first.Context, new CommandMetadata("approve-a"), request, default),
-                second.Service.ApproveAsync(second.Context, new CommandMetadata("approve-b"), request, default));
+                first.Service.ApproveAsync(first.Context, new CommandMetadata("approve-a"), request, approvalDeadline.Token),
+                second.Service.ApproveAsync(second.Context, new CommandMetadata("approve-b"), request, approvalDeadline.Token));
+            Assert.Equal(2, approvalBarrier.Arrivals);
             Assert.Single(results, result => result.Outcome == CommandOutcome.Succeeded);
             Assert.Single(results, result => result.Outcome == CommandOutcome.VersionConflict);
         }
@@ -221,18 +230,23 @@ public sealed class FinanceOfficialInvoiceImportApprovalSqlServerRelationalAccep
             return new FinanceDbContext(Options(Factory), companyContext);
         }
 
-        public Scope Service(Guid company, string actor, IFinanceOfficialInvoiceImportApprovalAuthorityV1 authority)
+        public Scope Service(Guid company, string actor, IFinanceOfficialInvoiceImportApprovalAuthorityV1 authority,
+            IInterceptor? probe = null, bool withAuditInterceptor = true, IInterceptor? extra = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             var currentUser = new User(actor, company);
-            var collector = new AuditEventCollector();
+            var owner = Factory.Services.CreateScope();
+            owner.ServiceProvider.GetRequiredService<ICompanyContext>().Set(company);
+            var collector = owner.ServiceProvider.GetRequiredService<AuditEventCollector>();
+            var writer = owner.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var options = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
-                    sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
-                .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext))
-                .Options;
-            var db = new FinanceDbContext(options, companyContext);
+                    sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema));
+            if (withAuditInterceptor) options.AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext));
+            if (probe is not null) options.AddInterceptors(probe);
+            if (extra is not null) options.AddInterceptors(extra);
+            var db = new FinanceDbContext(options.Options, companyContext);
             var service = new FinanceOfficialInvoiceImportApprovalServiceV1(db, companyContext, currentUser,
                 new FinanceOfficialInvoiceImportParserV1(), authority, new ReadAuthority(), collector,
                 new FinanceOfficialInvoiceImportAuditEnvelopesV1(
@@ -240,8 +254,8 @@ public sealed class FinanceOfficialInvoiceImportApprovalSqlServerRelationalAccep
                         ["SENTETIK-FINANCE"], "Integration"),
                     new FinanceAuditEnvelope(FinanceOfficialInvoiceImportPermissionNamesV1.Approve,
                         ["SENTETIK-FINANCE"], "Integration")),
-                TimeProvider.System);
-            return new Scope(db, service, new FinanceContext(company, actor, $"fin-import-{Guid.NewGuid():N}", null));
+                TimeProvider.System, writer);
+            return new Scope(db, service, new FinanceContext(company, actor, $"fin-import-{Guid.NewGuid():N}", null), owner, writer, collector);
         }
 
         public async Task<T> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)
@@ -276,12 +290,16 @@ public sealed class FinanceOfficialInvoiceImportApprovalSqlServerRelationalAccep
                     sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema)).Options;
     }
 
-    private sealed class Scope(FinanceDbContext db, FinanceOfficialInvoiceImportApprovalServiceV1 service, FinanceContext context)
+    private sealed class Scope(FinanceDbContext db, FinanceOfficialInvoiceImportApprovalServiceV1 service, FinanceContext context,
+        IServiceScope owner, IAuditTransactionWriterV1 writer, AuditEventCollector collector)
         : IAsyncDisposable
     {
         public FinanceOfficialInvoiceImportApprovalServiceV1 Service => service;
         public FinanceContext Context => context;
-        public ValueTask DisposeAsync() => db.DisposeAsync();
+        public FinanceDbContext Database => db;
+        public IAuditTransactionWriterV1 Writer => writer;
+        public AuditEventCollector Collector => collector;
+        public async ValueTask DisposeAsync() { try { await db.DisposeAsync(); } finally { owner.Dispose(); } }
     }
 
     private sealed class User(string actor, Guid company) : ICurrentUser
@@ -299,14 +317,29 @@ public sealed class FinanceOfficialInvoiceImportApprovalSqlServerRelationalAccep
             Task.FromResult(PermissionDecision.Allowed);
     }
 
-    private sealed class BarrierAuthority(int waitOnCall, Barrier barrier) : IFinanceOfficialInvoiceImportApprovalAuthorityV1
+    private sealed class ImportReadBarrier
+    {
+        private readonly TaskCompletionSource<bool> bothRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int arrivals;
+        public int Arrivals => Volatile.Read(ref arrivals);
+
+        public async Task MeetAsync(CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref arrivals) == 2) bothRead.TrySetResult(true);
+            // A peer that fails before reaching this read must fail the test, not strand its sibling forever.
+            // This is an awaited asynchronous rendezvous: neither command is abandoned on timeout/cancellation.
+            await bothRead.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+    }
+
+    private sealed class BarrierAuthority(int waitOnCall, ImportReadBarrier barrier) : IFinanceOfficialInvoiceImportApprovalAuthorityV1
     {
         private int calls;
-        public Task<PermissionDecision> CheckAsync(FinanceContext context,
+        public async Task<PermissionDecision> CheckAsync(FinanceContext context,
             FinanceOfficialInvoiceImportAuthorityActionV1 action, Guid batchId, CancellationToken cancellationToken)
         {
-            if (Interlocked.Increment(ref calls) == waitOnCall) barrier.SignalAndWait(cancellationToken);
-            return Task.FromResult(PermissionDecision.Allowed);
+            if (Interlocked.Increment(ref calls) == waitOnCall) await barrier.MeetAsync(cancellationToken);
+            return PermissionDecision.Allowed;
         }
     }
 

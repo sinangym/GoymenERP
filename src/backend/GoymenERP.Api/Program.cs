@@ -19,6 +19,8 @@ using GoymenERP.Api.Security;
 using GoymenERP.Api.Shell;
 using GoymenERP.Api.Startup;
 using GoymenERP.Api.WorkRuntime;
+using GoymenERP.BuildingBlocks.Work;
+using GoymenERP.Api.ReportingRuntime;
 using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.OpenApi;
@@ -29,6 +31,7 @@ using GoymenERP.Modules.Accounting.Infrastructure;
 using GoymenERP.Modules.Accounting.Infrastructure.Shell;
 using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.AiKnowledge.Infrastructure;
 using GoymenERP.Modules.Audit.Infrastructure;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Counterparty.Infrastructure;
@@ -67,6 +70,8 @@ using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using GoymenERP.Modules.Settings.Infrastructure;
 using GoymenERP.Modules.Settings.Infrastructure.Shell;
 using GoymenERP.Modules.Work.Infrastructure;
+using GoymenERP.Modules.Work.Infrastructure.Shell;
+using GoymenERP.Modules.Reporting.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -203,6 +208,30 @@ builder.Services.AddScoped<INativeApprovalReadAdapterV1, InventoryStockScrapPend
 builder.Services.AddScoped<INativeApprovalReadAdapterV1, SalesOrderDraftPendingApprovalAdapterV1>();
 builder.Services.AddScoped<NativeApprovalReadQueryV1>();
 builder.Services.AddScoped<NativeApprovalQueueReadQueryV1>();
+// W1-A (AI-D31/AI-D32, YOL-D18): the Work inbox reads the owners' IWorkInboxSourceV1 ports (registered by each module)
+// and records only Work's own measurement events; it decides nothing.
+builder.Services.AddWorkApprovalInboxMeasurementsV1();
+// WP1 (D5): the four native D-05 kinds are inbox sources too — one box; the duration class comes from Work's versioned rule
+// table (D3, YOL-D18 defaults) and business days are counted in the P7 / SAT-D10 business time zone (D6).
+builder.Services.AddWorkApprovalRulesV1();
+builder.Services.AddWorkDelegationsV1(builder.Configuration);
+builder.Services.AddScoped<IWorkInboxSourceV1>(provider => new NativeApprovalWorkInboxSourceV1(
+    new FinanceInvoiceImportPendingApprovalAdapterV1(
+        provider.GetRequiredService<IFinanceOfficialInvoiceImportPendingApprovalReadServiceV1>())));
+builder.Services.AddScoped<IWorkInboxSourceV1>(provider => new NativeApprovalWorkInboxSourceV1(
+    new SalesOrderDraftPendingApprovalAdapterV1(
+        provider.GetRequiredService<ISalesOrderDraftPendingApprovalReadServiceV1>(),
+        provider.GetService<GoymenERP.Modules.Sales.Infrastructure.WorkInbox.SalesOrderWorkDecisionReadV1>())));
+builder.Services.AddScoped<WorkInboxReadQueryV1>();
+builder.Services.Configure<WorkExceptionHomeOptionsV1>(builder.Configuration.GetSection(WorkExceptionHomeOptionsV1.SectionName));
+builder.Services.AddScoped<IWorkExceptionHomeSourcesV1, WorkExceptionHomeSourcesV1>();
+builder.Services.AddScoped<WorkExceptionHomeReadV1>();
+// WP-A3c: Work READ tools for the AI catalog over the same inbox query (maker ≠ checker, owner permissions) and the
+// W1-C "my tasks" read. Registration only makes them candidates of the default-deny catalog; Ai:AllowedTools stays empty.
+builder.Services.AddScoped<GoymenERP.BuildingBlocks.Ai.IAiOwnerToolV1, GoymenERP.Api.WorkRuntime.Ai.WorkInboxAwaitingMeAiTool>();
+builder.Services.AddScoped<GoymenERP.BuildingBlocks.Ai.IAiOwnerToolV1, GoymenERP.Api.WorkRuntime.Ai.WorkOverdueApprovalsAiTool>();
+builder.Services.AddScoped<GoymenERP.BuildingBlocks.Ai.IAiOwnerToolV1, GoymenERP.Api.WorkRuntime.Ai.WorkMyTasksAiTool>();
+builder.Services.AddScoped<WorkDeadlineReadQueryV1>();
 builder.Services.AddScoped<IFinancePartyAccountPort, CounterpartyFinancePartyAccountPort>();
 // B-17: the version bump with the account's roles (dual role) and supplier IBAN view; V1 stays for its consumers.
 builder.Services.AddScoped<IFinancePartyAccountPortV2, CounterpartyFinancePartyAccountPortV2>();
@@ -247,8 +276,15 @@ builder.Services.AddAuditModule(builder.Configuration);
 builder.Services.AddSecurityEventsModule(builder.Configuration);
 // E8 and the AI provider key: secret store reader only; no secret value is configured here.
 builder.Services.AddErpSecretStore(builder.Configuration);
+// WP-A4: approvals of the packaged AI knowledge versions (ai.knowledge.approve, granted to no role); before the runtime so
+// the tools read the real approvals instead of the fail-closed default.
+builder.Services.AddAiKnowledgeModule(
+    builder.Configuration,
+    (services, options) => options.AddInterceptors(
+        services.GetRequiredService<AuditSaveChangesInterceptor>()));
 // AI-3: READ-only AI runtime, off unless configured (Ai:Enabled); no owner tool is registered here.
 builder.Services.AddAiRuntime(builder.Configuration);
+builder.Services.AddAiSecurityWatchTools();
 builder.Services.AddSettingsModule(
     builder.Configuration,
     (services, options) => options.AddInterceptors(
@@ -283,6 +319,7 @@ builder.Services.AddIdentityModule(
     builder.Configuration,
     enableAuthorizationSnapshotDatabaseReadiness:
         databaseStartupMode == DatabaseStartupMode.Initialize);
+builder.Services.AddIdentityAccessRequestImpactV1();
 builder.Services.AddProductRuntime(builder.Configuration, builder.Environment);
 // AT-018: company-scoped price-list persistence, its two Sales reference readers and owner service.
 builder.Services.AddProductPriceListHost(
@@ -290,7 +327,11 @@ builder.Services.AddProductPriceListHost(
     (services, options) => options.AddInterceptors(
         services.GetRequiredService<AuditSaveChangesInterceptor>()));
 builder.Services.AddProductPurchaseSelection(p => p.GetRequiredService<ProductRuntimeOptions>().IsEnabled);
+builder.Services.AddProductBaseUnitStockSelection(p => p.GetRequiredService<ProductRuntimeOptions>().IsEnabled);
+builder.Services.AddScoped<GoymenERP.Modules.Inventory.Application.IInventoryBaseUnitProductSourceV1, GoymenERP.Api.InventoryRuntime.ProductOwnerInventoryBaseUnitSourceV1>();
 builder.Services.AddProductLogisticsDocumentDisplay(p => p.GetRequiredService<ProductRuntimeOptions>().IsEnabled);
+// WP13: the purchase order PDF names its products through the Product owner under the Purchasing order read.
+builder.Services.AddProductPurchasingDocumentDisplay(p => p.GetRequiredService<ProductRuntimeOptions>().IsEnabled);
 builder.Services.AddCounterpartyModule(
     builder.Configuration,
     (services, options) => options.AddInterceptors(
@@ -432,7 +473,19 @@ builder.Services.AddLogisticsModule(
 // (AddProductPurchaseSelection above); while Product's runtime is off or its answer fails, the service answers
 // 503 product_eligibility_unavailable, fail-closed.
 builder.Services.AddScoped<IPurchasingPartyAccountPortV1, CounterpartyPurchasingPartyAccountPortV1>();
+builder.Services.AddScoped<IPurchaseUnorderedSupplierPortV1, PurchaseUnorderedSupplierPortV1>();
+builder.Services.AddScoped<PurchaseUnorderedFormReadV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.Contracts.IAccountingFiscalClassificationSourceReaderV1, GoymenERP.Api.AccountingRuntime.PurchaseFiscalClassificationSourceV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.Contracts.IAccountingFiscalClassificationPostingStateReaderV1, GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalClassificationPostingStateReaderV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.IAccountingFiscalClassificationSharesStoreV1, GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalClassificationSharesStoreV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.AccountingFiscalClassificationAdmissionV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.AccountingFiscalClassificationServiceV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.IAccountingFiscalCorrectionStoreV1, GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalCorrectionStoreV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.AccountingFiscalCorrectionServiceV1>();
+builder.Services.AddScoped<GoymenERP.Modules.Accounting.Application.IAccountingFiscalCorrectionPendingSourceReadV1, GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalCorrectionPendingSourceReadV1>();
+GoymenERP.Modules.Accounting.Infrastructure.WorkInbox.AccountingFiscalCorrectionWorkRegistrationV1.AddAccountingFiscalCorrectionWorkSourceV1(builder.Services);
 builder.Services.AddScoped<IProductPurchaseEligibilityPortV1, ProductPurchaseEligibilityPort>();
+builder.Services.AddScoped<IPurchaseUnorderedProductEligibilityPortV1, ProductUnorderedAcceptanceEligibilityPort>();
 // AK-3 (SAT-D437): a piece line's theoretical kg/piece is read from the Product owner at order approval and recorded on the line.
 builder.Services.AddScoped<IPurchaseTheoreticalKilogramsPerUnitPortV1, GoymenERP.Api.PurchasingRuntime.ProductOwnerPurchaseTheoreticalKilogramsPerUnitPort>();
 // A4 / MOD-03 (SAT-D219/D220): Purchasing's Sales-facing adapters live in the host (Purchasing does not reference Sales): the
@@ -444,6 +497,7 @@ builder.Services.AddScoped<IPurchaseRequestSalesSourcePortV1, PurchasingRequestS
 // Sales): the linked-supply read (SupplyKind Production) with its recorder declaration, and the approved-line reader the plan's
 // sales order link uses.
 builder.Services.AddScoped<ISalesOrderLinkedSupplyReadPortV1, ManufacturingSalesOrderLinkedSupplyReadPort>();
+builder.Services.AddScoped<ISalesOrderOwnerAxesSourceV1, SalesOrderOwnerAxesHostV1>();
 builder.Services.AddSingleton<ISalesOrderLinkedSupplyRecorderV1, ManufacturingSalesOrderLinkedSupplyRecorder>();
 builder.Services.AddScoped<IManufacturingSalesOrderLineReferencePortV1, ManufacturingSalesOrderLineReferencePort>();
 // Üretim U5-b / API-36 (URT-D16, URT-D22, SAT-D175): the subcontract service order read a customer-goods plan's link checks,
@@ -505,11 +559,25 @@ builder.Services.AddWorkModule(
     (services, options) => options.AddInterceptors(
         services.GetRequiredService<AuditSaveChangesInterceptor>()));
 builder.Services.AddWorkOutboxDispatcher(builder.Configuration);
+// W1-C: notes, mentions, tasks and the collaboration inbox; the scheduler stays off unless Work:CollaborationScheduler:Enabled.
+builder.Services.AddWorkCollaborationHostV1(builder.Configuration);
+builder.Services.AddWorkMorningSummaryV1();
+// WP-C6 (AI-D30): personal assistant memory; writing stays closed until Work:AssistantMemory is opened by a human decision.
+builder.Services.AddWorkAssistantMemoryV1(builder.Configuration);
+// WP14 (DALGA_PLANI_v2 1.15, YOL-D13, ROL-D13/D15): the report centre. Its numbers come from owner read ports through host
+// adapters; Reporting stores only saved views, export records and command attempts. No permission is granted.
+builder.Services.AddReportingModule(
+    builder.Configuration,
+    (services, options) => options.AddInterceptors(
+        services.GetRequiredService<AuditSaveChangesInterceptor>()));
+builder.Services.AddInventoryStockAgingReadPort();
+builder.Services.AddReportingRuntimeV1();
 // STK-S27 (LOJ-D19): Logistics's definite-shipment outbox is the dispatcher source "logistics" (registered, not enabled).
 builder.Services.AddLogisticsDefiniteShipmentOutbox();
 // SAT-S10 (LOJ-D19, SAT-D285): the Sales usage mirror is the inbox consumer of that source (registered after it, not enabled).
 builder.Services.AddSalesRiskExceptionUsageInbox();
 builder.Services.AddCompanySetupMessaging();
+builder.Services.AddScoped<CompanySetupStatusReaderV1>();
 builder.Services.AddTrainCompletionOwnerBindings();
 builder.Services.AddInventorySubcontractAllocationRelease();
 builder.Services.AddPurchaseInvoiceImportHost();
@@ -545,6 +613,9 @@ builder.Services.AddSingleton<IShellCapabilityProvider, ProductPriceListShellCap
 builder.Services.AddSingleton<IShellCapabilityProvider, ProductPaintMembershipShellCapabilityProvider>();
 // SAT-D61…D70: Settings' discount limit screen (settings.sales-discount-limits.manage, granted to no role).
 builder.Services.AddSingleton<IShellCapabilityProvider, SettingsShellCapabilityProvider>();
+// WP9: Work's own "Bana atanan" route and assign control (work.tasks.complete / work.tasks.assign, granted to no role).
+builder.Services.AddSingleton<IShellCapabilityProvider, WorkShellCapabilityProvider>();
+builder.Services.AddWorkDecisionHostV1();
 var shellCapabilityAuthority = C01E2eShellCapabilityActivation.Configure(
     builder.Services,
     builder.Environment,
@@ -581,6 +652,8 @@ _ = app.Services.GetRequiredService<ShellCapabilityRegistry>().Revision;
 
 app.UseExceptionHandler();
 app.UseMiddleware<ShellCapabilityTransportMiddleware>();
+app.UseMiddleware<PurchaseUnorderedAcceptanceTransportMiddleware>();
+app.UseMiddleware<AiScheduledTaskTransportMiddleware>();
 app.UseMiddleware<CorrelationContextMiddleware>();
 app.UseCors();
 if (databaseStartupMode == DatabaseStartupMode.ValidateOnly)
@@ -602,6 +675,14 @@ app.MapIdentityEndpoints();
 app.MapAuditEndpoints();
 app.MapSecurityEventsEndpoints();
 app.MapAiEndpoints();
+app.MapAiWorkCommandEndpoints();
+app.MapAiBankInstitutionPreparationEndpoints();
+app.MapAiCriticalRoleRequestPreparationEndpoints();
+app.MapAiRoleAssignmentFormPreparationEndpoints();
+app.MapAiRolePreparationCapabilityImpactEndpoints();
+app.MapAiExternalReadPilotEndpoints();
+app.MapAiRecordEmailEndpoints();
+app.MapAiKnowledgeEndpoints();
 app.MapCounterpartyEndpoints();
 app.MapProductEndpoints();
 app.MapProductPriceListEndpoints();
@@ -613,17 +694,33 @@ app.MapProductPaintMembershipEndpoints();
 app.MapProductCogsClassificationEndpoints();
 app.MapFinanceEndpoints();
 app.MapFinancePartyBalanceTransfersV1();
+app.MapFinanceBankStatementImportsV1();
 app.MapFinanceCashExchangeBookValuesV1();
 app.MapFinanceOpenItemReadEndpoints();
 app.MapWorkApprovalEndpoints();
 app.MapWorkQueueEndpoints();
+app.MapWorkInboxEndpoints();
+app.MapWorkExceptionHomeEndpoints();
+app.MapWorkApprovalRuleEndpoints();
+app.MapWorkDelegationEndpoints();
+app.MapWorkDecisionEndpoints();
+app.MapWorkDeadlineEndpoints();
 app.MapWorkNotificationEndpoints();
+app.MapWorkCollaborationEndpoints();
+app.MapWorkMorningSummaryEndpoints();
+app.MapWorkApprovalFollowUpEndpoints();
+app.MapWorkOwnerFollowUpEndpoints();
+app.MapWorkAssistantMemoryEndpoints();
+app.MapReportingEndpoints();
 app.MapSalesEndpoints();
 app.MapSalesProductCandidateEndpoints();
 app.MapInventoryEndpoints();
+app.MapInventoryLabelPhysicalV2();
 app.MapInventorySubcontractAllocationReleaseEndpoints();
+app.MapInventoryPhysicalAllocationV2Endpoints();
 app.MapInventoryTransferPlanCandidateEndpoints();
 app.MapInventoryTransferReceiptDocumentEndpoints();
+app.MapInventoryTransferBaseV2Endpoints();
 app.MapManufacturingEndpoints();
 app.MapLogisticsEndpoints();
 app.MapLogisticsSubcontractDeliveryEndpoints();
@@ -632,12 +729,16 @@ app.MapLogisticsTransferDepartureEndpoints();
 app.MapLogisticsTransferOutgoingDocumentEndpoints();
 app.MapLogisticsWeighingDifferenceEndpoints();
 app.MapLogisticsDispatchPdfEndpoints();
+app.MapPurchaseOrderPdfEndpoints();
+app.MapSalesQuotePdfEndpoints();
 app.MapLogisticsCustomerReturnEndpoints();
 app.MapPurchasingEndpoints();
+app.MapPurchaseUnorderedServiceControlEndpoints();
 app.MapPurchaseServiceOrderEndpointsV1();
 app.MapPurchaseAdditionalCostEndpointsV1();
 app.MapPurchasingProductCandidateEndpoints();
 app.MapAccountingEndpoints();
+app.MapAccountingFiscalCorrectionsV1();
 app.MapAccountingSourceVouchersV1();
 app.MapAccountingInvoiceLineCogsEndpoints();
 app.MapAccountingPostingMappingWorkspaceV1();
@@ -699,6 +800,10 @@ if (!isOpenApiDocumentGeneration
     await app.Services.InitializeAccountingModuleAsync();
     // After Organization: Work's tables are tenant-scoped by CompanyId.
     await app.Services.InitializeWorkModuleAsync();
+    // After Organization: the report centre's tables are tenant-scoped by CompanyId.
+    await app.Services.InitializeReportingModuleAsync();
+    // After Organization: the AI knowledge approvals are tenant-scoped by CompanyId.
+    await app.Services.InitializeAiKnowledgeModuleAsync();
     // After Organization: the document vault's foreign keys reference its tables.
     await app.Services.InitializeDocumentsModuleAsync();
 }

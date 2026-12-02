@@ -13,6 +13,7 @@ using GoymenERP.Modules.Idempotency.Domain.Executions;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
@@ -29,7 +30,10 @@ internal sealed partial class CounterpartyCommandService(
     ILogger<CounterpartyCommandService> logger,
     TimeProvider timeProvider,
     ISettingsEInvoiceScenarioPolicyProviderV1? eInvoiceScenarioPolicy = null,
-    IUserDirectoryReadPortV1? userDirectory = null)
+    IUserDirectoryReadPortV1? userDirectory = null,
+    ICompanyLifecycleReadPortV1? companyLifecycle = null,
+    IAuditTransactionWriterV1? identityDecisionAuditWriter = null,
+    ICounterpartyMergePurposeAuditReadV1? mergePurposeAudit = null)
     : ICounterpartyCommandService, ICounterpartyContactInformationService
 {
     private const int CommandExecutionSchemaVersion = 1;
@@ -47,6 +51,8 @@ internal sealed partial class CounterpartyCommandService(
     {
         ArgumentNullException.ThrowIfNull(command);
         ValidateCommandMetadata(metadata);
+        if (command.TaxIdentityNumber is not null)
+            return await CreateWithTaxIdentityAsync(command, metadata, cancellationToken);
 
         var scope = await RequireCompanyWidePermissionAsync(
             ErpPermissions.CounterpartyPartiesCreate,
@@ -402,6 +408,23 @@ internal sealed partial class CounterpartyCommandService(
         CancellationToken cancellationToken,
         Func<CancellationToken, Task>? beforeSave = null)
     {
+        if (mergePurpose is { } merging)
+        {
+            if (merging.ReadOnly || commandName != ApprovePartyMergeCommandName || merging.CompanyId != metadata.CompanyId
+                || merging.ActorId != metadata.ActorId || merging.KeyHash != idempotencyKeyHash || merging.RequestHash != requestHash)
+                throw new InvalidOperationException("Birleştirme purpose işlemi başka komut kaydedemez.");
+        }
+        if (identityDecision is { } decision)
+        {
+            if (decision.CommandName != commandName)
+                throw new InvalidOperationException("An identity decision cannot write another command's receipt.");
+            decision.KeyHash = idempotencyKeyHash;
+            decision.RequestHash = requestHash;
+        }
+        if (createWithTaxIdentity is { } atomic && (commandName != CreateCommandName
+            || requestHash != atomic.PayloadHash || metadata.CompanyId != atomic.CompanyId
+            || idempotencyKeyHash != IdempotencyHash.ComputeKey(metadata.IdempotencyKey)))
+            throw new InvalidOperationException("Atomic creation cannot write an unrelated native receipt.");
         dbContext.CommandExecutions.Add(CommandExecution.Complete(new CommandExecutionData(
             Guid.NewGuid(),
             metadata.CompanyId,
@@ -411,26 +434,60 @@ internal sealed partial class CounterpartyCommandService(
             metadata.ActorId,
             response.Result.ToString(),
             response.StatusCode,
-            JsonSerializer.Serialize(response),
+            createWithTaxIdentity is { } creation ? SerializeAtomicCreateReceipt(response, creation) : JsonSerializer.Serialize(response),
             metadata.CorrelationId,
             DateTimeOffset.UtcNow,
-            CommandExecutionSchemaVersion)));
+            createWithTaxIdentity is null ? CommandExecutionSchemaVersion : AtomicCreateReceiptSchemaVersion)));
 
         try
         {
+            await MergePurposeFenceAsync(cancellationToken);
+            if (identityDecision is { } savingDecision) await savingDecision.Fence(cancellationToken);
+            if (createWithTaxIdentity is { } savingCreation) await savingCreation.Fence(cancellationToken);
             if (beforeSave is not null)
             {
                 await beforeSave(cancellationToken);
             }
 
+            if (createWithTaxIdentity is { } attemptingCreation) attemptingCreation.SaveAttempted = true;
+            if (mergePurpose is not null && identityDecisionAuditWriter!.HasPendingDrafts)
+            {
+                var transaction = dbContext.Database.CurrentTransaction ?? throw new InvalidOperationException("Birleştirme owned işlemi bulunamadı.");
+                if (identityDecisionAuditWriter is IAuditTransactionReceiptWriterV1 receiptWriter)
+                {
+                    // The merge proves its own single event later by primary key, never by a Serializable Audit scan.
+                    var written = await receiptWriter.WritePendingWithEventIdsAsync(transaction.GetDbTransaction(), cancellationToken);
+                    if (written is not [var eventId] || eventId == Guid.Empty)
+                        throw new InvalidOperationException("Birleştirme tek bir audit olayı yazmadı.");
+                    mergePurpose.AuditEventId = eventId;
+                }
+                else await identityDecisionAuditWriter.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
+                await MergePurposeFenceAsync(cancellationToken);
+                if (identityDecisionAuditWriter.HasPendingDrafts) throw new InvalidOperationException("Birleştirme audit kuyruğu kapanmadı.");
+            }
             await dbContext.SaveChangesAsync(cancellationToken);
+            if (mergePurpose is { } savedMerge)
+            {
+                savedMerge.Saved = true;
+                await MergePurposeFenceAsync(cancellationToken);
+            }
+            if (createWithTaxIdentity is { } savedCreation)
+            {
+                savedCreation.Saved = true;
+                await savedCreation.Fence(cancellationToken);
+            }
+            if (identityDecision is { } savedDecision)
+            {
+                savedDecision.ReceiptProven = true;
+                await savedDecision.Fence(cancellationToken);
+            }
             return new CounterpartyCommandExecution(
                 response,
                 false,
                 metadata.CorrelationId);
         }
         catch (DbUpdateException exception) when (
-            concurrencyContext is not null
+            mergePurpose is null && identityDecision is null && createWithTaxIdentity is null && concurrencyContext is not null
             && (exception is DbUpdateConcurrencyException || IsDatedHistoryRace(exception)))
         {
             dbContext.ChangeTracker.Clear();
@@ -467,7 +524,7 @@ internal sealed partial class CounterpartyCommandService(
                 cancellationToken: cancellationToken,
                 beforeSave: beforeSave);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException) when (mergePurpose is null && identityDecision is null && createWithTaxIdentity is null)
         {
             dbContext.ChangeTracker.Clear();
             var winner = await FindCommandExecutionAsync(
@@ -558,6 +615,8 @@ internal sealed partial class CounterpartyCommandService(
                 metadata.CorrelationId);
         }
 
+        if (execution.SchemaVersion == AtomicCreateReceiptSchemaVersion)
+            return RestoreAtomicCreateReceipt(execution, metadata);
         if (execution.SchemaVersion != CommandExecutionSchemaVersion)
         {
             throw new InvalidOperationException(
@@ -609,6 +668,7 @@ internal sealed partial class CounterpartyCommandService(
         try
         {
             await using var command = connection.CreateCommand();
+            command.Transaction = dbContext.Database.CurrentTransaction?.GetDbTransaction();
             command.CommandText =
                 "SELECT NEXT VALUE FOR [counterparty].[PartyCodeSequence];";
             var value = await command.ExecuteScalarAsync(cancellationToken);

@@ -1114,3 +1114,29 @@ The actual Finance record permission reserves through the borrowed SERIALIZABLE 
 format administration retain their existing purpose gates. The first Down operation refuses with **THROW 51910**
 while any of the four series tables contains a receipt/voucher row; old series alone can roll back.
 SQL/Unit/HTTP/UI acceptance sources accompany this change; runtime remains **NOT_RUN**.
+
+## AI gateway policy and usage ledger (WP-A1; AI-D24, AI-D30, AI-D34 d)
+
+| Item | Contract |
+|---|---|
+| Purpose | The company's versioned AI gateway policy: the **task kind × data class** model table (each cell: placement `Cloud` / `OnPremises` + model deployment name), the **monthly usage ceiling**, the **per-request reservation** and the **per-feature switches** (`Panel`, `Summary`, `Document`, `Query`, `Write`, `Chat`, `Scheduled`, `Memory`, `Email`). Read by the AI gateway (`src/backend/GoymenERP.Api/Ai/README.md`). |
+| Start state | Nothing is seeded. No recorded version = version `0`: every feature off, no route, budget closed. An empty ceiling or reservation in a recorded version is also "budget closed", never a default. The budget value and the usage unit are a human gate (S5, NEEDS-SINAN). |
+| Fixed rule | A cloud route never carries more than `Internal` data (`AiGatewayPlacementRulesV1`); the command refuses it and `CK_SettingsAiGatewayModelRoutes_Route` restates it. Document and e-mail text is never routed to a cloud model (enforced by the gateway, AI-D24). |
+| Authority | `settings.ai-gateway.manage` (`SettingsAiGatewayPermissionsV1.Manage`): registered, company-wide only, not Critical, granted to no role (human gate). Shell 1.20 declares `/ayarlar/yapay-zeka-ag-gecidi` (`AY-YZG-01`) as not yet implemented; the screen arrives with WP-A5. |
+| HTTP | `GET /api/v1/settings/company-policies/ai-gateway` (policy in force, current month's committed units, version history); `POST …/ai-gateway/versions` (full snapshot; K3 path: fresh permission, mandatory reason, Idempotency-Key, expected version, one audit event per real change, insert-only). |
+| Ledger | `ISettingsAiBudgetLedgerV1`: a reservation re-reads the version in force (it must equal the version the gateway routed with), creates the month row on first use and moves the committed total only while `committed + reservation ≤ ceiling` in one conditional update; settlement moves it by `used − reserved` once. Entries are append-only. The budget month is the calendar month in `Europe/Istanbul`. |
+| Migration | `20261122202350_AddAiGatewayPolicyAndBudgetLedger` (dotnet ef, pure DDL Up; five tables). `Down` refuses with **THROW 52180** (WP-A1 range 52180–52189) while any policy version, ledger entry or month total exists (forward fix); an empty store rolls back freely. |
+
+## WP15 — legal deadline calendar (DALGA_PLANI_v2 1.16, YOL-D4 (c))
+
+`GET/POST /api/v1/settings/company-policies/legal-deadline-calendar[/versions]` on `settings.legal-deadline-calendar.manage`
+(registered, not granted): insert-only versions of periodic obligations (closed catalogue: KDV, muhtasar, e-defter berat,
+BA/BS, geçici vergi, kurumlar vergisi, damga vergisi, SGK) with period length 1/3/12 months, months after period end and
+due day. Nothing is seeded: values wait for the financial advisor (`docs/delivery/MALI_MUSAVIR_SORULARI_v1.md`); until
+then every counter is "undefined" and does not run. `LegalDeadlineCalculatorV1` is the only calculator. YOL-D32: a due day
+on a weekend or a company holiday/eve (YOL-D22 calendar) is shown on the first business day with the legal date as a note;
+without the holiday calendar of a needed year nothing is moved and the item says so. Settings serves the counters as a Work deadline source
+(`IWorkDeadlineSourceV1`, `GET /api/v1/work/deadlines`) on `settings.legal-deadlines.read` (registered, not granted).
+`20261122202227_AddLegalDeadlineCalendars`: Down refuses with `THROW 52280` while a calendar version exists (forward fix).
+
+C5 / AI-D53: `20261128203148_AddAiScheduledMorningTaskPolicyLimit` adds an optional positive active morning-task limit to existing AI gateway policy versions. No default or backfill changes historical versions. Down first refuses with `THROW 52374` while any explicit limit remains; null-only history may roll back. No grant, provider, budget or activation is introduced.

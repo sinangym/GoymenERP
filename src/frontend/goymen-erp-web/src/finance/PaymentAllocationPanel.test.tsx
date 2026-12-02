@@ -1,3 +1,4 @@
+import { ALLOCATION_ECONOMIC_DATE_TEXT as DATE } from './allocationEconomicDateText'
 // @vitest-environment jsdom
 // SENTETIK / NOT_ENV: component and actual HTTP decoder evidence, not SQL or browser acceptance.
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -27,7 +28,7 @@ describe('Transferred payment allocation workflow', () => {
       return new Response(JSON.stringify({ outcome: 'Succeeded', resource: { id: request.allocationId, companyId: COMPANY_A,
         paymentId: request.paymentId, openItemId: request.openItemId, currencyId: id(8), amount: request.amount,
         status: 'Active', version: '1', reason: request.reason, createdBy: 'SENTETIK', createdAtUtc: '2026-11-17T08:00:00Z',
-        releasedBy: null, releasedAtUtc: null, releaseReason: null, allocationPartyId: request.allocationPartyId, allocationAccountId: request.allocationAccountId },
+        releasedBy: null, releasedAtUtc: null, releaseReason: null, allocationPartyId: request.allocationPartyId, allocationAccountId: request.allocationAccountId, ...(request.economicDate === undefined ? {} : { economicDate: request.economicDate }) },
         isReplay: true, originalCorrelationId: 'sentetik-correlation', issues: [] }), { headers: { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'sentetik-correlation' } })
     }))
     renderFinance(<PaymentAllocationPanel paymentId={payment} canWrite />, { port: null, shell: shellFor(COMPANY_A), router: true })
@@ -36,6 +37,9 @@ describe('Transferred payment allocation workflow', () => {
     fireEvent.change(accountSelect, { target: { value: successorAccount } })
     fireEvent.change(screen.getByLabelText(T.item), { target: { value: item } })
     fireEvent.change(screen.getByLabelText(T.amount), { target: { value: '10,0001' } })
+    expect((screen.getByLabelText(DATE.create) as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText(DATE.release) as HTMLInputElement).value).toBe('')
+    fireEvent.change(screen.getByLabelText(DATE.create), { target: { value: '2026-11-30' } })
     fireEvent.change(screen.getByLabelText(T.reason), { target: { value: 'SENTETIK allocation' } })
     fireEvent.click(screen.getByRole('button', { name: T.submit }))
     await screen.findByText(T.unknown)
@@ -44,7 +48,7 @@ describe('Transferred payment allocation workflow', () => {
     await screen.findByText(T.saved)
     expect(posts).toHaveLength(2); expect(posts[1]).toEqual(posts[0])
     expect(JSON.parse(posts[0].body)).toMatchObject({ allocationPartyId: successor, allocationAccountId: successorAccount,
-      paymentId: payment, expectedPaymentVersion: '3', openItemId: item, expectedOpenItemVersion: '4', amount: '10.0001' })
+      paymentId: payment, expectedPaymentVersion: '3', openItemId: item, expectedOpenItemVersion: '4', amount: '10.0001', economicDate: '2026-11-30' })
   })
   it('K3 P2-1: leaves an unknown attempt only through an explicit same-key final check that gets a decided answer', async () => {
     const own = id(21)
@@ -110,4 +114,33 @@ describe('Transferred payment allocation workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: T.submit }))
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
   })
+})
+
+
+it('keeps payment allocation and release dates separate and freezes the selected release date on its same-key unknown retry', async () => {
+  const own = id(51), allocationId = id(52)
+  const active = { id: allocationId, companyId: COMPANY_A, paymentId: own, openItemId: item, currencyId: id(8), amount: '1.00',
+    status: 'Active', version: '1', reason: 'SENTETIK original', createdBy: 'SENTETIK', createdAtUtc: '2026-11-17T08:00:00Z',
+    releasedBy: null, releasedAtUtc: null, releaseReason: null, economicDate: '2026-11-20' }
+  const posts: { body: string; key: string }[] = []
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes('/candidates/')) return new Response(JSON.stringify({ ...candidate(own), allocations: [active] }))
+    if (init?.method !== 'POST') return new Response(JSON.stringify({ allocation: active, openItemVersion: '4' }))
+    posts.push({ body: String(init.body), key: new Headers(init.headers).get('Idempotency-Key')! })
+    return new Response(null, { status: 503 })
+  }))
+  renderFinance(<PaymentAllocationPanel paymentId={own} canWrite />, { port: null, shell: shellFor(COMPANY_A), router: true })
+  await screen.findByLabelText(T.reason)
+  expect((screen.getByLabelText(DATE.release) as HTMLInputElement).value).toBe('')
+  fireEvent.change(screen.getByLabelText(DATE.create), { target: { value: '2026-11-30' } })
+  fireEvent.change(screen.getByLabelText(DATE.release), { target: { value: '2026-12-05' } })
+  fireEvent.change(screen.getByLabelText(T.reason), { target: { value: 'SENTETIK release' } })
+  fireEvent.click(screen.getByRole('button', { name: T.release }))
+  await screen.findByText(T.unknown)
+  expect(JSON.parse(posts[0].body)).toEqual({ allocationId, expectedAllocationVersion: '1', expectedOpenItemVersion: '4',
+    reason: 'SENTETIK release', economicDate: '2026-12-05' })
+  expect((screen.getByLabelText(DATE.release) as HTMLInputElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: T.retry }))
+  await waitFor(() => expect(posts).toHaveLength(2))
+  expect(posts[1]).toEqual(posts[0])
 })

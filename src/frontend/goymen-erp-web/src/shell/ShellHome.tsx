@@ -10,8 +10,10 @@
 import { capabilityFailClosed } from './shellState'
 import { useShellState } from './shellContext'
 import { useCompanyDirectory } from './useShellOrchestrator'
+import { ExceptionHome } from '../work/ExceptionHome'
 import { ApprovalsHomeEntry } from '../work/ApprovalsHomeEntry'
 import { NotificationsHomeEntry } from '../work/NotificationsPage'
+import { MyTasksHomeEntry } from '../work/MyTasksPage'
 import { Link } from 'react-router'
 import { TWO_FACTOR_TEXT } from '../identity/twoFactorText'
 
@@ -34,8 +36,10 @@ export function ShellHome() {
           ? 'Server yetenek bilgisi çözülemedi; yalnız temel kabuk açık, iş modülleri kapalı.'
           : 'Uygulanmış iş modülü eklendikçe bu şirket bağlamında burada görünecek. Sahte gösterge yok.'}
       </p>
+      <ExceptionHome />
       <ApprovalsHomeEntry />
       <NotificationsHomeEntry />
+      <MyTasksHomeEntry />
       <p><Link to="/hesap/iki-asamali-dogrulama">{TWO_FACTOR_TEXT.title}</Link></p>
     </section>
   )

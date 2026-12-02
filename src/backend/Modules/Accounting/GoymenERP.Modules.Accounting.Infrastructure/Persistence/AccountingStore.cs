@@ -43,7 +43,7 @@ public sealed partial class AccountingStore(
     IAuditEventCollector auditEvents,
     TimeProvider timeProvider,
     AccountingAmountScaleVerifier amounts,
-    IAccountingPeriodCarryForwardPortV1? periodCarry = null) : IAccountingPeriodStore, IAccountingPostingStore, IAccountingCommandLog,
+    IAccountingPeriodCarryForwardPortV1? periodCarry = null, IAuditTransactionWriterV1? normalApprovalAuditWriter = null) : IAccountingPeriodStore, IAccountingPostingStore, IAccountingCommandLog,
     IAccountingNormalJournalDraftStore, IAccountingJournalReversalProposalStoreV1, IAccountingPeriodReopeningStoreV1
 {
     private const int Open = 1;
@@ -132,6 +132,7 @@ public sealed partial class AccountingStore(
         var companyId = RequireResolvedCompany();
         var row = await dbContext.Periods.SingleOrDefaultAsync(candidate => candidate.Id == periodId, cancellationToken)
             ?? throw Refused(AccountingStoreCodes.PeriodNotFound, "Bu şirketin böyle bir dönemi yok.");
+        if (ownedNormalApproval is not null) await NormalApprovalFence(cancellationToken);
         RequireVersion(row, expectedVersion);
         var period = RestorePeriod(row);
         var before = PeriodAudit(period);
@@ -219,6 +220,7 @@ public sealed partial class AccountingStore(
 
         var requestHash = ReceiveHash(request);
         var replay = await ReplayAsync(request.Consumer, request.MessageId, requestHash, cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
         if (replay is not null)
         {
             return replay;
@@ -227,21 +229,28 @@ public sealed partial class AccountingStore(
         // Ö2 (ACC-V0): every known amount at the currency's approved scale, before anything is decided.
         await VerifyAmountsAsync(request.Source.CompanyId, request.CurrencyId, request.Dates.AccountingDate,
             request.Lines.Where(line => line.Amount is not null).Select(line => line.Amount!.Value), cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
 
         var (periodRow, period) = await LoadPeriodAsync(periodId, cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
         var sourceId = request.Source.SourceId;
         var purpose = request.Source.PostingPurpose;
         var originalRows = await dbContext.Journals.AsNoTracking()
             .Where(row => row.Kind == (int)JournalKind.Original && row.SourceId == sourceId && row.PostingPurpose == purpose)
             .ToListAsync(cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
         var exceptionRow = await dbContext.PostingExceptions
             .SingleOrDefaultAsync(row => row.SourceId == sourceId && row.PostingPurpose == purpose, cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
         var pendingRow = await dbContext.PendingValuations
             .SingleOrDefaultAsync(row => row.SourceId == sourceId && row.PostingPurpose == purpose, cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
+        var originalJournals = await RestoreJournalsAsync(originalRows, cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
 
         var ledger = SourcePostingLedger.FromStored(
             request.Source.CompanyId,
-            await RestoreJournalsAsync(originalRows, cancellationToken),
+            originalJournals,
             [],
             exceptionRow is { Status: Open } ? [ToException(exceptionRow)] : [],
             pendingRow is { Status: Open } ? [ToPending(pendingRow)] : []);
@@ -252,12 +261,14 @@ public sealed partial class AccountingStore(
         if (outcome.Kind == PostingOutcomeKind.Posted)
         {
             await AddJournalAsync(outcome.Journal!, periodRow, correctionId: null, metadata, cancellationToken);
+            await OwnedPostingReadFenceAsync(cancellationToken);
         }
 
         SyncException(exceptionRow, ledger.FindOpenException(sourceId, purpose), request.Source, metadata);
         SyncPending(pendingRow, ledger.FindPendingValuation(sourceId, purpose), request.Source, metadata);
         AddDelivery(request.Consumer, request.MessageId, requestHash, outcome, metadata);
         await SaveAsync(cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
         return outcome;
     }
 
@@ -369,7 +380,9 @@ public sealed partial class AccountingStore(
             throw new ArgumentException("Taslak, sürüm, dönem ve onaylayan kimliği zorunludur.", nameof(draftId));
         }
 
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        // Raw core remains the policy/golden path; production resolves the guarded normal-draft facade.
+        // Only that facade can install the private owned marker and reuse its transaction.
+        await using var transaction = ownedNormalApproval is null ? await dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
         try
         {
             var row = await dbContext.NormalJournalDrafts
@@ -385,11 +398,16 @@ public sealed partial class AccountingStore(
                 throw Refused(NormalJournalDraftStoreCodesV1.NotPending, "Normal fiş taslağı artık onay beklemiyor.");
             }
 
-            // Q9 is credit-specific. The generic normal journal approval policy remains unchanged.
-            if (row.PreparedByUserId == approvedByUserId && await dbContext.CreditMovementProposals.AsNoTracking()
-                    .AnyAsync(x => x.Id == row.SourceId, cancellationToken))
-                throw Refused(NormalJournalDraftStoreCodesV1.CreditSelfApproval,
-                    "Kredi fişini hazırlayan kişi aynı fişi onaylayamaz.");
+            // ROL-D14 (maker ≠ checker, locked): whoever prepared the draft may not approve it. A credit journal keeps its
+            // Q9 code; every other normal draft answers the generic self-approval code. Both are a 403 before any posting.
+            if (row.PreparedByUserId == approvedByUserId)
+            {
+                if (await dbContext.CreditMovementProposals.AsNoTracking().AnyAsync(x => x.Id == row.SourceId, cancellationToken))
+                    throw Refused(NormalJournalDraftStoreCodesV1.CreditSelfApproval,
+                        "Kredi fişini hazırlayan kişi aynı fişi onaylayamaz.");
+                throw Refused(NormalJournalDraftStoreCodesV1.SelfApproval,
+                    "Normal fiş taslağını hazırlayan kişi aynı taslağı onaylayamaz.");
+            }
             await freshAuthorityFence(cancellationToken);
 
             var lineRows = await dbContext.NormalJournalDraftLines
@@ -438,12 +456,13 @@ public sealed partial class AccountingStore(
                 approvalContext);
             Complete(metadata, companyId, record);
             await SaveAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return record;
         }
         catch
         {
-            await transaction.RollbackAsync(CancellationToken.None);
+            if (ownedNormalApproval is not null) throw; // The outer owned boundary aborts/disposes before clearing its own work.
+            await transaction!.RollbackAsync(CancellationToken.None);
             dbContext.ChangeTracker.Clear();
             throw;
         }
@@ -470,18 +489,22 @@ public sealed partial class AccountingStore(
 
         var requestHash = ReverseHash(reversedJournalId, dates);
         var replay = await ReplayAsync(consumer, messageId, requestHash, cancellationToken);
+        await JournalReversalApprovalFenceAsync(cancellationToken);
         if (replay is not null)
         {
             return replay;
         }
 
         var (periodRow, period) = await LoadPeriodAsync(periodId, cancellationToken);
+        await JournalReversalApprovalFenceAsync(cancellationToken);
         var rows = await dbContext.Journals.AsNoTracking()
             .Where(row => row.Id == reversedJournalId
                 || (row.Kind == (int)JournalKind.Reversal && row.LinkedJournalId == reversedJournalId))
             .ToListAsync(cancellationToken);
+        await JournalReversalApprovalFenceAsync(cancellationToken);
         var ledger = SourcePostingLedger.FromStored(companyId, await RestoreJournalsAsync(rows, cancellationToken), [], [], []);
 
+        await JournalReversalApprovalFenceAsync(cancellationToken);
         var outcome = ledger.Reverse(consumer, messageId, reversedJournalId, reversalJournalId, dates, period);
 
         if (outcome.Kind == PostingOutcomeKind.Posted)
@@ -578,13 +601,16 @@ public sealed partial class AccountingStore(
             throw new ArgumentException("Teklif, sürüm ve onaylayan kimliği zorunludur.", nameof(proposalId));
         }
 
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var owned = IsOwnedJournalReversalApproval;
+        await using var transaction = owned ? null : await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            await JournalReversalApprovalFenceAsync(cancellationToken);
             var row = await dbContext.JournalReversalProposals
                 .SingleOrDefaultAsync(candidate => candidate.Id == proposalId, cancellationToken)
                 ?? throw Refused(AccountingJournalReversalStoreCodesV1.NotFound,
                     "Bu şirketin böyle bir ters kayıt teklifi yok.");
+            await JournalReversalApprovalFenceAsync(cancellationToken);
             if (row.Version != expectedVersion)
             {
                 throw new AccountingVersionConflictException(expectedVersion, row.Version);
@@ -597,6 +623,7 @@ public sealed partial class AccountingStore(
                 voucher.Status == 2 && voucher.JournalId == before.SourceJournalId && voucher.SourceActorId == checkerId
                 && dbContext.SourceInvoiceCancellations.Any(cancellation => cancellation.SourceDocumentId == voucher.SourceDocumentId
                     && cancellation.InvoiceId == voucher.InvoiceId && cancellation.FinalizedVersion == voucher.FinalizedVersion), cancellationToken);
+            await JournalReversalApprovalFenceAsync(cancellationToken);
             if (ownCancelledInvoice)
                 throw new AccountingJournalReversalPolicyExceptionV1(AccountingJournalReversalPolicyCodesV1.MakerCheckerRequired, "checkerId");
             var reversalJournalId = Guid.NewGuid();
@@ -632,12 +659,13 @@ public sealed partial class AccountingStore(
                 "Muhasebe fişi ters kayıt teklifi başka kullanıcı tarafından onaylandı");
             Complete(metadata, companyId, approved);
             await SaveAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return approved;
         }
         catch
         {
-            await transaction.RollbackAsync(CancellationToken.None);
+            if (owned) throw; // Only the command boundary owns rollback/dispose and cleanup.
+            await transaction!.RollbackAsync(CancellationToken.None);
             dbContext.ChangeTracker.Clear();
             throw;
         }
@@ -754,6 +782,7 @@ public sealed partial class AccountingStore(
         CancellationToken cancellationToken = default)
     {
         RequireResolvedCompany();
+        await SerializeOwnedCommandKeyAsync(commandName, idempotencyKeyHash, cancellationToken);
         var row = await dbContext.Commands.AsNoTracking().SingleOrDefaultAsync(
             candidate => candidate.CommandName == commandName && candidate.IdempotencyKeyHash == idempotencyKeyHash,
             cancellationToken);
@@ -800,6 +829,8 @@ public sealed partial class AccountingStore(
     {
         var delivery = await dbContext.Deliveries.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Consumer == consumer && row.MessageId == messageId, cancellationToken);
+        await JournalReversalApprovalFenceAsync(cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
         if (delivery is null)
         {
             return null;
@@ -815,6 +846,8 @@ public sealed partial class AccountingStore(
         if (delivery.JournalId is { } journalId)
         {
             var rows = await dbContext.Journals.AsNoTracking().Where(row => row.Id == journalId).ToListAsync(cancellationToken);
+            await JournalReversalApprovalFenceAsync(cancellationToken);
+            await OwnedPostingReadFenceAsync(cancellationToken);
             journal = (await RestoreJournalsAsync(rows, cancellationToken)).Single();
         }
 
@@ -839,7 +872,14 @@ public sealed partial class AccountingStore(
         }
     }
 
-    private void AddCommand(Guid companyId, AccountingCommandRecord record) =>
+    private void AddCommand(Guid companyId, AccountingCommandRecord record)
+    {
+        if (ownedNormalApproval is { } owner)
+        {
+            if (owner.ReplayOnly || companyId != owner.CompanyId || record.CommandName != owner.CommandName)
+                throw new InvalidOperationException("Normal approval boundary cannot record another command.");
+            owner.Command = record;
+        }
         dbContext.Commands.Add(new AccountingCommandRow
         {
             CompanyId = companyId,
@@ -851,6 +891,7 @@ public sealed partial class AccountingStore(
             CorrelationId = record.OriginalCorrelationId,
             RecordedAtUtc = timeProvider.GetUtcNow(),
         });
+    }
 
     /// <summary>The caller's version is the stored one, or the write is a terminal version conflict (§7).</summary>
     private static void RequireVersion(PeriodRow row, long expectedVersion)
@@ -890,6 +931,8 @@ public sealed partial class AccountingStore(
         var ids = rows.Select(row => row.Id).Distinct().ToArray();
         var lines = await dbContext.JournalLines.AsNoTracking().Where(line => ids.Contains(line.JournalId))
             .ToListAsync(cancellationToken);
+        await JournalReversalApprovalFenceAsync(cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
         return [.. rows.DistinctBy(row => row.Id).Select(row => Journal.Restore(
             row.Id,
             (JournalKind)row.Kind,
@@ -984,7 +1027,10 @@ public sealed partial class AccountingStore(
     private async Task AddJournalAsync(Journal journal, PeriodRow periodRow, Guid? correctionId,
         AccountingCommandMetadata metadata, CancellationToken cancellationToken)
     {
-        if (await dbContext.Journals.AsNoTracking().AnyAsync(row => row.Id == journal.Id, cancellationToken))
+        var journalExists = await dbContext.Journals.AsNoTracking().AnyAsync(row => row.Id == journal.Id, cancellationToken);
+        await JournalReversalApprovalFenceAsync(cancellationToken);
+        await OwnedPostingReadFenceAsync(cancellationToken);
+        if (journalExists)
         {
             throw Refused(AccountingStoreCodes.JournalIdTaken, "Bu fiş kimliği şirketin başka bir fişinde kullanılıyor.");
         }
@@ -1180,7 +1226,8 @@ public sealed partial class AccountingStore(
     {
         try
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            if (ownedNormalApproval is not null) await SaveOwnedNormalApprovalAsync(cancellationToken);
+            else await dbContext.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException exception)
         {

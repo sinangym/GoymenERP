@@ -1,6 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace GoymenERP.Modules.Work.Domain;
 
-public enum WorkNotificationKindV1 { AllocationReleased = 1, PurchaseSupplyRevived = 2 }
+public enum WorkNotificationKindV1 { AllocationReleased = 1, PurchaseSupplyRevived = 2, AccountingCostProposalStale = 3, AiScheduledTaskStopped = 4 }
 public enum WorkNotificationRecipientOutcomeV1 { Found = 1, NotFound = 2, Unassigned = 3, Unavailable = 4 }
 public sealed record WorkNotificationRecipientV1(WorkNotificationRecipientOutcomeV1 Outcome, Guid CompanyId,
     Guid SalesOrderId, Guid SalesOrderLineId, Guid? UserId, long? ObservedSalesOrderVersion);
@@ -29,14 +31,18 @@ public interface IWorkPurchaseNotificationRecipientReaderV1
 public sealed record DeliverWorkNotificationV1(Guid CompanyId, string SourceName, Guid EventId, string EventType,
     int SchemaVersion, string PayloadJson, WorkNotificationKindV1 Kind, Guid SourceEntityId, string SourceVersion,
     string ReasonCode, string ReasonText, DateTimeOffset OccurredAtUtc, string CorrelationId, string? CausationId,
-    IReadOnlyList<WorkNotificationTargetV1> Targets, WorkPurchaseNotificationTargetV1? PurchaseTarget = null);
+    IReadOnlyList<WorkNotificationTargetV1> Targets, WorkPurchaseNotificationTargetV1? PurchaseTarget = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PreparedByUserId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CostKind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ScheduledTaskOwnerUserId = null);
 public interface IWorkNotificationDeliveryV1
 {
     Task DeliverAsync(DeliverWorkNotificationV1 command, CancellationToken cancellationToken = default);
 }
 public sealed record WorkNotificationItemV1(Guid Id, Guid CompanyId, string Kind, Guid? SalesOrderId, Guid? SalesOrderLineId,
     Guid SourceEntityId, string SourceVersion, string ReasonCode, string ReasonText, DateTimeOffset OccurredAtUtc,
-    DateTimeOffset RecordedAtUtc, DateTimeOffset? PassivatedAtUtc, Guid? PurchaseOrderId = null, Guid? PurchaseOrderLineId = null);
+    DateTimeOffset RecordedAtUtc, DateTimeOffset? PassivatedAtUtc, Guid? PurchaseOrderId = null, Guid? PurchaseOrderLineId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CostKind = null);
 public sealed record WorkNotificationPageV1(Guid CompanyId, IReadOnlyList<WorkNotificationItemV1> Items, bool HasMore, Guid? NextCursor);
 public interface IWorkNotificationReadV1
 {

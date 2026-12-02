@@ -74,13 +74,13 @@ public sealed class FinanceCashAccountService(
     public const string RejectReactivationCommand = "finance.cash-account.reactivation.reject";
     internal const string LiveNameIndex = "UX_CashAccounts_LiveName";
     private const string EntityType = "Finance.CashAccount";
-    private const int Proposed = 1;
-    private const int Approved = 2;
+    internal const int Proposed = 1;
+    internal const int Approved = 2;
     private const int Rejected = 3;
-    private const int Passive = 4;
-    private const int PassivationKind = 1;
-    private const int ReactivationKind = 2;
-    private const int ChangePending = 1;
+    internal const int Passive = 4;
+    internal const int PassivationKind = 1;
+    internal const int ReactivationKind = 2;
+    internal const int ChangePending = 1;
     private const int ChangeApproved = 2;
     private const int ChangeRejected = 3;
     private const int IdentityMaximumLength = 128;
@@ -173,6 +173,56 @@ public sealed class FinanceCashAccountService(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(request);
+        if (await StartAsync(context, metadata, FinanceAction.ApproveCashAccount, request.AccountId, cancellationToken) is { } refused) return refused;
+        if (IdentityRefusal(context, request.AccountId, request.ExpectedVersion) is { } malformed) return malformed;
+        return await RunDecisionAsync(context, metadata, ApproveCommand, PayloadHash(ApproveCommand, request), request.AccountId,
+            () => ApproveCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// ADR-011 §8: two decisions of one proposal meet at their Serializable read/update conversion, so the loser can
+    /// be the SQL1205 victim before the expected version answers it. The treasury envelope has already rolled the
+    /// attempt back in full and cleaned it; one bounded read-only lookup of the original key, in a fresh Serializable
+    /// read that waits for the winner, answers a same-key winner's replay, otherwise <c>concurrent_change</c>. The
+    /// decision is never rerun, and a fence refusal or any other unavailable answer is kept.
+    /// </summary>
+    private async Task<CashAccountCommandResult> RunDecisionAsync(FinanceContext context, CommandMetadata metadata,
+        string command, string payloadHash, Guid accountId, Func<Task<CashAccountCommandResult>> decide,
+        CancellationToken cancellationToken)
+    {
+        var lost = false;
+        var result = await FinanceTreasuryTransaction.ExecuteAsync(dbContext,
+            async () =>
+            {
+                try { return await decide(); }
+                catch (Exception error) when (IsCashDecisionDeadlock(error)) { lost = true; throw; }
+            },
+            Unavailable, auditOwner, cancellationToken,
+            canCommit: async answer => answer.Outcome != CommandOutcome.Succeeded || await FenceAsync(context, FinanceAction.ApproveCashAccount, accountId, cancellationToken) is null);
+        if (!lost || result.Outcome != CommandOutcome.Unavailable) return result;
+        return await FinanceTreasuryTransaction.ExecuteAsync(dbContext,
+            async () => await PriorAsync(context, metadata, FinanceAction.ApproveCashAccount, command, payloadHash, cancellationToken)
+                ?? Refused(context, CommandOutcome.VersionConflict, Issue("request", "concurrent_change")),
+            Unavailable, auditOwner, cancellationToken);
+
+        async Task<CashAccountCommandResult> Unavailable()
+            => await FenceAsync(context, FinanceAction.ApproveCashAccount, accountId, cancellationToken)
+                ?? Refused(context, CommandOutcome.Unavailable, Issue("request", TreasuryBalanceAnswer.UnavailableCode));
+    }
+
+    // EF's non-retrying execution strategy wraps a query/save deadlock victim in InvalidOperationException.
+    internal static bool IsCashDecisionDeadlock(Exception error) => error is SqlException { Number: 1205 }
+        || error is DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException
+            { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
+
+    private async Task<CashAccountCommandResult> ApproveCoreAsync(FinanceContext context, CommandMetadata metadata,
+        CashAccountApproveRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
         if (await StartAsync(context, metadata, FinanceAction.ApproveCashAccount, request.AccountId, cancellationToken)
             is { } refused)
@@ -216,6 +266,20 @@ public sealed class FinanceCashAccountService(
     /// approve authority — a rejection is the other answer of the same decision.
     /// </summary>
     public async Task<CashAccountCommandResult> RejectAsync(FinanceContext context, CommandMetadata metadata,
+        CashAccountRejectRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(request);
+        if (await StartAsync(context, metadata, FinanceAction.ApproveCashAccount, request.AccountId, cancellationToken) is { } refused) return refused;
+        if (IdentityRefusal(context, request.AccountId, request.ExpectedVersion) is { } malformed) return malformed;
+        if (!IsCanonical(request.Reason)) return Refused(context, CommandOutcome.ValidationFailed, Issue("reason", "reason_invalid"));
+        if (request.Reason.Length > ReasonMaximumLength) return Refused(context, CommandOutcome.ValidationFailed, Issue("reason", "finance_value_does_not_fit"));
+        return await RunDecisionAsync(context, metadata, RejectCommand, PayloadHash(RejectCommand, request), request.AccountId,
+            () => RejectCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
+    }
+
+    private async Task<CashAccountCommandResult> RejectCoreAsync(FinanceContext context, CommandMetadata metadata,
         CashAccountRejectRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -376,7 +440,8 @@ public sealed class FinanceCashAccountService(
         return await FinanceTreasuryTransaction.ExecuteAsync(dbContext,
             () => ApproveStateChangeTreasuryCoreAsync(context, metadata, change, request, cancellationToken),
             async () => await FenceAsync(context, kind.Approve, request.AccountId, cancellationToken)
-                ?? Refused(context, CommandOutcome.Unavailable, Issue("balance", TreasuryBalanceAnswer.UnavailableCode)), auditOwner, cancellationToken);
+                ?? Refused(context, CommandOutcome.Unavailable, Issue("balance", TreasuryBalanceAnswer.UnavailableCode)), auditOwner, cancellationToken,
+            canCommit: async result => result.Outcome != CommandOutcome.Succeeded || await FenceAsync(context, kind.Approve, request.AccountId, cancellationToken) is null);
     }
 
     private async Task<CashAccountCommandResult> ApproveStateChangeTreasuryCoreAsync(FinanceContext context, CommandMetadata metadata,
@@ -450,7 +515,8 @@ public sealed class FinanceCashAccountService(
             () => RejectStateChangeTreasuryCoreAsync(context, metadata, change, request, cancellationToken),
             async () => await FenceAsync(context, kind.Approve, request.AccountId, cancellationToken)
                 ?? Refused(context, CommandOutcome.Unavailable, Issue("balance", TreasuryBalanceAnswer.UnavailableCode)),
-            auditOwner, cancellationToken);
+            auditOwner, cancellationToken,
+            canCommit: async result => result.Outcome != CommandOutcome.Succeeded || await FenceAsync(context, kind.Approve, request.AccountId, cancellationToken) is null);
     }
 
     private async Task<CashAccountCommandResult> RejectStateChangeTreasuryCoreAsync(FinanceContext context, CommandMetadata metadata,

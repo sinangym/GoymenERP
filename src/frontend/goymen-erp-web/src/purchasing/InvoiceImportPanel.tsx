@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import type { DocumentDraft } from '../ai/documentDraftContract'
 import { useShellState } from '../shell/shellContext'
 import { hasCapability } from '../shell/shellState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
@@ -19,12 +20,13 @@ import styles from './IncomingInvoicePages.module.css'
 import { InvoiceImportAdmissionPanel } from './InvoiceImportAdmissionPanel'
 
 export interface InvoiceImportBinding { readonly company: string; readonly namespace: string; readonly entry: number }
-export function InvoiceImportPanel({ binding }: { readonly binding: InvoiceImportBinding }) {
+export function InvoiceImportPanel({ binding, draft }: { readonly binding: InvoiceImportBinding; readonly draft?: DocumentDraft }) {
   const shell = useShellState()
   return hasCapability(shell, C.invoiceImport) ? <div key={`${binding.namespace}:${binding.entry}`} className={styles.page}>
-    <ImportStart binding={binding} /><PreviousImports binding={binding} /></div> : null
+    {draft ? <p role="status">{T.aiSourceHint}</p> : null}
+    <ImportStart binding={binding} draft={draft} /><PreviousImports binding={binding} draft={draft} /></div> : null
 }
-function PreviousImports({ binding }: { readonly binding: InvoiceImportBinding }) {
+function PreviousImports({ binding, draft }: { readonly binding: InvoiceImportBinding; readonly draft?: DocumentDraft }) {
   const boundary = useAuthBoundary(), [page, setPage] = useState(0), [opened, setOpened] = useState<string | null>(null)
   const read = useQuery({ queryKey: [binding.namespace, binding.entry, 'invoice-imports', page], retry: false,
     queryFn: async ({ signal }) => {
@@ -43,17 +45,17 @@ function PreviousImports({ binding }: { readonly binding: InvoiceImportBinding }
       <Button type="button" disabled={!list?.hasNext || read.isFetching} onClick={() => { setOpened(null); setPage(page + 1) }}>{T.next}</Button>
       <Button type="button" disabled={read.isFetching} onClick={() => void read.refetch()}>{T.refresh}</Button></div>
     {selected ? <><Button type="button" onClick={() => setOpened(null)}>{T.close}</Button>
-      <ImportDocuments key={selected.id} binding={binding} reservation={selected} /></> : null}
+      <ImportDocuments key={selected.id} binding={binding} reservation={selected} draft={draft} /></> : null}
   </section>
 }
-function ImportStart({ binding }: { readonly binding: InvoiceImportBinding }) {
+function ImportStart({ binding, draft }: { readonly binding: InvoiceImportBinding; readonly draft?: DocumentDraft }) {
   // Keep an unresolved key across route re-entry, but never across actor/company/capability generations.
   const attempt = useReceiptAdjustmentAttempt<null, ImportReservationResult>(JSON.stringify([binding.namespace, 'invoice-import-reserve']),
     `${binding.namespace}:${binding.entry}`, (_, key) => reserveInvoiceImport(binding.company, key), () => {})
   const answer = attempt.outcome
   return <section className={styles.card} aria-label={T.heading}>
     <h2>{T.heading}</h2><p>{T.hint}</p>
-    {answer?.type === 'applied' ? <ImportDocuments key={answer.response.reservation.id} binding={binding} reservation={answer.response.reservation} /> : <>
+    {answer?.type === 'applied' ? <ImportDocuments key={answer.response.reservation.id} binding={binding} reservation={answer.response.reservation} draft={draft} /> : <>
       <Button type="button" disabled={attempt.locked} onClick={() => attempt.submit(null)}>{T.start}</Button>
       {answer?.type === 'failed' ? <><p role="alert">{T.rejected}</p><StateBlock subject={T.heading} state={classifyOutcome({ type: 'http', status: answer.status })} /></> : null}
       {answer?.type === 'unknown' ? <StateBlock subject={T.heading} state={{ kind: answer.reason === 'malformed' ? 'malformed-response' : answer.reason }} /> : null}
@@ -66,7 +68,7 @@ function ReadState<TData>({ outcome, fetching, refresh }: { readonly outcome?: V
   if (fetching || outcome === undefined) return <StateBlock subject={T.heading} state={{ kind: 'initial-loading' }} />
   return outcome.type === 'ok-single' ? null : <StateBlock subject={T.heading} state={classifyOutcome(outcome)} onRetry={refresh} />
 }
-function ImportDocuments({ binding, reservation }: { readonly binding: InvoiceImportBinding; readonly reservation: ImportReservation }) {
+function ImportDocuments({ binding, reservation, draft }: { readonly binding: InvoiceImportBinding; readonly reservation: ImportReservation; readonly draft?: DocumentDraft }) {
   const boundary = useAuthBoundary(), id = reservation.id, owner = OWNER_KIND.purchasingInvoiceImport
   const [selection, setSelection] = useState('')
   const documents = useQuery({ queryKey: documentsQueryKey(binding.namespace, binding.entry, owner, id), retry: false,
@@ -88,7 +90,7 @@ function ImportDocuments({ binding, reservation }: { readonly binding: InvoiceIm
         <option value="">{T.choose}</option>{selectable.map(item => <option key={item.id} value={`${item.id}:${item.versionNo}:${item.sha256}`}>
           {item.fileName} — {T.version} {item.versionNo}</option>)}</select>}</Field>
       {selection && !selected ? <p role="alert">{T.changed}</p> : null}
-      {selected ? <ImportFile key={selection} binding={binding} id={id} document={selected} /> : null}
+      {selected ? <ImportFile key={selection} binding={binding} id={id} document={selected} draft={draft} /> : null}
     </> : null}
     <Button type="button" disabled={documents.isFetching} onClick={() => void documents.refetch()}>{T.refresh}</Button>
   </>
@@ -99,7 +101,7 @@ function fileFormat(document: DocumentRow): ImportOptions['format'] | null {
   if (document.contentType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') return 3
   return null
 }
-function ImportFile({ binding, id, document }: { readonly binding: InvoiceImportBinding; readonly id: string; readonly document: DocumentRow }) {
+function ImportFile({ binding, id, document, draft }: { readonly binding: InvoiceImportBinding; readonly id: string; readonly document: DocumentRow; readonly draft?: DocumentDraft }) {
   const boundary = useAuthBoundary(), format = fileFormat(document)!
   const [columns, setColumns] = useState<Readonly<Record<string, string>>>({}), [worksheet, setWorksheet] = useState('')
   const [delimiter, setDelimiter] = useState<ImportOptions['delimiter']>(';'), [decimalSeparator, setDecimal] = useState<ImportOptions['decimalSeparator']>('.')
@@ -148,7 +150,10 @@ function ImportFile({ binding, id, document }: { readonly binding: InvoiceImport
     </form>
     {request !== null ? <ReadState outcome={preview.data} fetching={preview.isFetching} refresh={() => void preview.refetch()} /> : null}
     {result?.invoice ? <InvoiceSourceFacts invoice={result.invoice} /> : null}
-    {result?.invoice && request ? <InvoiceImportAdmissionPanel key={JSON.stringify(request)} binding={binding} id={id} source={request} invoice={result.invoice} /> : null}
+    {draft && draft.source.sha256 !== document.sha256.toLowerCase() ? <p role="alert">{T.aiSourceChanged}</p> : null}
+    {result?.invoice && request && (!draft || draft.source.sha256 === document.sha256.toLowerCase())
+      ? <InvoiceImportAdmissionPanel key={JSON.stringify(request)} binding={binding} id={id} source={request} invoice={result.invoice}
+        draft={draft?.answerId ? { answerId: draft.answerId, draftJson: JSON.stringify(draft) } : undefined} /> : null}
     {result && result.issues.length > 0 ? <section role="alert"><h3>{T.issueHeading}</h3>{result.issues.map((issue, index) =>
       <p key={index}>{TOTALS[issue.field] ?? T.source}: {T.issue}</p>)}</section> : null}
   </>

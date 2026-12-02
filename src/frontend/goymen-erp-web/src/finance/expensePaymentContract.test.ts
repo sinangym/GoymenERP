@@ -144,6 +144,24 @@ describe('expense payment command result decoder', () => {
 })
 
 describe('expense item catalog decoder', () => {
+  const namedItem = { id: ITEM, code: 'OFFICE.01-A', displayName: 'SENTETIK Ofis gideri' }
+  it('preserves Settings owner names and exact owner length boundaries', () => {
+    expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [namedItem] }, COMPANY)?.items).toEqual([namedItem])
+    expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [{ ...namedItem, code: 'A'.repeat(32), displayName: 'Ş'.repeat(200) }] }, COMPANY)?.items[0].displayName).toBe('Ş'.repeat(200))
+  })
+  it.each([
+    { displayName: null }, { displayName: '' }, { displayName: ' padded' }, { displayName: 'padded ' },
+    { displayName: 'a'.repeat(201) }, { displayName: 'bad\nname' }, { displayName: 'bad\u0085name' },
+    { displayName: 7 }, { code: 'general-expense' }, { code: 'A'.repeat(33) }, { code: 'OFFICE\n' },
+    { code: '.OFFICE' }, { code: 'İ' }, { unexpected: true },
+  ])('refuses malformed named owner entries: %j', patch => {
+    expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [{ ...namedItem, ...patch }] }, COMPANY)).toBeNull()
+  })
+  it('rejects duplicate identities and foreign scope also for named entries', () => {
+    expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [namedItem, namedItem] }, COMPANY)).toBeNull()
+    expect(decodeExpenseItemCatalog({ companyId: OTHER, items: [namedItem] }, COMPANY)).toBeNull()
+    expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [namedItem], extra: true }, COMPANY)).toBeNull()
+  })
   it('accepts the single item by identity and code', () => {
     expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [{ id: ITEM, code: 'general-expense' }] }, COMPANY)?.items)
       .toEqual([{ id: ITEM, code: 'general-expense' }])
@@ -221,4 +239,11 @@ describe('Q7 actual recorded document number', () => {
       expect(decodeExpensePaymentView(recorded({ documentNumber: bad }), COMPANY).ok).toBe(false)
     expect(decodeExpensePaymentView(recorded({ companyId: '99999999-9999-4999-8999-999999999999', documentNumber: number }), COMPANY).ok).toBe(false)
   })
+})
+
+it('preserves the native calendar default while accepting an explicit caller-owned DateOnly validator',()=>{
+ const value=draft({preparation:preparation({occurredOn:'0001-01-01',valueOn:'0001-01-02'})})
+ expect(decodeExpensePaymentView(value,COMPANY).ok).toBe(false)
+ expect(decodeExpensePaymentView(value,COMPANY,date=>date==='0001-01-01'||date==='0001-01-02').ok).toBe(true)
+ expect(decodeExpensePaymentView({...value,unexpected:true},COMPANY,()=>true).ok).toBe(false)
 })

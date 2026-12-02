@@ -13,6 +13,10 @@
  */
 
 export const FINANCE_CAPABILITY = {
+  /** WP12 (FNS-D13/D113) bank statement workspace; import and match are controls of it. */
+  bankStatements: 'finance.bank-statements.read',
+  bankStatementsImport: 'finance.bank-statements.import',
+  bankStatementsMatch: 'finance.bank-statements.match',
   partyBalanceTransfers: 'finance.party-balance-transfers.record',
   officialInvoicesRecord: 'finance.official-sales-invoices.record',
   officialInvoicesApprove: 'finance.official-sales-invoices.approve',
@@ -100,6 +104,7 @@ export const FINANCE_CAPABILITY = {
 export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINANCE_CAPABILITY]
 
 export const FINANCE_ROUTE = {
+  bankStatements: '/finans/banka-ekstresi',
   partyBalanceTransfers: '/finans/cari-bakiye-devri',
   officialInvoicesRecord: '/finans/resmi-satis-faturalari',
   officialInvoicesApprove: '/finans/resmi-satis-faturasi-onaylari',
@@ -181,3 +186,26 @@ export const partyLedgerPath = (
   }
   return `${base}?${params.toString()}`
 }
+
+/** WP8: owner-published approval-only routes; declared by Finance, rendered by Work. No read/report grant is implied. */
+export const FINANCE_WORK_DECISION_CAPABILITIES = [
+  ['finance.credit-movement.work-decision', '/onaylarim/finance.credit-movement.v1/:approvalId'],
+  ['finance.cash-exchange-book-value.work-decision', '/onaylarim/finance.cash-exchange-book-value.v1/:approvalId'],
+  ['finance.bank-credit-limit.work-decision', '/onaylarim/finance.bank-credit-limit.v1/:approvalId'],
+  ['finance.opening-balance.work-decision', '/onaylarim/finance.opening-balance.v1/:approvalId'],
+  ['finance.opening-balance-reversal.work-decision', '/onaylarim/finance.opening-balance-reversal.v1/:approvalId'],
+
+  ['finance.expense-payment.work-decision', '/onaylarim/finance.expense-payment.v1/:approvalId'],
+  ['finance.manual-bank-payment-reversal.work-decision', '/onaylarim/finance.manual-bank-payment-reversal.v1/:approvalId'],
+  ['finance.manual-receipt-reversal.work-decision', '/onaylarim/finance.manual-receipt-reversal.v1/:approvalId'],
+  ['finance.official-sales-invoice.work-decision', '/onaylarim/finance.official-sales-invoice.v1/:approvalId'],
+  ['finance.official-invoice-import.work-decision', '/onaylarim/finance.official-invoice-import.v1/:approvalId'],
+  ['finance.party-credit-limit.work-decision', '/onaylarim/finance.party-credit-limit.v1/:approvalId'],
+  ['finance.manual-bank-payment.work-decision', '/onaylarim/finance.manual-bank-payment.v1/:approvalId'],
+  ['finance.bank-account-iban-change.work-decision', '/onaylarim/finance.bank-account-iban-change.v1/:approvalId'],
+  ['finance.bank-account.work-decision', '/onaylarim/finance.bank-account.v1/:approvalId'],
+  ['finance.credit-account.work-decision', '/onaylarim/finance.credit-account.v1/:approvalId'],
+  ['finance.cash-account.work-decision', '/onaylarim/finance.cash-account.v1/:approvalId'],
+  ['finance.cash-account-passivation.work-decision', '/onaylarim/finance.cash-account-passivation.v1/:approvalId'],
+  ['finance.cash-account-reactivation.work-decision', '/onaylarim/finance.cash-account-reactivation.v1/:approvalId'],
+] as const

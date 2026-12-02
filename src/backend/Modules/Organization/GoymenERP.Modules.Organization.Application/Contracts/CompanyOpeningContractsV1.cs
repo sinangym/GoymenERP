@@ -18,10 +18,14 @@ public sealed record CompanyOpeningMetadataV1(string ActorId, string Idempotency
 public sealed record CompanyOpeningAnswerV1(int StatusCode, string? Code, CompanySetupCompanyV1? Company);
 public sealed record CompanyOpeningResultV1(CompanyOpeningAnswerV1 Answer, bool IsReplay, string OriginalCorrelationId);
 
+public sealed record CompanySetupStatusCompaniesV1(int PageIndex, bool HasMore, IReadOnlyList<CompanySetupCompanyV1> Items);
+
 public interface IOrganizationCompanyOpeningV1
 {
     Task<CompanySetupCapabilitiesV1> ReadCapabilitiesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<CompanySetupCompanyV1>> ReadPendingAsync(CancellationToken cancellationToken = default);
+    Task<CompanySetupStatusCompaniesV1> ReadStatusCompaniesAsync(int pageIndex, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("The native setup company reader is unavailable.");
     Task<CompanyOpeningResultV1> OpenAsync(OpenCompanyV1 request, CompanyOpeningMetadataV1 metadata,
         CancellationToken cancellationToken = default);
 }

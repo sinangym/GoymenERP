@@ -697,7 +697,11 @@ class BootstrapIntegrityTests(unittest.TestCase):
 
 
 class WorkflowOrderingTests(unittest.TestCase):
-    RELATIONAL_EXECUTION_JOBS = ("relational-shard", "relational-rcsi")
+    RELATIONAL_EXECUTION_JOBS = ("sql-regression", "relational-shard", "relational-rcsi")
+    SQL_REGRESSION_DEPENDENT_JOBS = (
+        "backend-build", "backend-test-group", "frontend-static", "frontend-test",
+        "relational-shard", "relational-rcsi", "contract-drift",
+    )
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -974,6 +978,9 @@ class WorkflowOrderingTests(unittest.TestCase):
 
     def test_required_upstream_jobs_cannot_be_skipped_or_soft_failed(self) -> None:
         expected_job_keys = {
+            "sql-regression": [
+                "    name:", "    runs-on:", "    strategy:", "    env:", "    services:", "    steps:",
+            ],
             "backend-build": ["    name:", "    runs-on:", "    steps:"],
             "backend-test-group": ["    name:", "    runs-on:", "    strategy:", "    steps:"],
             "backend": ["    name:", "    needs:", "    if:", "    runs-on:", "    steps:"],
@@ -1022,6 +1029,8 @@ class WorkflowOrderingTests(unittest.TestCase):
             ],
             "contract-drift": ["    name:", "    runs-on:", "    steps:"],
         }
+        for job_name in self.SQL_REGRESSION_DEPENDENT_JOBS:
+            expected_job_keys[job_name].insert(0, "    needs:")
         for job_name, expected_keys in expected_job_keys.items():
             with self.subTest(job=job_name):
                 body = self.job_body(job_name)
@@ -1068,32 +1077,73 @@ class WorkflowOrderingTests(unittest.TestCase):
             ).group(1),
             "      fail-fast: false\n"
             "      matrix:\n"
-            "        shard: [A, B, C]\n",
+            "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n",
         )
+
+    def assert_sql_regression_dependency_boundaries(self) -> None:
+        for job_name in self.SQL_REGRESSION_DEPENDENT_JOBS:
+            body = self.job_body(job_name)
+            self.assertEqual(
+                re.findall(r"^    needs:.*$", body, re.M),
+                ["    needs: [sql-regression]"],
+            )
+            header = body.split("    steps:\n", 1)[0]
+            self.assertNotRegex(header, r"(?m)^    (?:if|continue-on-error):")
+        regression_header = self.job_body("sql-regression").split("    steps:\n", 1)[0]
+        self.assertNotRegex(regression_header, r"(?m)^    (?:needs|if|continue-on-error):")
+
+    def test_sql_regression_dependencies_cannot_be_bypassed(self) -> None:
+        self.assert_sql_regression_dependency_boundaries()
+        for job_name in self.SQL_REGRESSION_DEPENDENT_JOBS:
+            original = f"  {job_name}:\n    needs: [sql-regression]\n"
+            for label, replacement in (
+                ("missing dependency", f"  {job_name}:\n"),
+                ("foreign dependency", f"  {job_name}:\n    needs: [release-manifest]\n"),
+                ("empty dependency", f"  {job_name}:\n    needs: []\n"),
+                ("conditional bypass", original + "    if: ${{ always() }}\n"),
+                ("soft failure", original + "    continue-on-error: true\n"),
+            ):
+                with self.subTest(job=job_name, mutant=label):
+                    changed = self.workflow.replace(original, replacement, 1)
+                    self.assertNotEqual(changed, self.workflow)
+                    with mock.patch.object(self, "workflow", changed):
+                        with self.assertRaises(AssertionError):
+                            self.assert_sql_regression_dependency_boundaries()
+        for line in ("    if: ${{ false }}\n", "    continue-on-error: true\n"):
+            with self.subTest(regression_mutant=line.strip()):
+                changed = self.workflow.replace("  sql-regression:\n", "  sql-regression:\n" + line, 1)
+                self.assertNotEqual(changed, self.workflow)
+                with mock.patch.object(self, "workflow", changed):
+                    with self.assertRaises(AssertionError):
+                        self.assert_sql_regression_dependency_boundaries()
 
     def test_required_upstream_jobs_match_reviewed_exact_contracts(self) -> None:
         # #789/#794 replaced cloud transfer with local, run/attempt/head-bound
         # evidence. Keep exact job pins as well as the semantic/mutation guards.
         expected_job_fingerprints = {
-            "backend-build": "f94065385869782118b7a0085581028daf7bd3289a0b1842d3b76db563173029",
-            "backend-test-group": "b5196a6f67af5a964b507a114101c304c9667e73e41a1070e2f4c45f066a5ce8",
+            # Native 7/7 verified on 20bb4f045; normal regression retains representatives before the full prior-failure set.
+            "sql-regression": "7d1dd6ebf264b94dfa564938c4c558eb3d5b75d22005e73e93c138fd202bb2dd",
+            # WP16: two offline preflight steps (AI knowledge base, credential scan + action pin audit).
+            "backend-build": "68d798479976db9ef967ed504b663106f85fcd29ba2f6b5a2d4a43d8f30afe77",
+            "backend-test-group": "653c7bd329fd1925ba9b5df8de962b9c903a752123809639424ccd1405f284cd",
             "backend": (
                 "ad89220a34565da85b7ba1bac64739b1cc0842001ddeb418a5e07ee22ce4b1e1"
             ),
-            "frontend-static": "a346a83a55223cf27f2568392cc02e2ee3cb8e268761e2fe08d5c4b9f15e6bbb",
-            "frontend-test": "ae92e87899200dca4b66f33a0749a5e272240cfbc2f1242ddb499eff31113aaf",
+            "frontend-static": "e16985ebf417dedc42fd6d16eae98d4b0c1cba5adc4ef50937c070555db1a7e7",
+            "frontend-test": "015ebb9531ce97a2e42625247b8010326d981164abb31388594dd50b2a2b1ae8",
             "frontend": "a69983a5f89deb4f1c7d026b3f53f518f007938e4919730495f39e0760ba45dc",
+            # 1 December 2026: only the matrix line changes, A/B/C -> nine broad parts (fafc3da9 -> 9e3a2e9b).
             "relational-shard": (
-                "c96ba3f6a2eb3bd43dab946b745be2b5979e8240e60683af68a005b9114aed7f"
+                "9e3a2e9b3435dd9df2bbf98233659c34e6800ca68b51a34c3ee78d21d997a1a8"
             ),
             "relational-rcsi": (
-                "4b0f81dd06932cdce3ce52a87798361eb7004a38270f51438497952d3f78caea"
+                "45f868c324d0cc2d6c0f555bf0fcdaaaf9c2f135d2a83206d857e496611c156d"
             ),
             "relational": (
                 "e8b0fd1def94e1f6c73ea94523c0beb8ec269d973b46947fe685a2858724aeb3"
             ),
             "contract-drift": (
-                "067e1d19ce60a40f11e34e4dba7bae591e33c3ef06d271a8a557ca9226fffcea"
+                "f4fd7481425b7844d4c3d0f56a43defa5f804917616029a88ca022c769138d3b"
             ),
         }
 
@@ -1196,7 +1246,7 @@ class WorkflowOrderingTests(unittest.TestCase):
         aggregate = self.job_body("backend")
         self.assertEqual(
             re.findall(r"^    \S.*$", build, re.M),
-            ["    name: Backend full build, vulnerability and migrations",
+            ["    needs: [sql-regression]", "    name: Backend full build, vulnerability and migrations",
              "    runs-on: ubuntu-latest", "    steps:"],
         )
         self.assertIn("dotnet build GoymenERP.slnx -noAutoResponse", build)
@@ -1216,7 +1266,7 @@ class WorkflowOrderingTests(unittest.TestCase):
         self.assertNotIn("dotnet test GoymenERP.slnx", build)
         self.assertEqual(
             re.findall(r"^    \S.*$", worker, re.M),
-            ["    name: Backend test group (${{ matrix.unit }})",
+            ["    needs: [sql-regression]", "    name: Backend test group (${{ matrix.unit }})",
              "    runs-on: ubuntu-latest", "    strategy:", "    steps:"],
         )
         self.assertIn(
@@ -1344,10 +1394,10 @@ class WorkflowOrderingTests(unittest.TestCase):
              '          - { group: api, unit: api-1, shard_args: "--shard 1" }\n'
              '          - { group: api, unit: api-1, shard_args: "--shard 1" }\n'),
             ("missing api shard", '          - { group: api, unit: api-3, shard_args: "--shard 3" }\n', ""),
-            ("conditional worker", "  backend-test-group:\n    name:",
-             "  backend-test-group:\n    if: ${{ false }}\n    name:"),
-            ("soft worker", "  backend-test-group:\n    name:",
-             "  backend-test-group:\n    continue-on-error: true\n    name:"),
+            ("conditional worker", "  backend-test-group:\n    needs: [sql-regression]\n    name:",
+             "  backend-test-group:\n    needs: [sql-regression]\n    if: ${{ false }}\n    name:"),
+            ("soft worker", "  backend-test-group:\n    needs: [sql-regression]\n    name:",
+             "  backend-test-group:\n    needs: [sql-regression]\n    continue-on-error: true\n    name:"),
             ("missing build", "needs: [backend-build, backend-test-group, relational-shard, relational-rcsi]",
              "needs: [backend-test-group]"),
             ("skipped when a worker fails", "  backend:\n    name: Backend build, test and migration\n"
@@ -1462,10 +1512,10 @@ class WorkflowOrderingTests(unittest.TestCase):
             "    strategy:\n"
             "      fail-fast: false\n"
             "      matrix:\n"
-            "        shard: [A, B, C]\n",
+            "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n",
             shard,
         )
-        self.assertEqual(shard.count("        shard: [A, B, C]\n"), 1)
+        self.assertEqual(shard.count("        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n"), 1)
         self.assertNotIn("    strategy:", self.job_body("relational-rcsi"))
 
         aggregate = self.job_body("relational")
@@ -1539,13 +1589,13 @@ class WorkflowOrderingTests(unittest.TestCase):
             ),
             (
                 "worker conditional",
-                "  relational-shard:\n    name:",
-                "  relational-shard:\n    if: ${{ false }}\n    name:",
+                "  relational-shard:\n    needs: [sql-regression]\n    name:",
+                "  relational-shard:\n    needs: [sql-regression]\n    if: ${{ false }}\n    name:",
             ),
             (
                 "worker soft failure",
-                "  relational-rcsi:\n    name:",
-                "  relational-rcsi:\n    continue-on-error: true\n    name:",
+                "  relational-rcsi:\n    needs: [sql-regression]\n    name:",
+                "  relational-rcsi:\n    needs: [sql-regression]\n    continue-on-error: true\n    name:",
             ),
             (
                 "restore shell",
@@ -1567,13 +1617,13 @@ class WorkflowOrderingTests(unittest.TestCase):
             ),
             (
                 "missing shard",
-                "        shard: [A, B, C]\n",
-                "        shard: [A, B]\n",
+                "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n",
+                "        shard: [A1, A2, B1, B2, B3, B4, C1, C2]\n",
             ),
             (
                 "duplicate shard",
-                "        shard: [A, B, C]\n",
-                "        shard: [A, B, C, C]\n",
+                "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n",
+                "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3, C3]\n",
             ),
             (
                 "missing aggregate dependency",

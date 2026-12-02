@@ -32,8 +32,10 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Shell;
 public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "LOGISTICS";
-    // SAT-D417: two new staged plan-excess purposes; all prior availability remains unchanged.
-    public const string OwnerContractVersion = "1.6";
+    // 1.17: LOJ-D22 pairs the native return-weighing control and entry under existing authority.
+    // WP8 paired Work decisions and all existing native screen availability remain unchanged.
+    // Source availability is not SQL/browser/CI acceptance or environment activation.
+    public const string OwnerContractVersion = "1.17";
     public const string TransferDeparturesCapabilityId = LogisticsPermissionManifestV1.TransferDeparturesRecord;
     public const string PlanExcessPrepareCapabilityId = "logistics.shipments.plan-excess.prepare";
     public const string PlanExcessApproveCapabilityId = "logistics.shipments.plan-excess.approve";
@@ -54,13 +56,22 @@ public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityP
     public const string CustomerReturnsReadCapabilityId = "logistics.customer-returns.read";
     public const string CustomerReturnsRequestCapabilityId = "logistics.customer-returns.request";
     public const string CustomerReturnsApproveCapabilityId = "logistics.customer-returns.approve";
+    public const string CustomerReturnsWeighingRecordCapabilityId = "logistics.customer-returns.record-weighing";
     public const string CustomerReturnsRejectCapabilityId = "logistics.customer-returns.reject";
+    public const string CustomerReturnWorkDecisionCapabilityId = "logistics.customer-return.work-decision";
+    public const string CustomerReturnWorkDecisionRoutePath = "/onaylarim/logistics.customer-return.v1/:approvalId";
     public const string SalesWorkCapabilityId = "logistics.operations-work.sales";
     public const string SalesWorkRoutePath = "/lojistik/operasyon-isleri/satis";
     public const string SalesWorkScreenId = "L-01";
     public const string PurchaseWorkCapabilityId = "logistics.operations-work.purchase";
     public const string PurchaseWorkRoutePath = "/lojistik/operasyon-isleri/satinalma";
     public const string PurchaseWorkScreenId = "L-09";
+
+    public const string PlanExcessWorkDecisionCapabilityId = "logistics.plan-excess.work-decision";
+    public const string PlanExcessWorkDecisionRoutePath = "/onaylarim/logistics.plan-excess.v1/:approvalId";
+
+    public const string DispatchNoteWorkDecisionCapabilityId = "logistics.dispatch-note.work-decision";
+    public const string DispatchNoteWorkDecisionRoutePath = "/onaylarim/logistics.dispatch-note.v1/:approvalId";
 
     public string Owner => OwnerId;
 
@@ -69,6 +80,18 @@ public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityP
     public IReadOnlyCollection<ShellCapabilityDeclaration> GetDeclarations() =>
     [
         .. SubcontractDeliveryDeclarations(),
+        new ShellCapabilityDeclaration(CustomerReturnWorkDecisionCapabilityId, CustomerReturnWorkDecisionCapabilityId,
+            CustomerReturnWorkDecisionRoutePath, "L-CUSTOMER-RETURN-WORK-DECISION",
+            ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+            ShellCapabilityScopeRequirement.CompanyWide, [LogisticsPermissionManifestV1.CustomerReturnsDecision], ImplementationAvailable: true),
+        new ShellCapabilityDeclaration(DispatchNoteWorkDecisionCapabilityId, DispatchNoteWorkDecisionCapabilityId,
+            DispatchNoteWorkDecisionRoutePath, "L-DISPATCH-NOTE-WORK-DECISION",
+            ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+            ShellCapabilityScopeRequirement.CompanyWide, [LogisticsPermissionManifestV1.DispatchNotesApprove], ImplementationAvailable: true),
+        new ShellCapabilityDeclaration(PlanExcessWorkDecisionCapabilityId, PlanExcessWorkDecisionCapabilityId,
+            PlanExcessWorkDecisionRoutePath, "L-PLAN-EXCESS-WORK-DECISION",
+            ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+            ShellCapabilityScopeRequirement.CompanyWide, [LogisticsPlanExcessV1.ApprovePermission], ImplementationAvailable: true),
         new ShellCapabilityDeclaration(PlanExcessPrepareCapabilityId, DetailCapabilityId, DetailRoutePath, DetailScreenId,
             ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleOrAuthorizedMultiCompanyRead,
             ShellCapabilityScopeRequirement.CompanyWide,
@@ -113,6 +136,14 @@ public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityP
             [LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.CustomerReturnsRead,
                 LogisticsPermissionManifestV1.CustomerReturnsRequest],
             ImplementationAvailable: true, ParentCapabilityId: DetailCapabilityId),
+        // LOJ-D22: existing weighing authority, with the native detail/read gates for the human surface.
+        // Paired source is available; SQL/browser/CI acceptance is separate. This declaration grants nothing.
+        new ShellCapabilityDeclaration(CustomerReturnsWeighingRecordCapabilityId, DetailCapabilityId, DetailRoutePath, DetailScreenId,
+            ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleOrAuthorizedMultiCompanyRead,
+            ShellCapabilityScopeRequirement.CompanyWide,
+            [LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.CustomerReturnsRead,
+                LogisticsPermissionManifestV1.WeighingsRecord],
+            ImplementationAvailable: true, ParentCapabilityId: DetailCapabilityId),
         new ShellCapabilityDeclaration(CustomerReturnsApproveCapabilityId, DetailCapabilityId, DetailRoutePath, DetailScreenId,
             ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleOrAuthorizedMultiCompanyRead,
             ShellCapabilityScopeRequirement.CompanyWide,
@@ -125,6 +156,10 @@ public sealed partial class LogisticsShellCapabilityProvider : IShellCapabilityP
             [LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.CustomerReturnsRead,
                 LogisticsPermissionManifestV1.CustomerReturnsDecision],
             ImplementationAvailable: true, ParentCapabilityId: DetailCapabilityId),
+        new ShellCapabilityDeclaration("logistics.weighing-difference.work-decision", "logistics.weighing-difference-work-decision",
+            "/onaylarim/logistics.weighing-difference.v1/:approvalId", "L-WEIGHING-DIFFERENCE-WORK-DECISION",
+            ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+            ShellCapabilityScopeRequirement.CompanyWide, [LogisticsPermissionManifestV1.WeighingDifferencesApprove], ImplementationAvailable: true),
         new ShellCapabilityDeclaration(SalesWorkCapabilityId, SalesWorkCapabilityId, SalesWorkRoutePath, SalesWorkScreenId,
             ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
             ShellCapabilityScopeRequirement.CompanyWide, [LogisticsPermissionManifestV1.OperationsSalesWorkRead], ImplementationAvailable: true),

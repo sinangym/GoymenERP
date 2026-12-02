@@ -49,11 +49,26 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Shell;
 /// (<see cref="InvoiceMatchCapabilityId"/>) and finalizing / re-sending it to Finance (<see cref="InvoiceFinalizeCapabilityId"/>). Each
 /// control needs the invoice read, the price read (every invoice command measures it and answers amounts) and its own existing name.
 /// No new name is registered, nothing is granted and no name becomes Critical (SAT-D249: finalize is a normal permission).</para>
+/// <para>1.28 (WP8): two purpose decision routes use only the native command permissions; no browse permission or grant is added.</para>
+/// <para>1.29 (WP8): the subcontract invoice purpose preserves its native approval and price-read co-permission.</para>
 /// </summary>
 public sealed class SalesShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "SALES";
-    public const string OwnerContractVersion = "1.27";
+    // 1.37: the contract discount purpose uses its existing approval only; optional prices remain owner-controlled.
+    public const string OwnerContractVersion = "1.38";
+    public const string ContractDiscountWorkDecisionCapabilityId = "sales.contract-discount.work-decision";
+    public const string RiskExceptionWorkDecisionCapabilityId = "sales.risk-exception.work-decision";
+    public const string CustomerReturnWorkDecisionCapabilityId = "sales.customer-return.work-decision";
+    public const string RemainderChangeWorkDecisionCapabilityId = "sales.remainder-change.work-decision";
+    public const string OverDeliveryRequestWorkDecisionCapabilityId = "sales.over-delivery-request.work-decision";
+    public const string DiscountWorkDecisionCapabilityId = "sales.discount-exception.work-decision";
+    public const string PriceFloorWorkDecisionCapabilityId = "sales.price-floor-exception.work-decision";
+    public const string QuoteConversionWorkDecisionCapabilityId = "sales.quote-conversion-request.work-decision";
+    public const string RequestWorkDecisionCapabilityId = "sales.request.work-decision";
+    public const string OrderWorkDecisionCapabilityId = "sales.order-draft.work-decision";
+    public const string SubcontractInvoiceWorkDecisionCapabilityId = "sales.subcontract-invoice.work-decision";
+    public const string InvoiceWorkDecisionCapabilityId = "sales.invoice.work-decision";
 
     public const string ListCapabilityId = "sales.drafts.list";
     public const string ListRouteId = "sales.drafts.list";
@@ -296,6 +311,55 @@ public sealed class SalesShellCapabilityProvider : IShellCapabilityProvider
             ImplementationAvailable: true);
         return
         [
+        // WP8: purpose decision routes require the native command names, with no browse/read grant added.
+        new ShellCapabilityDeclaration(ContractDiscountWorkDecisionCapabilityId,"sales-contract-discount-work-decision",
+            "/onaylarim/sales.contract-discount.v1/:approvalId","W-SALES-CONTRACT-DISCOUNT-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.ContractsDiscountApprove],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(CustomerReturnWorkDecisionCapabilityId,"sales-customer-return-work-decision",
+            "/onaylarim/sales.customer-return.v1/:approvalId","W-SALES-CUSTOMER-RETURN-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.ReturnsApprove,SalesPermissionManifestV1.OrdersPriceRead],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(RemainderChangeWorkDecisionCapabilityId,"sales-remainder-change-work-decision",
+            "/onaylarim/sales.remainder-change.v1/:approvalId","W-SALES-REMAINDER-CHANGE-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.OrdersApprove],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(RiskExceptionWorkDecisionCapabilityId,"sales-risk-exception-work-decision",
+            "/onaylarim/sales.risk-exception.v1/:approvalId","W-SALES-RISK-EXCEPTION-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.OrdersRiskExceptionApprove],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(OverDeliveryRequestWorkDecisionCapabilityId,"sales-over-delivery-request-work-decision",
+            "/onaylarim/sales.over-delivery-request.v1/:approvalId","W-SALES-OVER-DELIVERY-REQUEST-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.OrdersOverDeliveryApprove],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(DiscountWorkDecisionCapabilityId,"sales-discount-exception-work-decision",
+            "/onaylarim/sales.discount-exception.v1/:approvalId","W-SALES-DISCOUNT-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.OrdersDiscountExceptionApprove],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(PriceFloorWorkDecisionCapabilityId,"sales-price-floor-exception-work-decision",
+            "/onaylarim/sales.price-floor-exception.v1/:approvalId","W-SALES-PRICE-FLOOR-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.OrdersPriceFloorExceptionApprove],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(QuoteConversionWorkDecisionCapabilityId,"sales-quote-conversion-request-work-decision",
+            "/onaylarim/sales.quote-conversion-request.v1/:approvalId","W-SALES-QUOTE-CONVERSION-REQUEST-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.QuotesExpiredConversionApprove],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(RequestWorkDecisionCapabilityId,"sales-request-work-decision",
+            "/onaylarim/sales.request.v1/:approvalId","W-SALES-REQUEST-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.RequestsApprove],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(OrderWorkDecisionCapabilityId,"sales-order-draft-work-decision",
+            "/onaylarim/sales.order-draft.v1/:approvalId","W-SALES-ORDER-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.OrdersApprove],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(SubcontractInvoiceWorkDecisionCapabilityId,"sales-subcontract-invoice-work-decision",
+            "/onaylarim/sales.subcontract-invoice.v1/:approvalId","W-SALES-SUBCONTRACT-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.InvoicesApprove,SalesPermissionManifestV1.OrdersPriceRead],ImplementationAvailable:true),
+        new ShellCapabilityDeclaration(InvoiceWorkDecisionCapabilityId,"sales-invoice-work-decision",
+            "/onaylarim/sales.invoice.v1/:approvalId","W-SALES-INVOICE-01",ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+            ShellCapabilityContextRequirement.SingleCompany,ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.InvoicesApprove,SalesPermissionManifestV1.OrdersPriceRead],ImplementationAvailable:true),
         new ShellCapabilityDeclaration(
             ListCapabilityId,
             ListRouteId,

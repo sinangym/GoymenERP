@@ -244,9 +244,12 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         {
             var scope = Factory.Services.CreateAsyncScope();
             var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(companyId ?? CompanyA);
-            var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
+            var options = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString, x => x.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
-                .AddInterceptors(interceptors ?? []).Options, company);
+                .AddInterceptors(interceptors ?? []);
+            if (interceptors?.OfType<BookFinalReleaseProbe>().SingleOrDefault() is { } release)
+                options.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
+            var db = new FinanceDbContext(options.Options, company);
             var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             if (failAfterAudit) writer = new FailAfterActualBookAudit(writer);
             var correlation = new CorrelationContext(); correlation.Set(Correlation, null, "Web", null, null);
@@ -263,8 +266,9 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
     private sealed class BookAuthority : IErpAuthorityRevalidationService
     {
         public bool Granted { get; set; } = true;
-        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Granted ? new PermissionScope(true, true, new HashSet<string> { "SENTETIK-accountant" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
+        public Action<string>? BeforeRead;
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
+        { BeforeRead?.Invoke(permission); return Task.FromResult(Granted ? new PermissionScope(true, true, new HashSet<string> { "SENTETIK-accountant" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied); }
     }
     private sealed class SyntheticBookEvidence(ReadOutcome answer) : ICashExchangeBookValueEvidencePortV1
     { public Task<ReadOutcome> CheckAsync(FinanceContext context, CashExchangeBookValueEvidenceV1 evidence, CancellationToken cancellationToken) => Task.FromResult(answer); }

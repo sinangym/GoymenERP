@@ -49,6 +49,10 @@ public sealed partial class SalesStore(
     ISalesSubcontractWeighingCommitReadPortV1? subcontractWeighingCommitRead = null,
     IAuditTransactionWriterV1? officialCancellationAuditWriter = null) : ISalesOrderDraftStore, ISalesRequestStore, ISalesQuoteStore
 {
+    // Receipt joins share the owner's binary identity contract across Audit and Sales columns.
+    private const string ReceiptIdentityCollation = SalesDbContext.IdentityCollation;
+    // Read-only original decision receipt evidence, distinct from original-key lookups in SQL diagnostics.
+    internal const string OriginalDecisionReceiptQueryTag = "sales.original-decision-receipt";
     private const string DraftEntityType = "Sales.OrderDraft";
     private const int ActorMaximumLength = 128;
     private const int KeyMaximumLength = 200;
@@ -62,9 +66,12 @@ public sealed partial class SalesStore(
     public async Task<SalesDraftStoreResult> StoreDraftAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         Func<string, SalesOrderDraft> build, CancellationToken cancellationToken = default)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(build);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
         var companyId = RequireResolvedCompany();
 
         var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
@@ -145,12 +152,29 @@ public sealed partial class SalesStore(
         RequireEnvelope(envelope);
         RequireHash(requestHash);
         RequireCommand(commandName);
+        RequirePriceFloorApprovalCommand(envelope, requestHash, commandName, writes: false);
+        RequireDiscountApprovalCommand(envelope, requestHash, commandName, writes: false);
+        RequireRemainderDecisionCommand(envelope, requestHash, commandName, writes: false);
+        RequireContractDiscountDecisionCommand(envelope, requestHash, commandName, writes: false);
+        if (ownedCustomerReturnDecision is not null) RequireCustomerReturnDecisionCommand(envelope, requestHash, commandName, writes: false);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         RequireResolvedCompany();
         var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
         var actorId = envelope.ActorId.Trim();
         var attempt = await dbContext.DraftAttempts.AsNoTracking()
             .SingleOrDefaultAsync(row => row.CommandName == commandName && row.IdempotencyKeyHash == keyHash,
                 cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         if (attempt is null)
         {
             return null;
@@ -182,10 +206,24 @@ public sealed partial class SalesStore(
     public async Task RecordRefusalAsync(SalesDraftWriteEnvelope envelope, string requestHash, SalesDraftTerminalRefusal refusal,
         CancellationToken cancellationToken = default, string commandName = SalesDraftCommands.CreateV1, Guid? draftId = null)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(refusal);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
         RequireCommand(commandName);
+        RequirePriceFloorApprovalCommand(envelope, requestHash, commandName, writes: true);
+        RequireDiscountApprovalCommand(envelope, requestHash, commandName, writes: true);
+        RequireRemainderDecisionCommand(envelope, requestHash, commandName, writes: true);
+        RequireContractDiscountDecisionCommand(envelope, requestHash, commandName, writes: true);
+        if (ownedCustomerReturnDecision is not null) RequireCustomerReturnDecisionCommand(envelope, requestHash, commandName, writes: true);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var companyId = RequireResolvedCompany();
         if (refusal.Status is < 400 or > 599 || string.IsNullOrWhiteSpace(refusal.Code) || refusal.Errors is null
             || refusal.Errors.Any(error => error is null || string.IsNullOrWhiteSpace(error.Field) || string.IsNullOrWhiteSpace(error.Code)))
@@ -194,8 +232,15 @@ public sealed partial class SalesStore(
         }
 
         var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
-        if (await dbContext.DraftAttempts.AsNoTracking()
-                .AnyAsync(row => row.CommandName == commandName && row.IdempotencyKeyHash == keyHash, cancellationToken))
+        var existingAttempt = await dbContext.DraftAttempts.AsNoTracking()
+            .AnyAsync(row => row.CommandName == commandName && row.IdempotencyKeyHash == keyHash, cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
+        if (existingAttempt)
         {
             throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Bu anahtar zaten bir deneme taşıyor; tekrar onu alır.");
         }
@@ -213,13 +258,59 @@ public sealed partial class SalesStore(
             CorrelationId = envelope.CorrelationId.Trim(),
             RecordedAtUtc = timeProvider.GetUtcNow(),
         });
-        await SaveAsync(cancellationToken);
+        if (ownedRemainderDecision is not null) await SaveRemainderDecisionAsync(cancellationToken, refusal);
+        else if (ownedDiscountApproval is not null) await SaveDiscountApprovalAsync(cancellationToken, refusal);
+        else await SavePriceFloorApprovalAsync(cancellationToken, refusal);
     }
 
     public Task<SalesDraftStateResult?> UpdateDraftStateAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid draftId, Action<SalesOrderDraft, DateTimeOffset> mutate, SalesDraftStateAudit audit,
         CancellationToken cancellationToken = default, SalesOrderRiskAssessment? riskWarning = null) =>
         UpdateDraftStateCoreAsync(envelope, requestHash, commandName, draftId, mutate, audit, null, cancellationToken, riskWarning);
+
+    public async Task<SalesDraftStateResult?> UpdateDraftDecisionWithFenceAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        string commandName, Guid draftId, Action<SalesOrderDraft, DateTimeOffset> mutate, SalesDraftStateAudit audit,
+        Func<SalesOrderDraft, CancellationToken, Task> freshDecisionFence,
+        Func<SalesOrderDraft, int?, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction = null,
+        CancellationToken cancellationToken = default, SalesOrderRiskAssessment? riskWarning = null)
+    {
+        RequireNoForeignReturnOrSelectedReadMutation();
+        ArgumentNullException.ThrowIfNull(freshDecisionFence);
+        if (commandName is not (SalesDraftCommands.ApproveV1 or SalesDraftCommands.RejectV1))
+            throw new ArgumentException("Fresh decision fence is for native approval/rejection only.", nameof(commandName));
+        if (commandName == SalesDraftCommands.RejectV1 && withinTransaction is not null)
+            throw new ArgumentException("Rejection does not release future demand.", nameof(withinTransaction));
+        // Own the command's clean transaction, including replay. Refuse caller state outside the clearing catch.
+        if (System.Transactions.Transaction.Current is not null || !dbContext.Database.IsRelational()
+            || dbContext.Database.CurrentTransaction is not null || dbContext.ChangeTracker.HasChanges()
+            || officialCancellationAuditWriter?.HasPendingDrafts == true)
+            throw new InvalidOperationException("A guarded order decision requires its own clean Sales transaction.");
+        try
+        {
+            return await UpdateDraftStateCoreAsync(envelope, requestHash, commandName, draftId, mutate, audit, withinTransaction,
+                cancellationToken, riskWarning, freshDecisionFence: freshDecisionFence);
+        }
+        catch
+        {
+            // Core's owned transaction has rolled back header, participant work, attempt and audit together.
+            // A reused context must not return post-Save values after a refused precommit fence.
+            dbContext.ChangeTracker.Clear();
+            officialCancellationAuditWriter?.DiscardPending();
+            throw;
+        }
+    }
+
+    public Task<SalesDraftStateResult?> UpdateDraftStateStagedAsync(SalesDraftWriteEnvelope envelope, string requestHash,
+        string commandName, Guid draftId, Action<SalesOrderDraft, DateTimeOffset> mutate, SalesDraftStateAudit audit,
+        Func<SalesOrderDraft, int?, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction,
+        Func<SalesOrderDraft, DateTimeOffset, CancellationToken, Task> stage, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        if (commandName != SalesDraftCommands.RecordCustomerAcceptanceV1)
+            throw new ArgumentException("Yalnız müşteri kabulü aynı kayda eşlik eden satırları taşır.", nameof(commandName));
+        return UpdateDraftStateCoreAsync(envelope, requestHash, commandName, draftId, mutate, audit, withinTransaction,
+            cancellationToken, null, stage);
+    }
 
     public Task<SalesDraftStateResult?> UpdateDraftStateWithTransactionAsync(SalesDraftWriteEnvelope envelope,
         string requestHash, string commandName, Guid draftId, Action<SalesOrderDraft, DateTimeOffset> mutate,
@@ -237,12 +328,17 @@ public sealed partial class SalesStore(
     private async Task<SalesDraftStateResult?> UpdateDraftStateCoreAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Guid draftId, Action<SalesOrderDraft, DateTimeOffset> mutate, SalesDraftStateAudit audit,
         Func<SalesOrderDraft, int?, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction,
-        CancellationToken cancellationToken, SalesOrderRiskAssessment? riskWarning)
+        CancellationToken cancellationToken, SalesOrderRiskAssessment? riskWarning,
+        Func<SalesOrderDraft, DateTimeOffset, CancellationToken, Task>? stage = null,
+        Func<SalesOrderDraft, CancellationToken, Task>? freshDecisionFence = null)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
         RequireCommand(commandName);
         if (!SalesDraftCommands.IsStateCommand(commandName))
         {
@@ -281,6 +377,7 @@ public sealed partial class SalesStore(
 
             var stored = await FindDraftAsync(recordedId, cancellationToken)
                 ?? throw new InvalidOperationException("Kayıtlı deneme kaydının taslağı bulunamadı.");
+            if (freshDecisionFence is not null) await freshDecisionFence(stored, cancellationToken);
             return new SalesDraftStateResult(stored, SalesDraftWriteOutcome.Replayed, attempt.CorrelationId);
         }
 
@@ -305,7 +402,9 @@ public sealed partial class SalesStore(
         var versionBefore = draft.Version;
         var linesBefore = LineRevisionStates(draft);
         var previouslyAcceptedRevision = draft.CustomerAcceptance?.Revision;
-        await using var transaction = withinTransaction is null ? null : await BeginCancellationTransactionAsync(cancellationToken);
+        if (freshDecisionFence is not null) await freshDecisionFence(draft, cancellationToken);
+        await using var transaction = withinTransaction is null && freshDecisionFence is null
+            ? null : await BeginCancellationTransactionAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         // The domain decides: the expected version, the allowed transition and the reason bound. A
         // refusal leaves the tracked row untouched (nothing below has run) and is the caller's to answer.
@@ -322,8 +421,8 @@ public sealed partial class SalesStore(
             throw new InvalidOperationException("Onay geçişi tam olarak bir sürüm ilerletir ve taslağı değiştirmez.");
         }
 
-        if (transaction is not null)
-            await withinTransaction!(draft, previouslyAcceptedRevision, transaction.GetDbTransaction(), cancellationToken);
+        if (withinTransaction is not null)
+            await withinTransaction(draft, previouslyAcceptedRevision, transaction!.GetDbTransaction(), cancellationToken);
 
         // SAT-D211 (EK36): only an internal rejection moves lines — it reverts the rejected revision's removals.
         var reverted = RequireLineRevisionChanges(draft, linesBefore, lineRevision: null,
@@ -331,8 +430,10 @@ public sealed partial class SalesStore(
         if (reverted.Count > 0)
         {
             var revertedRows = await dbContext.DraftLines.Where(line => line.DraftId == draftId).ToListAsync(cancellationToken);
+            if (freshDecisionFence is not null) await freshDecisionFence(draft, cancellationToken);
             WriteLineRevisionColumns(draft, revertedRows);
         }
+        else if (freshDecisionFence is not null) await freshDecisionFence(draft, cancellationToken);
 
         AppendMarginCosts(draft, marginCostsBefore);
         AppendKilogramsPerUnit(draft, kilogramsPerUnitBefore);
@@ -417,7 +518,14 @@ public sealed partial class SalesStore(
             AppendRiskWarning(envelope, companyId, commandName, draft, riskWarning, now);
         }
 
+        if (stage is not null)
+        {
+            // WP13 / SAT-D471: the owner's rows of the same act (the signed approval) join this save — together or not at all.
+            await stage(draft, now, cancellationToken);
+        }
+
         await SaveAsync(cancellationToken);
+        if (freshDecisionFence is not null) await freshDecisionFence(draft, cancellationToken);
         if (transaction is not null)
             await transaction.CommitAsync(cancellationToken);
         return new SalesDraftStateResult(draft, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
@@ -480,10 +588,24 @@ public sealed partial class SalesStore(
         Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, Func<SalesOrderDraft, object> picture,
         Func<SalesOrderDraft, SalesDraftReplayResult?> replayResult, CancellationToken cancellationToken)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
+        RequirePriceFloorApprovalCommand(envelope, requestHash, commandName, writes: true);
+        RequireDiscountApprovalCommand(envelope, requestHash, commandName, writes: true);
+        RequireRemainderDecisionCommand(envelope, requestHash, commandName, writes: true);
+        RequireContractDiscountDecisionCommand(envelope, requestHash, commandName, writes: true);
+        if (ownedCustomerReturnDecision is not null) RequireCustomerReturnDecisionCommand(envelope, requestHash, commandName, writes: true);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
 
         if (string.IsNullOrWhiteSpace(audit.EventType) || string.IsNullOrWhiteSpace(audit.Operation) || string.IsNullOrWhiteSpace(audit.Reason))
         {
@@ -495,6 +617,12 @@ public sealed partial class SalesStore(
         var actorId = envelope.ActorId.Trim();
         var attempt = await dbContext.DraftAttempts.AsNoTracking()
             .SingleOrDefaultAsync(row => row.CommandName == commandName && row.IdempotencyKeyHash == keyHash, cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         if (attempt is not null)
         {
             if (!string.Equals(attempt.ActorId, actorId, StringComparison.Ordinal)
@@ -520,6 +648,12 @@ public sealed partial class SalesStore(
         }
 
         var row = await dbContext.Drafts.SingleOrDefaultAsync(candidate => candidate.Id == draftId, cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         if (row is null)
         {
             return null;
@@ -527,8 +661,19 @@ public sealed partial class SalesStore(
 
         // The line rows are tracked here so the command's own columns can change in this save (the guard admits only those).
         var lineRows = await dbContext.DraftLines.Where(line => line.DraftId == draftId).OrderBy(line => line.LineNo).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var draft = (await RestoreAsync([row], cancellationToken)).Single();
         await beforeWrite(draft, cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var before = picture(draft);
         var versionBefore = draft.Version;
         var activeBefore = draft.Lines.ToDictionary(line => line.Id, line => (line.QuantityText, line.Commercial, line.Tax));
@@ -625,7 +770,8 @@ public sealed partial class SalesStore(
 
         AddAttemptAndAudit(companyId, keyHash, actorId, commandName, requestHash, envelope, draft, result, now, audit, versionBefore,
             before, picture(draft));
-        await SaveAsync(cancellationToken);
+        if (ownedDiscountApproval is not null) await SaveDiscountApprovalAsync(cancellationToken);
+        else await SavePriceFloorApprovalAsync(cancellationToken);
         return new SalesDraftStateResult(draft, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim(), result);
     }
 
@@ -938,11 +1084,14 @@ public sealed partial class SalesStore(
         Guid draftId, Func<SalesOrderDraft, DateTimeOffset, DeliveryScheduleSnapshot> mutate, SalesDraftStateAudit audit,
         Func<CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(beforeWrite);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
         RequireCommand(commandName);
         if (commandName != SalesDraftCommands.RescheduleDeliveryV1)
         {
@@ -1103,11 +1252,14 @@ public sealed partial class SalesStore(
         Func<SalesOrderDraft, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction = null,
         CancellationToken cancellationToken = default)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(beforeWrite);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
         RequireCommand(commandName);
         if (commandName != SalesDraftCommands.CancelV1)
         {
@@ -1285,11 +1437,14 @@ public sealed partial class SalesStore(
         Guid draftId, Func<SalesOrderDraft, SalesForceClosurePlan, DateTimeOffset, ForceClosureFacts> mutate, SalesDraftStateAudit audit,
         Func<SalesOrderDraft, CancellationToken, Task<SalesForceClosurePlan>> beforeWrite, CancellationToken cancellationToken = default)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(beforeWrite);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
         RequireCommand(commandName);
         if (commandName != SalesDraftCommands.ForceCloseV1)
         {
@@ -1427,11 +1582,14 @@ public sealed partial class SalesStore(
         SalesDraftStateAudit audit, Func<SalesOrderDraft, CancellationToken, Task<OverDeliveryApprovalInput>> beforeWrite,
         CancellationToken cancellationToken = default)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(beforeWrite);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
         RequireCommand(commandName);
         if (commandName != SalesDraftCommands.ApproveOverDeliveryV1)
         {
@@ -1571,11 +1729,14 @@ public sealed partial class SalesStore(
         SalesDraftStateAudit audit, Func<SalesOrderDraft, CancellationToken, Task<LineClosureInput>> beforeWrite,
         CancellationToken cancellationToken = default)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(beforeWrite);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
         RequireCommand(commandName);
         if (commandName != SalesDraftCommands.CloseLineV1)
         {
@@ -1723,12 +1884,18 @@ public sealed partial class SalesStore(
         Guid draftId, Func<SalesOrderDraft, DateTimeOffset, RemainderChangeFacts> mutate, SalesDraftStateAudit audit,
         Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
     {
+        RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(beforeWrite);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
+        if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
+            throw new InvalidOperationException("Selected return decision or contract read cannot dispatch a foreign draft mutation.");
         RequireCommand(commandName);
+        RequireRemainderDecisionCommand(envelope, requestHash, commandName, writes: true);
+        RequireContractDiscountDecisionCommand(envelope, requestHash, commandName, writes: true);
+        if (ownedCustomerReturnDecision is not null) RequireCustomerReturnDecisionCommand(envelope, requestHash, commandName, writes: true);
         if (!SalesDraftCommands.IsRemainderCommand(commandName))
         {
             throw new ArgumentException("Yalnız kalan değişikliği komutları satır kalanını değiştirir.", nameof(commandName));
@@ -1742,8 +1909,10 @@ public sealed partial class SalesStore(
         var companyId = RequireResolvedCompany();
         var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
         var actorId = envelope.ActorId.Trim();
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var attempt = await dbContext.DraftAttempts.AsNoTracking()
             .SingleOrDefaultAsync(row => row.CommandName == commandName && row.IdempotencyKeyHash == keyHash, cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         if (attempt is not null)
         {
             if (!string.Equals(attempt.ActorId, actorId, StringComparison.Ordinal)
@@ -1768,16 +1937,24 @@ public sealed partial class SalesStore(
             return null;
         }
 
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var row = await dbContext.Drafts.SingleOrDefaultAsync(candidate => candidate.Id == draftId, cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         if (row is null)
         {
             return null;
         }
 
         // The line rows are tracked so an approved change can move its line's quantity columns in this save (the guard admits only those).
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var lineRows = await dbContext.DraftLines.Where(line => line.DraftId == draftId).OrderBy(line => line.LineNo).ToListAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var draft = (await RestoreAsync([row], cancellationToken)).Single();
+        await RemainderDecisionReadFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         await beforeWrite(draft, cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var before = Remainders(draft);
         var versionBefore = draft.Version;
         var revisionBefore = draft.Revision;
@@ -1895,7 +2072,8 @@ public sealed partial class SalesStore(
             envelope.CorrelationId,
             envelope.CausationId,
             envelope.IdempotencyKey));
-        await SaveAsync(cancellationToken);
+        if (ownedRemainderDecision is not null) await SaveRemainderDecisionAsync(cancellationToken);
+        else await SaveAsync(cancellationToken);
         return new SalesDraftStateResult(draft, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
     }
 
@@ -1975,7 +2153,19 @@ public sealed partial class SalesStore(
     public async Task<SalesOrderDraft?> FindDraftAsync(Guid draftId, CancellationToken cancellationToken = default)
     {
         RequireResolvedCompany();
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var row = await dbContext.Drafts.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == draftId, cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         return row is null ? null : (await RestoreAsync([row], cancellationToken)).Single();
     }
 
@@ -2059,24 +2249,132 @@ public sealed partial class SalesStore(
             return [];
         }
 
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var ids = rows.Select(row => row.Id).ToArray();
         var marginCostRows = await dbContext.DraftMarginCosts.AsNoTracking().Where(cost => ids.Contains(cost.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var kilogramsPerUnitRows = await dbContext.DraftLineKilogramsPerUnit.AsNoTracking().Where(item => ids.Contains(item.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var lines = await dbContext.DraftLines.AsNoTracking().Where(line => ids.Contains(line.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var slices = await dbContext.DraftDeliverySlices.AsNoTracking().Where(slice => ids.Contains(slice.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var revisions = await dbContext.DraftRevisions.AsNoTracking().Where(revision => ids.Contains(revision.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var revisionLines = await dbContext.DraftRevisionLines.AsNoTracking().Where(line => ids.Contains(line.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var revisionHeaders = await dbContext.DraftRevisionHeaders.AsNoTracking().Where(header => ids.Contains(header.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var schedules = await dbContext.DraftDeliverySchedules.AsNoTracking().Where(schedule => ids.Contains(schedule.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var scheduleDates = await dbContext.DraftDeliveryScheduleDates.AsNoTracking().Where(date => ids.Contains(date.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var cancellations = await dbContext.DraftCancellations.AsNoTracking().Where(cancellation => ids.Contains(cancellation.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var forceClosures = await dbContext.DraftForceClosures.AsNoTracking().Where(closure => ids.Contains(closure.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var userClosures = await dbContext.DraftUserClosures.AsNoTracking().Where(closure => ids.Contains(closure.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var remainderChanges = await dbContext.DraftRemainderChanges.AsNoTracking().Where(change => ids.Contains(change.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var remainderDecisions = await dbContext.DraftRemainderDecisions.AsNoTracking().Where(decision => ids.Contains(decision.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var customerRejections = await dbContext.DraftCustomerRejections.AsNoTracking().Where(rejection => ids.Contains(rejection.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var overDeliveryApprovals = await dbContext.DraftOverDeliveryApprovals.AsNoTracking().Where(approval => ids.Contains(approval.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var lineClosures = await dbContext.DraftLineClosures.AsNoTracking().Where(closure => ids.Contains(closure.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var drafts = new List<SalesOrderDraft>(rows.Count);
         foreach (var row in rows)
         {

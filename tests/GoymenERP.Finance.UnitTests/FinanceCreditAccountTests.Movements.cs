@@ -13,6 +13,63 @@ namespace GoymenERP.Finance.UnitTests;
 
 public sealed partial class FinanceCreditAccountTests
 {
+    [Theory]
+    [InlineData(CreditAccountGroup.Leasing, true)]
+    [InlineData(CreditAccountGroup.Cash, false)]
+    public async Task Actual_VAT_is_carried_only_by_a_leasing_movement(CreditAccountGroup group, bool allowed)
+    {
+        await using var run = new Run();
+        var proposedAccount = (await run.ProposeAsync(Maker, Request() with {
+            Group = group, Profile = Profile(group), Installments = PlanFor(group)
+        })).Resource!;
+        var account = (await run.ApproveAsync(Checker, new(proposedAccount.Id, "1"))).Resource!;
+        var proposed = await run.Movement(Maker, service => service.ProposeAsync(Ctx(Maker), new("vat-actual"),
+            Movement(account) with { Kind = CreditMovementKindV1.Repayment,
+                Components = [new("principal", "100", null), new("vat", "20.00", null)] }, default),
+            gate: FinanceCreditGroupGateV1.ApprovedFieldListsV12);
+        if (!allowed)
+        {
+            Assert.Equal(CommandOutcome.ValidationFailed, proposed.Outcome);
+            Assert.Equal("credit_vat_requires_leasing", Assert.Single(proposed.Issues).Code);
+            return;
+        }
+        Assert.Equal(CommandOutcome.Succeeded, proposed.Outcome);
+        var approved = await run.Movement(Checker, service => service.DecideAsync(Ctx(Checker), new("vat-actual-approve"),
+            new(proposed.Resource!.Id, "1", true, null), default), gate: FinanceCreditGroupGateV1.ApprovedFieldListsV12);
+        Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+        await using var db = run.Memory(CompanyA);
+        var message = Assert.Single(await db.OutboxMessages.ToArrayAsync());
+        var recorded = JsonSerializer.Deserialize<FinanceCreditMovementRecordedV1>(message.PayloadJson, FinanceJson.CreateOptions())!;
+        Assert.Equal("20.00", Assert.Single(recorded.Components, part => part.Kind == "vat").Amount);
+        Assert.Null(recorded.BankEffect);
+    }
+
+    [Theory]
+    [InlineData(CreditAccountGroup.Cash)]
+    [InlineData(CreditAccountGroup.NonCash)]
+    [InlineData(CreditAccountGroup.InstrumentAndFactoring)]
+    [InlineData(CreditAccountGroup.Leasing)]
+    public async Task Approved_field_lists_allow_actual_proposal_but_never_approve_the_preparers_own_movement(CreditAccountGroup group)
+    {
+        await using var run = new Run();
+        var proposedAccount = (await run.ProposeAsync(Maker, Request() with {
+            Group = group, Profile = Profile(group), Installments = PlanFor(group)
+        })).Resource!;
+        var account = (await run.ApproveAsync(Checker, new(proposedAccount.Id, "1"))).Resource!;
+        var proposed = await run.Movement(Maker, service => service.ProposeAsync(Ctx(Maker), new("approved-field-list"),
+            group == CreditAccountGroup.NonCash ? NonCashCompensation(account, "approved-field-list") : Movement(account), default), gate: FinanceCreditGroupGateV1.ApprovedFieldListsV12);
+        Assert.Equal(CommandOutcome.Succeeded, proposed.Outcome);
+        var selfApproval = await run.Movement(Maker, service => service.DecideAsync(Ctx(Maker), new("self-approval"),
+            new(proposed.Resource!.Id, "1", true, null), default), gate: FinanceCreditGroupGateV1.ApprovedFieldListsV12);
+        Assert.Equal(CommandOutcome.ValidationFailed, selfApproval.Outcome);
+        Assert.Equal(("actor", "credit_movement_maker_cannot_approve"),
+            (Assert.Single(selfApproval.Issues).Field, selfApproval.Issues[0].Code));
+        await using var db = run.Memory(CompanyA);
+        Assert.Empty(await db.OutboxMessages.ToArrayAsync());
+        Assert.Equal(1, (await db.CreditMovements.SingleAsync()).Status);
+        Assert.False(FinanceCreditGroupGateV1.ApprovedFieldListsV12.MovementsOpen(int.MaxValue));
+    }
+
     [Fact]
     public async Task Planned_credit_does_not_move_money_and_actual_approval_emits_once_with_unknown_TL_kept_null()
     {
@@ -172,7 +229,7 @@ public sealed partial class FinanceCreditAccountTests
     {
         public async Task<CreditMovementResultV1> Movement(string actor, Func<FinanceCreditMovementServiceV1, Task<CreditMovementResultV1>> call,
             MovementPeriods? periods = null, IFinancePermissionPort? permissions = null, Action? auditObserved = null,
-            FinanceCreditGroupGateV1? gate = null)
+            FinanceCreditGroupGateV1? gate = null, bool bankProofAvailable = true, IFinanceBankTransactionEvidenceV1? evidence = null)
         {
             var company = new CompanyContext(); company.Set(CompanyA);
             var collector = new AuditEventCollector();
@@ -181,7 +238,7 @@ public sealed partial class FinanceCreditAccountTests
             periods ??= new();
             return await call(new(db, company, new FixedUser(actor, CompanyA), permissions ?? new RecordingPermission(PermissionDecision.Allowed),
                 new SyntheticCreditSources(CompanyA), periods, periods, new SyntheticMovementBalance(), new ObservedMovementAudit(collector, auditObserved), Envelopes(), new FixedClock(),
-                groupGate: gate ?? OpenGroups));
+                groupGate: gate ?? OpenGroups, bankEvidence: bankProofAvailable ? evidence ?? new SyntheticFinanceBankEvidence() : null));
         }
     }
     private sealed class ObservedMovementAudit(IAuditEventCollector inner, Action? observed) : IAuditEventCollector

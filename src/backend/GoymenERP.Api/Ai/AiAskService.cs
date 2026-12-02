@@ -3,6 +3,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Ai.External;
+using GoymenERP.Api.WorkRuntime.Ai;
+using GoymenERP.Api.Ai.Answers;
+using GoymenERP.Modules.AiKnowledge.Domain;
+using GoymenERP.Api.Ai.Evaluation;
+using GoymenERP.Api.Ai.Gateway;
 using GoymenERP.Api.Shell;
 using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Multitenancy;
@@ -21,8 +26,11 @@ namespace GoymenERP.Api.Ai;
 /// the server-built <see cref="AiServerContextV1"/>. Every call and every refusal is a security event (Group E):
 /// <c>ai.tool.called</c> Started is fail-closed, Completed and the refusals are fail-open with alarm. Every event carries
 /// the published AI policy reference, or <c>default-deny</c> when none is published (ASSUMPTION-AI-POLICYREF-1).
+/// WP-A1: after the fence, the released tool results go to the AI gateway (<see cref="IAiGatewayV1"/>, feature Panel, task
+/// Answer), which composes a natural language answer whose every number comes from a cited source, or says it cannot answer.
+/// A gateway refusal (feature switch, budget, data class route) is recorded as an <c>ai.request.refused</c> event.
 /// </summary>
-public sealed class AiAskService(
+public sealed partial class AiAskService(
     IOptions<AiRuntimeOptions> options,
     IHostEnvironment environment,
     IAiModelProviderV1 provider,
@@ -33,7 +41,9 @@ public sealed class AiAskService(
     IActorSessionBindingResolver sessionBindingResolver,
     ICorrelationContext correlationContext,
     ISecurityEventWriterV1 securityEvents,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IAiGatewayV1 gateway,
+    IAiAnswerReceiptWriterV1? answerReceipts = null)
 {
     private const string CompanyArgumentName = "companyId";
 
@@ -73,11 +83,31 @@ public sealed class AiAskService(
         }
 
         var panelScope = await authority.RevalidatePermissionScopeAsync(ErpPermissions.AiPanelUse, companyId, cancellationToken);
-        if (!IsCompanyWideGrant(panelScope))
+        if (!IsCompanyWideGrant(panelScope) || ResolveActorId() != actorId || ResolvedCompanyOrNull(actorId) != companyId)
         {
             await RefuseAsync(SecurityEventTypesV1.AiAuthorizationDenied, SecurityEventReasonCodesV1.PermissionMissing,
                 companyId, actorId, ErpPermissions.AiPanelUse, null, cancellationToken);
             return AiAskResultV1.Of(AiAskStatusV1.Refused);
+        }
+
+        if (request?.Mode is not (null or AiAskModesV1.Erp or AiAskModesV1.GeneralChat))
+        {
+            await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused,
+                companyId, actorId, null, null, cancellationToken);
+            return AiAskResultV1.InvalidInput(AiInvalidFieldsV1.Mode);
+        }
+        var generalChat = request?.Mode == AiAskModesV1.GeneralChat;
+        if (generalChat && request!.OpenRecordContext is not null)
+        {
+            await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused,
+                companyId, actorId, null, null, cancellationToken);
+            return AiAskResultV1.InvalidInput(AiInvalidFieldsV1.OpenRecordContext);
+        }
+        if (generalChat && (request!.ToolId is not null || request.ToolVersion is not null || request.Arguments is not null))
+        {
+            await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused,
+                companyId, actorId, null, null, cancellationToken);
+            return AiAskResultV1.InvalidInput(AiInvalidFieldsV1.Tool);
         }
 
         if (!TryReadQuestion(request, limits, out var question) || !TryReadHint(request, out var hint))
@@ -87,12 +117,43 @@ public sealed class AiAskService(
             return AiAskResultV1.InvalidInput(question is null ? AiInvalidFieldsV1.Question : AiInvalidFieldsV1.Tool);
         }
 
+        if (generalChat)
+            return await ComposeAnswerAsync(question, [], companyId, actorId, cancellationToken, generalChat: true);
+
+        AiOpenRecordContextBindingV1? recordContext = null;
+        if (request?.OpenRecordContext is { } openRecord)
+        {
+            if (!AiOpenRecordContextBindingV1.TryBind(openRecord, out recordContext)
+                || hint is not null && !recordContext!.Matches(hint.ToolId, hint.ToolVersion, hint.ArgumentsJson, limits.MaxArgumentBytes))
+            {
+                await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused,
+                    companyId, actorId, null, null, cancellationToken);
+                return AiAskResultV1.InvalidInput(AiInvalidFieldsV1.OpenRecordContext);
+            }
+            // The catalogue still owns allowlist/description-pin eligibility. A context creates no tool access.
+            var boundTool = catalog.Find(recordContext!.ToolId, recordContext.ToolVersion);
+            if (boundTool is null)
+            {
+                await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.AiToolNotAllowed,
+                    companyId, actorId, null, null, cancellationToken);
+                return AiAskResultV1.Of(AiAskStatusV1.Refused);
+            }
+            hint = recordContext.Hint();
+            if (!TryCanonicalizeArguments(hint.ArgumentsJson, boundTool.Descriptor, limits, out _))
+            {
+                await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused,
+                    companyId, actorId, null, boundTool.Descriptor, cancellationToken);
+                return AiAskResultV1.InvalidInput(AiInvalidFieldsV1.Arguments);
+            }
+        }
+
         AiModelPlanV1 plan;
         try
         {
             var available = catalog.Descriptors
-                .Where(descriptor => descriptor.DataClass <= limits.MaxDataClass)
-                .Select(descriptor => new AiModelToolV1(descriptor.ToolId, descriptor.Version, descriptor.DataClass, descriptor.FieldAllowlist))
+                .Where(descriptor => descriptor.DataClass <= limits.MaxDataClass
+                    && (recordContext is null || descriptor.ToolId == recordContext.ToolId && descriptor.Version == recordContext.ToolVersion))
+                .Select(descriptor => new AiModelToolV1(descriptor.ToolId, descriptor.Version, descriptor.DataClass, descriptor.FieldAllowlist, descriptor.Description))
                 .ToArray();
             plan = await provider.PlanAsync(new AiModelRequestV1(question, available, hint), cancellationToken);
         }
@@ -113,7 +174,9 @@ public sealed class AiAskService(
         // Model output is untrusted: a missing plan or too many calls is refused before any tool runs.
         if (plan?.ToolCalls is null
             || plan.ToolCalls.Any(call => call is null)
-            || plan.ToolCalls.Count > limits.MaxToolCallsPerRequest)
+            || plan.ToolCalls.Count > limits.MaxToolCallsPerRequest
+            || recordContext is not null && (plan.ToolCalls.Count != 1
+                || plan.ToolCalls.Any(call => !recordContext.Matches(call.ToolId, call.ToolVersion, call.ArgumentsJson, limits.MaxArgumentBytes))))
         {
             await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused,
                 companyId, actorId, null, null, cancellationToken);
@@ -125,7 +188,7 @@ public sealed class AiAskService(
         var usedTools = new List<AiToolDescriptorV1>(plan.ToolCalls.Count);
         foreach (var call in plan.ToolCalls)
         {
-            var outcome = await RunToolAsync(call, companyId, actorId, limits, grantedRoleCodes, cancellationToken);
+            var outcome = await RunToolAsync(call, companyId, actorId, limits, grantedRoleCodes, cancellationToken, recordContext);
             if (outcome.Failure is not null)
             {
                 return outcome.Failure;
@@ -143,7 +206,157 @@ public sealed class AiAskService(
             return AiAskResultV1.Of(AiAskStatusV1.Refused);
         }
 
-        return AiAskResultV1.Answered(new AiAskResponseV1(AiAskOutcomesV1.Answered, results));
+        Func<CancellationToken, Task<bool>>? freshRecordFence = null;
+        var workResults = results.Select((result, index) => (result, index))
+            .Where(entry => entry.result.ToolId == WorkApprovalEvidenceAiToolV1.ToolId).ToArray();
+        if (workResults.Length > 0)
+        {
+            var session = await sessionBindingResolver.ResolveAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(session)
+                || catalog.Find(WorkApprovalEvidenceAiToolV1.ToolId, WorkApprovalEvidenceAiToolV1.ToolVersion)
+                    is not WorkApprovalEvidenceAiToolV1 workTool)
+                return AiAskResultV1.Of(AiAskStatusV1.Unavailable);
+            var frozenContext = new AiServerContextV1(companyId, actorId, session, $"company:{companyId:D}",
+                AuthorityRevisionOf(grantedRoleCodes), correlationContext.CorrelationId, correlationContext.CausationId, null, null);
+            // Both exact-record context requests and explicit native tool calls retain their original input.
+            // Dynamic kind authority is not represented by the descriptor's static permission list.
+            var checks = workResults.Where(entry => entry.result.Outcome == AiToolResultOutcomesV1.Succeeded)
+                .Select(entry => (Input: new AiToolInputV1(plan.ToolCalls[entry.index].ArgumentsJson),
+                    Version: entry.result.Source?.SourceVersion)).ToArray();
+            freshRecordFence = async ct =>
+            {
+                foreach (var check in checks)
+                    if (check.Version is null || !await workTool.RevalidateAsync(check.Input, frozenContext, check.Version, ct))
+                        return false;
+                return true;
+            };
+            if (!await freshRecordFence(cancellationToken)) return AiAskResultV1.Of(AiAskStatusV1.Refused);
+        }
+        return await ComposeAnswerAsync(question, results, companyId, actorId, cancellationToken,
+            releasedTools: usedTools, freshRecordFence: freshRecordFence);
+    }
+
+    /// <summary>
+    /// WP-A1: turns the released results into text through the gateway. The question is classified Internal (ERP panel
+    /// context); each source carries its owner's data class, so the gateway routes by the highest of them (AI-D34 d).
+    /// </summary>
+    private async Task<AiAskResultV1> ComposeAnswerAsync(
+        string question,
+        IReadOnlyList<AiToolResultV1> results,
+        Guid companyId,
+        string actorId,
+        CancellationToken cancellationToken,
+        IReadOnlyList<AiToolDescriptorV1>? releasedTools = null,
+        bool generalChat = false,
+        Func<CancellationToken, Task<bool>>? freshRecordFence = null)
+    {
+        var grounding = new List<AiGroundingItemV1>(results.Count);
+        foreach (var result in results)
+        {
+            if (result.Outcome != AiToolResultOutcomesV1.Succeeded || result.Source is not { } source || result.ContentJson is null
+                || !Enum.TryParse<AiDataClassV1>(source.DataClass, ignoreCase: false, out var dataClass))
+            {
+                continue;
+            }
+
+            grounding.Add(new AiGroundingItemV1(result.ToolId, result.ToolVersion, result.ContentJson,
+                new AiSourceV1(result.ToolId, result.ToolVersion, source.TargetKind, source.TargetId, source.Title,
+                    source.SourceVersion, source.AsOfUtc, dataClass)));
+        }
+
+        var contentClass = AiQuestionDataClassV1.Classify(question);
+        // Reuse the approved evaluation screens for the new free conversation boundary. They only
+        // raise the class (AI-D44/D49); no names, amounts or matching values are retained or logged.
+        if (generalChat && (AiOutboundTextScreenV1.Screen(question).Findings.Count > 0
+                || new AiEvalPersonNameScreenV1().Screen(question).Count > 0))
+            contentClass = (AiDataClassV1)Math.Max((int)contentClass, (int)AiDataClassV1.Confidential);
+        var composed = await gateway.ComposeAsync(
+            new AiGatewayRequestV1(generalChat ? AiFeatureV1.Chat : AiFeatureV1.Panel, generalChat ? AiTaskKindV1.Converse : AiTaskKindV1.Answer, question, contentClass, grounding,
+                new AiGatewayCallerV1(companyId, actorId, correlationContext.CorrelationId, correlationContext.CausationId)),
+            cancellationToken);
+
+        if (!await RemainsCurrentAsync(actorId, companyId, releasedTools ?? [], cancellationToken)
+            || freshRecordFence is not null && !await freshRecordFence(cancellationToken))
+        {
+            await RefuseAsync(SecurityEventTypesV1.AiAuthorizationDenied, SecurityEventReasonCodesV1.PermissionMissing,
+                companyId, actorId, ErpPermissions.AiPanelUse, null, cancellationToken);
+            return AiAskResultV1.Of(AiAskStatusV1.Refused);
+        }
+        if (generalChat && composed.Status == AiGatewayStatusV1.Answered
+            && (composed.Answer is not { Grounded: false } chatAnswer || chatAnswer.Citations is not { Count: 0 }))
+        {
+            await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.AiProviderFailed,
+                companyId, actorId, null, null, cancellationToken);
+            return AiAskResultV1.Of(AiAskStatusV1.Unavailable);
+        }
+
+        switch (composed.Status)
+        {
+            case AiGatewayStatusV1.Answered when composed.Answer is { } answer:
+                Guid? answerId = null;
+                {
+                    if ((!generalChat && !answer.Grounded) || answerReceipts is null) return AiAskResultV1.Of(AiAskStatusV1.Unavailable);
+                    async Task ReceiptFence(CancellationToken ct)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (!await RemainsCurrentAsync(actorId, companyId, releasedTools ?? [], ct)
+                            || freshRecordFence is not null && !await freshRecordFence(ct))
+                            throw new AiAnswerReceiptAuthorityLostException();
+                        ct.ThrowIfCancellationRequested();
+                    }
+                    try
+                    {
+                        answerId = generalChat
+                            ? await answerReceipts.RecordGeneralChatAsync(companyId, actorId, correlationContext.CorrelationId,
+                                answer, ReceiptFence, cancellationToken)
+                            : await answerReceipts.RecordAsync(companyId, actorId, correlationContext.CorrelationId,
+                                answer, ReceiptFence, cancellationToken);
+                    }
+                    catch (AiAnswerReceiptAuthorityLostException)
+                    {
+                        await RefuseAsync(SecurityEventTypesV1.AiAuthorizationDenied, SecurityEventReasonCodesV1.PermissionMissing,
+                            companyId, actorId, ErpPermissions.AiPanelUse, null, cancellationToken);
+                        return AiAskResultV1.Of(AiAskStatusV1.Refused);
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    { return AiAskResultV1.Of(AiAskStatusV1.Unavailable); }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (answerId is null || answerId == Guid.Empty) return AiAskResultV1.Of(AiAskStatusV1.Unavailable);
+                    // The owner fences the durable receipt, but authority can change during its commit await.
+                    // A persisted receipt is not proof that this response was released to the caller.
+                    if (!await RemainsCurrentAsync(actorId, companyId, releasedTools ?? [], cancellationToken)
+                        || freshRecordFence is not null && !await freshRecordFence(cancellationToken))
+                    {
+                        await RefuseAsync(SecurityEventTypesV1.AiAuthorizationDenied, SecurityEventReasonCodesV1.PermissionMissing,
+                            companyId, actorId, ErpPermissions.AiPanelUse, null, cancellationToken);
+                        return AiAskResultV1.Of(AiAskStatusV1.Refused);
+                    }
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                return AiAskResultV1.Answered(new AiAskResponseV1(AiAskOutcomesV1.Answered, results,
+                    new AiAnswerV1(answer.Text,
+                        answer.Citations.Select(citation => new AiAnswerCitationV1(citation.ToolId, citation.ToolVersion,
+                            citation.TargetKind, citation.TargetId, citation.Title, citation.SourceVersion, citation.AsOfUtc)).ToArray(),
+                        answer.ModelDeployment, answer.PolicyVersion, generalChat ? false : null, answerId), generalChat ? AiAskModesV1.GeneralChat : null));
+            case AiGatewayStatusV1.CannotAnswer:
+                return AiAskResultV1.Answered(new AiAskResponseV1(AiAskOutcomesV1.CannotAnswer, results, null, generalChat ? AiAskModesV1.GeneralChat : null));
+            case AiGatewayStatusV1.FeatureDisabled:
+                await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused,
+                    companyId, actorId, null, null, cancellationToken);
+                return AiAskResultV1.Of(AiAskStatusV1.FeatureDisabled);
+            case AiGatewayStatusV1.BudgetExhausted:
+                await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.PolicyRefused,
+                    companyId, actorId, null, null, cancellationToken);
+                return AiAskResultV1.Of(AiAskStatusV1.BudgetExhausted);
+            case AiGatewayStatusV1.DataClassRefused:
+                await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.AiDataClassNotAllowed,
+                    companyId, actorId, null, null, cancellationToken);
+                return AiAskResultV1.Of(AiAskStatusV1.Refused);
+            default:
+                await RefuseAsync(SecurityEventTypesV1.AiRequestRefused, SecurityEventReasonCodesV1.AiProviderFailed,
+                    companyId, actorId, null, null, cancellationToken);
+                return AiAskResultV1.Of(AiAskStatusV1.Unavailable);
+        }
     }
 
     private async Task<ToolRun> RunToolAsync(
@@ -152,7 +365,9 @@ public sealed class AiAskService(
         string actorId,
         AiRuntimeLimits limits,
         SortedSet<string> grantedRoleCodes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AiOpenRecordContextBindingV1? recordContext = null,
+        Func<CancellationToken, Task<bool>>? freshExternalAdmission = null)
     {
         var tool = catalog.Find(call.ToolId, call.ToolVersion);
         if (tool is null)
@@ -219,6 +434,19 @@ public sealed class AiAskService(
             return ToolRun.Failed(AiAskResultV1.Of(AiAskStatusV1.Unavailable));
         }
 
+        // A bound screen reference is not permission: measure the captured actor/company and tool
+        // authority again after planning/session/event awaits, immediately before its owner READ.
+        if (recordContext is not null && !await RemainsCurrentAsync(actorId, companyId, [descriptor], cancellationToken))
+        {
+            await RefuseAsync(SecurityEventTypesV1.AiAuthorizationDenied, SecurityEventReasonCodesV1.PermissionMissing,
+                companyId, actorId, ErpPermissions.AiPanelUse, descriptor, cancellationToken);
+            return ToolRun.Failed(AiAskResultV1.Of(AiAskStatusV1.Refused));
+        }
+
+        if (freshExternalAdmission is not null && !await freshExternalAdmission(cancellationToken))
+            return ToolRun.Failed(AiAskResultV1.Of(AiAskStatusV1.Refused));
+        cancellationToken.ThrowIfCancellationRequested();
+
         AiReadResultV1? read;
         try
         {
@@ -231,7 +459,8 @@ public sealed class AiAskService(
 
         var released = read is not null
             && (read.Outcome == AiToolOutcomeV1.NotFound
-                || (read.Outcome == AiToolOutcomeV1.Succeeded && SourceIsReleasable(read.Source, descriptor, limits)));
+                || (read.Outcome == AiToolOutcomeV1.Succeeded && SourceIsReleasable(read.Source, descriptor, limits)
+                    && (recordContext is null || recordContext.MatchesSource(read.Source))));
         await securityEvents.WriteAsync(
             NewEvent(SecurityEventTypesV1.AiToolCalled, SecurityEventPhasesV1.Completed,
                 released ? SecurityEventOutcomesV1.Allowed : SecurityEventOutcomesV1.Failed,
@@ -274,17 +503,26 @@ public sealed class AiAskService(
         var permissions = usedTools
             .SelectMany(descriptor => descriptor.RequiredPermissions)
             .Prepend(ErpPermissions.AiPanelUse)
-            .Distinct(StringComparer.Ordinal);
-        foreach (var permission in permissions)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        AuthorityRevalidationBatch? image;
+        try
         {
-            var scope = await authority.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken);
-            if (!IsCompanyWideGrant(scope))
-            {
-                return false;
-            }
+            image = await authority.RevalidatePermissionScopesAsync(permissions, companyId, cancellationToken);
         }
-
-        return true;
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return ResolveActorId() == actorId && ResolvedCompanyOrNull(actorId) == companyId
+            && image is { IsDenied: false, Snapshot: not null }
+            && image.ActorId == actorId && image.CompanyId == companyId
+            && image.Snapshot.AllowedCompanyIds.Contains(companyId)
+            && image.Snapshot.PermissionScopes.Count == permissions.Length
+            && permissions.All(permission => image.Snapshot.PermissionScopes.TryGetValue(permission, out var scope)
+                && IsCompanyWideGrant(scope));
     }
 
     private static bool SourceIsReleasable(AiSourceV1? source, AiToolDescriptorV1 descriptor, AiRuntimeLimits limits) =>

@@ -4,6 +4,9 @@ import { PURCHASING_CAPABILITY, PURCHASING_NAV_LABEL, PURCHASING_ROUTE, purchase
 describe('purchasing capability contract', () => {
   it('pins the owner ids and paths without publishing a create navigation entry', () => {
     expect(PURCHASING_CAPABILITY).toEqual({
+      unorderedServiceControlDecide: 'purchasing.unordered-service-control.decide',
+      unorderedAcceptanceRecord: 'purchasing.unordered-acceptances.record',
+      unorderedCommercialReviewDecide: 'purchasing.unordered-commercial-review.decide',
       additionalCostRead: 'purchasing.additional-costs.read',
       additionalCostRecord: 'purchasing.additional-costs.record',
       serviceOrderList: 'purchasing.service-orders.list',
@@ -32,6 +35,7 @@ describe('purchasing capability contract', () => {
       orderCancel: 'purchasing.orders.cancel',
       orderLineScheduleWrite: 'purchasing.orders.line-schedule.write',
       orderSupplierRevise: 'purchasing.orders.supplier-revise',
+      supplierConfirmationRecord: 'purchasing.supplier-confirmation.record',
     })
     expect(PURCHASING_ROUTE[PURCHASING_CAPABILITY.requestList]).toBe('/satinalma/talepler')
     expect(PURCHASING_ROUTE[PURCHASING_CAPABILITY.additionalCostRead]).toBe('/satinalma/ek-masraflar/:sourceKind/:orderId')
@@ -45,4 +49,10 @@ describe('purchasing capability contract', () => {
     expect(PURCHASING_NAV_LABEL[PURCHASING_CAPABILITY.orderCreate]).toBe('')
     expect(purchaseOrderDetailPath('a/b')).toBe('/satinalma/siparisler/a%2Fb')
   })
+})
+
+it('publishes the standalone unordered occurrence screen under its own owner capability', () => {
+  expect(PURCHASING_CAPABILITY.unorderedAcceptanceRecord).toBe('purchasing.unordered-acceptances.record')
+  expect(PURCHASING_ROUTE[PURCHASING_CAPABILITY.unorderedAcceptanceRecord]).toBe('/satinalma/siparissiz-kabul')
+  expect(PURCHASING_NAV_LABEL[PURCHASING_CAPABILITY.unorderedAcceptanceRecord]).toBe('Siparişsiz kabul')
 })

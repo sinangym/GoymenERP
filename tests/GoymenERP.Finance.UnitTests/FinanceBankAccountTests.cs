@@ -131,7 +131,25 @@ public sealed class FinanceBankAccountTests
         const string collateralBankProof = "20261117220054_AddCollateralBankProof";
         Assert.Contains(collateralBankProof, migrations);
         Assert.True(Array.IndexOf(migrations, sourceDates) < Array.IndexOf(migrations, collateralBankProof));
-        Assert.Equal(collateralBankProof, migrations.Last());
+        // WP12 appends the bank statement import (FNS-D13/D52) after the collateral bank proof.
+        const string bankStatementImports = "20261122201621_AddBankStatementImports";
+        Assert.Contains(bankStatementImports, migrations);
+        Assert.True(Array.IndexOf(migrations, collateralBankProof) < Array.IndexOf(migrations, bankStatementImports));
+        // FNS-D113 then appends the confirmed matches and their reversal records.
+        const string bankStatementMatches = "20261122220335_AddBankStatementMatches";
+        Assert.True(Array.IndexOf(migrations, bankStatementImports) < Array.IndexOf(migrations, bankStatementMatches));
+        const string leasingVat = "20261126181654_AddLeasingInstallmentVat";
+        const string legalIdentity = "20261127071245_BindOfficialInvoiceClaimsToAdmissionReceipts";
+        const string nonCashActuals = "20261128150123_AddNonCashCreditActuals";
+        const string verifiedBankClaims = "20261128175517_AddVerifiedBankTransactionClaims";
+        const string registeredStatementIbans = "20261129132840_AddBankStatementRegisteredCounterpartyIbans";
+        Assert.Equal(new[] { bankStatementMatches, leasingVat, legalIdentity, nonCashActuals,
+            verifiedBankClaims, registeredStatementIbans,
+            "20261129143902_ScopeBankStatementTransferMatchesToAccountLegs",
+            "20261129170457_RequireParsedBankStatementEvidence",
+            "20261129213530_RetainInvoiceEconomicDates",
+            "20261129220448_RetainAllocationEconomicDates",
+            "20261129224042_RetainCancellationEconomicDates" }, migrations.TakeLast(11));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

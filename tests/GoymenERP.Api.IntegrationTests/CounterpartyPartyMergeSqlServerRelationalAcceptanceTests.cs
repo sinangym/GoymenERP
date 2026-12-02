@@ -4,6 +4,10 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Identity.Infrastructure.Persistence;
+using GoymenERP.Api.Security;
+using Microsoft.EntityFrameworkCore;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
 using GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations;
@@ -25,7 +29,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// duplicate becomes passive and points at the survivor for good; there is no unmerge (#77) and the database refuses a
 /// second merge record for the same duplicate.
 /// </summary>
-public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
+public sealed partial class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
 {
     private const string PreviousMigration = "20261115132003_AddCounterpartyOutbox";
     private const string CommandName = "counterparty.party.merge.approve.v1";
@@ -65,6 +69,7 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
             mergedPartyExpectedVersion = duplicateVersion,
             reason = "  Aynı VKN ile açılmış mükerrer kart  ",
         });
+        await SeeMergeImpactAsync(adminA, survivor, duplicate);
         using (var merged = await PutAsync(adminA, PathFor(survivor), body))
         {
             Assert.Equal(HttpStatusCode.NoContent, merged.StatusCode);
@@ -162,6 +167,8 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
         await EnterTaxIdentityAsync(admin, survivor, Vkn);
         await EnterTaxIdentityAsync(admin, foreignNumber, OtherVkn);
 
+        // Deliberately NOT an observed human preview: these negative cases must refuse before any merge effect.
+        admin.DefaultRequestHeaders.Add("X-Counterparty-Merge-Seen-Impact", new string('0', 64));
         // Stale survivor and stale duplicate versions are version conflicts and replay for the same key.
         var staleSurvivor = MergeBody(duplicate, "99", await VersionAsync(admin, duplicate));
         NewKey(admin);
@@ -206,6 +213,8 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
         await MergeAsync(admin, survivor, duplicate);
 
         // The duplicate cannot be merged again (into any card), and it cannot become a merge target either.
+        admin.DefaultRequestHeaders.Remove("X-Counterparty-Merge-Seen-Impact");
+        admin.DefaultRequestHeaders.Add("X-Counterparty-Merge-Seen-Impact", new string('0', 64));
         NewKey(admin);
         using (var again = await PutAsync(admin, PathFor(third),
                    MergeBody(duplicate, await VersionAsync(admin, third), await VersionAsync(admin, duplicate))))
@@ -240,6 +249,8 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
         var survivorVersion = await VersionAsync(admin, survivor);
         var duplicateVersion = await VersionAsync(admin, duplicate);
 
+        // Synthetic nonmatching digest keeps the public purpose path active; no input here may execute.
+        admin.DefaultRequestHeaders.Add("X-Counterparty-Merge-Seen-Impact", new string('0', 64));
         foreach (var invalid in new[]
                  {
                      MergeBody(survivor, survivorVersion, survivorVersion),
@@ -292,9 +303,10 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
             Assert.Equal(0, await ungranted.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges];", survivor));
         }
 
-        // Company A's operator holds the grant in A only: a duplicate that company B also holds is not reachable (404),
-        // while a pair held by A alone is.
-        await using var test = new MergeTest(grantMerge: true);
+        // The retained internal native protocol hides a pair not held with authority in every company (404).
+        // Public purpose writes revalidate all holding companies before a fresh effect; valid HTTP below uses a real preview.
+        var probe = new MergePurposeProbe();
+        await using var test = new MergeTest(grantMerge: true, services => ConfigureMergePurpose(services, probe));
         using var groupAdmin = test.Client();
         using var groupAdminB = test.Client(TestCompanyIds.CompanyB);
         using var operatorA = test.Client(TestCompanyIds.CompanyA, TestUsers.CompanyA);
@@ -303,15 +315,14 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
         var local = await CreatePartyAsync(groupAdmin, "Yalnız A Kartı");
         await LinkAsync(groupAdminB, shared);
 
-        NewKey(operatorA);
-        using (var hidden = await PutAsync(operatorA, PathFor(anchor),
-                   MergeBody(shared, await VersionAsync(operatorA, anchor), await VersionAsync(groupAdmin, shared))))
-        {
-            await AssertProblemAsync(hidden, HttpStatusCode.NotFound, "not_found");
-        }
+        var hidden = await NativeMergeForAsync(TestCompanyIds.CompanyA, TestUsers.CompanyA, anchor,
+            new(shared, await VersionAsync(operatorA, anchor), await VersionAsync(groupAdmin, shared), "SENTETIK hidden native"));
+        Assert.Equal(404, hidden.Response.StatusCode);
+        Assert.Equal(CounterpartyCommandResult.NotFound, hidden.Response.Result);
 
         Assert.Equal(0, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges];", anchor));
 
+        await SeeMergeImpactAsync(operatorA, anchor, local);
         NewKey(operatorA);
         using (var allowed = await PutAsync(operatorA, PathFor(anchor),
                    MergeBody(local, await VersionAsync(operatorA, anchor), await VersionAsync(operatorA, local))))
@@ -330,10 +341,23 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
             Assert.Equal(HttpStatusCode.NotFound, notHeld.StatusCode);
         }
 
-        NewKey(groupAdminB);
-        using (var notHeldWrite = await PutAsync(groupAdminB, PathFor(anchor), MergeBody(shared, "1", "1")))
+        // No observed preview can exist for an unheld target; retain the native owner's 404 without a public bypass.
+        var notHeldWrite = await NativeMergeForAsync(TestCompanyIds.CompanyB, TestUsers.GroupAdmin, anchor,
+            new(shared, "1", "1", "SENTETIK unheld native"));
+        Assert.Equal(404, notHeldWrite.Response.StatusCode);
+        Assert.Equal(CounterpartyCommandResult.NotFound, notHeldWrite.Response.Result);
+
+        async Task<CounterpartyCommandExecution> NativeMergeForAsync(Guid company, string subject, Guid survivor,
+            ApproveCounterpartyPartyMerge command)
         {
-            await AssertProblemAsync(notHeldWrite, HttpStatusCode.NotFound, "not_found");
+            await using var scope = test.Factory.Services.CreateAsyncScope();
+            var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            probe.Actor = (await identity.ExternalIdentities.SingleAsync(x =>
+                x.Issuer == BootstrapIdentityOptions.Issuer && x.Subject == subject)).UserId.ToString();
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(company);
+            var metadata = MergePurposeMetadata(probe.Actor, Guid.NewGuid().ToString("N")) with { CompanyId = company };
+            try { return await scope.ServiceProvider.GetRequiredService<ICounterpartyPartyMergeService>().ApproveMergeAsync(survivor, command, metadata, default); }
+            finally { probe.Actor = null; }
         }
 
         Assert.Equal(1, await test.ScalarAsync<int>("SELECT COUNT(*) FROM [counterparty].[PartyMerges];", anchor));
@@ -449,9 +473,24 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
     private static async Task MergeAsync(HttpClient client, Guid survivor, Guid duplicate)
     {
         var body = MergeBody(duplicate, await VersionAsync(client, survivor), await VersionAsync(client, duplicate));
+        await SeeMergeImpactAsync(client, survivor, duplicate);
         NewKey(client);
         using var response = await PutAsync(client, PathFor(survivor), body);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    private static async Task SeeMergeImpactAsync(HttpClient client, Guid survivor, Guid duplicate)
+    {
+        using var response = await client.PostAsJsonAsync(PathFor(survivor) + "/purpose-preview", new
+        {
+            mergedPartyId = duplicate,
+            expectedVersion = await VersionAsync(client, survivor),
+            mergedPartyExpectedVersion = await VersionAsync(client, duplicate),
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var digest = (await JsonAsync(response)).GetProperty("seenImpactDigest").GetString()!;
+        client.DefaultRequestHeaders.Remove("X-Counterparty-Merge-Seen-Impact");
+        client.DefaultRequestHeaders.Add("X-Counterparty-Merge-Seen-Impact", digest);
     }
 
     private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
@@ -489,7 +528,7 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
         private readonly string _baseConnection = Environment.GetEnvironmentVariable(
             SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
 
-        public MergeTest(bool grantMerge)
+        public MergeTest(bool grantMerge, Action<IServiceCollection>? configure = null)
         {
             Factory = new SqlServerRelationalApiFactory(_baseConnection, services =>
             {
@@ -508,6 +547,7 @@ public sealed class CounterpartyPartyMergeSqlServerRelationalAcceptanceTests
                     operatorRole.Permissions.Add(ErpPermissions.CounterpartyPartiesRead);
                     operatorRole.Permissions.Add(ErpPermissions.CounterpartyPartiesMergeApprove);
                 });
+                configure?.Invoke(services);
             });
         }
 

@@ -1,4 +1,5 @@
 using GoymenERP.Api.Ai;
+using GoymenERP.Api.Ai.DocumentDrafts;
 using GoymenERP.Api.Errors;
 using GoymenERP.Api.Multitenancy;
 using GoymenERP.Api.OpenApi;
@@ -6,15 +7,24 @@ using GoymenERP.Api.OpenApi;
 namespace GoymenERP.Api.Endpoints;
 
 /// <summary>
-/// AI-3 READ-only runtime endpoints. Both require an authenticated user and a server company context. The
+/// AI-3 read runtime and C9 observation endpoints. All require an authenticated user and a server company context. The
 /// <c>ai.panel.use</c> capability is measured inside <see cref="AiAskService"/> (fresh) rather than by an endpoint
 /// policy so that a missing capability is recorded as an <c>ai.authz.denied</c> security event (Group E).
 /// </summary>
-public static class AiEndpoints
+public static partial class AiEndpoints
 {
     public const string AiDisabledCode = "ai_disabled";
     public const string AiToolUnavailableCode = "ai_tool_unavailable";
     public const string AiRequestInvalidCode = "ai_request_invalid";
+    public const string AiDocumentDraftsDisabledCode = "ai_document_drafts_disabled";
+    public const string AiDocumentDraftInvalidCode = "ai_document_draft_invalid";
+    public const string AiDocumentUnreadableCode = "ai_document_unreadable";
+
+    /// <summary>WP-A1: the panel feature switch is off in the company's AI gateway policy.</summary>
+    public const string AiFeatureDisabledCode = "ai_feature_disabled";
+
+    /// <summary>WP-A1: the month's AI usage ceiling is reached, or no budget is recorded.</summary>
+    public const string AiBudgetExhaustedCode = "ai_budget_exhausted";
 
     public static IEndpointRouteBuilder MapAiEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -61,6 +71,16 @@ public static class AiEndpoints
                             ["code"] = AiRequestInvalidCode,
                             ["invalidFields"] = result.InvalidFields,
                         }),
+                    AiAskStatusV1.FeatureDisabled => Results.Problem(
+                        title: "AI asistan bu şirkette kapalı.",
+                        detail: "Bu özellik şirketin yapay zekâ ayarlarında kapalı. ERP işlemleri etkilenmez.",
+                        statusCode: StatusCodes.Status503ServiceUnavailable,
+                        extensions: new Dictionary<string, object?> { ["code"] = AiFeatureDisabledCode }),
+                    AiAskStatusV1.BudgetExhausted => Results.Problem(
+                        title: "Aylık yapay zekâ kullanım sınırı doldu.",
+                        detail: "Bu ayın kullanım sınırına ulaşıldı veya sınır tanımlı değil. ERP işlemleri etkilenmez.",
+                        statusCode: StatusCodes.Status503ServiceUnavailable,
+                        extensions: new Dictionary<string, object?> { ["code"] = AiBudgetExhaustedCode }),
                     AiAskStatusV1.ToolUnavailable => Results.Problem(
                         title: "Kaynak şu anda okunamıyor.",
                         detail: "Kaynak modül isteği tamamlayamadı. Daha sonra yeniden deneyin.",
@@ -88,8 +108,69 @@ public static class AiEndpoints
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpAuthenticatedProblems()
-            .ProducesErpServiceUnavailable(AiDisabledCode, AiToolUnavailableCode);
+            .ProducesErpServiceUnavailable(AiDisabledCode, AiToolUnavailableCode, AiFeatureDisabledCode, AiBudgetExhaustedCode);
 
+        // WP-B3: a document becomes a DRAFT only. No record is created; the response names the owner screen.
+        endpoints.MapPost("/api/v1/ai/document-drafts", async (
+                AiDocumentDraftRequestV1 request,
+                AiDocumentDraftService service,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                NoStore(httpContext);
+                var result = await service.DraftAsync(request, cancellationToken);
+                return result.Status switch
+                {
+                    AiDocumentDraftStatusV1.Drafted when result.Draft is not null => Results.Ok(result.Draft),
+                    AiDocumentDraftStatusV1.Disabled => Results.Problem(
+                        title: "Belgeden taslak kapalı.",
+                        detail: "Bu ortamda belgeden taslak hazırlama açık değil. ERP işlemleri etkilenmez.",
+                        statusCode: StatusCodes.Status503ServiceUnavailable,
+                        extensions: new Dictionary<string, object?> { ["code"] = AiDocumentDraftsDisabledCode }),
+                    AiDocumentDraftStatusV1.Invalid => Results.Problem(
+                        title: "Taslak isteği geçersiz.",
+                        detail: "Taslak türünü, dosya türünü ve içeriği kontrol edip yeniden deneyin.",
+                        statusCode: StatusCodes.Status400BadRequest,
+                        extensions: new Dictionary<string, object?>
+                        {
+                            ["code"] = AiDocumentDraftInvalidCode,
+                            ["invalidFields"] = result.InvalidFields,
+                        }),
+                    AiDocumentDraftStatusV1.Unreadable => Results.Problem(
+                        title: "Belge okunamadı.",
+                        detail: "Belgeden alan okunamadı. Dosyayı kontrol edin ya da kaydı sahip ekranda elle girin.",
+                        statusCode: StatusCodes.Status422UnprocessableEntity,
+                        extensions: new Dictionary<string, object?>
+                        {
+                            ["code"] = AiDocumentUnreadableCode,
+                            ["invalidFields"] = result.InvalidFields,
+                        }),
+                    AiDocumentDraftStatusV1.Unavailable => Results.Problem(
+                        title: "Belgeden taslak şu anda kullanılamıyor.",
+                        detail: "İstek güvenli biçimde işlenemediği için taslak hazırlanmadı.",
+                        statusCode: StatusCodes.Status503ServiceUnavailable,
+                        extensions: new Dictionary<string, object?> { ["code"] = ErpProblemCodes.ServiceUnavailable }),
+                    _ => Results.Problem(
+                        statusCode: StatusCodes.Status403Forbidden,
+                        extensions: new Dictionary<string, object?> { ["code"] = ErpProblemCodes.Forbidden }),
+                };
+            })
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .WithTags("Ai")
+            .WithName("CreateAiDocumentDraftV1")
+            .Accepts<AiDocumentDraftRequestV1>("application/json")
+            .Produces<AiDocumentDraftResponseV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(AiDocumentDraftInvalidCode)
+            .ProducesErpUnprocessableEntity(AiDocumentUnreadableCode)
+            .AllowsCodeLessErpBadRequestBody()
+            .AllowsEmptyErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpServiceUnavailable(AiDocumentDraftsDisabledCode);
+
+        MapFeedbackEndpoints(endpoints);
+        MapScheduledTaskEndpoints(endpoints);
         return endpoints;
     }
 

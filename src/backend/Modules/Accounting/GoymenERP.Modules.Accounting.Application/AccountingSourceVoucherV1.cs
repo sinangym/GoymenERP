@@ -12,7 +12,10 @@ public sealed record AccountingSourceVoucherViewV1(Guid Id, Guid CompanyId, stri
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     Guid? CancellationId = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AccountingJournalReversalProposalViewV1? ReversalProposal = null);
+    AccountingJournalReversalProposalViewV1? ReversalProposal = null)
+{
+    [JsonIgnore] public AccountingSourceVoucherApprovalReceiptV1? ApprovalReceipt { get; init; }
+}
 
 public sealed record AccountingSourceVoucherLineViewV1(int LineNumber, string MappingKey, int Side,
     Guid AccountId, string FunctionalAmount, int? SourceLineNumber, string? VatRateCode, string? AccountCode = null, string? AccountName = null);
@@ -24,6 +27,15 @@ public sealed record ProposeAccountingSourceVoucherReversalV1(long ExpectedVersi
 
 public interface IAccountingSourceVoucherStoreV1
 {
+    // Whole approval only; a legacy provider cannot claim transaction/audit ownership.
+    Task<AccountingApiResult<AccountingSourceVoucherViewV1>> RunApprovalAsync(
+        Func<bool, Task<AccountingApiResult<AccountingSourceVoucherViewV1>>> attempt,
+        Func<CancellationToken, Task> freshFence, CancellationToken token = default) =>
+        Task.FromResult(new AccountingApiResult<AccountingSourceVoucherViewV1>(AccountingApiStatus.Unavailable, null, false, null));
+    Task RecordApprovalAttemptAsync(AccountingCommandRecord record, Func<CancellationToken, Task> freshFence,
+        CancellationToken token = default) => Task.FromException(new AccountingStoreException(
+            "source_voucher_source_unavailable", "Kaynak fiş onay sınırı kullanılamıyor."));
+
     Task<IReadOnlyList<AccountingSourceVoucherViewV1>> ListAsync(CancellationToken cancellationToken = default);
     Task<AccountingSourceVoucherViewV1?> FindAsync(Guid id, CancellationToken cancellationToken = default);
     Task<AccountingSourceVoucherViewV1> ApproveAsync(Guid id, long expectedVersion, Guid actorId,

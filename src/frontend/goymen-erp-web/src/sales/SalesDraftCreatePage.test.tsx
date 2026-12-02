@@ -15,9 +15,13 @@ import { resetPendingDrafts } from './pendingDrafts'
 import { unavailableReferenceSource, type UseContactInformation, type UseCurrencyOptions, type UseReferenceOptions } from './referenceSource'
 import { SALES_CAPABILITY, SALES_PRICE_WRITE_CAPABILITY } from './capabilities'
 import { ORDER_FIELD } from './orderDraftForm'
+import { AI_DOCUMENT_DRAFT_STATE_KEY } from '../ai/documentDraftContract'
+import { DOCUMENT_DRAFT_OWNER_TEXT as DOCUMENT } from '../ai/documentDraftOwnerText'
+import { draftBody, draftField } from '../test/aiDocumentDraftFixture'
 import { HEADER_REVISION_TEXT as H, ORDER_DRAFT_TEXT as T, ORDER_TAX_TEXT } from './salesText'
 import {
   ACCOUNT,
+  HARNESS_USER_ID,
   ALL_SALES,
   ADDRESS,
   ADDRESS_TEXT,
@@ -991,4 +995,66 @@ describe('SAT-D123 — due terms ("vade") typed at create', () => {
     const [call] = fetch.salesCalls().filter((candidate) => candidate.method === 'POST')
     expect(JSON.parse(call.body as string).dueTerms).toBeNull()
   })
+})
+
+// Native Cari form/attempt behavior is covered by CariQuickCreate.test; these cases exercise the caller's owner read.
+vi.mock('../cari/CariQuickCreate', () => ({ CariQuickCreate: ({ initialRoles, onCreated }: { initialRoles: number; onCreated: (record: import('../cari/mutationContract').CounterpartyMutationResult, signal: AbortSignal) => Promise<boolean> }) =>
+  <button type="button" onClick={() => void onCreated({
+    id: 'aaaabbbb-1111-4111-8111-111111111111', code: 'CAR-NEW', kind: 1, legalName: 'Yeni Cari', tradeName: null, isActive: true, version: '1',
+    account: { id: 'aaaabbbb-2222-4222-8222-222222222222', companyId: COMPANY_A, roles: initialRoles, isActive: true, version: '1' },
+  }, new AbortController().signal)}>Quick test create</button> }))
+
+describe('inline customer creation owner selection', () => {
+  it.each([true, false])('keeps the sales form and selects the created account only when the owner confirms eligibility: %s', async eligible => {
+    installFetch()
+    const original = globalThis.fetch
+    const offers = vi.fn(async () => json({ companyId: COMPANY_A, accounts: eligible ? [{ partyId: 'aaaabbbb-1111-4111-8111-111111111111', companyAccountId: 'aaaabbbb-2222-4222-8222-222222222222', label: 'Yeni müşteri' }] : [], nextCursor: null }))
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input).includes('/sales/references/accounts') ? offers() : original(input, init)))
+    renderSalesApp(PATH)
+    await formVisible()
+    await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+    fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '2026-09-13' } })
+    await userEvent.type(screen.getByLabelText(T.field.quantity), '420')
+    await userEvent.click(screen.getByRole('button', { name: 'Quick test create' }))
+    await waitFor(() => expect(offers).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect((screen.getByLabelText(T.field.customer) as HTMLSelectElement).value).toBe(eligible ? 'aaaabbbb-1111-4111-8111-111111111111|aaaabbbb-2222-4222-8222-222222222222' : `${PARTY}|${ACCOUNT}`))
+    expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe('2026-09-13')
+    expect((screen.getByLabelText(T.field.quantity) as HTMLInputElement).value).toBe('420')
+  })
+})
+
+
+it('consumes a session-bound AI draft only through the native human form and never sends or substitutes the company account', async () => {
+  const native = installFetch({ capabilities: ALL_SALES })
+  const transport = globalThis.fetch
+  const sessionBinding = `v1.${'b1'.repeat(32)}`
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const answer = await transport(input, init)
+    return String(input).includes('/identity/me') ? json({ ...await answer.json(), authenticationSessionBinding: sessionBinding }) : answer
+  })
+  const app = renderSalesApp(PATH)
+  await formVisible()
+  const raw = draftBody({ draftKind: 'sales-order', openIn: { ownerModule: 'Sales', screenCode: 'sales.drafts.create' } })
+  const source = { ...raw, counterparty: { ...raw.counterparty, matchedPartyId: PARTY }, lines: raw.lines.map(line => ({ ...line,
+    matchedProductId: PRODUCT, matchedProductVersion: OPTIONS_A.products[0].productVersion,
+    productCode: draftField('productCode', OPTIONS_A.products[0].code), unit: draftField('unit', OPTIONS_A.products[0].orderUnits[0].code),
+    wallThickness: draftField('wallThickness', null, 'unverified', 'missing'),
+  })) }
+  const context = { companyId: COMPANY_A, actorId: HARNESS_USER_ID, sessionEpoch: 0, sessionBinding }
+  await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, draft: source } } }))
+  await userEvent.click(await screen.findByRole('button', { name: DOCUMENT.date }))
+  expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe('2026-11-20')
+  expect((screen.getByLabelText(T.field.customer) as HTMLSelectElement).value).toBe('')
+  await userEvent.selectOptions(screen.getByLabelText(T.field.customer), `${PARTY}|${ACCOUNT}`)
+  await userEvent.selectOptions(screen.getByLabelText(T.field.currency), CURRENCY)
+  await userEvent.click(screen.getByRole('button', { name: DOCUMENT.lines }))
+  expect((screen.getByLabelText(T.field.product) as HTMLSelectElement).value).toBe(PRODUCT)
+  expect((screen.getByLabelText(T.field.quantity) as HTMLInputElement).value).toBe('10')
+  expect((screen.getByLabelText(T.field.orderUnit) as HTMLSelectElement).value).toBe(KG)
+  expect((screen.getByLabelText(T.field.customer) as HTMLSelectElement).value).toBe(`${PARTY}|${ACCOUNT}`)
+  expect(native.salesCalls().filter(call => call.method === 'POST')).toHaveLength(0)
+  // Browser history can outlive a login; a handoff from another native session is never consumed.
+  await act(() => app.router.navigate(PATH, { state: { [AI_DOCUMENT_DRAFT_STATE_KEY]: { ...context, sessionBinding: 'other-session', draft: source } } }))
+  expect(screen.queryByRole('region', { name: DOCUMENT.heading })).toBeNull()
+  expect(native.salesCalls().filter(call => call.method === 'POST')).toHaveLength(0)
 })

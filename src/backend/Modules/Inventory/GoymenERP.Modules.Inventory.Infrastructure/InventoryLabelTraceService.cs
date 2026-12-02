@@ -308,6 +308,7 @@ internal sealed class InventoryLabelTraceService(
                 || edge.SourceLabelId == Guid.Empty || edge.OutputLabelId == Guid.Empty
                 || edge.SourceLabelId == edge.OutputLabelId
                 || !ValidText(edge.SourceCode) || !ValidText(edge.OutputCode)
+                || edge.BaseQuantity is not null || edge.SourceQuantityKg is null || edge.OutputQuantityKg is null
                 || !CanonicalQuantity(edge.SourceQuantityKg) || !CanonicalQuantity(edge.OutputQuantityKg)
                 || !codes.TryAdd(edge.SourceLabelId, edge.SourceCode) && codes[edge.SourceLabelId] != edge.SourceCode
                 || !codes.TryAdd(edge.OutputLabelId, edge.OutputCode) && codes[edge.OutputLabelId] != edge.OutputCode)
@@ -425,8 +426,8 @@ internal sealed class InventoryLabelTraceService(
                 edge.OccurredAtUtc,
                 edge.SourceLabelId,
                 edge.OutputLabelId,
-                edge.SourceQuantityKg,
-                edge.OutputQuantityKg,
+                edge.SourceQuantityKg ?? throw Error(503, InventoryLabelTraceCodesV1.Unavailable),
+                edge.OutputQuantityKg ?? throw Error(503, InventoryLabelTraceCodesV1.Unavailable),
                 share?.OrderId,
                 share is null ? null : Plain(share.ConsumedKg),
                 share?.Share is { } ratio ? Plain(ratio) : null,

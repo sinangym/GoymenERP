@@ -78,23 +78,31 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
     public async Task<SalesSubcontractServiceInvoiceCommandResult> FinalizeSubcontractInvoiceAsync(Guid invoiceId,
         SalesDraftStateCommandRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
+        // Pin the original caller: an automatic Finance hand-off does not renew authority to disclose prices.
+        var scope = await RequireAsync(FinalizePermission, cancellationToken);
+        await RequirePriceReadAsync(scope, cancellationToken);
         var committed = await SubcontractDecisionAsync(invoiceId, request, metadata, SalesSubcontractInvoiceLifecycleCommandsV1.Finalize,
             FinalizePermission, "Finalize", "Fason hizmet faturası kesinleştirildi",
             (target, actor, version, now) => target.Finalize(version, actor, Guid.NewGuid, now), cancellationToken);
-        if (committed.IsReplay || financeAdmission is null) return committed;
-        // Finalisation already committed. A failed hand-off never hides that fact; the explicit retry repairs it.
-        try
+        var response = committed;
+        var handoffDenied = false;
+        if (!committed.IsReplay && financeAdmission is not null)
         {
-            var automatic = metadata with { IdempotencyKey = $"subcontract-finance:{invoiceId:D}:{committed.Invoice.Version}" };
-            var delivered = await ResendSubcontractInvoiceToFinanceAsync(invoiceId, new(committed.Invoice.Version), automatic, cancellationToken);
-            // The HTTP answer belongs to the finalisation key, even when a concurrent internal hand-off was replayed.
-            return new(delivered.Invoice with { IsReplay = false }, false, committed.OriginalCorrelationId);
+            // Finalisation remains committed if delivery fails; only current authority may release its monetary receipt.
+            try
+            {
+                var automatic = metadata with { IdempotencyKey = $"subcontract-finance:{invoiceId:D}:{committed.Invoice.Version}" };
+                var delivered = await ResendSubcontractInvoiceToFinanceAsync(invoiceId, new(committed.Invoice.Version), automatic, cancellationToken);
+                response = new(delivered.Invoice with { IsReplay = false }, false, committed.OriginalCorrelationId);
+            }
+            catch (SalesDraftServiceException exception) when (exception.Status is 401 or 403) { handoffDenied = true; }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                diagnostics?.FinanceHandOffFailed(scope.CompanyId, invoiceId, "subcontract_handoff", exception);
+            }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            diagnostics?.FinanceHandOffFailed(companyContext.CompanyId, invoiceId, "subcontract_handoff", exception);
-            return committed;
-        }
+        var disclosure = await DiscloseSubcontractAsync(scope, FinalizePermission, cancellationToken);
+        return DiscloseSubcontractResult(response, handoffDenied ? SalesPriceDisclosure.Withheld : disclosure);
     }
 
     public Task<SalesSubcontractServiceInvoiceCommandResult> ResendSubcontractInvoiceToFinanceAsync(Guid invoiceId,
@@ -120,7 +128,8 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
                     [.. finalization.Plan.Select(item => new SalesFinanceInstalmentV1(item.OpenItemId, item.InstallmentId, item.SequenceNo,
                         item.DueDate, Text(item.Amount, invoice.Header.AmountScale),
                         item.FunctionalAmount is { } functional ? Text(functional, invoice.Rate!.FunctionalScale) : null))],
-                    invoice.Match!.OfficialNo, invoice.Match.Ettn);
+                    invoice.Match!.OfficialNo, invoice.Match.Ettn,
+                    invoice.Match.HasCompleteSourceProof(scope.CompanyId) ? invoice.Match.InvoiceDate : null);
                 SalesFinanceAdmissionAnswerV1 answer;
                 try { answer = await financeAdmission.AdmitAsync(offer, token) ?? SalesFinanceAdmissionAnswerV1.Unavailable; }
                 catch (Exception exception) when (exception is not OperationCanceledException)
@@ -129,6 +138,7 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
                     answer = SalesFinanceAdmissionAnswerV1.Unavailable;
                 }
                 await RequireStillAsync(scope, FinalizePermission, token);
+                await RequirePriceReadAsync(scope, token);
                 return (target, now) => target.RecordFinanceAttempt(answer.Outcome == SalesFinanceAdmissionOutcomeV1.Admitted, OutcomeText(answer), now);
             }, cancellationToken);
     }
@@ -147,7 +157,9 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
         var envelope = new SalesDraftWriteEnvelope(scope.ActorId, permission, scope.RoleCodes, metadata.CorrelationId, metadata.CausationId,
             metadata.IdempotencyKey, correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent);
         var replay = await StoreAsync(scope, () => store.FindLifecycleReplayAsync(envelope, hash, command, token), token, permission);
-        if (replay is not null) return SubcontractReplay(replay);
+        await FreshFence(token);
+        if (replay is not null) return DiscloseSubcontractResult(SubcontractReplay(replay),
+            await DiscloseSubcontractAsync(scope, permission, token));
         try
         {
             var invoice = await StoreAsync(scope, () => reader.FindSubcontractServiceInvoiceAsync(invoiceId, token), token, permission)
@@ -156,9 +168,11 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
             await RequireStillAsync(scope, permission, token);
             await RequirePriceReadAsync(scope, token);
             if (requireApproval) await RequireStillAsync(scope, ApprovePermission, token);
-            var result = await store.UpdateLifecycleAsync(envelope, hash, command, invoiceId, mutate, audit, token)
+            var result = await store.UpdateLifecycleWithFenceAsync(envelope, hash, command, invoiceId, mutate, audit, FreshFence, token)
                 ?? throw new SalesDraftServiceException(404, "not_found");
-            return SubcontractResult(result, result.Outcome == SalesDraftWriteOutcome.Replayed);
+            // Disclosure follows the S03 committed receipt; it never rolls the command back or changes its status.
+            return SubcontractResult(result, result.Outcome == SalesDraftWriteOutcome.Replayed,
+                await DiscloseSubcontractAsync(scope, permission, token));
         }
         catch (SalesVersionConflictException exception)
         {
@@ -185,20 +199,36 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
         catch (SalesDraftStoreException exception) when (exception.Code == SalesDraftStoreCodes.ConcurrentChange)
         {
             var winner = await StoreAsync(scope, () => store.FindLifecycleReplayAsync(envelope, hash, command, token), token, permission);
-            return winner is null ? throw Store(exception) : SubcontractReplay(winner);
+            await FreshFence(token);
+            return winner is null ? throw Store(exception) : DiscloseSubcontractResult(SubcontractReplay(winner),
+                await DiscloseSubcontractAsync(scope, permission, token));
         }
         catch (SalesDraftStoreException exception) { throw Store(exception); }
+
+        async Task FreshFence(CancellationToken ct)
+        {
+            await RequireStillAsync(scope, permission, ct);
+            await RequirePriceReadAsync(scope, ct);
+            if (requireApproval) await RequireStillAsync(scope, ApprovePermission, ct);
+        }
 
         async Task<SalesSubcontractServiceInvoiceCommandResult> Refusal(SalesDraftTerminalRefusal refusal)
         {
             await RequireStillAsync(scope, permission, token);
             await RequirePriceReadAsync(scope, token);
             if (requireApproval) await RequireStillAsync(scope, ApprovePermission, token);
-            try { return SubcontractReplay(await store.RecordLifecycleRefusalAsync(envelope, hash, command, refusal, token)); }
+            try
+            {
+                var recorded = await store.RecordLifecycleRefusalWithFenceAsync(envelope, hash, command, refusal, FreshFence, token);
+                return DiscloseSubcontractResult(SubcontractReplay(recorded),
+                    await DiscloseSubcontractAsync(scope, permission, token));
+            }
             catch (SalesDraftStoreException exception) when (exception.Code == SalesDraftStoreCodes.ConcurrentChange)
             {
                 var winner = await StoreAsync(scope, () => store.FindLifecycleReplayAsync(envelope, hash, command, token), token, permission);
-                return winner is null ? throw Store(exception) : SubcontractReplay(winner);
+                await FreshFence(token);
+                return winner is null ? throw Store(exception) : DiscloseSubcontractResult(SubcontractReplay(winner),
+                await DiscloseSubcontractAsync(scope, permission, token));
             }
         }
     }

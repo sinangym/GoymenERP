@@ -45,14 +45,18 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     public async Task A_dispatch_note_is_approved_with_the_next_company_number_cancelled_with_its_lines_released_and_its_shipment_put_on_a_new_note()
     {
         await using var run = await Run.StartAsync();
+        const string approver = "SENTETIK-dispatch-note-approver";
+        // DraftedInstructionAsync retains run.Actor as preparer; the native write must name its distinct checker.
+        Assert.NotEqual(approver, run.Actor);
         var owners = Owners.For(CompanyA);
         var (id, note, shipments) = await DraftedInstructionAsync(run, owners);
 
         await using (var a = run.Store(CompanyA))
         {
-            var approved = await a.Store.MutateInstructionAsync(run.Envelope("k-approve"), Hash("approve-10"), LogisticsCommands.ApproveDispatchNoteV1, id,
-                (instruction, now) => instruction.ApproveDispatchNote(10, note, run.Actor, now), Approved);
+            var approved = await a.Store.MutateInstructionAsync(run.Envelope("k-approve", actor: approver), Hash("approve-10"), LogisticsCommands.ApproveDispatchNoteV1, id,
+                (instruction, now) => instruction.ApproveDispatchNote(10, note, approver, now), Approved);
             var numbered = Assert.Single(approved!.Instruction.Instruction.DispatchNotes);
+            Assert.Equal(run.Actor, numbered.CreatedBy); Assert.Equal(approver, numbered.ApprovedBy);
             Assert.Equal((11L, DispatchNoteStatus.Approved, "IRS-000001"), (approved.Instruction.Instruction.Version, numbered.Status, numbered.Number!.Text));
         }
 
@@ -97,8 +101,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             // Correction = a new draft from the released shipment, then its approval: the next number, gap-free.
             await a.Store.MutateInstructionAsync(run.Envelope("k-redraft"), Hash("redraft-13"), LogisticsCommands.CreateDispatchNoteV1, id,
                 (instruction, now) => instruction.CreateDispatchNoteDraft(13, correction, [shipments[0]], run.Actor, now), Drafted);
-            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-2"), Hash("approve-14"), LogisticsCommands.ApproveDispatchNoteV1, id,
-                (instruction, now) => instruction.ApproveDispatchNote(14, correction, run.Actor, now), Approved);
+            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-2", actor: approver), Hash("approve-14"), LogisticsCommands.ApproveDispatchNoteV1, id,
+                (instruction, now) => instruction.ApproveDispatchNote(14, correction, approver, now), Approved);
 
             // The rebuild replays every step in its order and reaches the stored state.
             var rebuilt = (await a.Store.FindInstructionAsync(id))!.Instruction;
@@ -123,8 +127,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         var (idB, noteB, _) = await DraftedInstructionAsync(run, ownersB);
         await using (var b = run.Store(CompanyB))
         {
-            var approvedB = await b.Store.MutateInstructionAsync(run.Envelope("k-approve-b"), Hash("approve-b"), LogisticsCommands.ApproveDispatchNoteV1, idB,
-                (instruction, now) => instruction.ApproveDispatchNote(10, noteB, run.Actor, now), Approved);
+            var approvedB = await b.Store.MutateInstructionAsync(run.Envelope("k-approve-b", actor: approver), Hash("approve-b"), LogisticsCommands.ApproveDispatchNoteV1, idB,
+                (instruction, now) => instruction.ApproveDispatchNote(10, noteB, approver, now), Approved);
             Assert.Equal("IRS-000001", approvedB!.Instruction.Instruction.DispatchNotes[0].Number!.Text);
             Assert.Empty(await b.Store.ListSalesOrderDispatchNotesAsync(owners.Order, 101));
         }
@@ -147,8 +151,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             await using var writer = run.Store(CompanyA, new BarrierInterceptor(barrier));
             try
             {
-                var result = await writer.Store.MutateInstructionAsync(run.Envelope(key), Hash(key), LogisticsCommands.ApproveDispatchNoteV1, draft.Id,
-                    (instruction, now) => instruction.ApproveDispatchNote(10, draft.Note, run.Actor, now), Approved);
+                var result = await writer.Store.MutateInstructionAsync(run.Envelope(key, actor: "SENTETIK-dispatch-note-approver"), Hash(key), LogisticsCommands.ApproveDispatchNoteV1, draft.Id,
+                    (instruction, now) => instruction.ApproveDispatchNote(10, draft.Note, "SENTETIK-dispatch-note-approver", now), Approved);
                 return result!.Instruction.Instruction.DispatchNotes[0].Number!.Text;
             }
             catch (LogisticsStoreException exception)
@@ -177,8 +181,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             {
                 Assert.Equal(10L, await run.ScalarAsync<long>("SELECT Version FROM logistics.LoadingInstructions WHERE Id = @id", ("@id", draft.Id)));
                 await using var retry = run.Store(CompanyA);
-                await retry.Store.MutateInstructionAsync(run.Envelope($"k-retry-{index}"), Hash($"retry-{index}"), LogisticsCommands.ApproveDispatchNoteV1, draft.Id,
-                    (instruction, now) => instruction.ApproveDispatchNote(10, draft.Note, run.Actor, now), Approved);
+                await retry.Store.MutateInstructionAsync(run.Envelope($"k-retry-{index}", actor: "SENTETIK-dispatch-note-approver"), Hash($"retry-{index}"), LogisticsCommands.ApproveDispatchNoteV1, draft.Id,
+                    (instruction, now) => instruction.ApproveDispatchNote(10, draft.Note, "SENTETIK-dispatch-note-approver", now), Approved);
             }
         }
 
@@ -193,6 +197,9 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     public async Task A_note_id_or_an_e_dispatch_number_taken_on_another_instruction_is_the_terminal_refusal_not_a_concurrent_change()
     {
         await using var run = await Run.StartAsync();
+        const string approver = "SENTETIK-dispatch-note-approver";
+        // DraftedInstructionAsync retains run.Actor as preparer; the native write must name its distinct checker.
+        Assert.NotEqual(approver, run.Actor);
         var owners = Owners.For(CompanyA);
         var (firstId, firstNote, _) = await DraftedInstructionAsync(run, owners);
         var (secondId, _, secondShipments) = await DraftedInstructionAsync(run, owners);
@@ -213,10 +220,10 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         var secondNote = (await run.ScalarAsync<Guid>("SELECT DispatchNoteId FROM logistics.DispatchNotes WHERE InstructionId = @id", ("@id", secondId)));
         await using (var a = run.Store(CompanyA))
         {
-            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-1"), Hash("approve-1"), LogisticsCommands.ApproveDispatchNoteV1, firstId,
-                (instruction, now) => instruction.ApproveDispatchNote(10, firstNote, run.Actor, now), Approved);
-            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-2"), Hash("approve-2"), LogisticsCommands.ApproveDispatchNoteV1, secondId,
-                (instruction, now) => instruction.ApproveDispatchNote(10, secondNote, run.Actor, now), Approved);
+            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-1", actor: approver), Hash("approve-1"), LogisticsCommands.ApproveDispatchNoteV1, firstId,
+                (instruction, now) => instruction.ApproveDispatchNote(10, firstNote, approver, now), Approved);
+            await a.Store.MutateInstructionAsync(run.Envelope("k-approve-2", actor: approver), Hash("approve-2"), LogisticsCommands.ApproveDispatchNoteV1, secondId,
+                (instruction, now) => instruction.ApproveDispatchNote(10, secondNote, approver, now), Approved);
             await a.Store.MutateInstructionAsync(run.Envelope("k-e-1"), Hash("e-1"), LogisticsCommands.SetEDispatchNumberV1, firstId,
                 (instruction, now) => instruction.SetEDispatchNumber(11, firstNote, "GYM2026000000007", run.Actor, now), EDispatchRecorded);
 
@@ -333,24 +340,20 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         var owners = Owners.For(CompanyA);
         var (id, note, _) = await DraftedInstructionAsync(run, owners);
 
-        // Plain drafts are the previous schema's shape: the rollback keeps them, the old unfiltered key returns, and re-applying
-        // the migration backfills each draft's creation step from its NoteNo.
+        // Plain drafts are the previous schema's shape, so the lifecycle guard lets them through. Since
+        // 20261126225736_AddCompanyWideLoadingShareIdentity (forward fix) any loading share refuses a rollback past it (52351),
+        // so the real round trip no longer reaches the lifecycle migration while this store holds shares; its guard is executed
+        // directly instead, and re-applying restores the exact chain with the lifecycle schema and backfilled creation step.
         await using (var context = new LogisticsDbContext(options, companyContext))
         {
             var applied = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
             Assert.Contains(DraftsMigration, applied);
             Assert.Contains(LifecycleMigration, applied);
-            // AddLoadingShareRecordedBy refuses Down (51260) while a share names its recorder; this test is about the lifecycle guard.
-            await run.ExecuteAsync("UPDATE logistics.LoadingShares SET RecordedBy = NULL");
-            await context.GetService<IMigrator>().MigrateAsync(DraftsMigration);
-            Assert.Equal(DraftsMigration, (await context.Database.GetAppliedMigrationsAsync()).Last());
-            Assert.Equal(0, await run.ScalarAsync<int>(LifecycleExists));
-            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM logistics.DispatchNotes WHERE DispatchNoteId = @n", ("@n", note)));
-            // The drafts' single-link key is back: unique and not filtered on Released (EF's hand-written unique index carries its
-            // IS NOT NULL filter over the key columns, as the drafts' own Up created it).
-            Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE [name] = N'UX_DispatchNoteLines_ShipmentId' AND is_unique = 1 "
-                + "AND ISNULL(filter_definition, N'') NOT LIKE N'%Released%'"));
+            Assert.Equal(52351, (await Assert.ThrowsAsync<SqlException>(() =>
+                context.GetService<IMigrator>().MigrateAsync(DraftsMigration))).Number);
+            await run.ExecuteAsync(LifecycleGuard());
             await context.Database.MigrateAsync();
+            Assert.Equal(applied, await context.Database.GetAppliedMigrationsAsync());
             Assert.Equal(1, await run.ScalarAsync<int>(LifecycleExists));
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT CreatedStep FROM logistics.DispatchNotes WHERE DispatchNoteId = @n", ("@n", note)));
             Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sys.indexes WHERE [name] = N'UX_DispatchNoteLines_ShipmentId' AND has_filter = 1 "
@@ -361,28 +364,26 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         await using (var a = run.Store(CompanyA))
         {
             Assert.Single((await a.Store.FindInstructionAsync(id))!.Instruction.DispatchNotes);
-            await a.Store.MutateInstructionAsync(run.Envelope("k-approve"), Hash("approve"), LogisticsCommands.ApproveDispatchNoteV1, id,
-                (instruction, now) => instruction.ApproveDispatchNote(10, note, run.Actor, now), Approved);
+            await a.Store.MutateInstructionAsync(run.Envelope("k-approve", actor: "SENTETIK-dispatch-note-approver"), Hash("approve"), LogisticsCommands.ApproveDispatchNoteV1, id,
+                (instruction, now) => instruction.ApproveDispatchNote(10, note, "SENTETIK-dispatch-note-approver", now), Approved);
         }
 
         await using (var context = new LogisticsDbContext(options, companyContext))
         {
             var applied = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
-            // AddLoadingShareRecordedBy refuses Down (51260) while a share names its recorder; this test is about the lifecycle guard.
-            await run.ExecuteAsync("UPDATE logistics.LoadingShares SET RecordedBy = NULL");
-            await context.GetService<IMigrator>().MigrateAsync(LifecycleMigration);
-            var checkpoint = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
-            Assert.Equal(LifecycleMigration, checkpoint[^1]);
-            var error = await Assert.ThrowsAsync<SqlException>(() =>
-                context.GetService<IMigrator>().MigrateAsync(DraftsMigration));
-            Assert.Equal(51056, error.Number);
-            Assert.Equal(checkpoint, await context.Database.GetAppliedMigrationsAsync());
+            // The forward-fix boundary still refuses first; the lifecycle guard itself refuses the approved note (51056).
+            Assert.Equal(52351, (await Assert.ThrowsAsync<SqlException>(() =>
+                context.GetService<IMigrator>().MigrateAsync(DraftsMigration))).Number);
+            Assert.Equal(51056, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(LifecycleGuard()))).Number);
             await context.Database.MigrateAsync();
             Assert.Equal(applied, await context.Database.GetAppliedMigrationsAsync());
         }
 
         Assert.Equal(1, await run.ScalarAsync<int>(LifecycleExists));
         Assert.Equal("IRS", await run.ScalarAsync<string>("SELECT SeriesCode FROM logistics.DispatchNotes WHERE DispatchNoteId = @n", ("@n", note)));
+
+        static string LifecycleGuard() => Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+            new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddDispatchNoteLifecycle().DownOperations[0]).Sql;
     }
 
     [SqlServerFact]

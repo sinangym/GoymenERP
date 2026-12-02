@@ -36,6 +36,11 @@ internal sealed class LabelRow : IInventoryTenantRow
     public string Code { get; set; } = string.Empty;
     public Guid ProductId { get; set; }
     public string? ProductVersion { get; set; }
+    public int StockQuantityKind { get; set; } = 1;
+    public Guid? StockUnitId { get; set; }
+    public Guid? StockUnitProfileId { get; set; }
+    public long? StockUnitProfileVersion { get; set; }
+    public int? StockQuantityScale { get; set; }
     public Guid LotId { get; set; }
     public string? HeatNumber { get; set; }
     public string? CoilNumber { get; set; }
@@ -97,7 +102,15 @@ internal sealed class LabelTransformationInputRow : IInventoryTenantRow
     public int Sequence { get; set; }
     public Guid LabelId { get; set; }
     public long LabelVersion { get; set; }
-    public decimal QuantityKg { get; set; }
+    public int QuantityKind { get; set; } = 1;
+    public decimal? StoredQuantityKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal QuantityKg { get => QuantityKind == 1 && StoredQuantityKg is { } value ? value : throw new InvalidOperationException("A base-unit genealogy edge is not kilograms."); set => StoredQuantityKg = value; }
+    public decimal? BaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
     /// <summary>KLN-D119 (AK-2): the piece count; null on a label that does not track pieces.</summary>
     public int? PieceCount { get; set; }
 }
@@ -110,7 +123,15 @@ internal sealed class LabelTransformationOutputRow : IInventoryTenantRow
     public int Sequence { get; set; }
     public Guid LabelId { get; set; }
     public long LabelVersion { get; set; }
-    public decimal QuantityKg { get; set; }
+    public int QuantityKind { get; set; } = 1;
+    public decimal? StoredQuantityKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal QuantityKg { get => QuantityKind == 1 && StoredQuantityKg is { } value ? value : throw new InvalidOperationException("A base-unit genealogy edge is not kilograms."); set => StoredQuantityKg = value; }
+    public decimal? BaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
     /// <summary>KLN-D119 (AK-2): the piece count; null on a label that does not track pieces.</summary>
     public int? PieceCount { get; set; }
 }
@@ -156,7 +177,7 @@ internal sealed class SourceGrainRow : IInventoryTenantRow
 }
 
 /// <summary>One line of a stored movement: a position and a kilogram amount. Append-only.</summary>
-internal sealed class MovementLineRow : IInventoryTenantRow
+internal abstract class MovementLineStorageRow : IInventoryTenantRow
 {
     public Guid CompanyId { get; set; }
     public Guid MovementId { get; set; }
@@ -170,16 +191,30 @@ internal sealed class MovementLineRow : IInventoryTenantRow
     public Guid LabelId { get; set; }
     public Guid ProductId { get; set; }
     public int Block { get; set; }
+    public int QuantityKind { get; set; } = 1;
+}
+
+internal sealed class MovementLineRow : MovementLineStorageRow
+{
     public decimal QuantityKg { get; set; }
-    /// <summary>KLN-D119 (AK-2): the piece count; null on a label that does not track pieces.</summary>
     public int? PieceCount { get; set; }
+}
+
+internal sealed class BaseUnitMovementLineRow : MovementLineStorageRow
+{
+    public BaseUnitMovementLineRow() { QuantityKind = 2; }
+    public decimal BaseQuantity { get; set; }
+    public Guid UnitId { get; set; }
+    public Guid UnitProfileId { get; set; }
+    public long UnitProfileVersion { get; set; }
+    public int QuantityScale { get; set; }
 }
 
 /// <summary>
 /// The current quantity of one physical position (§5's four facts + label, product and block).
 /// Only its quantity ever changes, and only together with the movement that changes it.
 /// </summary>
-internal sealed class BalanceRow : IInventoryTenantRow
+internal abstract class BalanceStorageRow : IInventoryTenantRow
 {
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
@@ -191,10 +226,24 @@ internal sealed class BalanceRow : IInventoryTenantRow
     public Guid LabelId { get; set; }
     public Guid ProductId { get; set; }
     public int Block { get; set; }
-    public decimal QuantityKg { get; set; }
-    /// <summary>KLN-D119 (AK-2): the piece count; null on a label that does not track pieces.</summary>
-    public int? PieceCount { get; set; }
     public byte[] RowVersion { get; set; } = [];
+    public int QuantityKind { get; set; } = 1;
+}
+
+internal sealed class BalanceRow : BalanceStorageRow
+{
+    public decimal QuantityKg { get; set; }
+    public int? PieceCount { get; set; }
+}
+
+internal sealed class BaseUnitBalanceRow : BalanceStorageRow
+{
+    public BaseUnitBalanceRow() { QuantityKind = 2; }
+    public decimal BaseQuantity { get; set; }
+    public Guid UnitId { get; set; }
+    public Guid UnitProfileId { get; set; }
+    public long UnitProfileVersion { get; set; }
+    public int QuantityScale { get; set; }
 }
 
 /// <summary>
@@ -202,8 +251,9 @@ internal sealed class BalanceRow : IInventoryTenantRow
 /// allocation protects. Only remaining kg, status and version change when a definite shipment
 /// consumes it; allocation creation/release policies are outside this predecessor.
 /// </summary>
-internal sealed class AllocationRow : IInventoryTenantRow
+internal abstract class AllocationStorageRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public int OwnerKind { get; set; }
@@ -220,17 +270,7 @@ internal sealed class AllocationRow : IInventoryTenantRow
     public string? DemandProductVersion { get; set; }
     public string? Reason { get; set; }
     public DateTimeOffset? ReservedUntilUtc { get; set; }
-    public decimal AllocatedKg { get; set; }
-    public decimal RemainingKg { get; set; }
 
-    /// <summary>
-    /// KLN-D119 / SAT-D434 (AK-4b): the pieces the allocation reserved on a piece-tracking label; null when it holds
-    /// kilograms only (a kg-only label, or a row written before AK-4b: no backfill).
-    /// </summary>
-    public int? AllocatedPieces { get; set; }
-
-    /// <summary>KLN-D119: the pieces still reserved; null exactly when <see cref="AllocatedPieces"/> is null.</summary>
-    public int? RemainingPieces { get; set; }
     public int Status { get; set; }
     public long Version { get; set; }
     public byte[] RowVersion { get; set; } = [];
@@ -239,8 +279,6 @@ internal sealed class AllocationRow : IInventoryTenantRow
     public DateTimeOffset? ReleasedAtUtc { get; set; }
     public string? ReleaseReason { get; set; }
 
-    /// <summary>B-01: the kg a plan-input release returned to free stock, so consumed = allocated − remaining − released.</summary>
-    public decimal? ReleasedKg { get; set; }
 
     /// <summary>
     /// KLN-D39: a sales allocation whose label is of another, similar product ("muadil") than the demand product. Only a
@@ -249,28 +287,64 @@ internal sealed class AllocationRow : IInventoryTenantRow
     public bool IsSubstitute { get; set; }
 }
 
+internal sealed class AllocationRow : AllocationStorageRow
+{
+    public decimal AllocatedKg { get; set; }
+    public decimal RemainingKg { get; set; }
+    public decimal? ReleasedKg { get; set; }
+    public int? AllocatedPieces { get; set; }
+    public int? RemainingPieces { get; set; }
+}
+
+internal sealed class BaseUnitAllocationRow : AllocationStorageRow
+{
+    public BaseUnitAllocationRow() { QuantityKind = 2; }
+    public decimal AllocatedBaseQuantity { get; set; }
+    public decimal RemainingBaseQuantity { get; set; }
+    public Guid UnitId { get; set; }
+    public Guid UnitProfileId { get; set; }
+    public long UnitProfileVersion { get; set; }
+    public int QuantityScale { get; set; }
+}
+
 /// <summary>
 /// INV-AL-1 change: one append-only history fact of an allocation change. A resize names the same allocation as
 /// source and target (its version moved from <see cref="SourceVersion"/> to <see cref="SourceVersion"/> + 1); a move
 /// names the released source and the new target allocation (version 1). Kilograms are the remaining kilograms before
 /// (source) and after (target). One change per source version: (company, source allocation, source version) is unique.
 /// </summary>
-internal sealed class AllocationChangeRow : IInventoryTenantRow
+internal abstract class AllocationChangeStorageRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public int Kind { get; set; }
     public Guid SourceAllocationId { get; set; }
     public long SourceVersion { get; set; }
     public Guid SourceLabelId { get; set; }
-    public decimal SourceRemainingKg { get; set; }
     public Guid TargetAllocationId { get; set; }
     public Guid TargetLabelId { get; set; }
-    public decimal TargetRemainingKg { get; set; }
     public string Reason { get; set; } = string.Empty;
     public string ChangedBy { get; set; } = string.Empty;
     public string CorrelationId { get; set; } = string.Empty;
     public DateTimeOffset ChangedAtUtc { get; set; }
+}
+
+internal sealed class AllocationChangeRow : AllocationChangeStorageRow
+{
+    public decimal SourceRemainingKg { get; set; }
+    public decimal TargetRemainingKg { get; set; }
+}
+
+internal sealed class BaseUnitAllocationChangeRow : AllocationChangeStorageRow
+{
+    public BaseUnitAllocationChangeRow() { QuantityKind = 2; }
+    public decimal SourceRemainingBaseQuantity { get; set; }
+    public decimal TargetRemainingBaseQuantity { get; set; }
+    public Guid UnitId { get; set; }
+    public Guid UnitProfileId { get; set; }
+    public long UnitProfileVersion { get; set; }
+    public int QuantityScale { get; set; }
 }
 
 /// <summary>
@@ -454,8 +528,15 @@ internal sealed class StockScrapRow : IInventoryTenantRow
     public Guid LocationId { get; set; }
     public Guid ProductId { get; set; }
     public int Block { get; set; }
-    public decimal BookKg { get; set; }
-    public decimal ScrapKg { get; set; }
+    public int QuantityKind { get; set; } = 1;
+    public decimal? BookKg { get; set; }
+    public decimal? ScrapKg { get; set; }
+    public decimal? BookBaseQuantity { get; set; }
+    public decimal? ScrapBaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
     /// <summary>KLN-D119 (AK-2b): the book and scrapped pieces of a piece-tracking label; both null on a kg-only label.</summary>
     public int? BookPieceCount { get; set; }
     public int? ScrapPieceCount { get; set; }
@@ -525,6 +606,7 @@ internal sealed class OpeningCostDecisionRow : IInventoryTenantRow
 /// <summary>INV-R20 same-company transfer header. Only lifecycle status/version/update time may advance.</summary>
 internal sealed class InventoryTransferRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public long Version { get; set; }
@@ -547,13 +629,21 @@ internal sealed class InventoryTransferRow : IInventoryTenantRow
 /// <summary>One immutable planned whole-label line.</summary>
 internal sealed class InventoryTransferLineRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
     public int Sequence { get; set; }
     public Guid LabelId { get; set; }
     public long ExpectedLabelVersion { get; set; }
-    public decimal PlannedKg { get; set; }
+    public decimal? StoredPlannedKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal PlannedKg { get => QuantityKind == 1 && StoredPlannedKg is { } value ? value : throw new InvalidOperationException("Base transfer quantity cannot be read as kilograms."); set => StoredPlannedKg = value; }
+    public decimal? PlannedBaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
 }
 
 /// <summary>The one immutable dispatch of all planned lines, linked to its one physical movement.</summary>
@@ -622,17 +712,33 @@ internal sealed class InventoryTransferDispatchCancellationRow : IInventoryTenan
 /// <summary>Actual whole-label kilograms at dispatch and their signed planned difference.</summary>
 internal sealed class InventoryTransferDispatchLineRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
+    // Null on every historical command; a physical split never rewrites its inert parent plan.
+    public Guid? PhysicalLabelId { get; set; }
+    public long? PhysicalExpectedLabelVersion { get; set; }
+    public Guid? SplitTransformationId { get; set; }
     public long LabelVersionAfterDispatch { get; set; }
-    public decimal ActualKg { get; set; }
-    public decimal DifferenceKg { get; set; }
+    public decimal? StoredActualKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal ActualKg { get => QuantityKind == 1 && StoredActualKg is { } value ? value : throw new InvalidOperationException("Base transfer quantity cannot be read as kilograms."); set => StoredActualKg = value; }
+    public decimal? ActualBaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
+    public decimal? StoredDifferenceKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal DifferenceKg { get => QuantityKind == 1 && StoredDifferenceKg is { } value ? value : throw new InvalidOperationException("Base transfer difference cannot be read as kilograms."); set => StoredDifferenceKg = value; }
+    public decimal? DifferenceBaseQuantity { get; set; }
 }
 
 /// <summary>One lossless Free/Blocked bucket captured by dispatch and reused by acceptance.</summary>
 internal sealed class InventoryTransferBucketRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
@@ -645,7 +751,14 @@ internal sealed class InventoryTransferBucketRow : IInventoryTenantRow
     public Guid LabelId { get; set; }
     public Guid ProductId { get; set; }
     public int Block { get; set; }
-    public decimal QuantityKg { get; set; }
+    public decimal? StoredQuantityKg { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal QuantityKg { get => QuantityKind == 1 && StoredQuantityKg is { } value ? value : throw new InvalidOperationException("Base transfer quantity cannot be read as kilograms."); set => StoredQuantityKg = value; }
+    public decimal? BaseQuantity { get; set; }
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
     /// <summary>KLN-D119 (AK-2b): the bucket's dispatched pieces; null on a label that does not track pieces.</summary>
     public int? PieceCount { get; set; }
 }
@@ -653,6 +766,17 @@ internal sealed class InventoryTransferBucketRow : IInventoryTenantRow
 /// <summary>One immutable whole-line target acceptance and its physical movement.</summary>
 internal sealed class InventoryTransferAcceptanceRow : IInventoryTenantRow
 {
+    public int QuantityKind { get; set; } = 1;
+    public Guid? UnitId { get; set; }
+    public Guid? UnitProfileId { get; set; }
+    public long? UnitProfileVersion { get; set; }
+    public int? QuantityScale { get; set; }
+
+    public int Sequence { get; set; } = 1;
+    public decimal? AcceptedBaseQuantity { get; set; }
+    public string? AcceptedBucketsJson { get; set; }
+    public long? LabelVersionAfterAcceptance { get; set; }
+
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
@@ -674,6 +798,7 @@ internal sealed class InventoryTransferAcceptanceRow : IInventoryTenantRow
 /// </summary>
 internal sealed class InventoryTransferReceiptRow : IInventoryTenantRow
 {
+    public int AcceptanceSequence { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }
@@ -814,6 +939,7 @@ internal sealed class InventoryTransferReversalRow : IInventoryTenantRow
 /// <summary>KLN-D22: one reverse transfer line and the accepted original line it brings back. Immutable.</summary>
 internal sealed class InventoryTransferReversalLineRow : IInventoryTenantRow
 {
+    public int AcceptanceSequence { get; set; } = 1;
     public Guid CompanyId { get; set; }
     public Guid TransferId { get; set; }
     public Guid LineId { get; set; }

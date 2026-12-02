@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace GoymenERP.Finance.UnitTests;
 
 /// <summary>SENTETIK / NOT_ENV actual-service evidence. SQL transaction/constraint acceptance is separate.</summary>
-public sealed class FinanceAllocationServicePriorityTests
+public sealed partial class FinanceAllocationServicePriorityTests
 {
     [Theory]
     [InlineData("300.00", "500.00", "300.01", null, false, "finance_allocation_exceeds_source")]
@@ -128,6 +128,15 @@ public sealed class FinanceAllocationServicePriorityTests
 
     private sealed class AllowAll : IFinancePermissionPort
     {
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.NotEqual(Guid.Empty, context.CompanyId); Assert.Equal("SENTETIK-allocation-actor", context.ActorId);
+            // Explicit synthetic metadata+amount image for the actual owner read; no generic action fallback.
+            return Task.FromResult<FinanceOpenItemReadAuthorityV1?>(new(context.CompanyId, context.ActorId,
+                PermissionDecision.Allowed, PermissionDecision.Allowed));
+        }
+
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id,
             CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);
     }

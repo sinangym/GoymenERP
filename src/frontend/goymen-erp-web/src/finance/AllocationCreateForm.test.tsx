@@ -1,3 +1,4 @@
+import { ALLOCATION_ECONOMIC_DATE_TEXT as DATE } from './allocationEconomicDateText'
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -126,6 +127,7 @@ function success(body: Record<string, string>, replayed: boolean) {
       releasedBy: null,
       releasedAtUtc: null,
       releaseReason: null,
+      ...(body.economicDate === undefined ? {} : { economicDate: body.economicDate }),
     },
     isReplay: replayed,
     originalCorrelationId: replayed ? 'SENTETIK-allocation-attempt-1' : '',
@@ -148,10 +150,10 @@ describe('AllocationCreateFields', () => {
       sources={[{ id: SOURCE, label: 'RC-1' }]}
       batches={[{ id: BATCH, label: 'invoice-batch-v1' }]}
       openItems={[{ id: ITEM, label: '2026-10-31 - 432.10' }]}
-      sourceId="" batchId="" openItemId="" amount="" reason=""
+      sourceId="" batchId="" openItemId="" amount="" reason="" economicDate=""
       frozen={false} unknown={false} canSubmit={false} message={null}
       onSource={onSource} onBatch={onBatch} onOpenItem={onOpenItem}
-      onAmount={onAmount} onReason={onReason} onSubmit={onSubmit}
+      onAmount={onAmount} onReason={onReason} onEconomicDate={vi.fn()} onSubmit={onSubmit}
     />)
     expect((screen.getByRole('button', { name: 'Dağıtım oluştur' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByRole('combobox', { name: 'Gerçekleşmiş tahsilat kaynağı' }))
@@ -176,10 +178,10 @@ describe('AllocationCreateFields', () => {
       sources={[{ id: SOURCE, label: 'RC-1' }]}
       batches={[{ id: BATCH, label: 'invoice-batch-v1' }]}
       openItems={[{ id: ITEM, label: '2026-10-31 - 432.10' }]}
-      sourceId={SOURCE} batchId={BATCH} openItemId={ITEM} amount="432,10" reason="Fatura kapama"
+      sourceId={SOURCE} batchId={BATCH} openItemId={ITEM} amount="432,10" reason="Fatura kapama" economicDate=""
       frozen={false} unknown={false} canSubmit message={null}
       onSource={onSource} onBatch={onBatch} onOpenItem={onOpenItem}
-      onAmount={onAmount} onReason={onReason} onSubmit={onSubmit}
+      onAmount={onAmount} onReason={onReason} onEconomicDate={vi.fn()} onSubmit={onSubmit}
     />)
     fireEvent.click(screen.getByRole('button', { name: 'Dağıtım oluştur' }))
     expect(onSubmit).toHaveBeenCalledTimes(1)
@@ -209,9 +211,9 @@ describe('AllocationCreateFields', () => {
 
     render(<AllocationCreateFields
       sources={[{ id: SOURCE, label: 'RC-1' }]} batches={[]} openItems={[{ id: ITEM, label: ITEM }]}
-      sourceId={SOURCE} batchId="" openItemId={ITEM} amount="432,10" reason="Fatura kapama"
+      sourceId={SOURCE} batchId="" openItemId={ITEM} amount="432,10" reason="Fatura kapama" economicDate=""
       frozen unknown canSubmit={false} message="Sonuç bilinmiyor"
-      onSource={vi.fn()} onBatch={vi.fn()} onOpenItem={vi.fn()} onAmount={vi.fn()} onReason={vi.fn()}
+      onSource={vi.fn()} onBatch={vi.fn()} onOpenItem={vi.fn()} onAmount={vi.fn()} onReason={vi.fn()} onEconomicDate={vi.fn()}
       onSubmit={vi.fn()}
     />)
     expect((screen.getByRole('button', { name: 'Aynı anahtarla yeniden dene' }) as HTMLButtonElement).disabled).toBe(false)
@@ -468,9 +470,12 @@ describe('AllocationCreateForm', () => {
     await screen.findByRole('option', { name: '2026-10-31 - 432.10' })
     fireEvent.change(screen.getByLabelText('Açık kalem'), { target: { value: ITEM } })
     fireEvent.change(screen.getByLabelText('Dağıtım tutarı'), { target: { value: '432,10' } })
+    expect((screen.getByLabelText(DATE.create) as HTMLInputElement).value).toBe('')
+    fireEvent.change(screen.getByLabelText(DATE.create), { target: { value: '2026-11-30' } })
     fireEvent.change(screen.getByLabelText('Dağıtım nedeni'), { target: { value: 'Fatura kapama' } })
     fireEvent.click(screen.getByRole('button', { name: 'Dağıtım oluştur' }))
     await waitFor(() => expect(posts).toHaveLength(1))
+    expect(JSON.parse(posts[0].body).economicDate).toBe('2026-11-30')
     const receiptReadsBeforeClose = receiptListReads
     const approvedReadsBeforeClose = approvedListReads
 
@@ -488,6 +493,8 @@ describe('AllocationCreateForm', () => {
     view.remount(form)
     await waitFor(() => expect(receiptListReads).toBeGreaterThan(receiptReadsBeforeClose))
     await waitFor(() => expect(approvedListReads).toBeGreaterThan(approvedReadsBeforeClose))
+    expect((screen.getByLabelText(DATE.create) as HTMLInputElement).value).toBe('2026-11-30')
+    expect((screen.getByLabelText(DATE.create) as HTMLInputElement).disabled).toBe(true)
     fireEvent.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden dene' }))
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1))
     expect(posts).toHaveLength(2)

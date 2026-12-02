@@ -14,11 +14,16 @@ namespace GoymenERP.Api.Endpoints;
 public static class PurchasingProductCandidateEndpoints
 {
     public const string Path = PurchasingApiV1.ProductCandidatesPath;
+    public const string UnorderedPath = "/api/v1/purchasing/unordered-acceptances/product-candidates";
     private static readonly HashSet<string> QueryNames = new(["q", "effectiveOn", "limit"], StringComparer.Ordinal);
 
     public static IEndpointRouteBuilder MapPurchasingProductCandidateEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet(Path, async (
+        Map(Path, false);
+        Map(UnorderedPath, true);
+        return endpoints;
+
+        void Map(string path, bool unordered) => endpoints.MapGet(path, async (
             [FromQuery] string? q,
             [FromQuery] DateOnly effectiveOn,
             [FromQuery] int? limit,
@@ -27,10 +32,11 @@ public static class PurchasingProductCandidateEndpoints
             ICurrentUser user,
             IErpAuthorityRevalidationService authority,
             IProductPurchaseCandidatesV1 candidates,
+            IProductUnorderedAcceptanceSelectionV1 unorderedCandidates,
             CancellationToken cancellationToken) =>
         {
             SetPrivateNoStore(context.Response);
-            var scope = await CaptureScopeAsync(company, user, authority, cancellationToken);
+            var scope = await CaptureScopeAsync(company, user, authority, unordered, cancellationToken);
             if (scope.Status != StatusCodes.Status200OK) return Problem(scope.Status);
             if (!HasOnlySingleQuery(context.Request.Query, limit)
                 || !HasExactDate(context.Request.Query, "effectiveOn"))
@@ -38,28 +44,28 @@ public static class PurchasingProductCandidateEndpoints
 
             try
             {
-                var result = await candidates.SearchAsync(new(q, effectiveOn, limit ?? 25), cancellationToken);
-                if (!await StillAuthorizedAsync(scope, company, user, authority, cancellationToken))
+                var result = await (unordered ? unorderedCandidates : candidates).SearchAsync(new(q, effectiveOn, limit ?? 25), cancellationToken);
+                if (!await StillAuthorizedAsync(scope, company, user, authority, unordered, cancellationToken))
                     return Problem(StatusCodes.Status403Forbidden);
                 return Results.Ok(result);
             }
             catch (ProductValidationException)
             {
-                if (!await StillAuthorizedAsync(scope, company, user, authority, cancellationToken))
+                if (!await StillAuthorizedAsync(scope, company, user, authority, unordered, cancellationToken))
                     return Problem(StatusCodes.Status403Forbidden);
                 return Problem(StatusCodes.Status400BadRequest, "validation_failed");
             }
             catch (ProductOperationException exception)
             {
                 if (exception.StatusCode == StatusCodes.Status403Forbidden
-                    || !await StillAuthorizedAsync(scope, company, user, authority, cancellationToken))
+                    || !await StillAuthorizedAsync(scope, company, user, authority, unordered, cancellationToken))
                     return Problem(StatusCodes.Status403Forbidden);
                 return Problem(StatusCodes.Status503ServiceUnavailable, "service_unavailable");
             }
             catch (SettingsPrerequisiteException exception)
             {
                 if (string.Equals(exception.Code, "settings_access_denied", StringComparison.Ordinal)
-                    || !await StillAuthorizedAsync(scope, company, user, authority, cancellationToken))
+                    || !await StillAuthorizedAsync(scope, company, user, authority, unordered, cancellationToken))
                     return Problem(StatusCodes.Status403Forbidden);
                 return Problem(StatusCodes.Status503ServiceUnavailable, "service_unavailable");
             }
@@ -69,12 +75,12 @@ public static class PurchasingProductCandidateEndpoints
             }
             catch (InvalidOperationException)
             {
-                if (!await StillAuthorizedAsync(scope, company, user, authority, cancellationToken))
+                if (!await StillAuthorizedAsync(scope, company, user, authority, unordered, cancellationToken))
                     return Problem(StatusCodes.Status403Forbidden);
                 return Problem(StatusCodes.Status503ServiceUnavailable, "service_unavailable");
             }
         })
-            .WithName("GetPurchasingProductCandidatesV1")
+            .WithName(unordered ? "GetPurchaseUnorderedProductCandidatesV1" : "GetPurchasingProductCandidatesV1")
             .WithTags("Purchasing")
             .RequireAuthorization()
             .RequireCompanyContext()
@@ -83,13 +89,13 @@ public static class PurchasingProductCandidateEndpoints
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
-        return endpoints;
     }
 
     private static async Task<ConsumerScope> CaptureScopeAsync(
         ICompanyContext company,
         ICurrentUser user,
         IErpAuthorityRevalidationService authority,
+        bool unordered,
         CancellationToken cancellationToken)
     {
         if (!user.IsAuthenticated || string.IsNullOrWhiteSpace(user.UserId))
@@ -97,7 +103,7 @@ public static class PurchasingProductCandidateEndpoints
         if (!company.IsResolved || company.CompanyId == Guid.Empty || !user.CanAccessCompany(company.CompanyId))
             return new(StatusCodes.Status403Forbidden, Guid.Empty, null);
         var scope = new ConsumerScope(StatusCodes.Status200OK, company.CompanyId, user.UserId);
-        return await StillAuthorizedAsync(scope, company, user, authority, cancellationToken)
+        return await StillAuthorizedAsync(scope, company, user, authority, unordered, cancellationToken)
             ? scope : new(StatusCodes.Status403Forbidden, Guid.Empty, null);
     }
 
@@ -106,14 +112,15 @@ public static class PurchasingProductCandidateEndpoints
         ICompanyContext company,
         ICurrentUser user,
         IErpAuthorityRevalidationService authority,
+        bool unordered,
         CancellationToken cancellationToken)
     {
         if (!Matches(scope, company, user)) return false;
         var permissionScope = await authority.RevalidatePermissionScopeAsync(
-            PurchasingPermissionManifestV1.OrdersCreate,
+            unordered ? PurchasingPermissionManifestV1.GoodsReceiptsRecord : PurchasingPermissionManifestV1.OrdersCreate,
             scope.CompanyId,
             cancellationToken);
-        return permissionScope.IsGranted && Matches(scope, company, user);
+        return permissionScope.IsGranted && (!unordered || permissionScope.IsCompanyWide) && Matches(scope, company, user);
     }
 
     private static bool Matches(ConsumerScope scope, ICompanyContext company, ICurrentUser user) =>

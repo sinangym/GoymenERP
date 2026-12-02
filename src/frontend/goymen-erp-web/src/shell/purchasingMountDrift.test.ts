@@ -9,9 +9,35 @@ import {
   purchaseOrderDetailPath,
   purchaseRequestDetailPath,
 } from '../purchasing/capabilities'
+import { WORK_INBOX_KINDS } from '../work/workInboxKinds'
+import { workRoutes } from '../work/workRoutes'
+import { WORK_ROUTE } from '../work/workText'
+import { NAV_CAPABILITIES } from './navigation'
 import { purchasingRoutes } from '../purchasing/purchasingRoutes'
 
 describe('shell ↔ Purchasing lane route catalogue', () => {
+  it.each([
+    [CAPABILITY.purchasingRequestWorkDecision, 'purchasing.request.v1'],
+    [CAPABILITY.purchasingOrderWorkDecision, 'purchasing.order.v1'],
+    [CAPABILITY.purchasingSupplierReturnWorkDecision, 'purchasing.supplier-return-cost-exception.v1'],
+    [CAPABILITY.purchasingGoodsReceiptBatchWorkDecision, 'purchasing.goods-receipt-batch.v1'],
+    [CAPABILITY.purchasingInvoiceVarianceWorkDecision, 'purchasing.incoming-invoice-variance.v1'],
+    [CAPABILITY.purchasingServiceOrderWorkDecision, 'purchasing.service-order.v1'],
+  ] as const)('mounts %s once ahead of legacy generic detail without a menu entry', (capability, kind) => {
+    const path = `/onaylarim/${kind}/:approvalId`
+    expect(CAPABILITY_ROUTE[capability]).toBe(path)
+    expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+    expect(NAV_CAPABILITIES).not.toContain(capability)
+    expect(WORK_INBOX_KINDS.find(row => row.kind === kind)?.capability).toBe(capability)
+    const routes = workRoutes.filter(route => route.path === path.slice(1))
+    expect(routes).toHaveLength(1)
+    const url = path.replace(':approvalId', 'cccccccc-0000-4000-8000-0000000000f1')
+    expect(matchPath(WORK_ROUTE.approvalDetail, url)).not.toBeNull()
+    expect(matchRoutes(shellRoutes, url)?.at(-1)?.route).toBe(routes[0])
+    expect(matchRoutes(shellRoutes, WORK_ROUTE.queue)?.at(-1)?.route.path).toBe(WORK_ROUTE.queue.slice(1))
+    expect(matchPath(path, WORK_ROUTE.queue)).toBeNull()
+  })
+
   it('mounts order and invoice routes while keeping mutation controls out of the route catalogue', () => {
     expect(CAPABILITY.purchasingRequestsList).toBe(PURCHASING_CAPABILITY.requestList)
     expect(CAPABILITY.purchasingRequestsCreate).toBe(PURCHASING_CAPABILITY.requestCreate)
@@ -20,8 +46,17 @@ describe('shell ↔ Purchasing lane route catalogue', () => {
     expect(CAPABILITY.purchasingOrdersCreate).toBe(PURCHASING_CAPABILITY.orderCreate)
     expect(CAPABILITY.purchasingOrdersDetail).toBe(PURCHASING_CAPABILITY.orderDetail)
 
+    expect(CAPABILITY.purchasingUnorderedAcceptanceRecord).toBe(PURCHASING_CAPABILITY.unorderedAcceptanceRecord)
+
     const shellIds = (Object.values(CAPABILITY) as string[]).filter((id) => id.startsWith('purchasing.'))
     expect([...shellIds].sort()).toEqual([
+      CAPABILITY.purchasingRequestWorkDecision,
+      CAPABILITY.purchasingOrderWorkDecision,
+      CAPABILITY.purchasingSupplierReturnWorkDecision,
+      CAPABILITY.purchasingGoodsReceiptBatchWorkDecision,
+      CAPABILITY.purchasingInvoiceVarianceWorkDecision,
+      CAPABILITY.purchasingServiceOrderWorkDecision,
+      PURCHASING_CAPABILITY.unorderedAcceptanceRecord,
       PURCHASING_CAPABILITY.requestCreate,
       PURCHASING_CAPABILITY.requestDetail,
       PURCHASING_CAPABILITY.requestList,
@@ -118,6 +153,20 @@ describe('shell ↔ Purchasing lane route catalogue', () => {
       route.path === PURCHASING_ROUTE[PURCHASING_CAPABILITY.orderCreate].slice(1))
     expect(ownerCreate).toBeDefined()
     expect(shellChildren.filter((route) => route.path === ownerCreate?.path)).toEqual([ownerCreate])
+  })
+
+  it('mounts the standalone unordered acceptance once with its exact native owner capability and menu entry', () => {
+    const capability = CAPABILITY.purchasingUnorderedAcceptanceRecord
+    const path = '/satinalma/siparissiz-kabul'
+    expect(CAPABILITY_ROUTE[capability]).toBe(PURCHASING_ROUTE[PURCHASING_CAPABILITY.unorderedAcceptanceRecord])
+    expect(CAPABILITY_NAV_LABEL[capability]).toBe(PURCHASING_NAV_LABEL[PURCHASING_CAPABILITY.unorderedAcceptanceRecord])
+    expect(NAV_CAPABILITIES).toContain(capability)
+    const ownerRoutes = purchasingRoutes.filter(route => route.path === path.slice(1))
+    expect(ownerRoutes).toHaveLength(1)
+    expect(ownerRoutes[0]?.element).toMatchObject({ props: { capability } })
+    const children = shellRoutes[0]?.children ?? []
+    expect(children.filter(route => route.path === path.slice(1))).toEqual(ownerRoutes)
+    expect(matchRoutes(shellRoutes, path)?.at(-1)?.route).toBe(ownerRoutes[0])
   })
 
   it('gives only the two lists their lane navigation labels', () => {

@@ -19,6 +19,7 @@ internal sealed class FinanceInvoiceCancellationRow : IFinanceTenantRow
     public string CorrelationId { get; set; } = string.Empty;
     public string? CausationId { get; set; }
     public DateTimeOffset CancelledAtUtc { get; set; }
+    public DateOnly? EconomicDate { get; set; }
 }
 
 /// <summary>

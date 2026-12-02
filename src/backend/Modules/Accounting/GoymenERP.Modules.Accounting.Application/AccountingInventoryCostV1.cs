@@ -86,8 +86,13 @@ public sealed record AccountingInventoryCostProposalV1(Guid ProposalId, Guid Com
     Guid? ApprovedBy = null, DateTimeOffset? ApprovedAtUtc = null, Guid? JournalId = null,
     Guid? CancellationId = null, AccountingJournalReversalProposalViewV1? ReversalProposal = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CurrentPostedJournalId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InventoryCostCancellationV1? ComponentCancellation = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InventoryCostCancellationV1? ComponentCancellation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingCostProposalStaleClosureV1? StaleClosure = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingCostProposalRenewalV1? RenewedFrom = null)
 {
+    [JsonIgnore] public AccountingInventoryCostApprovalReceiptV1? ApprovalReceipt { get; init; }
+    [JsonIgnore] public AccountingInventoryCostCancellationApprovalReceiptV1? CancellationApprovalReceipt { get; init; }
+
     public string ExactTlAmount => AccountingInventoryCostAmountsV1.TryExactDecimal(Component.SignedTlAmount, 28, out var amount)
         ? amount.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture)
         : Component.SignedTlAmount.Numerator + " / " + Component.SignedTlAmount.Denominator;
@@ -106,6 +111,18 @@ public sealed record ProposeAccountingInventoryCostReversalV1(long ExpectedVersi
 
 public interface IAccountingInventoryCostStoreV1
 {
+    // Whole approve command only: original-key and terminal result persistence share the native owner transaction.
+    Task<AccountingApiResult<AccountingInventoryCostProposalV1>> RunApprovalAsync(
+        Func<bool, Task<AccountingApiResult<AccountingInventoryCostProposalV1>>> attempt,
+        Func<CancellationToken, Task> freshFence, CancellationToken token = default) =>
+        Task.FromResult(new AccountingApiResult<AccountingInventoryCostProposalV1>(AccountingApiStatus.Unavailable, null, false, null));
+
+    // Component cancellation approval owns its command lookup, effects, audit and terminal receipt together.
+    Task<AccountingApiResult<AccountingInventoryCostProposalV1>> RunCancellationApprovalAsync(
+        Func<bool, Task<AccountingApiResult<AccountingInventoryCostProposalV1>>> attempt,
+        Func<CancellationToken, Task> freshFence, CancellationToken token = default) =>
+        Task.FromResult(new AccountingApiResult<AccountingInventoryCostProposalV1>(AccountingApiStatus.Unavailable, null, false, null));
+
     Task RecordAttemptAsync(AccountingCommandRecord record, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
     Task AcceptAsync(WorkInboxEventV1 envelope, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<AccountingInventoryCostProposalV1>> ListAsync(AccountingInventoryCostKindV1 kind, CancellationToken cancellationToken = default);

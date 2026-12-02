@@ -411,6 +411,8 @@ export const LOGISTICS_PROBLEM_CODE = {
   duplicateDispatchNote: 'logistics_duplicate_dispatch_note_id',
   shipmentNotFound: 'logistics_shipment_not_found',
   dispatchNoteState: 'logistics_dispatch_note_state',
+  /** ROL-D14 (WP6): the draft's preparer may not approve their own dispatch note (recorded terminal refusal). */
+  dispatchNoteSelfApproval: 'logistics_dispatch_note_self_approval',
   eDispatchNumberInUse: 'logistics_e_dispatch_number_in_use',
   /**
    * STK-S27 (L-1..L-7): the Sales owner's customer risk gate stopped the definite shipment. Each is a recorded terminal
@@ -421,6 +423,15 @@ export const LOGISTICS_PROBLEM_CODE = {
   shipmentRiskUnavailable: 'logistics_shipment_risk_unavailable',
   /** STK-S27 (L-4): the order's single-shipment risk exception was already consumed by another definite shipment. */
   shipmentRiskExceptionUsed: 'logistics_shipment_risk_exception_used',
+  /**
+   * WP4 (SAT-D475): the Sales over-delivery gate stopped the definite shipment — in the order's approval band an over-delivery
+   * request was opened (or was already pending) and the shipment waits for its approval; in the block band it never ships.
+   * Both are recorded terminal refusals (a new attempt is needed once the request is approved). Nothing was shipped.
+   */
+  overDeliveryApprovalPending: 'logistics_over_delivery_approval_pending',
+  overDeliveryBlocked: 'logistics_over_delivery_blocked',
+  /** Existing Logistics owner code: an approved, sufficient plan-excess selection is required. */
+  planExcessApprovalRequired: 'logistics_plan_excess_approval_required',
   sameKeyPayloadMismatch: 'same_key_payload_mismatch',
   concurrentChange: 'concurrent_change',
   unsupportedUnit: 'unsupported_unit',

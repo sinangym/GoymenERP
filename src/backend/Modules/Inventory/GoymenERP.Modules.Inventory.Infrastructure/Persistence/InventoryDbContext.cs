@@ -111,6 +111,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
 
     /// <summary>KLN-D119: a split/merge source or output label carries at least one piece when it tracks pieces.</summary>
     internal const string LabelTransformationPieceCountCheck = "[PieceCount] IS NULL OR [PieceCount] > 0";
+    internal const string LabelTransformationPhysicalPieceCountCheck = "([QuantityKind]=1 AND (" + LabelTransformationPieceCountCheck + ")) OR ([QuantityKind]=2 AND [PieceCount] IS NULL)";
 
     /// <summary>
     /// KLN-D119: a count of a piece-tracking label carries both piece counts, a kg-only count neither; each is zero exactly
@@ -256,9 +257,14 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     internal DbSet<MovementLineRow> MovementLines => Set<MovementLineRow>();
 
     internal DbSet<BalanceRow> Balances => Set<BalanceRow>();
+    internal DbSet<BalanceStorageRow> PhysicalBalances => Set<BalanceStorageRow>();
+    internal DbSet<MovementLineStorageRow> PhysicalMovementLines => Set<MovementLineStorageRow>();
 
+    internal DbSet<AllocationStorageRow> PhysicalAllocations => Set<AllocationStorageRow>();
+    internal DbSet<BaseUnitAllocationRow> BaseUnitAllocations => Set<BaseUnitAllocationRow>();
     internal DbSet<AllocationRow> Allocations => Set<AllocationRow>();
 
+    internal DbSet<AllocationChangeStorageRow> PhysicalAllocationChanges => Set<AllocationChangeStorageRow>();
     internal DbSet<AllocationChangeRow> AllocationChanges => Set<AllocationChangeRow>();
 
     internal DbSet<AverageCostLedgerRow> AverageCostLedger => Set<AverageCostLedgerRow>();
@@ -422,6 +428,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
             table.HasCheckConstraint("CK_Labels_Identity",
                 "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [LotId] <> '00000000-0000-0000-0000-000000000000'");
+            table.HasCheckConstraint("CK_Labels_StockUnit", LabelStockUnitCheck);
             table.HasCheckConstraint("CK_Labels_ProductVersion",
                 "[ProductVersion] IS NULL OR LEN([ProductVersion]) > 0");
             table.HasCheckConstraint("CK_Labels_Classification",
@@ -433,6 +440,8 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        entity.HasAlternateKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind });
+        entity.Property(x => x.StockQuantityKind).HasDefaultValue(1);
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.Code).HasMaxLength(64).IsRequired();
         entity.Property(x => x.HeatNumber).HasMaxLength(64);
@@ -518,11 +527,13 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         entity.ToTable("LabelTransformationInputs", Schema, table =>
         {
             table.HasCheckConstraint("CK_LabelTransformationInputs_Sequence", "[Sequence] >= 1");
-            table.HasCheckConstraint("CK_LabelTransformationInputs_State", "[LabelVersion] >= 1 AND [QuantityKg] > 0");
-            table.HasCheckConstraint("CK_LabelTransformationInputs_PieceCount", LabelTransformationPieceCountCheck);
+            table.HasCheckConstraint("CK_LabelTransformationInputs_State", "[LabelVersion] >= 1 AND (" + TransferPhysicalQuantityCheck("QuantityKg", "BaseQuantity") + ")");
+            table.HasCheckConstraint("CK_LabelTransformationInputs_PieceCount", LabelTransformationPhysicalPieceCountCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.TransformationId, x.Sequence });
-        entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        entity.Property(x => x.StoredQuantityKg).HasColumnName("QuantityKg").HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.Property(x => x.BaseQuantity).HasPrecision(38, 18);
         entity.HasIndex(x => new { x.CompanyId, x.TransformationId, x.LabelId }).IsUnique();
         entity.HasIndex(x => new { x.CompanyId, x.LabelId, x.TransformationId });
         TransformationOf(entity);
@@ -535,11 +546,13 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         entity.ToTable("LabelTransformationOutputs", Schema, table =>
         {
             table.HasCheckConstraint("CK_LabelTransformationOutputs_Sequence", "[Sequence] >= 1");
-            table.HasCheckConstraint("CK_LabelTransformationOutputs_State", "[LabelVersion] >= 1 AND [QuantityKg] > 0");
-            table.HasCheckConstraint("CK_LabelTransformationOutputs_PieceCount", LabelTransformationPieceCountCheck);
+            table.HasCheckConstraint("CK_LabelTransformationOutputs_State", "[LabelVersion] >= 1 AND (" + TransferPhysicalQuantityCheck("QuantityKg", "BaseQuantity") + ")");
+            table.HasCheckConstraint("CK_LabelTransformationOutputs_PieceCount", LabelTransformationPhysicalPieceCountCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.TransformationId, x.Sequence });
-        entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        entity.Property(x => x.StoredQuantityKg).HasColumnName("QuantityKg").HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.Property(x => x.BaseQuantity).HasPrecision(38, 18);
         entity.HasIndex(x => new { x.CompanyId, x.TransformationId, x.LabelId }).IsUnique();
         entity.HasIndex(x => new { x.CompanyId, x.LabelId, x.TransformationId });
         TransformationOf(entity);
@@ -625,52 +638,63 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
 
     private void ConfigureMovementLines(ModelBuilder modelBuilder)
     {
-        var entity = modelBuilder.Entity<MovementLineRow>();
+        var entity = modelBuilder.Entity<MovementLineStorageRow>();
         entity.ToTable("MovementLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_MovementLines_LineNumber", "[LineNumber] >= 1");
-            table.HasCheckConstraint("CK_MovementLines_Enums",
-                "[Direction] IN (1, 2) AND [OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2)");
-            table.HasCheckConstraint("CK_MovementLines_Quantity", "[QuantityKg] > 0");
+            table.HasCheckConstraint("CK_MovementLines_Enums", "[Direction] IN (1, 2) AND [OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2)");
+            table.HasCheckConstraint("CK_MovementLines_Quantity", PhysicalQuantityCheck(strictlyPositive: true));
             table.HasCheckConstraint("CK_MovementLines_PieceCount", MovementLinePieceCountCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.MovementId, x.LineNumber });
-        entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.HasDiscriminator(x => x.QuantityKind).HasValue<MovementLineRow>(1).HasValue<BaseUnitMovementLineRow>(2);
+        modelBuilder.Entity<MovementLineRow>().Property(x => x.QuantityKg).HasPrecision(18, 3);
+        var baseUnit = modelBuilder.Entity<BaseUnitMovementLineRow>();
+        baseUnit.Property(x => x.BaseQuantity).HasPrecision(38, 18);
         entity.HasIndex(x => new { x.CompanyId, x.LabelId });
-        entity.HasOne<MovementRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.MovementId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
-            .OnDelete(DeleteBehavior.Restrict);
-        LabelOf(entity);
+        entity.HasOne<MovementRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.MovementId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind }).OnDelete(DeleteBehavior.Restrict);
         LocationOf(entity);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
     private void ConfigureBalances(ModelBuilder modelBuilder)
     {
-        var entity = modelBuilder.Entity<BalanceRow>();
+        var entity = modelBuilder.Entity<BalanceStorageRow>();
         entity.ToTable("Balances", Schema, table =>
         {
-            table.HasCheckConstraint("CK_Balances_Enums",
-                "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2)");
-            table.HasCheckConstraint("CK_Balances_Quantity", "[QuantityKg] >= 0");
+            table.HasCheckConstraint("CK_Balances_Enums", "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2)");
+            table.HasCheckConstraint("CK_Balances_Quantity", PhysicalQuantityCheck(strictlyPositive: false));
             table.HasCheckConstraint("CK_Balances_PieceCount", BalancePieceCountCheck);
         });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Id).ValueGeneratedNever();
-        entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.HasDiscriminator(x => x.QuantityKind).HasValue<BalanceRow>(1).HasValue<BaseUnitBalanceRow>(2);
+        modelBuilder.Entity<BalanceRow>().Property(x => x.QuantityKg).HasPrecision(18, 3);
+        modelBuilder.Entity<BaseUnitBalanceRow>().Property(x => x.BaseQuantity).HasPrecision(38, 18);
         entity.Property(x => x.RowVersion).IsRowVersion();
-        entity.HasIndex(x => new
-            {
-                x.CompanyId, x.LabelId, x.OwnerKind, x.OwnerId, x.CustodianKind, x.CustodianId, x.LocationId,
-                x.ProductId, x.Block,
-            })
-            .IsUnique()
-            .HasDatabaseName("UX_Balances_Position");
-        LabelOf(entity);
+        entity.HasIndex(x => new { x.CompanyId, x.LabelId, x.OwnerKind, x.OwnerId, x.CustodianKind, x.CustodianId, x.LocationId, x.ProductId, x.Block })
+            .IsUnique().HasDatabaseName("UX_Balances_Position");
+        entity.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind }).OnDelete(DeleteBehavior.Restrict);
         LocationOf(entity);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
+
+    internal const string LabelStockUnitCheck =
+        "([StockQuantityKind] = 1 AND [StockUnitId] IS NULL AND [StockUnitProfileId] IS NULL AND [StockUnitProfileVersion] IS NULL AND [StockQuantityScale] IS NULL) OR "
+        + "([StockQuantityKind] = 2 AND [ProductVersion] IS NOT NULL AND LEN([ProductVersion]) > 0 AND [StockUnitId] IS NOT NULL AND [StockUnitId] <> '00000000-0000-0000-0000-000000000000' AND [StockUnitProfileId] IS NOT NULL "
+        + "AND [StockUnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [StockUnitProfileVersion] IS NOT NULL AND [StockUnitProfileVersion] > 0 AND [StockQuantityScale] IS NOT NULL AND [StockQuantityScale] BETWEEN 0 AND 28)";
+    internal static string PhysicalQuantityCheck(bool strictlyPositive) =>
+        "([QuantityKind] = 1 AND [QuantityKg] IS NOT NULL AND [QuantityKg] " + (strictlyPositive ? "> 0" : ">= 0")
+        + " AND [BaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR "
+        + "([QuantityKind] = 2 AND [QuantityKg] IS NULL AND [PieceCount] IS NULL AND [BaseQuantity] IS NOT NULL AND [BaseQuantity] " + (strictlyPositive ? "> 0" : ">= 0")
+        + " AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL "
+        + "AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([BaseQuantity], [QuantityScale]) = [BaseQuantity])";
 
     /// <summary>
     /// Physical allocations are separate from stock movements (DEC-STK-003). This table stores the
@@ -679,7 +703,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     /// </summary>
     private void ConfigureAllocations(ModelBuilder modelBuilder)
     {
-        var entity = modelBuilder.Entity<AllocationRow>();
+        var entity = modelBuilder.Entity<AllocationStorageRow>();
         entity.ToTable("Allocations", Schema, table =>
         {
             table.HasCheckConstraint("CK_Allocations_Identity",
@@ -692,8 +716,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] = 1 "
                 + "AND [Status] IN (1, 2, 3) AND [Version] >= 1");
             table.HasCheckConstraint("CK_Allocations_Quantity",
-                "[AllocatedKg] > 0 AND [RemainingKg] >= 0 AND [RemainingKg] <= [AllocatedKg] "
-                + "AND (([Status] = 1 AND [RemainingKg] > 0) OR ([Status] IN (2, 3) AND [RemainingKg] = 0))");
+                AllocationPhysicalQuantityCheck);
             table.HasCheckConstraint("CK_Allocations_Demand",
                 "([DemandKind] IS NULL AND [DemandId] IS NULL AND [DemandLineId] IS NULL "
                 + "AND [DemandProductId] IS NULL AND [DemandProductVersion] IS NULL AND [Reason] IS NULL "
@@ -723,10 +746,15 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        entity.HasAlternateKey(x => new { x.CompanyId, x.Id, x.QuantityKind });
         entity.Property(x => x.Id).ValueGeneratedNever();
-        entity.Property(x => x.AllocatedKg).HasPrecision(18, 3);
-        entity.Property(x => x.RemainingKg).HasPrecision(18, 3);
-        entity.Property(x => x.ReleasedKg).HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.HasDiscriminator(x => x.QuantityKind).HasValue<AllocationRow>(1).HasValue<BaseUnitAllocationRow>(2);
+        modelBuilder.Entity<AllocationRow>().Property(x => x.AllocatedKg).HasPrecision(18, 3);
+        modelBuilder.Entity<AllocationRow>().Property(x => x.RemainingKg).HasPrecision(18, 3);
+        modelBuilder.Entity<AllocationRow>().Property(x => x.ReleasedKg).HasPrecision(18, 3);
+        modelBuilder.Entity<BaseUnitAllocationRow>().Property(x => x.AllocatedBaseQuantity).HasPrecision(38, 18);
+        modelBuilder.Entity<BaseUnitAllocationRow>().Property(x => x.RemainingBaseQuantity).HasPrecision(38, 18);
         entity.Property(x => x.DemandKind).HasMaxLength(64).IsUnicode(false);
         entity.Property(x => x.DemandProductVersion).HasMaxLength(128).IsUnicode(false);
         entity.Property(x => x.Reason).HasMaxLength(1000);
@@ -745,7 +773,8 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
             .HasDatabaseName("UX_Allocations_ActivePlanInput");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
-        LabelOf(entity);
+        entity.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind }).OnDelete(DeleteBehavior.Restrict);
         LocationOf(entity);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
@@ -757,7 +786,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
     /// </summary>
     private void ConfigureAllocationChanges(ModelBuilder modelBuilder)
     {
-        var entity = modelBuilder.Entity<AllocationChangeRow>();
+        var entity = modelBuilder.Entity<AllocationChangeStorageRow>();
         entity.ToTable("AllocationChanges", Schema, table =>
         {
             table.HasCheckConstraint("CK_AllocationChanges_Identity",
@@ -768,42 +797,46 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 + "AND [TargetLabelId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_AllocationChanges_Kind",
                 "([Kind] = 1 AND [SourceAllocationId] = [TargetAllocationId] AND [SourceLabelId] = [TargetLabelId] "
-                + "AND [TargetRemainingKg] <> [SourceRemainingKg]) "
+                + "AND (([QuantityKind] = 1 AND [TargetRemainingKg] <> [SourceRemainingKg]) OR ([QuantityKind] = 2 AND [TargetRemainingBaseQuantity] <> [SourceRemainingBaseQuantity]))) "
                 + "OR ([Kind] = 2 AND [SourceAllocationId] <> [TargetAllocationId] AND [SourceLabelId] <> [TargetLabelId])");
             table.HasCheckConstraint("CK_AllocationChanges_State",
-                "[SourceVersion] >= 1 AND [SourceRemainingKg] > 0 AND [TargetRemainingKg] > 0");
+                AllocationChangePhysicalQuantityCheck);
             table.HasCheckConstraint("CK_AllocationChanges_Text",
                 "LEN(LTRIM(RTRIM([Reason]))) > 0 AND LEN([ChangedBy]) > 0 AND LEN([CorrelationId]) > 0");
         });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Id).ValueGeneratedNever();
-        entity.Property(x => x.SourceRemainingKg).HasPrecision(18, 3);
-        entity.Property(x => x.TargetRemainingKg).HasPrecision(18, 3);
+        entity.Property(x => x.QuantityKind).HasDefaultValue(1);
+        entity.HasDiscriminator(x => x.QuantityKind).HasValue<AllocationChangeRow>(1).HasValue<BaseUnitAllocationChangeRow>(2);
+        modelBuilder.Entity<AllocationChangeRow>().Property(x => x.SourceRemainingKg).HasPrecision(18, 3);
+        modelBuilder.Entity<AllocationChangeRow>().Property(x => x.TargetRemainingKg).HasPrecision(18, 3);
+        modelBuilder.Entity<BaseUnitAllocationChangeRow>().Property(x => x.SourceRemainingBaseQuantity).HasPrecision(38, 18);
+        modelBuilder.Entity<BaseUnitAllocationChangeRow>().Property(x => x.TargetRemainingBaseQuantity).HasPrecision(38, 18);
         entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         entity.Property(x => x.ChangedBy).HasMaxLength(128).IsRequired();
         entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         entity.HasIndex(x => new { x.CompanyId, x.SourceAllocationId, x.SourceVersion })
             .IsUnique()
             .HasDatabaseName("UX_AllocationChanges_SourceVersion");
-        entity.HasIndex(x => new { x.CompanyId, x.TargetAllocationId })
+        entity.HasIndex(x => new { x.CompanyId, x.TargetAllocationId, x.QuantityKind })
             .HasDatabaseName("IX_AllocationChanges_Target");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
-        entity.HasOne<AllocationRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.SourceAllocationId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+        entity.HasOne<AllocationStorageRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.SourceAllocationId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.QuantityKind })
             .OnDelete(DeleteBehavior.Restrict);
-        entity.HasOne<AllocationRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.TargetAllocationId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
-            .OnDelete(DeleteBehavior.Restrict);
-        entity.HasOne<LabelRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.SourceLabelId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+        entity.HasOne<AllocationStorageRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.TargetAllocationId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.QuantityKind })
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<LabelRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.TargetLabelId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .HasForeignKey(x => new { x.CompanyId, x.SourceLabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind })
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<LabelRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.TargetLabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind })
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
@@ -1027,7 +1060,13 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 + "AND [ProductId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_StockScraps_State",
                 "[OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2) AND [LabelVersion] >= 1 "
-                + "AND [BookKg] > 0 AND [ScrapKg] > 0 AND [ScrapKg] <= [BookKg]");
+                + "AND (([QuantityKind] = 1 AND [BookKg] IS NOT NULL AND [ScrapKg] IS NOT NULL AND [BookKg] > 0 AND [ScrapKg] > 0 AND [ScrapKg] <= [BookKg] "
+                + "AND [BookBaseQuantity] IS NULL AND [ScrapBaseQuantity] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) "
+                + "OR ([QuantityKind] = 2 AND [BookKg] IS NULL AND [ScrapKg] IS NULL AND [BookPieceCount] IS NULL AND [ScrapPieceCount] IS NULL "
+                + "AND [BookBaseQuantity] IS NOT NULL AND [ScrapBaseQuantity] IS NOT NULL AND [BookBaseQuantity] > 0 AND [ScrapBaseQuantity] > 0 AND [ScrapBaseQuantity] <= [BookBaseQuantity] "
+                + "AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' "
+                + "AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion] > 0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 "
+                + "AND ROUND([BookBaseQuantity], [QuantityScale]) = [BookBaseQuantity] AND ROUND([ScrapBaseQuantity], [QuantityScale]) = [ScrapBaseQuantity]))");
             table.HasCheckConstraint("CK_StockScraps_PieceCount", StockScrapPieceCountCheck);
             table.HasCheckConstraint("CK_StockScraps_Text",
                 "LEN(LTRIM(RTRIM([Reason]))) > 0 AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 "
@@ -1036,6 +1075,11 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         scrap.HasKey(x => x.Id);
         scrap.HasAlternateKey(x => new { x.CompanyId, x.Id });
         scrap.Property(x => x.Id).ValueGeneratedNever();
+        scrap.Property(x => x.QuantityKind).HasDefaultValue(1);
+        scrap.Property(x => x.BookBaseQuantity).HasPrecision(38, 18);
+        scrap.Property(x => x.ScrapBaseQuantity).HasPrecision(38, 18);
+        scrap.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind }).OnDelete(DeleteBehavior.Restrict);
         scrap.Property(x => x.BookKg).HasPrecision(18, 3);
         scrap.Property(x => x.ScrapKg).HasPrecision(18, 3);
         scrap.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
@@ -1151,10 +1195,13 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 "[Version] >= 1 AND [Status] BETWEEN 1 AND 6 AND [SourceCustodianKind] IN (1, 2) "
                 + "AND [DestinationCustodianKind] IN (1, 2) AND NOT ([SourceLocationId] = [DestinationLocationId] "
                 + "AND [SourceCustodianKind] = [DestinationCustodianKind] AND [SourceCustodianId] = [DestinationCustodianId])");
+            table.HasCheckConstraint("CK_Transfers_QuantityKind", "[QuantityKind] IN (1,2)");
             table.HasCheckConstraint("CK_Transfers_Text",
                 "LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
         });
         transfer.HasKey(x => x.Id);
+        transfer.Property(x => x.QuantityKind).HasDefaultValue(1);
+        transfer.HasAlternateKey(x => new { x.CompanyId, x.Id, x.QuantityKind });
         transfer.HasAlternateKey(x => new { x.CompanyId, x.Id });
         transfer.Property(x => x.Id).ValueGeneratedNever();
         transfer.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();
@@ -1177,10 +1224,17 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
             table.HasCheckConstraint("CK_TransferLines_Identity",
                 "[LineId] <> '00000000-0000-0000-0000-000000000000' AND [LabelId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_TransferLines_State",
-                "[Sequence] >= 1 AND [ExpectedLabelVersion] >= 1 AND [PlannedKg] > 0");
+                "[Sequence] >= 1 AND [ExpectedLabelVersion] >= 1 AND (" + TransferPhysicalQuantityCheck("PlannedKg", "PlannedBaseQuantity") + ")");
         });
         line.HasKey(x => new { x.CompanyId, x.TransferId, x.LineId });
-        line.Property(x => x.PlannedKg).HasPrecision(18, 3);
+        line.Property(x => x.StoredPlannedKg).HasColumnName("PlannedKg").HasPrecision(18, 3);
+        line.Property(x => x.PlannedBaseQuantity).HasPrecision(38, 18);
+        line.Property(x => x.QuantityKind).HasDefaultValue(1);
+        line.HasAlternateKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.QuantityKind });
+        line.HasOne<InventoryTransferRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.TransferId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.QuantityKind }).OnDelete(DeleteBehavior.Restrict);
+        line.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LabelId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.StockQuantityKind }).OnDelete(DeleteBehavior.Restrict);
         line.HasIndex(x => new { x.CompanyId, x.TransferId, x.Sequence }).IsUnique();
         line.HasIndex(x => new { x.CompanyId, x.TransferId, x.LabelId }).IsUnique();
         TransferOf(line);
@@ -1250,10 +1304,26 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         var dispatchedLine = modelBuilder.Entity<InventoryTransferDispatchLineRow>();
         dispatchedLine.ToTable("TransferDispatchLines", Schema, table =>
             table.HasCheckConstraint("CK_TransferDispatchLines_State",
-                "[LabelVersionAfterDispatch] >= 2 AND [ActualKg] > 0"));
+                "[LabelVersionAfterDispatch] >= 2 AND (" + TransferPhysicalQuantityCheck("ActualKg", "ActualBaseQuantity") + ") AND "
+                + "(([QuantityKind]=1 AND [DifferenceKg] IS NOT NULL AND [DifferenceBaseQuantity] IS NULL) OR ([QuantityKind]=2 AND [DifferenceKg] IS NULL AND [DifferenceBaseQuantity] IS NOT NULL "
+                + "AND ROUND([DifferenceBaseQuantity],[QuantityScale])=[DifferenceBaseQuantity]))"));
+        dispatchedLine.ToTable("TransferDispatchLines", Schema, table => table.HasCheckConstraint("CK_TransferDispatchLines_PhysicalSplit",
+            "([PhysicalLabelId] IS NULL AND [PhysicalExpectedLabelVersion] IS NULL AND [SplitTransformationId] IS NULL) OR "
+            + "([QuantityKind]=2 AND [PhysicalLabelId] IS NOT NULL AND [PhysicalLabelId]<>'00000000-0000-0000-0000-000000000000' AND "
+            + "[PhysicalExpectedLabelVersion] IS NOT NULL AND [PhysicalExpectedLabelVersion]>=1 AND [SplitTransformationId] IS NOT NULL "
+            + "AND [SplitTransformationId]<>'00000000-0000-0000-0000-000000000000')"));
+        dispatchedLine.HasOne<LabelRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PhysicalLabelId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        dispatchedLine.HasOne<LabelTransformationRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.SplitTransformationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         dispatchedLine.HasKey(x => new { x.CompanyId, x.TransferId, x.LineId });
-        dispatchedLine.Property(x => x.ActualKg).HasPrecision(18, 3);
-        dispatchedLine.Property(x => x.DifferenceKg).HasPrecision(18, 3);
+        dispatchedLine.Property(x => x.StoredActualKg).HasColumnName("ActualKg").HasPrecision(18, 3);
+        dispatchedLine.Property(x => x.StoredDifferenceKg).HasColumnName("DifferenceKg").HasPrecision(18, 3);
+        dispatchedLine.Property(x => x.ActualBaseQuantity).HasPrecision(38, 18);
+        dispatchedLine.Property(x => x.DifferenceBaseQuantity).HasPrecision(38, 18);
+        dispatchedLine.Property(x => x.QuantityKind).HasDefaultValue(1);
+        dispatchedLine.HasOne<InventoryTransferLineRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.QuantityKind }).OnDelete(DeleteBehavior.Restrict);
         TransferLineOf(dispatchedLine);
         dispatchedLine.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
 
@@ -1264,11 +1334,15 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                 "[OwnerId] <> '00000000-0000-0000-0000-000000000000' AND [CustodianId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [LabelId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_TransferBuckets_State",
-                "[Sequence] >= 1 AND [OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2) AND [QuantityKg] > 0");
-            table.HasCheckConstraint("CK_TransferBuckets_PieceCount", TransferBucketPieceCountCheck);
+                "[Sequence] >= 1 AND [OwnerKind] IN (1, 2) AND [CustodianKind] IN (1, 2) AND [Block] IN (1, 2) AND (" + TransferPhysicalQuantityCheck("QuantityKg", "BaseQuantity") + ")");
+            table.HasCheckConstraint("CK_TransferBuckets_PieceCount", "([QuantityKind]=1 AND (" + TransferBucketPieceCountCheck + ")) OR ([QuantityKind]=2 AND [PieceCount] IS NULL)");
         });
         bucket.HasKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.Sequence });
-        bucket.Property(x => x.QuantityKg).HasPrecision(18, 3);
+        bucket.Property(x => x.StoredQuantityKg).HasColumnName("QuantityKg").HasPrecision(18, 3);
+        bucket.Property(x => x.BaseQuantity).HasPrecision(38, 18);
+        bucket.Property(x => x.QuantityKind).HasDefaultValue(1);
+        bucket.HasOne<InventoryTransferLineRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.QuantityKind }).OnDelete(DeleteBehavior.Restrict);
         bucket.HasIndex(x => new { x.CompanyId, x.TransferId, x.LineId, x.Block }).IsUnique();
         TransferLineOf(bucket);
         LabelOf(bucket);
@@ -1281,10 +1355,22 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
             table.HasCheckConstraint("CK_TransferAcceptances_Identity",
                 "[MovementId] <> '00000000-0000-0000-0000-000000000000' AND [DocumentId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND ([DocumentLineId] IS NULL OR [DocumentLineId] <> '00000000-0000-0000-0000-000000000000')");
+            table.HasCheckConstraint("CK_TransferAcceptances_BaseQuantity", "[Sequence]>=1 AND (([QuantityKind]=1 AND [Sequence]=1 AND [AcceptedBaseQuantity] IS NULL AND [LabelVersionAfterAcceptance] IS NULL AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL) OR "
+                + "([QuantityKind]=2 AND [AcceptedBaseQuantity] IS NOT NULL AND [AcceptedBaseQuantity]>0 AND [AcceptedBaseQuantity]<100000000000000000000 AND [LabelVersionAfterAcceptance] IS NOT NULL AND [LabelVersionAfterAcceptance]>=2 "
+                + "AND [UnitId] IS NOT NULL AND [UnitId]<>'00000000-0000-0000-0000-000000000000' AND [UnitProfileId] IS NOT NULL AND [UnitProfileId]<>'00000000-0000-0000-0000-000000000000' "
+                + "AND [UnitProfileVersion] IS NOT NULL AND [UnitProfileVersion]>0 AND [QuantityScale] IS NOT NULL AND [QuantityScale] BETWEEN 0 AND 28 AND ROUND([AcceptedBaseQuantity],[QuantityScale])=[AcceptedBaseQuantity]))");
+            table.HasCheckConstraint("CK_TransferAcceptances_Buckets", "([QuantityKind]=1 AND [AcceptedBucketsJson] IS NULL) OR ([QuantityKind]=2 AND ([AcceptedBucketsJson] IS NULL OR (ISJSON([AcceptedBucketsJson])=1 AND LEFT([AcceptedBucketsJson],1)='[')))");
             table.HasCheckConstraint("CK_TransferAcceptances_Text",
                 "LEN([DocumentKind]) > 0 AND LEN([PayloadHash]) = 64 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
         });
-        acceptance.HasKey(x => new { x.CompanyId, x.TransferId, x.LineId });
+        acceptance.HasKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.Sequence });
+        acceptance.Property(x => x.Sequence).HasDefaultValue(1);
+        acceptance.Property(x => x.QuantityKind).HasDefaultValue(1);
+        acceptance.HasOne<InventoryTransferLineRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.QuantityKind })
+            .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.QuantityKind }).OnDelete(DeleteBehavior.Restrict);
+        acceptance.Property(x => x.AcceptedBaseQuantity).HasPrecision(38, 18);
+        acceptance.Property(x => x.AcceptedBucketsJson).HasMaxLength(4000);
+        acceptance.HasIndex(x => new { x.CompanyId, x.DocumentId, x.DocumentLineId }).IsUnique().HasFilter("[AcceptedBaseQuantity] IS NOT NULL");
         acceptance.Property(x => x.DocumentKind).HasMaxLength(64).IsRequired();
         acceptance.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();
         acceptance.Property(x => x.RecordedBy).HasMaxLength(128).IsRequired();
@@ -1335,9 +1421,10 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
         receipt.HasIndex(x => new { x.CompanyId, x.ShortageMovementId })
             .IsUnique()
             .HasFilter("[ShortageMovementId] IS NOT NULL");
+        receipt.Property(x => x.AcceptanceSequence).HasDefaultValue(1);
         receipt.HasOne<InventoryTransferAcceptanceRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.TransferId, x.LineId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.LineId })
+            .HasForeignKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.AcceptanceSequence })
+            .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.Sequence })
             .OnDelete(DeleteBehavior.Restrict);
         receipt.HasOne<MovementRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.ShortageMovementId })
@@ -1509,9 +1596,10 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
             .HasForeignKey(x => new { x.CompanyId, x.TransferId, x.OriginalTransferId })
             .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.OriginalTransferId })
             .OnDelete(DeleteBehavior.Restrict);
+        line.Property(x => x.AcceptanceSequence).HasDefaultValue(1);
         line.HasOne<InventoryTransferAcceptanceRow>().WithMany()
-            .HasForeignKey(x => new { x.CompanyId, x.OriginalTransferId, x.OriginalLineId })
-            .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.LineId })
+            .HasForeignKey(x => new { x.CompanyId, x.OriginalTransferId, x.OriginalLineId, x.AcceptanceSequence })
+            .HasPrincipalKey(x => new { x.CompanyId, x.TransferId, x.LineId, x.Sequence })
             .OnDelete(DeleteBehavior.Restrict);
         line.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
@@ -1655,7 +1743,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
             .HasForeignKey(x => new { x.CompanyId, x.FutureAllocationId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
-        conversion.HasOne<AllocationRow>().WithMany()
+        conversion.HasOne<AllocationStorageRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.PhysicalAllocationId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id })
             .IsRequired(false)
@@ -1741,6 +1829,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                     ],
                     // AK-2b: a piece-tracking position moves its piece count with its kg (null stays null on a kg-only position).
                     BalanceRow => [nameof(BalanceRow.QuantityKg), nameof(BalanceRow.PieceCount)],
+                    BaseUnitBalanceRow => [nameof(BaseUnitBalanceRow.BaseQuantity)],
                     AverageCostLedgerRow =>
                     [
                         // SAT-D262: the position's state moves; its identity (company, location, product) never does.
@@ -1758,6 +1847,7 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                     [
                         nameof(ExactCostPoolRow.Status), nameof(ExactCostPoolRow.UnreadableReason),
                         nameof(ExactCostPoolRow.QuantityRatioJson), nameof(ExactCostPoolRow.AverageCostPerKg),
+                        nameof(ExactCostPoolRow.AverageCostPerBaseUnit),
                         nameof(ExactCostPoolRow.Version), nameof(ExactCostPoolRow.UpdatedAtUtc),
                     ],
                     ManufacturingCostGenerationRow =>
@@ -1776,6 +1866,12 @@ public sealed partial class InventoryDbContext(DbContextOptions<InventoryDbConte
                         nameof(AllocationRow.ReleasedKg),
                         // AK-4b: a piece-holding allocation re-states its pieces with its kg (resize, move, consume, release).
                         nameof(AllocationRow.AllocatedPieces), nameof(AllocationRow.RemainingPieces),
+                    ],
+                    BaseUnitAllocationRow =>
+                    [
+                        nameof(BaseUnitAllocationRow.AllocatedBaseQuantity), nameof(BaseUnitAllocationRow.RemainingBaseQuantity),
+                        nameof(BaseUnitAllocationRow.Status), nameof(BaseUnitAllocationRow.Version), nameof(BaseUnitAllocationRow.UpdatedAtUtc),
+                        nameof(BaseUnitAllocationRow.ReleasedAtUtc), nameof(BaseUnitAllocationRow.ReleaseReason),
                     ],
                     // F-017 STOK §3.3: a release moves the remainder and records its reason; identity and demand never move.
                     FutureSupplyAllocationRow =>

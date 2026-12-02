@@ -41,7 +41,7 @@ public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext co
         ArgumentNullException.ThrowIfNull(request);
         Validate(metadata);
         if (!Enum.IsDefined(kind) || invoiceId == Guid.Empty || !Version(request.ExpectedVersion, out var version)
-            || !Text(request.Reason, 1000)) throw Error(400, "validation_failed");
+            || !Text(request.Reason, 1000) || request.EconomicDate == default(DateOnly)) throw Error(400, "validation_failed");
         var command = SalesOfficialInvoiceCancellationCommandsV1.Record;
         var hash = Hash(new { kind, invoiceId, request });
         var envelope = Envelope(scope, metadata);
@@ -72,7 +72,7 @@ public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext co
         try
         {
             return await store.RecordAsync(envelope, hash, kind, invoiceId, version, request.Reason, proof.Evidence,
-                Fence, cancellationToken);
+                Fence, cancellationToken, request.EconomicDate);
         }
         catch (SalesVersionConflictException)
         {
@@ -148,7 +148,7 @@ public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext co
             {
                 answer = await finance.CancelAsync(new(scope.CompanyId, scope.ActorId, metadata.CorrelationId,
                     metadata.CausationId, metadata.IdempotencyKey, cancellationId, source.Cancellation.Reason,
-                    source.Admission, request.ReleaseActiveAllocations), cancellationToken);
+                    source.Admission, request.ReleaseActiveAllocations, source.Cancellation.EconomicDate), cancellationToken);
             }
             catch (OperationCanceledException) { throw; }
             catch { await Fence(cancellationToken); throw Error(503, "official_cancellation_finance_unavailable"); }

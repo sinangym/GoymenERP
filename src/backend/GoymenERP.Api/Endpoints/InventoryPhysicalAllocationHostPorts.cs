@@ -55,7 +55,7 @@ public sealed record ChangeInventoryPhysicalAllocationRequestV1(
 /// writer. Fresh authority is measured before the owner read and again after it, immediately before the
 /// derived command is handed to the writer.
 /// </summary>
-public sealed class InventoryPhysicalAllocationHostService(
+public sealed partial class InventoryPhysicalAllocationHostService(
     ICompanyContext companyContext,
     ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority,

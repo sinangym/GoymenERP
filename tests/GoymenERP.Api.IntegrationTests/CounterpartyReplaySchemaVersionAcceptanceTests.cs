@@ -25,9 +25,17 @@ public sealed class CounterpartyReplaySchemaVersionAcceptanceTests
             typeof(CounterpartyCompanyAccountLinkService));
     }
 
+    [Fact]
+    public void Atomic_creation_schema_is_recognized_but_its_receipt_envelope_is_still_validated()
+    {
+        var invocation = InvokeResolver(typeof(CounterpartyCommandService), schemaVersion: 2);
+        var exception = Assert.IsType<InvalidOperationException>(invocation.InnerException);
+        Assert.Equal("Atomic creation receipt envelope is inconsistent.", exception.Message);
+    }
+
     private static void AssertUnknownSchemaRejectedBeforeDeserialization(Type serviceType)
     {
-        var invocation = InvokeResolver(serviceType, schemaVersion: 2);
+        var invocation = InvokeResolver(serviceType, schemaVersion: 3);
         var exception = Assert.IsType<InvalidOperationException>(invocation.InnerException);
         Assert.Contains("bilinmeyen şema sürümü", exception.Message, StringComparison.Ordinal);
     }

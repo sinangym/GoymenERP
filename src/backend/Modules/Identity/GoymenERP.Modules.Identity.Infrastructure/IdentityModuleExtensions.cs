@@ -1,6 +1,9 @@
+using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.OpenApi;
+using GoymenERP.BuildingBlocks.Security.Events;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.SqlServer;
+using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Identity.Application.Contracts;
 using GoymenERP.Modules.Identity.Infrastructure.Bootstrap;
 using GoymenERP.Modules.Identity.Infrastructure.LocalAccount;
@@ -10,9 +13,11 @@ using GoymenERP.Modules.Identity.Infrastructure.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Modules.Identity.Infrastructure;
 
@@ -71,6 +76,9 @@ public static class IdentityModuleExtensions
             provider => provider.GetRequiredService<ErpAuthorizationService>());
         services.AddScoped<IActiveRoleCodeReader>(
             provider => provider.GetRequiredService<ErpAuthorizationService>());
+        // WP7 (AI-D31/AI-D32): the read-only Work inbox source of pending access grant requests; it decides and grants nothing.
+        services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1,
+            WorkInbox.IdentityAccessGrantRequestWorkInboxSourceV1>();
         services.TryAddSingleton<IAuthorizationSnapshotReadObserver,
             NullAuthorizationSnapshotReadObserver>();
         services.TryAddSingleton<IPermissionScopeReadObserver,
@@ -80,8 +88,28 @@ public static class IdentityModuleExtensions
         services.AddScoped<IIdentityAccessReadService, IdentityAccessReadService>();
         // ID-3 role assignment, revocation and the Critical role request (KIM-D1/D5/D15/D17). It grants nothing by
         // itself: who holds identity.roles.manage and identity.access.approve stays a human gate.
-        services.AddScoped<IdentityAccessAssignmentService>();
-        services.AddScoped<IIdentityAccessAssignmentService>(sp => sp.GetRequiredService<IdentityAccessAssignmentService>());
+        services.AddScoped<IdentityAccessAssignmentService>(sp => new IdentityAccessAssignmentService(
+            sp.GetRequiredService<IdentityDbContext>(),
+            sp.GetRequiredService<ICompanyContext>(),
+            sp.GetRequiredService<ICurrentUser>(),
+            sp.GetRequiredService<IErpAuthorizationService>(),
+            sp.GetRequiredService<IErpAuthorityRevalidationService>(),
+            sp.GetRequiredService<IAuditEventCollector>(),
+            sp.GetRequiredService<IAuditTransactionWriterV1>(),
+            sp.GetRequiredService<IRefusedAttemptRecorderV1>(),
+            sp.GetRequiredService<ISecurityEventWriterV1>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IOptions<IdentityBootstrapOptions>>(),
+            sp.GetRequiredService<ILogger<IdentityAccessAssignmentService>>(),
+            sp.GetService<ILocalPasswordHasher>(),
+            sp.GetService<ILocalPasswordContextTermSource>(),
+            sp.GetService<IOptions<LocalAccountOptions>>(),
+            sp.GetService<IIdentityAccessDecisionAuditReadV1>())
+            .RequireAccessGrantApprovalSafety());
+        services.AddScoped<IIdentityAccessAssignmentService>(sp =>
+            sp.GetRequiredService<IdentityAccessAssignmentService>().WithAccessGrantApprovalSafety());
+        services.AddScoped<IIdentityAccessGrantDecisionV1>(sp =>
+            (IIdentityAccessGrantDecisionV1)sp.GetRequiredService<IIdentityAccessAssignmentService>());
         services.AddScoped<IIdentityUserManagementServiceV1>(sp => sp.GetRequiredService<IdentityAccessAssignmentService>());
         services.AddScoped<ICompanySetupGroupAuthorityV1, SqlCompanySetupGroupAuthorityV1>();
         services.AddScoped<IdentityCompanySetupService>();
@@ -92,6 +120,9 @@ public static class IdentityModuleExtensions
         // SAT-D66: the same directory answers in which companies a person is an active member (multi-company binding).
         services.AddScoped<IUserCompanyMembershipReadPortV1, UserDirectoryReadPortV1>();
         services.AddScoped<ICompanySingleActiveMemberReadPortV1, UserDirectoryReadPortV1>();
+        services.AddScoped<IUserPermissionHolderReadPortV1, UserDirectoryReadPortV1>();
+        // WP2: the holders of one permission in the resolved company, for Work's approval follow-up cycle (system work).
+        services.AddScoped<IPermissionHolderListPortV1, PermissionHolderListPortV1>();
         // ID-1 local account login. The settings are validated (fail-closed) by the host only when the
         // LocalAccount authentication mode is on; the password hasher is supplied by the host.
         services.AddOptions<LocalAccountOptions>()
@@ -109,6 +140,8 @@ public static class IdentityModuleExtensions
         services.AddScoped<ILocalCredentialCommandStore, SqlLocalCredentialCommandStore>();
         services.AddScoped<ILocalPasswordContextTermSource, SqlLocalPasswordContextTermSource>();
         services.AddScoped<ILocalAccountPasswordChangeService, LocalAccountPasswordChangeService>();
+        // YOL-D27: password re-entry at an AI second approval; same KS-8 lockout counter and policy as login.
+        services.AddScoped<ILocalAccountReauthenticationServiceV1, LocalAccountReauthenticationService>();
         // ID-2 one-shot founder bootstrap (KIM-D5/KIM-D18); the Admin role code has no default.
         services.AddOptions<IdentityBootstrapOptions>()
             .Bind(configuration.GetSection(IdentityBootstrapOptions.SectionName));

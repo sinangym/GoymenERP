@@ -57,3 +57,22 @@ describe('Finance allocation wire contract', () => {
     expect(decodeFinanceAllocationCommandResult({ ...refusal, originalCorrelationId: '' }, COMPANY).ok).toBe(false)
   })
 })
+
+
+describe('Allocation own economic-date evidence', () => {
+  it('accepts old omitted and explicit unknown dates, and retains exact known calendar dates', () => {
+    expect(decodeFinanceAllocation(active(), COMPANY).ok).toBe(true)
+    expect(decodeFinanceAllocation({ ...active(), economicDate: null, releaseEconomicDate: null }, COMPANY).ok).toBe(true)
+    const known = decodeFinanceAllocation({ ...active(), economicDate: '2024-02-29' }, COMPANY)
+    expect(known.ok && known.value.economicDate).toBe('2024-02-29')
+    const released = decodeFinanceAllocation({ ...active(), status: 'Released', version: '2', releasedBy: 'actor-b',
+      releasedAtUtc: '2026-12-05T08:00:00Z', releaseReason: 'SENTETIK', economicDate: '2026-11-30', releaseEconomicDate: '2026-12-05' }, COMPANY)
+    expect(released.ok && released.value.releaseEconomicDate).toBe('2026-12-05')
+  })
+  it.each(['2026-02-29', '2026-11-31', '2026-11-30T00:00:00Z', '30.11.2026', '', 20261130, undefined])('rejects malformed known own date %s', (economicDate) => {
+    expect(decodeFinanceAllocation({ ...active(), economicDate }, COMPANY).ok).toBe(false)
+  })
+  it('never treats a known release date as evidence of an active allocation', () => {
+    expect(decodeFinanceAllocation({ ...active(), releaseEconomicDate: '2026-12-05' }, COMPANY).ok).toBe(false)
+  })
+})

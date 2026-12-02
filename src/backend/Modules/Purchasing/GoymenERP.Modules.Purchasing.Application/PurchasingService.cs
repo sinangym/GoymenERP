@@ -63,7 +63,8 @@ public sealed partial class PurchasingService(
     IPurchaseReceiptReversalBatchTransactionV1? receiptReversalBatches = null,
     IPurchaseSupplierReturnCostSourceReadPortV1? returnCostSources = null,
     IPurchaseTheoreticalKilogramsPerUnitPortV1? theoreticalKilograms = null,
-    IPurchaseSupplierReturnLineageReadPortV1? returnLineage = null) : IPurchasingService, IPurchasingOrderRecordReadSourceV1,
+    IPurchaseSupplierReturnLineageReadPortV1? returnLineage = null,
+    IPurchaseServiceOrderApprovalPreparationV1? serviceApprovalPreparation = null) : IPurchasingService, IPurchasingOrderRecordReadSourceV1,
     IPurchaseGoodsReceiptServiceV1, IPurchaseGoodsReceiptQuantityComparisonServiceV1, IPurchaseGoodsReceiptBatchServiceV1,
     IPurchaseSupplierReturnServiceV1, IPurchaseReceiptReversalServiceV1, IPurchaseReceiptReversalBatchServiceV1
 {
@@ -375,6 +376,7 @@ public sealed partial class PurchasingService(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(metadata);
         cancellationToken.ThrowIfCancellationRequested();
+        if (request.MixedServices is not null) return await ApproveMixedOrderAsync(orderId, request, metadata, cancellationToken);
         var scope = await RequireAsync(bindings.ApprovePermission, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         var expectedVersion = ParseVersion(request.ExpectedVersion);
@@ -397,9 +399,10 @@ public sealed partial class PurchasingService(
         PurchasingOrderStoreResult? result;
         try
         {
-            result = await store.MutateOrderAsync(envelope, requestHash, PurchasingCommands.OrderApproveV1, orderId,
+            result = await store.MutateOrderGuardedAsync(envelope, requestHash, PurchasingCommands.OrderApproveV1, orderId,
                 (order, now) => order.Approve(expectedVersion, actor, now, SettingsCurrencyIdentitiesV1.TurkishLira, kilograms),
-                new PurchasingMutationAudit("purchasing.purchase-order.approved.v1", "Approve", "Satınalma siparişi onaylandı"), cancellationToken);
+                new PurchasingMutationAudit("purchasing.purchase-order.approved.v1", "Approve", "Satınalma siparişi onaylandı"),
+                token => RequireStillAsync(scope, bindings.ApprovePermission, token), cancellationToken);
         }
         catch (PurchasingVersionConflictException)
         {

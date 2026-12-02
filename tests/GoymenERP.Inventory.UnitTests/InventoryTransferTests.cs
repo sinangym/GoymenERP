@@ -182,8 +182,10 @@ public sealed partial class InventoryTransferTests
         AssertInvalid(() => new InventoryTransfer(Guid.NewGuid(), Company, Source,
             new StockCustodian(StockPartyKind.Company, Company), Source,
             new StockCustodian(StockPartyKind.Company, Company), At, [line]));
-        AssertInvalid(() => Transfer(line, line with { LineId = Guid.NewGuid() }));
-        AssertInvalid(() => Transfer(line, line with { LabelId = Guid.NewGuid() }));
+        AssertInvalid(() => Transfer(line, new InventoryTransferPlanLine(Guid.NewGuid(), line.LabelId,
+            line.ExpectedLabelVersion, line.PlannedQuantity)));
+        AssertInvalid(() => Transfer(line, new InventoryTransferPlanLine(line.LineId, Guid.NewGuid(),
+            line.ExpectedLabelVersion, line.PlannedQuantity)));
     }
 
     [Fact]
@@ -693,7 +695,9 @@ public sealed partial class InventoryTransferTests
             new TestContext());
         var model = context.GetService<IDesignTimeModel>().Model;
         var transfer = model.FindEntityType(typeof(InventoryTransferRow))!;
-        Assert.Equal(["CompanyId", "Id"], transfer.GetKeys().Single(key => !key.IsPrimaryKey())
+        Assert.Equal(["CompanyId", "Id"], transfer.GetKeys().Single(key => !key.IsPrimaryKey() && key.Properties.Count == 2)
+            .Properties.Select(property => property.Name));
+        Assert.Equal(["CompanyId", "Id", "QuantityKind"], transfer.GetKeys().Single(key => !key.IsPrimaryKey() && key.Properties.Count == 3)
             .Properties.Select(property => property.Name));
         Assert.True(transfer.FindProperty(nameof(InventoryTransferRow.RowVersion))!.IsConcurrencyToken);
 
@@ -707,7 +711,7 @@ public sealed partial class InventoryTransferTests
         var acceptance = model.FindEntityType(typeof(InventoryTransferAcceptanceRow))!;
         Assert.Contains(dispatch.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(MovementRow));
         Assert.Contains(acceptance.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(MovementRow));
-        Assert.Equal(["CompanyId", "TransferId", "LineId"], acceptance.FindPrimaryKey()!.Properties
+        Assert.Equal(["CompanyId", "TransferId", "LineId", "Sequence"], acceptance.FindPrimaryKey()!.Properties
             .Select(property => property.Name));
 
         var movement = model.FindEntityType(typeof(MovementRow))!;

@@ -24,6 +24,7 @@ public sealed class SettingsSalesDiscountLimitPermissionRegistrationTests
         // Keep the exact non-Manufacturing registry inventory, including the approved F-029 and W6-W8 owners.
         // Each owner's registration tests separately protect its literal, scope, classification and no-grant boundary.
         Assert.Equal([
+                "settings.ai-gateway.manage",
                 "settings.bank-csv-mappings.manage",
                 "settings.collateral-types.manage",
                 "settings.document-number-series.manage",
@@ -33,6 +34,8 @@ public sealed class SettingsSalesDiscountLimitPermissionRegistrationTests
                 "settings.exchange-rates.import",
                 "settings.exchange-rates.read",
                 "settings.finance-opening-period.manage",
+                "settings.legal-deadline-calendar.manage",
+                "settings.legal-deadlines.read",
                 "settings.login-rate-limit.manage",
                 "settings.money-profiles.manage",
                 "settings.notification-retention.manage",
@@ -53,6 +56,7 @@ public sealed class SettingsSalesDiscountLimitPermissionRegistrationTests
                 "settings.unit-conversion-policies.manage",
                 "settings.unit-profiles.manage",
                 "settings.warehouse-transfer-scale.manage",
+                "settings.work-approval-duration.manage",
                 "settings.work-center-capacities.manage"],
             ErpPermissions.All.Where(name => name.StartsWith("settings.", StringComparison.Ordinal)
                     && !name.StartsWith("settings.manufacturing-", StringComparison.Ordinal))

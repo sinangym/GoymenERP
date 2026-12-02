@@ -55,7 +55,9 @@ public sealed record AccountingSourceDocumentLineV1(
     string? VatRateCode,
     string Net,
     string Vat,
-    string Withholding);
+    string Withholding,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AccountingSourceDocumentQuantityProofV1? QuantityProof = null);
 
 /// <summary>
 /// One admission offer. <paramref name="CompanyId"/> and <paramref name="ActorId"/> are the caller's server context (the owner

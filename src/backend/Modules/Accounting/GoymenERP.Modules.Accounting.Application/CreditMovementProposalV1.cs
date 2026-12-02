@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Messaging;
+using System.Text.Json.Serialization;
 
 namespace GoymenERP.Modules.Accounting.Application;
 
@@ -6,10 +7,17 @@ namespace GoymenERP.Modules.Accounting.Application;
 public sealed record CreditMovementSourceDocumentV1(string Reference, DateOnly DocumentDate, string Revision);
 public sealed record CreditMovementSourceComponentV1(string Kind, string Amount, string? FunctionalAmount);
 public sealed record CreditMovementSourceBankV1(Guid BankAccountId, string Amount, string SourceReference);
+public sealed record CreditMovementSourceNonCashDebtV1(Guid CompensationMovementId, string ExpectedCompensationVersion);
+public sealed record CreditMovementSourceNonCashActualV1(string OccurrenceReference, string? Funding,
+    CreditMovementSourceNonCashDebtV1? OriginalDebt, string? PrincipalSettledAtCompensation);
 public sealed record CreditMovementSourceV1(Guid EventId, Guid CompanyId, Guid MovementId, Guid CreditAccountId,
     Guid CurrencyId, string Kind, CreditMovementSourceDocumentV1 SourceDocument, DateOnly TransactionDate,
     DateOnly AccountingDate, IReadOnlyList<CreditMovementSourceComponentV1> Components, CreditMovementSourceBankV1? BankEffect,
-    Guid? ReversesMovementId, string ApprovedBy, string Reason);
+    Guid? ReversesMovementId, string ApprovedBy, string Reason)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CreditMovementSourceNonCashActualV1? NonCashActual { get; init; }
+}
 public sealed record CreditMovementProposalViewV1(Guid ProposalId, Guid CompanyId, string Status,
     CreditMovementSourceV1 Source, string MappingStatus, long? MappingVersion, IReadOnlyList<string> WaitingReasons,
     DateTimeOffset ReceivedAtUtc);

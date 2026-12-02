@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace GoymenERP.Modules.Finance.Infrastructure;
 
 /// <summary>FNS-D95/D100: source-backed bank/type limit, separate maker/checker, advisory exact-principal assessment.</summary>
-public sealed class FinanceCreditLimitServiceV1(FinanceDbContext db, ICompanyContext company, ICurrentUser user,
+public sealed partial class FinanceCreditLimitServiceV1(FinanceDbContext db, ICompanyContext company, ICurrentUser user,
     IFinancePermissionPort permissions, IFinanceCreditLenderPortV1 lenders, IAuditEventCollector audit,
     FinanceCreditAccountEnvelopes envelopes, TimeProvider time, IAuditTransactionWriterV1? auditOwner = null) : IFinanceCreditLimitServiceV1
 {
@@ -59,12 +59,13 @@ public sealed class FinanceCreditLimitServiceV1(FinanceDbContext db, ICompanyCon
     {
         const FinanceAction action = FinanceAction.ApproveCredit;
         if (await Start(context, metadata, action, cancellationToken) is { } refused) return refused;
-        if (request.LimitId == Guid.Empty || !Text(request.ExpectedVersion, 64)
-            || (request.Approve ? request.Reason is not null : !Text(request.Reason, 1000))) return Failure(context, CommandOutcome.ValidationFailed, "credit_limit_decision_invalid");
+        if (DecisionShapeRefusal(context, request) is { } invalid) return invalid;
         var hash = FinanceCreditAccountService.PayloadHash(DecideCommand, request);
         return await Transaction(context, async () =>
         {
             if (await Prior(context, metadata, action, DecideCommand, hash, cancellationToken) is { } prior) return prior;
+            // A collision recovery may only release an original receipt, never repeat the decision or stage a refusal.
+            if (ownedDecision?.ReplayOnly == true) return Failure(context, CommandOutcome.VersionConflict, "credit_limit_concurrent_change");
             var row = await db.CreditLimits.SingleOrDefaultAsync(x => x.Id == request.LimitId, cancellationToken);
             if (await Fence(context, action, cancellationToken) is { } fenced) return fenced;
             if (row is null || row.Status != 1 || row.Version.ToString(CultureInfo.InvariantCulture) != request.ExpectedVersion)
@@ -118,18 +119,22 @@ public sealed class FinanceCreditLimitServiceV1(FinanceDbContext db, ICompanyCon
     internal static CreditLimitAssessmentV1? Assess(IReadOnlyList<FinanceCreditMovementRow> movements, string? limit)
     {
         var net = new FinanceExactDecimalText(0, 0);
-        FinanceExactDecimalText? Principal(FinanceCreditMovementRow row)
+        FinanceExactDecimalText? PrincipalDelta(FinanceCreditMovementRow row)
         {
             var source = JsonSerializer.Deserialize<CreditMovementProposeV1>(row.SourceJson, Json);
             if (source is null || FinanceCreditMovementPolicyV1.Validate(source).Count != 0 || (int)source.Kind != row.Kind || source.CreditAccountId != row.CreditAccountId) return null;
+            if (source.Kind is CreditMovementKindV1.NonCashCompensation or CreditMovementKindV1.NonCashRepayment)
+                return FinanceCreditNonCashActualPolicyV1.TryDebtDelta(source, source.NonCashActual, out var delta) ? delta : null;
             var text = source.Components.SingleOrDefault(x => x.Kind == "principal")?.Amount;
             if (text is null) return new FinanceExactDecimalText(0, 0);
-            return FinanceExactDecimalText.TryParseNonNegative(text, out var amount) ? amount : null;
+            return FinanceExactDecimalText.TryParseNonNegative(text, out var amount)
+                ? row.Kind == (int)CreditMovementKindV1.Repayment ? new FinanceExactDecimalText(-amount.Unscaled, amount.Scale) : amount
+                : null;
         }
         foreach (var row in movements.Where(x => x.Status == 2 && x.ReversedByMovementId is null))
         {
-            if (Principal(row) is not { } amount) return null;
-            net = net.Add(row.Kind == 2 ? new FinanceExactDecimalText(-amount.Unscaled, amount.Scale) : amount);
+            if (PrincipalDelta(row) is not { } amount) return null;
+            net = net.Add(amount);
         }
         FinanceExactDecimalText? ceiling = null;
         if (limit is not null) { if (!FinanceExactDecimalText.TryParseNonNegative(limit, out var value)) return null; ceiling = value; }
@@ -138,12 +143,12 @@ public sealed class FinanceCreditLimitServiceV1(FinanceDbContext db, ICompanyCon
         var projected = new List<CreditLimitMovementAssessmentV1>();
         foreach (var row in movements.Where(x => x.Status == 1))
         {
-            if (Principal(row) is not { } amount) return null;
-            var candidate = net.Add(row.Kind == 2 ? new FinanceExactDecimalText(-amount.Unscaled, amount.Scale) : amount);
+            if (PrincipalDelta(row) is not { } amount) return null;
+            var candidate = net.Add(amount);
             if (row.ReplacesOpeningMovementId is { } originalId)
             {
                 var original = movements.SingleOrDefault(x => x.Id == originalId && x.Status == 2 && x.ReversedByMovementId is null);
-                if (original is null || Principal(original) is not { } replaced) return null;
+                if (original is null || PrincipalDelta(original) is not { } replaced) return null;
                 candidate = candidate.Add(new FinanceExactDecimalText(-replaced.Unscaled, replaced.Scale));
             }
             projected.Add(new CreditLimitMovementAssessmentV1(row.Id, JsonSerializer.Deserialize<CreditMovementProposeV1>(row.SourceJson, Json)!.SourceDocument.Reference, Signed(candidate), Exceeds(candidate)));
@@ -164,6 +169,11 @@ public sealed class FinanceCreditLimitServiceV1(FinanceDbContext db, ICompanyCon
     private static bool Expected(FinanceCreditLimitRow? current, CreditLimitProposeV1 request) => current is null
         ? request.ExpectedCurrentLimitId is null && request.ExpectedCurrentLimitVersion is null
         : current.Id == request.ExpectedCurrentLimitId && current.Version.ToString(CultureInfo.InvariantCulture) == request.ExpectedCurrentLimitVersion;
+    // Shared pure native validation: persistence-entry refusal must not replace an existing validation response.
+    private static CreditLimitResultV1? DecisionShapeRefusal(FinanceContext context, CreditLimitDecisionV1 request) =>
+        request.LimitId == Guid.Empty || !Text(request.ExpectedVersion, 64)
+            || (request.Approve ? request.Reason is not null : !Text(request.Reason, 1000))
+            ? Failure(context, CommandOutcome.ValidationFailed, "credit_limit_decision_invalid") : null;
     private static bool Text(string? value, int length) => FinanceCreditMovementPolicyV1.Text(value, length);
     private bool Same(FinanceContext context) => company.IsResolved && company.CompanyId == context.CompanyId && context.CompanyId != Guid.Empty
         && user.IsAuthenticated && !string.IsNullOrWhiteSpace(user.UserId) && user.UserId == context.ActorId && user.CanAccessCompany(context.CompanyId);
@@ -192,13 +202,23 @@ public sealed class FinanceCreditLimitServiceV1(FinanceDbContext db, ICompanyCon
     private async Task<CreditLimitResultV1> Save(FinanceContext context, CommandMetadata metadata, FinanceAction action, string command,
         string hash, CreditLimitResultV1 result, CancellationToken ct)
     {
-        if (await Fence(context, action, ct) is { } denied) { db.ChangeTracker.Clear(); auditOwner?.DiscardPending(); return denied; }
+        if (await Fence(context, action, ct) is { } denied)
+        {
+            if (ownedDecision is null) { db.ChangeTracker.Clear(); auditOwner?.DiscardPending(); }
+            return denied;
+        }
         db.CreditMovementCommands.Add(new FinanceCreditMovementCommandRow() { CompanyId = context.CompanyId, Command = command, KeyHash = FinanceCommandKeys.Hash(metadata.IdempotencyKey),
             ActorId = context.ActorId, PayloadHash = hash, ResultJson = JsonSerializer.Serialize(result, Json) });
-        await db.SaveChangesAsync(ct); return result;
+        if (ownedDecision is not null)
+        {
+            if (command != DecideCommand) throw new InvalidOperationException("Credit limit decision ownership cannot save another command.");
+            await SaveOwnedDecisionAsync(context, ct);
+        }
+        else await db.SaveChangesAsync(ct);
+        return result;
     }
     private Task<CreditLimitResultV1> Transaction(FinanceContext context, Func<Task<CreditLimitResultV1>> action, CancellationToken ct) =>
-        FinanceTreasuryTransaction.ExecuteAsync(db, action, async () => await Fence(context, FinanceAction.ReadCredits, ct) ?? Failure(context, CommandOutcome.Unavailable), auditOwner, ct);
+        ownedDecision is not null ? action() : FinanceTreasuryTransaction.ExecuteAsync(db, action, async () => await Fence(context, FinanceAction.ReadCredits, ct) ?? Failure(context, CommandOutcome.Unavailable), auditOwner, ct);
     private void Audit(FinanceContext context, CommandMetadata metadata, FinanceCreditLimitRow row, FinanceAuditEnvelope envelope,
         string operation, long? beforeVersion, string before, string reason) => audit.Enqueue(new AuditEventDraft(context.CompanyId,
             "finance.credit-limit." + operation.ToLowerInvariant() + ".v1", "Finance.CreditLimit", row.Id.ToString("D"), operation,

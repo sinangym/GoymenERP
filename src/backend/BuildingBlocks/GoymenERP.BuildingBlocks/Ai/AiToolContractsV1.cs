@@ -28,10 +28,18 @@ public sealed record AiToolDescriptorV1
     public string? OwnerCommandName { get; }
     public AiContractRevisionV1 Contract { get; }
 
+    /// <summary>
+    /// WP-A6: the model-facing description. It is pinned with the rest of the model card
+    /// (<see cref="AiToolDescriptionPinV1"/>); a changed description is not admitted until a human re-approves the pin.
+    /// Empty when the tool carries no description.
+    /// </summary>
+    public string Description { get; }
+
     public AiToolDescriptorV1(string toolId, string version, string ownerModule, AiToolRiskClassV1 risk,
         AiDataClassV1 dataClass, IEnumerable<string> requiredPermissions, IEnumerable<string> fieldAllowlist,
-        string? ownerCommandName, AiContractRevisionV1 contract)
+        string? ownerCommandName, AiContractRevisionV1 contract, string? description = null)
     {
+        Description = description ?? string.Empty;
         if (!IsWellFormedToolId(toolId)) throw new ArgumentException("Malformed tool identity.", nameof(toolId));
         if (!Enum.IsDefined(risk) || !Enum.IsDefined(dataClass)) throw new ArgumentException("Unknown classification.");
         if ((risk == AiToolRiskClassV1.Write) != (ownerCommandName is not null))
@@ -205,7 +213,7 @@ public sealed partial record AiCommandResultV1
         if (outcome is not (AiCommandOutcomeV1.Applied or AiCommandOutcomeV1.Refused or AiCommandOutcomeV1.Unknown)
             || (outcome == AiCommandOutcomeV1.Applied) != (resultVersion is not null)
             || (outcome == AiCommandOutcomeV1.Refused) != (refusalCode is not null)
-            || (isReplay && outcome != AiCommandOutcomeV1.Applied)) throw new ArgumentException("Invalid owner execution result.");
+            || (isReplay && outcome is not (AiCommandOutcomeV1.Applied or AiCommandOutcomeV1.Refused))) throw new ArgumentException("Invalid owner execution result.");
         if (resultVersion is not null) AiContractGuard.Text(resultVersion);
         // A refusal is a closed code, never free text that could carry record content.
         if (refusalCode is not null && !RefusalCodePattern().IsMatch(refusalCode)) throw new ArgumentException("Invalid owner execution result.");

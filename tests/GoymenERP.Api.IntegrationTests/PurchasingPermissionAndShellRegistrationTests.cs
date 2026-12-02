@@ -55,6 +55,20 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
     }
 
     [Fact]
+    public void Optional_supplier_confirmation_has_only_existing_native_order_document_and_confirmation_permissions_and_no_AI_activation_requirement()
+    {
+        var declaration = Assert.Single(new PurchasingShellCapabilityProvider().GetDeclarations(), x => x.CapabilityId == PurchasingShellCapabilityProvider.SupplierConfirmationCapabilityId);
+        Assert.Equal(PurchasingShellCapabilityProvider.DetailCapabilityId, declaration.ParentCapabilityId);
+        Assert.Equal(PurchasingShellCapabilityProvider.DetailRoutePath, declaration.RoutePath);
+        Assert.True(declaration.ImplementationAvailable);
+        Assert.Equal(new[] { ErpPermissions.PurchasingOrdersRead, ErpPermissions.DocumentsFilesRead, ErpPermissions.AiDocumentDraftsSupplierConfirmation }, declaration.RequiredPermissions);
+        Assert.Equal(ErpPermissions.AiDocumentDraftsSupplierConfirmation, PurchaseSupplierConfirmationV1.Permission);
+        Assert.DoesNotContain(ErpPermissions.AiPanelUse, declaration.RequiredPermissions);
+        Assert.DoesNotContain(ErpPermissions.DocumentsFilesUpload, declaration.RequiredPermissions);
+        Assert.False(ErpPermissions.IsCritical(PurchaseSupplierConfirmationV1.Permission));
+    }
+
+    [Fact]
     public void Every_owner_name_is_registered_and_nothing_else_under_purchasing()
     {
         Assert.Equal(PurchasingPermissionManifestV1.Names.Order(StringComparer.Ordinal),
@@ -94,12 +108,15 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
         var purchasing = registry.Registrations
             .Where(item => item.Owner == PurchasingShellCapabilityProvider.OwnerId)
             .ToArray();
-        Assert.Equal(29, purchasing.Length);
+        Assert.Equal(39, purchasing.Length);
         string[] published =
         [
             PurchasingShellCapabilityProvider.AdditionalCostReadCapabilityId,
             PurchasingShellCapabilityProvider.AdditionalCostRecordCapabilityId,
+            PurchasingShellCapabilityProvider.GoodsReceiptBatchWorkDecisionCapabilityId,
             PurchasingShellCapabilityProvider.GoodsReceiptCapabilityId,
+            PurchasingShellCapabilityProvider.InvoiceVarianceWorkDecisionCapabilityId,
+            PurchasingShellCapabilityProvider.OrderWorkDecisionCapabilityId,
             PurchasingShellCapabilityProvider.ApproveCapabilityId,
             PurchasingShellCapabilityProvider.CancelCapabilityId,
             PurchasingShellCapabilityProvider.CreateCapabilityId,
@@ -107,26 +124,33 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
             PurchasingShellCapabilityProvider.LineScheduleCapabilityId,
             PurchasingShellCapabilityProvider.ListCapabilityId,
             PurchasingShellCapabilityProvider.SupplierRevisionCapabilityId,
+            PurchasingShellCapabilityProvider.RequestWorkDecisionCapabilityId,
             PurchasingShellCapabilityProvider.RequestApproveCapabilityId,
             PurchasingShellCapabilityProvider.RequestCreateCapabilityId,
             PurchasingShellCapabilityProvider.RequestDetailCapabilityId,
             PurchasingShellCapabilityProvider.RequestListCapabilityId,
             PurchasingShellCapabilityProvider.RequestSubmitCapabilityId,
             PurchasingShellCapabilityProvider.RequestWithdrawCapabilityId,
+            PurchasingShellCapabilityProvider.ServiceOrderWorkDecisionCapabilityId,
             PurchasingShellCapabilityProvider.ServiceOrderAcceptCapabilityId,
             PurchasingShellCapabilityProvider.ServiceOrderApproveCapabilityId,
             PurchasingShellCapabilityProvider.ServiceOrderCreateCapabilityId,
             PurchasingShellCapabilityProvider.ServiceOrderDetailCapabilityId,
             PurchasingShellCapabilityProvider.ServiceOrderListCapabilityId,
             PurchasingShellCapabilityProvider.ServiceOrderRevisePricesCapabilityId,
+            PurchasingShellCapabilityProvider.SupplierConfirmationCapabilityId,
+            PurchasingShellCapabilityProvider.SupplierReturnWorkDecisionCapabilityId,
             PurchasingShellCapabilityProvider.SupplierReturnCapabilityId,
+            PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId,
+            PurchasingShellCapabilityProvider.UnorderedServiceControlCapabilityId,
         ];
         Assert.Equal(published, purchasing.Where(item => item.Declaration.ImplementationAvailable)
             .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
         string[] staged = [PurchasingShellCapabilityProvider.InvoiceApproveVarianceCapabilityId,
             PurchasingShellCapabilityProvider.InvoiceDetailCapabilityId, PurchasingShellCapabilityProvider.InvoiceFinalizeCapabilityId,
             PurchasingShellCapabilityProvider.InvoiceImportCapabilityId,
-            PurchasingShellCapabilityProvider.InvoiceListCapabilityId, PurchasingShellCapabilityProvider.InvoiceMatchCapabilityId];
+            PurchasingShellCapabilityProvider.InvoiceListCapabilityId, PurchasingShellCapabilityProvider.InvoiceMatchCapabilityId,
+            PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId];
         Assert.Equal(staged, purchasing.Where(item => !item.Declaration.ImplementationAvailable)
             .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal).ToArray());
         Assert.All(purchasing.Where(item => !item.Declaration.ImplementationAvailable), item =>
@@ -134,6 +158,59 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
             Assert.Contains(PurchaseIncomingInvoicePermissionNamesV1.Read, item.Declaration.RequiredPermissions);
             Assert.Contains(PurchasingPermissionManifestV1.OrdersPriceRead, item.Declaration.RequiredPermissions);
         });
+
+        var returnPurpose = Assert.Single(purchasing, item => item.Declaration.CapabilityId == PurchasingShellCapabilityProvider.SupplierReturnWorkDecisionCapabilityId).Declaration;
+        Assert.True(returnPurpose.ImplementationAvailable);
+        Assert.Null(returnPurpose.ParentCapabilityId);
+        Assert.Equal("/onaylarim/purchasing.supplier-return-cost-exception.v1/:approvalId", returnPurpose.RoutePath);
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersApprove], returnPurpose.RequiredPermissions);
+
+        var purpose = Assert.Single(purchasing,
+            item => item.Declaration.CapabilityId == PurchasingShellCapabilityProvider.RequestWorkDecisionCapabilityId).Declaration;
+        Assert.Equal("/onaylarim/purchasing.request.v1/:approvalId", purpose.RoutePath);
+        Assert.Equal("purchasing-request-work-decision", purpose.RouteId);
+        Assert.Equal("W-PURCHASING-REQUEST-01", purpose.ScreenId);
+        Assert.Null(purpose.ParentCapabilityId);
+        Assert.Equal(ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, purpose.RoutePrecedence);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
+        Assert.Equal([PurchasingPermissionManifestV1.RequestsApprove], purpose.RequiredPermissions);
+
+        var orderPurpose = Assert.Single(purchasing,
+            item => item.Declaration.CapabilityId == PurchasingShellCapabilityProvider.OrderWorkDecisionCapabilityId).Declaration;
+        Assert.Equal("purchasing.order.work-decision", orderPurpose.CapabilityId);
+        Assert.Equal("/onaylarim/purchasing.order.v1/:approvalId", orderPurpose.RoutePath);
+        Assert.Equal("purchasing-order-work-decision", orderPurpose.RouteId);
+        Assert.Equal("W-PURCHASING-ORDER-01", orderPurpose.ScreenId);
+        Assert.Null(orderPurpose.ParentCapabilityId);
+        Assert.Equal(ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, orderPurpose.RoutePrecedence);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, orderPurpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, orderPurpose.ScopeRequirement);
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersApprove], orderPurpose.RequiredPermissions);
+        Assert.True(orderPurpose.ImplementationAvailable);
+
+        var servicePurpose = Assert.Single(purchasing,
+            item => item.Declaration.CapabilityId == PurchasingShellCapabilityProvider.ServiceOrderWorkDecisionCapabilityId).Declaration;
+        Assert.Equal("/onaylarim/purchasing.service-order.v1/:approvalId", servicePurpose.RoutePath);
+        Assert.Equal("purchasing-service-order-work-decision", servicePurpose.RouteId);
+        Assert.Equal("W-PURCHASING-SERVICE-ORDER-01", servicePurpose.ScreenId);
+        Assert.Null(servicePurpose.ParentCapabilityId);
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersApprove], servicePurpose.RequiredPermissions);
+        Assert.True(servicePurpose.ImplementationAvailable);
+
+        var variancePurpose = Assert.Single(purchasing,
+            item => item.Declaration.CapabilityId == PurchasingShellCapabilityProvider.InvoiceVarianceWorkDecisionCapabilityId).Declaration;
+        Assert.Equal("/onaylarim/purchasing.incoming-invoice-variance.v1/:approvalId", variancePurpose.RoutePath);
+        Assert.Null(variancePurpose.ParentCapabilityId);
+        Assert.Equal([PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance, PurchasingPermissionManifestV1.OrdersPriceRead], variancePurpose.RequiredPermissions);
+        Assert.True(variancePurpose.ImplementationAvailable);
+
+        var batchPurpose = Assert.Single(purchasing,
+            item => item.Declaration.CapabilityId == PurchasingShellCapabilityProvider.GoodsReceiptBatchWorkDecisionCapabilityId).Declaration;
+        Assert.Equal("/onaylarim/purchasing.goods-receipt-batch.v1/:approvalId", batchPurpose.RoutePath);
+        Assert.Null(batchPurpose.ParentCapabilityId);
+        Assert.Equal([PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance], batchPurpose.RequiredPermissions);
+        Assert.True(batchPurpose.ImplementationAvailable);
 
         var create = Assert.Single(purchasing,
             item => item.Declaration.CapabilityId == PurchasingShellCapabilityProvider.CreateCapabilityId);

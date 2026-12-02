@@ -18,6 +18,7 @@
 import { useContext, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
+import { SalesQuoteConversionRequests } from './SalesApprovalRequests'
 import { approveExpiredQuote, convertQuote, fetchQuoteDetail, fetchQuoteLossReasons, recordQuoteLoss, reviseQuote } from './poolApi'
 import {
   QUOTE_STATE,
@@ -62,6 +63,7 @@ import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import styles from './SalesPool.module.css'
+import { RecordNotesSection } from '../work/RecordNotesSection'
 
 const T = POOL_TEXT.quoteDetail
 const C = POOL_TEXT.common
@@ -151,6 +153,7 @@ function QuoteView({
           </StatusIndicator>
         </div>
       </header>
+      <RecordNotesSection recordType="sales-quote" recordId={quote.id} />
       <dl className={styles.facts}>
         <div><dt>{C.party}</dt><dd><PoolPartyCell partyId={quote.partyId} /></dd></div>
         <div><dt>{C.businessDate}</dt><dd>{formatBusinessDate(quote.businessDate)}</dd></div>
@@ -234,6 +237,8 @@ function QuoteView({
       <QuoteHistory detail={detail} />
 
       {quote.state === QUOTE_STATE.open ? <QuoteCommands detail={detail} companyId={companyId} onReread={onReread} /> : null}
+      {/* WP4 (SAT-D476): the expired quote's conversion requests (open / reject); the approval stays the quote's own command. */}
+      <SalesQuoteConversionRequests detail={detail} companyId={companyId} onRecorded={onReread} />
     </section>
   )
 }

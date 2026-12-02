@@ -17,12 +17,42 @@ public sealed class FinanceShellCapabilityProviderTests
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(48, declarations.Count);
+        Assert.Equal(69, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(
             !declaration.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)
             && !declaration.CapabilityId.StartsWith("finance.official-sales-invoices.", StringComparison.Ordinal)
             && declaration.CapabilityId != FinanceShellCapabilityProvider.PartyBalanceTransferCapabilityId
             && !declaration.CapabilityId.StartsWith("finance.cash-exchange-book-values.", StringComparison.Ordinal), declaration.ImplementationAvailable));
+    }
+
+    [Fact]
+    public void Credit_purpose_uses_only_the_native_approve_name_and_does_not_publish_the_staged_credit_workspace()
+    {
+        var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
+        var purpose = Assert.Single(declarations, row => row.CapabilityId == "finance.credit-account.work-decision");
+        Assert.Null(purpose.ParentCapabilityId); Assert.True(purpose.ImplementationAvailable);
+        Assert.Equal([ErpPermissions.FinanceCreditsApprove], purpose.RequiredPermissions);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
+        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row => Assert.False(row.ImplementationAvailable));
+    }
+
+    [Theory]
+    [InlineData("finance.credit-movement.work-decision", ErpPermissions.FinanceCreditsApprove)]
+    [InlineData("finance.cash-exchange-book-value.work-decision", CashExchangeBookValuePermissionsV1.Approve)]
+    [InlineData("finance.bank-credit-limit.work-decision", ErpPermissions.FinanceCreditsApprove)]
+    [InlineData("finance.opening-balance.work-decision", ErpPermissions.FinanceOpeningBalancesApprove)]
+    [InlineData("finance.opening-balance-reversal.work-decision", ErpPermissions.FinanceOpeningBalancesApprove)]
+    public void Native_bank_and_opening_purposes_require_only_the_existing_company_wide_decision_permission(string capability, string permission)
+    {
+        var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
+        var purpose = Assert.Single(declarations, row => row.CapabilityId == capability);
+        Assert.True(purpose.ImplementationAvailable); Assert.Null(purpose.ParentCapabilityId);
+        Assert.Equal([permission], purpose.RequiredPermissions);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
+        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row => Assert.False(row.ImplementationAvailable));
+        Assert.Equal([ErpPermissions.FinanceOpeningBalancesRead], Assert.Single(declarations, row => row.CapabilityId == "finance.opening-balances.list").RequiredPermissions);
     }
 
     [Fact]
@@ -32,13 +62,55 @@ public sealed class FinanceShellCapabilityProviderTests
         var byId = provider.GetDeclarations().ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
 
         Assert.Equal("CHATGPT-BUSINESS/FINANCE", provider.Owner);
-        Assert.Equal("1.17", provider.ContractVersion);
+        Assert.Equal("1.33", provider.ContractVersion);
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
+            ("finance.credit-movement.work-decision", "finance-credit-movement-work-decision", "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
+            ("finance.cash-exchange-book-value.work-decision", "finance-cash-exchange-book-value-work-decision", "/onaylarim/finance.cash-exchange-book-value.v1/:approvalId", "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [CashExchangeBookValuePermissionsV1.Approve]),
+            ("finance.bank-credit-limit.work-decision", "finance-bank-credit-limit-work-decision", "/onaylarim/finance.bank-credit-limit.v1/:approvalId", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
+            ("finance.opening-balance.work-decision", "finance-opening-balance-work-decision", "/onaylarim/finance.opening-balance.v1/:approvalId", "F-OPENING-BALANCE-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceOpeningBalancesApprove]),
+            ("finance.opening-balance-reversal.work-decision", "finance-opening-balance-reversal-work-decision", "/onaylarim/finance.opening-balance-reversal.v1/:approvalId", "F-OPENING-BALANCE-REVERSAL-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceOpeningBalancesApprove]),
+            ("finance.expense-payment.work-decision", "finance-expense-payment-work-decision", "/onaylarim/finance.expense-payment.v1/:approvalId", "F-EXPENSE-PAYMENT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ExpensePaymentApprove]),
+            ("finance.manual-bank-payment-reversal.work-decision", "finance-manual-bank-payment-reversal-work-decision", "/onaylarim/finance.manual-bank-payment-reversal.v1/:approvalId", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.PaymentReverseApprove]),
+            ("finance.manual-receipt-reversal.work-decision", "finance-manual-receipt-reversal-work-decision", "/onaylarim/finance.manual-receipt-reversal.v1/:approvalId", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReverseApprove]),
+            ("finance.official-sales-invoice.work-decision", "finance-official-sales-invoice-work-decision", "/onaylarim/finance.official-sales-invoice.v1/:approvalId", "F-OFFICIAL-SALES-INVOICE-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinanceOfficialSalesInvoicePermissionNamesV1.Approve]),
+            ("finance.official-invoice-import.work-decision", "finance-official-invoice-import-work-decision", "/onaylarim/finance.official-invoice-import.v1/:approvalId", "F-OFFICIAL-INVOICE-IMPORT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinanceOfficialInvoiceImportPermissionNamesV1.Approve]),
+            ("finance.party-credit-limit.work-decision", "finance-party-credit-limit-work-decision", "/onaylarim/finance.party-credit-limit.v1/:approvalId", "F-PARTY-CREDIT-LIMIT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditLimitsApprove]),
+            ("finance.manual-bank-payment.work-decision", "finance-manual-bank-payment-work-decision", "/onaylarim/finance.manual-bank-payment.v1/:approvalId", "F-MANUAL-BANK-PAYMENT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ManualBankPaymentApprove]),
+            ("finance.bank-account-iban-change.work-decision", "finance-bank-account-iban-change-work-decision", "/onaylarim/finance.bank-account-iban-change.v1/:approvalId", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceBankAccountApprove]),
+            ("finance.bank-account.work-decision", "finance-bank-account-work-decision", "/onaylarim/finance.bank-account.v1/:approvalId", "F-BANK-ACCOUNT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceBankAccountApprove]),
+            ("finance.credit-account.work-decision", "finance.credit-account-work-decision", "/onaylarim/finance.credit-account.v1/:approvalId", "W-FIN-CREDIT-ACCOUNT-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
+            ("finance.cash-account.work-decision", "finance.cash-account-work-decision", "/onaylarim/finance.cash-account.v1/:approvalId", "W-FIN-CASH-ACCOUNT-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCashAccountApprove]),
+            ("finance.cash-account-passivation.work-decision", "finance.cash-account-passivation-work-decision", "/onaylarim/finance.cash-account-passivation.v1/:approvalId", "W-FIN-CASH-ACCOUNT-PASSIVATION-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCashAccountPassivationApprove]),
+            ("finance.cash-account-reactivation.work-decision", "finance.cash-account-reactivation-work-decision", "/onaylarim/finance.cash-account-reactivation.v1/:approvalId", "W-FIN-CASH-ACCOUNT-REACTIVATION-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCashAccountReactivationApprove]),
             ("finance.cash-exchange-book-values.prepare", "finance.cash-exchange-book-values.prepare", "/finans/doviz-defter-degeri-hazirla", "F-32-EXCHANGE-BOOK-PREPARE",
                 ShellCapabilityRoutePrecedence.Static, [ErpPermissions.AccountingNormalJournalDraftCreate]),
             ("finance.cash-exchange-book-values.approve", "finance.cash-exchange-book-values.approve", "/finans/doviz-defter-degeri-onaylari", "F-32-EXCHANGE-BOOK-APPROVE",
                 ShellCapabilityRoutePrecedence.Static, [ErpPermissions.AccountingNormalJournalDraftApprove]),
+            ("finance.bank-statements.read", "finance.bank-statements.read", "/finans/banka-ekstresi", "F-13-BANK-STATEMENT",
+                ShellCapabilityRoutePrecedence.Static, [FinanceBankStatementPermissionsV1.Read]),
+            ("finance.bank-statements.import", "finance.bank-statements.read", "/finans/banka-ekstresi", "F-13-BANK-STATEMENT",
+                ShellCapabilityRoutePrecedence.Static, [FinanceBankStatementPermissionsV1.Read, FinanceBankStatementPermissionsV1.Import]),
+            ("finance.bank-statements.match", "finance.bank-statements.read", "/finans/banka-ekstresi", "F-13-BANK-STATEMENT",
+                ShellCapabilityRoutePrecedence.Static, [FinanceBankStatementPermissionsV1.Read, FinanceBankStatementPermissionsV1.Match]),
             ("finance.party-balance-transfers.record", "finance.party-balance-transfers.record", "/finans/cari-bakiye-devri", "F-32-PARTY-BALANCE-TRANSFER",
                 ShellCapabilityRoutePrecedence.Static, [FinancePartyBalanceTransferPermissionsV1.Record, FinancePermissionNames.PartyLedgerRead,
                     FinancePermissionNames.PartyLedgerAmountRead]),
@@ -284,7 +356,19 @@ public sealed class FinanceShellCapabilityProviderTests
                     control.RequiredPermissions.ToHashSet(StringComparer.Ordinal));
             }
         }
-        Assert.Equal(20, declarations.Count(item => item.ParentCapabilityId is not null));
+        Assert.Equal(22, declarations.Count(item => item.ParentCapabilityId is not null));
+    }
+
+    [Fact]
+    public void Iban_purpose_is_standalone_company_wide_approve_only_and_does_not_expand_native_bank_read()
+    {
+        var rows = new FinanceShellCapabilityProvider().GetDeclarations();
+        var purpose = Assert.Single(rows, row => row.CapabilityId == FinanceShellCapabilityProvider.BankAccountIbanChangeWorkDecisionCapabilityId);
+        Assert.Null(purpose.ParentCapabilityId); Assert.True(purpose.ImplementationAvailable);
+        Assert.Equal([ErpPermissions.FinanceBankAccountApprove], purpose.RequiredPermissions);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
+        Assert.Equal([ErpPermissions.FinanceBankAccountRead], Assert.Single(rows, row => row.CapabilityId == FinanceShellCapabilityProvider.BankAccountListCapabilityId).RequiredPermissions);
     }
 
     [Fact]
@@ -293,7 +377,9 @@ public sealed class FinanceShellCapabilityProviderTests
         // FIN-UI-1b: src/finance/capabilities.ts read from the repository, so a drift is red here.
         var source = File.ReadAllText(Path.Combine(FindRepositoryRoot(),
             "src/frontend/goymen-erp-web/src/finance/capabilities.ts"));
-        foreach (var declaration in new FinanceShellCapabilityProvider().GetDeclarations())
+        var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
+        Assert.True(Assert.Single(declarations, item => item.CapabilityId == FinanceShellCapabilityProvider.BankAccountWorkDecisionCapabilityId).ImplementationAvailable);
+        foreach (var declaration in declarations)
         {
             Assert.Contains($"'{declaration.CapabilityId}'", source);
             Assert.Contains($"'{declaration.RoutePath}'", source);
@@ -323,9 +409,12 @@ public sealed class FinanceShellCapabilityProviderTests
                 "F-02-OFFICIAL-INVOICE-APPROVALS", "F-02-OFFICIAL-INVOICE-UPLOAD",
                 "F-02-PAYMENT-DETAIL", "F-02-PAYMENT-NEW",
                 "F-02-PAYMENTS", "F-02-REVERSAL-APPROVAL", "F-03", "F-03-OPEN-ITEM-DETAIL",
-                "F-03-OPEN-ITEMS", "F-04", "F-04-NEW", "F-18-COLLATERALS", "F-18-CREDIT-LIMITS", "F-23-OPENING-BALANCES",
+                "F-03-OPEN-ITEMS", "F-04", "F-04-NEW", "F-13-BANK-STATEMENT", "F-18-COLLATERALS", "F-18-CREDIT-LIMITS", "F-23-OPENING-BALANCES",
                 "F-25-EXPENSE-PAYMENTS", "F-32-CASH-TRANSFERS", "F-32-EXCHANGE-BOOK-APPROVE", "F-32-EXCHANGE-BOOK-PREPARE",
-                "F-32-PARTY-BALANCE-TRANSFER", "F-47-CREDITS", "M-03"],
+                "F-32-PARTY-BALANCE-TRANSFER", "F-47-CREDITS", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", "F-BANK-ACCOUNT-WORK-DECISION", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
+                "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", "F-CREDIT-MOVEMENT-WORK-DECISION", "F-EXPENSE-PAYMENT-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-WORK-DECISION", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
+                "F-OFFICIAL-INVOICE-IMPORT-WORK-DECISION", "F-OFFICIAL-SALES-INVOICE-WORK-DECISION", "F-OPENING-BALANCE-REVERSAL-WORK-DECISION", "F-OPENING-BALANCE-WORK-DECISION", "F-PARTY-CREDIT-LIMIT-WORK-DECISION", "M-03", "W-FIN-CASH-ACCOUNT-01",
+                "W-FIN-CASH-ACCOUNT-PASSIVATION-01", "W-FIN-CASH-ACCOUNT-REACTIVATION-01", "W-FIN-CREDIT-ACCOUNT-01"],
             routes.Select(item => item.ScreenId).Order(StringComparer.Ordinal));
     }
 }

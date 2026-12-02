@@ -16,12 +16,19 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { matchPath } from 'react-router'
+import { isValidElement } from 'react'
+import { matchPath, matchRoutes } from 'react-router'
+import { workRoutes } from '../work/workRoutes'
+import { shellRoutes } from './router'
+import { CapabilityRoute } from './CapabilityRoute'
+import { accountingRoutes } from '../accounting/accountingRoutes'
+import { WORK_INBOX_KINDS } from '../work/workInboxKinds'
 import { CAPABILITY, CAPABILITY_ROUTE, CAPABILITY_NAV_LABEL } from './capabilities'
 import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE, journalDetailPath } from '../accounting/capabilities'
 
 /** The lane's routed ids, paired with the route key that serves each. */
 const ROUTED = [
+  [CAPABILITY.accountingFiscalClassificationsManage, ACCOUNTING_CAPABILITY.fiscalClassificationsManage, ACCOUNTING_ROUTE.fiscalClassifications],
   [CAPABILITY.accountingInvoicedShipmentPrepare, ACCOUNTING_CAPABILITY.invoicedShipmentPrepare, ACCOUNTING_ROUTE.invoicedShipmentPrepare],
   [CAPABILITY.accountingInvoicedShipmentApprove, ACCOUNTING_CAPABILITY.invoicedShipmentApprove, ACCOUNTING_ROUTE.invoicedShipmentApprove],
   [CAPABILITY.accountingInvoicedShipmentReverse, ACCOUNTING_CAPABILITY.invoicedShipmentReverse, ACCOUNTING_ROUTE.invoicedShipmentReverse],
@@ -41,6 +48,18 @@ const ROUTED = [
   [CAPABILITY.accountingNormalDraftCreate, ACCOUNTING_CAPABILITY.normalDraftCreate, ACCOUNTING_ROUTE.normalDraftCreate],
   [CAPABILITY.accountingNormalDraftDetail, ACCOUNTING_CAPABILITY.normalDraftDetail, ACCOUNTING_ROUTE.normalDraftDetail],
   [CAPABILITY.accountingNormalDraftApprove, ACCOUNTING_CAPABILITY.normalDraftApprove, ACCOUNTING_ROUTE.normalDraftApprove],
+  [CAPABILITY.accountingJournalReversalWorkDecision, ACCOUNTING_CAPABILITY.journalReversalWorkDecision, ACCOUNTING_ROUTE.journalReversalWorkDecision],
+  [CAPABILITY.accountingPeriodOpeningWorkDecision, ACCOUNTING_CAPABILITY.periodOpeningWorkDecision, ACCOUNTING_ROUTE.periodOpeningWorkDecision],
+  [CAPABILITY.accountingPeriodReopeningWorkDecision, ACCOUNTING_CAPABILITY.periodReopeningWorkDecision, ACCOUNTING_ROUTE.periodReopeningWorkDecision],
+  [CAPABILITY.accountingNormalDraftWorkDecision, ACCOUNTING_CAPABILITY.normalDraftWorkDecision, ACCOUNTING_ROUTE.normalDraftWorkDecision],
+  [CAPABILITY.accountingManufacturingCostDifferenceWorkDecision, ACCOUNTING_CAPABILITY.manufacturingCostDifferenceWorkDecision, ACCOUNTING_ROUTE.manufacturingCostDifferenceWorkDecision],
+  [CAPABILITY.accountingInvoiceLineCogsCorrectionWorkDecision, ACCOUNTING_CAPABILITY.invoiceLineCogsCorrectionWorkDecision, ACCOUNTING_ROUTE.invoiceLineCogsCorrectionWorkDecision],
+  [CAPABILITY.accountingSourceVoucherWorkDecision, ACCOUNTING_CAPABILITY.sourceVoucherWorkDecision, ACCOUNTING_ROUTE.sourceVoucherWorkDecision],
+  [CAPABILITY.accountingInventoryCostCancellationWorkDecision, ACCOUNTING_CAPABILITY.inventoryCostCancellationWorkDecision, ACCOUNTING_ROUTE.inventoryCostCancellationWorkDecision],
+  [CAPABILITY.accountingInvoicedShipmentCostWorkDecision, ACCOUNTING_CAPABILITY.invoicedShipmentCostWorkDecision, ACCOUNTING_ROUTE.invoicedShipmentCostWorkDecision],
+  [CAPABILITY.accountingPurchaseCostDifferenceWorkDecision, ACCOUNTING_CAPABILITY.purchaseCostDifferenceWorkDecision, ACCOUNTING_ROUTE.purchaseCostDifferenceWorkDecision],
+  [CAPABILITY.accountingPostingMappingWorkDecision, ACCOUNTING_CAPABILITY.postingMappingWorkDecision, ACCOUNTING_ROUTE.postingMappingWorkDecision],
+  [CAPABILITY.accountingApprovedSourceCatalogWorkDecision, ACCOUNTING_CAPABILITY.approvedSourceCatalogWorkDecision, ACCOUNTING_ROUTE.approvedSourceCatalogWorkDecision],
   [CAPABILITY.accountingPostingQueues, ACCOUNTING_CAPABILITY.postingQueues, ACCOUNTING_ROUTE.postingQueues],
   [CAPABILITY.accountingTrialBalance, ACCOUNTING_CAPABILITY.trialBalance, ACCOUNTING_ROUTE.trialBalance],
 ] as const
@@ -85,6 +104,7 @@ describe('shell ↔ Accounting lane capability ids', () => {
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingPeriodsList]).toBe('Muhasebe Dönemleri')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingJournalsList]).toBe('Muhasebe Fişleri')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingPostingQueues]).toBe('Muhasebe Kontrol')
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingFiscalClassificationsManage]).toBe('Mali sınıflandırma')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingSourceVouchers]).toBe('Kaynak fişler')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingPeriodsPropose]).toBe('')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingJournalsDetail]).toBe('')
@@ -93,4 +113,163 @@ describe('shell ↔ Accounting lane capability ids', () => {
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingNormalDraftApprove]).toBe('')
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.accountingTrialBalance]).toBe('')
   })
+})
+
+
+it('publishes the exact standalone normal-draft decision without changing native approval and read routes',()=>{
+ const capability=CAPABILITY.accountingNormalDraftWorkDecision,path='/onaylarim/accounting.normal-journal-draft.v1/:approvalId'
+ expect(capability).toBe('accounting.normal-journal-draft.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='accounting.normal-journal-draft.v1')).toEqual([{kind:'accounting.normal-journal-draft.v1',module:'accounting',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_CAPABILITY.normalDraftApprove).toBe('accounting.normal-journal-drafts.approve')
+ expect(ACCOUNTING_ROUTE.normalDraftApprove).toBe('/muhasebe/normal-fis-onay/:draftId')
+ expect(ACCOUNTING_ROUTE.normalDraftDetail).toBe('/muhasebe/normal-fisler/:draftId')
+})
+
+it.each([
+ ['accounting.period-opening.v1',CAPABILITY.accountingPeriodOpeningWorkDecision,'accounting.period-opening.work-decision'],
+ ['accounting.period-reopening.v1',CAPABILITY.accountingPeriodReopeningWorkDecision,'accounting.period-reopening.work-decision'],
+] as const)('publishes only the exact standalone period route: %s',(kind,capability,expected)=>{
+ const path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe(expected);expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_ROUTE.periodsList).toBe('/muhasebe/donemler')
+ expect(ACCOUNTING_CAPABILITY.periodsApprove).toBe('accounting.periods.approve');expect(ACCOUNTING_CAPABILITY.periodsReopen).toBe('accounting.periods.reopen')
+})
+
+it('publishes one exact Work reversal purpose before the legacy reader without changing native routes',()=>{
+ const kind='accounting.journal-reversal.v1',capability=CAPABILITY.accountingJournalReversalWorkDecision,path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe('accounting.journal-reversal.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_ROUTE.journalReversalApprove).toBe('/muhasebe/ters-kayit-onay/:proposalId')
+ expect(ACCOUNTING_CAPABILITY.journalReversalApprove).toBe('accounting.journal-reversals.approve')
+ expect(ACCOUNTING_ROUTE.journalsDetail).toBe('/muhasebe/fisler/:journalId')
+})
+
+it('mounts only the catalog Work purpose without publishing another account-plan or mapping reader',()=>{
+ const kind='accounting.approved-source-catalog.v1',capability=CAPABILITY.accountingApprovedSourceCatalogWorkDecision
+ const path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe('accounting.approved-source-catalog.work-decision')
+ expect(ACCOUNTING_CAPABILITY.approvedSourceCatalogWorkDecision).toBe(capability)
+ expect(ACCOUNTING_ROUTE.approvedSourceCatalogWorkDecision).toBe(path)
+ expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-000000000051'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_ROUTE.accountPlan).toBe('/muhasebe/hesap-plani')
+ expect(ACCOUNTING_CAPABILITY.postingMappingsRead).toBe('accounting.posting-mappings.read')
+})
+
+it('mounts only the mapping Work purpose without publishing another account-plan or mapping reader',()=>{
+ const kind='accounting.posting-mapping.v1',capability=CAPABILITY.accountingPostingMappingWorkDecision
+ const path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe('accounting.posting-mapping.work-decision')
+ expect(ACCOUNTING_CAPABILITY.postingMappingWorkDecision).toBe(capability)
+ expect(ACCOUNTING_ROUTE.postingMappingWorkDecision).toBe(path)
+ expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-000000000052'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_ROUTE.accountPlan).toBe('/muhasebe/hesap-plani')
+ expect(ACCOUNTING_CAPABILITY.postingMappingsRead).toBe('accounting.posting-mappings.read')
+})
+
+
+it('pairs only the manufacturing cost Work decision with its native approval permission route',()=>{
+ const kind='accounting.manufacturing-cost-difference.v1',capability=CAPABILITY.accountingManufacturingCostDifferenceWorkDecision
+ const path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe('accounting.manufacturing-cost-difference.work-decision')
+ expect(ACCOUNTING_CAPABILITY.manufacturingCostDifferenceWorkDecision).toBe(capability)
+ expect(ACCOUNTING_ROUTE.manufacturingCostDifferenceWorkDecision).toBe(path)
+ expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-000000000053'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_ROUTE.accountPlan).toBe('/muhasebe/hesap-plani')
+ expect(ACCOUNTING_CAPABILITY.postingMappingsRead).toBe('accounting.posting-mappings.read')
+})
+
+it('pairs only the invoice line cost Work decision with its native approval permission route',()=>{
+ const kind='accounting.invoice-line-cogs-correction.v1',capability=CAPABILITY.accountingInvoiceLineCogsCorrectionWorkDecision
+ const path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe('accounting.invoice-line-cogs-correction.work-decision')
+ expect(ACCOUNTING_CAPABILITY.invoiceLineCogsCorrectionWorkDecision).toBe(capability)
+ expect(ACCOUNTING_ROUTE.invoiceLineCogsCorrectionWorkDecision).toBe(path)
+ expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-000000000054'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_ROUTE.accountPlan).toBe('/muhasebe/hesap-plani')
+ expect(ACCOUNTING_CAPABILITY.postingMappingsRead).toBe('accounting.posting-mappings.read')
+})
+
+
+it.each([
+ ['accounting.invoiced-shipment-cost.v1', CAPABILITY.accountingInvoicedShipmentCostWorkDecision, ACCOUNTING_CAPABILITY.invoicedShipmentCostWorkDecision, ACCOUNTING_ROUTE.invoicedShipmentCostWorkDecision],
+ ['accounting.purchase-cost-difference.v1', CAPABILITY.accountingPurchaseCostDifferenceWorkDecision, ACCOUNTING_CAPABILITY.purchaseCostDifferenceWorkDecision, ACCOUNTING_ROUTE.purchaseCostDifferenceWorkDecision],
+] as const)('pairs one exact inventory cost purpose and preserves native screens: %s',(kind,capability,ownerCap,ownerPath)=>{
+ const path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe(kind.replace('.v1','.work-decision'));expect(ownerCap).toBe(capability);expect(ownerPath).toBe(path)
+ expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
+ expect(WORK_INBOX_KINDS.filter(row=>row.module==='accounting')).toHaveLength(13)
+ expect(WORK_INBOX_KINDS).toHaveLength(71);expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(71)
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-000000000055'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_ROUTE.invoicedShipmentApprove).toBe('/muhasebe/sevk-smm-onay')
+ expect(ACCOUNTING_ROUTE.purchaseCostApprove).toBe('/muhasebe/alis-maliyet-farki-onay')
+ expect(CAPABILITY_ROUTE[CAPABILITY.accountingInvoicedShipmentApprove]).toBe(ACCOUNTING_ROUTE.invoicedShipmentApprove)
+ expect(CAPABILITY_ROUTE[CAPABILITY.accountingPurchaseCostApprove]).toBe(ACCOUNTING_ROUTE.purchaseCostApprove)
+})
+
+it('pairs exactly one cancellation purpose without publishing another native approval screen or inbox row',()=>{
+ const kind='accounting.inventory-cost-cancellation.v1',capability=CAPABILITY.accountingInventoryCostCancellationWorkDecision,path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe('accounting.inventory-cost-cancellation.work-decision')
+ expect(ACCOUNTING_ROUTE.inventoryCostCancellationWorkDecision).toBe(path);expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability}])
+ expect(WORK_INBOX_KINDS.filter(row=>row.module==='accounting')).toHaveLength(13);expect(WORK_INBOX_KINDS).toHaveLength(71);expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(71)
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-000000000056'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_ROUTE.invoicedShipmentReverseApprove).toBe('/muhasebe/sevk-smm-ters-kayit-onay')
+ expect(CAPABILITY_ROUTE[CAPABILITY.accountingInvoicedShipmentReverseApprove]).toBe(ACCOUNTING_ROUTE.invoicedShipmentReverseApprove)
+})
+
+
+it('pairs one source voucher purpose while retaining the native read route and the same unique inbox rows',()=>{
+ const kind='accounting.source-voucher.v1',cap=CAPABILITY.accountingSourceVoucherWorkDecision,path=`/onaylarim/${kind}/:approvalId`
+ expect(cap).toBe('accounting.source-voucher.work-decision');expect(ACCOUNTING_ROUTE.sourceVoucherWorkDecision).toBe(path)
+ expect(CAPABILITY_ROUTE[cap]).toBe(path);expect(CAPABILITY_NAV_LABEL[cap]).toBe('')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'accounting',capability:cap}])
+ expect(WORK_INBOX_KINDS.filter(row=>row.module==='accounting')).toHaveLength(13);expect(WORK_INBOX_KINDS).toHaveLength(71)
+ expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(71)
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','ac570000-0000-4000-8000-000000000001'))?.at(-1)?.route).toBe(mounted[0])
+ expect(ACCOUNTING_ROUTE.sourceVouchers).toBe('/muhasebe/kaynak-fisler');expect(CAPABILITY_ROUTE[CAPABILITY.accountingSourceVouchers]).toBe(ACCOUNTING_ROUTE.sourceVouchers)
+})
+
+
+it('mounts the added fiscal-correction kind only on its existing native Accounting approval route', () => {
+  const kind = 'accounting.fiscal-correction.v1'
+  const path = '/muhasebe/mali-duzeltme-onay'
+  const correctionId = 'cccccccc-0000-4000-8000-000000000057'
+  expect(WORK_INBOX_KINDS.filter(row => row.kind === kind)).toEqual([
+    { kind, module: 'accounting', capability: ACCOUNTING_CAPABILITY.normalDraftApprove },
+  ])
+  expect(WORK_INBOX_KINDS.filter(row => row.module === 'accounting')).toHaveLength(13)
+  expect(WORK_INBOX_KINDS).toHaveLength(71)
+  expect(new Set(WORK_INBOX_KINDS.map(row => row.kind)).size).toBe(71)
+  expect(workRoutes.filter(route => route.path === `onaylarim/${kind}/:approvalId`)).toHaveLength(0)
+  const native = accountingRoutes.filter(route => route.path === path.slice(1))
+  expect(native).toHaveLength(1)
+  expect(matchRoutes(shellRoutes, `${path}?duzeltme=${correctionId}`)?.at(-1)?.route).toBe(native[0])
+  const element = native[0].element
+  if (!isValidElement<{ capability: string }>(element)) throw new Error('The native route must retain its capability gate.')
+  expect(element.type).toBe(CapabilityRoute)
+  expect(element.props.capability).toBe(ACCOUNTING_CAPABILITY.normalDraftApprove)
+  expect(CAPABILITY_ROUTE[CAPABILITY.accountingNormalDraftApprove]).toBe(ACCOUNTING_ROUTE.normalDraftApprove)
 })

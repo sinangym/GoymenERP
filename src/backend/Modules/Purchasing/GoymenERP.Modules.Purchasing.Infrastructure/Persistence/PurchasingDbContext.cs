@@ -234,6 +234,7 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         ConfigureRequests(modelBuilder);
         ConfigureRequestLines(modelBuilder);
         ConfigureOrders(modelBuilder);
+        ConfigureSupplierConfirmations(modelBuilder);
         ConfigureOrderLines(modelBuilder);
         ConfigureAcceptances(modelBuilder);
         ConfigureDeliverySlices(modelBuilder);
@@ -248,7 +249,12 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
         ConfigureIncomingInvoices(modelBuilder);
         ConfigureInvoiceImports(modelBuilder);
         ConfigureServiceOrders(modelBuilder);
+        ConfigureServiceMemberships(modelBuilder);
         ConfigureAdditionalCosts(modelBuilder);
+        ConfigureUnorderedAcceptances(modelBuilder);
+        ConfigureUnorderedInvoiceBindings(modelBuilder);
+        ConfigureUnorderedServiceControls(modelBuilder);
+        ConfigureUnorderedMaterialShareBindings(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -916,9 +922,15 @@ public sealed partial class PurchasingDbContext(DbContextOptions<PurchasingDbCon
     {
         PurchasingAuditEventTenantGuard.Validate(this, companyContext);
         GuardSupplierRevisionHistory();
+        GuardSupplierConfirmations();
         GuardIncomingInvoiceSnapshots();
         GuardServiceOrders();
+        GuardServiceMemberships();
         GuardAdditionalCosts();
+        GuardUnorderedAcceptances();
+        GuardUnorderedInvoiceBindings();
+        GuardUnorderedServiceControls();
+        GuardUnorderedMaterialShareBindings();
         foreach (var entry in ChangeTracker.Entries<IPurchasingTenantRow>())
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))

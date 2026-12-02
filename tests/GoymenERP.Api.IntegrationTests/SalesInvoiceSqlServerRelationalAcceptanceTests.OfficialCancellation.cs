@@ -107,8 +107,9 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         var proof=OfficialProof(invoice);SalesOfficialInvoiceCancellationResultV1 first;
         await using(var scope=run.OfficialStore(CompanyA))
         {
-            first=await scope.Store.RecordAsync(run.Envelope("official-key",actor:actor,permission:SalesPermissionManifestV1.InvoicesFinalize),Hash('a'),SalesOfficialInvoiceKindV1.Normal,invoice.Id,invoice.Version,"SENTETIK",proof,_=>Task.CompletedTask);
+            first=await scope.Store.RecordAsync(run.Envelope("official-key",actor:actor,permission:SalesPermissionManifestV1.InvoicesFinalize),Hash('a'),SalesOfficialInvoiceKindV1.Normal,invoice.Id,invoice.Version,"SENTETIK",proof,_=>Task.CompletedTask,economicDate:new DateOnly(2026,11,1));
             Assert.False(first.IsReplay);Assert.Equal("Pending",first.Cancellation.FinanceStatus);
+            Assert.Equal(new DateOnly(2026,11,1),first.Cancellation.EconomicDate);
         }
         Assert.Equal(7,await run.ScalarAsync<int>("SELECT State FROM sales.Invoices WHERE Id=@id",("@id",invoice.Id)));
         Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.InvoiceLines WHERE InvoiceId=@id AND ReleasedAtUtc IS NULL",("@id",invoice.Id)));
@@ -120,7 +121,9 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             Assert.Equal("Cancelled",delivered.Cancellation.FinanceStatus);
             var replay=await scope.Store.FindReplayAsync(run.Envelope("official-key",actor:actor,permission:SalesPermissionManifestV1.InvoicesFinalize),Hash('a'),SalesOfficialInvoiceCancellationCommandsV1.Record,_=>Task.CompletedTask);
             Assert.True(replay!.IsReplay);Assert.Equal(first.Cancellation,replay.Cancellation);Assert.Equal("Pending",replay.Cancellation.FinanceStatus);
-            Assert.Equal("Cancelled",(await scope.Store.ReadDeliveryAsync(first.Cancellation.CancellationId,_=>Task.CompletedTask))!.Cancellation.FinanceStatus);
+            var retainedDelivery = (await scope.Store.ReadDeliveryAsync(first.Cancellation.CancellationId,_=>Task.CompletedTask))!;
+            Assert.Equal("Cancelled",retainedDelivery.Cancellation.FinanceStatus);
+            Assert.Equal(invoice.Match!.HasCompleteSourceProof(CompanyA) ? invoice.Match.InvoiceDate : null,retainedDelivery.Admission.EconomicDate);
         }
         Assert.Equal(1,await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OutboxMessages WHERE Id=@id AND EventType=N'sales.invoice.cancelled.v1'",("@id",first.Cancellation.CancellationId)));
         await using var foreign=run.OfficialStore(CompanyB);Assert.Null(await foreign.Store.ReadDeliveryAsync(first.Cancellation.CancellationId,_=>Task.CompletedTask));

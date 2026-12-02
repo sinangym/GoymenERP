@@ -13,6 +13,70 @@ namespace GoymenERP.Sales.UnitTests;
 /// </summary>
 public sealed class SalesShellCapabilityProviderContractTests
 {
+    [Fact]
+    public void Work_decision_routes_publish_native_decision_permissions_without_browsing_grants()
+    {
+        var declarations=new SalesShellCapabilityProvider().GetDeclarations();
+        var order=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.OrderWorkDecisionCapabilityId);
+        var invoice=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.InvoiceWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.OrdersApprove],order.RequiredPermissions);
+        Assert.Equal([SalesPermissionManifestV1.InvoicesApprove,SalesPermissionManifestV1.OrdersPriceRead],invoice.RequiredPermissions);
+        var subcontract=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.SubcontractInvoiceWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.InvoicesApprove,SalesPermissionManifestV1.OrdersPriceRead],subcontract.RequiredPermissions);
+        Assert.Null(subcontract.ParentCapabilityId);
+        Assert.Equal("/onaylarim/sales.subcontract-invoice.v1/:approvalId",subcontract.RoutePath);
+        Assert.Equal("sales-subcontract-invoice-work-decision",subcontract.RouteId);
+        Assert.Equal("W-SALES-SUBCONTRACT-01",subcontract.ScreenId);
+        var request=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.RequestWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.RequestsApprove],request.RequiredPermissions);
+        Assert.Null(request.ParentCapabilityId);
+        Assert.True(request.ImplementationAvailable);
+        Assert.Equal(("sales-request-work-decision","/onaylarim/sales.request.v1/:approvalId","W-SALES-REQUEST-01"),
+            (request.RouteId,request.RoutePath,request.ScreenId));
+        var contract=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.ContractDiscountWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.ContractsDiscountApprove],contract.RequiredPermissions);
+        Assert.Null(contract.ParentCapabilityId);Assert.True(contract.ImplementationAvailable);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide,contract.ScopeRequirement);
+        Assert.Equal(("sales-contract-discount-work-decision","/onaylarim/sales.contract-discount.v1/:approvalId","W-SALES-CONTRACT-DISCOUNT-01"),(contract.RouteId,contract.RoutePath,contract.ScreenId));
+        var customerReturn=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.CustomerReturnWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.ReturnsApprove,SalesPermissionManifestV1.OrdersPriceRead],customerReturn.RequiredPermissions);
+        Assert.Null(customerReturn.ParentCapabilityId);Assert.True(customerReturn.ImplementationAvailable);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide,customerReturn.ScopeRequirement);
+        Assert.Equal(("sales-customer-return-work-decision","/onaylarim/sales.customer-return.v1/:approvalId","W-SALES-CUSTOMER-RETURN-01"),(customerReturn.RouteId,customerReturn.RoutePath,customerReturn.ScreenId));
+        var remainder=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.RemainderChangeWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.OrdersApprove],remainder.RequiredPermissions);
+        Assert.Null(remainder.ParentCapabilityId);Assert.True(remainder.ImplementationAvailable);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide,remainder.ScopeRequirement);
+        Assert.Equal(("sales-remainder-change-work-decision","/onaylarim/sales.remainder-change.v1/:approvalId","W-SALES-REMAINDER-CHANGE-01"),(remainder.RouteId,remainder.RoutePath,remainder.ScreenId));
+        var risk=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.RiskExceptionWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.OrdersRiskExceptionApprove],risk.RequiredPermissions);
+        Assert.Null(risk.ParentCapabilityId);Assert.True(risk.ImplementationAvailable);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide,risk.ScopeRequirement);
+        Assert.Equal(("sales-risk-exception-work-decision","/onaylarim/sales.risk-exception.v1/:approvalId","W-SALES-RISK-EXCEPTION-01"),(risk.RouteId,risk.RoutePath,risk.ScreenId));
+        var over=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.OverDeliveryRequestWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.OrdersOverDeliveryApprove],over.RequiredPermissions);
+        Assert.Null(over.ParentCapabilityId);Assert.True(over.ImplementationAvailable);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide,over.ScopeRequirement);
+        Assert.Equal(("sales-over-delivery-request-work-decision","/onaylarim/sales.over-delivery-request.v1/:approvalId","W-SALES-OVER-DELIVERY-REQUEST-01"),(over.RouteId,over.RoutePath,over.ScreenId));
+        var discount=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.DiscountWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.OrdersDiscountExceptionApprove],discount.RequiredPermissions);
+        Assert.Null(discount.ParentCapabilityId);Assert.True(discount.ImplementationAvailable);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide,discount.ScopeRequirement);
+        Assert.Equal(("sales-discount-exception-work-decision","/onaylarim/sales.discount-exception.v1/:approvalId","W-SALES-DISCOUNT-01"),
+            (discount.RouteId,discount.RoutePath,discount.ScreenId));
+        var floor=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.PriceFloorWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.OrdersPriceFloorExceptionApprove],floor.RequiredPermissions);
+        Assert.Null(floor.ParentCapabilityId);Assert.True(floor.ImplementationAvailable);
+        Assert.Equal(("sales-price-floor-exception-work-decision","/onaylarim/sales.price-floor-exception.v1/:approvalId","W-SALES-PRICE-FLOOR-01"),
+            (floor.RouteId,floor.RoutePath,floor.ScreenId));
+        var quote=Assert.Single(declarations,item=>item.CapabilityId==SalesShellCapabilityProvider.QuoteConversionWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.QuotesExpiredConversionApprove],quote.RequiredPermissions);
+        Assert.Null(quote.ParentCapabilityId);Assert.True(quote.ImplementationAvailable);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide,quote.ScopeRequirement);
+        Assert.Equal(("sales-quote-conversion-request-work-decision","/onaylarim/sales.quote-conversion-request.v1/:approvalId","W-SALES-QUOTE-CONVERSION-REQUEST-01"),
+            (quote.RouteId,quote.RoutePath,quote.ScreenId));
+        Assert.All(new[]{customerReturn,contract,remainder,risk,over,discount,floor,order,invoice,subcontract,request,quote},item=>Assert.Equal(ShellCapabilityContextRequirement.SingleCompany,item.ContextRequirement));
+    }
     private const string FrontendCapabilities = "src/frontend/goymen-erp-web/src/sales/capabilities.ts";
 
     [Fact]
@@ -56,8 +120,9 @@ public sealed class SalesShellCapabilityProviderContractTests
         // API-40 / UI-70b / SAT-D288..SAT-D294 (1.25, merged after API-07 1.24): registers the four return names (manifest v30), the S-10
         // return list, create and detail screens and the detail's submission, approval and finalisation controls.
         // API-33 / API-36 (1.27): the four invoice controls of the S-09 list (write, approve, match, finalize); no new name.
-        Assert.Equal(("SALES", "1.27"), (provider.Owner, provider.ContractVersion));
-        Assert.Equal(43, declarations.Count);
+        // WP8 1.36 adds the quantity-only remainder purpose on native OrdersApprove with SAT-D2 unchanged; 1.35 adds the price-free Risk purpose on its native approval alone; 1.34 adds the numbered over-delivery purpose on its native approval alone; 1.33 adds the Discount purpose on its native approval alone; 1.32 adds the Floor purpose without a price-read co-grant; 1.31 adds the quote conversion purpose with its native disclosure; 1.30 adds the price-free request purpose; 1.29 adds the subcontract native decision purpose alongside the two earlier routes without a browsing read permission or a new grant.
+        Assert.Equal(("SALES", "1.38"), (provider.Owner, provider.ContractVersion));
+        Assert.Equal(55, declarations.Count);
         foreach (var declaration in declarations)
         {
             Assert.Contains($"'{declaration.CapabilityId}'", source);
@@ -272,8 +337,20 @@ public sealed class SalesShellCapabilityProviderContractTests
             Assert.Contains($"'{expected.Id}'", source);
         }
 
+        // The standalone request purpose belongs to the pool permission boundary too; it is not an order declaration.
+        // Keep its exact native permission checked here, rather than weakening the exclusion for other declarations.
+        var requestPurpose = Assert.Single(declarations, item => item.CapabilityId == SalesShellCapabilityProvider.RequestWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.RequestsApprove], requestPurpose.RequiredPermissions);
+        Assert.Null(requestPurpose.ParentCapabilityId);
+        Assert.Contains($"'{requestPurpose.CapabilityId}'", source);
+        var quotePurpose = Assert.Single(declarations, item => item.CapabilityId == SalesShellCapabilityProvider.QuoteConversionWorkDecisionCapabilityId);
+        Assert.Equal([SalesPermissionManifestV1.QuotesExpiredConversionApprove], quotePurpose.RequiredPermissions);
+        Assert.Null(quotePurpose.ParentCapabilityId);
+        Assert.Contains($"'{quotePurpose.CapabilityId}'", source);
         // No pool declaration asks for an order name it does not use, and no draft/order declaration gained a pool name.
         var poolIds = routes.Select(item => item.Id).Concat(controls.Select(item => item.Id)).ToHashSet(StringComparer.Ordinal);
+        Assert.True(poolIds.Add(requestPurpose.CapabilityId));
+        Assert.True(poolIds.Add(quotePurpose.CapabilityId));
         var poolNames = new[]
         {
             SalesPermissionManifestV1.RequestsRead, SalesPermissionManifestV1.RequestsWrite, SalesPermissionManifestV1.RequestsApprove,

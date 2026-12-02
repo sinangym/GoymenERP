@@ -47,8 +47,18 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     /// 1.11 (ROL-D12, K3-B finding 2): the period reopening approval is its own control on the period list under
     /// <see cref="AccountingPermissionManifestV1.PeriodsReopen"/>, apart from the opening approval control.
     /// </para>
+    /// <para>1.12 (WP8): a standalone normal journal approval-purpose route, without general draft read access.</para>
+    /// <para>1.13 (WP8): standalone period opening and reopening purpose routes under their native approval permissions.</para>
+    /// <para>1.14 (WP8): the native journal reversal approval gains its paired standalone Work purpose route.</para>
+    /// <para>1.15/1.16 (WP8): standalone catalog and account mapping decisions use their existing activation permissions.</para>
+    /// <para>1.17 (WP8): a standalone manufacturing cost difference decision uses the existing journal approval permission.</para>
+    /// <para>1.18 (WP8): invoice line COGS corrections use their existing approval permission on a standalone Work route.</para>
+    /// <para>1.21 (WP8): source voucher approval has a standalone Work route with the existing normal journal approval permission.</para>
+    /// <para>1.20 (WP8): inventory cost cancellation approval has its standalone Work route with the existing reversal approval permission.</para>
+    /// <para>1.19 (WP8): both inventory cost approvals have standalone Work routes with their existing native permissions.</para>
     /// </summary>
-    public const string OwnerContractVersion = "1.11";
+    // 1.23: staged narrow classification route; no broad queue read or automatic grant.
+    public const string OwnerContractVersion = "1.23";
 
     public const string InvoicedShipmentPrepareCapabilityId = "accounting.invoiced-shipment-costs.prepare";
     public const string InvoicedShipmentPrepareRoutePath = "/muhasebe/sevk-smm-hazirla";
@@ -106,6 +116,8 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     public const string JournalDetailRouteId = "accounting.journals.detail";
     public const string JournalDetailRoutePath = "/muhasebe/fisler/:journalId";
 
+    public const string FiscalClassificationRoutePath = "/muhasebe/mali-siniflandirma";
+    public const string FiscalClassificationManageCapabilityId = "accounting.fiscal-classifications.manage";
     public const string PostingQueuesCapabilityId = "accounting.posting-queues";
     public const string PostingQueuesRouteId = "accounting.posting-queues";
     public const string PostingQueuesRoutePath = "/muhasebe/kontrol";
@@ -130,8 +142,57 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     public const string NormalDraftApproveCapabilityId = "accounting.normal-journal-drafts.approve";
     public const string NormalDraftApproveRouteId = "accounting.normal-journal-drafts.approve";
     public const string NormalDraftApproveRoutePath = "/muhasebe/normal-fis-onay/:draftId";
+    public const string SourceVoucherWorkDecisionCapabilityId = "accounting.source-voucher.work-decision";
+    public const string SourceVoucherWorkDecisionRouteId = "accounting-source-voucher-work-decision";
+    public const string SourceVoucherWorkDecisionRoutePath = "/onaylarim/accounting.source-voucher.v1/:approvalId";
+    public const string SourceVoucherWorkDecisionScreenId = "M-SOURCE-VOUCHER-WORK-DECISION";
+    public const string InventoryCostCancellationWorkDecisionCapabilityId = "accounting.inventory-cost-cancellation.work-decision";
+    public const string InventoryCostCancellationWorkDecisionRouteId = "accounting-inventory-cost-cancellation-work-decision";
+    public const string InventoryCostCancellationWorkDecisionRoutePath = "/onaylarim/accounting.inventory-cost-cancellation.v1/:approvalId";
+    public const string InventoryCostCancellationWorkDecisionScreenId = "M-INVENTORY-COST-CANCELLATION-WORK-DECISION";
+    public const string InvoicedShipmentCostWorkDecisionCapabilityId = "accounting.invoiced-shipment-cost.work-decision";
+    public const string InvoicedShipmentCostWorkDecisionRouteId = "accounting-invoiced-shipment-cost-work-decision";
+    public const string InvoicedShipmentCostWorkDecisionRoutePath = "/onaylarim/accounting.invoiced-shipment-cost.v1/:approvalId";
+    public const string InvoicedShipmentCostWorkDecisionScreenId = "M-INVOICED-SHIPMENT-COST-WORK-DECISION";
+    public const string PurchaseCostDifferenceWorkDecisionCapabilityId = "accounting.purchase-cost-difference.work-decision";
+    public const string PurchaseCostDifferenceWorkDecisionRouteId = "accounting-purchase-cost-difference-work-decision";
+    public const string PurchaseCostDifferenceWorkDecisionRoutePath = "/onaylarim/accounting.purchase-cost-difference.v1/:approvalId";
+    public const string PurchaseCostDifferenceWorkDecisionScreenId = "M-PURCHASE-COST-DIFFERENCE-WORK-DECISION";
+    public const string NormalDraftWorkDecisionCapabilityId = "accounting.normal-journal-draft.work-decision";
+    public const string ManufacturingCostDifferenceWorkDecisionCapabilityId = "accounting.manufacturing-cost-difference.work-decision";
+    public const string InvoiceLineCogsCorrectionWorkDecisionCapabilityId = "accounting.invoice-line-cogs-correction.work-decision";
+    public const string ManufacturingCostDifferenceWorkDecisionRouteId = "accounting-manufacturing-cost-difference-work-decision";
+    public const string InvoiceLineCogsCorrectionWorkDecisionRouteId = "accounting-invoice-line-cogs-correction-work-decision";
+    public const string ManufacturingCostDifferenceWorkDecisionRoutePath = "/onaylarim/accounting.manufacturing-cost-difference.v1/:approvalId";
+    public const string InvoiceLineCogsCorrectionWorkDecisionRoutePath = "/onaylarim/accounting.invoice-line-cogs-correction.v1/:approvalId";
+    public const string ManufacturingCostDifferenceWorkDecisionScreenId = "M-MANUFACTURING-COST-DIFFERENCE-WORK-DECISION";
+    public const string InvoiceLineCogsCorrectionWorkDecisionScreenId = "M-INVOICE-LINE-COGS-CORRECTION-WORK-DECISION";
+    public const string PostingMappingWorkDecisionCapabilityId = "accounting.posting-mapping.work-decision";
+    public const string PostingMappingWorkDecisionRouteId = "accounting-posting-mapping-work-decision";
+    public const string PostingMappingWorkDecisionRoutePath = "/onaylarim/accounting.posting-mapping.v1/:approvalId";
+    public const string PostingMappingWorkDecisionScreenId = "M-POSTING-MAPPING-WORK-DECISION";
+    public const string ApprovedSourceCatalogWorkDecisionCapabilityId = "accounting.approved-source-catalog.work-decision";
+    public const string ApprovedSourceCatalogWorkDecisionRouteId = "accounting-approved-source-catalog-work-decision";
+    public const string ApprovedSourceCatalogWorkDecisionRoutePath = "/onaylarim/accounting.approved-source-catalog.v1/:approvalId";
+    public const string ApprovedSourceCatalogWorkDecisionScreenId = "M-APPROVED-SOURCE-CATALOG-WORK-DECISION";
+    public const string NormalDraftWorkDecisionRouteId = "accounting-normal-journal-draft-work-decision";
+    public const string NormalDraftWorkDecisionRoutePath = "/onaylarim/accounting.normal-journal-draft.v1/:approvalId";
+    public const string NormalDraftWorkDecisionScreenId = "M-NORMAL-JOURNAL-DRAFT-WORK-DECISION";
+
+    public const string PeriodOpeningWorkDecisionCapabilityId = "accounting.period-opening.work-decision";
+    public const string PeriodOpeningWorkDecisionRouteId = "accounting-period-opening-work-decision";
+    public const string PeriodOpeningWorkDecisionRoutePath = "/onaylarim/accounting.period-opening.v1/:approvalId";
+    public const string PeriodOpeningWorkDecisionScreenId = "M-PERIOD-OPENING-WORK-DECISION";
+    public const string PeriodReopeningWorkDecisionCapabilityId = "accounting.period-reopening.work-decision";
+    public const string PeriodReopeningWorkDecisionRouteId = "accounting-period-reopening-work-decision";
+    public const string PeriodReopeningWorkDecisionRoutePath = "/onaylarim/accounting.period-reopening.v1/:approvalId";
+    public const string PeriodReopeningWorkDecisionScreenId = "M-PERIOD-REOPENING-WORK-DECISION";
 
     // ACC-V1 journal reversal (#66/5827281417): propose and approve are two actions of two people.
+    public const string JournalReversalWorkDecisionCapabilityId = "accounting.journal-reversal.work-decision";
+    public const string JournalReversalWorkDecisionRouteId = "accounting-journal-reversal-work-decision";
+    public const string JournalReversalWorkDecisionRoutePath = "/onaylarim/accounting.journal-reversal.v1/:approvalId";
+    public const string JournalReversalWorkDecisionScreenId = "M-JOURNAL-REVERSAL-WORK-DECISION";
     public const string JournalReversalApproveScreenId = "M-04-REVERSAL-APPROVE";
     public const string JournalReversalProposeCapabilityId = "accounting.journal-reversals.propose";
     public const string JournalReversalApproveCapabilityId = "accounting.journal-reversals.approve";
@@ -231,8 +292,49 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
             Declaration(NormalDraftApproveCapabilityId, NormalDraftApproveRouteId, NormalDraftApproveRoutePath,
                 NormalDraftApproveScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
                 [NormalJournalPermissionNamesV1.DraftApprove], available: true),
+            // WP8's standalone purpose view reuses the native approval permission, not its general list/read surface.
+            // Source publication does not replace the train's real SQL/browser/CI/K3 acceptance.
+            Declaration(NormalDraftWorkDecisionCapabilityId, NormalDraftWorkDecisionRouteId, NormalDraftWorkDecisionRoutePath,
+                NormalDraftWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [NormalJournalPermissionNamesV1.DraftApprove], available: true),
+            Declaration(ManufacturingCostDifferenceWorkDecisionCapabilityId, ManufacturingCostDifferenceWorkDecisionRouteId, ManufacturingCostDifferenceWorkDecisionRoutePath,
+                ManufacturingCostDifferenceWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
+            Declaration(SourceVoucherWorkDecisionCapabilityId, SourceVoucherWorkDecisionRouteId, SourceVoucherWorkDecisionRoutePath,
+                SourceVoucherWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [NormalJournalPermissionNamesV1.DraftApprove], available: true),
+            Declaration(InventoryCostCancellationWorkDecisionCapabilityId, InventoryCostCancellationWorkDecisionRouteId, InventoryCostCancellationWorkDecisionRoutePath,
+                InventoryCostCancellationWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
+            Declaration(InvoicedShipmentCostWorkDecisionCapabilityId, InvoicedShipmentCostWorkDecisionRouteId, InvoicedShipmentCostWorkDecisionRoutePath,
+                InvoicedShipmentCostWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [NormalJournalPermissionNamesV1.DraftApprove], available: true),
+            Declaration(PurchaseCostDifferenceWorkDecisionCapabilityId, PurchaseCostDifferenceWorkDecisionRouteId, PurchaseCostDifferenceWorkDecisionRoutePath,
+                PurchaseCostDifferenceWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
+            Declaration(InvoiceLineCogsCorrectionWorkDecisionCapabilityId, InvoiceLineCogsCorrectionWorkDecisionRouteId, InvoiceLineCogsCorrectionWorkDecisionRoutePath,
+                InvoiceLineCogsCorrectionWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
+            Declaration(PostingMappingWorkDecisionCapabilityId, PostingMappingWorkDecisionRouteId, PostingMappingWorkDecisionRoutePath,
+                PostingMappingWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [AccountingPostingAccountMappingPermissionNamesV1.Activate], available: true),
+            Declaration(ApprovedSourceCatalogWorkDecisionCapabilityId, ApprovedSourceCatalogWorkDecisionRouteId, ApprovedSourceCatalogWorkDecisionRoutePath,
+                ApprovedSourceCatalogWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [ApprovedAccountingSourceCatalogPermissionNamesV1.Activate], available: true),
+            Declaration(PeriodOpeningWorkDecisionCapabilityId, PeriodOpeningWorkDecisionRouteId, PeriodOpeningWorkDecisionRoutePath,
+                PeriodOpeningWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [AccountingPermissionManifestV1.PeriodsApprove], available: true),
+            Declaration(PeriodReopeningWorkDecisionCapabilityId, PeriodReopeningWorkDecisionRouteId, PeriodReopeningWorkDecisionRoutePath,
+                PeriodReopeningWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [AccountingPermissionManifestV1.PeriodsReopen], available: true),
+            Declaration(JournalReversalWorkDecisionCapabilityId, JournalReversalWorkDecisionRouteId, JournalReversalWorkDecisionRoutePath,
+                JournalReversalWorkDecisionScreenId, ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
+                [AccountingJournalReversalPermissionNamesV1.Approve], available: true),
             Declaration(PostingQueuesCapabilityId, PostingQueuesRouteId, PostingQueuesRoutePath, PostingQueuesScreenId,
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.PostingQueuesRead], available: true),
+            Declaration(FiscalClassificationManageCapabilityId, FiscalClassificationManageCapabilityId, FiscalClassificationRoutePath,
+                "M-FISCAL-CLASSIFICATION", ShellCapabilityRoutePrecedence.Static,
+                [AccountingFiscalClassificationPermissionNamesV1.Manage], available: false),
             // M-06 Mizan: the real read route and screen exist (#456); walked by acc01 ACC01-09 over the fixture journal.
             Declaration(TrialBalanceCapabilityId, TrialBalanceRouteId, TrialBalanceRoutePath, TrialBalanceScreenId,
                 ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead], available: true),

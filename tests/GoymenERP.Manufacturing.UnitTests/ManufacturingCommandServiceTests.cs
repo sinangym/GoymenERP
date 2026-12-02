@@ -3186,6 +3186,11 @@ public sealed partial class ManufacturingCommandServiceTests
 
     private sealed class ThrowingLifecycleStore : IManufacturingPlanLifecycleStore
     {
+        public Task<ManufacturingApiResult<PlanViewV1>> ExecutePlanRejectionAsync(
+            Func<CancellationToken, Task<ManufacturingApiResult<PlanViewV1>>> execute,
+            Func<CancellationToken, Task> freshDecisionFence, CancellationToken cancellationToken = default) =>
+            execute(cancellationToken);
+
         public Task<ProductionPlan> RejectPlanAsync(Guid planId, long expectedVersion, Guid rejectedByUserId,
             DateTimeOffset rejectedAt, string reason, ManufacturingCommandMetadata metadata,
             CancellationToken cancellationToken = default) =>
@@ -3215,10 +3220,15 @@ public sealed partial class ManufacturingCommandServiceTests
             return written;
         }
 
-        public Task<T> ApproveAndAllocateAsync<T>(Guid planId, IReadOnlyDictionary<Guid, long> labelVersions,
+        public async Task<T> ApproveAndAllocateAsync<T>(Guid planId, IReadOnlyDictionary<Guid, long> labelVersions,
             Func<CancellationToken, Task<T>> approve, ManufacturingCommandMetadata metadata,
-            CancellationToken cancellationToken) =>
-            approve(cancellationToken);
+            Func<CancellationToken, Task> freshDecisionFence, CancellationToken cancellationToken)
+        {
+            await freshDecisionFence(cancellationToken);
+            var result = await approve(cancellationToken);
+            await freshDecisionFence(cancellationToken);
+            return result;
+        }
 
         public async Task<T> WriteAndReleaseAsync<T>(Guid planId, ManufacturingPlanAllocationReleaseReasonV1 reason,
             Func<CancellationToken, Task<T>> write, ManufacturingCommandMetadata metadata,
@@ -3860,8 +3870,11 @@ public sealed partial class ManufacturingCommandServiceTests
             return Task.FromResult(stored);
         }
 
+        public int RecordCommandCalls { get; private set; }
+
         public Task RecordCommandAsync(ManufacturingCommandRecord record, CancellationToken cancellationToken = default)
         {
+            RecordCommandCalls++;
             if (RecordCommandFault is { } fault)
             {
                 throw new ManufacturingStoreException(fault, "sentetik komut kaydı reddi");

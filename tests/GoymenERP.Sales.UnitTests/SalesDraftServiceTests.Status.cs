@@ -339,7 +339,7 @@ public sealed partial class SalesDraftServiceTests
         Assert.Equal("Draft", (await world.Service().GetDraftStatusAsync(created.Id)).Lifecycle.State);
         await world.Service().SubmitDraftAsync(created.Id, Command("2"), Metadata("k-submit"));
         Assert.Equal("Draft", (await world.Service().GetDraftStatusAsync(created.Id)).Lifecycle.State);
-        await world.Service().ApproveDraftAsync(created.Id, Command("3"), Metadata("k-approve"));
+        await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Id, Command("3"), Metadata("k-approve")));
         Assert.Equal("Active", (await world.Service().GetDraftStatusAsync(created.Id)).Lifecycle.State);
 
         // SAT-D32: a quantity revision archives the approved Rev.0; Rev.1 awaits re-approval, the order stays "Aktif" — but it is
@@ -380,7 +380,7 @@ public sealed partial class SalesDraftServiceTests
 
         // Rev.1 approved: now 2 kg is the approved quantity and the same shipments are partial against it.
         await world.Service().SubmitDraftAsync(approved.Draft.Id, Command("5"), Metadata("k-submit-1"));
-        await world.Service().ApproveDraftAsync(approved.Draft.Id, Command("6"), Metadata("k-approve-1"));
+        await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(approved.Draft.Id, Command("6"), Metadata("k-approve-1")));
         var reapproved = await world.Service().GetDraftStatusAsync(approved.Draft.Id);
         Assert.Equal(("Partial", "Rev.1", "2"), (reapproved.Realization.State, reapproved.Realization.BasisRevision,
             reapproved.Realization.Lines[0].Ordered));
@@ -391,7 +391,8 @@ public sealed partial class SalesDraftServiceTests
     {
         var created = (await world.Service().CreateDraftAsync(Request(lines: 2), Metadata("k-create"))).Detail.Draft;
         await world.Service().SubmitDraftAsync(created.Id, Command("3"), Metadata("k-submit"));
-        return (await world.Service().ApproveDraftAsync(created.Id, Command("4"), Metadata("k-approve"))).Detail;
+        return (await WithIndependentApproverAsync(world,
+            () => world.Service().ApproveDraftAsync(created.Id, Command("4"), Metadata("k-approve")))).Detail;
     }
 
     /// <summary>The SAT-D5 starting ladder as SYNTHETIC Settings data (1 / 2 / 3 %, version 3, from 2026-09-01, no end).</summary>

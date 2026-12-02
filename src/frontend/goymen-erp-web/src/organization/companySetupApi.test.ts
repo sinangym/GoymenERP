@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { sendCompanySetup } from './companySetupApi'
+import { readAdminCandidates, readSetupStatus, sendCompanySetup } from './companySetupApi'
 
 const id = 'aaaaaaaa-0000-0000-0000-000000000001'
 const request = { companyId: id, code: 'SENTETIK', legalName: 'SENTETIK şirket', vkn: '9000000033', expectedVersion: '0' as const, reason: 'SENTETIK talep' }
@@ -27,4 +27,19 @@ describe('KIM-D56 command transport', () => {
       .toEqual({ type: 'applied', replayed: true })
     expect(fetch.mock.calls[0]?.[1].headers).toMatchObject({ 'X-Company-Id': id, 'Idempotency-Key': 'SENTETIK-key' })
   })
+})
+
+it('keeps admin candidate decoding separate from setup-status observations', async () => {
+  const candidates = [{ userId: id, displayName: 'SENTETIK' }]
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(candidates), { status: 200 }))
+  vi.stubGlobal('fetch', fetch)
+  expect(await readAdminCandidates('SENTETIK')).toEqual({ kind: 'ready', data: candidates })
+  expect(fetch.mock.calls[0]?.[1].headers).not.toHaveProperty('X-Company-Id')
+})
+it('reads setup observations with only the explicit company context and strict source shape', async () => {
+  const value = { pageIndex: 0, hasMore: false, host: { productRuntimeEnabled: null, outboxDispatcherEnabled: false, accountingAdmissionEnabled: false }, items: [] }
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(value), { status: 200 }))
+  vi.stubGlobal('fetch', fetch)
+  expect(await readSetupStatus(0, id)).toEqual({ kind: 'ready', data: value })
+  expect(fetch.mock.calls[0]?.[1].headers).toMatchObject({ 'X-Company-Id': id })
 })

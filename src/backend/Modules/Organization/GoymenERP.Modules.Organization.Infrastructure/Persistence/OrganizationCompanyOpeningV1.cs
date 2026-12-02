@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GoymenERP.Modules.Organization.Infrastructure.Persistence;
 
-public sealed class OrganizationCompanyOpeningV1(OrganizationDbContext database, ICurrentUser currentUser,
+public sealed partial class OrganizationCompanyOpeningV1(OrganizationDbContext database, ICurrentUser currentUser,
     ICompanyContext companyContext, ICompanySetupGroupAuthorityV1 authority, IAuditEventCollector auditEvents,
     IAuditTransactionWriterV1 auditWriter, IRefusedAttemptRecorderV1 refusedAttempts, TimeProvider clock) : IOrganizationCompanyOpeningV1
 {

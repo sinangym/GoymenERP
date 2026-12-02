@@ -180,6 +180,7 @@ public static partial class CounterpartyEndpoints
                 ICounterpartyMutationRelationshipVerifier relationshipVerifier,
                 ICurrentUser currentUser,
                 ICompanyContext companyContext,
+                IErpAuthorityRevalidationService authority,
                 ICorrelationContext correlationContext,
                 HttpContext httpContext,
                 CancellationToken cancellationToken) =>
@@ -201,18 +202,31 @@ public static partial class CounterpartyEndpoints
                 return InvalidCommandMetadata();
             }
 
-            var execution = await service.CreateAsync(
-                command,
-                metadata,
-                cancellationToken);
-            var result = await ToPartyCreateHttpResultAsync(
-                execution.Response,
-                companyContext.CompanyId,
-                command,
-                relationshipVerifier,
-                cancellationToken);
-            ApplyReplayHeaders(httpContext, execution);
-            return result;
+            try
+            {
+                var execution = await service.CreateAsync(command, metadata, cancellationToken);
+                var result = await ToPartyCreateHttpResultAsync(execution.Response,
+                    command.TaxIdentityNumber is null ? companyContext.CompanyId : metadata.CompanyId,
+                    command, relationshipVerifier, cancellationToken);
+                // Relationship verification awaits its owner read after the native transaction has completed.
+                // Recheck the original context before releasing this atomic result, including immutable replays.
+                if (command.TaxIdentityNumber is not null)
+                    await RequireAtomicCreateReleaseAsync(metadata, currentUser, companyContext, authority, cancellationToken);
+                ApplyReplayHeaders(httpContext, execution);
+                return result;
+            }
+            catch (CounterpartyTaxIdentityInvalidException exception) when (command.TaxIdentityNumber is not null)
+            {
+                return TaxIdentityInvalid(exception.Message);
+            }
+            catch (UnauthorizedAccessException) when (command.TaxIdentityNumber is not null)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden);
+            }
+            catch (InvalidOperationException) when (command.TaxIdentityNumber is not null)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
         }).RequireCompanyContext()
             .RequireAuthorization(ErpPermissions.CounterpartyPartiesCreate)
             .WithIdempotencyContract(StatusCodes.Status201Created)
@@ -221,7 +235,9 @@ public static partial class CounterpartyEndpoints
             .Produces<CounterpartyMutationView>(StatusCodes.Status201Created)
             .ProducesErpBadRequest(
                 CounterpartyProblemCodesV1.ValidationFailed,
-                CounterpartyProblemCodesV1.CommandMetadataInvalid)
+                CounterpartyProblemCodesV1.CommandMetadataInvalid,
+                CounterpartyProblemCodesV1.TaxIdentityInvalid)
+            .ProducesErpServiceUnavailable()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpConflict(
                 CounterpartyProblemCodesV1.IdempotencyConflict,
@@ -360,8 +376,10 @@ public static partial class CounterpartyEndpoints
         MapDeactivationEndpoints(group);
 
         MapContactInformationEndpoints(group);
+        MapPartyIbanEndpoints(group);
         MapTaxIdentityEndpoints(group);
         MapTradeNameEndpoints(group);
+        MapGroupCompanyLinkEndpoints(group);
         MapLegalNameEndpoints(group);
         MapPartyMergeEndpoints(group);
         MapCustomerGroupEndpoints(group);
@@ -523,6 +541,29 @@ public static partial class CounterpartyEndpoints
             response.Conflict);
     }
 
+    private static async Task RequireAtomicCreateReleaseAsync(CounterpartyCommandMetadata metadata,
+        ICurrentUser user, ICompanyContext company, IErpAuthorityRevalidationService authority, CancellationToken token)
+    {
+        foreach (var permission in new[] { ErpPermissions.CounterpartyPartiesCreate,
+            ErpPermissions.CounterpartyPartiesRead, CounterpartyTaxIdentityPermissionsV1.Update })
+        {
+            RequireContext();
+            var scope = await authority.RevalidatePermissionScopeAsync(permission, metadata.CompanyId, token);
+            token.ThrowIfCancellationRequested();
+            RequireContext();
+            if (!scope.IsGranted || !scope.IsCompanyWide)
+                throw new UnauthorizedAccessException("Atomic create response authority changed.");
+        }
+        void RequireContext()
+        {
+            token.ThrowIfCancellationRequested();
+            if (!user.IsAuthenticated || string.IsNullOrWhiteSpace(user.UserId) || user.UserId != metadata.ActorId
+                || !company.IsResolved || metadata.CompanyId == Guid.Empty || company.CompanyId != metadata.CompanyId
+                || !user.CanAccessCompany(metadata.CompanyId))
+                throw new UnauthorizedAccessException("Atomic create response context changed.");
+        }
+    }
+
     private static async Task<IResult> ToPartyCreateHttpResultAsync(
         CounterpartyCommandResponse response,
         Guid activeCompanyId,
@@ -540,7 +581,8 @@ public static partial class CounterpartyEndpoints
             var resource = CounterpartyMutationViewProjector.ProjectPartyCreate(
                 response.Resource,
                 activeCompanyId,
-                submittedCommand);
+                submittedCommand,
+                response.CreatedTaxIdentityEvidence);
             await RequireVerifiedMutationRelationshipAsync(
                 resource,
                 relationshipVerifier,

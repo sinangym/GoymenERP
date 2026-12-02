@@ -370,10 +370,13 @@ public sealed partial class StockLedgerTests
     public void Ledger_offers_no_way_to_set_a_quantity_directly()
     {
         // Balances only change by applying a movement.
+        Assert.Equal(typeof(StockPhysicalQuantityV1),
+            typeof(StockLedger).GetMethod(nameof(StockLedger.PhysicalQuantityAt))!.ReturnType);
         var writable = typeof(StockLedger).GetMethods()
             .Where(method => method.DeclaringType == typeof(StockLedger) && !method.IsSpecialName && !method.IsStatic)
             .Select(method => method.Name)
             .Where(name => name != nameof(StockLedger.QuantityAt)
+                && name != nameof(StockLedger.PhysicalQuantityAt)
                 && name != nameof(StockLedger.PhysicalTotal)
                 && name != nameof(StockLedger.FreeTotal)
                 && name != nameof(StockLedger.PiecesAt)

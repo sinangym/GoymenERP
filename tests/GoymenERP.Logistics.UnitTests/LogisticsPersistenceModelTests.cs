@@ -58,6 +58,12 @@ public sealed class LogisticsPersistenceModelTests
             && check.Sql.Contains("[Loaded] <= [Instructed]+[ApprovedPlanExcess] AND [Shipped] <= [Loaded] AND [Delivered] <= [Shipped]", StringComparison.Ordinal));
         var shares = designModel.FindEntityType(typeof(LoadingShareRow))!;
         Assert.True(shares.GetIndexes().Single(index => index.GetDatabaseName() == "UX_LoadingShares_ShareId").IsUnique);
+        var companyShare = shares.GetIndexes().Single(index => index.GetDatabaseName() == "UX_LoadingShares_CompanyId_ShareId");
+        Assert.True(companyShare.IsUnique);
+        Assert.Equal(["CompanyId", "ShareId"], companyShare.Properties.Select(property => property.Name).ToArray());
+        Assert.Null(companyShare.GetFilter()); // Cancelled instructions keep reserving the identity (LOJ-D21).
+        Assert.Contains(shares.GetKeys(), key => key.Properties.Select(property => property.Name)
+            .SequenceEqual(["CompanyId", "InstructionId", "ShareId"])); // PlanExcess composite FK remains valid.
         Assert.Equal(3, shares.FindProperty(nameof(LoadingShareRow.Quantity))!.GetScale());
         var instructions = designModel.FindEntityType(typeof(LoadingInstructionRow))!;
         Assert.True(instructions.FindProperty(nameof(LoadingInstructionRow.Version))!.IsConcurrencyToken);
@@ -163,7 +169,7 @@ public sealed class LogisticsPersistenceModelTests
             && check.Sql == LogisticsDbContext.ShareQuantityKgCheck);
         Assert.Contains(lines.GetCheckConstraints(), check => check.Name == "CK_DispatchNoteLines_QuantityKg"
             && check.Sql == LogisticsDbContext.DispatchNoteLineQuantityKgCheck);
-        Assert.EndsWith("_AddLogisticsPieceLineKilograms", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddLogisticsPieceLineKilograms", StringComparison.Ordinal));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddLogisticsPieceLineKilograms();
@@ -173,6 +179,33 @@ public sealed class LogisticsPersistenceModelTests
         Assert.Contains("[QuantityKg] IS NOT NULL", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("THROW 52052,", guard.Sql, StringComparison.Ordinal);
         Assert.Single(down.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+    }
+
+    [Fact]
+    public void Company_share_identity_migration_preflights_existing_collisions_and_refuses_history_losing_rollback()
+    {
+        using var context = Context();
+        Assert.EndsWith("_AddCompanyWideLoadingShareIdentity", context.Database.GetMigrations().SkipLast(1).Last(), StringComparison.Ordinal);
+        Assert.EndsWith("_AddCustomerReturnWeighing", context.Database.GetMigrations().Last(), StringComparison.Ordinal);
+        Assert.False(context.Database.HasPendingModelChanges());
+        var migration = new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddCompanyWideLoadingShareIdentity();
+        var up = migration.UpOperations;
+        var preflight = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(up[0]);
+        Assert.Contains("GROUP BY [CompanyId], [ShareId]", preflight.Sql, StringComparison.Ordinal);
+        Assert.Contains("HAVING COUNT_BIG(*) > 1", preflight.Sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 52350,", preflight.Sql, StringComparison.Ordinal);
+        Assert.Single(up.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        var index = Assert.Single(up.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateIndexOperation>());
+        Assert.Equal("UX_LoadingShares_CompanyId_ShareId", index.Name);
+        Assert.Equal(["CompanyId", "ShareId"], index.Columns);
+        Assert.True(index.IsUnique);
+        Assert.Null(index.Filter);
+        var down = migration.DownOperations;
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(down[0]);
+        Assert.Contains("THROW 52351,", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("FROM [logistics].[LoadingShares]", guard.Sql, StringComparison.Ordinal);
+        Assert.Single(down.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropIndexOperation>(down[1]);
     }
 
     [Fact]
@@ -874,8 +907,8 @@ public sealed class LogisticsPersistenceModelTests
         var provider = new LogisticsShellCapabilityProvider();
         var declarations = provider.GetDeclarations().Where(item =>
             !item.CapabilityId.StartsWith("logistics.subcontract-deliveries.", StringComparison.Ordinal)).ToList();
-        Assert.Equal("1.6", provider.ContractVersion);
-        Assert.Equal(14, declarations.Count);
+        Assert.Equal("1.17", provider.ContractVersion);
+        Assert.Equal(19, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(
             declaration.CapabilityId is not (LogisticsShellCapabilityProvider.PlanExcessPrepareCapabilityId
                 or LogisticsShellCapabilityProvider.PlanExcessApproveCapabilityId), declaration.ImplementationAvailable));
@@ -884,14 +917,18 @@ public sealed class LogisticsPersistenceModelTests
         Assert.Equal([LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.LoadsRecord], excessPrepare.RequiredPermissions);
         Assert.Equal(
             [
+                ("logistics.customer-return.work-decision", "/onaylarim/logistics.customer-return.v1/:approvalId", LogisticsPermissionManifestV1.CustomerReturnsDecision),
+                ("logistics.dispatch-note.work-decision", "/onaylarim/logistics.dispatch-note.v1/:approvalId", LogisticsPermissionManifestV1.DispatchNotesApprove),
                 ("logistics.instructions.create", "/lojistik/yukleme-talimatlari/yeni", LogisticsPermissionManifestV1.InstructionsCreate),
                 ("logistics.instructions.detail", "/lojistik/yukleme-talimatlari/:instructionId", LogisticsPermissionManifestV1.InstructionsRead),
                 ("logistics.instructions.list", "/lojistik/yukleme-talimatlari", LogisticsPermissionManifestV1.InstructionsRead),
                 // AT-025: the operations work list's two separate sections, each behind its own read name.
                 ("logistics.operations-work.purchase", "/lojistik/operasyon-isleri/satinalma", LogisticsPermissionManifestV1.OperationsPurchaseWorkRead),
                 ("logistics.operations-work.sales", "/lojistik/operasyon-isleri/satis", LogisticsPermissionManifestV1.OperationsSalesWorkRead),
+                ("logistics.plan-excess.work-decision", "/onaylarim/logistics.plan-excess.v1/:approvalId", LogisticsPermissionManifestV1.ShipmentPlanExcessApprove),
                 ("logistics.shipments.plan-excess.approve", "/lojistik/plan-ustu-sevk-onay", LogisticsPermissionManifestV1.ShipmentPlanExcessApprove),
                 ("logistics.transfer-departures.record", "/lojistik/transfer-cikislari", LogisticsPermissionManifestV1.TransferDeparturesRecord),
+                ("logistics.weighing-difference.work-decision", "/onaylarim/logistics.weighing-difference.v1/:approvalId", LogisticsPermissionManifestV1.WeighingDifferencesApprove),
             ],
             declarations.Where(declaration => declaration.ParentCapabilityId is null)
                 .Select(declaration => (declaration.CapabilityId, declaration.RoutePath, declaration.RequiredPermissions.Single()))
@@ -900,8 +937,7 @@ public sealed class LogisticsPersistenceModelTests
         Assert.Equal("logistics.shipments.record", LogisticsPermissionManifestV1.ShipmentsRecord);
         Assert.Equal("logistics.deliveries.record", LogisticsPermissionManifestV1.DeliveriesRecord);
         Assert.Equal(22, LogisticsPermissionManifestV1.Names.Distinct(StringComparer.Ordinal).Count());
-        // AT-055: the dispatch note's three names (prepare, approve, cancel), each its own and, like the weighbridge record, with no
-        // shell declaration (server-measured commands on the detail).
+        // The native detail commands remain unchanged. Only approve has an additional, published purpose route.
         Assert.Equal("logistics.dispatch-notes.create", LogisticsPermissionManifestV1.DispatchNotesCreate);
         Assert.Equal("logistics.dispatch-notes.approve", LogisticsPermissionManifestV1.DispatchNotesApprove);
         Assert.Equal("logistics.dispatch-notes.cancel", LogisticsPermissionManifestV1.DispatchNotesCancel);
@@ -909,28 +945,40 @@ public sealed class LogisticsPersistenceModelTests
                      LogisticsPermissionManifestV1.DispatchNotesCancel })
         {
             Assert.Contains(name, LogisticsPermissionManifestV1.Names);
-            Assert.DoesNotContain(declarations, declaration => declaration.RequiredPermissions.Contains(name));
+            if (name == LogisticsPermissionManifestV1.DispatchNotesApprove)
+            {
+                var purpose = Assert.Single(declarations, declaration => declaration.RequiredPermissions.Contains(name));
+                Assert.Equal(LogisticsShellCapabilityProvider.DispatchNoteWorkDecisionCapabilityId, purpose.CapabilityId);
+                Assert.True(purpose.ImplementationAvailable); Assert.Null(purpose.ParentCapabilityId);
+            }
+            else Assert.DoesNotContain(declarations, declaration => declaration.RequiredPermissions.Contains(name));
         }
-        // AT-053: the weighbridge record has its own name and, like recording a load, no shell declaration (a server-measured command on the detail).
+        // AT-053 remains a server command; LOJ-D22 adds a distinct paired customer-return detail control.
         Assert.Equal("logistics.weighings.record", LogisticsPermissionManifestV1.WeighingsRecord);
-        Assert.DoesNotContain(declarations, declaration => declaration.RequiredPermissions.Contains(LogisticsPermissionManifestV1.WeighingsRecord));
+        Assert.Equal(LogisticsShellCapabilityProvider.CustomerReturnsWeighingRecordCapabilityId,
+            Assert.Single(declarations, declaration => declaration.RequiredPermissions.Contains(LogisticsPermissionManifestV1.WeighingsRecord)).CapabilityId);
         // Master v3 §27.8: L-02 is the instruction list, L-03 the new/edit workspace; the detail is a view of one L-02 row.
         Assert.Equal(
             [
+                ("logistics.customer-return.work-decision", "L-CUSTOMER-RETURN-WORK-DECISION"),
                 ("logistics.customer-returns.approve", "L-02-DETAIL"),
                 ("logistics.customer-returns.read", "L-02-DETAIL"),
+                ("logistics.customer-returns.record-weighing", "L-02-DETAIL"),
                 ("logistics.customer-returns.reject", "L-02-DETAIL"),
                 ("logistics.customer-returns.request", "L-02-DETAIL"),
                 ("logistics.deliveries.record", "L-02-DETAIL"),
+                ("logistics.dispatch-note.work-decision", "L-DISPATCH-NOTE-WORK-DECISION"),
                 ("logistics.instructions.create", "L-03"),
                 ("logistics.instructions.detail", "L-02-DETAIL"),
                 ("logistics.instructions.list", "L-02"),
                 ("logistics.operations-work.purchase", "L-09"),
                 ("logistics.operations-work.sales", "L-01"),
+                ("logistics.plan-excess.work-decision", "L-PLAN-EXCESS-WORK-DECISION"),
                 ("logistics.shipments.plan-excess.approve", "L-PLAN-EXCESS-APPROVE"),
                 ("logistics.shipments.plan-excess.prepare", "L-02-DETAIL"),
                 ("logistics.shipments.record", "L-02-DETAIL"),
                 ("logistics.transfer-departures.record", "STK-S8-DEPARTURE"),
+                ("logistics.weighing-difference.work-decision", "L-WEIGHING-DIFFERENCE-WORK-DECISION"),
             ],
             declarations.OrderBy(declaration => declaration.CapabilityId, StringComparer.Ordinal)
                 .Select(declaration => (declaration.CapabilityId, declaration.ScreenId)).ToArray());

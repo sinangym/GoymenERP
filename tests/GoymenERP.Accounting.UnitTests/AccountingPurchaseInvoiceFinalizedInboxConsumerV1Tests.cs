@@ -14,6 +14,20 @@ public sealed class AccountingPurchaseInvoiceFinalizedInboxConsumerV1Tests
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [Fact]
+    public void Frozen_quantity_proof_is_preserved_and_bad_line_identity_cannot_be_admitted()
+    {
+        var payload = Payload(); var line = payload.Lines![0]!;
+        var proof = new AccountingSourceDocumentQuantityProofV1(line.LineId, Guid.NewGuid(), Guid.NewGuid(), 10.125m, Guid.NewGuid(), 7, 3);
+        var read = AccountingPurchaseInvoiceFinalizedInboxConsumer.Read(Event(payload with { Lines = [line with { QuantityProof = proof }] }), Context());
+        Assert.Equal(proof, Assert.Single(read.Lines).QuantityProof);
+        foreach (var invalid in new[] { proof with { SourceLineId = Guid.NewGuid() }, proof with { UnitProfileVersion = 0 },
+            proof with { QuantityScale = 2 }, proof with { ProductId = Guid.Empty } })
+            Assert.Throws<OutboxPermanentFailureException>(() => AccountingPurchaseInvoiceFinalizedInboxConsumer.Read(
+                Event(payload with { Lines = [line with { QuantityProof = invalid }] }), Context()));
+        Assert.Null(Assert.Single(AccountingPurchaseInvoiceFinalizedInboxConsumer.Read(Event(payload), Context()).Lines).QuantityProof);
+    }
+
+    [Fact]
     public void Expense_identity_uses_only_the_explicit_expense_mapping_and_preserves_frozen_source_amounts()
     {
         var source = Payload();

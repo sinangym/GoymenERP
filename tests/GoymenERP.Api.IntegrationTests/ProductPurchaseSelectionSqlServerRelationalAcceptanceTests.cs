@@ -29,6 +29,23 @@ public sealed class ProductPurchaseSelectionSqlServerRelationalAcceptanceTests
     private static ProductPurchaseSelectionV1 Selection => new(ProductId, "2", UnitId, On);
 
     [SqlServerFact]
+    public async Task Unordered_product_form_uses_only_record_authority_with_native_sql_owners_and_late_revoke()
+    {
+        await using var run = await Run.StartAsync(ErpPermissions.PurchasingGoodsReceiptsRecord);
+        await using var scope = run.Request();
+        var owner = scope.ServiceProvider.GetRequiredService<IProductUnorderedAcceptanceSelectionV1>();
+        var answer = await owner.EvaluateAsync(Selection, default);
+        Assert.NotNull(answer.Snapshot); Assert.Empty(answer.Errors);
+        Assert.Equal(ProductId, Assert.Single((await owner.SearchAsync(new("SYNS04", On, 1), default)).Items).ProductId);
+        var ordinary = scope.ServiceProvider.GetRequiredService<IProductPurchaseEligibilityV1>();
+        Assert.Equal(403, (await Assert.ThrowsAsync<ProductOperationException>(() => ordinary.EvaluateAsync(Selection, default))).StatusCode);
+        var database = scope.ServiceProvider.GetRequiredService<ProductDbContext>();
+        Assert.True(database.Database.IsSqlServer()); Assert.Empty(database.ChangeTracker.Entries());
+        await run.RevokeAsync();
+        Assert.Equal(403, (await Assert.ThrowsAsync<ProductOperationException>(() => owner.EvaluateAsync(Selection, default))).StatusCode);
+    }
+
+    [SqlServerFact]
     public async Task Real_purchase_record_family_profile_and_bounded_candidates_are_read_without_writes()
     {
         await using var run = await Run.StartAsync();
@@ -159,7 +176,7 @@ public sealed class ProductPurchaseSelectionSqlServerRelationalAcceptanceTests
     private sealed class Run(SqlServerRelationalApiFactory factory, User user, Guid actor) : IAsyncDisposable
     {
         public User User => user;
-        public static async Task<Run> StartAsync()
+        public static async Task<Run> StartAsync(string selectionPermission = ProductPermissionManifestV1.OperationalSelectionRead)
         {
             var actor = Guid.NewGuid();
             var user = new User(actor);
@@ -197,7 +214,7 @@ public sealed class ProductPurchaseSelectionSqlServerRelationalAcceptanceTests
                     var identity = setup.ServiceProvider.GetRequiredService<IdentityDbContext>();
                     var roleId = Guid.NewGuid();
                     var role = new RoleDefinition(roleId, $"PURCHASE-{roleId:N}", "Synthetic purchase SQL selection", true);
-                    role.AddPermission(ProductPermissionManifestV1.OperationalSelectionRead);
+                    role.AddPermission(selectionPermission);
                     var assignment = new RoleAssignment(Guid.NewGuid(), actor, roleId, TestCompanyIds.CompanyA,
                         DateTimeOffset.UtcNow.AddMinutes(-1), null, approvedByUserId: null);
                     assignment.AddScope(AccessScopeType.Company, TestCompanyIds.CompanyA);

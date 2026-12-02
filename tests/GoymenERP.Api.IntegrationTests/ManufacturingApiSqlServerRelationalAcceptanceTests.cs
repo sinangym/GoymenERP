@@ -63,7 +63,7 @@ internal static class ManufacturingHttpClientExtensions
 /// real company-scoped Inventory labels with physical positions and exact label versions. A positive
 /// answer here is API evidence, not a production outcome.
 /// </summary>
-public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
+public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const string Base = "/api/v1/manufacturing";
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
@@ -1303,7 +1303,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         public DateOnly UtcToday => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
         public static async Task<Run> StartAsync(bool useSqlSettings = false, DateTimeOffset? clockAt = null,
-            bool seedUnservedCompany = false)
+            bool seedUnservedCompany = false, Action<string>? safeDiagnosticOutput = null)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(
                 SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
@@ -1351,7 +1351,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
                     services.AddSingleton<ISettingsManufacturingToleranceProviderV1,
                         SyntheticManufacturingToleranceProvider>();
                 }
-            }, databaseName: databaseName);
+            }, databaseName: databaseName, safeDiagnosticOutput: safeDiagnosticOutput);
             var run = new Run(baseConnectionString, factory, clock);
             // The host migrates Organization first and Manufacturing after it.
             using var client = factory.CreateClient();
@@ -1618,6 +1618,13 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
                 InventoryMetadata(writer)));
         }
 
+        // Keep the native HTTP assertion in one source-backed frame; the safe CI receipt
+        // can report its closed status pair without printing an error body or request.
+        private static void RequireCreated(HttpResponseMessage response)
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+
         /// <summary>An approved plan of one roll and its open order in company A, through the API.</summary>
         public async Task<(Guid OrderId, Guid Roll)> OpenOrderAsync(
             string user,
@@ -1628,7 +1635,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
             var roll = await StockedLabelAsync($"SYN-MFG-ORDER-{Guid.NewGuid():N}", costedInput);
             var plan = new SavePlanRequestV1(Guid.NewGuid(), await WorkCenterOfKindAsync(CompanyA, process.ToString()),
                 [new PlannedInputRequestV1(roll.Id, "1000", roll.Version)], null);
-            Assert.Equal(HttpStatusCode.Created, (await client.PostWithKeyAsync($"{Base}/plans", plan)).StatusCode);
+            RequireCreated(await client.PostWithKeyAsync($"{Base}/plans", plan));
             await EnterTerminAsync(plan.PlanId);
             Assert.Equal(HttpStatusCode.OK, (await (await ApproverAsync(CompanyA)).PostWithKeyAsync($"{Base}/plans/{plan.PlanId}/approval",
                 new ApprovePlanRequestV1(1))).StatusCode);
@@ -1962,7 +1969,9 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
             }
 
             await Factory.DisposeAsync();
-            SqlConnection.ClearAllPools();
+            // This fixture owns only its synthetic database; parallel tests retain their pools.
+            using var poolKey = new SqlConnection(Factory.DatabaseConnectionString);
+            SqlConnection.ClearPool(poolKey);
             await using var connection = new SqlConnection(baseConnectionString);
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();

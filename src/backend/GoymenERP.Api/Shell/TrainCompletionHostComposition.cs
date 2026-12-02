@@ -8,6 +8,9 @@ using GoymenERP.Api.ProductRuntime;
 using GoymenERP.Api.ManufacturingRuntime;
 using GoymenERP.Api.PurchasingRuntime;
 using GoymenERP.Api.WorkRuntime;
+using GoymenERP.Api.Ai.ScheduledTasks;
+using GoymenERP.Modules.AiKnowledge.Domain;
+using GoymenERP.Modules.AiKnowledge.Infrastructure.ScheduledTasks;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Inbox;
@@ -42,8 +45,13 @@ public static class TrainCompletionHostComposition
         services.AddSettingsFinancePolicyRuntime();
         services.AddPurchaseInvoiceFinanceAdmissionHost();
         services.AddPurchaseServiceOrderHostV1();
+        services.AddScoped<IPurchaseUnorderedAcceptanceDocumentReadV1, PurchaseUnorderedAcceptanceDocumentReadV1>();
+        services.AddScoped<PurchaseUnorderedAcceptanceReadHostV1>();
+        services.AddScoped<PurchaseUnorderedPhysicalReceiptStoreV1>();
+        services.AddScoped<IPurchaseUnorderedPhysicalReceiptServiceV1, PurchaseUnorderedPhysicalReceiptHostV1>();
         services.AddInventoryTransferPolicyHostPorts();
         services.AddFinancePartyBalanceTransfersV1();
+        services.AddFinanceBankStatementImportsV1();
         services.AddAccountingInvoiceLineCogsRuntime();
         services.AddScoped<IAccountingCogsAccountResolverV1, AccountingCogsAccountResolverV1>();
         services.AddScoped<IAccountingInventoryCostSourceReaderV1, AccountingInventoryCostSourceReaderV1>();
@@ -52,6 +60,8 @@ public static class TrainCompletionHostComposition
         services.AddScoped<IPostedPurchaseShipmentCostReaderV1, PurchasePostedCostAttributionStoreV1>();
         services.AddScoped<IAccountingInventoryCostStoreV1, AccountingInventoryCostStoreV1>();
         services.AddScoped<AccountingInventoryCostServiceV1>();
+        services.AddScoped<IAccountingInventoryCostDecisionReadV1>(provider => provider.GetRequiredService<AccountingInventoryCostServiceV1>());
+        services.AddScoped<IAccountingInventoryCostCancellationDecisionReadV1>(provider => provider.GetRequiredService<AccountingInventoryCostServiceV1>());
         services.AddWorkInboxConsumer<AccountingInventoryCostInboxConsumerV1>(AccountingInventoryCostInboxV1.ConsumerName,
             AccountingInventoryCostInboxV1.Subscriptions.ToArray());
         services.AddInventoryPurchaseInvoiceCostsV1();
@@ -92,6 +102,13 @@ public static class TrainCompletionHostComposition
         services.AddWorkOutboxEventSource<SalesOutboxEventSourceV1>(SalesOutboxContractV1.SourceName,
             SalesOutboxContractV1.Publishes.ToArray());
         services.AddWorkNotificationHostV1(InventoryOutboxContractV1.SourceName, AccountingPurchaseInvoiceFinalizedInboxV1.SourceName);
+        services.AddWorkOutboxEventSource<AccountingCostProposalStaleOutboxSourceV1>(AccountingCostProposalStaleEventV1.SourceName,
+            new WorkOutboxEventTypeV1(AccountingCostProposalStaleEventV1.EventType, 1));
+        services.AddAccountingCostProposalStaleNotificationHostV1();
+        services.AddWorkOutboxEventSource<AiScheduledTaskStoppedOutboxSourceV1>(AiScheduledTaskStoppedEventV1.SourceName,
+            new WorkOutboxEventTypeV1(AiScheduledTaskStoppedEventV1.EventType, 1));
+        services.AddWorkInboxConsumer<AiScheduledTaskStoppedNotificationConsumerV1>("work.ai-scheduled-task-stopped",
+            new WorkInboxSubscriptionV1(AiScheduledTaskStoppedEventV1.SourceName, AiScheduledTaskStoppedEventV1.EventType, 1));
         services.AddWorkInboxConsumer<InventoryPurchaseInvoiceCostInboxConsumerV1>(InventoryPurchaseInvoiceCostInboxV1.ConsumerName,
             InventoryPurchaseInvoiceCostInboxV1.Subscriptions.ToArray());
         services.AddWorkInboxConsumer<ManufacturingCostDifferenceInboxConsumerV1>(ManufacturingCostDifferenceInboxV1.ConsumerName,

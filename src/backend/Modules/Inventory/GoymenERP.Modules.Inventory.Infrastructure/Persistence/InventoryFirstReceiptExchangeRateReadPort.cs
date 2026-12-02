@@ -125,7 +125,8 @@ internal sealed class InventoryFirstReceiptExchangeRateReadPort(InventoryDbConte
                 && x.Id == creator.TransformationId, cancellationToken);
             RequireCompany();
             if (header is null || header.OccurredAtUtc.Offset != TimeSpan.Zero
-                || creator.LabelVersion < 1 || label.Version < creator.LabelVersion || creator.QuantityKg <= 0)
+                || creator.QuantityKind != 1 || creator.StoredQuantityKg is not > 0m
+                || creator.LabelVersion < 1 || label.Version < creator.LabelVersion)
                 return Unreadable(current);
             // A Manufacturing output's own Receipt normally answered above. A missing Receipt is not a repack inheritance.
             if (header.Kind == (int)InventoryLabelTransformationKind.Manufacturing) return Unreadable(current);
@@ -136,6 +137,8 @@ internal sealed class InventoryFirstReceiptExchangeRateReadPort(InventoryDbConte
             RequireCompany();
             rowCount += inputs.Count + outputs.Count;
             if (rowCount > MaximumRows || inputs.Count == 0 || outputs.Count == 0
+                || inputs.Any(x => x.QuantityKind != 1 || x.StoredQuantityKg is not > 0m)
+                || outputs.Any(x => x.QuantityKind != 1 || x.StoredQuantityKg is not > 0m)
                 || inputs.Any(x => x.QuantityKg <= 0 || x.LabelVersion < 1 || x.LabelId == Guid.Empty)
                 || outputs.Any(x => x.QuantityKg <= 0 || x.LabelVersion < 1 || x.LabelId == Guid.Empty)
                 || !inputs.Select(x => x.Sequence).SequenceEqual(Enumerable.Range(1, inputs.Count))

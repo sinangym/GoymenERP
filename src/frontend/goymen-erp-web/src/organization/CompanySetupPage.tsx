@@ -1,3 +1,4 @@
+import { CompanySetupStatusPanel } from './CompanySetupStatusPanel'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Button } from '../ui/Button'
@@ -46,6 +47,7 @@ export function CompanySetupPage() {
   return <CompanySetupWorkspace key={`${shell.sessionEpoch}:${shell.requestFenceGeneration}`} />
 }
 function CompanySetupWorkspace() {
+  const shell = useShellState()
   const boundary = useAuthBoundary()
   const [view, setView] = useState<RemoteViewState<SetupData>>({ kind: 'initial-loading' })
   const [reload, setReload] = useState(0)
@@ -159,6 +161,7 @@ function CompanySetupWorkspace() {
     <h1 id="company-setup-heading">{T.title}</h1><p>{T.lead}</p><Link to="/">{T.home}</Link>
     {notice && <p role="status">{notice}</p>}
     {view.kind !== 'ready' ? <StateBlock state={view} subject={T.title} onRetry={refresh} /> : <>
+      {view.data.capabilities.canAssignFirstAdmin && <CompanySetupStatusPanel key={`${JSON.stringify(boundary.capture())}:${shell.routeEntryGeneration}:${shell.activeContext?.companyId ?? ''}`} companyId={shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId ?? undefined : undefined} />}
       {storageKey(view.data.identity) === null && <p role="alert">{T.session}</p>}
       {commandState && <StateBlock state={commandState} subject={T.title} />}
       {pending !== null && <Button type="button" disabled={busy} onClick={() => { if (view.kind === 'ready') void send(pending, view.data.identity) }}>{busy ? T.busy : T.retry}</Button>}

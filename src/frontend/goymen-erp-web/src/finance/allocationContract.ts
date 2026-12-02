@@ -1,3 +1,4 @@
+import { isDateOnly } from './dateOnly'
 import type { Decoded, ValidationIssue } from './contract'
 
 export type FinanceAllocationStatus = 'Active' | 'Released'
@@ -19,6 +20,8 @@ export interface FinanceAllocation {
   readonly releaseReason: string | null
   readonly allocationPartyId?: string
   readonly allocationAccountId?: string
+  readonly economicDate?: string | null
+  readonly releaseEconomicDate?: string | null
 }
 
 export type FinanceAllocationCommandResult =
@@ -47,6 +50,7 @@ export interface CreateFinanceAllocationRequest {
   readonly reason: string
   readonly allocationPartyId?: string
   readonly allocationAccountId?: string
+  readonly economicDate?: string
 }
 
 export interface ReleaseFinanceAllocationRequest {
@@ -54,6 +58,7 @@ export interface ReleaseFinanceAllocationRequest {
   readonly expectedAllocationVersion: string
   readonly expectedOpenItemVersion: string
   readonly reason: string
+  readonly economicDate?: string
 }
 
 export interface FinanceAllocationPage {
@@ -112,6 +117,8 @@ export function decodeFinanceAllocation(value: unknown, companyId: string): Deco
     'id', 'companyId', 'sourceId', 'openItemId', 'currencyId', 'amount', 'status', 'version', 'reason',
     'createdBy', 'createdAtUtc', 'releasedBy', 'releasedAtUtc', 'releaseReason',
     ...(source.allocationPartyId === undefined && source.allocationAccountId === undefined ? [] : ['allocationPartyId', 'allocationAccountId']),
+    ...(Object.hasOwn(source, 'economicDate') ? ['economicDate'] : []),
+    ...(Object.hasOwn(source, 'releaseEconomicDate') ? ['releaseEconomicDate'] : []),
   ])) return FAIL
   if (!guid(source.id) || !guid(source.companyId) || source.companyId !== companyId || !guid(source.sourceId) ||
       !guid(source.openItemId) || !guid(source.currencyId) || !text(source.amount) || !AMOUNT.test(source.amount) ||
@@ -121,6 +128,11 @@ export function decodeFinanceAllocation(value: unknown, companyId: string): Deco
 
   if ((source.allocationPartyId !== undefined || source.allocationAccountId !== undefined)
     && (!guid(source.allocationPartyId) || !guid(source.allocationAccountId))) return FAIL
+  for (const field of ['economicDate', 'releaseEconomicDate'] as const) {
+    const value = source[field]
+    if (Object.hasOwn(source, field) && value !== null && (typeof value !== 'string' || !isDateOnly(value))) return FAIL
+  }
+  if (source.status === 'Active' && source.releaseEconomicDate != null) return FAIL
   const releasedBy = source.releasedBy === null ? null : text(source.releasedBy) ? source.releasedBy : undefined
   const releasedAtUtc = source.releasedAtUtc === null ? null : instant(source.releasedAtUtc) ? source.releasedAtUtc : undefined
   const releaseReason = source.releaseReason === null ? null : text(source.releaseReason) ? source.releaseReason : undefined
@@ -133,6 +145,8 @@ export function decodeFinanceAllocation(value: unknown, companyId: string): Deco
     currencyId: source.currencyId, amount: source.amount, status: source.status, version: source.version,
     reason: source.reason, createdBy: source.createdBy, createdAtUtc: source.createdAtUtc,
     releasedBy, releasedAtUtc, releaseReason,
+    ...(Object.hasOwn(source, 'economicDate') ? { economicDate: source.economicDate as string | null } : {}),
+    ...(Object.hasOwn(source, 'releaseEconomicDate') ? { releaseEconomicDate: source.releaseEconomicDate as string | null } : {}),
     ...(source.allocationPartyId === undefined ? {} : { allocationPartyId: source.allocationPartyId as string, allocationAccountId: source.allocationAccountId as string }),
   })
 }

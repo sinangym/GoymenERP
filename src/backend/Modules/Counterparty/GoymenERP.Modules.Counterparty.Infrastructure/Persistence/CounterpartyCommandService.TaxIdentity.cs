@@ -80,6 +80,21 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
                 pending is not null && pending.IsRequestedBy(actorId)));
     }
 
+    public async Task<CounterpartyTaxIdentityDuplicateCheck> CheckCreateTaxIdentityDuplicatesAsync(
+        string taxIdentityNumber, CancellationToken cancellationToken)
+    {
+        var fence = CounterpartyContactInformationAuthorityFence.Capture(currentUser, companyContext);
+        await RequireCompanyWidePermissionAsync(CounterpartyTaxIdentityPermissionsV1.Update, cancellationToken);
+        await RequireCompanyWidePermissionAsync(ErpPermissions.CounterpartyPartiesRead, cancellationToken);
+        var number = ParseTaxIdentity(taxIdentityNumber);
+        // A pre-create probe has no existing party to exclude. Empty identity is never a persisted Party id.
+        var result = new CounterpartyTaxIdentityDuplicateCheck(number.Value, KindOf(number),
+            await FindDuplicatesAsync(fence.CompanyId, Guid.Empty, number.Value, cancellationToken));
+        await fence.RequireStillAsync(currentUser, companyContext, authorityRevalidationService,
+            [ErpPermissions.CounterpartyPartiesRead, CounterpartyTaxIdentityPermissionsV1.Update], cancellationToken);
+        return result;
+    }
+
     public async Task<CounterpartyTaxIdentityDuplicateCheck?> CheckDuplicatesAsync(
         Guid partyId, string taxIdentityNumber, CancellationToken cancellationToken)
     {
@@ -269,7 +284,17 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
         return result;
     }
 
-    public async Task<CounterpartyCommandExecution> DecideTaxIdentityChangeAsync(
+    public Task<CounterpartyCommandExecution> DecideTaxIdentityChangeAsync(
+        Guid partyId, DecideCounterpartyTaxIdentityChange command,
+        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return RunIdentityDecisionAsync(DecideTaxIdentityChangeCommandName, CounterpartyTaxIdentityPermissionsV1.Approve,
+            partyId, command.ExpectedVersion, metadata,
+            token => DecideTaxIdentityChangeCoreAsync(partyId, command, metadata, token), cancellationToken);
+    }
+
+    private async Task<CounterpartyCommandExecution> DecideTaxIdentityChangeCoreAsync(
         Guid partyId, DecideCounterpartyTaxIdentityChange command,
         CounterpartyCommandMetadata metadata, CancellationToken cancellationToken)
     {

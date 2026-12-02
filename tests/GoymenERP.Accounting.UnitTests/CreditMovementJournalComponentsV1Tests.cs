@@ -6,6 +6,20 @@ namespace GoymenERP.Accounting.UnitTests;
 
 public sealed class CreditMovementJournalComponentsV1Tests
 {
+    [Fact]
+    public void Source_VAT_requires_its_own_approved_mapping_and_is_not_inferred_from_a_tax_rate()
+    {
+        var source = Source("Repayment") with { Components = [new("principal", "100", null),
+            new("interest", "10", null), new("vat", "20", null)], BankEffect = new(Guid.NewGuid(), "130", "SENTETIK payment") };
+        var rule = Rule(source.Kind, ("credit.bank", PostingSide.Credit), ("credit.component.principal", PostingSide.Debit),
+            ("credit.component.interest", PostingSide.Debit), ("credit.component.vat", PostingSide.Debit));
+        Assert.Equal("20", CreditMovementJournalComponentsV1.TryCreate(source, rule, 2)!
+            .Single(line => line.MappingKey == "credit.component.vat").Amount);
+        var incomplete = new NormalJournalPostingRuleV1(rule.Mirror, rule.PostingPurpose, rule.Version,
+            rule.ApprovedByUserId, rule.ApprovedAtUtc, rule.Mappings.Where(mapping => mapping.MappingKey != "credit.component.vat"));
+        Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source, incomplete, 2));
+    }
+
     private static readonly Guid Company = Guid.NewGuid();
     internal static CreditMovementSourceV1 Source(string kind = "Drawdown") => new(Guid.NewGuid(), Company, Guid.NewGuid(), Guid.NewGuid(),
         Guid.NewGuid(), kind, new("SENTETIK statement", new(2026, 11, 18), "1"), new(2026, 11, 18), new(2026, 11, 18),
@@ -55,5 +69,58 @@ public sealed class CreditMovementJournalComponentsV1Tests
             ("credit.component.commission", PostingSide.Debit), ("credit.total", PostingSide.Credit));
         Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source, rule, 2)); // exact 10^27-.01 cannot fit decimal; do not silently round it.
         Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source with { Components = [new("interest", decimal.MaxValue.ToString(), null), new("fee", "1", null)] }, rule, 0));
+    }
+    [Fact]
+    public void Own_funds_compensation_has_its_own_purpose_and_no_fabricated_bank_line()
+    {
+        var source = CreditMovementProposalV1Tests.NonCash();
+        var rule = NonCashRule(source, ("credit.component.principal", PostingSide.Debit), ("credit.total", PostingSide.Credit));
+        Assert.Equal("finance.credit.non-cash-compensation.bank-own-funds", CreditMovementJournalComponentsV1.Purpose(source));
+        var lines = CreditMovementJournalComponentsV1.TryCreate(source, rule, 2)!;
+        Assert.Equal(new[] { "100", "100" }, lines.Select(x => x.Amount)); Assert.DoesNotContain(lines, x => x.MappingKey == "credit.bank");
+        var legacy = Rule("InterestAccrual", ("credit.component.principal", PostingSide.Debit), ("credit.total", PostingSide.Credit));
+        Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source, legacy, 2));
+    }
+    [Fact]
+    public void Actual_company_direct_debit_uses_exact_bank_amount_and_separate_approved_purpose()
+    {
+        var source = CreditMovementProposalV1Tests.NonCash(funding: "CompanyDirectDebit");
+        source = source with { BankEffect = source.BankEffect! with { Amount = "100.00" },
+            NonCashActual = source.NonCashActual! with { PrincipalSettledAtCompensation = "100.00" } };
+        var rule = NonCashRule(source, ("credit.component.principal", PostingSide.Debit), ("credit.bank", PostingSide.Credit));
+        Assert.Equal("finance.credit.non-cash-compensation.company-direct-debit", CreditMovementJournalComponentsV1.Purpose(source));
+        Assert.Equal(new[] { "100", "100" }, CreditMovementJournalComponentsV1.TryCreate(source, rule, 2)!.Select(x => x.Amount));
+        Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source with { BankEffect = null }, rule, 2));
+        Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source with { NonCashActual = source.NonCashActual! with { Funding = "BankOwnFunds" } }, rule, 2));
+    }
+    [Fact]
+    public void Partial_direct_debit_does_not_invent_remaining_debt_or_net_components_to_balance_a_rule()
+    {
+        var source = CreditMovementProposalV1Tests.NonCash(funding: "CompanyDirectDebit");
+        var rule = NonCashRule(source, ("credit.component.principal", PostingSide.Debit), ("credit.bank", PostingSide.Credit));
+        Assert.Equal("100.00", source.Components[0].Amount); Assert.Equal("30", source.BankEffect!.Amount);
+        Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source, rule, 2));
+        var invented = NonCashRule(source, ("credit.component.principal", PostingSide.Debit), ("credit.bank", PostingSide.Credit),
+            ("credit.remaining-debt", PostingSide.Credit));
+        Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source, invented, 2));
+    }
+    [Fact]
+    public void Linked_fee_only_repayment_is_not_a_drawdown_or_an_implicit_principal_payment()
+    {
+        var source = CreditMovementProposalV1Tests.NonCash("NonCashRepayment");
+        source = source with { Components = [new("interest", "3", null), new("fee", "2", null)], BankEffect = source.BankEffect! with { Amount = "5" } };
+        var rule = NonCashRule(source, ("credit.component.interest", PostingSide.Debit), ("credit.component.fee", PostingSide.Debit), ("credit.bank", PostingSide.Credit));
+        Assert.Equal("finance.credit.non-cash-repayment", CreditMovementJournalComponentsV1.Purpose(source));
+        var lines = CreditMovementJournalComponentsV1.TryCreate(source, rule, 2)!;
+        Assert.Equal(new[] { "3", "2", "5" }, lines.Select(x => x.Amount)); Assert.DoesNotContain(lines, x => x.MappingKey == "credit.component.principal");
+        Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source with { NonCashActual = null }, rule, 2));
+        Assert.Null(CreditMovementJournalComponentsV1.TryCreate(source, Rule("Repayment", ("credit.component.interest", PostingSide.Debit),
+            ("credit.component.fee", PostingSide.Debit), ("credit.bank", PostingSide.Credit)), 2));
+    }
+    private static NormalJournalPostingRuleV1 NonCashRule(CreditMovementSourceV1 source, params (string Key, PostingSide Side)[] mappings)
+    {
+        var legacy = Rule("Repayment", mappings);
+        return new(legacy.Mirror, CreditMovementJournalComponentsV1.Purpose(source)!, legacy.Version,
+            legacy.ApprovedByUserId, legacy.ApprovedAtUtc, legacy.Mappings);
     }
 }

@@ -162,7 +162,7 @@ public static class ProductFamilyDefinitionRulesV2
         if (families.Any(family => family is null || family.Id == Guid.Empty
                 || Blank(family.Code, family.Name, family.Cins, family.Tur, family.Tip, family.SourceRef)
                 || family.RuleSet is not (ProductFamilyRuleSetsV2.GdcBandCoil
-                    or ProductFamilyRuleSetsV2.GdcCutSheetPlate))
+                    or ProductFamilyRuleSetsV2.GdcCutSheetPlate or ProductFamilyRuleSetsV2.StockableNonSteel))
             || families.Select(family => family.Id).Distinct().Count() != families.Count
             || families.Select(family => family.Code).Distinct(StringComparer.Ordinal).Count() != families.Count)
         {
@@ -194,7 +194,7 @@ public static class ProductFamilyDefinitionRulesV2
         if (template.Id == Guid.Empty || Blank(template.Code, template.Name, template.SourceRef)
             || template.FamilyIds is not { Count: > 0 } familyIds
             || familyIds.Any(id => definition.Families.All(family => family.Id != id))
-            || template.Fields is not { Count: > 0 } fields
+            || template.Fields is not { } fields
             || fields.Any(field => field is null || string.IsNullOrWhiteSpace(field.Key))
             || fields.Select(field => field.Key).Distinct(StringComparer.Ordinal).Count() != fields.Count)
         {
@@ -226,12 +226,11 @@ public static class ProductFamilyDefinitionRulesV2
             ProductFamilyRuleSetsV2.GdcCutSheetPlate => CutSheetPlateMeasureRoles,
             _ => [],
         };
-        if (requiredMeasureRoles.Length == 0)
-        {
-            return false;
-        }
-
-        var permittedRoles = requiredMeasureRoles.Concat(RequiredReferenceRoles).ToHashSet(StringComparer.Ordinal);
+        var nonSteel = ruleSets[0] == ProductFamilyRuleSetsV2.StockableNonSteel;
+        if (!nonSteel && (requiredMeasureRoles.Length == 0 || fields.Count == 0)) return false;
+        // Non-steel has no invented thickness/quality/coating requirements. Explicit released template fields still validate.
+        var requiredReferenceRoles = nonSteel ? Array.Empty<string>() : RequiredReferenceRoles;
+        var permittedRoles = requiredMeasureRoles.Concat(requiredReferenceRoles).ToHashSet(StringComparer.Ordinal);
         foreach (var field in fields)
         {
             var reference = field.Kind == ProductTemplateFieldKindV2.DictionaryReference;
@@ -273,7 +272,7 @@ public static class ProductFamilyDefinitionRulesV2
 
         // Every rule set's measure roles and the shared controlled-reference roles occur exactly once,
         // required and unconditional. Length belongs only to the cut-sheet/plate rule set.
-        foreach (var role in requiredMeasureRoles.Concat(RequiredReferenceRoles))
+        foreach (var role in requiredMeasureRoles.Concat(requiredReferenceRoles))
         {
             var holders = fields.Where(field => field.Role == role).ToArray();
             var expected = requiredMeasureRoles.Contains(role)
@@ -287,6 +286,10 @@ public static class ProductFamilyDefinitionRulesV2
                 return false;
             }
         }
+
+        // Stockable non-steel has no steel coating role; its explicitly released fields have already passed
+        // the same structural and controlled-reference checks above. Steel keeps its explicit-none requirement.
+        if (nonSteel) return true;
 
         // The coating field's dictionary states exactly one explicit "none" (Kaplamasız).
         var coating = fields.Single(field => field.Role == ProductTemplateFieldRolesV2.Coating);

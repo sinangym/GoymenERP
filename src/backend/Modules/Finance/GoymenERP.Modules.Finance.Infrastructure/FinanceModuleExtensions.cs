@@ -1,8 +1,11 @@
+using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure.Ai;
 using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Settings.Application;
@@ -96,12 +99,12 @@ public static class FinanceModuleExtensions
         // is open. Until a Settings adapter registers its reader the default answers Unavailable: every proposal and
         // decision fails closed and the period is never assumed open. Approval records one opening ledger movement.
         services.TryAddScoped<IFinanceOpeningPeriodReader, UnavailableFinanceOpeningPeriodReader>();
-        services.AddScoped<IFinanceOpeningBalanceService>(CreateOpeningBalanceService);
+        services.AddScoped<IFinanceOpeningBalanceService>(provider => CreateOpeningBalanceService(provider).WithApprovalSafety());
         // FIN-SC47 (FNS-D87/FNS-D88/FNS-D93/FNS-D94): the credit account with its imported plan; no grant.
         services.AddScoped<IFinanceCreditAccountService>(CreateCreditAccountService);
         services.TryAddScoped<IFinanceCreditAccountingPeriodPortV1, UnavailableFinanceCreditAccountingPeriodPortV1>();
-        services.AddScoped<IFinanceCreditMovementServiceV1>(CreateCreditMovementService);
-        services.AddScoped<IFinanceCreditLimitServiceV1>(CreateCreditLimitService);
+        services.AddScoped<IFinanceCreditMovementServiceV1>(provider => CreateCreditMovementService(provider).WithApprovalSafety());
+        services.AddScoped<IFinanceCreditLimitServiceV1>(provider => CreateCreditLimitService(provider).WithApprovalSafety());
         // F018 §L3 (FNS-D27 (2), FNS-D31 (4)): the Cari card's Finance panel read — the credit limit, open receivables,
         // collateral, its utilization and the documentary risk from the calculators above. It writes nothing.
         services.AddScoped<IFinancePartyCreditPanelReader>(CreatePartyCreditPanelService);
@@ -109,32 +112,52 @@ public static class FinanceModuleExtensions
         services.TryAddScoped<IManualBankPaymentDocumentValidationPort,
             UnavailableManualBankPaymentDocumentValidationPort>();
         services.AddScoped<IManualBankPaymentService>(CreateManualBankPaymentService);
-        // FNS-D25 (API-25): one expense item. FNS-D102 uses the internal ledger, protected together with
+        // W1-A (AI-D31, AI-D32): read-only Work inbox sources over Finance's own pending approvals. They decide nothing.
+        services.AddScoped<WorkInbox.FinanceWorkInboxFence>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinancePartyCreditLimitWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceManualBankPaymentWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceOfficialSalesInvoiceWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceManualBankPaymentReversalWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceManualReceiptReversalWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceExpensePaymentWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceBankAccountWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceBankAccountIbanChangeWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCreditAccountWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceBankCreditLimitWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCreditMovementWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceOpeningBalanceWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceOpeningBalanceReversalWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashExchangeBookValueWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashAccountWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashAccountPassivationWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.FinanceCashAccountReactivationWorkInboxSourceV1>();
+        // FNS-D51/KIM-D49: the existing Settings expense-type owner, without a seeded fallback. FNS-D102 uses the internal ledger, protected together with
         // each outgoing record in a serializable Finance transaction; unavailable never means sufficient.
-        services.TryAddScoped<IFinanceExpenseItemCatalog, SingleExpenseItemCatalog>();
+        services.TryAddScoped<IFinanceExpenseItemCatalog, SettingsFinanceExpenseItemCatalog>();
         services.TryAddScoped<IFinanceTreasuryBalanceGuard, InternalLedgerTreasuryBalanceGuard>();
-        services.AddScoped<IExpensePaymentService>(CreateExpensePaymentService);
+        services.AddScoped<IExpensePaymentService>(provider => CreateExpensePaymentService(provider).WithApprovalSafety());
         // FNS-D24 (API-32/34): the transfer between two treasury accounts, one record for both legs. The currency
         // exchange is fail-closed until its rate rule is decided (NEEDS-SINAN); every commit needs the treasury
         // balance guard above to answer Sufficient (FNS-D11).
         services.TryAddScoped<IFinanceCurrencyExchangeRateRule, UnavailableCurrencyExchangeRateRule>();
         services.AddScoped<ICashTransferService>(CreateCashTransferService);
-        services.AddScoped(CreateReversalProposalService);
         services.AddScoped<IReversalProposalService>(provider =>
-            provider.GetRequiredService<ReversalProposalService>());
-        services.AddScoped(CreatePaymentReversalProposalService);
+            CreateReversalProposalService(provider).WithApprovalSafety());
         services.AddScoped<IPaymentReversalProposalService>(provider =>
-            provider.GetRequiredService<PaymentReversalProposalService>());
+            CreatePaymentReversalProposalService(provider).WithApprovalSafety());
         services.AddScoped<IFinanceAllocationService>(CreateAllocationService);
         services.AddScoped<IFinanceAllocationReadService, FinanceAllocationReadService>();
         // F3a / API-20: a recorded payment applied to payable items, behind the same allocation permissions.
         services.AddScoped<IFinancePaymentAllocationService>(CreatePaymentAllocationService);
         services.AddScoped<IFinancePaymentAllocationReadService, FinancePaymentAllocationReadService>();
         services.AddScoped<IFinanceOpenItemReadServiceV1, FinanceOpenItemReadService>();
+        services.AddScoped<IFinanceSalesInvoiceSettlementPortV1, FinanceSalesInvoiceSettlementReaderV1>();
         // MOD-01: the Sales-declared customer risk-input port, answered from Finance's own open items, (API-85a) the
         // effective credit limit record and (API-85b) the held received collaterals weighted by the Settings type rate
         // at read time. It carries no authority; the Sales risk read measures its own.
-        services.AddScoped<ISalesPartyRiskReadPortV1>(CreateSalesPartyRiskReadPort);
+        services.AddScoped<FinanceSalesPartyRiskReadPortV1>(CreateSalesPartyRiskReadPort);
+        services.AddScoped<ISalesPartyRiskReadPortV1>(provider => provider.GetRequiredService<FinanceSalesPartyRiskReadPortV1>());
+        services.AddScoped<ISalesPartyRiskReadPortV2>(provider => provider.GetRequiredService<FinanceSalesPartyRiskReadPortV1>());
         // FIN-S6 (F-005 D3): the official sales invoice record read by official number + ETTN over Finance's own store,
         // and the Sales-declared API-35 port answered from it (approved records only). Neither carries authority; the
         // Sales match measures its own.
@@ -155,6 +178,21 @@ public static class FinanceModuleExtensions
         // than guessing a period.
         services.TryAddSingleton<IFinanceRecordPeriodRule, UndecidedFinanceRecordPeriodRule>();
         services.AddScoped<IFinanceReversalAllocationGate, FinanceAllocationReversalGate>();
+        // WP-A3c: Finance READ tools for the AI catalog. Registration only makes them candidates of the default-deny
+        // catalog; Ai:AllowedTools stays empty, and each call still needs ai.panel.use plus the tool's own read grants.
+        services.AddScoped<IAiOwnerToolV1>(provider => new FinanceDueOpenItemsAiTool(
+            provider.GetRequiredService<IFinanceOpenItemReadServiceV1>(), provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<ISettingsMoneyCandidateReader>()));
+        services.AddScoped<IAiOwnerToolV1>(provider => new FinanceDueCustomerInstrumentsAiTool(
+            provider.GetRequiredService<ICustomerInstrumentService>(), provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<ISettingsMoneyCandidateReader>()));
+        // AI-D43: the treasury balance comes from the internal Finance ledger through its own authorized read; the
+        // latest bank statement (WP12, registered by the host) only adds the difference warning.
+        services.AddScoped<IFinanceTreasuryBalanceReadV1, FinanceTreasuryBalanceReadService>();
+        services.AddScoped<IAiOwnerToolV1>(provider => new FinanceTreasuryAccountsAiTool(
+            provider.GetRequiredService<IFinanceBankAccountReader>(), provider.GetRequiredService<IFinanceCashAccountMaster>(),
+            provider.GetRequiredService<IFinanceTreasuryBalanceReadV1>(), provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<ISettingsMoneyCandidateReader>(), provider.GetService<IFinanceBankStatementImportServiceV1>()));
         services.TryAddSingleton(TimeProvider.System);
         return services;
     }
@@ -197,7 +235,7 @@ public static class FinanceModuleExtensions
             new FinanceBankAccountEnvelopes(
                 Envelope(provider, ErpPermissions.FinanceBankAccountPropose, permissions, FinanceAction.ProposeBankAccount),
                 Envelope(provider, ErpPermissions.FinanceBankAccountApprove, permissions, FinanceAction.ApproveBankAccount)),
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IAuditTransactionWriterV1>());
     }
 
     private static FinanceCashAccountService CreateCashAccountService(IServiceProvider provider)
@@ -229,12 +267,12 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IAuditTransactionWriterV1>());
     }
 
-    private static FinancePartyCreditLimitService CreatePartyCreditLimitService(IServiceProvider provider)
+    private static IFinancePartyCreditLimitMaster CreatePartyCreditLimitService(IServiceProvider provider)
     {
         var companyContext = provider.GetRequiredService<ICompanyContext>();
         var currentUser = provider.GetRequiredService<ICurrentUser>();
         var permissions = provider.GetRequiredService<FinancePermissionPort>();
-        return new FinancePartyCreditLimitService(
+        var core = new FinancePartyCreditLimitService(
             provider.GetRequiredService<FinanceDbContext>(),
             companyContext,
             currentUser,
@@ -247,6 +285,7 @@ public static class FinanceModuleExtensions
                 Envelope(provider, ErpPermissions.FinanceCreditLimitsPropose, permissions, FinanceAction.ProposeCreditLimit),
                 Envelope(provider, ErpPermissions.FinanceCreditLimitsApprove, permissions, FinanceAction.ApproveCreditLimit)),
             provider.GetRequiredService<TimeProvider>());
+        return new GuardedFinancePartyCreditLimitService(core, provider.GetService<IAuditTransactionWriterV1>());
     }
 
     private static FinancePartyCollateralService CreatePartyCollateralService(IServiceProvider provider)
@@ -313,7 +352,8 @@ public static class FinanceModuleExtensions
                 Envelope(provider, ErpPermissions.FinanceCreditsApprove, permissions, FinanceAction.ApproveCredit)),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<ISettingsPrerequisiteProvider>(),
-            provider.GetService<IFinanceCreditLenderPortV1>());
+            provider.GetService<IFinanceCreditLenderPortV1>(),
+            provider.GetService<IAuditTransactionWriterV1>());
     }
 
     private static FinanceCreditMovementServiceV1 CreateCreditMovementService(IServiceProvider provider)
@@ -326,7 +366,7 @@ public static class FinanceModuleExtensions
             new FinanceCreditAccountEnvelopes(Envelope(provider, ErpPermissions.FinanceCreditsPropose, permissions, FinanceAction.ProposeCredit),
                 Envelope(provider, ErpPermissions.FinanceCreditsApprove, permissions, FinanceAction.ApproveCredit)),
             provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IAuditTransactionWriterV1>(),
-            FinanceCreditGroupGateV1.NoneApproved);
+            FinanceCreditGroupGateV1.ApprovedFieldListsV12, bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static FinanceCreditLimitServiceV1 CreateCreditLimitService(IServiceProvider provider)
@@ -359,7 +399,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IFinanceRecordPeriodRule>(),
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static ReversalProposalService CreateReversalProposalService(IServiceProvider provider)
@@ -402,10 +443,10 @@ public static class FinanceModuleExtensions
             provider.GetService<IAuditTransactionWriterV1>());
     }
 
-    private static ManualBankPaymentService CreateManualBankPaymentService(IServiceProvider provider)
+    private static IManualBankPaymentService CreateManualBankPaymentService(IServiceProvider provider)
     {
         var permissions = provider.GetRequiredService<FinancePermissionPort>();
-        return new ManualBankPaymentService(
+        var core = new ManualBankPaymentService(
             provider.GetRequiredService<FinanceDbContext>(),
             provider.GetRequiredService<ICompanyContext>(),
             provider.GetRequiredService<ICurrentUser>(),
@@ -427,7 +468,10 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<IFinanceTreasuryBalanceGuard>(),
             provider.GetRequiredService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
+        return new GuardedManualBankPaymentService(core, provider.GetRequiredService<FinanceDbContext>(),
+            provider.GetRequiredService<IAuditTransactionWriterV1>());
     }
 
     private static ExpensePaymentService CreateExpensePaymentService(IServiceProvider provider)
@@ -456,7 +500,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static CashTransferService CreateCashTransferService(IServiceProvider provider)
@@ -481,7 +526,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static FinanceAllocationService CreateAllocationService(IServiceProvider provider)
@@ -535,7 +581,8 @@ public static class FinanceModuleExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<IAuditTransactionWriterV1>(),
             new SettingsFinanceDocumentNumberReservationV1(provider.GetRequiredService<FinanceDbContext>(),
-                provider.GetService<ISettingsDocumentNumberSeriesV1>()));
+                provider.GetService<ISettingsDocumentNumberSeriesV1>()),
+            bankEvidence: provider.GetService<IFinanceBankTransactionEvidenceV1>());
     }
 
     private static PartyLedgerService CreatePartyLedgerService(IServiceProvider provider) =>

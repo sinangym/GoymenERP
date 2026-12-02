@@ -576,6 +576,7 @@ public sealed class ProductSalesEligibilityServiceTests
     internal sealed class Authorization : IErpAuthorityRevalidationService
     {
         public bool Granted { get; set; } = true;
+        public bool CompanyWide { get; set; } = true;
         /// <summary>Companies the narrow permission was asked for, in order.</summary>
         public List<Guid> AskedFor { get; } = [];
         public List<string> AskedPermissions { get; } = [];
@@ -590,7 +591,7 @@ public sealed class ProductSalesEligibilityServiceTests
             AskedFor.Add(companyId);
             AskedWith.Add(cancellationToken);
             return Task.FromResult(Granted && companyId == ProductSalesEligibilityServiceTests.CompanyId
-                ? GrantedScope(companyWide: true)
+                ? GrantedScope(companyWide: CompanyWide)
                 : PermissionScope.Denied);
         }
     }

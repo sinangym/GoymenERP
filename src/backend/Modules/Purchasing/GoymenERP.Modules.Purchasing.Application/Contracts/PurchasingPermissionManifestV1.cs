@@ -114,10 +114,16 @@ public static class PurchasingPermissionManifestV1
     /// </summary>
     public const string SupplierReturnsRecord = "purchasing.supplier-returns.record";
 
+    /// <summary>Existing unordered material invoice commercial review; registered only, not a payment or grant.</summary>
+    public const string UnorderedCommercialReviewDecide = "purchasing.unordered-commercial-review.decide";
+
+    /// <summary>ALS-D133: independent department service acceptance control; company-wide, not Critical, never automatically granted.</summary>
+    public const string UnorderedServiceControlDecide = "purchasing.unordered-service-control.decide";
+
     public static readonly IReadOnlyList<string> Names =
         [OrdersCreate, OrdersRead, OrdersApprove, GoodsReceiptsRecord, RequestsApprove, RequestsWithdraw, OrdersCancel, OrdersPriceRead,
             OrdersRevise, OrdersClose, GoodsReceiptsApproveVariance, GoodsReceiptsApproveOverdelivery, FutureAllocationRelease,
-            SupplierReturnsRecord, PurchaseIncomingInvoicePermissionNamesV1.Read, PurchaseIncomingInvoicePermissionNamesV1.Import,
+            SupplierReturnsRecord, UnorderedCommercialReviewDecide, UnorderedServiceControlDecide, PurchaseIncomingInvoicePermissionNamesV1.Read, PurchaseIncomingInvoicePermissionNamesV1.Import,
             PurchaseIncomingInvoicePermissionNamesV1.Match, PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance,
             PurchaseIncomingInvoicePermissionNamesV1.Finalize];
 }

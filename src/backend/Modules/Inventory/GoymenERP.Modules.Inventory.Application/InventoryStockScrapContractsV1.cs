@@ -106,7 +106,8 @@ public sealed record InventoryStockScrapViewV1(
 public sealed record InventoryStockScrapResultV1(
     InventoryStockScrapViewV1 Scrap,
     bool IsReplay,
-    string OriginalCorrelationId);
+    string OriginalCorrelationId,
+    [property: JsonIgnore] bool CommandReceiptProven = false);
 
 /// <summary>The newest scraps of one label, newest first.</summary>
 public sealed record InventoryLabelStockScrapsV1(
@@ -128,6 +129,10 @@ public static class InventoryStockScrapStatusesV1
 /// </summary>
 public interface IInventoryStockScrapWriterV1
 {
+    Task<InventoryStockScrapResultV2> RecordBaseStockScrapAsync(RecordInventoryStockScrapV2 request, InventoryCommandMetadata metadata,
+        Func<CancellationToken, Task> freshAuthorityFence, CancellationToken token = default) => throw new InventoryStockScrapException(503, InventoryStockScrapCodesV1.Unavailable);
+    Task<InventoryStockScrapResultV2> DecideBaseStockScrapAsync(Guid scrapId, DecideInventoryStockScrapV1 request, InventoryCommandMetadata metadata,
+        Func<CancellationToken, Task> freshAuthorityFence, CancellationToken token = default) => throw new InventoryStockScrapException(503, InventoryStockScrapCodesV1.Unavailable);
     Task<InventoryStockScrapResultV1> RecordStockScrapAsync(
         RecordInventoryStockScrapV1 request,
         InventoryCommandMetadata metadata,
@@ -145,6 +150,8 @@ public interface IInventoryStockScrapWriterV1
 /// <summary>Inventory-owned read boundary; null means the label is unknown in the resolved company.</summary>
 public interface IInventoryStockScrapReaderV1
 {
+    Task<InventoryLabelStockScrapsV2?> ReadBaseStockScrapsAsync(Guid labelId, int limit = InventoryStockScrapApiV1.LabelScrapsLimit,
+        CancellationToken token = default) => throw new InventoryStockScrapException(503, InventoryStockScrapCodesV1.Unavailable);
     Task<InventoryLabelStockScrapsV1?> ReadStockScrapsAsync(
         Guid labelId,
         int limit = InventoryStockScrapApiV1.LabelScrapsLimit,
@@ -159,6 +166,10 @@ public interface IInventoryStockScrapReaderV1
 /// </summary>
 public interface IInventoryStockScrapCommandV1
 {
+    Task<InventoryStockScrapResultV2> RecordBaseAsync(RecordInventoryStockScrapV2 request, InventoryCommandMetadata metadata,
+        CancellationToken token = default) => throw new InventoryStockScrapException(503, InventoryStockScrapCodesV1.Unavailable);
+    Task<InventoryStockScrapResultV2> DecideBaseAsync(Guid scrapId, DecideInventoryStockScrapV1 request, InventoryCommandMetadata metadata,
+        CancellationToken token = default) => throw new InventoryStockScrapException(503, InventoryStockScrapCodesV1.Unavailable);
     Task<InventoryStockScrapResultV1> RecordAsync(
         RecordInventoryStockScrapV1 request,
         InventoryCommandMetadata transport,
@@ -177,6 +188,8 @@ public interface IInventoryStockScrapCommandV1
 /// </summary>
 public interface IInventoryStockScrapQueryV1
 {
+    Task<InventoryLabelStockScrapsV2> GetBaseAsync(Guid labelId, CancellationToken token = default) =>
+        throw new InventoryStockScrapException(503, InventoryStockScrapCodesV1.Unavailable);
     Task<InventoryLabelStockScrapsV1> GetAsync(Guid labelId, CancellationToken cancellationToken = default);
 }
 

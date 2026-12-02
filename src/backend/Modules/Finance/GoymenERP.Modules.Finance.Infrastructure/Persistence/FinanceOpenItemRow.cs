@@ -41,6 +41,8 @@ internal sealed class FinanceOpenItemRow : IFinanceTenantRow
 
     /// <summary>F2a: the installment's functional-currency (TL) equivalent at that rate, as the producer computed it.</summary>
     public string? FunctionalAmountText { get; set; }
+    /// <summary>Immutable verified producer economic date. Null historical rows remain unknown; never derived from audit/due dates.</summary>
+    public DateOnly? EconomicDate { get; set; }
     public DateOnly? DueOn { get; set; }
     public int Status { get; set; }
     public long Version { get; set; }

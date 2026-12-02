@@ -165,13 +165,19 @@ public sealed class InventorySupplierReturnLineageReader(InventoryDbContext db, 
                 foreach (var made in found.Where(row => row.Kind == (int)InventoryLabelTransformationKind.Manufacturing))
                     manufactured.UnionWith(producing.Where(row => row.Transformation == made.Id).Select(row => row.Label));
                 if (repack.Length == 0) continue;
+                // This native supplier-return contract is kilograms-only; a typed base-unit edge is not a conversion.
+                if (await db.LabelTransformationInputs.AsNoTracking().AnyAsync(row => row.CompanyId == companyId
+                        && repack.Contains(row.TransformationId) && (row.QuantityKind != 1 || row.StoredQuantityKg == null), token)
+                    || await db.LabelTransformationOutputs.AsNoTracking().AnyAsync(row => row.CompanyId == companyId
+                        && repack.Contains(row.TransformationId) && (row.QuantityKind != 1 || row.StoredQuantityKg == null), token))
+                    throw Unreadable();
                 var loadedInputs = await db.LabelTransformationInputs.AsNoTracking()
                     .Where(row => row.CompanyId == companyId && repack.Contains(row.TransformationId))
-                    .Select(row => new InventorySupplierReturnLineageEdge(row.TransformationId, row.Sequence, row.LabelId, row.QuantityKg))
+                    .Select(row => new InventorySupplierReturnLineageEdge(row.TransformationId, row.Sequence, row.LabelId, row.StoredQuantityKg!.Value))
                     .ToListAsync(token);
                 var loadedOutputs = await db.LabelTransformationOutputs.AsNoTracking()
                     .Where(row => row.CompanyId == companyId && repack.Contains(row.TransformationId))
-                    .Select(row => new InventorySupplierReturnLineageEdge(row.TransformationId, row.Sequence, row.LabelId, row.QuantityKg))
+                    .Select(row => new InventorySupplierReturnLineageEdge(row.TransformationId, row.Sequence, row.LabelId, row.StoredQuantityKg!.Value))
                     .ToListAsync(token);
                 inputs.AddRange(loadedInputs);
                 outputs.AddRange(loadedOutputs);

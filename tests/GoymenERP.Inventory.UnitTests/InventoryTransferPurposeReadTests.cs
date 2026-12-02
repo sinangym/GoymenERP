@@ -1,13 +1,15 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Domain.Labels;
+using GoymenERP.Modules.Inventory.Domain.Lots;
 using GoymenERP.Modules.Inventory.Infrastructure;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Inventory.UnitTests;
 
-public sealed class InventoryTransferPurposeReadTests
+public sealed partial class InventoryTransferPurposeReadTests
 {
     private static readonly Guid Company = Guid.Parse("635cad21-a981-4484-82b0-f600049f0db3");
     private static readonly Guid Transfer = Guid.Parse("855ce98f-a846-447e-872e-9d374464cda2");
@@ -60,6 +62,25 @@ public sealed class InventoryTransferPurposeReadTests
         Assert.All(authority.Seen, value => Assert.Equal(InventoryPermissionManifestV1.StockTransferWrite, value));
         authority.Deny = true;
         Assert.Equal(403, (await Assert.ThrowsAsync<InventoryTransferException>(() => owner.SearchAsync(null))).Status);
+    }
+    [Fact]
+    public async Task Kilogram_plan_candidates_explicitly_refuse_a_base_label_before_projecting_kilograms()
+    {
+        var company = new CompanyContext(); company.Set(Company);
+        var product = Guid.NewGuid(); var lot = new MaterialLot(Guid.NewGuid(), Company, product);
+        var binding = new GoymenERP.Modules.Inventory.Domain.Quantities.StockBaseUnitBindingV1(Company, Guid.NewGuid(), Guid.NewGuid(), 1, 0);
+        var label = MaterialLabel.InBaseUnit(Guid.NewGuid(), Company, "SENTETIK-BASE-CANDIDATE", product, lot.Id, "1", binding);
+        var reader = new PlanCandidateSource(new(1, label, lot, [], []));
+        var authority = new Authority(InventoryPermissionManifestV1.StockTransferWrite);
+        var service = new InventoryTransferPlanCandidates(company, new User(), authority, reader);
+        var error = await Assert.ThrowsAsync<InventoryTransferException>(() => service.SearchAsync(null));
+        Assert.Equal((503, InventoryTransferCodesV1.Unavailable), (error.Status, error.Code));
+        Assert.All(authority.Seen, grant => Assert.Equal(InventoryPermissionManifestV1.StockTransferWrite, grant));
+    }
+    private sealed class PlanCandidateSource(InventoryStockPositionRecord record) : IInventoryStockPositionReader
+    {
+        public Task<InventoryStockPositionWindow> SearchAsync(Guid companyId, InventoryStockPositionReadQuery query, CancellationToken token) =>
+            Task.FromResult(new InventoryStockPositionWindow([record], false));
     }
     private static InventoryDbContext Database(ICompanyContext company) => new(new DbContextOptionsBuilder<InventoryDbContext>()
         .UseSqlServer("Server=unused;Database=SyntheticPurposeModelOnly;Integrated Security=True;TrustServerCertificate=True").Options, company);

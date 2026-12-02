@@ -1,3 +1,5 @@
+using GoymenERP.BuildingBlocks.Ai;
+using GoymenERP.Modules.Inventory.Application.Ai;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Inventory.Infrastructure.Shell;
@@ -91,6 +93,7 @@ public static class InventoryModuleExtensions
         services.AddScoped<IInventoryManufacturingCostReadPortV1, InventoryManufacturingCostReadPort>();
         services.AddScoped<IInventoryManufacturingConsumedCostLineageReadPortV1, InventoryManufacturingConsumedCostLineageReadPort>();
         services.AddScoped<IInventoryShipmentCostReadPortV1, InventoryShipmentCostReadPort>();
+        services.AddScoped<IInventorySubcontractOrderDeliveryProofReadPortV1, InventorySubcontractOrderDeliveryProofReadPortV1>();
         services.AddScoped<IInventoryFreeQuantityReadPortV1, InventoryFreeQuantityReadPort>();
         // STK-S24: per-product physical kg for the Logistics weighing-difference record (read only; Api host adapter).
         services.AddScoped<IInventoryProductPhysicalStockReadPortV1, InventoryProductPhysicalStockReadPort>();
@@ -132,6 +135,12 @@ public static class InventoryModuleExtensions
         services.TryAddSingleton<IInventoryAllocationAiSuggestionToolV1, DisabledInventoryAllocationAiSuggestionToolV1>();
         services.AddScoped<IInventorySubstituteProductVerifierV1, InventorySubstituteProductVerifier>();
         services.AddScoped<IInventoryAllocationSuggestionReaderV1, InventoryAllocationSuggestionReader>();
+        // WP-A3b: Inventory READ tools over the owner's own authorized reads (registration only; Ai:AllowedTools admits a tool).
+        services.AddScoped<IAiOwnerToolV1, InventoryStockPositionsAiTool>();
+        services.AddScoped<IAiOwnerToolV1, InventoryNegativeStockAttemptsAiTool>();
+        services.AddScoped<IAiOwnerToolV1, InventoryPendingStockCountsAiTool>();
+        // AI-D45: the CONFIDENTIAL stock cost READ tool over the owner's existing cost port (inventory.average-cost.read).
+        services.AddScoped<IAiOwnerToolV1, InventoryAverageCostAiTool>();
         services.AddSingleton<IShellCapabilityProvider, InventoryShellCapabilityProvider>();
         return services;
     }

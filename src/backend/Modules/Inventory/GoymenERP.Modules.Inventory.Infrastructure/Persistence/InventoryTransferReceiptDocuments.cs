@@ -17,7 +17,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 
 /// <summary>Only document history is written here. Physical receipt remains the existing Inventory command.</summary>
-public sealed class InventoryTransferReceiptDocuments(InventoryDbContext database, ICompanyContext company, ICurrentUser user,
+public sealed partial class InventoryTransferReceiptDocuments(InventoryDbContext database, ICompanyContext company, ICurrentUser user,
     IErpAuthorityRevalidationService authority, IInventoryTransferReaderV1 transfers, IAuditEventCollector audit,
     IAuditTransactionWriterV1 auditWriter, InventoryKilogramScale scale, TimeProvider clock,
     IInventoryTransferReceiptDocumentCursorV1? cursors = null) : IInventoryTransferReceiptDocumentsV1
@@ -138,6 +138,16 @@ public sealed class InventoryTransferReceiptDocuments(InventoryDbContext databas
     private async Task<InventoryTransferReceiptDocumentResultV1> Write(string command, Guid documentId, object request,
         InventoryCommandMetadata metadata, Func<Scope, Task<Staged>> stage, CancellationToken token)
     {
+        var result = await WriteDocumentAsync<InventoryTransferReceiptDocumentViewV1>(command, documentId, request, metadata,
+            async scope => { var staged = await stage(scope); return new(staged.Document, staged.Before); },
+            (view, scope, id) => view.CompanyId == scope.CompanyId && view.DocumentId == id && Valid(view), command == CreateDocumentCommand, token);
+        return new(result.Document, result.IsReplay, result.OriginalCorrelationId);
+    }
+    private sealed record DocumentStaged<T>(T Document, T? Before) where T : class;
+    private sealed record DocumentWritten<T>(T Document, bool IsReplay, string OriginalCorrelationId) where T : class;
+    private async Task<DocumentWritten<T>> WriteDocumentAsync<T>(string command, Guid documentId, object request,
+        InventoryCommandMetadata metadata, Func<Scope, Task<DocumentStaged<T>>> stage, Func<T, Scope, Guid, bool> valid, bool isCreate, CancellationToken token) where T : class
+    {
         ArgumentNullException.ThrowIfNull(metadata);
         var scope = Capture();
         await Fence(scope, token);
@@ -158,7 +168,7 @@ public sealed class InventoryTransferReceiptDocuments(InventoryDbContext databas
             if (replay is not null)
             {
                 await Fence(scope, token);
-                var original = Replay(replay, scope, documentId, hash);
+                var original = ReplayDocument(replay, scope, documentId, hash, valid);
                 await transaction.CommitAsync(token);
                 return original;
             }
@@ -168,7 +178,7 @@ public sealed class InventoryTransferReceiptDocuments(InventoryDbContext databas
                 ActorId = scope.ActorId, PayloadHash = hash, TargetId = documentId, ResultJson = JsonSerializer.Serialize(result, Json),
                 CorrelationId = metadata.CorrelationId, RecordedAtUtc = clock.GetUtcNow() });
             audit.Enqueue(new AuditEventDraft(scope.CompanyId, command, "Inventory.TransferReceiptDocument", documentId.ToString("D"),
-                command == CreateDocumentCommand ? "Create" : "Finalize", command == CreateDocumentCommand ? null : 1, command == CreateDocumentCommand ? 1 : 2,
+                isCreate ? "Create" : "Finalize", isCreate ? null : 1, isCreate ? 1 : 2,
                 AuditActorTypes.User, scope.ActorId, InventoryPermissionManifestV1.StockTransferWrite, grant.RoleCodes,
                 staged.Before is null ? "{}" : JsonSerializer.Serialize(staged.Before, Json), JsonSerializer.Serialize(result, Json), "Transfer hedef kabul belgesi sürümü kaydedildi", null,
                 AuditAiInvolvement.None, null, metadata.SourceChannel, metadata.ClientIpAddress, metadata.UserAgent,
@@ -178,14 +188,14 @@ public sealed class InventoryTransferReceiptDocuments(InventoryDbContext databas
             await database.SaveChangesAsync(token);
             await Fence(scope, token);
             await transaction.CommitAsync(token);
-            return new InventoryTransferReceiptDocumentResultV1(result, false, metadata.CorrelationId);
+            return new DocumentWritten<T>(result, false, metadata.CorrelationId);
         }
         catch (DbUpdateException error) when (error.GetBaseException() is SqlException { Number: 2601 or 2627 })
         {
             database.ChangeTracker.Clear(); auditWriter.DiscardPending();
             var winner = await Find(command, key, token);
             await Fence(scope, token);
-            if (winner is not null) return Replay(winner, scope, documentId, hash);
+            if (winner is not null) return ReplayDocument(winner, scope, documentId, hash, valid);
             throw Error(409, InventoryTransferReceiptDocumentV1.VersionConflict);
         }
         catch (OperationCanceledException) { throw; }
@@ -194,6 +204,13 @@ public sealed class InventoryTransferReceiptDocuments(InventoryDbContext databas
         finally { if (started) { database.ChangeTracker.Clear(); auditWriter.DiscardPending(); } }
     }
 
+    private static DocumentWritten<T> ReplayDocument<T>(InventoryCommandRow row, Scope scope, Guid id, string hash, Func<T, Scope, Guid, bool> valid) where T : class
+    {
+        if (row.ActorId != scope.ActorId || row.PayloadHash != hash || row.TargetId != id) throw Error(409, InventoryTransferCodesV1.IdempotencyConflict);
+        var value = JsonSerializer.Deserialize<T>(row.ResultJson, Json);
+        if (row.CompanyId != scope.CompanyId || value is null || !valid(value, scope, id) || !Text(row.CorrelationId, 128)) throw Error(503, InventoryTransferCodesV1.Unavailable);
+        return new(value, true, row.CorrelationId);
+    }
     private Task<InventoryCommandRow?> Find(string command, string key, CancellationToken token) => database.Commands.AsNoTracking()
         .SingleOrDefaultAsync(x => x.CommandName == command && x.IdempotencyKeyHash == key, token);
     private static InventoryTransferReceiptDocumentResultV1 Replay(InventoryCommandRow row, Scope scope, Guid id, string hash)

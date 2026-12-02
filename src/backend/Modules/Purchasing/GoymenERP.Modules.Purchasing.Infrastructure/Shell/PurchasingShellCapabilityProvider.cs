@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Shell;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 
 namespace GoymenERP.Modules.Purchasing.Infrastructure.Shell;
@@ -46,8 +47,13 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Shell;
 public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "PURCHASING";
-    // W8 closure: 1.15 canonicalizes ScreenIds and service-order control parent RouteIds; paths, permissions and availability stay unchanged.
-    public const string OwnerContractVersion = "1.15";
+    public const string SupplierConfirmationCapabilityId = "purchasing.supplier-confirmation.record";
+    // WP8 1.19: standalone purpose declarations preserve each native decision permission; invoice variance also requires its existing price read.
+    public const string OwnerContractVersion = "1.27";
+    // 1.26 ALS-D133: independent service acceptance purpose route; registration grants nothing.
+    public const string UnorderedServiceControlCapabilityId = "purchasing.unordered-service-control.decide";
+    public const string UnorderedCommercialReviewCapabilityId = "purchasing.unordered-commercial-review.decide";
+    public const string UnorderedAcceptanceRecordCapabilityId = "purchasing.unordered-acceptances.record";
     public const string AdditionalCostReadCapabilityId = "purchasing.additional-costs.read";
     public const string AdditionalCostRecordCapabilityId = "purchasing.additional-costs.record";
 
@@ -58,6 +64,7 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
     public const string ServiceOrderAcceptCapabilityId = "purchasing.service-orders.accept";
     public const string ServiceOrderRevisePricesCapabilityId = "purchasing.service-orders.prices-revise";
 
+    public const string InvoiceVarianceWorkDecisionCapabilityId = "purchasing.invoice-variance.work-decision";
     public const string InvoiceListCapabilityId = "purchasing.invoices.list";
     public const string InvoiceImportCapabilityId = "purchasing.invoices.import";
     public const string InvoiceDetailCapabilityId = "purchasing.invoices.detail";
@@ -65,6 +72,11 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
     public const string InvoiceApproveVarianceCapabilityId = "purchasing.invoices.approve-variance";
     public const string InvoiceFinalizeCapabilityId = "purchasing.invoices.finalize";
 
+    public const string RequestWorkDecisionCapabilityId = "purchasing.request.work-decision";
+    public const string ServiceOrderWorkDecisionCapabilityId = "purchasing.service-order.work-decision";
+    public const string SupplierReturnWorkDecisionCapabilityId = "purchasing.supplier-return-cost-exception.work-decision";
+    public const string GoodsReceiptBatchWorkDecisionCapabilityId = "purchasing.goods-receipt-batch.work-decision";
+    public const string OrderWorkDecisionCapabilityId = "purchasing.order.work-decision";
     public const string RequestListCapabilityId = "purchasing.requests.list";
     public const string RequestListRoutePath = "/satinalma/talepler";
     public const string RequestListScreenId = "P-01";
@@ -116,6 +128,39 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 
         return
         [
+            new ShellCapabilityDeclaration(UnorderedServiceControlCapabilityId, UnorderedServiceControlCapabilityId,
+                "/satinalma/hizmet-kabul-kontrolu", "P-NOPO-SERVICE-CONTROL-01", ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+                [PurchasingPermissionManifestV1.UnorderedServiceControlDecide], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(UnorderedAcceptanceRecordCapabilityId, UnorderedAcceptanceRecordCapabilityId,
+                "/satinalma/siparissiz-kabul", "P-NOPO-01", ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+                [PurchasingPermissionManifestV1.GoodsReceiptsRecord], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(SupplierReturnWorkDecisionCapabilityId, "purchasing-supplier-return-cost-exception-work-decision",
+                "/onaylarim/purchasing.supplier-return-cost-exception.v1/:approvalId", "W-PURCHASING-SUPPLIER-RETURN-COST-EXCEPTION-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [PurchasingPermissionManifestV1.OrdersApprove], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(GoodsReceiptBatchWorkDecisionCapabilityId, "purchasing-goods-receipt-batch-work-decision",
+                "/onaylarim/purchasing.goods-receipt-batch.v1/:approvalId", "W-PURCHASING-GOODS-RECEIPT-BATCH-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(InvoiceVarianceWorkDecisionCapabilityId, "purchasing-invoice-variance-work-decision",
+                "/onaylarim/purchasing.incoming-invoice-variance.v1/:approvalId", "W-PURCHASING-INVOICE-VARIANCE-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide,
+                [PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance, PurchasingPermissionManifestV1.OrdersPriceRead], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(ServiceOrderWorkDecisionCapabilityId, "purchasing-service-order-work-decision",
+                "/onaylarim/purchasing.service-order.v1/:approvalId", "W-PURCHASING-SERVICE-ORDER-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [PurchasingPermissionManifestV1.OrdersApprove], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(OrderWorkDecisionCapabilityId, "purchasing-order-work-decision",
+                "/onaylarim/purchasing.order.v1/:approvalId", "W-PURCHASING-ORDER-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [PurchasingPermissionManifestV1.OrdersApprove], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(RequestWorkDecisionCapabilityId, "purchasing-request-work-decision",
+                "/onaylarim/purchasing.request.v1/:approvalId", "W-PURCHASING-REQUEST-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [PurchasingPermissionManifestV1.RequestsApprove], ImplementationAvailable: true),
             new ShellCapabilityDeclaration(AdditionalCostReadCapabilityId, AdditionalCostReadCapabilityId,
                 "/satinalma/ek-masraflar/:sourceKind/:orderId", "ALC-S8-READ",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
@@ -152,6 +197,9 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
             invoiceList with { CapabilityId = InvoiceImportCapabilityId, ParentCapabilityId = InvoiceListCapabilityId,
                 RequiredPermissions = [PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead, PurchaseIncomingInvoicePermissionNamesV1.Import] },
             invoiceDetail,
+            invoiceDetail with { CapabilityId = UnorderedCommercialReviewCapabilityId, ParentCapabilityId = InvoiceDetailCapabilityId,
+                RequiredPermissions = [PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead,
+                    PurchaseUnorderedCommercialReviewContractV1.Permission] },
             invoiceDetail with { CapabilityId = InvoiceMatchCapabilityId, ParentCapabilityId = InvoiceDetailCapabilityId,
                 RequiredPermissions = [PurchaseIncomingInvoicePermissionNamesV1.Read, PurchasingPermissionManifestV1.OrdersPriceRead, PurchaseIncomingInvoicePermissionNamesV1.Match] },
             invoiceDetail with { CapabilityId = InvoiceApproveVarianceCapabilityId, ParentCapabilityId = InvoiceDetailCapabilityId,
@@ -190,6 +238,11 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
                 ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide, [PurchasingPermissionManifestV1.OrdersCreate], ImplementationAvailable: true),
             detail,
+            detail with
+            {
+                CapabilityId = SupplierConfirmationCapabilityId, ParentCapabilityId = DetailCapabilityId,
+                RequiredPermissions = [PurchasingPermissionManifestV1.OrdersRead, ErpPermissions.DocumentsFilesRead, PurchaseSupplierConfirmationV1.Permission],
+            },
             detail with
             {
                 CapabilityId = ApproveCapabilityId,

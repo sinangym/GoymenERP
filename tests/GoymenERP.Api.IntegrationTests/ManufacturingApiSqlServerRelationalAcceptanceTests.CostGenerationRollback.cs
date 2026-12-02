@@ -16,7 +16,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task A_late_actual_inventory_generation_failure_rolls_back_the_HTTP_close_release_audit_and_key_then_the_same_key_succeeds()
     {
-        await using var run = await Run.StartAsync();
+        await using var run = await Run.StartAsync(safeDiagnosticOutput: output.WriteLine);
         var user = await run.GrantAsync(TestUsers.CompanyA, CompanyA, [.. AllWrites, ErpPermissions.ManufacturingOrdersClose]);
         using var client = run.ClientFor(user, CompanyA);
         var (orderId, roll) = await run.OpenOrderAsync(user);

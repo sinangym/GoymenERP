@@ -1,0 +1,11 @@
+import type { WorkInboxKind } from './types'
+
+export const LOGISTICS_INBOX_KINDS: readonly WorkInboxKind[] = [
+  // The Work purpose uses the existing native dispatch approval permission; native detail remains separate.
+  { kind: 'logistics.dispatch-note.v1', module: 'logistics', capability: 'logistics.dispatch-note.work-decision' },
+  { kind: 'logistics.plan-excess.v1', module: 'logistics', capability: 'logistics.plan-excess.work-decision' },
+  // The standalone human decision purpose uses the native weighing approval permission.
+  { kind: 'logistics.weighing-difference.v1', module: 'logistics', capability: 'logistics.weighing-difference.work-decision' },
+  // The standalone return decision purpose preserves the native instruction detail and its separate controls.
+  { kind: 'logistics.customer-return.v1', module: 'logistics', capability: 'logistics.customer-return.work-decision' },
+]

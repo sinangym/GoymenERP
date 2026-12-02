@@ -46,7 +46,9 @@ public sealed record AccountingSourceDocumentVoucherLineV1(
 public sealed record AccountingSourceDocumentVoucherDraftV1(
     Guid DraftId,
     long MappingVersion,
-    IReadOnlyList<AccountingSourceDocumentVoucherLineV1> Lines);
+    IReadOnlyList<AccountingSourceDocumentVoucherLineV1> Lines,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<Guid, long>? FiscalClassificationVersions = null);
 
 /// <summary>
 /// One write of the admission store: ONE transaction, ONE save of the admission row (insert at

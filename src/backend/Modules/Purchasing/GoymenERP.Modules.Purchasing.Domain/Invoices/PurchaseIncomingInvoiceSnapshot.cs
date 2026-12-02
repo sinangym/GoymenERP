@@ -10,7 +10,11 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
     PurchaseInvoiceVarianceDecision? VarianceDecision, Guid? AdmissionId, long? FinalizedVersion,
     string? FinalizedBy, DateTimeOffset? FinalizedAtUtc, DateTimeOffset? FinanceAcceptedAtUtc,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    PurchaseInvoiceAdditionalCostMatch[]? AdditionalCosts = null)
+    PurchaseInvoiceAdditionalCostMatch[]? AdditionalCosts = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PurchaseInvoiceAcceptedUnorderedReceiptMatch[]? UnorderedMatches = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PurchaseInvoiceAcceptedUnorderedServiceMatch[]? UnorderedServiceMatches = null)
 {
     public static PurchaseIncomingInvoiceSnapshot Capture(PurchaseIncomingInvoice invoice) => new(1, invoice.Id,
         invoice.CompanyId, invoice.SupplierPartyId, invoice.CompanyAccountId, invoice.CurrencyId, invoice.FunctionalCurrencyId,
@@ -18,7 +22,9 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
         invoice.Lines.ToArray(), invoice.Installments.ToArray(), invoice.RecordedBy, invoice.RecordedAtUtc, invoice.Version, invoice.Status,
         invoice.Matches.ToArray(), invoice.Policy, invoice.MatchedBy, invoice.VarianceDecision, invoice.AdmissionId,
         invoice.FinalizedVersion, invoice.FinalizedBy, invoice.FinalizedAtUtc, invoice.FinanceAcceptedAtUtc,
-        invoice.AdditionalCosts.Count == 0 ? null : invoice.AdditionalCosts.ToArray());
+        invoice.AdditionalCosts.Count == 0 ? null : invoice.AdditionalCosts.ToArray(),
+        invoice.UnorderedMatches.Count == 0 ? null : invoice.UnorderedMatches.ToArray(),
+        invoice.UnorderedServiceMatches.Count == 0 ? null : invoice.UnorderedServiceMatches.ToArray());
 
     public PurchaseIncomingInvoice Restore()
     {
@@ -29,11 +35,28 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
         if (Status >= PurchaseIncomingInvoiceStatus.Matched)
         {
             if (MatchedBy is null) throw Invalid();
-            invoice.Match(invoice.Version, Matches, Policy, MatchedBy, AdditionalCosts);
+            if (UnorderedServiceMatches is { Length: > 0 } && UnorderedMatches is { Length: > 0 })
+            {
+                if (Matches.Length != 0 || AdditionalCosts is { Length: > 0 } || Policy is not null || VarianceDecision is not null
+                    || !Lines.Any(x => x.LinePurpose == "service") || !Lines.Any(x => x.LinePurpose is "production-input" or "resale")) throw Invalid();
+                invoice.MatchUnorderedMixed(invoice.Version, UnorderedMatches, UnorderedServiceMatches, MatchedBy);
+            }
+            else if (UnorderedServiceMatches is { Length: > 0 })
+            {
+                if (UnorderedMatches is { Length: > 0 } || Matches.Length != 0 || AdditionalCosts is { Length: > 0 } || Policy is not null || VarianceDecision is not null) throw Invalid();
+                invoice.MatchUnorderedServices(invoice.Version, UnorderedServiceMatches, MatchedBy);
+            }
+            else if (UnorderedMatches is { Length: > 0 })
+            {
+                if (Matches.Length != 0 || AdditionalCosts is { Length: > 0 } || Policy is not null || VarianceDecision is not null) throw Invalid();
+                if (UnorderedMatches.Any(x => x.AcceptedQuantity is not null)) invoice.MatchUnorderedReceiptShares(invoice.Version, UnorderedMatches, MatchedBy);
+                else invoice.MatchUnordered(invoice.Version, UnorderedMatches, MatchedBy);
+            }
+            else invoice.Match(invoice.Version, Matches, Policy, MatchedBy, AdditionalCosts);
             if (VarianceDecision is { } decision)
                 invoice.ApproveVariance(invoice.Version, decision.ApprovedBy, decision.Reason, decision.ApprovedAtUtc);
         }
-        else if (Matches.Length != 0 || AdditionalCosts is { Length: > 0 } || Policy is not null || MatchedBy is not null || VarianceDecision is not null) throw Invalid();
+        else if (UnorderedServiceMatches is { Length: > 0 } || UnorderedMatches is { Length: > 0 } || Matches.Length != 0 || AdditionalCosts is { Length: > 0 } || Policy is not null || MatchedBy is not null || VarianceDecision is not null) throw Invalid();
         if (Status >= PurchaseIncomingInvoiceStatus.FinancePending)
         {
             if (AdmissionId is not { } admission || FinalizedBy is null || FinalizedAtUtc is not { } finalizedAt) throw Invalid();

@@ -21,4 +21,30 @@ public sealed class SalesFinanceAdmissionAdapterTests
 
         Assert.Equal(expected, answer.Outcome);
     }
+    [Theory]
+    [InlineData(false)][InlineData(true)]
+    public async Task Verified_native_economic_date_is_forwarded_without_deriving_an_unknown_date_from_due_or_recording_time(bool dated)
+    {
+        var capture = new EconomicDateCapture();
+        var adapter = new SalesFinanceAdmissionAdapterV1(capture);
+        var request = new SalesFinanceAdmissionRequestV1(Guid.NewGuid(), "SENTETIK", "SENTETIK-correlation", null,
+            "SENTETIK-key", Guid.NewGuid(), Guid.NewGuid(), "1", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), null,
+            [new(Guid.NewGuid(), Guid.NewGuid(), 1, new(2026, 12, 31), "100.00", null)],
+            EconomicDate: dated ? new DateOnly(2026, 11, 30) : null);
+        await adapter.AdmitAsync(request, CancellationToken.None);
+        Assert.Equal(request.EconomicDate, capture.Invoice!.EconomicDate);
+        Assert.Equal(new DateOnly(2026, 12, 31), capture.Invoice.Installments[0].DueOn);
+    }
+
+    private sealed class EconomicDateCapture : IFinanceInvoiceOpenItemAdmissionPortV1
+    {
+        public FinanceInvoiceOpenItemAdmissionV1? Invoice { get; private set; }
+        public Task<FinanceOpenItemAdmissionResult> AdmitAsync(FinanceContext context, CommandMetadata metadata,
+            FinanceInvoiceOpenItemAdmissionV1 invoice, CancellationToken cancellationToken)
+        {
+            Invoice = invoice;
+            return Task.FromResult(new FinanceOpenItemAdmissionResult(CommandOutcome.Succeeded, [], false, context.CorrelationId, []));
+        }
+    }
+
 }

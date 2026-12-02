@@ -13,13 +13,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// limits response size only: there is no amount filter, amount ordering, total, difference or other monetary
 /// derivative. Reads are no-tracking and never call <c>SaveChanges</c>.
 /// <para>
-/// Metadata and amount authorities are measured independently before and after the database await. Loss of metadata
+/// Metadata and amount authorities share one fresh owner image before and after the database await. Loss of metadata
 /// read refuses the whole response. Loss of amount authority preserves the metadata response but returns both stored
 /// amounts redacted; an unavailable amount authority returns both amounts unavailable. Visibility requires Allowed at
 /// both measurements, so a stale earlier grant never releases money.
 /// </para>
 /// </summary>
-public sealed class FinanceOpenItemReadService(
+public sealed partial class FinanceOpenItemReadService(
     FinanceDbContext dbContext,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
@@ -27,10 +27,26 @@ public sealed class FinanceOpenItemReadService(
 {
     internal const int PageSize = 50;
 
-    public async Task<ReadResult<FinanceOpenItemPageV1>> ListAuthorizedAsync(
+    public Task<ReadResult<FinanceOpenItemPageV1>> ListAuthorizedAsync(
         FinanceContext context,
         SourceListRequest request,
         CancellationToken cancellationToken)
+        => ListCoreAsync(context, request, null, null, cancellationToken);
+
+    public Task<ReadResult<FinanceOpenItemPageV1>> ListAsOfAuthorizedAsync(FinanceContext context, DateOnly asOf,
+        FinanceOpenItemDirectionV1 direction, SourceListRequest request, CancellationToken cancellationToken) =>
+        asOf == default || !Enum.IsDefined(direction)
+            ? Task.FromResult(Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable))
+            : ListCoreAsync(context, request, asOf, direction, cancellationToken);
+
+    public Task<ReadResult<FinanceOpenItemPageV1>> ListPositionsAsOfAuthorizedAsync(FinanceContext context, DateOnly asOf,
+        FinanceOpenItemDirectionV1 direction, SourceListRequest request, CancellationToken cancellationToken) =>
+        asOf == default || !Enum.IsDefined(direction)
+            ? Task.FromResult(Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable))
+            : ListCoreAsync(context, request, asOf, direction, cancellationToken, includePositions: true);
+
+    private async Task<ReadResult<FinanceOpenItemPageV1>> ListCoreAsync(FinanceContext context, SourceListRequest request,
+        DateOnly? asOf, FinanceOpenItemDirectionV1? direction, CancellationToken cancellationToken, bool includePositions = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(request);
@@ -40,32 +56,27 @@ public sealed class FinanceOpenItemReadService(
             return Refused<FinanceOpenItemPageV1>(ReadOutcome.Denied);
         }
 
-        var readBefore = await permissions.CheckAsync(
-            context, FinanceAction.ReadOpenItems, null, cancellationToken);
-        if (readBefore != PermissionDecision.Allowed || !SameContext(context))
-        {
-            return Refused<FinanceOpenItemPageV1>(ReadRefusal(readBefore));
-        }
-
+        var before = await ReadAuthorityAsync(context, null, cancellationToken);
+        if (before.Read != PermissionDecision.Allowed || !SameContext(context))
+            return Refused<FinanceOpenItemPageV1>(ReadRefusal(before.Read));
+        var cursorQuery = asOf is { } date
+            ? $"open-items:as-of:v1:{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}:{(int)direction!.Value}"
+            : FinanceOpenItemReadCursor.ListQuery;
         (DateTimeOffset CreatedAtUtc, Guid Id)? after = null;
         if (request.Cursor is not null)
         {
-            after = FinanceOpenItemReadCursor.Decode(request.Cursor, context.CompanyId, context.ActorId);
+            after = FinanceOpenItemReadCursor.Decode(request.Cursor, context.CompanyId, context.ActorId, cursorQuery);
             if (after is null)
             {
                 return Refused<FinanceOpenItemPageV1>(ReadOutcome.NotFound);
             }
         }
 
-        var amountBefore = await permissions.CheckAsync(
-            context, FinanceAction.ReadOpenItemAmount, null, cancellationToken);
-        if (!SameContext(context))
-        {
-            return Refused<FinanceOpenItemPageV1>(ReadOutcome.Denied);
-        }
-
         var query = dbContext.OpenItems.AsNoTracking()
             .Where(row => row.CompanyId == context.CompanyId);
+        if (direction is { } selectedDirection) query = query.Where(row => row.Direction == (int)selectedDirection);
+        if (asOf is { } includedThrough)
+            query = query.Where(row => row.EconomicDate == null || row.EconomicDate <= includedThrough);
         if (after is { } key)
         {
             var afterCreatedAtUtc = key.CreatedAtUtc;
@@ -74,39 +85,77 @@ public sealed class FinanceOpenItemReadService(
                 || (row.CreatedAtUtc == afterCreatedAtUtc && row.Id.CompareTo(afterId) < 0));
         }
 
-        var rows = await query
-            .OrderByDescending(row => row.CreatedAtUtc)
-            .ThenByDescending(row => row.Id)
-            .Take(PageSize + 1)
-            .ToListAsync(cancellationToken);
-
-        var amountAfter = await permissions.CheckAsync(
-            context, FinanceAction.ReadOpenItemAmount, null, cancellationToken);
-        if (!SameContext(context))
+        var ordered = query.OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id).Take(PageSize + 1);
+        IReadOnlyList<HistoricalRow>? history = null;
+        List<FinanceOpenItemRow> rows;
+        if (asOf is not null)
         {
-            return Refused<FinanceOpenItemPageV1>(ReadOutcome.Denied);
+            // One owner SQL statement observes both the current projection and its immutable dated reductions.
+            var coherent = dbContext.Database.IsRelational() ? ordered.AsSingleQuery() : ordered;
+            history = await coherent.Select(row => new HistoricalRow(row,
+                (from reduction in dbContext.CustomerReturnCreditItems.AsNoTracking()
+                 join credit in dbContext.CustomerReturnCredits.AsNoTracking()
+                     on new { reduction.CompanyId, Id = reduction.CreditId } equals new { credit.CompanyId, credit.Id }
+                 where reduction.CompanyId == context.CompanyId && reduction.OpenItemId == row.Id
+                 select new HistoricalCredit(credit.Id, credit.CompanyId, credit.OriginalInvoiceId, credit.OriginalInvoiceVersion,
+                     credit.PartyId, credit.CompanyAccountId, credit.CurrencyId, credit.SourceKind, credit.BusinessDate,
+                     reduction.ReducedAmountText)).ToList(),
+                dbContext.Allocations.AsNoTracking()
+                    .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
+                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
+                        value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
+                        value.AllocationPartyId, value.AllocationAccountId,
+                        dbContext.ReceiptDrafts.Any(source => source.CompanyId == value.CompanyId && source.Id == value.SourceId
+                            && source.CurrencyId == value.CurrencyId && source.Stage == ReceiptStages.Recorded))).ToList(),
+                dbContext.PaymentAllocations.AsNoTracking()
+                    .Where(value => value.CompanyId == context.CompanyId && value.OpenItemId == row.Id)
+                    .Select(value => new HistoricalAllocation(value.Id, value.CompanyId, value.CurrencyId, value.AmountText,
+                        value.Status, value.Version, value.EconomicDate, value.ReleaseEconomicDate, value.ReleaseCancellationId,
+                        value.AllocationPartyId, value.AllocationAccountId,
+                        dbContext.ManualBankPayments.Any(source => source.CompanyId == value.CompanyId && source.Id == value.PaymentId
+                            && source.CurrencyId == value.CurrencyId && source.Status == ManualBankPaymentStatuses.Recorded)
+                        && dbContext.OutgoingMoneyEvents.Any(source => source.CompanyId == value.CompanyId && source.PaymentId == value.PaymentId))).ToList(),
+                (from reversal in dbContext.InvoiceCancellationItems.AsNoTracking()
+                 join cancellation in dbContext.InvoiceCancellations.AsNoTracking()
+                     on new { reversal.CompanyId, Id = reversal.CancellationId } equals new { cancellation.CompanyId, cancellation.Id }
+                 where reversal.CompanyId == context.CompanyId && reversal.OpenItemId == row.Id
+                 select new HistoricalCancellation(cancellation, reversal.OpenItemId, reversal.ReversedAmountText)).ToList(),
+                (from assignment in dbContext.PartyBalanceAssignments.AsNoTracking()
+                 from transfer in dbContext.PartyBalanceTransfers.AsNoTracking()
+                 where assignment.CompanyId == context.CompanyId && assignment.Kind == FinanceBalanceAssignmentKinds.OpenItem
+                     && assignment.SourceId == row.Id && transfer.CompanyId == assignment.CompanyId
+                     && (transfer.Id == assignment.LastTransferId
+                         || transfer.PredecessorAccountId == assignment.CurrentAccountId && transfer.PredecessorPartyId == assignment.CurrentPartyId
+                         || transfer.SuccessorAccountId == assignment.CurrentAccountId && transfer.SuccessorPartyId == assignment.CurrentPartyId)
+                 select new HistoricalTransfer(assignment, transfer)).ToList()))
+                .ToListAsync(cancellationToken);
+            rows = history.Select(item => item.Row).ToList();
         }
-        var readAfter = await permissions.CheckAsync(
-            context, FinanceAction.ReadOpenItems, null, cancellationToken);
-        if (readAfter != PermissionDecision.Allowed || !SameContext(context))
-        {
-            return Refused<FinanceOpenItemPageV1>(ReadRefusal(readAfter));
-        }
+        else rows = await ordered.ToListAsync(cancellationToken);
 
-        var disclosure = Disclosure(amountBefore, amountAfter);
+        var authorityAfter = await ReadAuthorityAsync(context, null, cancellationToken);
+        if (authorityAfter.Read != PermissionDecision.Allowed || !SameContext(context))
+            return Refused<FinanceOpenItemPageV1>(ReadRefusal(authorityAfter.Read));
+
+        var disclosure = Disclosure(before.Amount, authorityAfter.Amount);
         var pageRows = rows.Take(PageSize).ToArray();
-        var views = new FinanceOpenItemViewV1[pageRows.Length];
-        for (var index = 0; index < pageRows.Length; index++)
+        var views = new List<FinanceOpenItemViewV1>();
+        foreach (var row in pageRows)
         {
-            if (!TryView(pageRows[index], disclosure, out views[index]))
-            {
+            if (!TryView(row, disclosure, out var view))
                 return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
+            if (asOf is { } historicalDate)
+            {
+                var evidence = history!.Single(item => item.Row.Id == row.Id);
+                if (!TryHistoricalView(evidence, historicalDate, disclosure, view, out view, includePositions))
+                    return Refused<FinanceOpenItemPageV1>(ReadOutcome.Unavailable);
             }
+            views.Add(view);
         }
 
         var nextCursor = rows.Count > PageSize
             ? FinanceOpenItemReadCursor.Encode(
-                context.CompanyId, context.ActorId, pageRows[^1].CreatedAtUtc, pageRows[^1].Id)
+                context.CompanyId, context.ActorId, pageRows[^1].CreatedAtUtc, pageRows[^1].Id, cursorQuery)
             : null;
         return new(ReadOutcome.Found, new FinanceOpenItemPageV1(context.CompanyId, views, nextCursor));
     }
@@ -123,48 +172,37 @@ public sealed class FinanceOpenItemReadService(
             return Refused<FinanceOpenItemViewV1>(ReadOutcome.Denied);
         }
 
-        var readBefore = await permissions.CheckAsync(
-            context, FinanceAction.ReadOpenItems, openItemId, cancellationToken);
-        if (readBefore != PermissionDecision.Allowed || !SameContext(context))
-        {
-            return Refused<FinanceOpenItemViewV1>(ReadRefusal(readBefore));
-        }
-        if (openItemId == Guid.Empty)
-        {
-            return Refused<FinanceOpenItemViewV1>(ReadOutcome.NotFound);
-        }
-
-        var amountBefore = await permissions.CheckAsync(
-            context, FinanceAction.ReadOpenItemAmount, openItemId, cancellationToken);
-        if (!SameContext(context))
-        {
-            return Refused<FinanceOpenItemViewV1>(ReadOutcome.Denied);
-        }
+        var before = await ReadAuthorityAsync(context, openItemId, cancellationToken);
+        if (before.Read != PermissionDecision.Allowed || !SameContext(context))
+            return Refused<FinanceOpenItemViewV1>(ReadRefusal(before.Read));
+        if (openItemId == Guid.Empty) return Refused<FinanceOpenItemViewV1>(ReadOutcome.NotFound);
 
         var row = await dbContext.OpenItems.AsNoTracking()
             .SingleOrDefaultAsync(candidate => candidate.CompanyId == context.CompanyId
                 && candidate.Id == openItemId, cancellationToken);
 
-        var amountAfter = await permissions.CheckAsync(
-            context, FinanceAction.ReadOpenItemAmount, openItemId, cancellationToken);
-        if (!SameContext(context))
-        {
-            return Refused<FinanceOpenItemViewV1>(ReadOutcome.Denied);
-        }
-        var readAfter = await permissions.CheckAsync(
-            context, FinanceAction.ReadOpenItems, openItemId, cancellationToken);
-        if (readAfter != PermissionDecision.Allowed || !SameContext(context))
-        {
-            return Refused<FinanceOpenItemViewV1>(ReadRefusal(readAfter));
-        }
+        var after = await ReadAuthorityAsync(context, openItemId, cancellationToken);
+        if (after.Read != PermissionDecision.Allowed || !SameContext(context))
+            return Refused<FinanceOpenItemViewV1>(ReadRefusal(after.Read));
 
         if (row is null)
         {
             return Refused<FinanceOpenItemViewV1>(ReadOutcome.NotFound);
         }
-        return TryView(row, Disclosure(amountBefore, amountAfter), out var view)
+        return TryView(row, Disclosure(before.Amount, after.Amount), out var view)
             ? new(ReadOutcome.Found, view)
             : Refused<FinanceOpenItemViewV1>(ReadOutcome.Unavailable);
+    }
+
+    private async Task<FinanceOpenItemReadAuthorityV1> ReadAuthorityAsync(FinanceContext context, Guid? sourceId, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var image = await permissions.CheckOpenItemReadAsync(context, sourceId, token);
+        token.ThrowIfCancellationRequested();
+        if (!SameContext(context)) return new(context.CompanyId, context.ActorId, PermissionDecision.Denied, PermissionDecision.Denied);
+        return image is not null && image.CompanyId == context.CompanyId && image.ActorId == context.ActorId
+            && Enum.IsDefined(image.Read) && Enum.IsDefined(image.Amount)
+            ? image : new(context.CompanyId, context.ActorId, PermissionDecision.Unavailable, PermissionDecision.Unavailable);
     }
 
     private bool SameContext(FinanceContext context) =>

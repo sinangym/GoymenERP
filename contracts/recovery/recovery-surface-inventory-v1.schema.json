@@ -38,20 +38,20 @@
       ],
       "properties": {
         "dbContexts": {
-          "const": 19
+          "const": 21
         },
         "migrations": {
-          "const": 360
+          "const": 425
         },
         "durableStores": {
-          "const": 66
+          "const": 73
         }
       }
     },
     "dbContexts": {
       "type": "array",
-      "minItems": 19,
-      "maxItems": 19,
+      "minItems": 21,
+      "maxItems": 21,
       "uniqueItems": true,
       "items": {
         "type": "object",
@@ -79,8 +79,8 @@
     },
     "migrations": {
       "type": "array",
-      "minItems": 360,
-      "maxItems": 360,
+      "minItems": 425,
+      "maxItems": 425,
       "uniqueItems": true,
       "items": {
         "type": "object",
@@ -220,8 +220,8 @@
     },
     "durableStores": {
       "type": "array",
-      "minItems": 66,
-      "maxItems": 66,
+      "minItems": 73,
+      "maxItems": 73,
       "uniqueItems": true,
       "items": {
         "type": "object",
@@ -245,6 +245,7 @@
           "module": {
             "enum": [
               "Accounting",
+              "AiKnowledge",
               "Counterparty",
               "Documents",
               "Finance",
@@ -256,6 +257,7 @@
               "Organization",
               "Product",
               "Purchasing",
+              "Reporting",
               "Sales",
               "Work"
             ]

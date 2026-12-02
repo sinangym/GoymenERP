@@ -131,6 +131,19 @@ public sealed record InventoryPhysicalAllocationResultV1(
 /// </summary>
 public interface IInventoryPhysicalAllocationWriterV1
 {
+    // Existing implementors remain closed until their native same-ledger base-unit path is wired.
+    Task<InventoryPhysicalAllocationResultV2> CreateBaseAsync(CreatePhysicalSalesAllocationV2 request,
+        InventoryCommandMetadata metadata, Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken = default) =>
+        Task.FromException<InventoryPhysicalAllocationResultV2>(new InventoryAllocationException(503, InventoryAllocationCodesV1.InvalidReference));
+
+    Task<InventoryPhysicalAllocationResultV2> ReleaseBaseAsync(Guid allocationId, ReleasePhysicalAllocationV1 request,
+        InventoryCommandMetadata metadata, Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken = default) =>
+        Task.FromException<InventoryPhysicalAllocationResultV2>(new InventoryAllocationException(503, InventoryAllocationCodesV1.InvalidReference));
+
+    Task<InventoryPhysicalAllocationChangeResultV2> ChangeBaseAsync(Guid allocationId, ChangePhysicalSalesAllocationV2 request,
+        InventoryCommandMetadata metadata, Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken = default) =>
+        Task.FromException<InventoryPhysicalAllocationChangeResultV2>(new InventoryAllocationException(503, InventoryAllocationCodesV1.InvalidReference));
+
     Task<InventoryPhysicalAllocationResultV1> CreateAsync(
         CreatePhysicalSalesAllocationV1 request,
         InventoryCommandMetadata metadata,

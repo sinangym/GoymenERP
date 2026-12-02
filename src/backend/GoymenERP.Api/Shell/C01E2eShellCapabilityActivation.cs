@@ -11,6 +11,7 @@ using GoymenERP.Modules.Purchasing.Infrastructure.Shell;
 using GoymenERP.Modules.Product.Infrastructure.Shell;
 using GoymenERP.Modules.Sales.Infrastructure.Shell;
 using GoymenERP.Modules.Settings.Infrastructure.Shell;
+using GoymenERP.Modules.Work.Infrastructure.Shell;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.Shell;
@@ -88,6 +89,7 @@ internal static class C01E2eShellCapabilityActivation
         typeof(ProductPriceListShellCapabilityProvider),
         typeof(SettingsShellCapabilityProvider),
         typeof(ProductPaintMembershipShellCapabilityProvider),
+        typeof(WorkShellCapabilityProvider),
     ];
 
     // The accepted normal-host authority for each set of optional module providers present (in the
@@ -197,6 +199,17 @@ internal static class C01E2eShellCapabilityActivation
                 typeof(ProductPriceListShellCapabilityProvider), typeof(SettingsShellCapabilityProvider),
                 typeof(ProductPaintMembershipShellCapabilityProvider),
             }, ShellCapabilityRegistryAuthorities.FullNormalHostWithSettingsAndPaintMemberships),
+        // WP9: Work 1.0 (the "Bana atanan" route and its assign control) joins the actual host.
+        (new[]
+            {
+                typeof(OrganizationShellCapabilityProvider), typeof(ProductShellCapabilityProvider),
+                typeof(SalesShellCapabilityProvider), typeof(FinanceShellCapabilityProvider),
+                typeof(ManufacturingShellCapabilityProvider), typeof(LogisticsShellCapabilityProvider),
+                typeof(PurchasingShellCapabilityProvider), typeof(AccountingShellCapabilityProvider),
+                typeof(InventoryShellCapabilityProvider), typeof(IdentityShellCapabilityProvider),
+                typeof(ProductPriceListShellCapabilityProvider), typeof(SettingsShellCapabilityProvider),
+                typeof(ProductPaintMembershipShellCapabilityProvider), typeof(WorkShellCapabilityProvider),
+            }, ShellCapabilityRegistryAuthorities.FullNormalHostWithSettingsPaintMembershipsAndWork),
     ];
 
     private static string NormalAuthority(IServiceCollection services)
@@ -368,7 +381,7 @@ internal static class C01E2eStagedDeclarations
     // would have started offering a create screen, and the two disposable authority constants would
     // have moved with it: a silent widening of an acceptance surface as a side effect of an
     // unrelated flip. An envelope's contents are DECLARED, not inherited — so this switch is
-    // exhaustive over the owner's four capabilities and the default arm now refuses an unknown one
+    // exhaustive over the owner's known capabilities and the default arm now refuses an unknown one
     // rather than quietly admitting it with the owner's flag.
     internal static IReadOnlyCollection<ShellCapabilityDeclaration> Open(
         CounterpartyShellCapabilityProvider source, bool detail) =>
@@ -385,8 +398,14 @@ internal static class C01E2eStagedDeclarations
                     ImplementationAvailable = detail,
                 },
                 // Closed in both envelopes, independently of what the normal host publishes.
+                // FNS-D121 (Counterparty 1.6): the IBAN controls inside C-03 are closed too; neither envelope is about IBANs.
                 CounterpartyShellCapabilityProvider.CreateCapabilityId
-                    or CounterpartyShellCapabilityProvider.LinkCapabilityId => declaration with
+                    or CounterpartyShellCapabilityProvider.LinkCapabilityId
+                    or CounterpartyShellCapabilityProvider.PartyIbansReadCapabilityId
+                    or CounterpartyShellCapabilityProvider.PartyIbansManageCapabilityId
+                    or CounterpartyShellCapabilityProvider.TaxIdentityWorkDecisionCapabilityId
+                    or CounterpartyShellCapabilityProvider.LegalNameWorkDecisionCapabilityId
+                    or CounterpartyShellCapabilityProvider.PartyMergeCapabilityId => declaration with
                 {
                     ImplementationAvailable = false,
                 },

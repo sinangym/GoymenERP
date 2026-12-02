@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Finance.UnitTests;
 
-public sealed class FinanceOpenItemReadServiceTests
+public sealed partial class FinanceOpenItemReadServiceTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid OtherCompany = Guid.Parse("22222222-2222-4222-8222-222222222222");
@@ -274,6 +274,63 @@ public sealed class FinanceOpenItemReadServiceTests
     private static SequencePermission Allowed(int count) =>
         new(Enumerable.Repeat(PermissionDecision.Allowed, count).ToArray());
 
+    [Theory]
+    [InlineData("list")][InlineData("detail")][InlineData("positions")]
+    public async Task Final_metadata_measurement_cannot_keep_money_visible_after_the_same_native_image_loses_amount_authority(string path)
+    {
+        await using var run = await Run.CreateAsync(DatedRow());
+        var company = new CompanyContext(); company.Set(Company);
+        var authority = new OpenItemAuthority();
+        var port = new FinancePermissionPort(authority, company, new User("reader", Company));
+        var service = run.Service(Company, "reader", port);
+        var item = path == "detail"
+            ? (await service.DetailAuthorizedAsync(Context(Company, "reader"), OpenItem, default)).Resource
+            : Assert.Single((path == "positions"
+                ? await service.ListPositionsAsOfAuthorizedAsync(Context(Company, "reader"), new(2026,11,30), FinanceOpenItemDirectionV1.Receivable, new(null), default)
+                : await service.ListAuthorizedAsync(Context(Company, "reader"), new(null), default)).Resource!.Items);
+        Assert.NotNull(item); Assert.Null(item.Status);
+        Assert.Equal(AmountDisclosure.Redacted, item.InitialAmount.Disclosure); Assert.Null(item.InitialAmount.Money);
+        Assert.Equal(AmountDisclosure.Redacted, item.OutstandingAmount.Disclosure); Assert.Null(item.OutstandingAmount.Money);
+        Assert.Null(item.HistoricalPositions);
+        Assert.Equal(2, authority.Batches); Assert.False(run.Db.ChangeTracker.HasChanges());
+    }
+
+    [Theory]
+    [InlineData("unsupported")][InlineData("actor")][InlineData("company")][InlineData("enum")]
+    public async Task Open_item_reads_do_not_release_metadata_or_money_from_unsupported_or_mismatched_pair_contracts(string fault)
+    {
+        await using var run = await Run.CreateAsync(Row());
+        var result = await run.Service(Company, "reader", new InvalidReadPair(fault))
+            .DetailAuthorizedAsync(Context(Company, "reader"), OpenItem, default);
+        Assert.Equal(ReadOutcome.Unavailable, result.Outcome); Assert.Null(result.Resource);
+        Assert.False(run.Db.ChangeTracker.HasChanges());
+    }
+
+    private sealed class InvalidReadPair(string fault) : IFinancePermissionPort
+    {
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? source, CancellationToken token) =>
+            throw new InvalidOperationException("No sequential fallback is permitted.");
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? source, CancellationToken token) =>
+            Task.FromResult<FinanceOpenItemReadAuthorityV1?>(fault == "unsupported" ? null : new(fault == "company" ? OtherCompany : Company,
+                fault == "actor" ? "SENTETIK-other" : "reader", fault == "enum" ? (PermissionDecision)99 : PermissionDecision.Allowed, PermissionDecision.Allowed));
+    }
+
+    private sealed class OpenItemAuthority : IErpAuthorityRevalidationService
+    {
+        public int Batches { get; private set; }
+        public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default) =>
+            throw new InvalidOperationException("Metadata and amount cannot be read sequentially.");
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions, Guid companyId, CancellationToken token = default)
+        {
+            Assert.Equal(Company, companyId); Batches++;
+            var scopes = permissions.ToDictionary(name => name, name => new PermissionScope(
+                Batches == 1 || name != FinancePermissionNames.OpenItemAmountRead, true,
+                new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(Company, "reader", new AuthorizationSnapshot("SENTETIK-native-pair-" + Batches,
+                new HashSet<Guid> { Company }, scopes)));
+        }
+    }
+
     private static FinanceContext Context(Guid company, string actor) =>
         new(company, actor, "SENTETIK-correlation", null);
 
@@ -306,6 +363,19 @@ public sealed class FinanceOpenItemReadServiceTests
     {
         private int _index;
         public List<(FinanceAction Action, Guid? SourceId)> Asked { get; } = [];
+
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            // Each synthetic pair is one predeclared image, preserving the existing before/after decision matrix.
+            var first = decisions[Math.Min(_index, decisions.Length - 1)];
+            var second = decisions[Math.Min(_index + 1, decisions.Length - 1)];
+            var initial = _index % 4 == 0; _index += 2;
+            Asked.Add((initial ? FinanceAction.ReadOpenItems : FinanceAction.ReadOpenItemAmount, sourceId));
+            Asked.Add((initial ? FinanceAction.ReadOpenItemAmount : FinanceAction.ReadOpenItems, sourceId));
+            return Task.FromResult<FinanceOpenItemReadAuthorityV1?>(new(context.CompanyId, context.ActorId,
+                initial ? first : second, initial ? second : first));
+        }
 
         public Task<PermissionDecision> CheckAsync(
             FinanceContext context,

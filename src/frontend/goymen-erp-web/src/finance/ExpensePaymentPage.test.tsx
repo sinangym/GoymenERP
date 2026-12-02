@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -117,7 +117,7 @@ function show(patch: Partial<ExpensePaymentPageProps> = {}) {
     <MemoryRouter><ExpensePaymentPage {...props(next)} /></MemoryRouter>
   </QueryClientProvider>
   const view = render(tree(patch))
-  return { ...view, rerenderPage: (next: Partial<ExpensePaymentPageProps> = patch) => view.rerender(tree(next)) }
+  return { ...view, client, rerenderPage: (next: Partial<ExpensePaymentPageProps> = patch) => view.rerender(tree(next)) }
 }
 
 async function openPayment() {
@@ -140,6 +140,19 @@ afterEach(() => {
 })
 
 describe('ExpensePaymentPage reads', () => {
+  it('renders the actual Settings name in list and detail without additional Settings requests', async () => {
+    const calls = serve(call => {
+      if (call.url === ITEMS_URL) return json({ companyId: COMPANY, items: [{ id: ITEM, code: 'OFFICE', displayName: 'SENTETIK Ofis gideri' }] })
+      if (call.url === LIST_URL) return json(page([draft()]))
+      if (call.url === DETAIL_URL) return json(draft())
+      return undefined
+    })
+    show()
+    expect(await screen.findByText('SENTETIK Ofis gideri')).toBeTruthy()
+    await openPayment()
+    expect(within(screen.getByTestId('finance-expense-payment-detail')).getByText('SENTETIK Ofis gideri')).toBeTruthy()
+    expect(calls.every(call => call.url.startsWith(BASE))).toBe(true)
+  })
   it('says there is no authorized company without a context', () => {
     shell.state = { activeContext: null, routeEntryGeneration: 0, sessionEpoch: 0 }
     serve(() => undefined)
@@ -398,6 +411,69 @@ describe('ExpensePaymentPage draft', () => {
     companyId: COMPANY, sourceKind: 'Cash', treasuryAccountId: ACCOUNT, currencyId: CURRENCY,
     profile: { profileId: PROFILE, version: '3' }, occurredOn: '2026-11-10',
   }
+
+  it.each([false, true])('keeps a removed selected item out of new commands; frozen unknown retry=%s', async unknown => {
+    const customId = '88888888-8888-4888-8888-888888888888'
+    const custom = { id: customId, code: 'OFFICE', displayName: 'SENTETIK Ofis gideri' }
+    let currentItems: readonly unknown[] = [...catalog.items, custom]
+    let posts = 0
+    const calls = serve(call => {
+      if (call.method === 'GET' && call.url === ITEMS_URL) return json({ companyId: COMPANY, items: currentItems })
+      if (call.method === 'GET' && call.url === LIST_URL) return json(page([]))
+      if (call.method === 'GET' && call.url === CASH_URL) return json(cashList)
+      if (call.method === 'GET' && call.url.startsWith(`${BASE}/draft-context?`)) return json(context)
+      if (call.method === 'POST' && call.url === BASE) {
+        posts++
+        if (unknown) throw new TypeError('SENTETIK network outcome unknown')
+        return json(succeeded(draft({ preparedBy: ACTOR })))
+      }
+      if (call.method === 'GET' && call.url === DETAIL_URL) return json(draft({ preparedBy: ACTOR }))
+      return undefined
+    })
+    const view = show({ canDraft: true })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: T.newPayment }))
+    const form = screen.getByRole('form', { name: T.formHeading })
+    await user.selectOptions(await within(form).findByLabelText(T.expenseItem), customId)
+    expect(within(form).getByRole('option', { name: custom.displayName })).toBeTruthy()
+    expect(within(form).getByRole('option', { name: 'Masraf' })).toBeTruthy()
+    await user.selectOptions(within(form).getByLabelText(T.sourceKind), 'Cash')
+    await user.selectOptions(await within(form).findByLabelText(T.account), ACCOUNT)
+    fireEvent.change(within(form).getByLabelText(T.occurredOn), { target: { value: '2026-11-10' } })
+    await user.type(within(form).getByLabelText(T.amount), '125,50')
+    await user.type(within(form).getByLabelText(T.description), 'SENTETIK gider')
+    const save = within(form).getByRole('button', { name: T.saveDraft })
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false))
+    if (unknown) {
+      await user.click(save)
+      expect(await within(form).findByText(T.unknownHeading)).toBeTruthy()
+    }
+    currentItems = catalog.items
+    await act(async () => { await view.client.invalidateQueries({ predicate: query => query.queryKey.includes('finance-expense-items') }) })
+    expect(await within(form).findByText(T.expenseItemUnavailable)).toBeTruthy()
+    if (unknown) {
+      const readsBeforeRetry = calls.filter(call => call.method === 'GET').length
+      await user.click(within(form).getByRole('button', { name: T.retrySame }))
+      await waitFor(() => expect(posts).toBe(2))
+      const sent = calls.filter(call => call.method === 'POST')
+      expect(sent[1].key).toBe(sent[0].key)
+      expect(sent[1].body).toEqual(sent[0].body)
+      expect((sent[0].body as { preparation: { expenseItemId: string } }).preparation.expenseItemId).toBe(customId)
+      expect(calls.filter(call => call.method === 'GET')).toHaveLength(readsBeforeRetry)
+    } else {
+      expect((save as HTMLButtonElement).disabled).toBe(true)
+      fireEvent.submit(form)
+      expect(posts).toBe(0)
+      await user.selectOptions(within(form).getByLabelText(T.expenseItem), ITEM)
+      await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false))
+      await user.click(save)
+      await waitFor(() => expect(posts).toBe(1))
+      const sent = calls.find(call => call.method === 'POST')
+      expect(sent).toBeDefined()
+      if (sent === undefined) throw new Error('Expected the native draft POST')
+      expect((sent.body as { preparation: { expenseItemId: string } }).preparation.expenseItemId).toBe(ITEM)
+    }
+  })
 
   it('does not offer a cash account whose passivation waits for approval (FNS-D50)', async () => {
     const pending = {

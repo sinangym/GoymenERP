@@ -74,6 +74,29 @@ public sealed class FinanceInvoiceOpenItemCancellationTests
     }
 
     [Fact]
+    public void Explicit_cancellation_date_is_bound_to_the_payload_while_legacy_null_hash_shape_is_unchanged()
+    {
+        var legacy = Cancellation(FinanceInvoiceProducerV1.Sales);
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var oldShape = new { legacy.CancellationId, legacy.Producer, legacy.InvoiceId, legacy.InvoiceVersion, legacy.Reason, legacy.ReleaseActiveAllocations };
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(oldShape, json), System.Text.Json.JsonSerializer.Serialize(legacy, json));
+        Assert.NotEqual(FinanceInvoiceOpenItemCancellationService.PayloadHash(legacy),
+            FinanceInvoiceOpenItemCancellationService.PayloadHash(legacy with { EconomicDate = new(2026, 11, 1) }));
+        Assert.Contains(FinanceInvoiceOpenItemCancellationService.Validate(legacy with { EconomicDate = default(DateOnly) }, out _),
+            value => value.Code == "finance_invoice_cancellation_economic_date_invalid");
+        Assert.Empty(FinanceInvoiceOpenItemCancellationService.Validate(legacy with { EconomicDate = new(2026, 11, 1) }, out _));
+        using var context = Context();
+        var model = context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model;
+        Assert.Equal("date", model.FindEntityType(typeof(FinanceInvoiceCancellationRow))!.FindProperty("EconomicDate")!.GetColumnType());
+        foreach (var type in new[] { typeof(FinanceAllocationRow), typeof(FinancePaymentAllocationRow) })
+        {
+            var entity = model.FindEntityType(type)!;
+            Assert.Contains(entity.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(FinanceInvoiceCancellationItemRow)
+                && key.Properties.Select(value => value.Name).SequenceEqual(new[] { "CompanyId", "OpenItemId", "ReleaseCancellationId" }));
+        }
+    }
+
+    [Fact]
     public void A_cancellation_is_the_reverse_side_of_the_open_item_it_reverses()
     {
         Assert.Equal(PartyLedgerSide.Credit, PartyLedgerPolicy.SideOf(PartyLedgerEntryKind.OpenItemCancellation));

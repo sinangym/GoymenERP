@@ -39,7 +39,8 @@ public sealed partial class LogisticsInstructionService(
     LogisticsInstructionServiceBindings bindings,
     TimeProvider timeProvider,
     ILogisticsRealizationTransactionRunnerV1? realization = null,
-    ISalesShipmentRiskGateReadPortV1? shipmentRiskGate = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
+    ISalesShipmentRiskGateReadPortV1? shipmentRiskGate = null,
+    ISalesOverDeliveryGatePortV1? overDeliveryGate = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
     IApprovedDispatchInvoiceSourceV1
 {
     private const int DefaultPageSize = 50;
@@ -584,6 +585,13 @@ public sealed partial class LogisticsInstructionService(
             return await TerminalAsync(scope, permission, envelope, requestHash, commandName,
                 new LogisticsTerminalRefusal(409, LogisticsProblemCodesV1.DispatchNoteState, [new("status", exception.Code)]), cancellationToken);
         }
+        catch (LogisticsRuleException exception) when (exception.Code == LogisticsRuleCodes.DispatchNoteSelfApproval)
+        {
+            // ROL-D14: the preparer's own approval is a recorded terminal refusal; another approver may still approve the draft.
+            return await TerminalAsync(scope, permission, envelope, requestHash, commandName,
+                new LogisticsTerminalRefusal(409, LogisticsProblemCodesV1.DispatchNoteSelfApproval, [new("dispatchNoteId", exception.Code)]),
+                cancellationToken);
+        }
         catch (LogisticsRuleException exception) when (exception.Code == LogisticsRuleCodes.EDispatchNumberInUse)
         {
             return await TerminalAsync(scope, permission, envelope, requestHash, commandName,
@@ -909,7 +917,7 @@ public sealed partial class LogisticsInstructionService(
                 originalCorrelationId: replay.OriginalCorrelationId, detail: refusal.Detail);
         }
 
-        return Response(replay.Instruction!, isReplay: true, replay.OriginalCorrelationId);
+        return Response(replay.Instruction!, isReplay: true, replay.OriginalCorrelationId, replay.DispatchNoteApprovalReceipt);
     }
 
     /// <summary>
@@ -1035,8 +1043,9 @@ public sealed partial class LogisticsInstructionService(
 
     // ---- mapping --------------------------------------------------------------------------------
 
-    private static LoadingInstructionResponse Response(StoredLoadingInstruction stored, bool isReplay, string originalCorrelationId) =>
-        new(Detail(stored), isReplay, originalCorrelationId);
+    private static LoadingInstructionResponse Response(StoredLoadingInstruction stored, bool isReplay, string originalCorrelationId,
+        LogisticsDispatchNoteApprovalReceiptV1? dispatchNoteApprovalReceipt = null) =>
+        new(Detail(stored), isReplay, originalCorrelationId, dispatchNoteApprovalReceipt);
 
     private static string Text(Quantity quantity) => quantity.Value.ToString(CultureInfo.InvariantCulture);
 

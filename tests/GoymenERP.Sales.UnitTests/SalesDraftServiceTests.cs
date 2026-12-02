@@ -392,7 +392,7 @@ public sealed partial class SalesDraftServiceTests
         var checkedVersion = await ApproveDiscountChecksAsync(world, created.Draft.Id, created.Draft.Version, lineId);
         Assert.Equal("3", checkedVersion);
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("3"), Metadata("k-submit"));
-        var approved = await world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve"));
+        var approved = await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve")));
         Assert.Equal(("Approved", SalesDraftApiV1.Rev0), (approved.Detail.Draft.ApprovalState, approved.Detail.Draft.Revision));
 
         var revised = await world.Service().ReviseCommercialAsync(created.Draft.Id, Revision("5", new SalesDraftLineCommercialV1(lineId, "13.00", KgUnit, "5")), Metadata("k-r1"));
@@ -402,14 +402,14 @@ public sealed partial class SalesDraftServiceTests
             revised.Detail.Draft.Version, revised.Detail.Lines[0].UnitPrice, revised.Detail.Lines[0].PriceUnitId, revised.Detail.Lines[0].DiscountPercent));
         Assert.Equal(new SalesDraftApprovalV1(null, null, null, null, null), revised.Detail.Approval);
         var archived = Assert.Single(world.Store.Archived);
-        Assert.Equal((0, "12.50", Actor, Actor), (archived.Revision, archived.Lines[0].Commercial.UnitPrice, archived.Approval.SubmittedBy, archived.Approval.DecidedBy));
+        Assert.Equal((0, "12.50", Actor, IndependentApprover), (archived.Revision, archived.Lines[0].Commercial.UnitPrice, archived.Approval.SubmittedBy, archived.Approval.DecidedBy));
         // The command ran under the price permission, as its own transition with its audit event.
         var transition = world.Store.Transitions.Single(item => item.Command == SalesDraftCommands.ReviseCommercialV1);
         Assert.Equal((PricePermission, "sales.order-draft.commercial-revised.v1", 5L, 6L), (transition.Envelope.PermissionCode, transition.Audit.EventType, transition.VersionBefore, transition.VersionAfter));
         // The history is read back under the draft read: Rev.0 with its facts and the OLD values.
         var history = await world.Service().GetDraftRevisionsAsync(created.Draft.Id);
         var item = Assert.Single(history.Items);
-        Assert.Equal(("Rev.0", Actor, Actor, "12.50", "5", 1), (item.Revision, item.SubmittedBy, item.ApprovedBy, item.Lines[0].UnitPrice, item.Lines[0].DiscountPercent, item.Lines.Count));
+        Assert.Equal(("Rev.0", Actor, IndependentApprover, "12.50", "5", 1), (item.Revision, item.SubmittedBy, item.ApprovedBy, item.Lines[0].UnitPrice, item.Lines[0].DiscountPercent, item.Lines.Count));
         // The SAME key resent is the replay of the stored result — never the "no change" refusal (ADR-011 §4/§8).
         var replay = await world.Service().ReviseCommercialAsync(created.Draft.Id, Revision("5", new SalesDraftLineCommercialV1(lineId, "13.00", KgUnit, "5")), Metadata("k-r1"));
         Assert.True(replay.IsReplay);
@@ -437,7 +437,7 @@ public sealed partial class SalesDraftServiceTests
         var world = new World();
         var created = (await world.Service().CreateDraftAsync(Request(lines: 2), Metadata("k-1"))).Detail;
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("3"), Metadata("k-submit"));
-        var approved = await world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve"));
+        var approved = await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve")));
         Assert.Equal(("Approved", "5"), (approved.Detail.Draft.ApprovalState, approved.Detail.Draft.Version));
         world.Authority.Measured.Clear();
 
@@ -498,7 +498,7 @@ public sealed partial class SalesDraftServiceTests
         var world = new World();
         var created = (await world.Service().CreateDraftAsync(Request(lines: 2), Metadata("k-1"))).Detail;
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("3"), Metadata("k-submit"));
-        var approved = await world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve"));
+        var approved = await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve")));
         world.Authority.Denied.Add(SchedulePermission);
 
         var moved = await world.Service().RescheduleDeliveryAsync(created.Draft.Id,
@@ -618,7 +618,7 @@ public sealed partial class SalesDraftServiceTests
         var checkedVersion = await ApproveDiscountChecksAsync(world, created.Draft.Id, created.Draft.Version, lineId);
         Assert.Equal("3", checkedVersion);
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("3"), Metadata("k-submit"));
-        var approved = await world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve"));
+        var approved = await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve")));
         var attemptsBefore = world.Store.Attempts;
         var transitionsBefore = world.Store.Transitions.Count;
         world.Store.OnStore = () => world.Authority.Denied.Add(PricePermission);
@@ -650,7 +650,7 @@ public sealed partial class SalesDraftServiceTests
         var checkedVersion = await ApproveDiscountChecksAsync(world, created.Draft.Id, created.Draft.Version, lineId);
         Assert.Equal("3", checkedVersion);
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("3"), Metadata("k-submit"));
-        await world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve"));
+        await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Draft.Id, Command("4"), Metadata("k-approve")));
         await world.Service().ReviseCommercialAsync(created.Draft.Id, Revision("5", new SalesDraftLineCommercialV1(lineId, "13.00", KgUnit, "5")), Metadata("k-r1"));
 
         world.Authority.Denied.Add(PriceReadPermission);
@@ -718,11 +718,11 @@ public sealed partial class SalesDraftServiceTests
         Assert.Equal((503, SalesDraftProblemCodesV1.PermissionUnregistered), (gap.Status, gap.Code));
     }
 
-    /// <summary>D2: a SalesSupport creator, including a dual-role creator, cannot approve or reject; another actor and a non-SalesSupport creator retain main behavior.</summary>
+    /// <summary>YOL-D23: the newer maker/checker decision removes the older non-SalesSupport self-decision exception.</summary>
     [Theory]
     [InlineData("approve")]
     [InlineData("reject")]
-    public async Task A_sales_support_creator_cannot_decide_and_other_personas_keep_main_behavior(string decision)
+    public async Task YOL_D23_preserves_the_sales_support_creator_ban_and_removes_the_other_persona_exception(string decision)
     {
         var world = new World();
         world.ActiveRoleCodes.Codes.UnionWith([ErpPersonaRoleCodes.SalesSupport, "SALES_MANAGER"]);
@@ -750,20 +750,18 @@ public sealed partial class SalesDraftServiceTests
         world.User.Id = Actor;
         var second = (await world.Service().CreateDraftAsync(Request(), Metadata("k-2"))).Detail;
         await world.Service().SubmitDraftAsync(second.Draft.Id, Command("2"), Metadata("k-submit-2"));
-        var own = await world.Service().ApproveDraftAsync(second.Draft.Id, Command("3"), Metadata("k-own"));
-        Assert.Equal(("Approved", Actor, Actor, true, false),
-            (own.Detail.Draft.ApprovalState, own.Detail.Approval.SubmittedBy, own.Detail.Approval.DecidedBy,
-                own.Detail.IsOwnDraft, own.Detail.IsOwnDecisionRestricted));
+        // YOL-D23 supersedes the old D2md1 exception: clearing SALES_SUPPORT never permits self-decision.
+        var own = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().ApproveDraftAsync(second.Draft.Id, Command("3"), Metadata("k-own")));
+        Assert.Equal((403, "forbidden"), (own.Status, own.Code));
     }
 
     /// <summary>
-    /// D2md1: creator identity alone is not an own-decision ban. With no active SalesSupport persona,
-    /// the creator keeps the existing approve/reject path under the ordinary approve authority.
+    /// YOL-D23 supersedes D2md1: the creator cannot approve/reject even with no active SalesSupport persona.
     /// </summary>
     [Theory]
     [InlineData("approve")]
     [InlineData("reject")]
-    public async Task A_non_sales_support_creator_keeps_the_existing_decision_behavior(string decision)
+    public async Task YOL_D23_replaces_the_older_D2md1_non_sales_support_self_decision_exception(string decision)
     {
         var world = new World();
         Assert.Empty(world.ActiveRoleCodes.Codes);
@@ -772,15 +770,13 @@ public sealed partial class SalesDraftServiceTests
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("2"), Metadata("k-md1-submit"));
         world.Authority.Measured.Clear();
 
-        var decided = decision == "approve"
-            ? await world.Service().ApproveDraftAsync(created.Draft.Id, Command("3"), Metadata("k-md1-decide"))
-            : await world.Service().RejectDraftAsync(created.Draft.Id, Command("3", "SENTETIK md1"), Metadata("k-md1-decide"));
-
-        Assert.Equal((decision == "approve" ? "Approved" : "Rejected", Actor, Actor, true, false),
-            (decided.Detail.Draft.ApprovalState, decided.Detail.Approval.SubmittedBy, decided.Detail.Approval.DecidedBy,
-                decided.Detail.IsOwnDraft, decided.Detail.IsOwnDecisionRestricted));
-        Assert.Contains(ApprovePermission, world.Authority.Measured);
-        Assert.All(world.Authority.Measured, permission => Assert.Contains(permission, new[] { ApprovePermission, PriceReadPermission }));
+        // The newer YOL-D23 denies the creator in every persona, before a transition or durable refusal.
+        var transitions=world.Store.Transitions.Count;
+        var refused=await Assert.ThrowsAsync<SalesDraftServiceException>(()=>decision=="approve"
+            ? world.Service().ApproveDraftAsync(created.Draft.Id,Command("3"),Metadata("k-md1-decide"))
+            : world.Service().RejectDraftAsync(created.Draft.Id,Command("3","SENTETIK md1"),Metadata("k-md1-decide")));
+        Assert.Equal((403,"forbidden",transitions),(refused.Status,refused.Code,world.Store.Transitions.Count));
+        Assert.Contains(ApprovePermission,world.Authority.Measured);
     }
 
     /// <summary>
@@ -813,16 +809,13 @@ public sealed partial class SalesDraftServiceTests
     }
 
     /// <summary>
-    /// D2 (Sinan 5750987986 points 1–2): "own order" is the order the actor PREPARED (the stored creator), not the one
-    /// they submitted. A creates, an authorized B submits: A holding the general approve name is still fenced (the own
-    /// name is asked and refused); B — the submitter, not the preparer — decides it exactly as on main: only the approve
-    /// name and the disclosure name are asked, nothing new enters, the transition is recorded. No persona D2 did not name
-    /// gains a silent new self-approval policy.
+    /// YOL-D23 as Sinan settled it on 2026-12-02 (PR #1210, Issue #1189; 5750987986 point 2): A prepares, B submits;
+    /// A needs another approver, B holding the approve name decides.
     /// </summary>
     [Theory]
     [InlineData("approve")]
     [InlineData("reject")]
-    public async Task Ownership_is_the_preparer_not_the_submitter_and_an_authorized_non_preparer_behaves_as_on_main(string decision)
+    public async Task YOL_D23_excludes_the_preparer_and_an_authorized_submitter_who_did_not_prepare_decides(string decision)
     {
         var world = new World();
         world.ActiveRoleCodes.Codes.Add(ErpPersonaRoleCodes.SalesSupport);
@@ -843,15 +836,13 @@ public sealed partial class SalesDraftServiceTests
         var refused = await Assert.ThrowsAsync<SalesDraftServiceException>(Decide);
         Assert.Equal((403, "forbidden", transitions, 0), (refused.Status, refused.Code, world.Store.Transitions.Count, world.Store.Refusals.Count));
 
-        // The submitter — authorized, not the preparer — decides it as on main: the same names main's path asked, no other.
-        world.User.Id = "synthetic-submitter";
+        // The submitter, who did not prepare the order and holds the approve name, decides it.
+        world.User.Id="synthetic-submitter";
         world.ActiveRoleCodes.Codes.Clear();
-        world.Authority.Measured.Clear();
-        var decided = await Decide();
-        Assert.Equal(decision == "approve" ? "Approved" : "Rejected", decided.Detail.Draft.ApprovalState);
-        Assert.Equal(("synthetic-submitter", "synthetic-submitter"), (decided.Detail.Approval.SubmittedBy, decided.Detail.Approval.DecidedBy));
-        Assert.Equal(transitions + 1, world.Store.Transitions.Count);
-        Assert.All(world.Authority.Measured, name => Assert.Contains(name, new[] { ApprovePermission, PriceReadPermission }));
+        var decided=await Decide();
+        Assert.Equal(decision=="approve"?"Approved":"Rejected",decided.Detail.Draft.ApprovalState);
+        Assert.Equal(("synthetic-submitter","synthetic-submitter"),(decided.Detail.Approval.SubmittedBy,decided.Detail.Approval.DecidedBy));
+        Assert.Equal(transitions+1,world.Store.Transitions.Count);
     }
 
     /// <summary>
@@ -1253,8 +1244,8 @@ public sealed partial class SalesDraftServiceTests
         Assert.Equal((SalesDraftCommands.SubmitV1, CreatePermission, "sales.order-draft.submitted.v1", "Submit", 2L, 3L),
             (submission.Command, submission.Envelope.PermissionCode, submission.Audit.EventType, submission.Audit.Operation, submission.VersionBefore, submission.VersionAfter));
 
-        var approved = await world.Service().ApproveDraftAsync(created.Id, Command("3"), Metadata("k-approve"));
-        Assert.Equal(("Approved", "4", Actor, Actor), (approved.Detail.Draft.ApprovalState, approved.Detail.Draft.Version,
+        var approved = await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Id, Command("3"), Metadata("k-approve")));
+        Assert.Equal(("Approved", "4", Actor, IndependentApprover), (approved.Detail.Draft.ApprovalState, approved.Detail.Draft.Version,
             approved.Detail.Approval.SubmittedBy, approved.Detail.Approval.DecidedBy));
         Assert.Null(approved.Detail.Approval.RejectionReason);
         Assert.Equal((SalesDraftCommands.ApproveV1, ApprovePermission, "sales.order-draft.approved.v1", "Approve"),
@@ -1269,7 +1260,7 @@ public sealed partial class SalesDraftServiceTests
         var approvedList = await world.Service().GetDraftListAsync(new SalesOrderDraftListQuery(ApprovalState: "Approved"));
         Assert.Equal("Approved", Assert.Single(approvedList.Items).ApprovalState);
         var detail = await world.Service().GetDraftDetailAsync(created.Id);
-        Assert.Equal(("Approved", Actor), (detail.Draft.ApprovalState, detail.Approval.DecidedBy));
+        Assert.Equal(("Approved", IndependentApprover), (detail.Draft.ApprovalState, detail.Approval.DecidedBy));
         var badFilter = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().GetDraftListAsync(new SalesOrderDraftListQuery(ApprovalState: "approved")));
         Assert.Equal((400, "validation_failed"), (badFilter.Status, badFilter.Code));
     }
@@ -1292,7 +1283,7 @@ public sealed partial class SalesDraftServiceTests
         Assert.Equal(SalesCommercialStageV1.Quote, created.Draft.CommercialStage);
 
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("2"), Metadata("k-submit"));
-        await world.Service().ApproveDraftAsync(created.Draft.Id, Command("3"), Metadata("k-approve"));
+        await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Draft.Id, Command("3"), Metadata("k-approve")));
         var accepted = await world.Service().RecordCustomerAcceptanceAsync(created.Draft.Id, Command("4"), Metadata("k-accept"));
         Assert.Equal(("5", SalesDraftApiV1.Rev0, Actor, true), (accepted.Detail.Draft.Version,
             accepted.Detail.CustomerAcceptance.AcceptedRevision, accepted.Detail.CustomerAcceptance.AcceptedBy,
@@ -1319,7 +1310,7 @@ public sealed partial class SalesDraftServiceTests
         Assert.Equal("7", await ApproveDiscountChecksAsync(world, created.Draft.Id, "6", created.Lines[0].LineId));
 
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("7"), Metadata("k-submit-r1"));
-        await world.Service().ApproveDraftAsync(created.Draft.Id, Command("8"), Metadata("k-approve-r1"));
+        await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Draft.Id, Command("8"), Metadata("k-approve-r1")));
         var acceptedRevision = await world.Service().RecordCustomerAcceptanceAsync(created.Draft.Id, Command("9"), Metadata("k-accept-r1"));
         Assert.Equal(("10", "Rev.1", true), (acceptedRevision.Detail.Draft.Version,
             acceptedRevision.Detail.CustomerAcceptance.AcceptedRevision,
@@ -1335,7 +1326,7 @@ public sealed partial class SalesDraftServiceTests
         var created = (await world.Service().CreateDraftAsync(Request(), Metadata("k-create"))).Detail.Draft;
         await world.Service().SubmitDraftAsync(created.Id, Command("2"), Metadata("k-submit"));
 
-        var rejected = await world.Service().RejectDraftAsync(created.Id, Command("3", "  SENTETIK neden  "), Metadata("k-reject"));
+        var rejected = await WithIndependentApproverAsync(world, () => world.Service().RejectDraftAsync(created.Id, Command("3", "  SENTETIK neden  "), Metadata("k-reject")));
         Assert.Equal(("Rejected", "4", "SENTETIK neden"), (rejected.Detail.Draft.ApprovalState, rejected.Detail.Draft.Version, rejected.Detail.Approval.RejectionReason));
         Assert.Equal("sales.order-draft.rejected.v1", world.Store.Transitions[^1].Audit.EventType);
 
@@ -1346,7 +1337,7 @@ public sealed partial class SalesDraftServiceTests
         Assert.Null(again.Detail.Approval.RejectionReason);
 
         var tooLong = await Assert.ThrowsAsync<SalesDraftServiceException>(() =>
-            world.Service().RejectDraftAsync(created.Id, Command("5", new string('x', SalesOrderDraft.MaximumRejectionReasonLength + 1)), Metadata("k-reject-2")));
+            WithIndependentApproverAsync(world, () => world.Service().RejectDraftAsync(created.Id, Command("5", new string('x', SalesOrderDraft.MaximumRejectionReasonLength + 1)), Metadata("k-reject-2"))));
         Assert.Equal((422, SalesDraftProblemCodesV1.ApprovalReasonTooLong, "reason"), (tooLong.Status, tooLong.Code, tooLong.Errors[0].Field));
         Assert.Empty(world.Store.Refusals);
     }
@@ -1358,14 +1349,14 @@ public sealed partial class SalesDraftServiceTests
         var created = (await world.Service().CreateDraftAsync(Request(), Metadata("k-create"))).Detail.Draft;
 
         // Approving a draft that was never submitted: 409 sales_state_conflict, recorded under the key.
-        var wrongState = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().ApproveDraftAsync(created.Id, Command("2"), Metadata("k-approve")));
+        var wrongState = await Assert.ThrowsAsync<SalesDraftServiceException>(() => WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Id, Command("2"), Metadata("k-approve"))));
         Assert.Equal((409, SalesDraftProblemCodesV1.StateConflict, false, "approvalState"), (wrongState.Status, wrongState.Code, wrongState.IsReplay, wrongState.Errors[0].Field));
         var recorded = Assert.Single(world.Store.Refusals);
         Assert.Equal(("k-approve", 409, SalesDraftProblemCodesV1.StateConflict), (recorded.Envelope.IdempotencyKey, recorded.Refusal.Status, recorded.Refusal.Code));
-        var replayed = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().ApproveDraftAsync(created.Id, Command("2"), Metadata("k-approve", correlation: "retry")));
+        var replayed = await Assert.ThrowsAsync<SalesDraftServiceException>(() => WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Id, Command("2"), Metadata("k-approve", correlation: "retry"))));
         Assert.Equal((409, SalesDraftProblemCodesV1.StateConflict, true, "synthetic-correlation"), (replayed.Status, replayed.Code, replayed.IsReplay, replayed.OriginalCorrelationId));
         // The same key with another version is another content: one 409, nothing disclosed.
-        var other = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().ApproveDraftAsync(created.Id, Command("3"), Metadata("k-approve")));
+        var other = await Assert.ThrowsAsync<SalesDraftServiceException>(() => WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Id, Command("3"), Metadata("k-approve"))));
         Assert.Equal((409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch), (other.Status, other.Code));
 
         // A stale version: 409 version_conflict, terminal too; the draft did not move.
@@ -1389,7 +1380,7 @@ public sealed partial class SalesDraftServiceTests
 
         // Another key's transition took the draft's version first: the caller's concurrent_change, nothing recorded.
         world.Store.Race = "version-at-store";
-        var raced = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().ApproveDraftAsync(created.Id, Command("3"), Metadata("k-approve")));
+        var raced = await Assert.ThrowsAsync<SalesDraftServiceException>(() => WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Id, Command("3"), Metadata("k-approve"))));
         Assert.Equal((409, SalesDraftProblemCodesV1.ConcurrentChange), (raced.Status, raced.Code));
         Assert.Empty(world.Store.Refusals);
     }
@@ -1575,21 +1566,23 @@ public sealed partial class SalesDraftServiceTests
         world.User.Id = submitter.ToString("D");
         var created = (await world.Service().CreateDraftAsync(Request(), Metadata("k-users"))).Detail;
         await world.Service().SubmitDraftAsync(created.Draft.Id, Command("2"), Metadata("k-users-submit"));
-        await world.Service().ApproveDraftAsync(created.Draft.Id, Command("3"), Metadata("k-users-approve"));
+        await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(created.Draft.Id, Command("3"), Metadata("k-users-approve")));
 
         var detail = await world.ReadService().GetDraftDetailAsync(created.Draft.Id);
 
-        Assert.Equal((submitter.ToString("D"), submitter.ToString("D")), (detail.Approval.SubmittedBy, detail.Approval.DecidedBy));
+        var approver = Guid.Parse(IndependentApprover);
+        Assert.Equal((submitter.ToString("D"), IndependentApprover), (detail.Approval.SubmittedBy, detail.Approval.DecidedBy));
         Assert.Equal(1, world.UserDisplays.Calls);
-        Assert.Equal([submitter], world.UserDisplays.Asked);
+        Assert.Equal(new[] { submitter, approver }.Order(), world.UserDisplays.Asked.Order());
         Assert.Equal((Company, submitter.ToString("D")), (world.UserDisplays.CompanyId, world.UserDisplays.ActorId));
-        Assert.Equal([new SalesUserDisplayV1(submitter, $"Kisi {submitter:N}", true)], detail.UserDisplays);
+        Assert.Equal(new[] { new SalesUserDisplayV1(submitter, $"Kisi {submitter:N}", true),
+            new SalesUserDisplayV1(approver, $"Kisi {approver:N}", true) }.OrderBy(item => item.UserId), detail.UserDisplays.OrderBy(item => item.UserId));
 
         // Another reader of the same record sees the same names; the ids are the record's, never the reader's.
         var reader = Guid.Parse("c8000000-0000-4000-8000-000000000002");
         world.User.Id = reader.ToString("D");
         var again = await world.ReadService().GetDraftDetailAsync(created.Draft.Id);
-        Assert.Equal([submitter], world.UserDisplays.Asked);
+        Assert.Equal(new[] { submitter, approver }.Order(), world.UserDisplays.Asked.Order());
         Assert.Equal(reader.ToString("D"), world.UserDisplays.ActorId);
         Assert.Equal(detail.UserDisplays, again.UserDisplays);
     }
@@ -1671,6 +1664,7 @@ public sealed partial class SalesDraftServiceTests
 
     private sealed class World
     {
+        public World() { Authority.BatchActor = () => User.UserId; }
         public FixedUser User { get; } = new();
         public FixedAuthority Authority { get; } = new();
         public FakeAccounts Accounts { get; init; } = new();
@@ -1859,6 +1853,25 @@ public sealed partial class SalesDraftServiceTests
         public (string Permission, int AfterCall)? LostLater { get; set; }
         public Action<string, int>? OnRead { get; set; }
         public List<string> Measured { get; } = [];
+
+        internal Func<string?> BatchActor = () => Actor;
+        internal bool BatchUnavailable;
+        public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            // Synthetic coherent cohort, never a sequential invocation of the single-permission port.
+            if (BatchUnavailable) return Task.FromResult<AuthorityRevalidationBatch?>(null);
+            var actor = BatchActor();
+            foreach (var permission in permissions.Reverse())
+            {
+                Calls++; LastPermission = permission; Measured.Add(permission); OnRead?.Invoke(permission, Calls);
+            }
+            var scopes = permissions.ToDictionary(p => p, p => new PermissionScope(Granted && !Denied.Contains(p)
+                && !(LostLater is { } lost && lost.Permission == p && Calls > lost.AfterCall), CompanyWide,
+                new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            return Task.FromResult<AuthorityRevalidationBatch?>(new(companyId, actor!, new AuthorizationSnapshot("SENTETIK-batch",
+                new HashSet<Guid>([companyId]), scopes)));
+        }
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         {
@@ -2191,7 +2204,8 @@ public sealed partial class SalesDraftServiceTests
             Guid draftId, Action<SalesOrderDraft, DateTimeOffset> mutate, SalesDraftStateAudit audit,
             Func<CancellationToken, Task>? beforeWrite, CancellationToken cancellationToken,
             Func<SalesOrderDraft, SalesDraftReplayResult?>? replayResult = null,
-            Func<SalesOrderDraft, int?, CancellationToken, Task>? withinTransaction = null)
+            Func<SalesOrderDraft, int?, CancellationToken, Task>? withinTransaction = null,
+            Func<SalesOrderDraft, CancellationToken, Task>? freshDecisionFence = null)
         {
             if (Fault is not null) throw new SalesDraftStoreException(Fault, "synthetic");
             if (_attempts.TryGetValue((commandName, envelope.IdempotencyKey), out var attempt))
@@ -2199,12 +2213,14 @@ public sealed partial class SalesDraftServiceTests
                 if (attempt.Actor != envelope.ActorId || attempt.Hash != requestHash)
                     throw new SalesDraftStoreException(SalesDraftStoreCodes.SameKeyPayloadMismatch, "synthetic");
                 if (attempt.Draft is null) throw new SalesDraftStoreException(SalesDraftStoreCodes.ConcurrentChange, "synthetic refusal under the key");
+                if (freshDecisionFence is not null) await freshDecisionFence(attempt.Draft, cancellationToken);
                 return new SalesDraftStateResult(attempt.Draft, SalesDraftWriteOutcome.Replayed, attempt.Correlation, attempt.Result);
             }
 
             var draft = _drafts.SingleOrDefault(candidate => candidate.Id == draftId);
             if (draft is null) return null;
             OnStore?.Invoke();
+            if (freshDecisionFence is not null) await freshDecisionFence(draft, cancellationToken);
             if (beforeWrite is not null) await beforeWrite(cancellationToken);
             if (Race == "version-at-store")
             {
@@ -2219,10 +2235,17 @@ public sealed partial class SalesDraftServiceTests
                 mutate(draft, TimeProvider.System.GetUtcNow());
                 if (withinTransaction is not null)
                     await withinTransaction(draft, savedState.CustomerAcceptance?.Revision, cancellationToken);
+                if (freshDecisionFence is not null)
+                {
+                    BeforeDecisionStage?.Invoke();
+                    await freshDecisionFence(draft, cancellationToken);
+                    AfterDecisionSave?.Invoke(); // Explicit SYNTHETIC boundary; the SQL fixture proves real post-Save rollback.
+                    await freshDecisionFence(draft, cancellationToken);
+                }
             }
             catch
             {
-                if (withinTransaction is not null)
+                if (withinTransaction is not null || freshDecisionFence is not null)
                 {
                     // SYNTHETIC store rollback of the five state-command columns; real SQL proves transactional behavior.
                     typeof(SalesOrderDraft).GetProperty(nameof(draft.ApprovalState))!.SetValue(draft, savedState.ApprovalState);

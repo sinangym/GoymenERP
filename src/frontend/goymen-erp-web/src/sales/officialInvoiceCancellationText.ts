@@ -2,6 +2,8 @@ export const OFFICIAL_CANCELLATION_TEXT = {
   heading: 'Resmî fatura iptal kaydı', subject: 'Resmî iptal kaydı',
   description: 'Dışarıda resmen iptal edilmiş faturanın kaydını oluşturur. Dış belgeyi iptal etmez. Kaynak sahibi gerçek iptal durumunu doğrulayamıyorsa işlem tamamlanmaz.',
   normal: 'Satış faturası', subcontract: 'Fason satış faturası', kind: 'Fatura türü', invoice: 'Fatura',
+  economicDate: 'İptalin ekonomik gerçekleşme tarihi', economicDateUnknown: 'Doğrulanmış tarih yok',
+  economicDateHint: 'Doğrulanmış ekonomik tarihi girin. Bilinmiyorsa boş bırakın; geçmiş yaşlandırmada eksik veri olarak gösterilir.',
   reason: 'İptal gerekçesi', record: 'Resmî iptali kaydet', open: 'Aç', refresh: 'Yenile', next: 'Sonraki sayfa', first: 'İlk sayfa',
   empty: 'Bu türde kesinleşmiş veya resmî iptali kaydedilmiş fatura yok.', choose: 'Listeden bir fatura seçin.',
   noAuthority: 'Resmî iptal kaydı için satış faturası kesinleştirme yetkisi gerekir.',

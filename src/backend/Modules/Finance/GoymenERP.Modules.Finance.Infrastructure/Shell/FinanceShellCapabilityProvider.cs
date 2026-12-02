@@ -76,11 +76,22 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// only a notice while the Settings opening period is not open. No name is Critical and no role or user receives any of
 /// these names here.
 /// </para>
+/// <para>
+/// <b>1.18 (WP12; FNS-D13, FNS-D52, FNS-D113):</b> the bank statement workspace opens at <c>/finans/banka-ekstresi</c> under
+/// <c>finance.bank-statements.read</c>; importing a statement and confirming/reversing a match are controls under
+/// <c>finance.bank-statements.import</c> and <c>finance.bank-statements.match</c>. No role or user receives these names here.
+/// </para>
+/// <para>1.20 (WP8): the credit proposal decision uses only its native approve authority; staged credit workspace controls remain unchanged.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.17";
+    public const string OwnerContractVersion = "1.33";
+    public const string BankStatementCapabilityId = "finance.bank-statements.read";
+    public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
+    public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
+    public const string BankStatementPath = "/finans/banka-ekstresi";
+    public const string BankStatementScreenId = "F-13-BANK-STATEMENT";
     public const string ExchangeBookValuePrepareCapabilityId = "finance.cash-exchange-book-values.prepare";
     public const string ExchangeBookValueApproveCapabilityId = "finance.cash-exchange-book-values.approve";
     public const string ExchangeBookValuePreparePath = "/finans/doviz-defter-degeri-hazirla";
@@ -139,6 +150,20 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string BankAccountProposeCapabilityId = "finance.bank-accounts.propose";
     public const string BankAccountProposeRouteId = "finance.bank-accounts.new";
     public const string BankAccountProposeRoutePath = "/finans/banka-hesaplari/yeni";
+    public const string ManualBankPaymentWorkDecisionCapabilityId = "finance.manual-bank-payment.work-decision";
+    public const string BankAccountIbanChangeWorkDecisionCapabilityId = "finance.bank-account-iban-change.work-decision";
+    public const string BankAccountWorkDecisionCapabilityId = "finance.bank-account.work-decision";
+    public const string PartyCreditLimitWorkDecisionCapabilityId = "finance.party-credit-limit.work-decision";
+    public const string OfficialInvoiceImportWorkDecisionCapabilityId = "finance.official-invoice-import.work-decision";
+    public const string OfficialSalesInvoiceWorkDecisionCapabilityId = "finance.official-sales-invoice.work-decision";
+    public const string ManualBankPaymentReversalWorkDecisionCapabilityId = "finance.manual-bank-payment-reversal.work-decision";
+    public const string CreditMovementWorkDecisionCapabilityId = "finance.credit-movement.work-decision";
+    public const string CashExchangeBookValueWorkDecisionCapabilityId = "finance.cash-exchange-book-value.work-decision";
+    public const string BankCreditLimitWorkDecisionCapabilityId = "finance.bank-credit-limit.work-decision";
+    public const string OpeningBalanceWorkDecisionCapabilityId = "finance.opening-balance.work-decision";
+    public const string OpeningBalanceReversalWorkDecisionCapabilityId = "finance.opening-balance-reversal.work-decision";
+    public const string ExpensePaymentWorkDecisionCapabilityId = "finance.expense-payment.work-decision";
+    public const string ManualReceiptReversalWorkDecisionCapabilityId = "finance.manual-receipt-reversal.work-decision";
     public const string BankAccountApproveCapabilityId = "finance.bank-accounts.approve";
 
     public const string ManualBankPaymentListScreenId = "F-02-PAYMENTS";
@@ -239,6 +264,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
         var credits = Declaration(CreditAccountsCapabilityId, CreditAccountsRouteId, CreditAccountsRoutePath,
             CreditAccountsScreenId, ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceCreditsRead])
             with { ImplementationAvailable = false };
+        // 1.18 (WP12; FNS-D13/D52/D113): the bank statement workspace; import and match are its controls.
+        var bankStatements = Declaration(BankStatementCapabilityId, BankStatementCapabilityId, BankStatementPath,
+            BankStatementScreenId, ShellCapabilityRoutePrecedence.Static, [FinanceBankStatementPermissionsV1.Read]);
         var officialRecord = Declaration(OfficialInvoiceRecordCapabilityId, OfficialInvoiceRecordCapabilityId,
             OfficialInvoiceRecordPath, "F-005-OFFICIAL", ShellCapabilityRoutePrecedence.Static,
             [FinanceOfficialSalesInvoicePermissionNamesV1.Record]) with { ImplementationAvailable = false };
@@ -252,6 +280,11 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(ExchangeBookValueApproveCapabilityId, ExchangeBookValueApproveCapabilityId,
                 ExchangeBookValueApprovePath, "F-32-EXCHANGE-BOOK-APPROVE", ShellCapabilityRoutePrecedence.Static,
                 [ErpPermissions.AccountingNormalJournalDraftApprove]) with { ImplementationAvailable = false },
+            bankStatements,
+            bankStatements with { CapabilityId = BankStatementImportCapabilityId, ParentCapabilityId = BankStatementCapabilityId,
+                RequiredPermissions = [FinanceBankStatementPermissionsV1.Read, FinanceBankStatementPermissionsV1.Import] },
+            bankStatements with { CapabilityId = BankStatementMatchCapabilityId, ParentCapabilityId = BankStatementCapabilityId,
+                RequiredPermissions = [FinanceBankStatementPermissionsV1.Read, FinanceBankStatementPermissionsV1.Match] },
             Declaration(PartyBalanceTransferCapabilityId, PartyBalanceTransferCapabilityId, PartyBalanceTransferPath,
                 "F-32-PARTY-BALANCE-TRANSFER", ShellCapabilityRoutePrecedence.Static,
                 [FinancePartyBalanceTransferPermissionsV1.Record, FinancePermissionNames.PartyLedgerRead,
@@ -300,6 +333,48 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(OfficialInvoiceImportApprovalCapabilityId, OfficialInvoiceImportApprovalRouteId,
                 OfficialInvoiceImportApprovalRoutePath, OfficialInvoiceImportApprovalScreenId,
                 ShellCapabilityRoutePrecedence.Static, [FinanceOfficialInvoiceImportPermissionNamesV1.Approve]),
+            Declaration(BankAccountIbanChangeWorkDecisionCapabilityId, "finance-bank-account-iban-change-work-decision",
+                "/onaylarim/finance.bank-account-iban-change.v1/:approvalId", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceBankAccountApprove]),
+            Declaration(BankAccountWorkDecisionCapabilityId, "finance-bank-account-work-decision",
+                "/onaylarim/finance.bank-account.v1/:approvalId", "F-BANK-ACCOUNT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceBankAccountApprove]),
+            Declaration(PartyCreditLimitWorkDecisionCapabilityId, "finance-party-credit-limit-work-decision",
+                "/onaylarim/finance.party-credit-limit.v1/:approvalId", "F-PARTY-CREDIT-LIMIT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditLimitsApprove]),
+            Declaration(OfficialInvoiceImportWorkDecisionCapabilityId, "finance-official-invoice-import-work-decision",
+                "/onaylarim/finance.official-invoice-import.v1/:approvalId", "F-OFFICIAL-INVOICE-IMPORT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinanceOfficialInvoiceImportPermissionNamesV1.Approve]),
+            Declaration(OfficialSalesInvoiceWorkDecisionCapabilityId, "finance-official-sales-invoice-work-decision",
+                "/onaylarim/finance.official-sales-invoice.v1/:approvalId", "F-OFFICIAL-SALES-INVOICE-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinanceOfficialSalesInvoicePermissionNamesV1.Approve]),
+            Declaration(ManualBankPaymentWorkDecisionCapabilityId, "finance-manual-bank-payment-work-decision",
+                "/onaylarim/finance.manual-bank-payment.v1/:approvalId", "F-MANUAL-BANK-PAYMENT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ManualBankPaymentApprove]),
+            Declaration(ManualBankPaymentReversalWorkDecisionCapabilityId, "finance-manual-bank-payment-reversal-work-decision",
+                "/onaylarim/finance.manual-bank-payment-reversal.v1/:approvalId", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.PaymentReverseApprove]),
+            Declaration(ManualReceiptReversalWorkDecisionCapabilityId, "finance-manual-receipt-reversal-work-decision",
+                "/onaylarim/finance.manual-receipt-reversal.v1/:approvalId", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReverseApprove]),
+            Declaration(CreditMovementWorkDecisionCapabilityId, "finance-credit-movement-work-decision",
+                "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
+            Declaration(CashExchangeBookValueWorkDecisionCapabilityId, "finance-cash-exchange-book-value-work-decision",
+                "/onaylarim/finance.cash-exchange-book-value.v1/:approvalId", "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [CashExchangeBookValuePermissionsV1.Approve]),
+            Declaration(BankCreditLimitWorkDecisionCapabilityId, "finance-bank-credit-limit-work-decision",
+                "/onaylarim/finance.bank-credit-limit.v1/:approvalId", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
+            Declaration(OpeningBalanceWorkDecisionCapabilityId, "finance-opening-balance-work-decision",
+                "/onaylarim/finance.opening-balance.v1/:approvalId", "F-OPENING-BALANCE-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceOpeningBalancesApprove]),
+            Declaration(OpeningBalanceReversalWorkDecisionCapabilityId, "finance-opening-balance-reversal-work-decision",
+                "/onaylarim/finance.opening-balance-reversal.v1/:approvalId", "F-OPENING-BALANCE-REVERSAL-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceOpeningBalancesApprove]),
+            Declaration(ExpensePaymentWorkDecisionCapabilityId, "finance-expense-payment-work-decision",
+                "/onaylarim/finance.expense-payment.v1/:approvalId", "F-EXPENSE-PAYMENT-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ExpensePaymentApprove]),
             bankAccounts,
             Declaration(BankAccountProposeCapabilityId, BankAccountProposeRouteId, BankAccountProposeRoutePath,
                 BankAccountProposeScreenId, ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceBankAccountPropose]),
@@ -458,6 +533,18 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
                     ErpPermissions.AccountingPeriodsRead,
                 ],
             },
+            Declaration("finance.credit-account.work-decision", "finance.credit-account-work-decision",
+                "/onaylarim/finance.credit-account.v1/:approvalId", "W-FIN-CREDIT-ACCOUNT-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),
+            Declaration("finance.cash-account.work-decision", "finance.cash-account-work-decision",
+                "/onaylarim/finance.cash-account.v1/:approvalId", "W-FIN-CASH-ACCOUNT-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCashAccountApprove]),
+            Declaration("finance.cash-account-passivation.work-decision", "finance.cash-account-passivation-work-decision",
+                "/onaylarim/finance.cash-account-passivation.v1/:approvalId", "W-FIN-CASH-ACCOUNT-PASSIVATION-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCashAccountPassivationApprove]),
+            Declaration("finance.cash-account-reactivation.work-decision", "finance.cash-account-reactivation-work-decision",
+                "/onaylarim/finance.cash-account-reactivation.v1/:approvalId", "W-FIN-CASH-ACCOUNT-REACTIVATION-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCashAccountReactivationApprove]),
         ];
     }
 

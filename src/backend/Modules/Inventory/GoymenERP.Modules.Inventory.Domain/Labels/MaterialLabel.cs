@@ -1,3 +1,5 @@
+using GoymenERP.Modules.Inventory.Domain.Quantities;
+
 namespace GoymenERP.Modules.Inventory.Domain.Labels;
 
 /// <summary>
@@ -95,6 +97,18 @@ public sealed class MaterialLabel
 
         HeatNumber = Optional(heatNumber);
         CoilNumber = Optional(coilNumber);
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public StockBaseUnitBindingV1? BaseUnitBinding { get; private init; }
+    public static MaterialLabel InBaseUnit(Guid id, Guid companyId, string code, Guid productId, Guid lotId,
+        string productVersion, StockBaseUnitBindingV1 binding, IEnumerable<string>? requiredDocuments = null,
+        string? heatNumber = null, string? coilNumber = null)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        if (binding.CompanyId != companyId) throw new ArgumentException("A physical label and its unit belong to one company.");
+        return new MaterialLabel(id, companyId, code, productId, lotId, productVersion, requiredDocuments,
+            heatNumber, coilNumber) { BaseUnitBinding = binding };
     }
 
     /// <summary>The physical identity. It never changes, whatever is printed.</summary>
@@ -276,12 +290,15 @@ public sealed class MaterialLabel
         string? productVersion,
         IEnumerable<string> requiredDocuments, string? heatNumber, string? coilNumber,
         IEnumerable<LabelPrint> prints, IEnumerable<LabelDocumentAttachment> attachments,
-        LabelClassification? classification = null, LabelProductionStatus? productionStatus = null)
+        LabelClassification? classification = null, LabelProductionStatus? productionStatus = null,
+        StockBaseUnitBindingV1? baseUnitBinding = null)
     {
+        if (baseUnitBinding is not null && baseUnitBinding.CompanyId != companyId)
+            throw new ArgumentException("A stored label and physical unit must belong to the same company.");
         ArgumentNullException.ThrowIfNull(prints);
         ArgumentNullException.ThrowIfNull(attachments);
         var label = new MaterialLabel(id, companyId, code, productId, lotId, productVersion,
-            requiredDocuments, heatNumber, coilNumber);
+            requiredDocuments, heatNumber, coilNumber) { BaseUnitBinding = baseUnitBinding };
         foreach (var print in prints)
         {
             ArgumentNullException.ThrowIfNull(print);

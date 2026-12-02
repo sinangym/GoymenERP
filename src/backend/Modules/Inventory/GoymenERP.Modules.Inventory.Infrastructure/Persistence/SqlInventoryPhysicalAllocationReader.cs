@@ -10,7 +10,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 /// Captures one deterministic company/order/line allocation window. Allocation and label versions
 /// are re-read before the result is released so a mixed-time response fails closed.
 /// </summary>
-internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db)
+internal sealed partial class SqlInventoryPhysicalAllocationReader(InventoryDbContext db)
     : IInventoryPhysicalAllocationReader
 {
     public async Task<InventoryPhysicalAllocationReadWindow> SearchAsync(
@@ -20,6 +20,7 @@ internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db
         int limit,
         CancellationToken cancellationToken)
     {
+        await RequireNoBaseDemandAsync(companyId, salesOrderId, salesOrderLineId, cancellationToken);
         var rows = await Query(companyId, salesOrderId, salesOrderLineId)
             .OrderBy(row => row.CreatedAtUtc)
             .ThenBy(row => row.Id)
@@ -28,13 +29,14 @@ internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db
         var captured = rows.Take(limit).ToArray();
         if (captured.Length == 0)
         {
+            await RequireNoBaseDemandAsync(companyId, salesOrderId, salesOrderLineId, cancellationToken);
             return new InventoryPhysicalAllocationReadWindow([], false);
         }
 
         var labelIds = captured.Select(row => row.LabelId).Distinct().ToArray();
         var labels = await db.Labels.AsNoTracking()
             .Where(label => label.CompanyId == companyId && labelIds.Contains(label.Id))
-            .Select(label => new LabelCapture(label.Id, label.ProductId, label.Version))
+            .Select(label => new LabelCapture(label.Id, label.ProductId, label.Version, label.StockQuantityKind))
             .ToDictionaryAsync(label => label.Id, cancellationToken);
         if (labels.Count != labelIds.Length)
         {
@@ -49,7 +51,7 @@ internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db
             .ToListAsync(cancellationToken);
         var labelVerification = await db.Labels.AsNoTracking()
             .Where(label => label.CompanyId == companyId && labelIds.Contains(label.Id))
-            .Select(label => new LabelCapture(label.Id, label.ProductId, label.Version))
+            .Select(label => new LabelCapture(label.Id, label.ProductId, label.Version, label.StockQuantityKind))
             .ToDictionaryAsync(label => label.Id, cancellationToken);
 
         if (!SameWindow(rows, verification)
@@ -59,6 +61,7 @@ internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db
             throw Error(409, InventoryPhysicalAllocationReadCodesV1.ReadConflict);
         }
 
+        await RequireNoBaseDemandAsync(companyId, salesOrderId, salesOrderLineId, cancellationToken);
         return new InventoryPhysicalAllocationReadWindow(
             [.. captured.Select(row => Capture(row, labels))],
             rows.Count > limit);
@@ -80,6 +83,7 @@ internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db
             return null;
         }
 
+        if (label.QuantityKind != 1) throw Error(503, InventoryPhysicalAllocationReadCodesV1.Unavailable);
         var rows = await LabelQuery(companyId, labelId)
             .OrderByDescending(row => row.CreatedAtUtc)
             .ThenByDescending(row => row.Id)
@@ -154,7 +158,7 @@ internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db
     private async Task<LabelCapture?> LabelVersionAsync(Guid companyId, Guid labelId, CancellationToken cancellationToken) =>
         await db.Labels.AsNoTracking()
             .Where(label => label.CompanyId == companyId && label.Id == labelId)
-            .Select(label => new LabelCapture(label.Id, label.ProductId, label.Version))
+            .Select(label => new LabelCapture(label.Id, label.ProductId, label.Version, label.StockQuantityKind))
             .SingleOrDefaultAsync(cancellationToken);
 
     private IQueryable<AllocationRow> LabelQuery(Guid companyId, Guid labelId) =>
@@ -195,7 +199,7 @@ internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db
             || row.RemainingKg > row.AllocatedKg
             || !Enum.IsDefined((StockAllocationStatus)row.Status)
             || !labels.TryGetValue(row.LabelId, out var label)
-            || label.Version <= 0
+            || label.Version <= 0 || label.QuantityKind != 1
             // KLN-D39: a substitute ("muadil") allocation holds a label of another, similar product by design.
             || label.ProductId != productId && !row.IsSubstitute)
         {
@@ -225,9 +229,16 @@ internal sealed class SqlInventoryPhysicalAllocationReader(InventoryDbContext db
         return new InventoryPhysicalAllocationReadRecord(allocation, label.Version);
     }
 
+    private async Task RequireNoBaseDemandAsync(Guid companyId, Guid orderId, Guid lineId, CancellationToken token)
+    {
+        if (await db.BaseUnitAllocations.AsNoTracking().AnyAsync(row => row.CompanyId == companyId
+            && row.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine && row.DemandId == orderId && row.DemandLineId == lineId, token))
+            throw Error(503, InventoryPhysicalAllocationReadCodesV1.Unavailable);
+    }
+
     private static InventoryPhysicalAllocationReadException Error(int status, string code) =>
         new InventoryPhysicalAllocationReadException(status, code);
 
     private sealed record AllocationCapture(Guid Id, long Version);
-    private sealed record LabelCapture(Guid Id, Guid ProductId, long Version);
+    private sealed record LabelCapture(Guid Id, Guid ProductId, long Version, int QuantityKind);
 }

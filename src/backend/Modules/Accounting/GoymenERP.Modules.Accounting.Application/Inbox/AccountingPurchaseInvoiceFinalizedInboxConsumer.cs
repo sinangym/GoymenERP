@@ -179,7 +179,9 @@ public sealed class AccountingPurchaseInvoiceFinalizedInboxConsumer(
         var net = foreignCurrency ? line.FunctionalNet : line.Net;
         var vat = foreignCurrency ? line.FunctionalVat : line.Vat;
         var withholding = foreignCurrency ? line.FunctionalWithholding : line.Withholding;
-        if (line.LineId == Guid.Empty || !AccountingPurchaseLinePurposesV1.IsKnown(line.LinePurpose)
+        if (line.LineId == Guid.Empty || line.QuantityProof is { } proof && (!proof.IsValid() || proof.SourceLineId != line.LineId
+                || line.LinePurpose is not (AccountingPurchaseLinePurposesV1.ProductionInput or AccountingPurchaseLinePurposesV1.Resale))
+            || !AccountingPurchaseLinePurposesV1.IsKnown(line.LinePurpose)
             || (line.LinePurpose == AccountingPurchaseLinePurposesV1.Expense && line.ItemType != "Expense")
             || (line.ExpenseTypeId is { } expenseType && (expenseType == Guid.Empty || line.ServiceTypeId is not null
                 || line.ItemType != "Expense" || line.LinePurpose != AccountingPurchaseLinePurposesV1.Expense))
@@ -204,7 +206,7 @@ public sealed class AccountingPurchaseInvoiceFinalizedInboxConsumer(
             Text(vatPercent),
             Text(n),
             Text(v),
-            Text(w));
+            Text(w), line.QuantityProof);
     }
 
     private static string PoisonCode(string? reason) =>

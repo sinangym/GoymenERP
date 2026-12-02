@@ -17,6 +17,11 @@ internal sealed record InventoryPhysicalAllocationReadWindow(
 
 internal interface IInventoryPhysicalAllocationReader
 {
+    Task<InventoryPhysicalAllocationReadsV2> SearchBaseAsync(Guid companyId, Guid orderId, Guid lineId, int limit, CancellationToken token) =>
+        Task.FromException<InventoryPhysicalAllocationReadsV2>(new InventoryPhysicalAllocationReadException(503, InventoryPhysicalAllocationReadCodesV1.Unavailable));
+    Task<InventoryLabelPhysicalAllocationsV2?> ReadBaseLabelAsync(Guid companyId, Guid labelId, int limit, CancellationToken token) =>
+        Task.FromException<InventoryLabelPhysicalAllocationsV2?>(new InventoryPhysicalAllocationReadException(503, InventoryPhysicalAllocationReadCodesV1.Unavailable));
+
     Task<InventoryPhysicalAllocationReadWindow> SearchAsync(
         Guid companyId,
         Guid salesOrderId,
@@ -32,7 +37,7 @@ internal interface IInventoryPhysicalAllocationReader
         CancellationToken cancellationToken);
 }
 
-internal sealed class InventoryPhysicalAllocationReadService(
+internal sealed partial class InventoryPhysicalAllocationReadService(
     ICompanyContext company,
     ICurrentUser user,
     IErpAuthorityRevalidationService authority,

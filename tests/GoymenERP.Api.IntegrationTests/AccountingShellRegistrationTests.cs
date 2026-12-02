@@ -1,5 +1,6 @@
 using GoymenERP.Api.Shell;
 using GoymenERP.BuildingBlocks.Shell;
+using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Infrastructure.Shell;
 using GoymenERP.Modules.Counterparty.Infrastructure.Shell;
 using GoymenERP.Modules.Finance.Infrastructure.Shell;
@@ -60,18 +61,36 @@ public sealed class AccountingShellRegistrationTests
         var accounting = registry.Registrations
             .Where(item => item.Owner == AccountingShellCapabilityProvider.OwnerId)
             .ToArray();
-        // Published owner routes and existing staged source/cost declarations, plus the three
-        // staged mapping read/prepare/activate actions. The exact published set below is unchanged.
-        Assert.Equal(30, accounting.Length);
-        // Named rather than counted, and asserted as a SET: "all staged" was true only until the flip, while
-        // "these six and no others" stays true and fails loudly if a seventh is ever published without an
-        // acceptance to stand on.
+        // The twelve native WP8 purpose routes are published alongside the original owner routes;
+        // classification is declared but remains staged under its own narrow, ungranted permission.
+        Assert.Equal(43, accounting.Length);
+        // Keep the exact published set: registration is not a grant, and staged declarations
+        // must not become available merely because a new native purpose route was added.
         string[] published =
         [
-            "accounting.journals.detail", "accounting.journals.list", "accounting.normal-journal-drafts.approve",
-            "accounting.normal-journal-drafts.create", "accounting.normal-journal-drafts.detail",
-            "accounting.periods.approve", "accounting.periods.close",
-            "accounting.periods.list", "accounting.periods.propose", "accounting.periods.reopen", "accounting.posting-queues",
+            "accounting.approved-source-catalog.work-decision",
+            "accounting.inventory-cost-cancellation.work-decision",
+            "accounting.invoice-line-cogs-correction.work-decision",
+            "accounting.invoiced-shipment-cost.work-decision",
+            "accounting.journal-reversal.work-decision",
+            "accounting.journals.detail",
+            "accounting.journals.list",
+            "accounting.manufacturing-cost-difference.work-decision",
+            "accounting.normal-journal-draft.work-decision",
+            "accounting.normal-journal-drafts.approve",
+            "accounting.normal-journal-drafts.create",
+            "accounting.normal-journal-drafts.detail",
+            "accounting.period-opening.work-decision",
+            "accounting.period-reopening.work-decision",
+            "accounting.periods.approve",
+            "accounting.periods.close",
+            "accounting.periods.list",
+            "accounting.periods.propose",
+            "accounting.periods.reopen",
+            "accounting.posting-mapping.work-decision",
+            "accounting.posting-queues",
+            "accounting.purchase-cost-difference.work-decision",
+            "accounting.source-voucher.work-decision",
             "accounting.trial-balance",
         ];
         Assert.Equal(published, accounting.Where(item => item.Declaration.ImplementationAvailable)
@@ -92,35 +111,55 @@ public sealed class AccountingShellRegistrationTests
         // FIN-S16: M-05 stays staged until a browser walk accepts it; its read name is registered, not granted.
         Assert.False(Assert.Single(accounting, item => item.Declaration.CapabilityId
             == AccountingShellCapabilityProvider.AccountPlanCapabilityId).Declaration.ImplementationAvailable);
+        var classification = Assert.Single(accounting, item => item.Declaration.CapabilityId
+            == AccountingShellCapabilityProvider.FiscalClassificationManageCapabilityId).Declaration;
+        Assert.False(classification.ImplementationAvailable);
+        Assert.Null(classification.ParentCapabilityId);
+        Assert.Equal([AccountingFiscalClassificationPermissionNamesV1.Manage], classification.RequiredPermissions);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, classification.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, classification.ScopeRequirement);
         string[] expected =
         [
             "accounting.account-plan",
+            "accounting.approved-source-catalog.work-decision",
+            "accounting.fiscal-classifications.manage",
+            "accounting.inventory-cost-cancellation.work-decision",
+            "accounting.invoice-line-cogs-correction.work-decision",
             "accounting.invoice-line-cogs.approve",
             "accounting.invoice-line-cogs.prepare",
+            "accounting.invoiced-shipment-cost.work-decision",
             "accounting.invoiced-shipment-costs.approve",
             "accounting.invoiced-shipment-costs.prepare",
             "accounting.invoiced-shipment-costs.reverse",
             "accounting.invoiced-shipment-costs.reverse-approve",
+            "accounting.journal-reversal.work-decision",
             "accounting.journal-reversals.approve",
             "accounting.journal-reversals.propose",
             "accounting.journals.detail",
             "accounting.journals.list",
+            "accounting.manufacturing-cost-difference.work-decision",
             "accounting.manufacturing-cost-differences.approve",
             "accounting.manufacturing-cost-differences.prepare",
+            "accounting.normal-journal-draft.work-decision",
             "accounting.normal-journal-drafts.approve",
             "accounting.normal-journal-drafts.create",
             "accounting.normal-journal-drafts.detail",
+            "accounting.period-opening.work-decision",
+            "accounting.period-reopening.work-decision",
             "accounting.periods.approve",
             "accounting.periods.close",
             "accounting.periods.list",
             "accounting.periods.propose",
             "accounting.periods.reopen",
+            "accounting.posting-mapping.work-decision",
             "accounting.posting-mappings.activate",
             "accounting.posting-mappings.prepare",
             "accounting.posting-mappings.read",
             "accounting.posting-queues",
+            "accounting.purchase-cost-difference.work-decision",
             "accounting.purchase-cost-differences.approve",
             "accounting.purchase-cost-differences.prepare",
+            "accounting.source-voucher.work-decision",
             "accounting.source-vouchers.approve",
             "accounting.source-vouchers.list",
             "accounting.trial-balance",

@@ -11,6 +11,99 @@ namespace GoymenERP.Finance.UnitTests;
 /// <summary>SENTETIK / NOT_ENV service evidence; does not replace SQL isolation, atomic audit or migration acceptance.</summary>
 public sealed class FinancePartyBalanceTransferServiceTests
 {
+    [Theory]
+    [InlineData(false, "none", false)]
+    [InlineData(false, "none", true)]
+    [InlineData(true, "none", true)]
+    [InlineData(true, "none", false)]
+    [InlineData(false, "nonmonotonic-economic-date", false)]
+    [InlineData(true, "nonmonotonic-economic-date", false)]
+    [InlineData(false, "unexplained-source-version", false)]
+    public async Task Untouched_native_transfer_chain_preserves_each_economic_beneficiary_and_can_return_to_the_original(bool returnToOriginal, string fault, bool multipleSources)
+    {
+        await using var run = new Run();
+        var id = await run.SeedAsync("100.0100", economicDate: new(2026, 11, 1));
+        var ids = new List<Guid> { id };
+        if (multipleSources) ids.Add(await run.SeedAsync("100.0100", economicDate: new(2026, 11, 1)));
+        var firstRequest = run.Request(await run.PreviewAsync());
+        Assert.Equal(CommandOutcome.Succeeded, (await run.Service.RecordAsync(run.Context, new("chain-first"), firstRequest, default)).Outcome);
+        var lastParty = returnToOriginal ? run.Party : Guid.NewGuid();
+        var lastAccount = returnToOriginal ? run.Account : Guid.NewGuid();
+        run.Owner.Proof = run.Owner.Proof with { PredecessorPartyId = run.Successor, PredecessorAccountId = run.SuccessorAccount,
+            SuccessorPartyId = lastParty, SuccessorAccountId = lastAccount };
+        var selection = new FinancePartyBalanceTransferSelectionV1(run.Successor, run.SuccessorAccount, lastParty, lastAccount);
+        var preview = await run.Service.PreviewAuthorizedAsync(run.Context, selection, default);
+        Assert.Equal(ReadOutcome.Found, preview.Outcome);
+        var secondRequest = firstRequest with { TransferId = Guid.NewGuid(), Selection = selection,
+            ExpectedSnapshotVersion = preview.Preview!.SnapshotVersion,
+            OccurredOn = fault == "nonmonotonic-economic-date" ? new(2026, 11, 16) : new(2026, 11, 20) };
+        Assert.Equal(CommandOutcome.Succeeded, (await run.Service.RecordAsync(run.Context, new("chain-second"), secondRequest, default)).Outcome);
+        run.Db.ChangeTracker.Clear();
+        if (fault == "unexplained-source-version")
+        {
+            var changed = await run.Db.OpenItems.SingleAsync(); changed.Version++;
+            await run.Db.SaveChangesAsync(); run.Db.ChangeTracker.Clear();
+        }
+        if (fault != "none")
+        {
+            var company = new CompanyContext(); company.Set(run.Company);
+            var refused = await new FinanceOpenItemReadService(run.Db, company, new User(run.Company), new AllowAll())
+                .ListAsOfAuthorizedAsync(run.Context, new(2026,11,30), FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), default);
+            Assert.Equal(ReadOutcome.Unavailable, refused.Outcome); Assert.Null(refused.Resource);
+            return;
+        }
+        foreach (var (date, party, account) in new[]
+        {
+            (new DateOnly(2026,11,16), run.Party, run.Account),
+            (new DateOnly(2026,11,18), run.Successor, run.SuccessorAccount),
+            (new DateOnly(2026,11,20), lastParty, lastAccount),
+        })
+        {
+            var company = new CompanyContext(); company.Set(run.Company);
+            var result = await new FinanceOpenItemReadService(run.Db, company, new User(run.Company), new AllowAll())
+                .ListAsOfAuthorizedAsync(run.Context, date, FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), default);
+            Assert.Equal(ReadOutcome.Found, result.Outcome);
+            Assert.Equal(ids.Order(), result.Resource!.Items.Select(item => item.Id).Order());
+            Assert.All(result.Resource.Items, item => Assert.Equal((party, account, "100.0100"),
+                (item.PartyId, item.CompanyAccountId, item.OutstandingAmount.Money!.Amount)));
+        }
+        Assert.True((await run.Service.RecordAsync(run.Context, new("chain-second"), secondRequest, default)).Replayed);
+        Assert.Equal(2, await run.Db.PartyBalanceTransfers.CountAsync());
+        Assert.All(await run.Db.OpenItems.ToArrayAsync(), item => Assert.Equal(3L, item.Version));
+    }
+
+    [Fact]
+    public async Task First_full_native_transfer_uses_its_explicit_OccurredOn_for_historical_beneficiary_without_rewriting_invoice_or_receipt()
+    {
+        await using var run = new Run();
+        var id = await run.SeedAsync("100.0100", economicDate: new(2026, 11, 1));
+        var preview = await run.PreviewAsync(); var request = run.Request(preview);
+        var first = await run.Service.RecordAsync(run.Context, new("SENTETIK-dated-transfer"), request, default);
+        Assert.Equal(CommandOutcome.Succeeded, first.Outcome);
+        run.Db.ChangeTracker.Clear();
+        foreach (var (date, party, account) in new[]
+        {
+            (new DateOnly(2026, 11, 16), run.Party, run.Account),
+            (new DateOnly(2026, 11, 17), run.Successor, run.SuccessorAccount),
+            (new DateOnly(2026, 12, 1), run.Successor, run.SuccessorAccount),
+        })
+        {
+            var company = new CompanyContext(); company.Set(run.Company);
+            var read = await new FinanceOpenItemReadService(run.Db, company, new User(run.Company), new AllowAll())
+                .ListAsOfAuthorizedAsync(run.Context, date, FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), default);
+            Assert.Equal(ReadOutcome.Found, read.Outcome);
+            var item = Assert.Single(read.Resource!.Items);
+            Assert.Equal((id, party, account, "100.0100"), (item.Id, item.PartyId, item.CompanyAccountId, item.OutstandingAmount.Money!.Amount));
+        }
+        Assert.Equal(request.OccurredOn, (await run.Db.PartyBalanceTransfers.AsNoTracking().SingleAsync()).OccurredOn);
+        var original = await run.Db.OpenItems.AsNoTracking().SingleAsync();
+        Assert.Equal((run.Party, run.Account, 2L), (original.PartyId, original.CompanyAccountId, original.Version));
+        var replay = await run.Service.RecordAsync(run.Context, new("SENTETIK-dated-transfer"), request, default);
+        Assert.True(replay.Replayed);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first.Resource, FinanceJson.CreateOptions()),
+            System.Text.Json.JsonSerializer.Serialize(replay.Resource, FinanceJson.CreateOptions()));
+    }
+
     [Fact]
     public async Task Full_currency_balances_move_once_without_rewriting_documents_or_creating_money_events()
     {
@@ -23,8 +116,11 @@ public sealed class FinancePartyBalanceTransferServiceTests
         var request = run.Request(preview);
         var result = await run.Service.RecordAsync(run.Context, new("SENTETIK-key"), request, default);
         Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
-        var replay = await run.Service.RecordAsync(run.Context, new("SENTETIK-key"), request, default);
+        var replay = await run.Service.RecordAsync(run.Context with { CorrelationId = "SENTETIK-retry" }, new("SENTETIK-key"), request, default);
         Assert.True(replay.Replayed);
+        Assert.Equal(run.Context.CorrelationId, result.OriginalCorrelationId);
+        Assert.Equal(result.OriginalCorrelationId, replay.OriginalCorrelationId);
+        Assert.DoesNotContain("originalCorrelationId", System.Text.Json.JsonSerializer.Serialize(result, FinanceJson.CreateOptions()));
         Assert.Single(await run.Db.PartyBalanceTransfers.ToListAsync());
         Assert.Equal(2, await run.Db.PartyBalanceAssignments.CountAsync());
         Assert.Empty(await run.Db.MoneyEvents.ToListAsync());
@@ -38,6 +134,30 @@ public sealed class FinancePartyBalanceTransferServiceTests
         Assert.Equal("100.0100", successor.Currencies.Single(c => c.CurrencyId == run.Currency).Balance.Amount.Money!.Amount);
         Assert.Single(run.Audit.Events);
         Assert.Equal(FinancePartyBalanceTransferPermissionsV1.Record, run.Audit.Events[0].PermissionCode);
+    }
+
+    [Fact]
+    public async Task Legacy_receipt_without_correlation_is_replayed_without_inventing_a_retry_correlation()
+    {
+        await using var run = new Run();
+        await run.SeedAsync("10.00");
+        var request = run.Request(await run.PreviewAsync());
+        var result = await run.Service.RecordAsync(run.Context, new("SENTETIK-current"), request, default);
+        var stored = await run.Db.PartyBalanceTransferCommands.SingleAsync();
+        // Seed the old JSON shape as an additional historical fixture; immutable command rows are never edited.
+        run.Db.PartyBalanceTransferCommands.Add(new FinancePartyBalanceTransferCommandRow
+        {
+            CompanyId = run.Company, KeyHash = FinanceCommandKeys.Hash("SENTETIK-legacy"), ActorId = stored.ActorId,
+            PayloadHash = stored.PayloadHash, ResultJson = System.Text.Json.JsonSerializer.Serialize(result, FinanceJson.CreateOptions()),
+        });
+        await run.Db.SaveChangesAsync();
+        run.Db.ChangeTracker.Clear();
+        var replay = await run.Service.RecordAsync(run.Context with { CorrelationId = "SENTETIK-retry" }, new("SENTETIK-legacy"), request, default);
+        Assert.Equal(CommandOutcome.Succeeded, replay.Outcome);
+        Assert.True(replay.Replayed);
+        Assert.Null(replay.OriginalCorrelationId);
+        Assert.Single(await run.Db.PartyBalanceTransfers.ToListAsync());
+        Assert.Single(run.Audit.Events);
     }
 
     [Fact]
@@ -126,14 +246,14 @@ public sealed class FinancePartyBalanceTransferServiceTests
             Service = new(Db, company, user, permissions, Owner, Evidence, Ledger, Period, Audit,
                 new(FinancePartyBalanceTransferPermissionsV1.Record, ["SENTETIK-YETKI"], "Web"), TimeProvider.System);
         }
-        public async Task<Guid> SeedAsync(string amount, Guid? currency = null)
+        public async Task<Guid> SeedAsync(string amount, Guid? currency = null, DateOnly? economicDate = null)
         {
             var id = Guid.NewGuid();
             Db.OpenItems.Add(new() { Id = id, CompanyId = Company, Direction = FinanceOpenItemDirectionCodes.Receivable,
                 SourceKind = FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
                 SourceVersion = "1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "1", SourceBatchChecksum = new string('a', 64),
                 PartyId = Party, CompanyAccountId = Account, CurrencyId = currency ?? Currency,
-                OriginalAmountText = amount, OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1,
+                OriginalAmountText = amount, OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1, EconomicDate = economicDate,
                 CreatedBy = Context.ActorId, UpdatedBy = Context.ActorId, CreatedAtUtc = DateTimeOffset.UnixEpoch, UpdatedAtUtc = DateTimeOffset.UnixEpoch });
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear(); return id;
         }
@@ -154,15 +274,25 @@ public sealed class FinancePartyBalanceTransferServiceTests
     }
     private sealed class AllowAll : IFinancePermissionPort
     {
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.NotEqual(Guid.Empty, context.CompanyId); Assert.Equal("SENTETIK-actor", context.ActorId);
+            // Explicit synthetic metadata+amount image for the actual owner read; no generic action fallback.
+            return Task.FromResult<FinanceOpenItemReadAuthorityV1?>(new(context.CompanyId, context.ActorId,
+                PermissionDecision.Allowed, PermissionDecision.Allowed));
+        }
+
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id, CancellationToken token) => Task.FromResult(PermissionDecision.Allowed);
     }
     private sealed class OwnerPort(FinancePartyBalanceTransferOwnerProofV1 proof) : IFinancePartyBalanceTransferOwnerPortV1
     {
         public bool ChangeDuringRecord { get; set; }
+        public FinancePartyBalanceTransferOwnerProofV1 Proof { get; set; } = proof;
         private int changingReads;
         public Task<FinancePartyBalanceTransferOwnerAnswerV1> ReadAsync(FinanceContext context, Guid a, Guid b, Guid c, Guid d, CancellationToken token) =>
             Task.FromResult(new FinancePartyBalanceTransferOwnerAnswerV1(FinancePartyBalanceTransferOwnerOutcomeV1.Available,
-                ChangeDuringRecord && ++changingReads > 1 ? proof with { SuccessorAccountVersion = "2" } : proof));
+                ChangeDuringRecord && ++changingReads > 1 ? Proof with { SuccessorAccountVersion = "2" } : Proof));
     }
     private sealed class EvidencePort : IFinancePartyBalanceTransferEvidencePortV1
     {

@@ -1,0 +1,347 @@
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Counterparty.Application.Contracts;
+using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Reporting.Domain;
+using GoymenERP.Modules.Reporting.Infrastructure;
+using GoymenERP.Modules.Sales.Application.Contracts;
+
+namespace GoymenERP.Api.ReportingRuntime;
+
+/// <summary>
+/// WP14: the host adapters that answer the report centre's source ports through each OWNER's own read port. Reporting never
+/// references an owner module; Inventory and Accounting never reference Reporting. A context or company mismatch is Denied;
+/// an owner failure is Unavailable; nothing is defaulted.
+/// </summary>
+internal sealed class ReportingInventoryStockAgingSourceV1(IInventoryStockAgingReadPortV1 owner, ICompanyContext company)
+    : IReportingStockAgingSourceV1
+{
+    public async Task<ReportingStockAgingSourcePageV1> ReadAsync(Guid companyId, int page, int pageSize, Guid? productId, Guid? locationId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        var answer = await owner.ReadAsync(new InventoryStockAgingQueryV1(companyId, page, pageSize, productId, locationId), cancellationToken);
+        var outcome = answer.Outcome switch
+        {
+            InventoryStockAgingOutcomeV1.Found => ReportingSourceOutcomeV1.Found,
+            InventoryStockAgingOutcomeV1.Denied => ReportingSourceOutcomeV1.Denied,
+            _ => ReportingSourceOutcomeV1.Unavailable,
+        };
+        return new(outcome, answer.CompanyId, outcome == ReportingSourceOutcomeV1.Found
+            ? answer.Items.Select(item => new ReportingStockAgingSourceRowV1(item.LabelId, item.LabelCode, item.ProductId, item.LocationId,
+                item.HeatNumber, item.CoilNumber, item.PhysicalKg, item.EntryAtUtc, item.EntryInherited)).ToArray()
+            : [], outcome == ReportingSourceOutcomeV1.Found && answer.HasMore,
+            outcome == ReportingSourceOutcomeV1.Found ? answer.BaseUnitPositionsNotAged : 0);
+    }
+}
+
+/// <summary>
+/// Recall / traceability through Inventory's label trace (STK-S33). The trace measures its own label-detail permissions; its
+/// 404 (missing or another company's label) is NotFound, its 401/403 Denied, anything else Unavailable.
+/// </summary>
+internal sealed class ReportingInventoryRecallSourceV1(IInventoryLabelTraceV1 owner, ICompanyContext company) : IReportingRecallSourceV1
+{
+    public async Task<ReportingRecallSourceV1> ReadAsync(Guid companyId, Guid labelId, bool forward, CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false, []);
+        InventoryLabelTraceV1 trace;
+        try
+        {
+            trace = await owner.ReadAsync(labelId, forward ? InventoryLabelTraceDirectionV1.Forward : InventoryLabelTraceDirectionV1.Backward,
+                cancellationToken);
+        }
+        catch (InventoryLabelTraceException exception)
+        {
+            var outcome = exception.StatusCode switch
+            {
+                404 => ReportingSourceOutcomeV1.NotFound,
+                401 or 403 => ReportingSourceOutcomeV1.Denied,
+                _ => ReportingSourceOutcomeV1.Unavailable,
+            };
+            return new(outcome, companyId, [], false, []);
+        }
+
+        var codes = trace.Labels.GroupBy(label => label.LabelId).ToDictionary(group => group.Key, group => group.First().Code);
+        var parties = trace.Parties.GroupBy(party => party.PartyId).ToDictionary(group => group.Key, group => group.First());
+        var rows = new List<ReportingRecallSourceRowV1>(trace.Events.Count);
+        foreach (var item in trace.Events)
+        {
+            // An event on a label the walk did not list is a malformed owner answer, never a guessed code.
+            if (!codes.TryGetValue(item.LabelId, out var code)) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false, []);
+            InventoryLabelTracePartyV1? party = item.PartyId is { } partyId && parties.TryGetValue(partyId, out var found) ? found : null;
+            rows.Add(new ReportingRecallSourceRowV1(item.LabelId, code, item.Step, item.OccurredAtUtc, item.QuantityKg, party?.Role, party?.Code,
+                party is null ? null : party.TradeName ?? party.LegalName, item.SourceKind, item.SourceId));
+        }
+
+        return new(ReportingSourceOutcomeV1.Found, companyId, rows, trace.WindowFull,
+        [
+            new("productionStatus", trace.ProductionStatus), new("partyStatus", trace.PartyStatus), new("partyNameStatus", trace.PartyNameStatus),
+        ]);
+    }
+}
+
+/// <summary>Mizan for the auditor package: Accounting's own trial balance service (its journal-read authority applies too).</summary>
+internal sealed class ReportingAccountingTrialBalanceSourceV1(AccountingTrialBalanceServiceV1 owner, ICompanyContext company)
+    : IReportingTrialBalanceSourceV1
+{
+    public async Task<ReportingTrialBalanceSourceV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], null);
+        var result = await owner.ReadWithReceiptAsync(new TrialBalanceRequestV1(from, to), cancellationToken);
+        if (result.Status != AccountingApiStatus.Ok || result.Resource is not { } evidence)
+        {
+            return new(result.Status == AccountingApiStatus.Denied ? ReportingSourceOutcomeV1.Denied : ReportingSourceOutcomeV1.Unavailable,
+                companyId, [], null);
+        }
+
+        if (evidence.Receipt.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], null);
+        return new(ReportingSourceOutcomeV1.Found, companyId, evidence.Report.Lines.Select(line => new ReportingTrialBalanceSourceRowV1(
+            line.AccountId, line.CurrencyId, line.Debit, line.Credit, line.BalanceSide, line.Balance)).ToArray(), evidence.Receipt.SourceVersion);
+    }
+}
+
+/// <summary>
+/// YOL-D30: the company's open items of one direction through Finance's own authorized open-item read (its read and amount
+/// authorities apply). Only Open items with a disclosed, positive outstanding amount are passed on; a redacted amount is Denied.
+/// More than the technical bound sets WindowFull (the centre then refuses rather than show a cut sub-ledger).
+/// </summary>
+internal sealed class ReportingFinancePartyAgingSourceV1(IFinanceOpenItemReadServiceV1 owner, ICompanyContext company, ICurrentUser user,
+    ICorrelationContext correlation) : IReportingPartyAgingSourceV1
+{
+    public async Task<ReportingPartyAgingSourceV1> ReadAsync(Guid companyId, bool receivable, CancellationToken cancellationToken = default)
+        => await ReadCoreAsync(companyId, null, receivable, cancellationToken);
+
+    public Task<ReportingPartyAgingSourceV1> ReadAsOfAsync(Guid companyId, DateOnly asOf, bool receivable,
+        CancellationToken cancellationToken = default) => ReadCoreAsync(companyId, asOf, receivable, cancellationToken);
+
+    private async Task<ReportingPartyAgingSourceV1> ReadCoreAsync(Guid companyId, DateOnly? asOf, bool receivable,
+        CancellationToken cancellationToken)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId || user.UserId is not { Length: > 0 } actor)
+            return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        var context = new FinanceContext(companyId, actor, correlation.IsResolved ? correlation.CorrelationId : Guid.NewGuid().ToString("N"),
+            correlation.IsResolved ? correlation.CausationId : null);
+        var direction = receivable ? FinanceOpenItemDirectionV1.Receivable : FinanceOpenItemDirectionV1.Payable;
+        var items = new List<ReportingPartyAgingItemV1>();
+        var scanned = 0;
+        string? cursor = null;
+        do
+        {
+            var result = asOf is { } economicDate
+                ? await owner.ListPositionsAsOfAuthorizedAsync(context, economicDate, direction, new SourceListRequest(cursor), cancellationToken)
+                : await owner.ListAuthorizedAsync(context, new SourceListRequest(cursor), cancellationToken);
+            if (result.Outcome != ReadOutcome.Found || result.Resource is not { } page)
+                return new(result.Outcome == ReadOutcome.Denied ? ReportingSourceOutcomeV1.Denied : ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            if (page.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            foreach (var item in page.Items)
+            {
+                if (item.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                if (++scanned > IReportingPartyAgingSourceV1.MaximumItems) return new(ReportingSourceOutcomeV1.Found, companyId, items, true);
+                if (item.Direction != direction) continue;
+                if (item.Status is null || item.OutstandingAmount.Disclosure != AmountDisclosure.Visible || item.OutstandingAmount.Money is not { } money)
+                    return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+                if (item.Status != FinanceOpenItemStatusV1.Open) continue;
+                if (money.CurrencyId != item.CurrencyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                if (asOf is not null)
+                {
+                    if (item.HistoricalPositions is not { Count: > 0 } positions
+                        || positions.Select(position => position.CompanyAccountId).Distinct().Count() != positions.Count)
+                        return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                    foreach (var position in positions)
+                    {
+                        if (position.PartyId == Guid.Empty || position.CompanyAccountId == Guid.Empty
+                            || position.OutstandingAmount.Disclosure != AmountDisclosure.Visible
+                            || position.OutstandingAmount.Money is not { } value || value.CurrencyId != item.CurrencyId)
+                            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                        if (items.Count >= IReportingPartyAgingSourceV1.MaximumItems)
+                            return new(ReportingSourceOutcomeV1.Found, companyId, items, true);
+                        items.Add(new(position.PartyId, position.CompanyAccountId, item.CurrencyId, item.DueOn, value.Amount));
+                    }
+                }
+                else items.Add(new ReportingPartyAgingItemV1(item.PartyId, item.CompanyAccountId, item.CurrencyId, item.DueOn, money.Amount));
+            }
+
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        return new(ReportingSourceOutcomeV1.Found, companyId, items, false);
+    }
+}
+
+/// <summary>
+/// YOL-D29 OTIF: Sales names the promised lines (open and closed orders, approved quantity, order unit); Logistics names the dated
+/// shipment shares of APPROVED dispatch notes per order line (the shipment date is the Europe/Istanbul business day of the
+/// recorded shipment). Neither owner reads the other's tables; the join is here. A share in another unit, an answer for another
+/// company or a shipment window the owner reports as cut is fail-closed (never a partial OTIF).
+/// </summary>
+internal sealed class ReportingSalesLogisticsOtifSourceV1(ISalesOrderPromiseReadPortV1 promises, IServiceProvider services, ICompanyContext company)
+    : IReportingOtifSourceV1
+{
+    /// <summary>Technical bounds (not business thresholds).</summary>
+    internal const int MaximumDraftPages = 100;
+    internal const int ShipmentLimit = 5000;
+
+    public async Task<ReportingOtifSourcePageV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page, int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (services.GetService(typeof(ISalesInvoiceableShipmentReadPortV1)) is not ISalesInvoiceableShipmentReadPortV1 shipments)
+            return new(ReportingSourceOutcomeV1.NotConnected, companyId, [], false);
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Istanbul", out var zone))
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+
+        if (page < 1 || pageSize < 1) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        var lines = new List<SalesOrderPromisedLineV1>();
+        var seenLines = new HashSet<Guid>();
+        var seenCursors = new HashSet<string>(StringComparer.Ordinal);
+        var unmeasured = 0;
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            if (++pages > MaximumDraftPages) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            var answer = await promises.ListPromisedLinesAsync(from, to, ISalesOrderPromiseReadPortV1.MaximumPageSize, cursor, cancellationToken);
+            if (!company.IsResolved || company.CompanyId != companyId)
+                return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+            if (answer.CompanyId != companyId || answer.Lines.Any(line => line.CompanyId != companyId
+                    || line.LineId == Guid.Empty || !seenLines.Add(line.LineId)))
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            lines.AddRange(answer.Lines);
+            if (answer.UnmeasuredLines < 0 || unmeasured > int.MaxValue - answer.UnmeasuredLines)
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            unmeasured += answer.UnmeasuredLines;
+            cursor = answer.NextCursor;
+            if (cursor is not null && !seenCursors.Add(cursor))
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        }
+        while (cursor is not null);
+
+        // Sales pages drafts newest first, not by promise day. Only a complete owner traversal
+        // can be globally sorted before selecting an OTIF page; a prefix would repeat/omit rows.
+        var ordered = lines.OrderBy(line => line.PromisedOn).ThenBy(line => line.DocumentNo, StringComparer.Ordinal)
+            .ThenBy(line => line.LineNo).ThenBy(line => line.OrderId).ThenBy(line => line.LineId).ToArray();
+        var offset = ((long)page - 1) * pageSize;
+        SalesOrderPromisedLineV1[] slice = offset >= ordered.Length ? [] : ordered.Skip((int)offset).Take(pageSize).ToArray();
+        var hasMore = ordered.Length > offset + pageSize;
+        var byLine = new Dictionary<Guid, List<ReportingOtifShipmentV1>>();
+        foreach (var chunk in slice.Select(line => line.OrderId).Distinct().Chunk(SalesInvoiceableShipmentQueryV1.MaximumOrderIds))
+        {
+            var answer = await shipments.ReadInvoiceableShipmentsAsync(new SalesInvoiceableShipmentQueryV1(null, ShipmentLimit, chunk), cancellationToken);
+            if (!company.IsResolved || company.CompanyId != companyId)
+                return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+            if (answer.Outcome == SalesDispatchReadOutcomeV1.Denied) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+            if (answer.Outcome != SalesDispatchReadOutcomeV1.Found || answer.CompanyId != companyId || answer.HasMore)
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            foreach (var share in answer.Shares.Where(share => chunk.Contains(share.SalesOrderId)))
+            {
+                if (!byLine.TryGetValue(share.SalesOrderLineId, out var list)) byLine[share.SalesOrderLineId] = list = [];
+                list.Add(new ReportingOtifShipmentV1(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(share.ShippedAtUtc, zone).DateTime), share.Quantity)
+                    { UnitId = share.UnitId });
+            }
+        }
+
+        var result = new List<ReportingOtifSourceLineV1>(slice.Length);
+        foreach (var line in slice)
+        {
+            var shares = byLine.TryGetValue(line.LineId, out var found) ? found : [];
+            // A share recorded in another unit is never converted: the owner answer is not comparable.
+            if (shares.Any(share => share.UnitId != line.UnitId)
+                || !decimal.TryParse(line.Quantity, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture,
+                    out var quantity))
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            result.Add(new ReportingOtifSourceLineV1(line.OrderId, line.DocumentNo, line.LineNo, line.PartyId, line.UnitCode, line.PromisedOn, quantity,
+                shares));
+        }
+
+        return new(ReportingSourceOutcomeV1.Found, companyId, result, hasMore, unmeasured);
+    }
+}
+
+/// <summary>
+/// YOL-D31 intercompany: Counterparty names the linked parties (party â†” group company on the card, never a tax-number match);
+/// Finance answers its sub-ledger items (any status) through its own authorized read. A link to the active company itself is not
+/// an intercompany leg. The list is newest first; the read stops at the first item admitted before the period; more than the
+/// technical bound sets WindowFull (the centre then refuses rather than show a cut dump).
+/// </summary>
+internal sealed class ReportingCounterpartyFinanceIntercompanySourceV1(ICounterpartyGroupCompanyLinkReadPortV1 links,
+    IFinanceOpenItemReadServiceV1 openItems, ICompanyContext company, ICurrentUser user, ICorrelationContext correlation)
+    : IReportingIntercompanySourceV1
+{
+    internal const int MaximumScannedItems = 10000;
+
+    public async Task<ReportingIntercompanySourcePageV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, int page, int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId || user.UserId is not { Length: > 0 } actor)
+            return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Istanbul", out var zone))
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        var linked = (await links.ListLinksAsync(cancellationToken))
+            .Where(link => link.GroupCompanyId != companyId)
+            .GroupBy(link => link.PartyId)
+            .ToDictionary(group => group.Key, group => group.First().GroupCompanyId);
+        if (linked.Count == 0) return new(ReportingSourceOutcomeV1.Found, companyId, [], false);
+
+        var context = new FinanceContext(companyId, actor, correlation.IsResolved ? correlation.CorrelationId : Guid.NewGuid().ToString("N"),
+            correlation.IsResolved ? correlation.CausationId : null);
+        var rows = new List<ReportingIntercompanySourceRowV1>();
+        var scanned = 0;
+        string? cursor = null;
+        var reachedOlder = false;
+        do
+        {
+            var result = await openItems.ListAuthorizedAsync(context, new SourceListRequest(cursor), cancellationToken);
+            if (result.Outcome != ReadOutcome.Found || result.Resource is not { } listed)
+                return new(result.Outcome == ReadOutcome.Denied ? ReportingSourceOutcomeV1.Denied : ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            if (listed.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            foreach (var item in listed.Items)
+            {
+                if (item.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                if (++scanned > MaximumScannedItems) return new(ReportingSourceOutcomeV1.Found, companyId, [], false, true);
+                var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(item.CreatedAtUtc, zone).DateTime);
+                if (day < from)
+                {
+                    reachedOlder = true;
+                    break;
+                }
+
+                if (day > to || !linked.TryGetValue(item.PartyId, out var groupCompany)) continue;
+                if (item.Status is not { } status || item.InitialAmount.Money is not { } initial || item.OutstandingAmount.Money is not { } outstanding
+                    || item.InitialAmount.Disclosure != AmountDisclosure.Visible || item.OutstandingAmount.Disclosure != AmountDisclosure.Visible)
+                    return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+                rows.Add(new ReportingIntercompanySourceRowV1(day, item.SourceKind, item.SourceId, item.PartyId, groupCompany,
+                    item.Direction == FinanceOpenItemDirectionV1.Receivable ? "receivable" : "payable", item.CurrencyId, initial.Amount,
+                    outstanding.Amount, status.ToString()));
+            }
+
+            cursor = listed.NextCursor;
+        }
+        while (cursor is not null && !reachedOlder);
+
+        var ordered = rows.OrderBy(row => row.DocumentDate).ThenBy(row => row.SourceId).ToArray();
+        var slice = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
+        return new(ReportingSourceOutcomeV1.Found, companyId, slice, ordered.Length > (long)page * pageSize);
+    }
+}
+
+public static class ReportingRuntimeServiceCollectionExtensions
+{
+    /// <summary>
+    /// WP14: the report centre with its connected owner sources: stock aging and recall (Inventory), mizan (Accounting),
+    /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics) and the intercompany dump (Counterparty links Ã— Finance).
+    /// </summary>
+    public static IServiceCollection AddReportingRuntimeV1(this IServiceCollection services)
+    {
+        services.AddScoped<IReportingStockAgingSourceV1, ReportingInventoryStockAgingSourceV1>();
+        services.AddScoped<IReportingRecallSourceV1, ReportingInventoryRecallSourceV1>();
+        services.AddScoped<IReportingTrialBalanceSourceV1, ReportingAccountingTrialBalanceSourceV1>();
+        services.AddScoped<IReportingPartyAgingSourceV1, ReportingFinancePartyAgingSourceV1>();
+        services.AddScoped<IReportingOtifSourceV1, ReportingSalesLogisticsOtifSourceV1>();
+        services.AddScoped<IReportingIntercompanySourceV1, ReportingCounterpartyFinanceIntercompanySourceV1>();
+        return services;
+    }
+}

@@ -30,7 +30,7 @@ namespace GoymenERP.Modules.Sales.Application;
 /// </list>
 /// No stock movement is written and no other module's table is touched (SAT-D293 (2)).
 /// </summary>
-public sealed class SalesCustomerReturnService(
+public sealed partial class SalesCustomerReturnService(
     ICompanyContext companyContext,
     ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority,
@@ -366,7 +366,14 @@ public sealed class SalesCustomerReturnService(
         return new SalesCustomerReturnListResponse([.. items.Select(Summary)]);
     }
 
-    private async Task<SalesCustomerReturnCommandResult> DecideAsync(Guid customerReturnId, SalesDraftStateCommandRequest request,
+    private Task<SalesCustomerReturnCommandResult> DecideAsync(Guid customerReturnId, SalesDraftStateCommandRequest request,
+        string commandName, string permission, SalesCommandMetadata metadata,
+        Action<SalesCustomerReturn, string, long, DateTimeOffset> decide, SalesDraftStateAudit audit, CancellationToken cancellationToken,
+        bool withReason = false) => customerReturnDecisionSafety && commandName is (SalesCustomerReturnCommands.ApproveV1 or SalesCustomerReturnCommands.RejectV1)
+            ? RunCustomerReturnDecisionAsync(customerReturnId, request, commandName, permission, metadata, decide, audit, cancellationToken, withReason)
+            : DecideCoreAsync(customerReturnId, request, commandName, permission, metadata, decide, audit, cancellationToken, withReason);
+
+    private async Task<SalesCustomerReturnCommandResult> DecideCoreAsync(Guid customerReturnId, SalesDraftStateCommandRequest request,
         string commandName, string permission, SalesCommandMetadata metadata,
         Action<SalesCustomerReturn, string, long, DateTimeOffset> decide, SalesDraftStateAudit audit, CancellationToken cancellationToken,
         bool withReason = false)
@@ -830,10 +837,10 @@ public sealed class SalesCustomerReturnService(
 
     private static SalesDraftServiceException Store(SalesDraftStoreException exception) => exception.Code switch
     {
-        SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch),
-        SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange),
-        SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden"),
-        _ => new SalesDraftServiceException(503, "service_unavailable"),
+        SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch, innerException: exception),
+        SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange, innerException: exception),
+        SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden", innerException: exception),
+        _ => new SalesDraftServiceException(503, "service_unavailable", innerException: exception),
     };
 
     private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes);

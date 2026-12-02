@@ -442,6 +442,9 @@ public static partial class SalesEndpoints
         // MOD-03 → Sales: the order's buyer tax and the lines' tax snapshots.
         MapDraftTax(drafts);
         MapOrderPdf(drafts);
+        // WP13 (YOL-D11): the order contract PDF and the customer's signed approval records (the file stays in the vault).
+        MapOrderContractPdf(drafts);
+        MapOrderSignedApprovals(drafts);
         MapPriceFloorExceptionApproval(drafts);
         MapDiscountExceptionApproval(drafts);
         MapCommercialRevisionCommand(drafts);
@@ -458,6 +461,7 @@ public static partial class SalesEndpoints
         MapDraftInvoices(drafts);
         // API-07 (SAT-D153…D162): the single-shipment risk exception — request, approval, rejection and the order's list.
         MapRiskExceptions(drafts);
+        MapOverDeliveryRequests(drafts);
         MapRiskCheck(drafts);
         MapRiskWarnings(drafts);
         MapCancellationImpact(drafts);
@@ -1815,6 +1819,32 @@ public static partial class SalesEndpoints
         })
             .WithName("GetSalesOrderDraftKilogramPricesV1")
             .Produces<SalesOrderKilogramPricesResponse>()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        // WP11 (DALGA_PLANI_v2 1.12): one line's margin explained — the same resolution and calculator run as line-pricing, with
+        // its steps and input records. Draft read, price read and the separate margin read (else 403); no new permission.
+        drafts.MapGet("/{id:guid}/lines/{lineId:guid}/margin-explanation", async (
+            Guid id,
+            Guid lineId,
+            HttpContext httpContext,
+            [FromServices] ISalesDraftService service,
+            ICorrelationContext correlation,
+            CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(httpContext.Response);
+            try
+            {
+                return Results.Json(await service.ExplainDraftLineMarginAsync(id, lineId, cancellationToken), SalesDraftJson.Options);
+            }
+            catch (SalesDraftServiceException exception)
+            {
+                return DraftProblem(exception, correlation);
+            }
+        })
+            .WithName("GetSalesOrderDraftLineMarginExplanationV1")
+            .Produces<SalesDraftLineMarginExplanationV1>()
             .ProducesErpCodeLessNotFound()
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();

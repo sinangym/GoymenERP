@@ -11,11 +11,11 @@ namespace GoymenERP.Modules.Purchasing.Application;
 
 /// <summary>ALS-D8/D59/D64: owner commands commit before offering the immutable invoice to Finance.
 /// Finance is never enlisted in a Purchasing transaction. Failed admission remains explicitly pending.</summary>
-public sealed class PurchaseIncomingInvoiceWorkflow(ICompanyContext company, ICurrentUser user,
+public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext company, ICurrentUser user,
     IErpAuthorityRevalidationService authority, ICorrelationContext correlation,
     IPurchasingIncomingInvoiceStoreV1 store, TimeProvider time,
     IPurchaseInvoiceFinanceAdmissionPortV1? finance = null, IPurchaseIncomingInvoiceDiagnosticsV1? diagnostics = null,
-    IPurchaseIncomingInvoiceMatchSourceV1? matching = null)
+    IPurchaseIncomingInvoiceMatchSourceV1? matching = null, IPurchaseUnorderedInvoiceMatchSourceV1? unorderedMatching = null)
     : IPurchaseIncomingInvoiceWorkflowV1
 {
     public async Task<PurchaseIncomingInvoiceSnapshot> ReadAsync(Guid invoiceId, CancellationToken cancellationToken = default)
@@ -167,6 +167,8 @@ public sealed class PurchaseIncomingInvoiceWorkflow(ICompanyContext company, ICu
                     if (invoice.CompanyId != scope.Company) throw new PurchasingServiceException(503, "service_unavailable");
                     return mutate(invoice, cancellationToken);
                 }, cancellationToken => FenceAsync(scope, cancellationToken), token);
+            // The store owns commit and asynchronous disposal; only a current owner may receive its retained result.
+            await FenceAsync(scope, token);
             return Result(result ?? throw new PurchasingServiceException(404, "not_found"), scope.Company, invoiceId);
         }
         catch (PurchasingVersionConflictException)
@@ -195,9 +197,14 @@ public sealed class PurchaseIncomingInvoiceWorkflow(ICompanyContext company, ICu
     private async Task<PurchaseIncomingInvoiceOperationResultV1> RefuseAsync(Scope scope, Guid invoiceId, string command,
         object request, PurchasingCommandMetadata metadata, string code, CancellationToken token)
     {
-        try { return Result(await store.RecordIncomingInvoiceRefusalAsync(command, Envelope(scope, metadata),
-            PurchasingRequestHash.Compute(command, invoiceId, request), new(409, code, [new("invoice", code)]),
-            cancellationToken => FenceAsync(scope, cancellationToken), token), scope.Company, invoiceId); }
+        try
+        {
+            var retained = await store.RecordIncomingInvoiceRefusalAsync(command, Envelope(scope, metadata),
+                PurchasingRequestHash.Compute(command, invoiceId, request), new(409, code, [new("invoice", code)]),
+                cancellationToken => FenceAsync(scope, cancellationToken), token);
+            await FenceAsync(scope, token);
+            return Result(retained, scope.Company, invoiceId);
+        }
         catch (PurchasingStoreException exception) { throw Map(exception); }
     }
 
@@ -222,11 +229,25 @@ public sealed class PurchaseIncomingInvoiceWorkflow(ICompanyContext company, ICu
         if (!company.IsResolved || company.CompanyId == Guid.Empty || !user.CanAccessCompany(company.CompanyId))
             throw new PurchasingServiceException(403, "forbidden");
         var companyId = company.CompanyId; var actor = user.UserId;
-        var measured = await authority.RevalidatePermissionScopeAsync(permission, companyId, token);
-        if (!measured.IsGranted || !measured.IsCompanyWide || !Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
-        var price = await authority.RevalidatePermissionScopeAsync(PurchasingPermissionManifestV1.OrdersPriceRead, companyId, token);
-        if (!price.IsGranted || !price.IsCompanyWide || !Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
-        return new(companyId, actor, permission, measured.RoleCodes.Order(StringComparer.Ordinal).ToArray());
+        token.ThrowIfCancellationRequested();
+        string[] required = [permission, PurchasingPermissionManifestV1.OrdersPriceRead];
+        AuthorityRevalidationBatch? image;
+        try { image = await authority.RevalidatePermissionScopesAsync(required, companyId, token); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        { token.ThrowIfCancellationRequested(); throw new PurchasingServiceException(503, "service_unavailable"); }
+        token.ThrowIfCancellationRequested();
+        if (!Same(companyId, actor)) throw new PurchasingServiceException(403, "forbidden");
+        if (image is { IsDenied: true } && image.CompanyId == companyId)
+            throw new PurchasingServiceException(403, "forbidden");
+        if (image is null || image.IsDenied || image.CompanyId != companyId || image.ActorId != actor
+            || image.Snapshot is null || image.Snapshot.PermissionScopes.Count != required.Length
+            || required.Any(name => !image.Snapshot.PermissionScopes.ContainsKey(name)))
+            throw new PurchasingServiceException(503, "service_unavailable");
+        if (!image.Snapshot.AllowedCompanyIds.Contains(companyId)
+            || required.Any(name => image.Snapshot.PermissionScopes[name] is not { IsGranted: true, IsCompanyWide: true }))
+            throw new PurchasingServiceException(403, "forbidden");
+        return new(companyId, actor, permission,
+            image.Snapshot.PermissionScopes[permission].RoleCodes.Order(StringComparer.Ordinal).ToArray());
     }
 
     private async Task FenceAsync(Scope scope, CancellationToken token)

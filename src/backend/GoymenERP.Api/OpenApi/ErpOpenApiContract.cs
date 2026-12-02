@@ -115,6 +115,10 @@ public static partial class ErpOpenApiContract
                 ApplyContactInformationSchema(schema, context.JsonTypeInfo.Type);
                 ApplyCustomerGroupSchema(schema, context.JsonTypeInfo.Type);
                 ApplyEDocumentProfileSchema(schema, context.JsonTypeInfo.Type);
+                if (context.JsonTypeInfo.Type == typeof(RecordSalesOrderSignedApprovalRequest))
+                {
+                    SetIntegerProperty(schema, "expectedDocumentVersionNo", nullable: true);
+                }
                 if (context.JsonTypeInfo.Type == typeof(SalesDraftLineCommercialV1))
                 {
                     schema.Required ??= new HashSet<string>();
@@ -794,6 +798,18 @@ public static partial class ErpOpenApiContract
                 canonicalMaximumLength: 128);
         }
 
+        if (operation.OperationId == "ApproveCounterpartyPartyMergeV1")
+        {
+            AddHeaderParameter(operation,
+                GoymenERP.Api.Endpoints.CounterpartyEndpoints.MergeSeenImpactHeader,
+                required: false,
+                "Required for a new merge: use the exact seenImpactDigest from a fresh purpose-preview "
+                + "for the same company, parties, versions and actor. Changed impact requires a new preview. "
+                + "May be omitted only when replaying an already retained command with its original key and payload; "
+                + "omitting it for a new command returns 400 without performing the merge.",
+                minimumLength: 64, maximumLength: 64, pattern: "^[0-9A-F]{64}$");
+        }
+
         if (string.Equals(
                 operation.OperationId,
                 "GetCounterpartiesV1",
@@ -869,6 +885,25 @@ public static partial class ErpOpenApiContract
         {
             SetStringLengthParameter(
                 operation, ParameterLocation.Query, "expectedProductVersion", 1, 128);
+        }
+
+        // These owners parse the original query themselves to reject duplicates and non-canonical values.
+        // Describe that existing wire contract without inserting a second model-binding parser.
+        if (operation.OperationId == "GetOwnAiRecordEmailRecipientV1")
+        {
+            AddQueryParameter(operation, "partyId",
+                new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                "Required non-empty party identifier; exactly one value is accepted.", required: true);
+        }
+
+        if (operation.OperationId is "GetOwnAiScheduledTasksV1" or "GetCompanyAiScheduledTaskMetadataV1")
+        {
+            AddQueryParameter(operation, "offset",
+                new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "0" },
+                "Canonical non-negative integer offset; default 0. Offset plus take must fit Int32.");
+            AddQueryParameter(operation, "take",
+                new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32", Minimum = "1", Maximum = "100" },
+                "Canonical integer page size; default 20, range 1..100. Exactly one value is accepted.");
         }
 
         if (string.Equals(operation.OperationId, "GetAccountingTrialBalanceV1", StringComparison.Ordinal))

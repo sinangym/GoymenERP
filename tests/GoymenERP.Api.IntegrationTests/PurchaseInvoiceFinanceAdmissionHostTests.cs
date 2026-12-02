@@ -27,7 +27,7 @@ public sealed class PurchaseInvoiceFinanceAdmissionHostTests
         var port = new PurchaseInvoiceFinanceAdmissionAdapter(finance);
         var request = new PurchaseInvoiceFinanceAdmissionRequestV1(Company, "SENTETIK-actor", "correlation", "cause", "stable-key",
             Guid.NewGuid(), Invoice, "3", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "40.25",
-            [new(Guid.NewGuid(), Guid.NewGuid(), 1, new(2026, 12, 1), "10.01", "402.90")]);
+            [new(Guid.NewGuid(), Guid.NewGuid(), 1, new(2026, 12, 1), "10.01", "402.90")], new(2026, 11, 30));
         var result = await port.AdmitAsync(request);
         Assert.Equal(expected, result.Outcome);
         Assert.Equal(new FinanceContext(Company, request.ActorId, request.CorrelationId, request.CausationId), finance.Context);
@@ -35,6 +35,7 @@ public sealed class PurchaseInvoiceFinanceAdmissionHostTests
         Assert.Equal((FinanceInvoiceProducerV1.Purchasing, request.AdmissionId, Invoice, "3", request.SupplierPartyId, request.CompanyAccountId),
             (finance.Invoice!.Producer, finance.Invoice.AdmissionId, finance.Invoice.InvoiceId, finance.Invoice.InvoiceVersion,
                 finance.Invoice.PartyId, finance.Invoice.CompanyAccountId));
+        Assert.Equal(new DateOnly(2026, 11, 30), finance.Invoice.EconomicDate);
         Assert.Equal("40.25", finance.Invoice.ExchangeRate);
         Assert.Equal(("10.01", "402.90"), (finance.Invoice.Installments[0].Amount, finance.Invoice.Installments[0].FunctionalAmount));
     }

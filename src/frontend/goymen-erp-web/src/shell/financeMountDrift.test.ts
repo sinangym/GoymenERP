@@ -1,3 +1,4 @@
+import { WORK_INBOX_KINDS } from '../work/workInboxKinds'
 /**
  * The shell mounts exactly the Finance capability ids and routes that lane declares.
  *
@@ -11,9 +12,10 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { matchPath } from 'react-router'
+import { matchPath, matchRoutes } from 'react-router'
 import { CAPABILITY, CAPABILITY_ROUTE, CAPABILITY_NAV_LABEL, type CapabilityId } from './capabilities'
 import {
+  FINANCE_WORK_DECISION_CAPABILITIES,
   FINANCE_CAPABILITY,
   FINANCE_ROUTE,
   manualBankPaymentDetailPath,
@@ -22,6 +24,8 @@ import {
   receiptDraftPath,
 } from '../finance/capabilities'
 import { financeRoutes } from '../finance/financeRoutes'
+import { workRoutes } from '../work/workRoutes'
+import { shellRoutes } from './router'
 import {
   OFFICIAL_INVOICE_IMPORT_APPROVALS_ROUTE,
   OFFICIAL_INVOICE_IMPORT_UPLOAD_ROUTE,
@@ -31,6 +35,7 @@ const ROUTED = [
   [CAPABILITY.financeExchangeBookValuesPrepare, FINANCE_CAPABILITY.exchangeBookValuesPrepare, FINANCE_ROUTE.exchangeBookValuesPrepare],
   [CAPABILITY.financeExchangeBookValuesApprove, FINANCE_CAPABILITY.exchangeBookValuesApprove, FINANCE_ROUTE.exchangeBookValuesApprove],
   [CAPABILITY.financePartyBalanceTransfers, FINANCE_CAPABILITY.partyBalanceTransfers, FINANCE_ROUTE.partyBalanceTransfers],
+  [CAPABILITY.financeBankStatements, FINANCE_CAPABILITY.bankStatements, FINANCE_ROUTE.bankStatements],
   [CAPABILITY.financeCreditsWorkspace, FINANCE_CAPABILITY.creditsWorkspace, FINANCE_ROUTE.creditsWorkspace],
   [CAPABILITY.financeOfficialInvoicesRecord, FINANCE_CAPABILITY.officialInvoicesRecord, FINANCE_ROUTE.officialInvoicesRecord],
   [CAPABILITY.financeOfficialInvoicesApprove, FINANCE_CAPABILITY.officialInvoicesApprove, FINANCE_ROUTE.officialInvoicesApprove],
@@ -81,6 +86,8 @@ const ROUTED = [
  * this test loudly instead of being quietly appended to a filter.
  */
 const CONTROLS: readonly string[] = [
+  FINANCE_CAPABILITY.bankStatementsImport,
+  FINANCE_CAPABILITY.bankStatementsMatch,
   FINANCE_CAPABILITY.creditsPropose,
   FINANCE_CAPABILITY.creditsApprove,
   FINANCE_CAPABILITY.officialInvoicesWithdraw,
@@ -104,11 +111,55 @@ const CONTROLS: readonly string[] = [
 ]
 
 describe('shell ↔ Finance lane capability ids', () => {
+  it('mounts the official sales invoice purpose once without replacing native general-read/record routes', () => {
+    const capabilityId=CAPABILITY.financeOfficialSalesInvoiceWorkDecision,routePath='/onaylarim/finance.official-sales-invoice.v1/:approvalId'
+    expect(capabilityId).toBe('finance.official-sales-invoice.work-decision')
+    expect(FINANCE_WORK_DECISION_CAPABILITIES).toContainEqual([capabilityId,routePath])
+    expect(CAPABILITY_ROUTE[capabilityId]).toBe(routePath);expect(CAPABILITY_NAV_LABEL[capabilityId]).toBe('')
+    const mounted=workRoutes.filter(route=>route.path===routePath.slice(1));expect(mounted).toHaveLength(1)
+    expect(matchRoutes(shellRoutes,routePath.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+    expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.official-sales-invoice.v1')).toEqual([{kind:'finance.official-sales-invoice.v1',module:'finance',capability:capabilityId}])
+    expect(FINANCE_CAPABILITY.officialInvoicesApprove).toBe('finance.official-sales-invoices.approve')
+    expect(FINANCE_ROUTE.officialInvoicesApprove).toBe('/finans/resmi-satis-faturasi-onaylari')
+  })
+
+  it('mounts the exact official import purpose ahead of the legacy generic detail', () => {
+    const capabilityId=CAPABILITY.financeOfficialInvoiceImportWorkDecision,routePath='/onaylarim/finance.official-invoice-import.v1/:approvalId'
+    expect(capabilityId).toBe('finance.official-invoice-import.work-decision')
+    expect(FINANCE_WORK_DECISION_CAPABILITIES).toContainEqual([capabilityId,routePath])
+    expect(CAPABILITY_ROUTE[capabilityId]).toBe(routePath);expect(CAPABILITY_NAV_LABEL[capabilityId]).toBe('')
+    const mounted=workRoutes.filter(route=>route.path===routePath.slice(1));expect(mounted).toHaveLength(1)
+    expect(matchRoutes(shellRoutes,routePath.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+    expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.official-invoice-import.v1')).toEqual([{kind:'finance.official-invoice-import.v1',module:'finance',capability:capabilityId}])
+    expect(FINANCE_CAPABILITY.officialInvoiceImportApprove).toBe('finance.official-invoice-import.approve')
+    expect(FINANCE_CAPABILITY.officialInvoiceImportUpload).toBe('finance.official-invoice-import.upload')
+  })
+
+  it('mounts the party credit limit purpose under its own capability without changing native F18 access', () => {
+    const capabilityId=CAPABILITY.financePartyCreditLimitWorkDecision,routePath='/onaylarim/finance.party-credit-limit.v1/:approvalId'
+    expect(capabilityId).toBe('finance.party-credit-limit.work-decision')
+    expect(FINANCE_WORK_DECISION_CAPABILITIES).toContainEqual([capabilityId,routePath])
+    expect(CAPABILITY_ROUTE[capabilityId]).toBe(routePath);expect(CAPABILITY_NAV_LABEL[capabilityId]).toBe('')
+    expect(workRoutes.filter(route => route.path === routePath.slice(1))).toHaveLength(1)
+    expect(WORK_INBOX_KINDS.filter(row => row.kind === 'finance.party-credit-limit.v1')).toEqual([{kind:'finance.party-credit-limit.v1',module:'finance',capability:capabilityId}])
+    expect(FINANCE_CAPABILITY.creditLimitsList).toBe('finance.credit-limits.list')
+    expect(FINANCE_CAPABILITY.creditLimitsApprove).toBe('finance.credit-limits.approve')
+  })
+
   it('mounts the official-invoice uploader and checker once under their own authority boundaries', () => {
     expect(financeRoutes.filter((route) => route.path === OFFICIAL_INVOICE_IMPORT_UPLOAD_ROUTE.slice(1)))
       .toHaveLength(1)
     expect(financeRoutes.filter((route) => route.path === OFFICIAL_INVOICE_IMPORT_APPROVALS_ROUTE.slice(1)))
       .toHaveLength(1)
+  })
+
+  it.each(FINANCE_WORK_DECISION_CAPABILITIES)('mounts the Finance purpose %s once under its own capability with static kind precedence', (id, path) => {
+    expect(Object.values(CAPABILITY)).toContain(id)
+    expect(CAPABILITY_ROUTE[id]).toBe(path)
+    expect(CAPABILITY_NAV_LABEL[id]).toBe('')
+    const mounted=workRoutes.filter(route=>route.path===path.slice(1))
+    expect(mounted).toHaveLength(1)
+    expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
   })
 
   it('classifies every lane id as either routed or a control', () => {
@@ -135,7 +186,7 @@ describe('shell ↔ Finance lane capability ids', () => {
     const laneRoutedIds = (Object.values(FINANCE_CAPABILITY) as string[]).filter(
       (id) => !CONTROLS.includes(id),
     )
-    expect([...shellFinanceIds].sort()).toEqual([...laneRoutedIds].sort())
+    expect([...shellFinanceIds].sort()).toEqual([...laneRoutedIds, ...FINANCE_WORK_DECISION_CAPABILITIES.map(([id]) => id)].sort())
     for (const control of CONTROLS) {
       expect(Object.keys(CAPABILITY_ROUTE), `${control} is a control, so it must have no route`).not.toContain(control)
       expect(
@@ -184,6 +235,7 @@ describe('shell ↔ Finance lane capability ids', () => {
       'finance.cash-exchange-book-values.prepare': 'Döviz defter değeri hazırla',
       'finance.cash-exchange-book-values.approve': 'Döviz defter değeri onayları',
       'finance.party-balance-transfers.record': 'Cari Bakiye Devri',
+      'finance.bank-statements.read': 'Banka Ekstresi',
       'finance.credits.workspace': 'Krediler',
       'finance.official-sales-invoices.record': 'Resmî satış faturaları',
       'finance.official-sales-invoices.approve': 'Resmî satış faturası onayları',
@@ -211,4 +263,98 @@ describe('shell ↔ Finance lane capability ids', () => {
       'finance.opening-balances.list': 'Açılış Bakiyeleri',
     })
   })
+})
+
+
+it('mounts only the safe bank approval purpose while preserving the native F04 card/list paths and IBAN approval kind',()=>{
+ const capability=CAPABILITY.financeBankAccountWorkDecision
+ expect(capability).toBe('finance.bank-account.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe('/onaylarim/finance.bank-account.v1/:approvalId')
+ expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(matchRoutes(workRoutes,'/onaylarim/finance.bank-account.v1/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path).toBe('onaylarim/finance.bank-account.v1/:approvalId')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.bank-account.v1')).toEqual([{kind:'finance.bank-account.v1',module:'finance',capability}])
+ expect(WORK_INBOX_KINDS.find(row=>row.kind==='finance.bank-account-iban-change.v1')?.capability).toBe(CAPABILITY.financeBankAccountIbanChangeWorkDecision)
+ expect(CAPABILITY_ROUTE[CAPABILITY.financeBankAccountsList]).toBe(FINANCE_ROUTE.bankAccountsList)
+ expect(matchRoutes(financeRoutes,FINANCE_ROUTE.bankAccountsList)?.at(-1)?.route.path).toBe(FINANCE_ROUTE.bankAccountsList.slice(1))
+})
+
+it('mounts manual bank payment as an approve-only Work purpose while keeping native prepare, detail and record controls',()=>{
+ const capability=CAPABILITY.financeManualBankPaymentWorkDecision
+ expect(capability).toBe('finance.manual-bank-payment.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe('/onaylarim/finance.manual-bank-payment.v1/:approvalId')
+ expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(matchRoutes(workRoutes,'/onaylarim/finance.manual-bank-payment.v1/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path).toBe('onaylarim/finance.manual-bank-payment.v1/:approvalId')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.manual-bank-payment.v1')).toEqual([{kind:'finance.manual-bank-payment.v1',module:'finance',capability}])
+ expect(CAPABILITY_ROUTE[CAPABILITY.financeManualBankPaymentsList]).toBe(FINANCE_ROUTE.manualBankPaymentsList)
+ expect(CAPABILITY_ROUTE[CAPABILITY.financeManualBankPaymentsDetail]).toBe(FINANCE_ROUTE.manualBankPaymentsDetail)
+ expect(FINANCE_CAPABILITY.manualBankPaymentsApprove).toBe('finance.manual-bank-payments.approve')
+ expect(FINANCE_CAPABILITY.manualBankPaymentsRecord).toBe('finance.manual-bank-payments.record')
+ expect(matchRoutes(financeRoutes,manualBankPaymentDetailPath('cccccccc-0000-4000-8000-000000000001'))?.at(-1)?.route.path).toBe(FINANCE_ROUTE.manualBankPaymentsDetail.slice(1))
+})
+
+
+it('mounts the separate IBAN human purpose with its exact capability and preserves native bank browse',()=>{
+ const capability=CAPABILITY.financeBankAccountIbanChangeWorkDecision
+ expect(capability).toBe('finance.bank-account-iban-change.work-decision')
+ expect(CAPABILITY_ROUTE[capability]).toBe('/onaylarim/finance.bank-account-iban-change.v1/:approvalId')
+ expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(matchRoutes(workRoutes,'/onaylarim/finance.bank-account-iban-change.v1/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path).toBe('onaylarim/finance.bank-account-iban-change.v1/:approvalId')
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.bank-account-iban-change.v1')).toEqual([{kind:'finance.bank-account-iban-change.v1',module:'finance',capability}])
+ expect(matchRoutes(financeRoutes,FINANCE_ROUTE.bankAccountsList)?.at(-1)?.route.path).toBe(FINANCE_ROUTE.bankAccountsList.slice(1))
+ expect(FINANCE_CAPABILITY.bankAccountsApprove).toBe('finance.bank-accounts.approve')
+})
+
+it.each([
+ {kind:'finance.manual-bank-payment-reversal.v1',capability:CAPABILITY.financeManualBankPaymentReversalWorkDecision,native:FINANCE_CAPABILITY.manualBankPaymentsReverseApprove,nativeGate:CAPABILITY.financeManualBankPaymentsDetail,nativePath:FINANCE_ROUTE.manualBankPaymentsDetail},
+ {kind:'finance.manual-receipt-reversal.v1',capability:CAPABILITY.financeManualReceiptReversalWorkDecision,native:FINANCE_CAPABILITY.receiptsReverseApprove,nativeGate:CAPABILITY.financeReceiptsReverseApprove,nativePath:FINANCE_ROUTE.reversalApprovals},
+])('publishes only the standalone reversal purpose while preserving native read/decision routes: $kind',({kind,capability,native,nativeGate,nativePath})=>{
+ const path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe(kind.replace('.v1','.work-decision'));expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(FINANCE_WORK_DECISION_CAPABILITIES).toContainEqual([capability,path]);expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'finance',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+ expect(native).not.toBe(capability);expect(CAPABILITY_ROUTE[nativeGate]).toBe(nativePath);expect(nativePath).not.toBe(path)
+ expect(financeRoutes.filter(route=>route.path===nativePath.slice(1))).toHaveLength(1)
+})
+
+it('mounts one expense approval purpose without opening its native workspace or Record control',()=>{
+ const capability=CAPABILITY.financeExpensePaymentWorkDecision,path='/onaylarim/finance.expense-payment.v1/:approvalId'
+ expect(capability).toBe('finance.expense-payment.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(FINANCE_WORK_DECISION_CAPABILITIES).toContainEqual([capability,path])
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.expense-payment.v1')).toEqual([{kind:'finance.expense-payment.v1',module:'finance',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+ expect(FINANCE_CAPABILITY.expensePaymentsApprove).toBe('finance.expense-payments.approve')
+ expect(financeRoutes.some(route=>route.path===FINANCE_ROUTE.expensePayments.slice(1))).toBe(true)
+})
+
+
+it.each([
+ [CAPABILITY.financeBankCreditLimitWorkDecision,'finance.bank-credit-limit.v1'],
+ [CAPABILITY.financeOpeningBalanceWorkDecision,'finance.opening-balance.v1'],
+ [CAPABILITY.financeOpeningBalanceReversalWorkDecision,'finance.opening-balance-reversal.v1'],
+] as const)('mounts the native Finance purpose %s without changing native Finance routes', (capability,kind)=>{
+ const path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe(kind.replace('.v1','.work-decision'));expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(FINANCE_WORK_DECISION_CAPABILITIES.filter(([id])=>id===capability)).toEqual([[capability,path]])
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'finance',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+ expect(FINANCE_CAPABILITY.creditsApprove).toBe('finance.credits.approve');expect(FINANCE_CAPABILITY.openingBalancesApprove).toBe('finance.opening-balances.approve')
+ expect(financeRoutes.some(route=>route.path===FINANCE_ROUTE.creditsWorkspace.slice(1))).toBe(true)
+ expect(financeRoutes.some(route=>route.path===FINANCE_ROUTE.openingBalancesList.slice(1))).toBe(true)
+})
+
+
+it.each([
+ [CAPABILITY.financeCreditMovementWorkDecision,'finance.credit-movement.v1','finance.credit-movement.work-decision'],
+ [CAPABILITY.financeCashExchangeBookValueWorkDecision,'finance.cash-exchange-book-value.v1','finance.cash-exchange-book-value.work-decision'],
+] as const)('publishes %s as a standalone Work purpose without changing native workspace routes',(capability,kind,actual)=>{
+ const path=`/onaylarim/${kind}/:approvalId`
+ expect(capability).toBe(actual);expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(FINANCE_WORK_DECISION_CAPABILITIES.filter(([id])=>id===capability)).toEqual([[actual,path]])
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'finance',capability:actual}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f1'))?.at(-1)?.route).toBe(mounted[0])
+ expect(financeRoutes.some(route=>route.path===FINANCE_ROUTE.creditsWorkspace.slice(1))).toBe(true)
+ expect(financeRoutes.some(route=>route.path===FINANCE_ROUTE.exchangeBookValuesApprove.slice(1))).toBe(true)
+ expect(FINANCE_CAPABILITY.creditsApprove).toBe('finance.credits.approve');expect(FINANCE_CAPABILITY.exchangeBookValuesApprove).toBe('finance.cash-exchange-book-values.approve')
 })

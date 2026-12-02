@@ -22,9 +22,9 @@ MAX_TEST_RESULTS = 2_000_000
 MAX_METADATA_CHARS = 4096
 MAX_XML_DEPTH = 256
 MAX_DIAGNOSTIC_SCAN_CHARS = 16 * 1024
-MAX_DIAGNOSTIC_CODE_CHARS = 64
+MAX_DIAGNOSTIC_CODE_CHARS = 96
 STREAM_CHUNK_BYTES = 1024 * 1024
-DEFAULT_FAILURE_GROUP_LIMIT = 50
+DEFAULT_FAILURE_GROUP_LIMIT = 200
 HEAD_PATTERN = re.compile(r"^[0-9a-fA-F]{40}$")
 LABEL_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 CLASS_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_.+`]*$")
@@ -58,6 +58,24 @@ FINANCE_WORK_LEGACY_DIAGNOSTIC_CODES = frozenset(
         "finance_work_legacy_command_insert",
     }
 )
+SELECTED_FAILURE_DIAGNOSTIC_CODES = frozenset(
+    {f"counterparty_identity_legal_name_approve_{stage}_{fault}_{outcome}"
+     for stage in ("pending_audit", "saved")
+     for fault in ("permission", "actor", "company", "delegation")
+     for outcome in ("exception", "returned")}
+    | {f"bank_delegation_{stage}" for stage in (
+        "startup", "bank_pending", "iban_pending", "bank_proof", "iban_proof", "bank_first",
+        "iban_first", "bank_replay", "iban_replay", "bank_effect", "iban_effect", "money_effect")}
+    | {f"bank_delegation_lock_probe_{number:02d}" for number in range(1, 14)}
+    | {f"inventory_multiple_positions_{stage}" for stage in ("arrange", "accept", "return", "allocation", "scrap")}
+    | {f"fiscal_correction_race_{first}_{second}"
+       for first in ("success", "accounting", "sql", "invalid_operation", "other")
+       for second in ("success", "accounting", "sql", "invalid_operation", "other")}
+)
+NATIVE_DELEGATION_DIAGNOSTIC_CODES = frozenset(
+    {"native_delegation_seed", "native_delegation_work_migrate"}
+    | {f"native_delegation_lock_probe_{number}" for number in range(1, 14)}
+)
 DIAGNOSTIC_CODES = frozenset(
     {
         "product_price_list_startup_ef_db_update",
@@ -79,6 +97,13 @@ DIAGNOSTIC_CODES = frozenset(
         "mfg_customer_output",
         "mfg_customer_replay",
         "mfg_customer_assert",
+        "inventory_return_stock_arrange",
+        "inventory_return_stock_stage",
+        "inventory_return_stock_replay",
+        "signed_approval_reactivation",
+        "work_delegation_arrange",
+        "work_delegation_create",
+        "work_delegation_revoke",
         "acc_nj_sql_receipt_record_replay",
         "acc_nj_sql_startup_bankseed",
         "acc_nj_sql_receipt_prepare",
@@ -87,6 +112,19 @@ DIAGNOSTIC_CODES = frozenset(
         "acc_nj_sql_catalog_prepare_activate",
         "acc_nj_sql_journal_create_replay_approve",
         "acc_nj_sql_trial_balance",
+        "acc_normal_draft_startup",
+        "acc_normal_draft_create",
+        "acc_normal_draft_restore",
+        "acc_normal_draft_approve",
+        "acc_normal_draft_reopen",
+        "acc_normal_draft_late_fence",
+        "acc_normal_draft_race",
+        "fin_import_pending_startup",
+        "fin_import_pending_arrange",
+        "fin_import_pending_list",
+        "fin_import_pending_detail",
+        "fin_import_pending_isolation",
+        "fin_import_pending_approval",
         "acc_catalog_down_setup",
         "acc_catalog_down_refusal",
         "acc_catalog_down_empty_down_up",
@@ -101,7 +139,7 @@ DIAGNOSTIC_CODES = frozenset(
         "product_technical_release_rollback_unreferenced",
         "product_technical_release_rollback_reapply",
     }
-).union(FINANCE_WORK_LEGACY_DIAGNOSTIC_CODES)
+).union(FINANCE_WORK_LEGACY_DIAGNOSTIC_CODES, NATIVE_DELEGATION_DIAGNOSTIC_CODES, SELECTED_FAILURE_DIAGNOSTIC_CODES)
 # TRX files cannot establish discovery equivalence, verifier success, or whether
 # subsequent batches ran. These additive fields deliberately never certify a job.
 TRX_EVIDENCE_SCOPE = {
@@ -111,7 +149,9 @@ TRX_EVIDENCE_SCOPE = {
 }
 # This is a closed numeric projection, never a SQL message or a root-cause claim.
 SQL_PROVIDER_HEADER = "Microsoft.Data.SqlClient.SqlException (0x80131904)"
-SQL_ERROR_NUMBERS = frozenset({"468", "207", "208", "547", "2601", "2627", "2714", "1776", "1205", "-2", "4060", "18456"})
+SQL_XUNIT_PROVIDER_HEADER = re.compile(r"(?m)^(?:(?:----)+ )?Microsoft\.Data\.SqlClient\.SqlException : ")
+
+SQL_ERROR_NUMBERS = frozenset({"156", "468", "207", "208", "547", "2601", "2627", "2714", "1776", "1205", "1222", "-2", "4060", "18456"})
 SQL_ERROR_RECORD = re.compile(
     r"(?m)^Error Number:(-?(?:0|[1-9][0-9]{0,9})),State:(0|[1-9][0-9]{0,2}),Class:(0|[1-9][0-9]{0,2})[ \t]*\r?$"
 )
@@ -124,6 +164,7 @@ ASSERTION_KINDS = frozenset({
 })
 ASSERTION_HEADER = re.compile(r"(?m)^Assert\.([A-Za-z]+)\(\) Failure(?=:|$)")
 EXCEPTION_KINDS = {
+    "GoymenERP.Api.WorkRuntime.WorkDecisionException": "work_decision",
     "System.InvalidOperationException": "invalid_operation",
     "System.ArgumentException": "argument",
     "System.ArgumentNullException": "argument_null",
@@ -149,13 +190,239 @@ EXCEPTION_KINDS = {
 EXCEPTION_HEADER = re.compile(
     r"^(?:---> )?([A-Za-z_][A-Za-z0-9_.+`]{0,255}Exception)(?: \(0x[0-9A-Fa-f]{8}\))?[ \t]*:"
 )
-FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None]
+XUNIT_CAUSE_HEADER = re.compile(r"^([A-Za-z_][A-Za-z0-9_.+`]{0,255}) : ")
+MAX_CAUSE_CHAIN_LENGTH = 8
+HTTP_STATUS_CODES = {
+    "Continue": 100, "SwitchingProtocols": 101,
+    "OK": 200, "Created": 201, "Accepted": 202, "NonAuthoritativeInformation": 203,
+    "NoContent": 204, "ResetContent": 205, "PartialContent": 206,
+    "MultipleChoices": 300, "MovedPermanently": 301, "Found": 302, "SeeOther": 303,
+    "NotModified": 304, "UseProxy": 305, "TemporaryRedirect": 307, "PermanentRedirect": 308,
+    "BadRequest": 400, "Unauthorized": 401, "PaymentRequired": 402, "Forbidden": 403,
+    "NotFound": 404, "MethodNotAllowed": 405, "NotAcceptable": 406,
+    "ProxyAuthenticationRequired": 407, "RequestTimeout": 408, "Conflict": 409,
+    "Gone": 410, "LengthRequired": 411, "PreconditionFailed": 412,
+    "RequestEntityTooLarge": 413, "RequestUriTooLong": 414, "UnsupportedMediaType": 415,
+    "RequestedRangeNotSatisfiable": 416, "ExpectationFailed": 417,
+    "UnprocessableEntity": 422, "UpgradeRequired": 426, "TooManyRequests": 429,
+    "InternalServerError": 500, "NotImplemented": 501, "BadGateway": 502,
+    "ServiceUnavailable": 503, "GatewayTimeout": 504, "HttpVersionNotSupported": 505,
+}
+HTTP_EQUAL_MESSAGE = re.compile(
+    r"\AAssert\.Equal\(\) Failure: Values differ\r?\n"
+    r"Expected: ([A-Za-z]+)\r?\nActual:   ([A-Za-z]+)(?:\r?\n)?\Z"
+)
+MAX_HTTP_SOURCE_LOOKUPS = 256
+MAX_HTTP_SOURCE_LINES = 4
+CSHARP_LITERAL_OPENING = re.compile(r'(?:\$@|@\$|@|\$)?"|\x27')
+FailureKey = tuple[str | None, str, str | None, str | None, str | None, int | None, str | None, str | None, str | None, str | None, int | None, int | None, str | None, int | None, str | None]
+
+
+def closed_http_status_names(message: str) -> tuple[str, str] | None:
+    match = HTTP_EQUAL_MESSAGE.fullmatch(message)
+    if match is None:
+        return None
+    expected, actual = match.groups()
+    if expected not in HTTP_STATUS_CODES or actual not in HTTP_STATUS_CODES:
+        return None
+    if HTTP_STATUS_CODES[expected] == HTTP_STATUS_CODES[actual]:
+        return None
+    return expected, actual
+
+
+def csharp_code_mask(source: str) -> str | None:
+    """Keep code positions, masking comments/literals; incomplete or exotic literals deny proof.
+
+    This is only a conservative source check, not a C# parser. Interpolated raw strings
+    and preprocessor directives are deliberately unsupported rather than guessed.
+    """
+    masked = list(source)
+
+    def blank(start: int, end: int) -> None:
+        for index in range(start, end):
+            if source[index] not in "\r\n":
+                masked[index] = " "
+
+    def literal(start: int, depth: int = 0) -> int | None:
+        if depth > 8:
+            return None
+        prefix = CSHARP_LITERAL_OPENING.match(source, start)
+        if prefix is None:
+            return None
+        opening = prefix.group()
+        quote = opening[-1]
+        cursor = start + len(opening)
+        verbatim = "@" in opening
+        interpolated = "$" in opening
+        if quote == '"' and source.startswith('"""', cursor - 1):
+            if interpolated or verbatim:
+                return None
+            count = len(re.match(r'"+', source[cursor - 1:]).group())
+            end = source.find('"' * count, cursor - 1 + count)
+            return None if end < 0 else end + count
+        while cursor < len(source):
+            char = source[cursor]
+            if char == quote:
+                if verbatim and source.startswith('""', cursor):
+                    cursor += 2
+                    continue
+                return cursor + 1
+            if char == "\\" and not verbatim:
+                cursor += 2
+                continue
+            if char in "\r\n" and not verbatim:
+                return None
+            if interpolated and char == "{":
+                if source.startswith("{{", cursor):
+                    cursor += 2
+                    continue
+                braces = 1
+                cursor += 1
+                while cursor < len(source) and braces:
+                    if source.startswith("//", cursor) or source.startswith("/*", cursor):
+                        return None
+                    if CSHARP_LITERAL_OPENING.match(source, cursor):
+                        cursor = literal(cursor, depth + 1)
+                        if cursor is None:
+                            return None
+                        continue
+                    braces += (source[cursor] == "{") - (source[cursor] == "}")
+                    cursor += 1
+                if braces:
+                    return None
+                continue
+            cursor += 1
+        return None
+
+    cursor = 0
+    while cursor < len(source):
+        start = cursor
+        if source.startswith("//", cursor):
+            end = source.find("\n", cursor)
+            cursor = len(source) if end < 0 else end
+        elif source.startswith("/*", cursor):
+            end = source.find("*/", cursor + 2)
+            if end < 0:
+                return None
+            cursor = end + 2
+        elif CSHARP_LITERAL_OPENING.match(source, cursor):
+            cursor = literal(cursor)
+            if cursor is None:
+                return None
+        else:
+            # A conditional compilation region cannot establish an actual assertion.
+            if source[cursor] == "#":
+                return None
+            cursor += 1
+            continue
+        blank(start, cursor)
+    return "".join(masked)
+
+
+def static_http_expected(code: str) -> str | None:
+    candidates = list(re.finditer(r"(?<![A-Za-z0-9_.])Assert\s*\.\s*Equal\s*\(", code))
+    if len(candidates) != 1 or not re.fullmatch(r"[ \t]*", code[:candidates[0].start()]):
+        return None
+    begin = candidates[0].end()
+    depth = 0
+    commas: list[int] = []
+    for index in range(begin, len(code)):
+        char = code[index]
+        if char == ")" and depth == 0:
+            if len(commas) != 1 or not re.match(r"\s*;", code[index + 1:]):
+                return None
+            expected = re.fullmatch(r"\s*HttpStatusCode\.([A-Za-z]+)\s*", code[begin:commas[0]])
+            actual = code[commas[0] + 1:index].strip()
+            if expected is None or expected[1] not in HTTP_STATUS_CODES or not re.fullmatch(r"[\s\S]+\.StatusCode", actual):
+                return None
+            return expected[1]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif char == "," and depth == 0:
+            commas.append(index)
+        elif char == ";" and depth == 0:
+            return None
+    return None
+
+
+def closed_cause_kind(message: str) -> str | None:
+    """Closed alias for the last header of one bounded, linear exception chain.
+
+    xUnit 2.9.3 ExceptionUtility.GetMessage uses four hyphens per child level:
+    https://github.com/xunit/xunit/blob/v2-2.9.3/src/common/ExceptionUtility.cs
+    Untrusted messages cannot establish a root cause; branches, unknown leaves,
+    malformed headers, mixed formats and excess depth never select a known alias.
+    """
+    lines = message.split("\n")
+    first_index = next((i for i, line in enumerate(lines) if line.strip()), None)
+    if first_index is None or EXCEPTION_HEADER.match(lines[first_index].strip()) is None:
+        return None
+    candidates = [line.removesuffix("\r") for line in lines[first_index + 1:]
+                  if line.lstrip(" \t").startswith(("----", "--->"))]
+    if not candidates:
+        return None
+    if any((ord(char) < 32 and char not in "\r\n\t") or 127 <= ord(char) <= 159
+           or char in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for char in message):
+        return "unknown"
+    root = XUNIT_CAUSE_HEADER.match(lines[first_index].strip())
+    if root is None:
+        return "unknown"
+    seen = {root[1]}
+    kind = None
+    depth = 0
+    for line in lines[first_index + 1:]:
+        line = line.removesuffix("\r")
+        stripped = line.lstrip(" \t")
+        if stripped.startswith(("----", "--->")):
+            match = re.match(r"^(----)+ ", line)
+            if match is None or len(match[0][:-1]) != 4 * (depth + 1):
+                return "unknown"
+            header_text = line[len(match[0]):]
+            header = XUNIT_CAUSE_HEADER.match(header_text)
+            if header is None or header[1] in seen:
+                return "unknown"
+            seen.add(header[1])
+            depth += 1
+            if depth >= MAX_CAUSE_CHAIN_LENGTH:
+                return "unknown"
+            kind = EXCEPTION_KINDS.get(header[1], "unknown")
+        elif XUNIT_CAUSE_HEADER.match(stripped) is not None or EXCEPTION_HEADER.match(stripped) is not None:
+            # A second root/quoted unprefixed header is not a child.
+            return "unknown"
+    return kind
 
 
 def closed_exception_kind(message: str) -> str | None:
     first = next((line.strip() for line in message.splitlines() if line.strip()), "")
     header = EXCEPTION_HEADER.match(first)
     return EXCEPTION_KINDS.get(header[1], "unknown") if header is not None else None
+
+
+def closed_stdout_exception_block(stdout: str) -> str | None:
+    """One bounded native exception block, never arbitrary log text or multiple failures.
+
+    A logger may precede/indent the exception. Only its closed aliases, provider
+    number and tracked source frame can be projected; its text is never emitted.
+    """
+    if any((ord(char) < 32 and char not in "\r\n\t") or 127 <= ord(char) <= 159
+           or char in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for char in stdout):
+        return None
+    lines = stdout.splitlines()
+    roots = [index for index, line in enumerate(lines)
+             if not line.lstrip().startswith(("--->", "----"))
+             and EXCEPTION_HEADER.match(line.lstrip()) is not None]
+    if len(roots) != 1:
+        return None
+    block = "\n".join([lines[roots[0]].lstrip(), *lines[roots[0] + 1:]])
+    if SQL_PROVIDER_HEADER in block and re.search(
+        r"(?m)^[ \t]*(?:---> )?" + re.escape(SQL_PROVIDER_HEADER) + r"(?:[ \t]*:|[ \t]*$)", block
+    ) is None:
+        return None  # A provider name quoted inside log/message text is not a header.
+    return block
 
 
 def closed_assertion_kind(message: str) -> str | None:
@@ -210,6 +477,7 @@ class RepositorySourceResolver:
     def __init__(self) -> None:
         self.root = REPOSITORY_ROOT.resolve()
         self.line_counts: dict[str, int | None] = {}
+        self.http_expected: dict[tuple[str, int], str | None] = {}
         self.lookup_seconds = 0.0
 
     def _line_count(self, relative: str) -> int | None:
@@ -276,13 +544,79 @@ class RepositorySourceResolver:
                 return relative, line
         return None
 
+    def http_expected_at(self, relative: str, line: int) -> str | None:
+        """Only the already validated first frame's four source lines can prove an HTTP assertion."""
+        key = relative, line
+        if key in self.http_expected:
+            return self.http_expected[key]
+        if len(self.http_expected) >= MAX_HTTP_SOURCE_LOOKUPS or self.lookup_seconds >= 5.0:
+            return None
+        self.http_expected[key] = None
+        if not SOURCE_PATH_PATTERN.fullmatch(relative) or self._line_count(relative) is None or line < 1:
+            return None
+        started = time.monotonic()
+        try:
+            candidate = self.root / relative
+            resolved = candidate.resolve(strict=True)
+            if not resolved.is_relative_to(self.root) or not resolved.is_file():
+                return None
+            before = resolved.stat()
+            if before.st_size > MAX_SOURCE_FILE_BYTES:
+                return None
+            prefix: list[str] = []
+            size = 0
+            with resolved.open("rb") as source:
+                for number, raw in enumerate(source, 1):
+                    size += len(raw)
+                    if size > MAX_SOURCE_FILE_BYTES:
+                        return None
+                    prefix.append(raw.decode("utf-8"))
+                    if number >= line + MAX_HTTP_SOURCE_LINES - 1:
+                        break
+            after = resolved.stat()
+            if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns) or candidate.resolve(strict=True) != resolved:
+                return None
+            # Mask from the start of the file so a comment/string opened above the frame
+            # cannot turn its contents into a source-backed assertion.
+            code = csharp_code_mask("".join(prefix))
+            if code is None:
+                return None
+            snippet = "".join(code.splitlines(keepends=True)[line - 1:line + MAX_HTTP_SOURCE_LINES - 1])
+            self.http_expected[key] = static_http_expected(snippet)
+            return self.http_expected[key]
+        except (OSError, UnicodeError, ValueError, RuntimeError):
+            return None
+        finally:
+            self.lookup_seconds += time.monotonic() - started
+
 
 def closed_sql_error_code(message: str) -> str | None:
     """Project a provider record only; all unreviewed/ambiguous values stay closed."""
-    if SQL_PROVIDER_HEADER not in message:
+    native_header = SQL_PROVIDER_HEADER in message
+    # xUnit 2.9.3's ExceptionUtility.GetMessage omits HResult and prefixes a child
+    # with four hyphens plus a space. Use the already bounded linear-chain proof;
+    # quoted, branching, unknown-leaf or mixed-format headers assert no SQL number.
+    xunit_headers = list(SQL_XUNIT_PROVIDER_HEADER.finditer(message))
+    if not native_header and not xunit_headers:
         return None
+    if native_header:
+        if xunit_headers or message.count(SQL_PROVIDER_HEADER) != 1:
+            return "sql_error_unknown"
+    else:
+        if len(xunit_headers) != 1 or message.count("Microsoft.Data.SqlClient.SqlException") != 1:
+            return "sql_error_unknown"
+        lines = [line.removesuffix("\r") for line in message.split("\n") if line.strip()]
+        root = XUNIT_CAUSE_HEADER.match(lines[0]) if lines else None
+        if root is not None and root[1] == "Microsoft.Data.SqlClient.SqlException":
+            if any(EXCEPTION_HEADER.match(line.strip()) or line.lstrip(" \t").startswith(("----", "--->")) for line in lines[1:]):
+                return "sql_error_unknown"
+        elif closed_cause_kind(message) != "sql_client":
+            return "sql_error_unknown"
+        if any((ord(char) < 32 and char not in "\r\n\t") or 127 <= ord(char) <= 159
+               or char in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for char in message):
+            return "sql_error_unknown"
     records = list(SQL_ERROR_RECORD.finditer(message))
-    if message.count(SQL_PROVIDER_HEADER) != 1 or message.count("Error Number:") != 1 or len(records) != 1:
+    if message.count("Error Number:") != 1 or len(records) != 1:
         return "sql_error_unknown"
     number, state, severity = records[0].groups()
     if number not in SQL_ERROR_NUMBERS or int(state) > 255 or int(severity) > 255:
@@ -402,7 +736,13 @@ class DefinitionCollector:
 class ClosedDiagnosticMarkerScanner:
     """Recognize one closed marker without retaining surrounding message text."""
 
-    def __init__(self) -> None:
+    def __init__(self, prefix: str = DIAGNOSTIC_MARKER_PREFIX,
+                 codes: frozenset[str] = DIAGNOSTIC_CODES, *, repeated_same: bool = False,
+                 reject_unknown: bool = False) -> None:
+        self.prefix = prefix
+        self.codes = codes
+        self.repeated_same = repeated_same
+        self.reject_unknown = reject_unknown
         self.prefix_index = 0
         self.code: list[str] = []
         self.collecting = False
@@ -434,28 +774,65 @@ class ClosedDiagnosticMarkerScanner:
                 return
             self._finish_code()
 
-        expected = DIAGNOSTIC_MARKER_PREFIX[self.prefix_index]
+        expected = self.prefix[self.prefix_index]
         if character == expected:
             self.prefix_index += 1
-            if self.prefix_index == len(DIAGNOSTIC_MARKER_PREFIX):
+            if self.prefix_index == len(self.prefix):
                 self.prefix_index = 0
                 self.collecting = True
                 self.discarding = False
                 self.code = []
             return
-        self.prefix_index = 1 if character == DIAGNOSTIC_MARKER_PREFIX[0] else 0
+        self.prefix_index = 1 if character == self.prefix[0] else 0
 
     def _finish_code(self) -> None:
         candidate = "" if self.discarding else "".join(self.code)
-        if candidate in DIAGNOSTIC_CODES:
+        if candidate in self.codes:
             if self.found is None and not self.ambiguous:
                 self.found = candidate
-            else:
+            elif not (self.repeated_same and candidate == self.found and not self.ambiguous):
                 self.found = None
                 self.ambiguous = True
+        elif self.reject_unknown:
+            self.found = None
+            self.ambiguous = True
         self.collecting = False
         self.discarding = False
         self.code = []
+
+
+SQL_MARKER_PREFIX = "CI_SAFE_SQL_ERROR:"
+FRAMEWORK_MARKER_PREFIX = "CI_SAFE_FRAMEWORK_ORIGIN:"
+FRAMEWORK_MARKER_CODES = frozenset({"dependency_injection", "ef_query", "json", "unknown"})
+
+
+def closed_framework_marker(text: str) -> str | None:
+    if FRAMEWORK_MARKER_PREFIX not in text:
+        return None
+    if any((ord(c) < 32 and c not in "\r\n\t") or 127 <= ord(c) <= 159
+           or c in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for c in text):
+        return "unknown"
+    scanner = ClosedDiagnosticMarkerScanner(FRAMEWORK_MARKER_PREFIX, FRAMEWORK_MARKER_CODES,
+                                            repeated_same=True, reject_unknown=True)
+    scanner.feed(text, MAX_DIAGNOSTIC_SCAN_CHARS)
+    code = scanner.finish()
+    return "unknown" if scanner.ambiguous else code
+SQL_MARKER_CODES = frozenset({"sql_error_" + n for n in SQL_ERROR_NUMBERS if n != "-2"}
+                             | {"sql_error_timeout", "sql_error_unknown"})
+
+
+def closed_sql_marker(text: str) -> str | None:
+    # Reuse the bounded closed scanner independently of stage diagnostics.
+    if SQL_MARKER_PREFIX not in text:
+        return None
+    if any((ord(c) < 32 and c not in "\r\n\t") or 127 <= ord(c) <= 159
+           or c in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" for c in text):
+        return "sql_error_unknown"
+    scanner = ClosedDiagnosticMarkerScanner(SQL_MARKER_PREFIX, SQL_MARKER_CODES,
+                                            repeated_same=True, reject_unknown=True)
+    scanner.feed(text, MAX_DIAGNOSTIC_SCAN_CHARS)
+    code = scanner.finish()
+    return "sql_error_unknown" if scanner.ambiguous else code
 
 
 class ResultCollector:
@@ -479,8 +856,13 @@ class ResultCollector:
         self.stdout_chars = 0
         self.stdout_overflow = False
         self.stdout_has_unexpected_child = False
+        self.stdout_parts: list[str] = []
+        self.stdout_count = 0
+        self.stdout_exception_block: str | None = None
         self.exception_kind: str | None = None
+        self.cause_kind: str | None = None
         self.assertion_kind: str | None = None
+        self.http_status_names: tuple[str, str] | None = None
         self.stack_depth: int | None = None
         self.stack_parts: list[str] = []
         self.stack_chars = 0
@@ -493,6 +875,10 @@ class ResultCollector:
         self.source_frame_scope: str | None = None
         self.stack_count = 0
         self.sql_error_code: str | None = None
+        self.sql_marker_code: str | None = None
+        self.sql_record_conflict = False
+        self.sql_marker_rejected = False
+        self.framework_origin: str | None = None
         self.diagnostic_code: str | None = None
         self.diagnostic_ambiguous = False
 
@@ -518,8 +904,13 @@ class ResultCollector:
             self.stdout_chars = 0
             self.stdout_overflow = False
             self.stdout_has_unexpected_child = False
+            self.stdout_parts = []
+            self.stdout_count = 0
+            self.stdout_exception_block = None
             self.exception_kind = None
+            self.cause_kind = None
             self.assertion_kind = None
+            self.http_status_names = None
             self.stack_depth = None
             self.stack_parts = []
             self.stack_chars = 0
@@ -532,6 +923,10 @@ class ResultCollector:
             self.source_frame_scope = None
             self.stack_count = 0
             self.sql_error_code = None
+            self.sql_marker_code = None
+            self.sql_record_conflict = False
+            self.sql_marker_rejected = False
+            self.framework_origin = None
             self.diagnostic_code = None
             self.diagnostic_ambiguous = False
         elif self.stack_depth is not None and _depth > self.stack_depth:
@@ -559,6 +954,9 @@ class ResultCollector:
             and _depth == self.output_depth + 1
         ):
             self.stdout_depth = _depth
+            self.stdout_count += 1
+            self.stdout_parts = []
+            self.stdout_exception_block = None
             self.stdout_scanner = ClosedDiagnosticMarkerScanner()
             self.stdout_chars = 0
             self.stdout_overflow = False
@@ -618,6 +1016,17 @@ class ResultCollector:
                 self._reject_diagnostic()
             else:
                 self._accept_diagnostic(code)
+            if (self.stdout_count == 1 and not self.stdout_overflow
+                    and not self.stdout_has_unexpected_child):
+                self.stdout_exception_block = closed_stdout_exception_block("".join(self.stdout_parts))
+                self._accept_sql_marker(closed_sql_marker("".join(self.stdout_parts)))
+                self.framework_origin = closed_framework_marker("".join(self.stdout_parts))
+            elif self.stdout_count != 1 or self.stdout_overflow or self.stdout_has_unexpected_child:
+                self.sql_marker_rejected = True
+                self.framework_origin = None
+                if self.sql_marker_code is not None or SQL_MARKER_PREFIX in "".join(self.stdout_parts):
+                    self._accept_sql_marker("sql_error_unknown")
+            self.stdout_parts = []
             self.stdout_depth = None
             self.stdout_scanner = None
             self.stdout_chars = 0
@@ -642,10 +1051,13 @@ class ResultCollector:
             kind = None
             if not self.message_overflow and not self.message_has_unexpected_child:
                 message = "".join(self.message_parts)
+                self._accept_sql_marker(closed_sql_marker(message))
                 if self.message_count == 1:
                     self.message_source_frame = self.repository_sources.frame(message)
                 kind = closed_assertion_kind(message)
                 exception = closed_exception_kind(message)
+                self.cause_kind = closed_cause_kind(message) if self.message_count == 1 else None
+                self.http_status_names = closed_http_status_names(message) if self.message_count == 1 else None
                 if exception is not None:
                     self.exception_kind = exception if self.exception_kind is None else "unknown"
             if kind is not None:
@@ -653,9 +1065,17 @@ class ResultCollector:
             if not self.message_overflow and not self.message_has_unexpected_child:
                 sql_code = closed_sql_error_code("".join(self.message_parts))
                 if sql_code is not None:
+                    if ((sql_code == "sql_error_unknown" and "Error Number:" in "".join(self.message_parts))
+                            or self.sql_error_code not in (None, sql_code)):
+                        self.sql_record_conflict = True
                     self.sql_error_code = sql_code if self.sql_error_code is None else "sql_error_unknown"
             if self.message_count != 1 or self.message_overflow or self.message_has_unexpected_child:
+                self.sql_marker_rejected = True
+                if self.sql_marker_code is not None or SQL_MARKER_PREFIX in "".join(self.message_parts):
+                    self._accept_sql_marker("sql_error_unknown")
                 self.message_source_frame = None
+                self.cause_kind = None
+                self.http_status_names = None
             self.message_parts = []
             self.message_has_unexpected_child = False
             self.message_depth = None
@@ -682,7 +1102,49 @@ class ResultCollector:
                 elif self.stack_source_frame is not None:
                     self.source_path, self.source_line = self.stack_source_frame
                     self.source_frame_scope = "repository_source"
-                self.failures[(test_fqn, category, diagnostic, self.sql_error_code, self.assertion_kind, self.source_line, self.exception_kind, self.source_frame_scope, self.source_path)] += 1
+                primary_frame_selected = self.source_path is not None
+                # ErrorInfo remains primary. Failed native StdOut can fill a
+                # missing closed diagnostic, but cannot certify a job or cause.
+                block = (self.stdout_exception_block if self.stdout_count == 1
+                         and category == "assertion_or_test_failure" else None)
+                stdout_frame = None
+                if block is not None:
+                    exception = closed_exception_kind(block)
+                    cause = closed_cause_kind(block)
+                    if self.exception_kind in (None, "unknown") and exception in EXCEPTION_KINDS.values():
+                        self.exception_kind = exception
+                    if self.cause_kind in (None, "unknown") and cause in EXCEPTION_KINDS.values():
+                        self.cause_kind = cause
+                    sql_code = closed_sql_error_code(block)
+                    if sql_code is not None:
+                        if ((sql_code == "sql_error_unknown" and "Error Number:" in block)
+                                or (self.sql_error_code not in (None, "sql_error_unknown", sql_code))):
+                            self.sql_record_conflict = True
+                        self.sql_error_code = (sql_code if self.sql_error_code in (None, sql_code)
+                                               else "sql_error_unknown")
+                    if not primary_frame_selected:
+                        stdout_frame = self.repository_sources.frame(block)
+                        if stdout_frame is not None:
+                            self.source_path, self.source_line = stdout_frame
+                            self.source_frame_scope = "repository_stdout_frame"
+                if category == "assertion_or_test_failure" and self.sql_marker_code is not None:
+                    # Missing native ToString records are not contradictory numbers.
+                    # Known ErrorInfo/StdOut records must agree with the typed marker.
+                    self.sql_error_code = (self.sql_marker_code
+                        if not self.sql_record_conflict and self.sql_error_code in (None, "sql_error_unknown", self.sql_marker_code)
+                        else "sql_error_unknown")
+                http_expected = http_actual = None
+                if (self.http_status_names is not None and self.source_path is not None and self.source_line is not None
+                        and self.source_frame_scope != "repository_stdout_frame"):
+                    expected_name, actual_name = self.http_status_names
+                    if self.repository_sources.http_expected_at(self.source_path, self.source_line) == expected_name:
+                        http_expected, http_actual = HTTP_STATUS_CODES[expected_name], HTTP_STATUS_CODES[actual_name]
+                if block is not None and primary_frame_selected:
+                    # Optional observation runs after primary HTTP proof so it cannot consume that lookup budget.
+                    stdout_frame = self.repository_sources.frame(block)
+                self.failures[(test_fqn, category, diagnostic, self.sql_error_code, self.assertion_kind, self.source_line, self.exception_kind, self.source_frame_scope, self.source_path, self.cause_kind, http_expected, http_actual,
+                               stdout_frame[0] if stdout_frame else None, stdout_frame[1] if stdout_frame else None,
+                               self.framework_origin)] += 1
             self.result_depth = None
             self.failure_identity = None
             self.output_depth = None
@@ -696,6 +1158,8 @@ class ResultCollector:
             self.stdout_chars = 0
             self.stdout_overflow = False
             self.stdout_has_unexpected_child = False
+            self.stdout_parts = []
+            self.stdout_exception_block = None
             self.diagnostic_code = None
             self.diagnostic_ambiguous = False
 
@@ -718,6 +1182,7 @@ class ResultCollector:
                 if text:
                     self.stdout_overflow = True
                 return
+            self.stdout_parts.append(text[:remaining])
             consumed = self.stdout_scanner.feed(text, remaining)
             self.stdout_chars += consumed
             if consumed < len(text):
@@ -734,6 +1199,11 @@ class ResultCollector:
             self.message_chars += consumed
             if consumed < len(text):
                 self.message_overflow = True
+
+    def _accept_sql_marker(self, code: str | None) -> None:
+        if code is not None:
+            self.sql_marker_code = (code if not self.sql_marker_rejected and self.sql_marker_code in (None, code)
+                                    else "sql_error_unknown")
 
     def _accept_diagnostic(self, code: str | None) -> None:
         if code is None:
@@ -804,8 +1274,8 @@ def build_summary(
     for label, value in (("job", job), ("phase", phase)):
         if not LABEL_PATTERN.fullmatch(value):
             raise RuntimeError(f"{label} must be a canonical lower-case label.")
-    if not 1 <= failure_group_limit <= 100:
-        raise RuntimeError("Failure group limit must be between 1 and 100.")
+    if not 1 <= failure_group_limit <= 200:
+        raise RuntimeError("Failure group limit must be between 1 and 200.")
     if not trx_paths or len(trx_paths) > MAX_TRX_FILES:
         raise SummaryInputFailure("input_count", len(trx_paths), None)
 
@@ -824,6 +1294,8 @@ def build_summary(
         ) from failure
 
     totals: Counter[str] = Counter()
+    execution_phase_totals = {name: Counter() for name in ("representative", "fullRegression", "other")}
+    has_representative_input = False
     failures: Counter[FailureKey] = Counter()
     repository_sources = RepositorySourceResolver()
     for path, input_byte_count in zip(trx_paths, input_sizes, strict=True):
@@ -834,10 +1306,20 @@ def build_summary(
                 failure.category, len(trx_paths), failure.input_byte_count
             ) from failure
         totals.update(file_totals)
+        # File names partition observed executions only; they do not certify a
+        # phase ran to completion or met any acceptance requirement.
+        if re.fullmatch(r"broad-[ABC]\.representative\.batch-[0-9]{4}\.trx", path.name):
+            execution_phase = "representative"
+            has_representative_input = True
+        elif re.fullmatch(r"broad-[ABC]\.batch-[0-9]{4}\.trx", path.name):
+            execution_phase = "fullRegression"
+        else:
+            execution_phase = "other"
+        execution_phase_totals[execution_phase].update(file_totals)
         failures.update(file_failures)
 
     unresolved_failure_count = sum(
-        count for (test_fqn, _, _, _, _, _, _, _, _), count in failures.items() if test_fqn is None
+        count for key, count in failures.items() if key[0] is None
     )
     safe_groups = sorted(
         (
@@ -847,15 +1329,21 @@ def build_summary(
                 **({"sqlErrorCode": sql_error_code} if sql_error_code is not None else {}),
                 **({"assertionKind": assertion_kind} if assertion_kind is not None else {}),
                 **({"exceptionKind": exception_kind} if exception_kind is not None else {}),
+                **({"frameworkOrigin": framework_origin} if framework_origin is not None else {}),
+                **({"causeKind": cause_kind} if cause_kind is not None else {}),
                 **({"sourceLine": source_line} if source_line is not None else {}),
                 **({"sourceFrameScope": source_frame_scope} if source_frame_scope is not None else {}),
                 **({"sourcePath": source_path} if source_path is not None else {}),
+                **({"stdoutSourcePath": stdout_source_path, "stdoutSourceLine": stdout_source_line,
+                    "stdoutSourceFrameScope": "repository_stdout_frame"}
+                   if stdout_source_path is not None and stdout_source_line is not None else {}),
+                **({"httpExpectedStatus": http_expected, "httpActualStatus": http_actual} if http_expected is not None and http_actual is not None else {}),
             }
-            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path), count in failures.items()
+            for (test_fqn, category, diagnostic_code, sql_error_code, assertion_kind, source_line, exception_kind, source_frame_scope, source_path, cause_kind, http_expected, http_actual, stdout_source_path, stdout_source_line, framework_origin), count in failures.items()
             if test_fqn is not None
         ),
         key=lambda item: (
-            str(item["testFqn"]), str(item["category"]), str(item.get("diagnosticCode", "")), str(item.get("sqlErrorCode", "")), str(item.get("assertionKind", "")), int(item.get("sourceLine", 0)), str(item.get("exceptionKind", "")), str(item.get("sourceFrameScope", "")), str(item.get("sourcePath", ""))
+            str(item["testFqn"]), str(item["category"]), str(item.get("diagnosticCode", "")), str(item.get("sqlErrorCode", "")), str(item.get("assertionKind", "")), int(item.get("sourceLine", 0)), str(item.get("exceptionKind", "")), str(item.get("sourceFrameScope", "")), str(item.get("sourcePath", "")), str(item.get("causeKind", "")), int(item.get("httpExpectedStatus", 0)), int(item.get("httpActualStatus", 0)), str(item.get("stdoutSourcePath", "")), int(item.get("stdoutSourceLine", 0))
         ),
     )
     reported_groups = safe_groups[:failure_group_limit]
@@ -872,6 +1360,10 @@ def build_summary(
             "failed": totals["failed"],
             "skipped": totals["skipped"],
         },
+        **({"executionPhaseTotals": {
+            name: {key: counts[key] for key in ("total", "passed", "failed", "skipped")}
+            for name, counts in execution_phase_totals.items()
+        }} if has_representative_input else {}),
         "failureGroups": reported_groups,
         "unresolvedFailureCount": unresolved_failure_count,
         "truncatedFailureGroupCount": max(0, len(safe_groups) - len(reported_groups)),

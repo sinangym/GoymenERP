@@ -1,9 +1,13 @@
+using GoymenERP.BuildingBlocks.Ai;
+using GoymenERP.Modules.Purchasing.Application.Ai;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Purchasing.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
+using GoymenERP.Modules.Purchasing.Infrastructure.WorkInbox;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -45,11 +49,24 @@ public static class PurchasingModuleExtensions
         });
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PurchasingStore>();
+        services.AddScoped<IPurchaseSupplierConfirmationServiceV1, PurchaseSupplierConfirmationServiceV1>();
+        services.AddScoped<PurchaseUnorderedAcceptanceStoreV1>();
+        services.AddScoped<IPurchaseUnorderedAcceptanceStoreV1>(sp => sp.GetRequiredService<PurchaseUnorderedAcceptanceStoreV1>());
+        services.AddScoped<IPurchaseUnorderedAcceptanceSourceV1>(sp => sp.GetRequiredService<PurchaseUnorderedAcceptanceStoreV1>());
+        services.AddScoped<IPurchaseUnorderedAcceptanceServiceV1, PurchaseUnorderedAcceptanceServiceV1>();
+        services.AddScoped<IPurchaseUnorderedCommercialReviewServiceV1, PurchaseUnorderedCommercialReviewServiceV1>();
+        services.AddScoped<IPurchaseUnorderedServiceControlV1, PurchaseUnorderedServiceControlServiceV1>();
+        services.AddScoped<IPurchaseUnorderedInvoiceMatchSourceV1, PurchaseUnorderedInvoiceMatchSourceV1>();
+        services.AddScoped<IPurchaseUnorderedAcceptancePrerequisitesV1, PurchaseUnorderedAcceptancePrerequisitesV1>();
+        // No permissive substitute for the actual NOPO document-line/business-date owner bridge is registered.
         services.AddScoped<PurchaseServiceOrderStoreV1>();
         services.AddScoped<IPurchaseServiceOrderStoreV1>(sp => sp.GetRequiredService<PurchaseServiceOrderStoreV1>());
         services.AddScoped<IPurchaseSubcontractOrderReadPortV1>(sp => sp.GetRequiredService<PurchaseServiceOrderStoreV1>());
         services.AddScoped<IPurchaseServiceAcceptanceReadPortV1>(sp => sp.GetRequiredService<PurchaseServiceOrderStoreV1>());
-        services.AddScoped<IPurchaseServiceOrderServiceV1, PurchaseServiceOrderServiceV1>();
+        services.AddScoped<PurchaseServiceOrderServiceV1>();
+        services.AddScoped<IPurchaseServiceOrderServiceV1>(sp => sp.GetRequiredService<PurchaseServiceOrderServiceV1>());
+        // Both aliases use the same native owner and its scoped store/audit boundary; this grants no permission.
+        services.AddScoped<IPurchaseServiceOrderApprovalPreparationV1>(sp => sp.GetRequiredService<PurchaseServiceOrderServiceV1>());
         services.AddScoped<IPurchaseAdditionalCostStoreV1, PurchaseAdditionalCostStoreV1>();
         services.AddScoped<IPurchaseAdditionalCostServiceV1, PurchaseAdditionalCostServiceV1>();
         // Direct ALC-S8 answer: the existing purchase-order reviser records expenses. Registration grants nothing.
@@ -58,6 +75,9 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchasingStore>(serviceProvider => serviceProvider.GetRequiredService<PurchasingStore>());
         services.AddScoped<IPurchasingIncomingInvoiceStoreV1>(serviceProvider => serviceProvider.GetRequiredService<PurchasingStore>());
         services.AddScoped<IPurchaseIncomingInvoiceWorkflowV1, PurchaseIncomingInvoiceWorkflow>();
+        // WP15 (1.16): read-only duplicate check; warns, never blocks (ALS-D125; the record command asks for a reason).
+        services.AddScoped<IPurchasingInvoiceDuplicateCandidateSourceV1>(serviceProvider => serviceProvider.GetRequiredService<PurchasingStore>());
+        services.AddScoped<IPurchaseInvoiceDuplicateCheckV1, PurchaseInvoiceDuplicateCheck>();
         services.AddScoped<IPurchaseIncomingInvoiceMatchSourceV1, PurchaseIncomingInvoiceMatchSource>();
         services.AddScoped<IPurchaseIncomingInvoiceWorkspaceV1, PurchaseIncomingInvoiceWorkspace>();
         services.AddScoped<IPurchaseIncomingInvoiceDiagnosticsV1, PurchaseIncomingInvoiceDiagnostics>();
@@ -71,10 +91,17 @@ public static class PurchasingModuleExtensions
         services.TryAddSingleton(new PurchasingServiceBindings());
         services.AddScoped<PurchasingService>(CreatePurchasingService);
         services.AddScoped<IPurchasingService>(provider => provider.GetRequiredService<PurchasingService>());
+        services.AddScoped<IPurchaseMixedOrderMembershipServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
+        services.AddScoped<IPurchaseMixedOrderApprovalPreviewV1>(provider => provider.GetRequiredService<PurchasingService>());
+        services.AddScoped<IPurchaseMixedServicePriceRevisionServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
+        services.AddScoped<IPurchaseMixedServicePriceRevisionPreviewV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchasingSupplierRevisionServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchasingOrderRecordReadSourceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchasingOrderReadServiceV1, PurchasingOrderReadServiceV1>();
         services.AddScoped<IPurchaseGoodsReceiptServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
+        // YOL-D42 (WP9): the receipt by acceptance id alone, for Work's record notes/tasks; the authorized receipt read decides.
+        services.AddScoped<IPurchaseAcceptanceOrderLookupV1, PurchaseAcceptanceOrderLookup>();
+        services.AddScoped<IPurchaseGoodsReceiptRecordReadPortV1, PurchaseGoodsReceiptRecordReadV1>();
         services.AddScoped<IPurchaseGoodsReceiptQuantityComparisonServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         // ALC-S16 (F-027): the bulk goods receipt (KLN-D41/D43/D45).
         services.AddScoped<IPurchaseGoodsReceiptBatchStore, PurchaseGoodsReceiptBatchStore>();
@@ -88,9 +115,25 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchaseSupplyReferencePortV1, PurchaseSupplyReferencePort>();
         // AT-025: the purchase section of the operations work list reads the approved lines awaiting receipt through this port only.
         services.AddScoped<IPurchaseOpenLineReadPortV1, PurchaseOpenLineReadPort>();
+        // WP-A3b: Purchasing READ tools over the owner's own authorized reads (registration only; Ai:AllowedTools admits a tool).
+        services.AddScoped<IAiOwnerToolV1, PurchasingOrderStatusAiTool>();
+        services.AddScoped<IAiOwnerToolV1, PurchasingPendingReceiptsAiTool>();
+        services.AddScoped<IAiOwnerToolV1, PurchasingInvoiceVariancesAiTool>();
         // A4 / MOD-03: the open purchase lines serving a Sales order (the host adapts it to Sales's linked-supply read contract).
         services.AddScoped<IPurchaseSalesLinkedSupplyReadPortV1, PurchaseSalesLinkedSupplyReadPort>();
+        services.AddScoped<IPurchaseSalesOrderObligationReadPortV1, PurchaseSalesOrderObligationReadPortV1>();
         services.AddScoped<IPurchaseNotificationRecipientsV1, PurchaseNotificationRecipients>();
+        // NOPO owner follow-up is derived read-only information, not a new approval kind/SLA or persisted task.
+        services.AddScoped<IPurchaseUnorderedCommercialFollowUpReadV1, PurchaseUnorderedCommercialFollowUpReadV1>();
+        services.AddScoped<IPurchaseUnorderedServiceFollowUpReadV1, PurchaseUnorderedServiceFollowUpReadV1>();
+        // W1-A (AI-D31/AI-D32): the read-only Work inbox sources of Purchasing's pending approvals; they decide nothing.
+        services.AddScoped<PurchasingWorkInboxFence>();
+        services.AddScoped<IWorkInboxSourceV1, PurchaseOrderWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, PurchaseIncomingInvoiceVarianceWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, PurchaseGoodsReceiptBatchWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, PurchaseRequestWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, PurchaseSupplierReturnCostExceptionWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, PurchaseServiceOrderWorkInboxSourceV1>();
         // F-017 F17-1 (ALS-D82): the allocatable amount of an approved general line, read by Inventory's future allocation only.
         services.AddScoped<IPurchaseFutureSupplyReadPortV1, PurchaseFutureSupplyReadPort>();
         // F17-1b / KLN-D30: current unreceived schedule slices, on the same scoped owner context/transaction.
@@ -149,7 +192,8 @@ public static class PurchasingModuleExtensions
         // AK-3 (SAT-D437): the host's Product theoretical kg/piece adapter; unwired, an order with a piece line is not approved (503).
         serviceProvider.GetService<IPurchaseTheoreticalKilogramsPerUnitPortV1>(),
         // AK-8 (SAT-D433/SAT-D445): the host's adapter of Inventory's label lineage; unwired, a foreign-label return is 503.
-        serviceProvider.GetService<IPurchaseSupplierReturnLineageReadPortV1>());
+        serviceProvider.GetService<IPurchaseSupplierReturnLineageReadPortV1>(),
+        serviceProvider.GetRequiredService<IPurchaseServiceOrderApprovalPreparationV1>());
 
     /// <summary>Applies Purchasing's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializePurchasingModuleAsync(this IServiceProvider services, CancellationToken cancellationToken = default)

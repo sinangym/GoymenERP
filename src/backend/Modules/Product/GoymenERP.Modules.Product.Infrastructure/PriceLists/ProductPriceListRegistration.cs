@@ -43,7 +43,11 @@ public static class ProductPriceListRegistration
         });
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped(CreateStore);
-        services.AddScoped<IProductPriceListServiceV1>(CreateService);
+        // WP7-2 (AI-D31/AI-D32): the read-only Work inbox source(s) of Product pending decisions; they decide nothing.
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<GoymenERP.BuildingBlocks.Work.WorkInboxCompanyWideFenceV1>(services);
+        services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.ProductPackageStandardWorkInboxSourceV1>();
+        services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.ProductPriceListVersionWorkInboxSourceV1>();
+        services.AddScoped<IProductPriceListServiceV1>(CreateGuardedPriceListService);
         services.AddScoped<IProductPriceReferenceReaderV1>(CreateReader);
         services.AddScoped<IProductQuantityPriceReferenceReaderV1>(CreateReader);
         // MOD-02: the SAT-D9 tier chain beside the unchanged V1 readers.
@@ -66,16 +70,17 @@ public static class ProductPriceListRegistration
         services.TryAddScoped<IProductProfileWeightFileVaultV1, UnavailableProductProfileWeightFileVault>();
         services.AddScoped<IProductProfileWeightTableServiceV1>(CreateProfileWeightTableService);
         // B-08 / BS-10 (STK-S12): the company's package standard table and its read port for Sales and Production (same context).
-        services.AddScoped(CreatePackageStandardService);
+        services.AddScoped<GuardedProductPackageStandardService>(provider => new(CreatePackageStandardService(provider),
+            provider.GetRequiredService<IAuditTransactionWriterV1>()));
         services.AddScoped<IProductPackageStandardServiceV2>(serviceProvider =>
-            serviceProvider.GetRequiredService<ProductPackageStandardService>());
+            serviceProvider.GetRequiredService<GuardedProductPackageStandardService>());
         services.AddScoped<IProductPackageStandardReaderV2>(serviceProvider =>
-            serviceProvider.GetRequiredService<ProductPackageStandardService>());
+            serviceProvider.GetRequiredService<GuardedProductPackageStandardService>());
         // SAT-D382 / SAT-D383 (STK-SC36-c): the approval, the customer override, the kept files and the dated read port.
         services.AddScoped<IProductPackageStandardServiceV3>(serviceProvider =>
-            serviceProvider.GetRequiredService<ProductPackageStandardService>());
+            serviceProvider.GetRequiredService<GuardedProductPackageStandardService>());
         services.AddScoped<IProductPackageStandardReaderV3>(serviceProvider =>
-            serviceProvider.GetRequiredService<ProductPackageStandardService>());
+            serviceProvider.GetRequiredService<GuardedProductPackageStandardService>());
         services.AddScoped(CreatePaintMembershipReader);
         services.AddScoped<IProductPaintMembershipReaderV1>(serviceProvider => serviceProvider.GetRequiredService<ProductPaintMembershipReader>());
         services.AddScoped<IProductPaintMembershipServiceV1>(CreatePaintMembershipService);
@@ -104,6 +109,9 @@ public static class ProductPriceListRegistration
         serviceProvider.GetRequiredService<ICompanyContext>(),
         serviceProvider.GetRequiredService<IAuditEventCollector>(),
         serviceProvider.GetRequiredService<TimeProvider>());
+
+    private static IProductPriceListServiceV1 CreateGuardedPriceListService(IServiceProvider provider) =>
+        new GuardedProductPriceListService(CreateService(provider), provider.GetRequiredService<IAuditTransactionWriterV1>());
 
     private static ProductPriceListService CreateService(IServiceProvider serviceProvider) => new(
         serviceProvider.GetRequiredService<ICompanyContext>(),

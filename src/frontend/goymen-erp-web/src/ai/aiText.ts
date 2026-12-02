@@ -2,6 +2,22 @@
  * AI Merkezi — sağ AI paneli Türkçe metinleri (plan AI-5 + AI-3 salt-okuma). Kullanıcı metinleri yalnız bu dosyadadır.
  */
 export const AI_TEXT = {
+  recordContextNotice: 'Bu soru açık kayıtla sınırlıdır. Kayıt bilgileri yetkili kaynak aracıyla okunur; soru alanına kayıt içeriğini kopyalamanız gerekmez.',
+  recordContextUnavailable: 'Açık kayıt için detay yeteneği veya ilgili AI okuma aracı kullanılamıyor. Bu ekrandan başka bir kayda yönelik soru gönderilemez.',
+  recordContextInvalid: 'Açık kayıt bağlamı doğrulanamadı. Kaydı yeniden açıp deneyin.',
+  recordParty: 'Açık cari kaydı',
+  recordInstruction: 'Açık yükleme talimatı',
+  recordOther: 'Açık ERP kaydı',
+
+  modesLabel: 'Sohbet modu',
+  erpMode: 'ERP',
+  generalMode: 'Genel sohbet',
+  modeInvalid: 'Sohbet modu geçerli değil. Modu yeniden seçip deneyin.',
+  generalNotice: 'Genel sohbet ERP kayıtlarını ve araçlarını kullanmaz. Mod değiştirildiğinde soru ve önceki cevap temizlenir.',
+  generalUngrounded: 'Bu genel sohbet cevabı ERP kayıtlarına dayanmıyor. Bir iş kararı veya doğrulanmış kayıt bilgisi olarak kullanmayın.',
+  generalCannotAnswer: 'Genel sohbet bu soruya cevap veremedi.',
+  generalSensitiveReminder: 'Kişisel veya şirkete özel hassas bilgileri yazmayın. İçerik şirketin veri sınıfı ve model yönlendirme kurallarına göre işlenir.',
+
   toggle: 'AI asistan',
   panelLabel: 'AI asistan',
   heading: 'AI asistan',
@@ -34,6 +50,9 @@ export const AI_TEXT = {
   submitting: 'Soruluyor…',
   answerHeading: 'Cevap',
   answerEmpty: 'AI bu soru için hiçbir kaynağı okumadı.',
+  cannotAnswer: 'Bu soruya okunan kaynaklara dayanarak cevap veremiyorum. Sayılar yalnız kaynak kayıtlardan verilir; kaynak yoksa cevap üretilmez.',
+  citationsHeading: 'Dayandığı kaynaklar',
+  readSourcesHeading: 'Okunan kaynaklar',
   resultNotFound: 'Kaynakta istenen kayıt bulunamadı.',
   sourceLabel: 'Kaynak',
   sourceAsOf: 'Okunma zamanı',
@@ -43,6 +62,10 @@ export const AI_TEXT = {
   askDisabledBody: 'AI bu arada kapatıldı; soru işlenmedi. ERP\'nin bütün işlemleri normal çalışır.',
   askToolUnavailableTitle: 'Kaynak şu an okunamadı',
   askToolUnavailableBody: 'Kaynak modül yanıt veremedi; hiçbir veri gösterilmedi. Kısa süre sonra tekrar deneyin.',
+  askFeatureDisabledTitle: 'AI asistan bu şirkette kapalı',
+  askFeatureDisabledBody: 'Asistan şirketin yapay zekâ ayarlarında kapalı; soru işlenmedi. ERP\'nin bütün işlemleri normal çalışır.',
+  askBudgetExhaustedTitle: 'Aylık AI kullanım sınırı doldu',
+  askBudgetExhaustedBody: 'Bu ayın yapay zekâ kullanım sınırına ulaşıldı veya sınır tanımlı değil; soru işlenmedi.',
   askRefusedTitle: 'Soru reddedildi',
   askRefusedBody: 'Bu soru yetki veya politika nedeniyle işlenmedi; hiçbir veri gösterilmedi.',
 } as const

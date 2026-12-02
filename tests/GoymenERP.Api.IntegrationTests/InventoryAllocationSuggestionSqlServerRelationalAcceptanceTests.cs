@@ -203,34 +203,43 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(8, rowVersionBeforeDdl.Length);
         Assert.True(StringComparer.Ordinal.Compare(Convert.ToHexString(rowVersionBeforeDdl), Convert.ToHexString(rowVersionBeforeRefusal)) > 0);
         Assert.Equal(allocationProof, await run.ScalarAsync<string>(legacyAllocationSql, ("@id", salesId)));
-        // Exercise the target's full DDL against a harmless legacy allocation without walking across newer proofs.
-        // This deliberately does not alter EF's history; the separate empty-store test below covers IMigrator.
-        var generator = context.GetService<IMigrationsSqlGenerator>();
-        var model = context.GetService<IDesignTimeModel>().Model;
+        // The full old DDL runs against its own historical schema; current constraints and native rows stay intact.
+        // Migrate Inventory straight to the historical schema: the current-schema lot seed would collide with the copied lot.
+        await using var historical = await Run.StartAsync(migrateInventory: false);
+        await using var historicalContext = historical.Context(CompanyA);
+        await historicalContext.GetService<IMigrator>().MigrateAsync(SubstituteFlagMigration);
+        await CopyHistoricalSubstituteRowsAsync(run, historical, source.LabelId, salesId);
+        var historicalAppliedBefore = (await historicalContext.Database.GetAppliedMigrationsAsync()).ToArray();
+        var historicalAllocationProof = await historical.ScalarAsync<string>(legacyAllocationSql, ("@id", salesId));
+        var historicalRowVersionBeforeDdl = await historical.ScalarAsync<byte[]>(rowVersionSql, ("@id", salesId));
+        Assert.Equal(8, historicalRowVersionBeforeDdl.Length);
+        var generator = historicalContext.GetService<IMigrationsSqlGenerator>();
+        var model = historicalContext.GetService<IDesignTimeModel>().Model;
         foreach (var command in generator.Generate(migration.DownOperations, model))
-            await context.Database.ExecuteSqlRawAsync(command.CommandText);
-        var rowVersionAfterDown = await run.ScalarAsync<byte[]>(rowVersionSql, ("@id", salesId));
+            await historicalContext.Database.ExecuteSqlRawAsync(command.CommandText);
+        var rowVersionAfterDown = await historical.ScalarAsync<byte[]>(rowVersionSql, ("@id", salesId));
         Assert.Equal(8, rowVersionAfterDown.Length);
-        Assert.True(StringComparer.Ordinal.Compare(Convert.ToHexString(rowVersionAfterDown), Convert.ToHexString(rowVersionBeforeDdl)) >= 0);
-        Assert.Equal(0, await run.ScalarAsync<int>(
+        Assert.True(StringComparer.Ordinal.Compare(Convert.ToHexString(rowVersionAfterDown), Convert.ToHexString(historicalRowVersionBeforeDdl)) >= 0);
+        Assert.Equal(0, await historical.ScalarAsync<int>(
             "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inventory.Allocations') AND [name] = N'IsSubstitute'"));
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id = @id", ("@id", salesId)));
-        Assert.Equal(allocationProof, await run.ScalarAsync<string>(legacyAllocationSql, ("@id", salesId)));
-        Assert.Equal(appliedBefore, (await context.Database.GetAppliedMigrationsAsync()).ToArray());
-        Assert.Equal(guardProof, await run.ScalarAsync<string>(guardProofSql));
-        Assert.Equal(labelProof, await run.ScalarAsync<string>(labelProofSql));
+        Assert.Equal(1, await historical.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id = @id", ("@id", salesId)));
+        Assert.Equal(historicalAllocationProof, await historical.ScalarAsync<string>(legacyAllocationSql, ("@id", salesId)));
+        Assert.Equal(historicalAppliedBefore, (await historicalContext.Database.GetAppliedMigrationsAsync()).ToArray());
         foreach (var command in generator.Generate(migration.UpOperations, model))
-            await context.Database.ExecuteSqlRawAsync(command.CommandText);
-        var rowVersionAfterUp = await run.ScalarAsync<byte[]>(rowVersionSql, ("@id", salesId));
+            await historicalContext.Database.ExecuteSqlRawAsync(command.CommandText);
+        var rowVersionAfterUp = await historical.ScalarAsync<byte[]>(rowVersionSql, ("@id", salesId));
         Assert.Equal(8, rowVersionAfterUp.Length);
         Assert.True(StringComparer.Ordinal.Compare(Convert.ToHexString(rowVersionAfterUp), Convert.ToHexString(rowVersionAfterDown)) >= 0);
-        Assert.Equal(1, await run.ScalarAsync<int>(
+        Assert.Equal(1, await historical.ScalarAsync<int>(
             "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inventory.Allocations') AND [name] = N'IsSubstitute'"));
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id = @id AND IsSubstitute = 0", ("@id", salesId)));
-        Assert.Equal(allocationProof, await run.ScalarAsync<string>(legacyAllocationSql, ("@id", salesId)));
+        Assert.Equal(1, await historical.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE Id = @id AND IsSubstitute = 0", ("@id", salesId)));
+        Assert.Equal(historicalAllocationProof, await historical.ScalarAsync<string>(legacyAllocationSql, ("@id", salesId)));
+        Assert.Equal(historicalAppliedBefore, (await historicalContext.Database.GetAppliedMigrationsAsync()).ToArray());
+
         Assert.Equal(appliedBefore, (await context.Database.GetAppliedMigrationsAsync()).ToArray());
         Assert.Equal(guardProof, await run.ScalarAsync<string>(guardProofSql));
         Assert.Equal(labelProof, await run.ScalarAsync<string>(labelProofSql));
+        Assert.Equal(allocationProof, await run.ScalarAsync<string>(legacyAllocationSql, ("@id", salesId)));
 
         await using var empty = await Run.StartAsync();
         await using var emptyContext = empty.Context(CompanyA);
@@ -245,4 +254,34 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(1, await empty.ScalarAsync<int>(
             "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inventory.Allocations') AND [name] = N'IsSubstitute'"));
     }
+    private static async Task CopyHistoricalSubstituteRowsAsync(Run source, Run historical, Guid labelId, Guid allocationId)
+    {
+        // Copy only the one native KG lot/label/allocation, projected to columns present in the historical schema.
+        // SQL rowversion is regenerated; every historical business column is copied without changing the live fixture.
+        var database = "[" + source.Factory.DatabaseName.Replace("]", "]]", StringComparison.Ordinal) + "]";
+        foreach (var (table, predicate) in new[]
+        {
+            ("Lots", $"Id=(SELECT LotId FROM {database}.[inventory].[Labels] WHERE Id=@label)"),
+            ("Labels", "Id=@label"),
+            ("Allocations", "Id=@allocation")
+        })
+        {
+            await historical.ExecuteAsync($"""
+                DECLARE @columns nvarchar(max) = (
+                    SELECT STRING_AGG(CONVERT(nvarchar(max),QUOTENAME(c.[name])),N',') WITHIN GROUP (ORDER BY c.column_id)
+                    FROM sys.columns c
+                    WHERE c.object_id=OBJECT_ID(N'inventory.{table}') AND c.is_computed=0 AND c.system_type_id<>189
+                      AND EXISTS (SELECT 1 FROM {database}.sys.columns original
+                          JOIN {database}.sys.tables t ON t.object_id=original.object_id
+                          JOIN {database}.sys.schemas sc ON sc.schema_id=t.schema_id
+                          WHERE sc.[name]=N'inventory' AND t.[name]=N'{table}' AND original.[name]=c.[name]));
+                IF @columns IS NULL THROW 51000, 'Historical fixture column projection is missing.', 1;
+                DECLARE @copy nvarchar(max)=N'INSERT [inventory].[{table}] ('+@columns+N') SELECT '+@columns+
+                    N' FROM {database}.[inventory].[{table}] WHERE {predicate}';
+                EXEC sys.sp_executesql @copy,N'@label uniqueidentifier,@allocation uniqueidentifier',@label,@allocation;
+                """, ("@label", labelId), ("@allocation", allocationId));
+            Assert.Equal(1, await historical.ScalarAsync<int>($"SELECT COUNT(*) FROM inventory.[{table}]"));
+        }
+    }
+
 }

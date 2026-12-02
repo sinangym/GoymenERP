@@ -67,6 +67,7 @@ public sealed partial class DocumentVaultSqlServerRelationalAcceptanceTests
     private const string PrimaryLinkMarkerMigration = "20261115132357_AddDocumentLinkPrimaryMarker";
     private const string WidenContentKindsMigration = "20261115134058_WidenDocumentContentKinds";
     private const string BrandingPublicationsMigration = "20261117140908_AddDocumentBrandingPublications";
+    private const string RecordEmailContentKindMigration = "20261128222302_AddRecordEmailContentKind";
     private static readonly byte[] OtherPdf = "%PDF-1.7\n% SENTETIK başka belge\n"u8.ToArray();
     private static Task PermitWriteAsync(CancellationToken _) => Task.CompletedTask;
 
@@ -298,7 +299,7 @@ public sealed partial class DocumentVaultSqlServerRelationalAcceptanceTests
 
         await using (var context = new DocumentsDbContext(options, companyContext))
         {
-            Assert.Equal([InitialDocumentsMigration, PrimaryLinkMarkerMigration, WidenContentKindsMigration, SystemGeneratedScanStateMigration, InvoiceXmlContentKindMigration, BrandingPublicationsMigration],
+            Assert.Equal([InitialDocumentsMigration, PrimaryLinkMarkerMigration, WidenContentKindsMigration, SystemGeneratedScanStateMigration, InvoiceXmlContentKindMigration, BrandingPublicationsMigration, RecordEmailContentKindMigration],
                 await context.Database.GetAppliedMigrationsAsync());
             await context.GetService<IMigrator>().MigrateAsync(Migration.InitialDatabase);
             Assert.Equal(0, await run.ScalarAsync<int>(TableExists));
@@ -321,7 +322,7 @@ public sealed partial class DocumentVaultSqlServerRelationalAcceptanceTests
             Assert.Equal(51058, error.Number);
             Assert.Equal([InitialDocumentsMigration], await context.Database.GetAppliedMigrationsAsync());
             await context.Database.MigrateAsync();
-            Assert.Equal([InitialDocumentsMigration, PrimaryLinkMarkerMigration, WidenContentKindsMigration, SystemGeneratedScanStateMigration, InvoiceXmlContentKindMigration, BrandingPublicationsMigration],
+            Assert.Equal([InitialDocumentsMigration, PrimaryLinkMarkerMigration, WidenContentKindsMigration, SystemGeneratedScanStateMigration, InvoiceXmlContentKindMigration, BrandingPublicationsMigration, RecordEmailContentKindMigration],
                 await context.Database.GetAppliedMigrationsAsync());
         }
 

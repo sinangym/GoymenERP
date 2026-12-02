@@ -15,6 +15,8 @@ import { TransferCancelPanel } from './TransferCancelPanel'
 import { TransferDispatchPanel } from './TransferDispatchPanel'
 import { transferCancelBinding } from './transferCancelAttempt'
 import { TransferPlanPanel } from './TransferPlanPanel'
+import { BaseUnitTransferPlanPanel } from './BaseUnitTransferPlanPanel'
+import { BaseUnitTransferWorkspace } from './BaseUnitTransferWorkspace'
 import { TRANSFER_PLAN_CAPABILITY } from './transferPlanApi'
 import { TransferReceiptPanel } from './TransferReceiptPanel'
 import { inventoryLabelDetailPath } from './labelDetailRoute'
@@ -33,6 +35,7 @@ function TransferView({ namespace }: { readonly namespace: string | null }) {
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
   const canRead = hasCapability(shell, INVENTORY_STOCK_POSITIONS_CAPABILITY)
   const [selected, setSelected] = useState<string | null>(null)
+  const [selectedBase, setSelectedBase] = useState(false)
   const list = useQuery({ queryKey: ['inventory-transfers', namespace, shell.routeEntryGeneration], retry: false,
     enabled: namespace !== null && companyId !== null && canRead, queryFn: async ({ signal }) => {
       const capture = boundary.capture()
@@ -40,8 +43,8 @@ function TransferView({ namespace }: { readonly namespace: string | null }) {
       if (result.type === 'http' && [401, 403].includes(result.status)) boundary.report(result.status as 401 | 403, capture)
       return result
     } })
-  const detail = useQuery({ queryKey: ['inventory-transfer', namespace, selected, shell.routeEntryGeneration], retry: false,
-    enabled: namespace !== null && companyId !== null && selected !== null && canRead, queryFn: async ({ signal }) => {
+  const detail = useQuery({ queryKey: ['inventory-transfer', namespace, selected, selectedBase, shell.routeEntryGeneration], retry: false,
+    enabled: namespace !== null && companyId !== null && selected !== null && canRead && !selectedBase, queryFn: async ({ signal }) => {
       const capture = boundary.capture()
       const result = await fetchTransfer(companyId!, selected!, signal)
       if (result.type === 'http' && [401, 403].includes(result.status)) boundary.report(result.status as 401 | 403, capture)
@@ -52,8 +55,9 @@ function TransferView({ namespace }: { readonly namespace: string | null }) {
   const detailState = (!canRead ? { kind: 'forbidden' } : detail.isPending ? { kind: 'initial-loading' } : classifyOutcome(detail.data ?? { type: 'malformed' })) as RemoteViewState<TransferDetail>
   return <section className={styles.page}>
     <nav><Link to={INVENTORY_STOCK_POSITIONS_ROUTE}>{T.back}</Link></nav><h1>{T.title}</h1>
-    {hasCapability(shell, TRANSFER_PLAN_CAPABILITY) ? <TransferPlanPanel onPlanned={(transferId) => { if (canRead) void list.refetch(); setSelected(transferId) }} /> : null}
-    <TransferReceiptPanel transferId={selected} onChanged={(transferId) => { if (canRead) { void list.refetch(); if (selected === transferId) void detail.refetch() } setSelected(transferId) }} />
+    {hasCapability(shell, TRANSFER_PLAN_CAPABILITY) ? <TransferPlanPanel onPlanned={(transferId) => { if (canRead) void list.refetch(); setSelectedBase(false); setSelected(transferId) }} /> : null}
+    <BaseUnitTransferPlanPanel onPlanned={transfer => { if (canRead) void list.refetch(); setSelectedBase(true); setSelected(transfer.transferId) }} />
+    {selectedBase ? null : <TransferReceiptPanel transferId={selected} onChanged={(transferId) => { if (canRead) { void list.refetch(); if (selected === transferId) void detail.refetch() } setSelected(transferId) }} />}
     {!canRead ? null : state.kind !== 'ready' ? <StateBlock state={state} subject={T.subject} onRetry={() => void list.refetch()} /> : <>
     {state.data.windowFull ? <p role="status">{T.window}</p> : null}
     {state.data.items.length === 0 ? <StateBlock state={{ kind: 'empty-no-data' }} subject={T.subject} /> : <table>
@@ -61,9 +65,10 @@ function TransferView({ namespace }: { readonly namespace: string | null }) {
       <tbody>{state.data.items.map(item => <tr key={item.transfer.transferId}>
         <td>{new Date(item.transfer.plannedAtUtc).toLocaleString('tr-TR')}</td>
         <td>{item.sourceLocationCode} — {item.sourceLocationName}</td><td>{item.destinationLocationCode} — {item.destinationLocationName}</td>
-        <td>{T.statuses[item.transfer.status]}</td><td><Button type="button" onClick={() => setSelected(item.transfer.transferId)}>{T.inspect}</Button></td>
+        <td>{T.statuses[item.transfer.status]}</td><td><Button type="button" onClick={() => { setSelectedBase(item.transfer.quantityKind === 'BaseUnit'); setSelected(item.transfer.transferId) }}>{T.inspect}</Button></td>
       </tr>)}</tbody></table>}</>}
-    {selected === null || !canRead ? null : <section aria-labelledby="transfer-detail"><h2 id="transfer-detail">{T.detail}</h2>
+    {selected !== null && selectedBase ? <BaseUnitTransferWorkspace transferId={selected} onPlanned={transfer => { if (canRead) void list.refetch(); setSelectedBase(true); setSelected(transfer.transferId) }} /> : null}
+    {selected === null || !canRead || selectedBase ? null : <section aria-labelledby="transfer-detail"><h2 id="transfer-detail">{T.detail}</h2>
       {detailState.kind !== 'ready' ? <StateBlock state={detailState} subject={T.detail} onRetry={canRead ? () => void detail.refetch() : undefined} /> : <><table>
         <caption>{T.detail}</caption><thead><tr><th scope="col">{T.line}</th><th scope="col">{T.plannedKg}</th><th scope="col">{T.shippedKg}</th><th scope="col">{T.differenceKg}</th><th scope="col">{T.status}</th><th scope="col">{T.label}</th></tr></thead>
         <tbody>{detailState.data.lines.map((line, index) => <tr key={line.lineId}><td>{index + 1}</td><td>{line.plannedKg}</td>

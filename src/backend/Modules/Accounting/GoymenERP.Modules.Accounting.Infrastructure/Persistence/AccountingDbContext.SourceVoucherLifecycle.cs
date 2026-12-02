@@ -39,12 +39,22 @@ public sealed partial class AccountingDbContext
     private static readonly string[] SourceVoucherMutableFields =
     [nameof(AccountingSourceDocumentVoucherDraftRow.Status), nameof(AccountingSourceDocumentVoucherDraftRow.PeriodId),
      nameof(AccountingSourceDocumentVoucherDraftRow.ApprovedBy), nameof(AccountingSourceDocumentVoucherDraftRow.ApprovedAtUtc),
-     nameof(AccountingSourceDocumentVoucherDraftRow.JournalId), nameof(AccountingSourceDocumentVoucherDraftRow.UpdatedAtUtc)];
+     nameof(AccountingSourceDocumentVoucherDraftRow.JournalId), nameof(AccountingSourceDocumentVoucherDraftRow.UpdatedAtUtc),
+     nameof(AccountingSourceDocumentVoucherDraftRow.FiscalClassificationVersionsJson)];
 
     private static void ValidateSourceVoucherChange(EntityEntry<IAccountingTenantRow> entry, AccountingSourceDocumentVoucherDraftRow row)
     {
         var before = (int)entry.Property(nameof(row.Status)).OriginalValue!;
         var version = (long)entry.Property(nameof(row.Version)).OriginalValue!;
+        // An unposted classification advances only the retained effective-line pointer and the same native CAS token.
+        // It cannot alter source rows, amounts, approval, period or journal identity.
+        if (before == 1 && row.Status == 1 && row.Version == checked(version + 1)
+            && entry.Property(nameof(row.FiscalClassificationVersionsJson)).IsModified
+            && AccountingFiscalEffectiveVoucherLinesV1.ReadVersions(row.FiscalClassificationVersionsJson).Any(x => x.Value > 0)
+            && entry.Properties.Where(property => property.IsModified && !property.Metadata.IsConcurrencyToken)
+                .All(property => property.Metadata.Name is nameof(row.FiscalClassificationVersionsJson) or nameof(row.UpdatedAtUtc))) return;
+        if (entry.Property(nameof(row.FiscalClassificationVersionsJson)).IsModified)
+            throw new InvalidOperationException("Kesin fişin mali sınıflandırma dayanağı değiştirilemez.");
         // A posted voucher's cancellation-reversal proposal advances only its concurrency token
         // and update instant. Its source, amount, original posting and approval are still immutable.
         if (before == 2 && row.Status == 2 && row.Version == checked(version + 1)

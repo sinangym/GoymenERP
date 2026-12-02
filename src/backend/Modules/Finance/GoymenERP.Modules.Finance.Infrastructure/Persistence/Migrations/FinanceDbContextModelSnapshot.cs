@@ -914,6 +914,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(64)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<string>("VatText")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.HasKey("CompanyId", "CreditAccountId", "Sequence");
 
                     b.ToTable("CreditAccountInstallments", "finance", t =>
@@ -925,6 +931,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_CreditAccountInstallments_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [CreditAccountId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_CreditAccountInstallments_Sequence", "[Sequence] >= 1");
+
+                            t.HasCheckConstraint("CK_CreditAccountInstallments_Vat", "[VatText] IS NULL OR (LEN([VatText]) > 0 AND [VatText] NOT LIKE '%[^0-9.]%' AND [VatText] NOT LIKE '%.%.%' AND [VatText] NOT LIKE '.%' AND [VatText] NOT LIKE '%.' )");
                         });
                 });
 
@@ -1460,6 +1468,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CurrencyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("EconomicDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("OpenItemId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1467,6 +1478,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid?>("ReleaseCancellationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ReleaseEconomicDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("ReleaseReason")
                         .HasMaxLength(1000)
@@ -1492,6 +1509,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId", "OpenItemId", "ReleaseCancellationId");
+
                     b.HasIndex("CompanyId", "OpenItemId", "Status");
 
                     b.HasIndex("CompanyId", "SourceId", "Status");
@@ -1500,6 +1519,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Allocations_Beneficiary", "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR ([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')");
 
+                            t.HasCheckConstraint("CK_Allocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2)) AND ([ReleaseCancellationId] IS NULL OR ([ReleaseCancellationId] <> '00000000-0000-0000-0000-000000000000' AND [Status] = 2))");
+
                             t.HasCheckConstraint("CK_Allocations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_Allocations_Status", "([Status] = 1 AND [ReleasedBy] IS NULL AND [ReleasedAtUtc] IS NULL AND [ReleaseReason] IS NULL) OR ([Status] = 2 AND [ReleasedBy] IS NOT NULL AND LEN([ReleasedBy]) > 0 AND [ReleasedAtUtc] IS NOT NULL AND [ReleaseReason] IS NOT NULL AND LEN([ReleaseReason]) > 0)");
@@ -1507,6 +1528,378 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Allocations_Text", "LEN([AmountText]) > 0 AND LEN([Reason]) > 0 AND LEN([CreatedBy]) > 0");
 
                             t.HasCheckConstraint("CK_Allocations_Version", "[Version] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementCommandRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("KeyHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CommandName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<Guid>("ImportId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("CompanyId", "KeyHash");
+
+                    b.ToTable("BankStatementCommands", "finance", t =>
+                        {
+                            t.HasCheckConstraint("CK_BankStatementCommands_Evidence", "LEN([KeyHash]) = 64 AND LEN([PayloadHash]) = 64 AND LEN([CommandName]) > 0 AND LEN([ActorId]) > 0 AND [ImportId] <> '00000000-0000-0000-0000-000000000000' AND ISJSON([ResultJson]) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementImportRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BankAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BankKey")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("CsvMappingProfileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("CsvMappingProfileVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("DocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DocumentSha256")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int?>("DocumentVersion")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DuplicateLineCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("FirstTransactionOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Format")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("LastTransactionOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("LineCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ParsedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ParsedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("ReservedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ReservedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "BankAccountId", "DocumentSha256");
+
+                    b.HasIndex("CompanyId", "BankAccountId", "ReservedAtUtc");
+
+                    b.ToTable("BankStatementImports", "finance", t =>
+                        {
+                            t.HasCheckConstraint("CK_BankStatementImports_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [BankAccountId] <> '00000000-0000-0000-0000-000000000000' AND [Version] >= 1 AND [Format] IN (1,2,3) AND [State] IN (1,2) AND LEN([ReservedBy]) > 0 AND (([Format] = 1 AND [BankKey] IS NOT NULL AND LEN([BankKey]) > 0) OR ([Format] <> 1 AND [BankKey] IS NULL))");
+
+                            t.HasCheckConstraint("CK_BankStatementImports_State", "([State] = 1 AND [DocumentId] IS NULL AND [DocumentVersion] IS NULL AND [DocumentSha256] IS NULL AND [CsvMappingProfileId] IS NULL AND [CsvMappingProfileVersion] IS NULL AND [LineCount] = 0 AND [DuplicateLineCount] = 0 AND [FirstTransactionOn] IS NULL AND [LastTransactionOn] IS NULL AND [ParsedBy] IS NULL AND [ParsedAtUtc] IS NULL) OR ([State] = 2 AND [DocumentId] IS NOT NULL AND [DocumentId] <> '00000000-0000-0000-0000-000000000000' AND [DocumentVersion] IS NOT NULL AND [DocumentVersion] >= 1 AND [DocumentSha256] IS NOT NULL AND LEN([DocumentSha256]) = 64 AND [LineCount] >= 0 AND [DuplicateLineCount] >= 0 AND [LineCount] + [DuplicateLineCount] >= 1 AND [FirstTransactionOn] IS NOT NULL AND [LastTransactionOn] IS NOT NULL AND [LastTransactionOn] >= [FirstTransactionOn] AND [ParsedBy] IS NOT NULL AND LEN([ParsedBy]) > 0 AND [ParsedAtUtc] IS NOT NULL AND (([Format] = 1 AND [CsvMappingProfileId] IS NOT NULL AND [CsvMappingProfileVersion] IS NOT NULL AND [CsvMappingProfileVersion] >= 1) OR ([Format] <> 1 AND [CsvMappingProfileId] IS NULL AND [CsvMappingProfileVersion] IS NULL)))");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementLineRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AmountText")
+                        .IsRequired()
+                        .HasColumnType("varchar(max)");
+
+                    b.Property<string>("BalanceText")
+                        .HasColumnType("varchar(max)");
+
+                    b.Property<Guid>("BankAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CounterpartyIban")
+                        .HasMaxLength(34)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(34)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CurrencyText")
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("Direction")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("ImportId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Occurrence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateOnly>("TransactionOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ValueOn")
+                        .HasColumnType("date");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "ImportId", "LineNumber");
+
+                    b.HasIndex("CompanyId", "BankAccountId", "Fingerprint", "Occurrence")
+                        .IsUnique();
+
+                    b.ToTable("BankStatementLines", "finance", t =>
+                        {
+                            t.HasCheckConstraint("CK_BankStatementLines_Content", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [ImportId] <> '00000000-0000-0000-0000-000000000000' AND [BankAccountId] <> '00000000-0000-0000-0000-000000000000' AND [LineNumber] >= 0 AND [Occurrence] >= 1 AND LEN([Fingerprint]) = 64 AND [Direction] IN (1,2) AND LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND [AmountText] NOT LIKE '.%' AND [AmountText] NOT LIKE '%.' AND LEN([Description]) > 0 AND ([CounterpartyIban] IS NULL OR ([CounterpartyIban] NOT LIKE '%[^A-Z0-9]%' AND SUBSTRING([CounterpartyIban], 3, 2) NOT LIKE '%[^0-9]%' AND ((LEFT([CounterpartyIban], 2) = 'AD' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'AE' AND LEN([CounterpartyIban]) = 23) OR (LEFT([CounterpartyIban], 2) = 'AL' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'AT' AND LEN([CounterpartyIban]) = 20) OR (LEFT([CounterpartyIban], 2) = 'AZ' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'BA' AND LEN([CounterpartyIban]) = 20) OR (LEFT([CounterpartyIban], 2) = 'BE' AND LEN([CounterpartyIban]) = 16) OR (LEFT([CounterpartyIban], 2) = 'BG' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'BH' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'BI' AND LEN([CounterpartyIban]) = 27) OR (LEFT([CounterpartyIban], 2) = 'BR' AND LEN([CounterpartyIban]) = 29) OR (LEFT([CounterpartyIban], 2) = 'BY' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'CH' AND LEN([CounterpartyIban]) = 21) OR (LEFT([CounterpartyIban], 2) = 'CR' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'CY' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'CZ' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'DE' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'DJ' AND LEN([CounterpartyIban]) = 27) OR (LEFT([CounterpartyIban], 2) = 'DK' AND LEN([CounterpartyIban]) = 18) OR (LEFT([CounterpartyIban], 2) = 'DO' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'EE' AND LEN([CounterpartyIban]) = 20) OR (LEFT([CounterpartyIban], 2) = 'EG' AND LEN([CounterpartyIban]) = 29) OR (LEFT([CounterpartyIban], 2) = 'ES' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'FI' AND LEN([CounterpartyIban]) = 18) OR (LEFT([CounterpartyIban], 2) = 'FK' AND LEN([CounterpartyIban]) = 18) OR (LEFT([CounterpartyIban], 2) = 'FO' AND LEN([CounterpartyIban]) = 18) OR (LEFT([CounterpartyIban], 2) = 'FR' AND LEN([CounterpartyIban]) = 27) OR (LEFT([CounterpartyIban], 2) = 'GB' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'GE' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'GI' AND LEN([CounterpartyIban]) = 23) OR (LEFT([CounterpartyIban], 2) = 'GL' AND LEN([CounterpartyIban]) = 18) OR (LEFT([CounterpartyIban], 2) = 'GR' AND LEN([CounterpartyIban]) = 27) OR (LEFT([CounterpartyIban], 2) = 'GT' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'HN' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'HR' AND LEN([CounterpartyIban]) = 21) OR (LEFT([CounterpartyIban], 2) = 'HU' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'IE' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'IL' AND LEN([CounterpartyIban]) = 23) OR (LEFT([CounterpartyIban], 2) = 'IQ' AND LEN([CounterpartyIban]) = 23) OR (LEFT([CounterpartyIban], 2) = 'IS' AND LEN([CounterpartyIban]) = 26) OR (LEFT([CounterpartyIban], 2) = 'IT' AND LEN([CounterpartyIban]) = 27) OR (LEFT([CounterpartyIban], 2) = 'JO' AND LEN([CounterpartyIban]) = 30) OR (LEFT([CounterpartyIban], 2) = 'KW' AND LEN([CounterpartyIban]) = 30) OR (LEFT([CounterpartyIban], 2) = 'KZ' AND LEN([CounterpartyIban]) = 20) OR (LEFT([CounterpartyIban], 2) = 'LB' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'LC' AND LEN([CounterpartyIban]) = 32) OR (LEFT([CounterpartyIban], 2) = 'LI' AND LEN([CounterpartyIban]) = 21) OR (LEFT([CounterpartyIban], 2) = 'LT' AND LEN([CounterpartyIban]) = 20) OR (LEFT([CounterpartyIban], 2) = 'LU' AND LEN([CounterpartyIban]) = 20) OR (LEFT([CounterpartyIban], 2) = 'LV' AND LEN([CounterpartyIban]) = 21) OR (LEFT([CounterpartyIban], 2) = 'LY' AND LEN([CounterpartyIban]) = 25) OR (LEFT([CounterpartyIban], 2) = 'MC' AND LEN([CounterpartyIban]) = 27) OR (LEFT([CounterpartyIban], 2) = 'MD' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'ME' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'MK' AND LEN([CounterpartyIban]) = 19) OR (LEFT([CounterpartyIban], 2) = 'MN' AND LEN([CounterpartyIban]) = 20) OR (LEFT([CounterpartyIban], 2) = 'MR' AND LEN([CounterpartyIban]) = 27) OR (LEFT([CounterpartyIban], 2) = 'MT' AND LEN([CounterpartyIban]) = 31) OR (LEFT([CounterpartyIban], 2) = 'MU' AND LEN([CounterpartyIban]) = 30) OR (LEFT([CounterpartyIban], 2) = 'NI' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'NL' AND LEN([CounterpartyIban]) = 18) OR (LEFT([CounterpartyIban], 2) = 'NO' AND LEN([CounterpartyIban]) = 15) OR (LEFT([CounterpartyIban], 2) = 'OM' AND LEN([CounterpartyIban]) = 23) OR (LEFT([CounterpartyIban], 2) = 'PK' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'PL' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'PS' AND LEN([CounterpartyIban]) = 29) OR (LEFT([CounterpartyIban], 2) = 'PT' AND LEN([CounterpartyIban]) = 25) OR (LEFT([CounterpartyIban], 2) = 'QA' AND LEN([CounterpartyIban]) = 29) OR (LEFT([CounterpartyIban], 2) = 'RO' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'RS' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'RU' AND LEN([CounterpartyIban]) = 33) OR (LEFT([CounterpartyIban], 2) = 'SA' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'SC' AND LEN([CounterpartyIban]) = 31) OR (LEFT([CounterpartyIban], 2) = 'SD' AND LEN([CounterpartyIban]) = 18) OR (LEFT([CounterpartyIban], 2) = 'SE' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'SI' AND LEN([CounterpartyIban]) = 19) OR (LEFT([CounterpartyIban], 2) = 'SK' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'SM' AND LEN([CounterpartyIban]) = 27) OR (LEFT([CounterpartyIban], 2) = 'SO' AND LEN([CounterpartyIban]) = 23) OR (LEFT([CounterpartyIban], 2) = 'ST' AND LEN([CounterpartyIban]) = 25) OR (LEFT([CounterpartyIban], 2) = 'SV' AND LEN([CounterpartyIban]) = 28) OR (LEFT([CounterpartyIban], 2) = 'TL' AND LEN([CounterpartyIban]) = 23) OR (LEFT([CounterpartyIban], 2) = 'TN' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'TR' AND LEN([CounterpartyIban]) = 26) OR (LEFT([CounterpartyIban], 2) = 'UA' AND LEN([CounterpartyIban]) = 29) OR (LEFT([CounterpartyIban], 2) = 'VA' AND LEN([CounterpartyIban]) = 22) OR (LEFT([CounterpartyIban], 2) = 'VG' AND LEN([CounterpartyIban]) = 24) OR (LEFT([CounterpartyIban], 2) = 'XK' AND LEN([CounterpartyIban]) = 20) OR (LEFT([CounterpartyIban], 2) = 'YE' AND LEN([CounterpartyIban]) = 30)) AND (LEFT([CounterpartyIban], 2) <> 'TR' OR SUBSTRING([CounterpartyIban], 3, 24) NOT LIKE '%[^0-9]%')))");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementMatchReversalRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("ReversedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ReversedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "MatchId")
+                        .IsUnique();
+
+                    b.ToTable("BankStatementMatchReversals", "finance", t =>
+                        {
+                            t.HasCheckConstraint("CK_BankStatementMatchReversals_Content", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [MatchId] <> '00000000-0000-0000-0000-000000000000' AND LEN([Reason]) > 0 AND LEN([ReversedBy]) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementMatchRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BankAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CandidateKind")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ConfirmedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ConfirmedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("CounterpartyCheck")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ImportId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ReversalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "ImportId");
+
+                    b.HasIndex("CompanyId", "LineId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_BankStatementMatches_ActiveLine")
+                        .HasFilter("[ReversalId] IS NULL");
+
+                    b.HasIndex("CompanyId", "BankAccountId", "RecordId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_BankStatementMatches_ActiveTransferLeg")
+                        .HasFilter("[ReversalId] IS NULL AND [CandidateKind] = 4");
+
+                    b.HasIndex("CompanyId", "CandidateKind", "RecordId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_BankStatementMatches_ActiveRecord")
+                        .HasFilter("[ReversalId] IS NULL AND [CandidateKind] <> 4");
+
+                    b.ToTable("BankStatementMatches", "finance", t =>
+                        {
+                            t.HasCheckConstraint("CK_BankStatementMatches_Content", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [ImportId] <> '00000000-0000-0000-0000-000000000000' AND [LineId] <> '00000000-0000-0000-0000-000000000000' AND [BankAccountId] <> '00000000-0000-0000-0000-000000000000' AND [RecordId] <> '00000000-0000-0000-0000-000000000000' AND [CandidateKind] IN (1,2,3,4) AND [CounterpartyCheck] IN (1,2) AND LEN([ConfirmedBy]) > 0 AND (([ReversalId] IS NULL AND [Version] = 1) OR ([ReversalId] IS NOT NULL AND [ReversalId] <> '00000000-0000-0000-0000-000000000000' AND [Version] = 2))");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankTransactionClaimRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BankAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IdentityHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("AmountText")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<Guid>("CurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Direction")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("EvidenceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EvidenceVersion")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SourceKind")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("TransactionOn")
+                        .HasColumnType("date");
+
+                    b.HasKey("CompanyId", "BankAccountId", "IdentityHash");
+
+                    b.HasIndex("CompanyId", "SourceKind", "SourceId", "BankAccountId")
+                        .IsUnique();
+
+                    b.ToTable("BankTransactionClaims", "finance", t =>
+                        {
+                            t.HasCheckConstraint("CK_BankTransactionClaims_Amount", "LEN([AmountText]) > 0 AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND [AmountText] NOT LIKE '.%' AND [AmountText] NOT LIKE '%.' AND [AmountText] LIKE '%[1-9]%'");
+
+                            t.HasCheckConstraint("CK_BankTransactionClaims_Facts", "[Direction] IN (1,2) AND [SourceKind] IN (1,2,3,4,5,6) AND LEN([AmountText]) > 0 AND LEN([EvidenceVersion]) > 0");
+
+                            t.HasCheckConstraint("CK_BankTransactionClaims_Identity", "LEN([IdentityHash]) = 64 AND [IdentityHash] NOT LIKE '%[^0-9A-F]%'");
                         });
                 });
 
@@ -1810,6 +2203,10 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[ReplacesOpeningMovementId] IS NOT NULL AND [Status] IN (1,2)");
 
+                    b.HasIndex("CompanyId", "SourceIdentityHash")
+                        .IsUnique()
+                        .HasFilter("[Kind] IN (5,6) AND [Status] IN (1,2)");
+
                     b.HasIndex("CompanyId", "BankAccountId", "Status");
 
                     b.HasIndex("CompanyId", "CreditAccountId", "SourceIdentityHash")
@@ -1818,11 +2215,11 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("CreditMovements", "finance", t =>
                         {
-                            t.HasCheckConstraint("CK_CreditMovements_Bank", "([BankAccountId] IS NULL AND [BankAmountText] IS NULL) OR ([BankAccountId] IS NOT NULL AND [BankAmountText] IS NOT NULL AND [Kind] IN (1,2))");
+                            t.HasCheckConstraint("CK_CreditMovements_Bank", "([BankAccountId] IS NULL AND [BankAmountText] IS NULL AND [Kind] <> 6) OR ([BankAccountId] IS NOT NULL AND [BankAmountText] IS NOT NULL AND [Kind] IN (1,2,5,6))");
 
                             t.HasCheckConstraint("CK_CreditMovements_Decision", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [RejectionReason] IS NULL AND [Version] = 1) OR ([Status] IN (2,3) AND [DecidedBy] IS NOT NULL AND [DecidedBy] <> [ProposedBy] AND [DecidedAtUtc] IS NOT NULL AND [Version] >= 2 AND (([Status] = 2 AND [RejectionReason] IS NULL) OR ([Status] = 3 AND LEN([RejectionReason]) > 0)))");
 
-                            t.HasCheckConstraint("CK_CreditMovements_Kind", "[Kind] IN (1,2,3,4)");
+                            t.HasCheckConstraint("CK_CreditMovements_Kind", "[Kind] IN (1,2,3,4,5,6)");
 
                             t.HasCheckConstraint("CK_CreditMovements_Opening", "([Kind] = 4 AND [BankAccountId] IS NULL) OR ([Kind] <> 4 AND [ReplacesOpeningMovementId] IS NULL AND [OpeningPeriodVersion] IS NULL AND [ReversedByMovementId] IS NULL)");
 
@@ -2069,6 +2466,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(128)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<DateOnly?>("EconomicDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("IdempotencyKeyHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -2117,6 +2517,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.ToTable("InvoiceCancellations", "finance", t =>
                         {
+                            t.HasCheckConstraint("CK_InvoiceCancellations_EconomicDate", "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'");
+
                             t.HasCheckConstraint("CK_InvoiceCancellations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_InvoiceCancellations_Text", "LEN([SourceKind]) > 0 AND LEN([InvoiceVersion]) > 0 AND LEN([Reason]) > 0 AND LEN([IdempotencyKeyHash]) = 64 AND LEN([PayloadHash]) = 64 AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0 AND ISJSON([ResultJson]) = 1");
@@ -2749,6 +3151,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("EconomicDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("ExchangeRateText")
                         .HasMaxLength(64)
                         .IsUnicode(false)
@@ -2833,6 +3238,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("OpenItems", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_OpenItems_Direction", "[Direction] IN (1, 2) AND ([SourceKind] <> 'official.invoice-installment.v1' OR [Direction] = 1) AND ([SourceKind] <> 'official.incoming-invoice-installment.v1' OR [Direction] = 2)");
+
+                            t.HasCheckConstraint("CK_OpenItems_EconomicDate", "[EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01'");
 
                             t.HasCheckConstraint("CK_OpenItems_Exchange", "([ExchangeRateText] IS NULL AND [FunctionalAmountText] IS NULL) OR ([ExchangeRateText] IS NOT NULL AND [FunctionalAmountText] IS NOT NULL AND LEN([ExchangeRateText]) > 0 AND LEN([FunctionalAmountText]) > 0)");
 
@@ -3169,6 +3576,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CurrencyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("EconomicDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("OpenItemId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3179,6 +3589,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid?>("ReleaseCancellationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ReleaseEconomicDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("ReleaseReason")
                         .HasMaxLength(1000)
@@ -3203,6 +3619,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("CompanyId", "Id");
 
+                    b.HasIndex("CompanyId", "OpenItemId", "ReleaseCancellationId");
+
                     b.HasIndex("CompanyId", "OpenItemId", "Status");
 
                     b.HasIndex("CompanyId", "PaymentId", "Status");
@@ -3210,6 +3628,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("PaymentAllocations", "finance", t =>
                         {
                             t.HasCheckConstraint("CK_PaymentAllocations_Beneficiary", "([AllocationPartyId] IS NULL AND [AllocationAccountId] IS NULL) OR ([AllocationPartyId] IS NOT NULL AND [AllocationAccountId] IS NOT NULL AND [AllocationPartyId] <> '00000000-0000-0000-0000-000000000000' AND [AllocationAccountId] <> '00000000-0000-0000-0000-000000000000')");
+
+                            t.HasCheckConstraint("CK_PaymentAllocations_EconomicDates", "([EconomicDate] IS NULL OR [EconomicDate] > '0001-01-01') AND ([ReleaseEconomicDate] IS NULL OR ([ReleaseEconomicDate] > '0001-01-01' AND [Status] = 2)) AND ([ReleaseCancellationId] IS NULL OR ([ReleaseCancellationId] <> '00000000-0000-0000-0000-000000000000' AND [Status] = 2))");
 
                             t.HasCheckConstraint("CK_PaymentAllocations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PaymentId] <> '00000000-0000-0000-0000-000000000000' AND [OpenItemId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
 
@@ -4915,6 +5335,65 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceInvoiceCancellationItemRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OpenItemId", "ReleaseCancellationId")
+                        .HasPrincipalKey("CompanyId", "OpenItemId", "CancellationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementImportRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.BankAccountRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BankAccountId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementLineRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementImportRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ImportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementMatchReversalRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementMatchRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "MatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementMatchRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementImportRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ImportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankStatementLineRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceBankTransactionClaimRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.BankAccountRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BankAccountId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceCommandRow", b =>
@@ -5067,7 +5546,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceOfficialInvoiceImportBatchRow", null)
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceOpenItemSourceBatchRow", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "HolderBatchId")
                         .HasPrincipalKey("CompanyId", "Id")
@@ -5209,6 +5688,12 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinanceInvoiceCancellationItemRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OpenItemId", "ReleaseCancellationId")
+                        .HasPrincipalKey("CompanyId", "OpenItemId", "CancellationId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Finance.Infrastructure.Persistence.FinancePaymentAllocationStateRow", b =>

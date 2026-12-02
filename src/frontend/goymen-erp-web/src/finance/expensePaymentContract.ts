@@ -96,6 +96,7 @@ export type ExpensePaymentCommandResult =
 export interface ExpenseItem {
   readonly id: string
   readonly code: string
+  readonly displayName?: string
 }
 
 export interface ExpenseItemCatalog {
@@ -155,16 +156,19 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
   return actual.length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 }
 
+function hasControlCharacter(value: string): boolean {
+  return Array.from(value).some(character => {
+    const code = character.charCodeAt(0)
+    return code <= 31 || code >= 127 && code <= 159
+  })
+}
+
 function isActor(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.trim() === value
 }
 
 function isSourceKind(value: unknown): value is ExpensePaymentSourceKind {
   return typeof value === 'string' && (EXPENSE_SOURCE_KINDS as readonly string[]).includes(value)
-}
-
-function isWireDate(value: unknown): value is string {
-  return typeof value === 'string' && isDateOnly(value)
 }
 
 function decodeProfile(value: unknown): ProfileReference | null {
@@ -185,7 +189,7 @@ const PREPARATION_KEYS = [
   'description',
 ] as const
 
-function decodePreparation(value: unknown): ExpensePaymentPreparation | null {
+function decodePreparation(value: unknown, dateValidator: (value: string) => boolean = isDateOnly): ExpensePaymentPreparation | null {
   if (!isRecord(value) || !hasExactKeys(value, PREPARATION_KEYS)) return null
   const profile = decodeProfile(value.profile)
   if (
@@ -197,8 +201,8 @@ function decodePreparation(value: unknown): ExpensePaymentPreparation | null {
     || !isPositiveDecimalText(value.money.amount)
     || !isBoundUuid(value.money.currencyId)
     || profile === null
-    || !isWireDate(value.occurredOn)
-    || !(value.valueOn === null || isWireDate(value.valueOn))
+    || typeof value.occurredOn !== 'string' || !dateValidator(value.occurredOn)
+    || !(value.valueOn === null || typeof value.valueOn === 'string' && dateValidator(value.valueOn))
     || !(value.reference === null || (typeof value.reference === 'string' && value.reference.trim().length > 0
       && value.reference.length <= EXPENSE_REFERENCE_MAX_LENGTH))
     // FNS-D25: the description is mandatory on every stored payment.
@@ -235,11 +239,11 @@ const VIEW_KEYS = [
   'version',
 ] as const
 
-export function decodeExpensePaymentView(value: unknown, companyId: string): Decoded<ExpensePaymentView> {
+export function decodeExpensePaymentView(value: unknown, companyId: string, dateValidator: (value: string) => boolean = isDateOnly): Decoded<ExpensePaymentView> {
   if (!isRecord(value) || !hasExactKeys(value, Object.hasOwn(value, 'documentNumber') ? [...VIEW_KEYS, 'documentNumber'] : VIEW_KEYS)) return FAIL
   const documentNumber = decodeFinanceDocumentNumber(value.documentNumber)
   if (documentNumber === null || documentNumber !== undefined && value.status !== 'Recorded') return FAIL
-  const preparation = decodePreparation(value.preparation)
+  const preparation = decodePreparation(value.preparation, dateValidator)
   if (
     !isBoundUuid(value.id)
     || value.companyId !== companyId
@@ -346,11 +350,19 @@ export function decodeExpenseItemCatalog(value: unknown, companyId: string): Exp
   const items: ExpenseItem[] = []
   const seen = new Set<string>()
   for (const raw of value.items) {
-    if (!isRecord(raw) || !hasExactKeys(raw, ['id', 'code'])) return null
-    if (!isBoundUuid(raw.id) || typeof raw.code !== 'string' || !CODE_PATTERN.test(raw.code)) return null
+    if (!isRecord(raw)) return null
+    const named = Object.hasOwn(raw, 'displayName')
+    if (!hasExactKeys(raw, named ? ['id', 'code', 'displayName'] : ['id', 'code'])) return null
+    if (!isBoundUuid(raw.id) || typeof raw.code !== 'string') return null
+    // Settings-owned entries carry their stored name; the two-field legacy contract remains unchanged.
+    if (named) {
+      if (typeof raw.displayName !== 'string' || raw.displayName.length === 0 || raw.displayName.length > 200
+        || raw.displayName.trim() !== raw.displayName || hasControlCharacter(raw.displayName)
+        || raw.code.length > 32 || !/^[A-Z0-9][A-Z0-9._-]*$/.test(raw.code) || raw.code.trim() !== raw.code) return null
+    } else if (!CODE_PATTERN.test(raw.code)) return null
     if (seen.has(raw.id)) return null
     seen.add(raw.id)
-    items.push({ id: raw.id, code: raw.code })
+    items.push({ id: raw.id, code: raw.code, ...(named ? { displayName: raw.displayName as string } : {}) })
   }
   return { companyId, items }
 }

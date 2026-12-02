@@ -23,7 +23,9 @@ public sealed class SettingsSalesContractDiscountLimitContractTests
                 "20261116220424_AddDocumentNumberSeriesAndOperationalPolicies", "20261117001828_AddManufacturingProfileBaselineTransfers",
                 "20261117085524_AddPurchaseInvoiceVariancePolicies", "20261117111242_AddWarehouseTransferScalePolicies",
                 "20261117200733_AddFinanceDocumentNumberSeries", "20261117220044_AddFinancePolicyFamilies",
-                "20261120101534_HardenWorkCenterSafetyBufferNullPairs"], database.Database.GetMigrations().TakeLast(9));
+                "20261120101534_HardenWorkCenterSafetyBufferNullPairs", "20261122181548_AddWorkApprovalDurationPolicies",
+                "20261122202227_AddLegalDeadlineCalendars", "20261122202350_AddAiGatewayPolicyAndBudgetLedger",
+                "20261122224127_Wp2WorkDigestTimes", "20261128203148_AddAiScheduledMorningTaskPolicyLimit"], database.Database.GetMigrations().TakeLast(14));
         Assert.False(database.Database.HasPendingModelChanges());
     }
 
@@ -57,7 +59,9 @@ public sealed class SettingsSalesContractDiscountLimitContractTests
         Assert.Contains("'sales.contract-discount-limit'", row.GetCheckConstraints().Single(check => check.Name == "CK_SettingsCompanyPolicyVersions_Key").Sql, StringComparison.Ordinal);
         var shape = row.GetCheckConstraints().Single(check => check.Name == "CK_SettingsCompanyPolicyVersions_Value").Sql;
         Assert.Contains("[PercentValue] IS NOT NULL AND [PercentValue] >= 0 AND [PercentValue] <= 100", shape, StringComparison.Ordinal);
-        Assert.Equal(3, shape.Split("[PercentValue] IS NULL", StringSplitOptions.None).Length - 1);
+        // Every non-percent key family pins the percent column to NULL: boolean, whole days, the W1-A approval durations, the
+        // WP2 digest times (YOL-D25) and the tax defaults.
+        Assert.Equal(5, shape.Split("[PercentValue] IS NULL", StringSplitOptions.None).Length - 1);
         Assert.Equal(ErpPermissions.SettingsSalesContractDiscountLimitManage, SettingsSalesContractDiscountLimitPermissionsV1.Manage);
         Assert.True(ErpPermissions.IsKnown(SettingsSalesContractDiscountLimitPermissionsV1.Manage));
         Assert.True(ErpPermissions.RequiresCompanyWideScope(SettingsSalesContractDiscountLimitPermissionsV1.Manage));

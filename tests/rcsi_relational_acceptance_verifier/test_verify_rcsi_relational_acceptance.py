@@ -696,6 +696,37 @@ class RelationalInventoryLoaderTests(unittest.TestCase):
             dispatch_prefix
             + "Revival_notification_delivers_sales_and_recorded_purchase_recipients_atomically_and_replays_without_retargeting",
         }
+        # Existing native Work SQL facts remain mandatory; none is excluded from discovery.
+        required |= {
+            dispatch_prefix + "Approval_rule_save_revocation_rolls_back_and_commit_dispose_revocations_withhold_one_original_receipt",
+            dispatch_prefix + "Closed_task_and_owner_deleted_memory_require_actual_actors_in_SQL_and_keep_native_receipts_and_history",
+            dispatch_prefix + "Collaboration_note_assignment_and_completion_revalidate_after_SQL_save_and_final_transaction_release_without_duplicate_effects",
+            dispatch_prefix + "An_owner_decision_event_is_one_per_cycle_and_never_before_the_cycle_began",
+            dispatch_prefix + "Approval_follow_up_rows_are_one_per_cycle_and_step_and_a_reminder_needs_a_due_time_and_a_recipient",
+            dispatch_prefix + "Approval_rule_Down_allows_an_empty_store_refuses_with_52100_while_a_version_exists_and_a_same_version_race_keeps_one",
+            dispatch_prefix + "AssistantMemory_Down_allows_an_empty_store_and_refuses_with_52210_while_an_entry_exists",
+            dispatch_prefix + "AssistantMemory_entries_stay_with_their_owner_and_company_and_each_overseer_view_is_one_saved_row_in_real_SQL",
+            dispatch_prefix + "AssistantMemory_distinct_key_concurrent_creates_cannot_exceed_200_active_entries_in_real_SQL",
+            dispatch_prefix + "AssistantMemory_expired_revision_and_concurrent_create_share_the_200_entry_limit_in_real_SQL",
+            dispatch_prefix + "AssistantMemory_failed_save_rolls_back_the_quota_reservation_and_receipt_in_real_SQL",
+            dispatch_prefix + "AssistantMemory_late_permission_revocation_rolls_back_close_and_receipt_before_native_commit",
+            dispatch_prefix + "Collaboration_AI_note_restart_reads_only_exact_original_receipt_and_rechecks_current_authority",
+            dispatch_prefix + "Collaboration_AI_personal_completion_preserves_CAS_and_original_effect_receipts_after_restart",
+            dispatch_prefix + "Collaboration_Down_allows_an_empty_store_and_refuses_with_52090_while_a_note_exists",
+            dispatch_prefix + "Collaboration_WP9_Down_passes_with_only_first_five_kind_notes_and_refuses_with_52170_while_a_new_kind_note_or_a_read_exists",
+            dispatch_prefix + "Collaboration_YOL_D42_Down_passes_with_other_kind_notes_and_refuses_with_52171_while_a_goods_receipt_note_exists",
+            dispatch_prefix + "Collaboration_checks_dedup_key_and_one_step_task_state_refuse_bad_rows_in_real_SQL",
+            dispatch_prefix + "Collaboration_note_mention_notification_and_attempt_are_one_save_and_a_same_key_race_leaves_one_note",
+            dispatch_prefix + "Cost_kind_check_refuses_missing_unknown_and_other_notification_kind_annotations_on_real_sql",
+            dispatch_prefix + "Delegation_SQL_checks_refuse_self_and_invalid_periods_and_Down_refuses_52120_without_losing_history",
+            dispatch_prefix + "Delegation_persona_facts_use_the_actual_Identity_SQL_query_and_keep_the_managers_scope_separate",
+            dispatch_prefix + "Inbox_event_Down_allows_an_empty_store_and_racing_readers_record_one_arrival_per_cycle_on_real_sql",
+            dispatch_prefix + "Late_delegation_authority_loss_rolls_back_the_record_receipt_and_the_real_Audit_owner_batch",
+            dispatch_prefix + "Racing_overlapping_delegations_leave_one_record_one_attempt_and_one_owned_audit_then_restart_replays_it",
+            dispatch_prefix + "Stale_cost_event_is_one_preparer_digest_notification_and_one_inbox_receipt_on_replay",
+            dispatch_prefix + "The_WP2_migration_moves_old_notifications_with_their_ids_and_passivations_and_Down_then_refuses",
+            dispatch_prefix + "Wrapped_1205_after_native_save_aborts_delegation_attempt_and_owned_audit_then_same_key_retries_once",
+        }
         self.assertEqual(required, set(VERIFIER.BROAD_INVENTORY["work"]))
         for omitted in required:
             with self.subTest(omitted=omitted):
@@ -832,9 +863,9 @@ class ShardedRelationalProofTests(unittest.TestCase):
 
     def test_shard_runner_discovers_the_full_catalog_before_its_exact_subset(self) -> None:
         calls: list[tuple[str, ...]] = []
-        selected = VERIFIER.shard_executions("A")
+        selected = VERIFIER.broad_shard_executions("A1")
         with tempfile.TemporaryDirectory() as directory:
-            proof_path = Path(directory) / "proof-A.json"
+            proof_path = Path(directory) / "proof-A1.json"
 
             def fake_run(arguments: list[str], repository_root: Path, **_kwargs: object) -> subprocess.CompletedProcess[str]:
                 del repository_root
@@ -855,7 +886,7 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 mock.patch.object(VERIFIER, "run_checked", side_effect=fake_run),
                 mock.patch.object(VERIFIER, "resolve_proof_path", return_value=proof_path),
                 mock.patch.object(sys, "argv", [
-                    str(MODULE_PATH), "--shard", "A", "--proof-output", "proof-A.json",
+                    str(MODULE_PATH), "--shard", "A1", "--proof-output", "proof-A1.json",
                     "--source-head", self.SOURCE, "--tested-commit", self.TESTED,
                 ]),
                 mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "test-only"}),
@@ -869,7 +900,7 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 calls[3][calls[3].index("--filter") + 1],
             )
             self.assertEqual(
-                VERIFIER.expected_shard_proof("A", self.SOURCE, self.TESTED),
+                VERIFIER.expected_shard_proof("A1", self.SOURCE, self.TESTED),
                 json.loads(proof_path.read_text(encoding="utf-8")),
             )
 
@@ -889,32 +920,62 @@ class ShardedRelationalProofTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "partition"):
                 VERIFIER.shard_executions("A")
 
+    def test_broad_parts_split_each_group_evenly_and_partition_the_broad_inventory(self) -> None:
+        # 1 December 2026: nine broad jobs, A/B/C groups and the regression gate unchanged.
+        self.assertEqual({"A": 2, "B": 4, "C": 3}, VERIFIER.BROAD_SHARD_PARTS)
+        self.assertEqual(("A1", "A2", "B1", "B2", "B3", "B4", "C1", "C2", "C3"), tuple(VERIFIER.BROAD_SHARDS))
+        covered: dict[str, int] = {}
+        for group in VERIFIER.SHARD_MODULES:
+            parts = [VERIFIER.broad_shard_executions(name) for name, (owner, _, _) in VERIFIER.BROAD_SHARDS.items()
+                     if owner == group]
+            self.assertEqual(VERIFIER.BROAD_SHARD_PARTS[group], len(parts))
+            self.assertLessEqual(max(map(len, parts)) - min(map(len, parts)), 1)
+            joined: dict[str, int] = {}
+            for part in parts:
+                self.assertTrue(part)
+                self.assertFalse(set(joined) & set(part))
+                joined.update(part)
+            self.assertEqual(VERIFIER.shard_executions(group), joined)
+            for module in VERIFIER.SHARD_MODULES[group]:
+                sizes = [sum(1 for name in part if VERIFIER.module_of(name) == module) for part in parts]
+                self.assertLessEqual(max(sizes) - min(sizes), 1, module)
+            covered.update(joined)
+        self.assertEqual(VERIFIER.BROAD_EXECUTIONS, covered)
+        for name in ("A", "A3", "D1", "A0", ""):
+            with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "Unknown relational broad shard"):
+                VERIFIER.broad_shard_executions(name)
+        for invalid in ({"A": 2, "B": 4}, {"A": 2, "B": 4, "C": 0}, {"A": 2, "B": 4, "C": 10},
+                        {"A": 2, "B": 4, "C": True}, {"A": 2, "B": 4, "C": 3, "D": 1}):
+            with self.subTest(parts=invalid), mock.patch.object(VERIFIER, "BROAD_SHARD_PARTS", invalid):
+                with self.assertRaisesRegex(RuntimeError, "bounded broad part count"):
+                    VERIFIER.broad_shard_executions("A1")
+
     def test_shard_trx_refuses_missing_extra_theory_and_nonpassed_results(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "shard.trx"
-            expected = VERIFIER.shard_executions("C")
+            expected = VERIFIER.broad_shard_executions("C1")
             path.write_text(broad_trx(expected), encoding="utf-8")
-            VERIFIER.verify_shard_trx_results(path, "C")
+            VERIFIER.verify_shard_trx_results(path, "C1")
             multi = next(name for name, count in expected.items() if count > 1)
             for delta in (-1, 1):
                 broken = dict(expected)
                 broken[multi] += delta
                 path.write_text(broad_trx(broken), encoding="utf-8")
                 with self.subTest(delta=delta), self.assertRaisesRegex(RuntimeError, "exact"):
-                    VERIFIER.verify_shard_trx_results(path, "C")
+                    VERIFIER.verify_shard_trx_results(path, "C1")
             missing = dict(expected)
             missing.pop(next(iter(missing)))
             path.write_text(broad_trx(missing), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "exact"):
-                VERIFIER.verify_shard_trx_results(path, "C")
+                VERIFIER.verify_shard_trx_results(path, "C1")
             path.write_text(broad_trx(expected, outcome="NotExecuted"), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "not Passed"):
-                VERIFIER.verify_shard_trx_results(path, "C")
+                VERIFIER.verify_shard_trx_results(path, "C1")
 
     def test_aggregate_requires_exact_proofs_and_successful_workers(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for shard in VERIFIER.SHARD_MODULES:
+            for shard in VERIFIER.BROAD_SHARDS:
                 artifact = root / f"ci-relational-shard-proof-{shard}"
                 artifact.mkdir()
                 (artifact / f"proof-{shard}.json").write_text(
@@ -933,7 +994,7 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 VERIFIER.verify_aggregate_proofs(root, "c" * 40, self.TESTED, "success", "success")
             with self.assertRaisesRegex(RuntimeError, "source"):
                 VERIFIER.verify_aggregate_proofs(root, self.SOURCE, "c" * 40, "success", "success")
-            path = root / "ci-relational-shard-proof-A" / "proof-A.json"
+            path = root / "ci-relational-shard-proof-A1" / "proof-A1.json"
             valid = path.read_text(encoding="utf-8")
             proof = json.loads(valid)
             for field in ("catalogHash", "executionMapHash", "executionCount", "testCount"):
@@ -943,19 +1004,339 @@ class ShardedRelationalProofTests(unittest.TestCase):
                 with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, "inventory"):
                     verify()
             path.write_text(valid, encoding="utf-8")
-            (root / "ci-relational-shard-proof-B" / "proof-B.json").unlink()
+            (root / "ci-relational-shard-proof-B1" / "proof-B1.json").unlink()
             with self.assertRaisesRegex(RuntimeError, "missing"):
                 verify()
-            (root / "ci-relational-shard-proof-B" / "proof-B.json").write_text(
-                json.dumps(VERIFIER.expected_shard_proof("B", self.SOURCE, self.TESTED)), encoding="utf-8"
+            (root / "ci-relational-shard-proof-B1" / "proof-B1.json").write_text(
+                json.dumps(VERIFIER.expected_shard_proof("B1", self.SOURCE, self.TESTED)), encoding="utf-8"
             )
+            # A group's old single-shard proof (pre-split) is never accepted in place of its parts.
+            (root / "ci-relational-shard-proof-B").mkdir()
+            with self.assertRaisesRegex(RuntimeError, "unknown"):
+                verify()
+            (root / "ci-relational-shard-proof-B").rmdir()
             (root / "ci-relational-shard-proof-extra").mkdir()
             with self.assertRaisesRegex(RuntimeError, "unknown"):
                 verify()
             (root / "ci-relational-shard-proof-extra").rmdir()
-            path.write_text(valid[:-1] + ',"shard":"A"}', encoding="utf-8")
+            path.write_text(valid[:-1] + ',"shard":"A1"}', encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "repeats"):
                 verify()
+
+class RegressionShardTests(unittest.TestCase):
+    SOURCE = "a" * 40
+    TESTED = "b" * 40
+
+    def manifest(self) -> dict:
+        return json.loads((VERIFIER.INVENTORY_DIRECTORY / VERIFIER.REGRESSION_MANIFEST_NAME).read_text(encoding="utf-8"))
+
+    def test_current_selection_keeps_every_old_failure_and_native_fixture_with_current_counts(self) -> None:
+        manifest = self.manifest()
+        previous = set(manifest["previousFailureFqns"])
+        self.assertEqual(278, len(previous))
+        self.assertIn(VERIFIER.TEST_NAMESPACE + "SalesContractSqlServerRelationalAcceptanceTests."
+                      "Owned_contract_postsave_and_precommit_authority_loss_or_cancel_rolls_back_then_same_key_decides_once", previous)
+        union = {}
+        for shard, count in (("A", 151), ("B", 78), ("C", 114)):
+            selected, _ = VERIFIER.regression_executions(shard)
+            self.assertEqual(count, len(selected))
+            self.assertFalse(set(union) & set(selected))
+            self.assertTrue(set(selected).issubset(VERIFIER.shard_executions(shard)))
+            union.update(selected)
+        self.assertEqual(previous | {x["testFqn"] for x in manifest["supplementalRegressions"]}, set(union))
+        self.assertEqual({name: VERIFIER.BROAD_EXECUTIONS[name] for name in union}, union)
+        self.assertEqual(4, union[VERIFIER.TEST_NAMESPACE + "CounterpartyGroupCompanyLinkSqlServerRelationalAcceptanceTests."
+                                 "Group_company_link_requires_one_native_permission_image_and_fences_save_audit_commit_without_duplicate_effects"])
+
+    def test_regression_uses_current_theory_counts_and_rejects_inventory_drift(self) -> None:
+        name = self.manifest()["previousFailureFqns"][0]
+        shard = next(s for s in VERIFIER.SHARD_MODULES if name in VERIFIER.shard_executions(s))
+        changed = {module: dict(tests) for module, tests in VERIFIER.BROAD_INVENTORY.items()}
+        changed[VERIFIER.module_of(name)][name] = 3
+        executions = dict(VERIFIER.BROAD_EXECUTIONS); executions[name] = 3
+        with mock.patch.object(VERIFIER, "BROAD_INVENTORY", changed), mock.patch.object(VERIFIER, "BROAD_EXECUTIONS", executions):
+            selected, _ = VERIFIER.regression_executions(shard)
+            self.assertEqual(3, selected[name])
+            with tempfile.TemporaryDirectory() as directory:
+                trx = Path(directory) / "regression.trx"
+                selected[name] = 2
+                trx.write_text(broad_trx(selected), encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "counter|inventory|total|execution|exact"):
+                    VERIFIER.verify_sql_batch_trx(trx, VERIFIER.regression_executions(shard)[0], set())
+        executions.pop(name)
+        with mock.patch.object(VERIFIER, "BROAD_EXECUTIONS", executions):
+            with self.assertRaisesRegex(RuntimeError, "current full inventory"):
+                VERIFIER.regression_executions(shard)
+
+    def test_missing_unknown_duplicate_or_unbound_manifest_entries_are_rejected(self) -> None:
+        mutations = [
+            lambda d: d["previousFailureFqns"].pop(),
+            lambda d: d["previousFailureFqns"].append(d["previousFailureFqns"][0]),
+            lambda d: d.update(previousRunId="different"),
+            lambda d: d.update(previousSourceHead="c" * 40),
+            lambda d: d.update(schemaVersion=True),
+            lambda d: d.update(unknown=[]),
+            lambda d: d["supplementalRegressions"].pop(),
+            lambda d: d["supplementalRegressions"][0].update(testFqn=VERIFIER.TEST_NAMESPACE + "UnknownSqlServerRelationalAcceptanceTests.Missing"),
+            lambda d: d["supplementalRegressions"][0].update(fixturePath="../outside.cs"),
+            lambda d: d["supplementalRegressions"][0].update(fixturePath="tests/GoymenERP.Api.IntegrationTests/Absent.cs"),
+            lambda d: d["supplementalRegressions"][0].update(reason="skip_failure"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / VERIFIER.REGRESSION_MANIFEST_NAME
+            for mutate in mutations:
+                data = self.manifest(); mutate(data)
+                path.write_text(json.dumps(data), encoding="utf-8")
+                with self.subTest(mutate=mutate), mock.patch.object(VERIFIER, "INVENTORY_DIRECTORY", Path(directory)):
+                    with self.assertRaises(RuntimeError): VERIFIER.regression_executions("A")
+            path.write_text('{"schemaVersion":1,"schemaVersion":1}', encoding="utf-8")
+            with mock.patch.object(VERIFIER, "INVENTORY_DIRECTORY", Path(directory)):
+                with self.assertRaisesRegex(RuntimeError, "repeats"): VERIFIER.regression_executions("A")
+            path.unlink()
+            with mock.patch.object(VERIFIER, "INVENTORY_DIRECTORY", Path(directory)):
+                with self.assertRaises(RuntimeError): VERIFIER.regression_executions("A")
+
+    def test_regression_receipt_never_matches_a_full_shard_proof(self) -> None:
+        for shard in VERIFIER.SHARD_MODULES:
+            receipt = VERIFIER.expected_regression_receipt(shard, self.SOURCE, self.TESTED)
+            self.assertEqual("sql-regression-only", receipt["evidenceKind"])
+            self.assertFalse(receipt["fullShardAcceptance"])
+            for part in (name for name, (owner, _, _) in VERIFIER.BROAD_SHARDS.items() if owner == shard):
+                self.assertNotEqual(VERIFIER.expected_shard_proof(part, self.SOURCE, self.TESTED), receipt)
+        for source, tested in (("bad", self.TESTED), (self.SOURCE, "BAD")):
+            with self.assertRaises(RuntimeError): VERIFIER.expected_regression_receipt("A", source, tested)
+        with self.assertRaisesRegex(RuntimeError, "distinct"):
+            VERIFIER.resolve_regression_path(REPOSITORY_ROOT, Path("proof-A.json"), "A")
+        with self.assertRaisesRegex(RuntimeError, "inside"):
+            VERIFIER.resolve_regression_path(REPOSITORY_ROOT, Path("../regression-A.json"), "A")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for shard in VERIFIER.BROAD_SHARDS:
+                artifact = root / f"ci-relational-shard-proof-{shard}"; artifact.mkdir()
+                proof = (VERIFIER.expected_regression_receipt("A", self.SOURCE, self.TESTED) if shard == "A1"
+                         else VERIFIER.expected_shard_proof(shard, self.SOURCE, self.TESTED))
+                (artifact / f"proof-{shard}.json").write_text(json.dumps(proof), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "exact source and inventory"):
+                VERIFIER.verify_aggregate_proofs(root, self.SOURCE, self.TESTED, "success", "success")
+
+    def test_regression_main_has_full_discovery_exact_batches_and_only_diagnostic_receipt(self) -> None:
+        selected, _ = VERIFIER.regression_executions("A")
+        calls = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); receipt = root / "regression-A.json"; trx = root / "regression-A.trx"
+            def run(arguments, _root, **kwargs):
+                calls.append((arguments, kwargs))
+                if "--list-tests" in arguments:
+                    self.assertEqual(VERIFIER.BROAD_FILTER, arguments[arguments.index("--filter") + 1])
+                    return subprocess.CompletedProcess(arguments, 0, stdout="\n".join(VERIFIER.BROAD_EXPECTED_TESTS), stderr="")
+                if "--results-directory" in arguments:
+                    self.assertIn("execution_deadline", kwargs)
+                    batch = {name.removeprefix("FullyQualifiedName="): selected[name.removeprefix("FullyQualifiedName=")]
+                             for name in arguments[arguments.index("--filter") + 1].split("|")}
+                    logger = next(arg for arg in arguments if arg.startswith("trx;LogFileName="))
+                    (root / logger.split("=", 1)[1]).write_text(broad_trx(batch), encoding="utf-8")
+                return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+            with (mock.patch.object(VERIFIER, "run_checked", side_effect=run),
+                  mock.patch.object(VERIFIER, "resolve_regression_path", return_value=receipt),
+                  mock.patch.object(VERIFIER, "resolve_trx_path", return_value=trx),
+                  mock.patch.object(VERIFIER, "expected_shard_proof", side_effect=AssertionError("must not produce acceptance proof")),
+                  mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", "regression-A.json", "--trx-output", "regression-A.trx", "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                  mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"}),
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                self.assertEqual(0, VERIFIER.main())
+            self.assertEqual(VERIFIER.expected_regression_receipt("A", self.SOURCE, self.TESTED), json.loads(receipt.read_text()))
+            self.assertIn("SQLSERVER_REGRESSION_SHARD_A: PASS", output.getvalue())
+            self.assertNotIn("SQLSERVER_RELATIONAL_ACCEPTANCE: PASS", output.getvalue())
+            self.assertFalse(list(root.glob("proof-*.json")))
+            representatives = VERIFIER.regression_representative_executions("A", selected)
+            self.assertEqual(2 + 2 * (len(VERIFIER.plan_sql_batches(selected))
+                                     + len(VERIFIER.plan_sql_batches(representatives))), len(calls))
+            native = [(arguments, kwargs) for arguments, kwargs in calls if "--results-directory" in arguments]
+            representative_native = [(arguments, kwargs) for arguments, kwargs in native
+                                     if ".representative.batch-" in next(arg for arg in arguments if arg.startswith("trx;"))]
+            self.assertEqual(set(representatives), {
+                name.removeprefix("FullyQualifiedName=") for arguments, _ in representative_native
+                for name in arguments[arguments.index("--filter") + 1].split("|")})
+            self.assertEqual(set(selected), {
+                name.removeprefix("FullyQualifiedName=") for arguments, _ in native[len(representative_native):]
+                for name in arguments[arguments.index("--filter") + 1].split("|")})
+            self.assertEqual(1, len({kwargs["execution_deadline"] for _, kwargs in native}))
+
+    def test_representative_only_main_is_incomplete_and_never_writes_a_receipt(self) -> None:
+        for shard in VERIFIER.SHARD_MODULES:
+            selected, _ = VERIFIER.regression_executions(shard)
+            representatives = VERIFIER.regression_representative_executions(shard, selected)
+            with self.subTest(shard=shard), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory); receipt = root / f"regression-{shard}.json"
+                receipt.write_text("stale-PASS")
+                trx = root / f"regression-{shard}.trx"
+                native_batches = []
+                def run(arguments, _root, **kwargs):
+                    if "--list-tests" in arguments:
+                        self.assertEqual(VERIFIER.BROAD_FILTER, arguments[arguments.index("--filter") + 1])
+                        return subprocess.CompletedProcess(arguments, 0, stdout="\n".join(VERIFIER.BROAD_EXPECTED_TESTS), stderr="")
+                    if "--results-directory" in arguments:
+                        names = [name.removeprefix("FullyQualifiedName=")
+                                 for name in arguments[arguments.index("--filter") + 1].split("|")]
+                        batch = {name: representatives[name] for name in names}
+                        native_batches.append(batch)
+                        logger = next(arg for arg in arguments if arg.startswith("trx;LogFileName="))
+                        (root / logger.split("=", 1)[1]).write_text(broad_trx(batch), encoding="utf-8")
+                    return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+                with (mock.patch.object(VERIFIER, "resolve_regression_path", return_value=receipt),
+                      mock.patch.object(VERIFIER, "resolve_trx_path", return_value=trx),
+                      mock.patch.object(VERIFIER, "run_checked", side_effect=run),
+                      mock.patch.object(VERIFIER, "run_sql_batches", wraps=VERIFIER.run_sql_batches) as batcher,
+                      mock.patch.object(VERIFIER, "expected_regression_receipt", wraps=VERIFIER.expected_regression_receipt) as source,
+                      mock.patch.object(VERIFIER, "expected_shard_proof", side_effect=AssertionError("must not produce acceptance proof")),
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", shard, "--representative-only", "--regression-output", receipt.name, "--trx-output", trx.name, "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                      mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"}),
+                      contextlib.redirect_stdout(io.StringIO()) as output):
+                    self.assertEqual(2, VERIFIER.main())
+                    self.assertEqual(2, source.call_count)
+                    batcher.assert_called_once()
+                    self.assertEqual((REPOSITORY_ROOT, trx.with_name(f"{trx.stem}.representative.trx"), representatives), batcher.call_args.args)
+                    self.assertIn("execution_deadline", batcher.call_args.kwargs)
+                    self.assertEqual(representatives, {name: count for batch in native_batches for name, count in batch.items()})
+                self.assertIn("representative=PASS fullRegression=NOT_RUN", output.getvalue())
+                self.assertNotIn(": PASS", output.getvalue())
+                self.assertNotIn("fullRegression=RUNNING", output.getvalue())
+                self.assertFalse(receipt.exists())
+                self.assertFalse(list(root.glob("*.tmp")))
+                self.assertFalse(list(root.glob("proof-*.json")))
+
+    def test_representative_only_failure_is_not_incomplete_success(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            trx = Path(directory) / "regression-A.trx"
+            expected, _ = VERIFIER.regression_executions("A")
+            with (mock.patch.object(VERIFIER, "run_sql_batches", side_effect=VERIFIER.NativeTestFailure(1)) as batcher,
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                with self.assertRaises(VERIFIER.NativeTestFailure):
+                    VERIFIER.run_regression_batches(REPOSITORY_ROOT, trx, expected, "A", representative_only=True)
+                batcher.assert_called_once()
+            self.assertIn("representative=FAIL fullRegression=NOT_RUN", output.getvalue())
+            self.assertNotIn("representative=PASS", output.getvalue())
+
+    def test_representative_only_rejects_non_regression_modes_before_execution(self) -> None:
+        for mode in (["--broad"], ["--rcsi"], ["--shard", "A1"], ["--aggregate"]):
+            with (self.subTest(mode=mode),
+                  mock.patch.object(sys, "argv", ["verifier", *mode, "--representative-only"]),
+                  mock.patch.object(VERIFIER, "run_checked") as runner):
+                with self.assertRaisesRegex(RuntimeError, "requires regression-shard"):
+                    VERIFIER.main()
+                runner.assert_not_called()
+
+    def test_representative_only_preserves_discovery_source_and_failure_guards(self) -> None:
+        expected, _ = VERIFIER.regression_executions("A")
+        representatives = VERIFIER.regression_representative_executions("A", expected)
+        receipt_data = VERIFIER.expected_regression_receipt("A", self.SOURCE, self.TESTED)
+        for failure in ("discovery", "source", "native"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                receipt = Path(directory) / "regression-A.json"; receipt.write_text("stale-PASS")
+                with (mock.patch.object(VERIFIER, "resolve_regression_path", return_value=receipt),
+                      mock.patch.object(VERIFIER, "resolve_trx_path", return_value=Path(directory) / "regression-A.trx"),
+                      mock.patch.object(VERIFIER, "run_checked", return_value=subprocess.CompletedProcess([], 0, stdout="" if failure == "discovery" else "\n".join(VERIFIER.BROAD_EXPECTED_TESTS), stderr="")),
+                      mock.patch.object(VERIFIER, "expected_regression_receipt", side_effect=[receipt_data, {} if failure == "source" else receipt_data]),
+                      mock.patch.object(VERIFIER, "run_sql_batches", side_effect=VERIFIER.NativeTestFailure(1) if failure == "native" else None, return_value=representatives) as batcher,
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--representative-only", "--regression-output", receipt.name, "--trx-output", "regression-A.trx", "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                      mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"}),
+                      contextlib.redirect_stdout(io.StringIO()) as output):
+                    # These remain failures handled by the unchanged CLI exit-1 path,
+                    # rather than the successful-but-incomplete diagnostic exit 2.
+                    with self.assertRaises(RuntimeError): VERIFIER.main()
+                    self.assertEqual(0 if failure == "discovery" else 1, batcher.call_count)
+                self.assertFalse(receipt.exists())
+                self.assertNotIn(": PASS", output.getvalue())
+                self.assertNotIn("fullRegression=RUNNING", output.getvalue())
+
+    def test_invalid_manifest_or_commit_clears_only_the_bounded_old_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); receipt = root / "regression-A.json"
+            sibling = root / "regression-B.json"; sibling.write_text("other-shard")
+            manifest = root / VERIFIER.REGRESSION_MANIFEST_NAME
+            cases = (("missing", self.SOURCE, self.TESTED), ("corrupt", self.SOURCE, self.TESTED),
+                     ("valid", "bad-head", self.TESTED), ("valid", self.SOURCE, "bad-tested"))
+            for content, source, tested in cases:
+                if content == "missing": manifest.unlink(missing_ok=True)
+                else: manifest.write_text("{" if content == "corrupt" else json.dumps(self.manifest()), encoding="utf-8")
+                receipt.write_text("stale-PASS")
+                with (self.subTest(content=content, source=source, tested=tested),
+                      mock.patch.object(VERIFIER, "INVENTORY_DIRECTORY", root),
+                      mock.patch.object(VERIFIER, "resolve_regression_path", return_value=receipt),
+                      mock.patch.object(VERIFIER, "run_checked") as runner,
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", "regression-A.json", "--trx-output", "regression-A.trx", "--source-head", source, "--tested-commit", tested]),
+                      mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"})):
+                    with self.assertRaises(RuntimeError): VERIFIER.main()
+                    self.assertFalse(receipt.exists()); runner.assert_not_called()
+                    self.assertEqual("other-shard", sibling.read_text())
+
+    def test_invalid_output_cannot_clear_existing_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory(dir=REPOSITORY_ROOT) as inside_directory:
+            root = Path(directory); outside = root / "regression-A.json"
+            inside = Path(inside_directory)
+            wrong_name = inside / "proof-A.json"; other_shard = inside / "regression-B.json"
+            for target in (outside, wrong_name, other_shard): target.write_text("preserved-PASS")
+            for target in (outside, wrong_name, other_shard):
+                with (self.subTest(target=target),
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", str(target), "--trx-output", "regression-A.trx", "--source-head", "bad-head", "--tested-commit", self.TESTED]),
+                      mock.patch.object(VERIFIER, "run_checked") as runner,
+                      mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"})):
+                    with self.assertRaises(RuntimeError): VERIFIER.main()
+                    self.assertEqual("preserved-PASS", target.read_text()); runner.assert_not_called()
+            # A wrong basename inside the allowed root is rejected independently of containment.
+            with self.assertRaisesRegex(RuntimeError, "distinct"):
+                VERIFIER.resolve_regression_path(inside, Path("proof-A.json"), "A")
+            self.assertEqual("preserved-PASS", wrong_name.read_text())
+
+    def test_missing_sql_environment_clears_bounded_receipt_before_source_validation(self) -> None:
+        with tempfile.TemporaryDirectory(dir=REPOSITORY_ROOT) as directory:
+            receipt = Path(directory) / "regression-A.json"; receipt.write_text("stale-PASS")
+            sibling = Path(directory) / "regression-B.json"; sibling.write_text("other-shard")
+            with (mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", str(receipt), "--trx-output", "regression-A.trx", "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                  mock.patch.dict("os.environ", {}, clear=True),
+                  mock.patch.object(VERIFIER, "expected_regression_receipt") as source,
+                  mock.patch.object(VERIFIER, "run_checked") as runner):
+                with self.assertRaisesRegex(RuntimeError, "must be injected"): VERIFIER.main()
+                self.assertFalse(receipt.exists()); self.assertEqual("other-shard", sibling.read_text())
+                source.assert_not_called(); runner.assert_not_called()
+
+    def test_missing_sql_environment_never_clears_an_invalid_or_outside_output(self) -> None:
+        with tempfile.TemporaryDirectory() as outside_directory, tempfile.TemporaryDirectory(dir=REPOSITORY_ROOT) as inside_directory:
+            outside = Path(outside_directory) / "regression-A.json"
+            wrong_name = Path(inside_directory) / "proof-A.json"
+            other_shard = Path(inside_directory) / "regression-B.json"
+            for target in (outside, wrong_name, other_shard):
+                target.write_text("preserved-PASS")
+                with (self.subTest(target=target),
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", str(target), "--trx-output", "regression-A.trx", "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                      mock.patch.dict("os.environ", {}, clear=True),
+                      mock.patch.object(VERIFIER, "run_checked") as runner):
+                    with self.assertRaisesRegex(RuntimeError, "inside|distinct"): VERIFIER.main()
+                    self.assertEqual("preserved-PASS", target.read_text()); runner.assert_not_called()
+
+    def test_failure_clears_old_receipt_and_cannot_write_full_proof_or_pass(self) -> None:
+        for failed_phase in ("representative", "full"):
+            with self.subTest(failed_phase=failed_phase), tempfile.TemporaryDirectory() as directory:
+                receipt = Path(directory) / "regression-A.json"; receipt.write_text("stale")
+                with (mock.patch.object(VERIFIER, "resolve_regression_path", return_value=receipt),
+                      mock.patch.object(VERIFIER, "resolve_trx_path", return_value=Path(directory) / "regression-A.trx"),
+                      mock.patch.object(VERIFIER, "run_checked", return_value=subprocess.CompletedProcess([], 0, stdout="\n".join(VERIFIER.BROAD_EXPECTED_TESTS), stderr="")),
+                      mock.patch.object(VERIFIER, "run_sql_batches", side_effect=([{}] if failed_phase == "full" else []) + [VERIFIER.NativeTestFailure(1)]) as batcher,
+                      mock.patch.object(sys, "argv", ["verifier", "--regression-shard", "A", "--regression-output", "regression-A.json", "--trx-output", "regression-A.trx", "--source-head", self.SOURCE, "--tested-commit", self.TESTED]),
+                      mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"}),
+                      contextlib.redirect_stdout(io.StringIO()) as output):
+                    with self.assertRaises(VERIFIER.NativeTestFailure): VERIFIER.main()
+                    self.assertEqual(2 if failed_phase == "full" else 1, batcher.call_count)
+                self.assertFalse(receipt.exists())
+                self.assertNotIn("SQLSERVER_REGRESSION_SHARD_A: PASS", output.getvalue())
+                if failed_phase == "representative":
+                    self.assertIn("representative=FAIL fullRegression=NOT_RUN", output.getvalue())
+        for args in (["--regression-shard", "A", "--proof-output", "proof-A.json"],
+                     ["--broad", "--regression-output", "regression-A.json"],
+                     ["--aggregate", "--regression-output", "regression-A.json"]):
+            with mock.patch.object(sys, "argv", ["verifier", *args]), mock.patch.dict("os.environ", {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"}):
+                with self.assertRaises(RuntimeError): VERIFIER.main()
+
 
 if __name__ == "__main__":
     unittest.main()

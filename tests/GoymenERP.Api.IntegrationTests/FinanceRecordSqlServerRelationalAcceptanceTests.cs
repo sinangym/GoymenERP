@@ -30,7 +30,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// currency is SENTETIK / NOT_ENV test data. This is not a finance delivery and claims no user outcome.
 /// </para>
 /// </summary>
-public sealed class FinanceRecordSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
 {
     private const string Operation = "SENTETIK-operation";
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
@@ -241,6 +241,7 @@ public sealed class FinanceRecordSqlServerRelationalAcceptanceTests
     {
         await using var run = await Run.StartAsync();
         var owners = Owners.For(CompanyA);
+        await run.SeedApprovedBankAccountAsync(owners);
         var pos = new PosCollectionInput("25.50", PosCommissionBearer.Company);
 
         CommandResult saved;
@@ -1570,7 +1571,7 @@ public sealed class FinanceRecordSqlServerRelationalAcceptanceTests
 
     private sealed record SavedOpenItem(Guid Id, string Version);
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
 
@@ -1611,6 +1612,7 @@ public sealed class FinanceRecordSqlServerRelationalAcceptanceTests
         public async Task<SavedDraft> SaveDraftAsync(Owners owners, string amount,
             DateOnly? occurredOn = null, DateOnly? valueOn = null)
         {
+            await SeedApprovedBankAccountAsync(owners);
             await using var a = Service(owners.Company, owners);
             var saved = await a.Service.DraftSaveAsync(a.Context, Key($"save-{Guid.NewGuid():N}"),
                 Save(owners, amount, occurredOn: occurredOn, valueOn: valueOn), CancellationToken.None);
@@ -1641,7 +1643,7 @@ public sealed class FinanceRecordSqlServerRelationalAcceptanceTests
                 new FinanceAuditEnvelope(ReceiptDraftService.SaveDraftCommand, ["SENTETIK-FINANCE"], "Web"),
                 TimeProvider.System,
                 new FinanceAuditEnvelope(ReceiptDraftService.RecordCommand, ["SENTETIK-FINANCE"], "Web"),
-                rule ?? (productRule ? new UndecidedFinanceRecordPeriodRule() : new SyntheticOpenPeriodRule()), documentNumbers: new SyntheticFinanceRecordNumbers());
+                rule ?? (productRule ? new UndecidedFinanceRecordPeriodRule() : new SyntheticOpenPeriodRule()), documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new ServiceScope(dbContext, service, new FinanceContext(company, actor ?? Actor, correlation ?? Correlation, null));
         }
 
@@ -1724,6 +1726,13 @@ public sealed class FinanceRecordSqlServerRelationalAcceptanceTests
         public async Task SeedApprovedBankAccountAsync(Owners owners)
         {
             await using var dbContext = Context(owners.Company);
+            var existing = await dbContext.BankAccounts.SingleOrDefaultAsync(row => row.Id == owners.Bank);
+            if (existing is not null)
+            {
+                Assert.Equal((owners.Company, Currency, 2, true),
+                    (existing.CompanyId, existing.CurrencyId, existing.Status, existing.MoneyMovementEligible));
+                return;
+            }
             dbContext.BankAccounts.Add(new BankAccountRow
             {
                 Id = owners.Bank,
@@ -1765,7 +1774,7 @@ public sealed class FinanceRecordSqlServerRelationalAcceptanceTests
                     new FinanceAuditEnvelope(ManualBankPaymentService.ApproveCommand, ["SENTETIK-FINANCE"], "Web"),
                     new FinanceAuditEnvelope(ManualBankPaymentService.RecordCommand, ["SENTETIK-FINANCE"], "Web")),
                 TimeProvider.System,
-                new SufficientBankBalance(), documentNumbers: new SyntheticFinanceRecordNumbers());
+                new SufficientBankBalance(), documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
             return new PaymentServiceScope(dbContext, service,
                 new FinanceContext(company, actor, $"r47-refund-{Guid.NewGuid():N}", null));
         }

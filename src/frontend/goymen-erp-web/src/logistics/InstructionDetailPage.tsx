@@ -95,6 +95,7 @@ import {
   type FrozenCustomerReturnAttempt,
 } from './customerReturnApi'
 import type { ApproveCustomerReturnV1, RejectCustomerReturnV1, RequestCustomerReturnV1 } from './customerReturnContract'
+import { RecordNotesSection } from '../work/RecordNotesSection'
 
 export function InstructionDetailPage() {
   const shell = useShellState()
@@ -139,6 +140,7 @@ export function InstructionDetailPage() {
   const reread = () => void queryClient.invalidateQueries({ queryKey })
   const detail = outcome.data
   return (
+    <>
     <InstructionView
       detail={detail}
       backLink={backLink}
@@ -178,6 +180,10 @@ export function InstructionDetailPage() {
         )
       }
     />
+    {/* WP9: collaboration, outside the instruction record (whose controls are its commands only). The instruction's notes
+        also carry its dispatch notes' — Logistics reads a dispatch note only through its instruction. */}
+    <RecordNotesSection recordType="loading-instruction" recordId={detail.instruction.id} />
+    </>
   )
 }
 
@@ -234,12 +240,14 @@ function CustomerReturnLine({
   const canRequest = hasCapability(shell, CUSTOMER_RETURN_CAPABILITY.request)
   const canApprove = hasCapability(shell, CUSTOMER_RETURN_CAPABILITY.approve)
   const canReject = hasCapability(shell, CUSTOMER_RETURN_CAPABILITY.reject)
+  const canRecordWeighing = hasCapability(shell, CUSTOMER_RETURN_CAPABILITY.recordWeighing)
   const context: CustomerReturnContext = {
     companyId,
     salesOrderId: line.sourceOrderId,
     loadingInstructionId: detail.instruction.id,
     loadingInstructionLineId: line.lineId,
     binding,
+    quantityUnit: isPieceLine(line) ? 'Piece' : 'Kilogram',
   }
   const query = useQuery({
     queryKey: [binding, 'customer-returns', line.sourceOrderId, line.lineId],
@@ -319,6 +327,9 @@ function CustomerReturnLine({
       deliveryOptions={deliveries}
       requestCompletionVisible={requestCompletionBinding === binding}
       decisionCompletionVisible={decisionCompletionBinding === binding}
+      weighingContext={context}
+      canRecordWeighing={canRecordWeighing}
+      onWeighingRecorded={() => { void query.refetch(); onRecorded() }}
       requestController={{
         state: customerReturnCommandState(requestLifecycle),
         submit: (draft) => {

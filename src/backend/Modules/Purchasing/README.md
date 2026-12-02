@@ -558,3 +558,57 @@ while such a return exists (forward fix).
   diğer boş hücrelerin metni ekranda türetilir (`NotInvoiced` → "Henüz faturalanmadı", aksi halde alanın kendi nedeni).
 - Toplu mal kabul gönderim formu ayrı dilimdir; bu dilimde yalnız arka uç ve okuma paneli vardır.
 - ALS-D127 (BS-1 ayrıntısı): mal kabul maliyet kuru, geri alınan/iade edilen kısım düşüldükten sonra kalan miktarın tamamı kesinleşmiş faturayla karşılanınca kesinleşir; tamamen geri alınmış/iade edilmiş kabulde kalan 0 olduğundan kur bilerek hiç kesinleşmez (`purchase_invoice_coverage_incomplete`).
+
+## WP15 — rule-based incoming invoice duplicate check (DALGA_PLANI_v2 1.16)
+
+`GET /api/v1/purchasing/invoices/duplicate-check` (facts before recording; `purchasing.invoices.import` + order price read)
+and `GET /api/v1/purchasing/invoices/{id}/duplicates` (a recorded invoice; `purchasing.invoices.read` + order price read)
+answer `behavior: "warn"` and never block (ALS-D125). The import record command
+(`POST …/invoice-imports/{id}/records`) runs the number and date+amount rules: a match without `duplicateReason` is 422
+`purchasing_invoice_duplicate_reason_required` (not stored); with a reason the invoice is recorded and the reason goes to the
+record's audit event. Rules
+(`PurchaseInvoiceDuplicateRule`): same ETTN; same supplier and official number equal after case/space/dash normalization;
+same supplier, invoice date, currency and exactly equal payable (no tolerance — a tolerance is an undecided policy). The
+existing database refusals (company + ETTN, company + supplier + exact number) are unchanged.
+`20261122200945_AddPurchaseIncomingInvoiceDuplicateFacts` adds nullable `InvoiceDate`, `CurrencyId`, `PayableAmount`
+(all-or-nothing check) and the `IX_IncomingInvoices_DuplicateDate` index; pure DDL, no backfill (older rows are read from
+their first revision). Down drops only derived copies, so it carries no guard.
+
+## YOL-D42 — goods receipt read by acceptance id (WP9, E-81)
+
+`IPurchaseGoodsReceiptRecordReadPortV1.ReadByAcceptanceAsync(acceptanceId)` answers (company, order, acceptance) for Work's
+record notes and tasks. It looks the order up in Purchasing's own company-filtered acceptance rows
+(`PurchaseAcceptanceOrderLookup`) and then answers with the authorized `GetGoodsReceiptAsync` read (order read permission
+company-wide, company fence, not-found rules). An unknown acceptance still goes through that read with an empty order id, so
+an unauthorized caller gets the same 403 whether or not the receipt exists. No endpoint, no write, no schema change.
+
+
+## NOPO — retained unordered acceptance facts (ALS-D130)
+
+`20261127183937_AddPurchaseUnorderedAcceptanceFacts` adds Purchasing-owned, company-filtered
+`UnorderedAcceptanceFacts` and `UnorderedAcceptanceAttempts` with an original same-transaction audit receipt.
+Up is additive DDL only. Down's first operation refuses with `THROW 52320` while either table retains
+records (forward fix); an empty store can roll back. No existing records are rewritten.
+The prerequisite bridge remains unavailable until its real owner evidence is connected. These facts alone
+do not create stock, match an invoice or affect Finance. Generated migration/model and SQL test sources
+are present; actual SQL acceptance remains NOT_RUN until the train closure.
+
+## MIXED-MIN — explicit Draft service membership prerequisite
+
+`20261128042229_AddPurchaseOrderServiceMemberships` is additive EF-generated DDL. A company-scoped native service belongs to one parent; the exact prepared revision, complete recorded batch and original parent version slot are retained. Down first refuses with `THROW 52361` while any membership history exists (forward fix); empty history can roll back. No existing rows are rewritten. Restore runs no approval command and does not increment the recorded version. Mixed approval admission remains unavailable until one owner transaction, complete native UI/Work preview and original parent/child receipts are connected. Actual SQL acceptance remains NOT_RUN; pins and full closure checks follow the existing train rules.
+
+
+### Siparişsiz fiziksel kabul geçmişi
+`AddUnorderedPhysicalReceiptClaims` yalnız şirket kapsamındaki fiziksel kabul ve tekrar makbuz tablolarını ekler.
+Herhangi bir kabul veya tekrar geçmişi varsa Down, kilitli ilk sorguda `52371` ile durur; geçmiş silinmez.
+Bu durumda eski sürüme destructive rollback yerine gözden geçirilmiş ileri düzeltme uygulanır.
+Fiilî kabul faturadan ve maliyet değerlemesinden ayrıdır; sipariş veya sıfır değerlenmiş maliyet üretilmez.
+
+NOPO commercial review source: immutable actual invoice/physical-receipt facts, one native decision and original command receipt; no fabricated PO price or automatic stock/payable/payment effect. Migration `20261128193148_AddUnorderedCommercialReviewHistory` is EF-generated; its first locked Down guard `52372` retains any review/replay history. Model/source exists; endpoint, effective matching/finalization and final acceptance remain pending. SQL acceptance sources are registered in the existing Inventory cohort; execution NOT_RUN. Permission is defined only, no grant or activation.
+
+
+### Native unordered invoice receipt binding history
+
+`20261128200729_AddUnorderedInvoiceReceiptBindings` creates only the native company-scoped invoice/real receipt claim table and indexes (pure DDL Up). It preserves the existing ordered-receipt binding ledger. Down first runs one locked `UPDLOCK, HOLDLOCK` history guard and refuses with `THROW 52373` if any claim remains; retained history requires a forward fix. No existing history is rewritten. Unit migration/model parity and genuine occurrence → physical receipt → commercial review → invoice match/finalization SQL guard test sources are present; actual SQL and train acceptance remain pending.
+
+- `20261128215848_AddPurchaseUnorderedServiceAndMaterialShares`: immutable service controls and exact invoice quantity-share bindings. Generated from the combined model; no data rewrite. Down first refuses protected history with locked THROW 52376 (forward fix). SQL execution and train pins/CI/K3 remain pending.

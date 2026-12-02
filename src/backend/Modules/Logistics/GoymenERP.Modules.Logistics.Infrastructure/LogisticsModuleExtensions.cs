@@ -1,7 +1,10 @@
+using GoymenERP.BuildingBlocks.Ai;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Logistics.Application;
+using GoymenERP.Modules.Logistics.Application.Ai;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -69,6 +72,14 @@ public static class LogisticsModuleExtensions
         // AT-025: the operations work list — two separate sections over the Sales and Purchasing owners' read ports (registered by
         // those modules) and Logistics's own recorded totals; each section measures its own name.
         services.AddScoped<ILogisticsOrderLineProgressReader, LogisticsOrderLineProgressReader>();
+        // Y-A1 / AI-D35: the owner's paged shipment-state read and the READ tool over it (registration only;
+        // Ai:AllowedTools admits the tool).
+        services.AddScoped<ILogisticsPendingShipmentReadV1>(serviceProvider => serviceProvider.GetRequiredService<LogisticsInstructionService>());
+        services.AddScoped<IAiOwnerToolV1, LogisticsPendingShipmentsAiTool>();
+        // WP-A3a: two more owner READ tools over the instruction service's own measured reads (registration only;
+        // Ai:AllowedTools stays empty, so the catalog admits neither).
+        services.AddScoped<IAiOwnerToolV1, LogisticsOrderDispatchNotesAiTool>();
+        services.AddScoped<IAiOwnerToolV1, LogisticsInstructionShipmentStatusAiTool>();
         services.TryAddSingleton(new LogisticsOperationsWorkBindings());
         services.AddScoped<ILogisticsOperationsWorkService, LogisticsOperationsWorkService>();
         services.AddScoped<LogisticsCustomerReturnStore>();
@@ -85,6 +96,7 @@ public static class LogisticsModuleExtensions
         // F1 (STK-S4, LOJ-D9): the delivery weighing's net kilograms by (instruction, weighing), over the store's company-filtered
         // rebuild; read-only, no authority. The Sales consumer reaches it through its own declared port and a host adapter.
         services.AddScoped<ILogisticsSubcontractDeliveryNetWeightReadPortV1, LogisticsSubcontractDeliveryNetWeightReadPort>();
+        services.AddScoped<ILogisticsSubcontractOrderDeliveryReadPortV1, LogisticsSubcontractOrderDeliveryReadPortV1>();
         services.TryAddSingleton(new LogisticsCustomerReturnBindingsV1(
             LogisticsPermissionManifestV1.CustomerReturnsRequest,
             LogisticsPermissionManifestV1.CustomerReturnsDecision,
@@ -120,6 +132,13 @@ public static class LogisticsModuleExtensions
             LogisticsPermissionManifestV1.WeighingDifferencesApprove,
             LogisticsPermissionManifestV1.WeighingDifferencesRead));
         services.AddScoped<ILogisticsWeighingDifferenceServiceV1, LogisticsWeighingDifferenceService>();
+        // W1-A (AI-D31, AI-D32, YOL-D18): read-only Work inbox sources over Logistics's own pending approvals. They decide nothing.
+        services.AddScoped<WorkInbox.LogisticsWorkInboxFence>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.LogisticsDispatchNoteWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.LogisticsPlanExcessWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.LogisticsWeighingDifferenceWorkInboxSourceV1>();
+        // WP6 (AI-D31, DALGA_PLANI_v2 1.4): the physical customer return acceptance as a Work inbox source.
+        services.AddScoped<IWorkInboxSourceV1, WorkInbox.LogisticsCustomerReturnWorkInboxSourceV1>();
         return services;
     }
 
@@ -137,7 +156,9 @@ public static class LogisticsModuleExtensions
         serviceProvider.GetRequiredService<TimeProvider>(),
         serviceProvider.GetService<ILogisticsRealizationTransactionRunnerV1>(),
         // STK-S27: Sales registers the shipment risk gate; without it a definite shipment answers 503 (L-7, fail-closed).
-        serviceProvider.GetService<ISalesShipmentRiskGateReadPortV1>());
+        serviceProvider.GetService<ISalesShipmentRiskGateReadPortV1>(),
+        // WP4 (SAT-D475): Sales registers the over-delivery gate; without it a definite shipment answers 503 (fail-closed).
+        serviceProvider.GetService<ISalesOverDeliveryGatePortV1>());
 
     /// <summary>Applies Logistics's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializeLogisticsModuleAsync(this IServiceProvider services, CancellationToken cancellationToken = default)

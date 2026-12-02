@@ -10,10 +10,14 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { matchPath } from 'react-router'
-import { CAPABILITY, CAPABILITY_ROUTE } from './capabilities'
-import { SALES_CAPABILITY, SALES_POOL_CAPABILITY_ID, SALES_POOL_ROUTE, SALES_ROUTE, salesDetailPath } from '../sales/capabilities'
-import { CAPABILITY_NAV_LABEL, NAV_CAPABILITIES, NAV_GROUPS } from './navigation'
+import { matchPath, matchRoutes } from 'react-router'
+import { CAPABILITY, CAPABILITY_ROUTE, CAPABILITY_NAV_LABEL } from './capabilities'
+import { SALES_WORK_DECISION_CAPABILITY, SALES_WORK_DECISION_ROUTE, SALES_CAPABILITY, SALES_POOL_CAPABILITY_ID, SALES_POOL_ROUTE, SALES_ROUTE, salesDetailPath } from '../sales/capabilities'
+import { shellRoutes } from './router'
+import { workRoutes } from '../work/workRoutes'
+import { WORK_ROUTE } from '../work/workText'
+import { WORK_MANAGEMENT_ROUTE } from '../work/WorkManagementPage'
+import { NAV_CAPABILITIES, NAV_GROUPS } from './navigation'
 
 describe('shell ↔ Sales lane capability ids', () => {
   it('mounts the standalone official cancellation route without the invoice list or price capability', () => {
@@ -22,6 +26,25 @@ describe('shell ↔ Sales lane capability ids', () => {
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesOfficialInvoiceCancellation]).toBe('Resmî fatura iptal kaydı')
     expect(NAV_CAPABILITIES).toContain(CAPABILITY.salesOfficialInvoiceCancellation)
     expect(NAV_GROUPS.find((group) => group.id === 'sales')?.entries).toContain(CAPABILITY.salesOfficialInvoiceCancellation)
+  })
+
+  it.each(['customerReturn', 'contractDiscount', 'riskException', 'overDeliveryRequest', 'discount', 'quoteConversion', 'request', 'order', 'invoice', 'subcontractInvoice'] as const)('mounts the Sales %s purpose route exactly once ahead of the legacy generic detail', key => {
+    const capability = SALES_WORK_DECISION_CAPABILITY[key]
+    const path = SALES_WORK_DECISION_ROUTE[key]
+    expect(Object.values(CAPABILITY)).toContain(capability)
+    expect(CAPABILITY_ROUTE[capability]).toBe(path)
+    expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+    expect(NAV_CAPABILITIES).not.toContain(capability)
+    const mounted = workRoutes.filter(route => route.path === path.slice(1))
+    expect(mounted).toHaveLength(1)
+    const url = path.replace(':approvalId', 'cccccccc-0000-4000-8000-0000000000f1')
+    // Both patterns match; static Sales kind must beat legacy :kind and the catch-all.
+    expect(matchPath(WORK_ROUTE.approvalDetail, url)).not.toBeNull()
+    expect(matchRoutes(shellRoutes, url)?.at(-1)?.route).toBe(mounted[0])
+    for (const staticPath of [WORK_ROUTE.queue, WORK_MANAGEMENT_ROUTE]) {
+      expect(matchPath(path, staticPath)).toBeNull()
+      expect(matchRoutes(shellRoutes, staticPath)?.at(-1)?.route.path).toBe(staticPath.slice(1))
+    }
   })
 
   it('declares the same three ids the lane does', () => {
@@ -37,6 +60,7 @@ describe('shell ↔ Sales lane capability ids', () => {
     // UI-20: the two S-01 pool LISTS are named in the sidebar too (their routes stay the lane's pool gates).
     const laneRoutedIds = [
       ...(Object.values(SALES_CAPABILITY) as string[]).filter((id) => id !== SALES_CAPABILITY.ordersApprove),
+      ...Object.values(SALES_WORK_DECISION_CAPABILITY),
       SALES_POOL_CAPABILITY_ID.requestsList,
       SALES_POOL_CAPABILITY_ID.quotesList,
     ]
@@ -131,4 +155,64 @@ describe('shell ↔ Sales lane capability ids', () => {
     expect(NAV_CAPABILITIES).not.toContain(SALES_POOL_CAPABILITY_ID.quotesCreate)
     expect(matchPath(CAPABILITY_ROUTE[CAPABILITY.salesDraftsDetail], SALES_POOL_ROUTE.requests)).toBeNull()
   })
+})
+
+it('retains the native request detail path beside the new purpose without granting browse through the purpose',()=>{
+ expect(SALES_WORK_DECISION_ROUTE.request).toBe('/onaylarim/sales.request.v1/:approvalId')
+ expect(SALES_POOL_ROUTE.requestDetail).toBe('/satis/talepler/:requestId')
+ expect(SALES_WORK_DECISION_CAPABILITY.request).not.toBe(SALES_POOL_CAPABILITY_ID.requestsDetail)
+ expect(matchRoutes(shellRoutes,'/satis/talepler/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('satis/talepler/:requestId')
+})
+
+it('retains the native quote detail path and separates its browse capability from conversion decisions',()=>{
+ expect(SALES_WORK_DECISION_ROUTE.quoteConversion).toBe('/onaylarim/sales.quote-conversion-request.v1/:approvalId')
+ expect(SALES_POOL_ROUTE.quoteDetail).toBe('/satis/teklifler/:quoteId')
+ expect(SALES_WORK_DECISION_CAPABILITY.quoteConversion).not.toBe(SALES_POOL_CAPABILITY_ID.quotesDetail)
+ expect(matchRoutes(shellRoutes,'/satis/teklifler/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('satis/teklifler/:quoteId')
+})
+
+
+it('mounts one standalone Floor purpose beside its unchanged native detail route without navigation grants',()=>{
+ expect(SALES_WORK_DECISION_CAPABILITY.priceFloor).toBe('sales.price-floor-exception.work-decision')
+ expect(SALES_WORK_DECISION_ROUTE.priceFloor).toBe('/onaylarim/sales.price-floor-exception.v1/:approvalId')
+ expect(CAPABILITY_ROUTE[CAPABILITY.salesPriceFloorWorkDecision]).toBe(SALES_WORK_DECISION_ROUTE.priceFloor)
+ expect(NAV_CAPABILITIES).not.toContain(CAPABILITY.salesPriceFloorWorkDecision)
+ expect(matchRoutes(shellRoutes,'/onaylarim/sales.price-floor-exception.v1/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('onaylarim/sales.price-floor-exception.v1/:approvalId')
+ expect(matchRoutes(shellRoutes,'/satis/siparisler/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('satis/siparisler/:draftId')
+})
+
+
+it('retains the native order detail route beside the standalone Discount purpose without a browse grant',()=>{
+ expect(SALES_WORK_DECISION_CAPABILITY.discount).toBe('sales.discount-exception.work-decision')
+ expect(SALES_WORK_DECISION_ROUTE.discount).toBe('/onaylarim/sales.discount-exception.v1/:approvalId')
+ expect(CAPABILITY_ROUTE[CAPABILITY.salesDiscountWorkDecision]).toBe(SALES_WORK_DECISION_ROUTE.discount)
+ expect(NAV_CAPABILITIES).not.toContain(CAPABILITY.salesDiscountWorkDecision)
+ expect(matchRoutes(shellRoutes,'/onaylarim/sales.discount-exception.v1/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('onaylarim/sales.discount-exception.v1/:approvalId')
+ expect(matchRoutes(shellRoutes,'/satis/siparisler/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('satis/siparisler/:draftId')
+})
+
+it('publishes the numbered over-delivery request purpose without granting native order browsing or changing its legacy route',()=>{
+ expect(SALES_WORK_DECISION_CAPABILITY.overDeliveryRequest).toBe('sales.over-delivery-request.work-decision')
+ expect(SALES_WORK_DECISION_ROUTE.overDeliveryRequest).toBe('/onaylarim/sales.over-delivery-request.v1/:approvalId')
+ expect(CAPABILITY_ROUTE[CAPABILITY.salesOverDeliveryRequestWorkDecision]).toBe(SALES_WORK_DECISION_ROUTE.overDeliveryRequest)
+ expect(NAV_CAPABILITIES).not.toContain(CAPABILITY.salesOverDeliveryRequestWorkDecision)
+ expect(matchRoutes(shellRoutes,'/onaylarim/sales.over-delivery-request.v1/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('onaylarim/sales.over-delivery-request.v1/:approvalId')
+ expect(matchRoutes(shellRoutes,'/satis/siparisler/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('satis/siparisler/:draftId')
+})
+
+it('keeps the native risk control/order route separate from the standalone price-free Risk purpose',()=>{
+ expect(SALES_WORK_DECISION_CAPABILITY.riskException).toBe('sales.risk-exception.work-decision');expect(SALES_WORK_DECISION_ROUTE.riskException).toBe('/onaylarim/sales.risk-exception.v1/:approvalId')
+ expect(matchRoutes(shellRoutes,'/satis/siparisler/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('satis/siparisler/:draftId')
+ expect(NAV_CAPABILITIES).not.toContain(SALES_WORK_DECISION_CAPABILITY.riskException)
+})
+
+
+it('publishes exactly one quantity-only remainder purpose beside the unchanged native order route',()=>{
+ expect(SALES_WORK_DECISION_CAPABILITY.remainderChange).toBe('sales.remainder-change.work-decision')
+ expect(SALES_WORK_DECISION_ROUTE.remainderChange).toBe('/onaylarim/sales.remainder-change.v1/:approvalId')
+ expect(CAPABILITY_ROUTE[CAPABILITY.salesRemainderChangeWorkDecision]).toBe(SALES_WORK_DECISION_ROUTE.remainderChange)
+ expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesRemainderChangeWorkDecision]).toBe('')
+ expect(NAV_CAPABILITIES).not.toContain(CAPABILITY.salesRemainderChangeWorkDecision)
+ expect(matchRoutes(shellRoutes,'/onaylarim/sales.remainder-change.v1/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('onaylarim/sales.remainder-change.v1/:approvalId')
+ expect(matchRoutes(shellRoutes,'/satis/siparisler/cccccccc-0000-4000-8000-0000000000f1')?.at(-1)?.route.path).toBe('satis/siparisler/:draftId')
 })

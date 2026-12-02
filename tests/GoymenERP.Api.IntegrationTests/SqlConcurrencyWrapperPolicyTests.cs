@@ -3,6 +3,8 @@ using GoymenERP.Api.ManufacturingRuntime;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Infrastructure;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using GoymenERP.Modules.Work.Infrastructure.Delegations;
+using GoymenERP.Modules.Sales.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -47,8 +49,15 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         Assert.Equal(shape is 0 or 1 || number is 1205 or 1222,
             FinanceTreasuryTransaction.IsTreasuryDatabaseFailure(error));
         Assert.Equal(number == 1205, AccountingStore.IsPeriodTransactionDeadlock(error));
+        Assert.Equal(number == 1205, AccountingFiscalCorrectionStoreV1.IsFiscalCorrectionDeadlock(error));
         Assert.Equal(number is 1205 or 1222, ManufacturingCostGenerationHost.IsCostGenerationSqlConcurrencyFailure(error));
         Assert.Equal(number == 1205, InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(error));
+        // A bounded native lease wait (1222) is the same retryable concurrent change as a deadlock victim for Work delegation.
+        Assert.Equal(number is 1205 or 1222, WorkDelegationServiceV1.IsDelegationDeadlock(error));
+        Assert.Equal(number, SalesStore.SqlNumber(error));
+        Assert.Equal(number == 1205, InventoryPurchaseInvoiceCostStoreV1.IsUnorderedBaseUnitDeadlock(error));
+        Assert.Equal(number == 1205, FinanceCashAccountService.IsCashDecisionDeadlock(error));
+        Assert.Equal(number == 1205, FinanceBankAccountService.IsBankApprovalDeadlock(error));
     }
 
     [Fact]
@@ -68,18 +77,30 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         {
             Assert.False(FinanceTreasuryTransaction.IsTreasuryDatabaseFailure(error));
             Assert.False(AccountingStore.IsPeriodTransactionDeadlock(error));
+            Assert.False(AccountingFiscalCorrectionStoreV1.IsFiscalCorrectionDeadlock(error));
             Assert.False(ManufacturingCostGenerationHost.IsCostGenerationSqlConcurrencyFailure(error));
             Assert.False(InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(error));
+            Assert.False(WorkDelegationServiceV1.IsDelegationDeadlock(error));
+            Assert.Null(SalesStore.SqlNumber(error));
+            Assert.False(InventoryPurchaseInvoiceCostStoreV1.IsUnorderedBaseUnitDeadlock(error));
+            Assert.False(FinanceCashAccountService.IsCashDecisionDeadlock(error));
+            Assert.False(FinanceBankAccountService.IsBankApprovalDeadlock(error));
         });
         var ordinarySave = new DbUpdateException("SENTETIK non-SQL save");
         Assert.True(FinanceTreasuryTransaction.IsTreasuryDatabaseFailure(ordinarySave));
         Assert.False(AccountingStore.IsPeriodTransactionDeadlock(ordinarySave));
+        Assert.False(AccountingFiscalCorrectionStoreV1.IsFiscalCorrectionDeadlock(ordinarySave));
         Assert.False(ManufacturingCostGenerationHost.IsCostGenerationSqlConcurrencyFailure(ordinarySave));
         Assert.False(InventorySubcontractAllocationReleaseStoreV1.IsSubcontractReleaseDeadlock(ordinarySave));
+        Assert.False(WorkDelegationServiceV1.IsDelegationDeadlock(ordinarySave));
+        Assert.Null(SalesStore.SqlNumber(ordinarySave));
+        Assert.False(InventoryPurchaseInvoiceCostStoreV1.IsUnorderedBaseUnitDeadlock(ordinarySave));
+        Assert.False(FinanceCashAccountService.IsCashDecisionDeadlock(ordinarySave));
+        Assert.False(FinanceBankAccountService.IsBankApprovalDeadlock(ordinarySave));
     }
 
     // Same installed-SqlClient construction pattern as the existing deterministic Logistics deadlock fixture.
-    private static SqlException SqlFailure(int number)
+    internal static SqlException SqlFailure(int number)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         var error = typeof(SqlError).GetConstructor(hidden,

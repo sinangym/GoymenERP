@@ -9,6 +9,19 @@ namespace GoymenERP.Inventory.UnitTests;
 public sealed class MaterialLabelTests
 {
     [Fact]
+    public void Base_unit_label_preserves_the_same_heat_coil_and_documents_as_the_native_label_constructor()
+    {
+        var binding = new GoymenERP.Modules.Inventory.Domain.Quantities.StockBaseUnitBindingV1(
+            CompanyA, Guid.NewGuid(), Guid.NewGuid(), 1, 0);
+        var label = MaterialLabel.InBaseUnit(Label1, CompanyA, CodeOf(Label1), BandProduct, Lot1,
+            "1", binding, ["MTC"], "SENTETIK-HEAT", "SENTETIK-COIL");
+        Assert.Equal(("SENTETIK-HEAT", "SENTETIK-COIL"), (label.HeatNumber, label.CoilNumber));
+        Assert.Equal(binding, label.BaseUnitBinding); Assert.Equal("MTC", Assert.Single(label.RequiredDocuments));
+        Assert.Equal((Label1, CompanyA, BandProduct, Lot1, "1"),
+            (label.Id, label.CompanyId, label.ProductId, label.LotId, label.ProductVersion));
+    }
+
+    [Fact]
     public void Classification_is_explicit_and_legacy_labels_remain_unknown()
     {
         var label = new MaterialLabel(Label1, CompanyA, CodeOf(Label1), BandProduct, Lot1);

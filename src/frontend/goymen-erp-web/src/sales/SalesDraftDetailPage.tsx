@@ -53,6 +53,7 @@
 import { useContext, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { RecordNotesSection } from '../work/RecordNotesSection'
 import { fetchDraftDetail, sendDraftCommand } from './api'
 import { orderUnitCodes } from './unitNames'
 import { UnitName } from './UnitName'
@@ -151,6 +152,7 @@ import { SalesOrderDocumentsWorkspace } from './SalesOrderDocumentsWorkspace'
 import { SalesOrderInvoices } from './SalesInvoiceFinalization'
 import { SubcontractInvoiceCreate } from './SubcontractInvoiceCreate'
 import { SubcontractInvoiceLifecycle } from './SubcontractInvoiceLifecycle'
+import { SalesOrderSignedApprovals } from './SalesOrderSignedApprovals'
 import { SalesOrderPdfAction } from './SalesOrderPdfAction'
 import styles from './SalesDraftDetailPage.module.css'
 import { KilogramsPerUnitConflictWarning } from './KilogramsPerUnitConflictWarning'
@@ -239,6 +241,7 @@ export function SalesDraftDetailPage() {
     )
   }
   return (
+    <>
     <DraftView
       detail={outcome.data}
       canOpenParty={hasCapability(shell, CAPABILITY.cariPartiesDetail)}
@@ -256,12 +259,16 @@ export function SalesDraftDetailPage() {
       onTabChange={changeTab}
       pdfAction={
         companyId !== null && outcome.data.draft.companyId === companyId ? (
-          <SalesOrderPdfAction
+          <><SalesOrderPdfAction
+            securityBinding={JSON.stringify(boundary.capture())}
             key={`pdf:${namespace ?? ''}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
             draftId={outcome.data.draft.id}
             companyId={companyId}
             documentNo={outcome.data.draft.documentNo}
-          />
+          /><SalesOrderPdfAction variant="contract"
+            securityBinding={JSON.stringify(boundary.capture())}
+            draftId={outcome.data.draft.id} companyId={companyId} documentNo={outcome.data.draft.documentNo}
+          /></>
         ) : null
       }
       invoices={
@@ -293,6 +300,8 @@ export function SalesDraftDetailPage() {
       }
       documents={
         namespace !== null && companyId !== null && outcome.data.draft.companyId === companyId ? (
+          <><SalesOrderSignedApprovals orderId={outcome.data.draft.id} companyId={companyId} namespace={namespace}
+            entryGeneration={shell.routeEntryGeneration} onRecorded={() => void queryClient.invalidateQueries({ queryKey })} />
           <SalesOrderDocumentsWorkspace
             key={`documents:${namespace}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
             orderId={outcome.data.draft.id}
@@ -302,7 +311,7 @@ export function SalesDraftDetailPage() {
             companyId={companyId}
             namespace={namespace}
             entryGeneration={shell.routeEntryGeneration}
-          />
+          /></>
         ) : null
       }
       statusAxes={
@@ -462,6 +471,7 @@ export function SalesDraftDetailPage() {
       allocations={
         namespace !== null && companyId !== null ? (
           <SalesDraftAllocationPanel
+            actorId={shell.activeContext?.userId ?? null}
             enabled={outcome.data.draft.approvalState === APPROVAL_STATE.approved
               && !isTerminalState(outcome.data.draft.state)
               && hasCapability(shell, INVENTORY_PHYSICAL_ALLOCATION_WRITE_CAPABILITY)}
@@ -558,6 +568,11 @@ export function SalesDraftDetailPage() {
         )
       }
     />
+      {/* W1-C: notes on this draft; the server answers readability, write permission and mentions. */}
+      {companyId !== null && outcome.data.draft.companyId === companyId ? (
+        <RecordNotesSection recordType="sales-order-draft" recordId={outcome.data.draft.id} />
+      ) : null}
+    </>
   )
 }
 

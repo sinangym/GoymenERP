@@ -14,6 +14,7 @@
  */
 
 export const ACCOUNTING_CAPABILITY = {
+  fiscalClassificationsManage: 'accounting.fiscal-classifications.manage',
   invoicedShipmentPrepare: 'accounting.invoiced-shipment-costs.prepare',
   invoicedShipmentApprove: 'accounting.invoiced-shipment-costs.approve',
   invoicedShipmentReverse: 'accounting.invoiced-shipment-costs.reverse',
@@ -49,6 +50,18 @@ export const ACCOUNTING_CAPABILITY = {
   normalDraftDetail: 'accounting.normal-journal-drafts.detail',
   /** ACC-V1 — read and approve a company draft with the narrow approval permission. */
   normalDraftApprove: 'accounting.normal-journal-drafts.approve',
+  manufacturingCostDifferenceWorkDecision: 'accounting.manufacturing-cost-difference.work-decision',
+  invoiceLineCogsCorrectionWorkDecision: 'accounting.invoice-line-cogs-correction.work-decision',
+  inventoryCostCancellationWorkDecision: 'accounting.inventory-cost-cancellation.work-decision',
+  sourceVoucherWorkDecision: 'accounting.source-voucher.work-decision',
+  invoicedShipmentCostWorkDecision: 'accounting.invoiced-shipment-cost.work-decision',
+  purchaseCostDifferenceWorkDecision: 'accounting.purchase-cost-difference.work-decision',
+  postingMappingWorkDecision: 'accounting.posting-mapping.work-decision',
+  approvedSourceCatalogWorkDecision: 'accounting.approved-source-catalog.work-decision',
+  journalReversalWorkDecision: 'accounting.journal-reversal.work-decision',
+  periodOpeningWorkDecision: 'accounting.period-opening.work-decision',
+  periodReopeningWorkDecision: 'accounting.period-reopening.work-decision',
+  normalDraftWorkDecision: 'accounting.normal-journal-draft.work-decision',
   /** M-01 Muhasebe Kontrol Merkezi — the posting queues, read-only. */
   postingQueues: 'accounting.posting-queues',
   /** M-06 Mizan — posted journal aggregates, read-only. */
@@ -64,6 +77,7 @@ export const ACCOUNTING_CAPABILITY = {
 export type AccountingCapabilityId = (typeof ACCOUNTING_CAPABILITY)[keyof typeof ACCOUNTING_CAPABILITY]
 
 export const ACCOUNTING_ROUTE = {
+  fiscalClassifications: '/muhasebe/mali-siniflandirma',
   invoicedShipmentPrepare: '/muhasebe/sevk-smm-hazirla',
   invoicedShipmentApprove: '/muhasebe/sevk-smm-onay',
   invoicedShipmentReverse: '/muhasebe/sevk-smm-ters-kayit',
@@ -84,6 +98,18 @@ export const ACCOUNTING_ROUTE = {
   normalDraftCreate: '/muhasebe/normal-fisler/yeni',
   normalDraftDetail: '/muhasebe/normal-fisler/:draftId',
   normalDraftApprove: '/muhasebe/normal-fis-onay/:draftId',
+  manufacturingCostDifferenceWorkDecision: '/onaylarim/accounting.manufacturing-cost-difference.v1/:approvalId',
+  invoiceLineCogsCorrectionWorkDecision: '/onaylarim/accounting.invoice-line-cogs-correction.v1/:approvalId',
+  inventoryCostCancellationWorkDecision: '/onaylarim/accounting.inventory-cost-cancellation.v1/:approvalId',
+  sourceVoucherWorkDecision: '/onaylarim/accounting.source-voucher.v1/:approvalId',
+  invoicedShipmentCostWorkDecision: '/onaylarim/accounting.invoiced-shipment-cost.v1/:approvalId',
+  purchaseCostDifferenceWorkDecision: '/onaylarim/accounting.purchase-cost-difference.v1/:approvalId',
+  postingMappingWorkDecision: '/onaylarim/accounting.posting-mapping.v1/:approvalId',
+  approvedSourceCatalogWorkDecision: '/onaylarim/accounting.approved-source-catalog.v1/:approvalId',
+  journalReversalWorkDecision: '/onaylarim/accounting.journal-reversal.v1/:approvalId',
+  periodOpeningWorkDecision: '/onaylarim/accounting.period-opening.v1/:approvalId',
+  periodReopeningWorkDecision: '/onaylarim/accounting.period-reopening.v1/:approvalId',
+  normalDraftWorkDecision: '/onaylarim/accounting.normal-journal-draft.v1/:approvalId',
   postingQueues: '/muhasebe/kontrol',
   trialBalance: '/muhasebe/mizan',
   accountPlan: '/muhasebe/hesap-plani',

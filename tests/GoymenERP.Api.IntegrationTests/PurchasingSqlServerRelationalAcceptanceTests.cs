@@ -445,6 +445,23 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public static Owners For(Guid company) => new(company, Guid.NewGuid(), Guid.NewGuid());
     }
 
+    // EF Core clears Database.CurrentTransaction as soon as an owned transaction commits, so a committed
+    // SqlTransaction is never observable through it. The first fence that sees no transaction after one
+    // was observed is the post-commit release fence; a still-open completed transaction also counts.
+    private sealed class PostCommitDetector
+    {
+        private bool observed;
+        public bool Reached(PurchasingDbContext database)
+        {
+            if (database.Database.CurrentTransaction is { } transaction)
+            {
+                observed = true;
+                return Microsoft.EntityFrameworkCore.Storage.DbContextTransactionExtensions.GetDbTransaction(transaction).Connection is null;
+            }
+            return observed;
+        }
+    }
+
     private sealed class BarrierInterceptor(Barrier barrier) : SaveChangesInterceptor
     {
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
@@ -524,6 +541,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             {
                 builder.AddInterceptors(extra);
             }
+            if (extra is PurchasingGuardedFinalReleaseProbe release)
+                builder.LogTo(_ => release.Disposed(), [RelationalEventId.TransactionDisposed]);
 
             PurchasingDbContext dbContext = new PurchasingDbContext(builder.Options, companyContext);
             numberAuthority ??= new NumberTestAuthority();
@@ -573,6 +592,20 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
             await command.ExecuteNonQueryAsync();
         }
+
+        // Test-only storage corruption: the append-only trigger correctly rejects every application write, so a
+        // tampered-evidence scenario must bypass it for exactly this statement and restore it in the same batch.
+        public Task TamperAuditEvidenceAsync(string sql, params (string Name, object Value)[] parameters) => ExecuteAsync($"""
+            ALTER TABLE [audit].[AuditEvents] DISABLE TRIGGER [TR_AuditEvents_RejectUpdateDelete];
+            BEGIN TRY
+                {sql};
+            END TRY
+            BEGIN CATCH
+                ALTER TABLE [audit].[AuditEvents] ENABLE TRIGGER [TR_AuditEvents_RejectUpdateDelete];
+                THROW;
+            END CATCH;
+            ALTER TABLE [audit].[AuditEvents] ENABLE TRIGGER [TR_AuditEvents_RejectUpdateDelete];
+            """, parameters);
 
         public async ValueTask DisposeAsync()
         {

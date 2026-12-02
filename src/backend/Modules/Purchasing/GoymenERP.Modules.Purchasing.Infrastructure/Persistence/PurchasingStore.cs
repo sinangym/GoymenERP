@@ -28,7 +28,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 /// </summary>
 public sealed partial class PurchasingStore(PurchasingDbContext dbContext, ICompanyContext companyContext, IAuditEventCollector auditEvents, TimeProvider timeProvider,
     ISettingsDocumentNumberSeriesV1? documentNumbers = null, ICurrentUser? numberUser = null,
-    IErpAuthorityRevalidationService? numberAuthority = null)
+    IErpAuthorityRevalidationService? numberAuthority = null, IAuditTransactionWriterV1? decisionAuditWriter = null)
     : IPurchasingStore
 {
     private const string RequestEntityType = "Purchasing.PurchaseRequest";
@@ -124,9 +124,62 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             PurchasingWriteOutcome.Recorded, envelope.CorrelationId.Trim());
     }
 
-    public async Task<PurchasingRequestStoreResult?> MutateRequestAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
+    public Task<PurchasingRequestStoreResult?> MutateRequestAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
         Guid requestId, Action<PurchaseRequest, PurchaseRequestBindingFacts, DateTimeOffset> mutate, PurchasingMutationAudit audit,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        MutateRequestCoreAsync(envelope, requestHash, commandName, requestId, mutate, audit, null, cancellationToken);
+
+    public async Task<PurchasingRequestStoreResult?> MutateRequestGuardedAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
+        Guid requestId, Action<PurchaseRequest, PurchaseRequestBindingFacts, DateTimeOffset> mutate, PurchasingMutationAudit audit,
+        Func<CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(beforeWrite);
+        // Refuse caller-owned work before authority/replay reads and outside owned cleanup.
+        RequireCleanEntry();
+        var companyId = RequireResolvedCompany();
+        async Task Fence(CancellationToken token)
+        {
+            if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Company context changed.");
+            await beforeWrite(token);
+            if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Company context changed.");
+        }
+        await Fence(cancellationToken);
+        // An authority callback may have staged caller-owned work while awaited. Never adopt or clear it.
+        RequireCleanEntry();
+        var completed = await RunCoreAsync();
+        // Release is outside both transaction disposal and rollback/cleanup handlers.
+        await Fence(cancellationToken);
+        return completed;
+
+        void RequireCleanEntry()
+        {
+            if (System.Transactions.Transaction.Current is not null || !dbContext.Database.IsRelational()
+                || dbContext.Database.CurrentTransaction is not null || dbContext.ChangeTracker.HasChanges()
+                || decisionAuditWriter?.HasPendingDrafts == true)
+                throw new PurchasingServiceException(503, "service_unavailable");
+        }
+
+        async Task<PurchasingRequestStoreResult?> RunCoreAsync()
+        {
+            await using var owned = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                var result = await MutateRequestCoreAsync(envelope, requestHash, commandName, requestId, mutate, audit, Fence, cancellationToken);
+                await Fence(cancellationToken);
+                await owned.CommitAsync(cancellationToken);
+                return result;
+            }
+            catch
+            {
+                dbContext.ChangeTracker.Clear();
+                throw;
+            }
+        }
+    }
+
+    private async Task<PurchasingRequestStoreResult?> MutateRequestCoreAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
+        Guid requestId, Action<PurchaseRequest, PurchaseRequestBindingFacts, DateTimeOffset> mutate, PurchasingMutationAudit audit,
+        Func<CancellationToken, Task>? beforeWrite, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mutate);
         RequireEnvelope(envelope);
@@ -151,6 +204,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             }
 
             var stored = await FindRequestAsync(recordedId, cancellationToken) ?? throw new InvalidOperationException("Kayıtlı denemenin talebi bulunamadı.");
+            if (beforeWrite is not null) await beforeWrite(cancellationToken);
             return new PurchasingRequestStoreResult(stored, PurchasingWriteOutcome.Replayed, attempt.CorrelationId);
         }
 
@@ -184,6 +238,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             throw new InvalidOperationException("Bir komut tam olarak bir sürüm ilerletir ve satır eklemez.");
         }
 
+        // WP8/WP3: all awaited owner reads are finished. The detached domain object may have changed,
+        // but no tracked header, attempt or audit is staged until the caller's fresh fence passes.
+        if (beforeWrite is not null) await beforeWrite(cancellationToken);
         row.Status = (int)request.Status;
         row.Version = request.Version;
         row.UpdatedAtUtc = request.UpdatedAtUtc;
@@ -278,6 +335,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         }
 
         if (order.Status != PurchaseOrderStatus.Draft || order.Lines.Count == 0 || order.Acceptances.Count > 0
+            || order.ServiceMemberships.Count != 0
             || order.Lines.Any(line => line.Kind != PurchaseOrderLineKind.General))
         {
             throw new ArgumentException("Yeni sipariş genel satırlı bir taslaktır; kabul payı ve teknik kırılımı olamaz.", nameof(build));
@@ -388,6 +446,142 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             PurchasingWriteOutcome.Recorded, envelope.CorrelationId.Trim());
     }
 
+    public Task<PurchasingOrderStoreResult?> MutateOrderGuardedAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
+        Guid orderId, Action<PurchaseOrder, DateTimeOffset> mutate, PurchasingMutationAudit audit,
+        Func<CancellationToken, Task> freshDecisionFence, CancellationToken cancellationToken = default) =>
+        MutateOrderGuardedCoreAsync(envelope, requestHash, commandName, orderId, mutate, audit, freshDecisionFence, null, cancellationToken);
+
+    private async Task<PurchasingOrderStoreResult?> MutateOrderGuardedCoreAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
+        Guid orderId, Action<PurchaseOrder, DateTimeOffset> mutate, PurchasingMutationAudit audit,
+        Func<CancellationToken, Task> freshDecisionFence, MixedApprovalExecution? mixed, CancellationToken cancellationToken, MixedMembershipExecution? admission = null, MixedSupplierRevisionExecution? revision = null, MixedServicePriceExecution? servicePrices = null)
+    {
+        ArgumentNullException.ThrowIfNull(freshDecisionFence);
+        MixedOwnedExecution? boundary = mixed ?? (MixedOwnedExecution?)admission ?? revision ?? (MixedOwnedExecution?)servicePrices;
+        if (commandName != PurchasingCommands.OrderApproveV1 && (admission is null || commandName != PurchaseMixedOrderMembershipV1.Command)
+            && (revision is null || commandName != PurchasingCommands.OrderSupplierReviseV1)
+            && (servicePrices is null || commandName != PurchaseMixedServicePriceIntentV1.Command))
+            throw new ArgumentException("Guarded order decision is native approval only.", nameof(commandName));
+        // The guard precedes all reads/callbacks, including replay, and remains outside cleanup of owned work.
+        if (System.Transactions.Transaction.Current is not null || !dbContext.Database.IsRelational()
+            || dbContext.Database.CurrentTransaction is not null || dbContext.ChangeTracker.HasChanges()
+            || decisionAuditWriter?.HasPendingDrafts == true)
+            throw new InvalidOperationException("Order approval requires its own clean Purchasing transaction.");
+        var companyId = RequireResolvedCompany();
+        async Task Fence(CancellationToken token)
+        {
+            if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Company context changed.");
+            await freshDecisionFence(token);
+            if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Company context changed.");
+        }
+        if (boundary is not null)
+        {
+            await Fence(cancellationToken);
+            // A token-ignoring authority may have returned with caller-owned work. Never adopt or clear it.
+            if (!CleanMixedPreviewEntry()) throw new PurchasingServiceException(503, "service_unavailable");
+        }
+        var completed = await RunCoreAsync();
+        // Mixed owners already perform their own final release fence after this core.
+        // The native normal approval path must also fence after transaction disposal.
+        if (boundary is null) await Fence(cancellationToken);
+        return completed;
+
+        async Task<PurchasingOrderStoreResult?> RunCoreAsync()
+        {
+            try
+            {
+                if (boundary is null) await Fence(cancellationToken);
+                await using var owned = boundary is null
+                    ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+                    : await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+                try
+                {
+                    boundary?.Enter(owned);
+                    if (admission is not null && await admission.ReplayAsync(cancellationToken))
+                    {
+                        await Fence(cancellationToken); boundary!.CommitStarted = true;
+                        await owned.CommitAsync(cancellationToken); boundary.Committed = true;
+                        await Fence(cancellationToken); return null;
+                    }
+                    if (revision is not null && await revision.ReplayAsync(cancellationToken))
+                    {
+                        await Fence(cancellationToken); boundary!.CommitStarted = true;
+                        await owned.CommitAsync(cancellationToken); boundary.Committed = true;
+                        await Fence(cancellationToken); return null;
+                    }
+                    if (servicePrices is not null && await servicePrices.ReplayAsync(cancellationToken))
+                    {
+                        await Fence(cancellationToken); boundary!.CommitStarted = true;
+                        await owned.CommitAsync(cancellationToken); boundary.Committed = true;
+                        await Fence(cancellationToken); return null;
+                    }
+                    if (mixed is not null)
+                    {
+                        mixed.Answer = await ReadMixedOriginalAsync(orderId, mixed.Request, envelope, requestHash, mixed.Fence, cancellationToken);
+                        if (mixed.Answer is not null)
+                        {
+                            await mixed.Fence(cancellationToken);
+                            mixed.CommitStarted = true;
+                            await owned.CommitAsync(cancellationToken);
+                            mixed.Committed = true;
+                            await mixed.Fence(cancellationToken);
+                            return null;
+                        }
+                    }
+                    var result = await MutateOrderCoreAsync(envelope, requestHash, commandName, orderId, mutate, participant: revision?.AllocationGuard,
+                        audit, cancellationToken, revisedCompanyAccountId: revision?.TargetAccount, freshDecisionFence: Fence, mixed: mixed, admission: admission, revision: revision, servicePrices: servicePrices);
+                    if (mixed is not null)
+                    {
+                        if (result is null) throw new PurchasingServiceException(404, "not_found");
+                        mixed.Answer = await ReadMixedOriginalAsync(orderId, mixed.Request, envelope, requestHash, mixed.Fence, cancellationToken)
+                            ?? throw new PurchasingServiceException(503, "service_unavailable");
+                        mixed.Answer = mixed.Answer with { IsReplay = false };
+                        await mixed.Fence(cancellationToken);
+                        if (decisionAuditWriter!.HasPendingDrafts || dbContext.ChangeTracker.HasChanges())
+                            throw new InvalidOperationException("Mixed approval did not flush its owned work.");
+                    }
+                    if (admission is not null) await admission.VerifySavedAsync(cancellationToken);
+                    if (revision is not null && result is null) throw new PurchasingServiceException(404, "not_found");
+                    if (revision is not null) await revision.VerifySavedAsync(cancellationToken);
+                    if (servicePrices is not null && result is null) throw new PurchasingServiceException(404, "not_found");
+                    if (servicePrices is not null) await servicePrices.VerifySavedAsync(cancellationToken);
+                    await Fence(cancellationToken);
+                    if (boundary is not null) boundary.CommitStarted = true;
+                    await owned.CommitAsync(cancellationToken);
+                    if (boundary is not null) { boundary.Committed = true; await boundary.Fence(cancellationToken); }
+                    return result;
+                }
+                catch (Exception failure)
+                {
+                    if (boundary is not null && !boundary.Committed)
+                    {
+                        boundary.OriginalFailure = failure;
+                        // A real SQL deadlock victim may already have been rolled back by the server.
+                        if (!(MixedDeadlock(failure) && owned.GetDbTransaction() is SqlTransaction { Connection: null }))
+                            await owned.RollbackAsync(CancellationToken.None);
+                        boundary.Aborted = true;
+                    }
+                    throw;
+                }
+            }
+            catch (Exception failure)
+            {
+                if (boundary is null) { dbContext.ChangeTracker.Clear(); throw; }
+                var original = boundary.OriginalFailure is { } first && !ReferenceEquals(first, failure)
+                    ? new AggregateException(first, failure) : failure;
+                try { dbContext.ChangeTracker.Clear(); decisionAuditWriter?.DiscardPending(); }
+                catch (Exception cleanup) { throw new AggregateException(original, cleanup); }
+                boundary.CleanupComplete = ReferenceEquals(boundary.OriginalFailure, failure);
+                if (!ReferenceEquals(original, failure)) throw original;
+                // Rollback/disposal can complete after authority or cancellation changes. Cleanup faults keep priority;
+                // races already perform their one fresh readonly pass, while other owned refusals need a release fence here.
+                if (boundary.Aborted && !boundary.Committed && boundary.CleanupComplete && !MixedWinnerFailure(failure))
+                { await boundary.Fence(cancellationToken); cancellationToken.ThrowIfCancellationRequested(); }
+                throw;
+            }
+            finally { if (boundary is null) decisionAuditWriter?.DiscardPending(); } // Only this attempt's drafts: caller-pending state was refused above.
+        }
+    }
+
     public Task<PurchasingOrderStoreResult?> MutateOrderAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
         Guid orderId, Action<PurchaseOrder, DateTimeOffset> mutate, PurchasingMutationAudit audit, CancellationToken cancellationToken = default) =>
         MutateOrderCoreAsync(envelope, requestHash, commandName, orderId, mutate, participant: null, audit, cancellationToken);
@@ -414,24 +608,28 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         Guid orderId, Action<PurchaseOrder, DateTimeOffset> mutate, Func<PurchaseOrder, IDbTransaction, CancellationToken, Task>? participant,
         PurchasingMutationAudit audit, CancellationToken cancellationToken,
         Func<PurchaseOrder, CancellationToken, Task>? beforeMutation = null, Guid? revisedCompanyAccountId = null,
-        Func<CancellationToken, Task>? requireStillAuthorized = null)
+        Func<CancellationToken, Task>? requireStillAuthorized = null,
+        Func<CancellationToken, Task>? freshDecisionFence = null, MixedApprovalExecution? mixed = null, MixedMembershipExecution? admission = null, MixedSupplierRevisionExecution? revision = null, MixedServicePriceExecution? servicePrices = null)
     {
         ArgumentNullException.ThrowIfNull(mutate);
         RequireEnvelope(envelope);
         RequireHash(requestHash);
-        RequireCommand(commandName);
+        if (admission is null && servicePrices is null) RequireCommand(commandName);
+        else if (servicePrices is not null ? commandName != PurchaseMixedServicePriceIntentV1.Command : commandName != PurchaseMixedOrderMembershipV1.Command) throw new InvalidOperationException("Invalid membership marker.");
         RequireAudit(audit);
-        if (!PurchasingCommands.IsOrderMutation(commandName))
+        if (!PurchasingCommands.IsOrderMutation(commandName) && admission is null && servicePrices is null)
         {
             throw new ArgumentException("Yalnız onay, kalan iptali, termin, satır kapanışı ve kur komutları bir siparişi değiştirir.", nameof(commandName));
         }
 
+        var ownerReadFence = mixed?.Fence ?? admission?.Fence ?? revision?.Fence ?? servicePrices?.Fence;
         var companyId = RequireResolvedCompany();
         var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
         var actorId = envelope.ActorId.Trim();
-        var attempt = await FindAttemptAsync(commandName, keyHash, cancellationToken);
+        var attempt = await ReadMixedOwnerAsync(() => FindAttemptAsync(commandName, keyHash, cancellationToken), ownerReadFence, cancellationToken);
         if (attempt is not null)
         {
+            if (mixed is not null || admission is not null || revision is not null || servicePrices is not null) throw Refused(PurchasingStoreCodes.ConcurrentChange, "The original mixed attempt must be read through its immutable receipt.");
             RequireSameContent(attempt, actorId, requestHash);
             if (attempt.Outcome != AttemptOutcomeRecorded || attempt.OrderId is not { } recordedId)
             {
@@ -439,6 +637,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             }
 
             var stored = await FindOrderAsync(recordedId, cancellationToken) ?? throw new InvalidOperationException("Kayıtlı denemenin siparişi bulunamadı.");
+            if (freshDecisionFence is not null) await freshDecisionFence(cancellationToken);
             return new PurchasingOrderStoreResult(stored, PurchasingWriteOutcome.Replayed, attempt.CorrelationId);
         }
 
@@ -456,31 +655,40 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         // command is rare and the order's lines are few.
         // KLN-D105: a schedule change can reorder the latest-delivery-first reduction choices. It uses these same locks,
         // so the owner schedule read remains stable until the Sales/Inventory transaction releases its purchase locks.
-        await using var lockTransaction = TakesOrderLineLocks(commandName)
+        await using var lockTransaction = TakesOrderLineLocks(commandName) || servicePrices is not null
             ? await LockOrderGeneralLinesAsync(companyId, orderId, cancellationToken,
-                PurchasingCommands.IsOrderCancellation(commandName) ? IsolationLevel.Serializable : null)
+                PurchasingCommands.IsOrderCancellation(commandName) ? IsolationLevel.Serializable : null, revision?.Fence ?? servicePrices?.Fence)
             : null;
 
         // The header and the lines are tracked (the header's version is this write's concurrency token).
-        var row = await dbContext.Orders.SingleOrDefaultAsync(candidate => candidate.Id == orderId, cancellationToken);
+        var row = await ReadMixedOwnerAsync(() => dbContext.Orders.SingleOrDefaultAsync(candidate => candidate.Id == orderId, cancellationToken), ownerReadFence, cancellationToken);
         if (row is null)
         {
             return null;
         }
 
-        var lineRows = await dbContext.OrderLines.Where(line => line.OrderId == orderId).OrderBy(line => line.LineNo).ToListAsync(cancellationToken);
-        var acceptanceRows = await dbContext.Acceptances.AsNoTracking().Where(acceptance => acceptance.OrderId == orderId)
-            .OrderBy(acceptance => acceptance.OrderVersionAfter).ThenBy(acceptance => acceptance.AcceptanceId).ToListAsync(cancellationToken);
-        var sliceRows = await dbContext.DeliverySlices.AsNoTracking().Where(slice => slice.OrderId == orderId)
-            .OrderBy(slice => slice.OrderVersionAfter).ThenBy(slice => slice.SliceNo).ToListAsync(cancellationToken);
-        var closureRows = await dbContext.LineClosureEvents.AsNoTracking().Where(closure => closure.OrderId == orderId)
-            .OrderBy(closure => closure.OrderVersionAfter).ToListAsync(cancellationToken);
-        var rateRows = await dbContext.ExchangeRateChanges.AsNoTracking().Where(rate => rate.OrderId == orderId)
-            .OrderBy(rate => rate.OrderVersionAfter).ToListAsync(cancellationToken);
-        var adjustmentRows = await dbContext.ReceiptAdjustments.AsNoTracking().Where(item => item.OrderId == orderId).ToListAsync(cancellationToken);
-        var cancellationRows = await dbContext.CancellationHistory.AsNoTracking().Where(item => item.OrderId == orderId).ToListAsync(cancellationToken);
-        var batchRows = await dbContext.ReceiptAdjustmentBatches.AsNoTracking().Where(item => item.OrderId == orderId).ToListAsync(cancellationToken);
-        var order = RestoreOrder(row, lineRows, acceptanceRows, sliceRows, closureRows, rateRows, adjustmentRows, cancellationRows, batchRows);
+        var lineRows = await ReadMixedOwnerAsync(() => dbContext.OrderLines.Where(line => line.OrderId == orderId).OrderBy(line => line.LineNo).ToListAsync(cancellationToken), ownerReadFence, cancellationToken);
+        var acceptanceRows = await ReadMixedOwnerAsync(() => dbContext.Acceptances.AsNoTracking().Where(acceptance => acceptance.OrderId == orderId)
+            .OrderBy(acceptance => acceptance.OrderVersionAfter).ThenBy(acceptance => acceptance.AcceptanceId).ToListAsync(cancellationToken), ownerReadFence, cancellationToken);
+        var sliceRows = await ReadMixedOwnerAsync(() => dbContext.DeliverySlices.AsNoTracking().Where(slice => slice.OrderId == orderId)
+            .OrderBy(slice => slice.OrderVersionAfter).ThenBy(slice => slice.SliceNo).ToListAsync(cancellationToken), ownerReadFence, cancellationToken);
+        var closureRows = await ReadMixedOwnerAsync(() => dbContext.LineClosureEvents.AsNoTracking().Where(closure => closure.OrderId == orderId)
+            .OrderBy(closure => closure.OrderVersionAfter).ToListAsync(cancellationToken), ownerReadFence, cancellationToken);
+        var rateRows = await ReadMixedOwnerAsync(() => dbContext.ExchangeRateChanges.AsNoTracking().Where(rate => rate.OrderId == orderId)
+            .OrderBy(rate => rate.OrderVersionAfter).ToListAsync(cancellationToken), ownerReadFence, cancellationToken);
+        var adjustmentRows = await ReadMixedOwnerAsync(() => dbContext.ReceiptAdjustments.AsNoTracking().Where(item => item.OrderId == orderId).ToListAsync(cancellationToken), ownerReadFence, cancellationToken);
+        var cancellationRows = await ReadMixedOwnerAsync(() => dbContext.CancellationHistory.AsNoTracking().Where(item => item.OrderId == orderId).ToListAsync(cancellationToken), ownerReadFence, cancellationToken);
+        var batchRows = await ReadMixedOwnerAsync(() => dbContext.ReceiptAdjustmentBatches.AsNoTracking().Where(item => item.OrderId == orderId).ToListAsync(cancellationToken), ownerReadFence, cancellationToken);
+        var membership = await ReadServiceMembershipsAsync([orderId], cancellationToken, ownerReadFence);
+        var restoredApproval = membership.Members.Count > 0 && row.Status != (int)PurchaseOrderStatus.Draft
+            ? await ReadMixedRestoreReceiptAsync(row, ownerReadFence, cancellationToken) : null;
+        var mixedHistory = await ReadMixedSupplierHistoryAsync(row, membership.Members.Count != 0, ownerReadFence, cancellationToken);
+        var order = RestoreOrder(row, lineRows, acceptanceRows, sliceRows, closureRows, rateRows, adjustmentRows, cancellationRows, batchRows,
+            membership.Members, membership.Prepared, restoredApproval, mixedHistory);
+        var membershipCountBefore = order.ServiceMemberships.Count;
+        var statusBefore = order.Status;
+        var mixedScheduleBefore = membershipCountBefore > 0 && statusBefore == PurchaseOrderStatus.Approved
+            ? MixedScheduleInvariant(order) : null;
         var versionBefore = order.Version;
         var rateChangeBefore = order.LastExchangeRateChange;
         var before = Snapshot(order);
@@ -489,11 +697,19 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var now = timeProvider.GetUtcNow();
         // The domain decides; a refusal leaves the tracked rows untouched (nothing below has run).
         if (beforeMutation is not null) await beforeMutation(order, cancellationToken);
+        if (servicePrices is not null) await servicePrices.PrepareAsync(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)) { DocumentNumber = row.DocumentNumber }, cancellationToken);
+        if (revision is not null) await revision.PrepareAsync(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)) { DocumentNumber = row.DocumentNumber }, cancellationToken);
+        if (admission is not null) await admission.PrepareAsync(order, row.CompanyAccountId, cancellationToken);
+        if (mixed is not null) await mixed.PrepareAsync(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)) { DocumentNumber = row.DocumentNumber }, cancellationToken);
         if (requireStillAuthorized is not null) await requireStillAuthorized(cancellationToken);
         if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Şirket bağlamı değişti.");
+        if (freshDecisionFence is not null) await freshDecisionFence(cancellationToken);
         mutate(order, now);
         if (order.Version != versionBefore + 1 || order.Id != row.Id || order.CompanyId != companyId || order.Lines.Count != lineRows.Count
-            || order.Acceptances.Count != acceptanceRows.Count)
+            || order.Acceptances.Count != acceptanceRows.Count || (admission is null ? order.ServiceMemberships.Count != membershipCountBefore : !admission.MatchesAdded(order, membershipCountBefore))
+            || (membershipCountBefore > 0 && order.Status != PurchaseOrderStatus.Draft && mixed is null
+                && !(commandName == PurchasingCommands.OrderLineScheduleV1 && statusBefore == PurchaseOrderStatus.Approved
+                    && order.Status == PurchaseOrderStatus.Approved && mixedScheduleBefore == MixedScheduleInvariant(order))))
         {
             throw new InvalidOperationException("Bir komut tam olarak bir sürüm ilerletir; satır ve kabul payı eklemez.");
         }
@@ -527,7 +743,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         if (commandName != PurchasingCommands.OrderLineScheduleV1 && !PurchasingCommands.IsLineClosure(commandName)
             && order.Status == PurchaseOrderStatus.Approved && order.SourceRequestId is { } sourceRequestId)
         {
-            await RequireSharesWithinNeedAsync(order, sourceRequestId, cancellationToken);
+            await RequireSharesWithinNeedAsync(order, sourceRequestId, cancellationToken, ownerReadFence);
         }
 
         if (participant is not null)
@@ -539,6 +755,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             await participant(order, transaction.GetDbTransaction(), cancellationToken);
         }
 
+        // The source-request approval/share owner reads have finished; no tracked order/line/attempt/audit is staged yet.
+        if (freshDecisionFence is not null) await freshDecisionFence(cancellationToken);
         var cancelsNumber = order.Status == PurchaseOrderStatus.Cancelled && row.DocumentNumber is not null && row.DocumentNumberCancelledAtUtc is null;
         if (cancelsNumber)
         {
@@ -552,7 +770,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             row.SupplierPartyId = order.SupplierPartyId;
             row.CompanyAccountId = revisedCompanyAccountId ?? throw new InvalidOperationException("Yeni cari hesabı eksik.");
         }
-        if (order.SupplierRevision > 0)
+        if (order.SupplierRevision > 0 || order.ServicePriceRevisions.Count > 0)
         {
             row.CurrentPreparedBy = order.PreparedBy;
             row.SupplierRevisionHistoryJson = PurchaseSupplierRevisionHistory.Write(order);
@@ -651,11 +869,20 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             dbContext.ExchangeRateChanges.Add(ExchangeRateChangeRow(companyId, order.Id, order.Version, rateChange, envelope.CorrelationId.Trim()));
         }
 
+        if (servicePrices is not null) await servicePrices.StageChildrenAsync(cancellationToken);
+        if (revision is not null) await revision.StageChildrenAsync(cancellationToken);
+        if (admission is not null) admission.StageMemberships(order, versionBefore);
+        if (mixed is not null) await mixed.StageChildrenAsync(cancellationToken);
         dbContext.Attempts.Add(Attempt(companyId, commandName, keyHash, requestHash, actorId, envelope, null, order.Id, now));
-        Audit(envelope, companyId, OrderEntityType, order.Id, audit.EventType, audit.Operation, versionBefore, order.Version, before, Snapshot(order), audit.Reason);
+        Audit(envelope, companyId, OrderEntityType, order.Id, audit.EventType, audit.Operation, versionBefore, order.Version, before,
+            servicePrices is not null ? servicePrices.RecordAfter(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)) { DocumentNumber = row.DocumentNumber }, now) : revision is not null ? revision.RecordAfter(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)) { DocumentNumber = row.DocumentNumber }, now) : admission is not null ? admission.RecordAfter(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)) { DocumentNumber = row.DocumentNumber }, now) : mixed is null ? Snapshot(order) : mixed.RecordAfter(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)) { DocumentNumber = row.DocumentNumber }, now), audit.Reason);
         if (cancelsNumber) await RequireNumberAuthorityAsync(companyId, envelope, cancellationToken);
         if (requireStillAuthorized is not null) await requireStillAuthorized(cancellationToken);
-        await SaveAsync(cancellationToken);
+        if (servicePrices is not null) await servicePrices.SaveAsync(cancellationToken);
+        else if (revision is not null) await revision.SaveAsync(cancellationToken);
+        else if (admission is not null) await admission.SaveAsync(cancellationToken);
+        else if (mixed is null) await SaveAsync(cancellationToken);
+        else await mixed.SaveAsync(cancellationToken);
         if (cancelsNumber) await RequireNumberAuthorityAsync(companyId, envelope, cancellationToken);
         if (requireStillAuthorized is not null) await requireStillAuthorized(cancellationToken);
         if (RequireResolvedCompany() != companyId) throw Refused(PurchasingStoreCodes.CompanyContextMismatch, "Şirket bağlamı değişti.");
@@ -779,7 +1006,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
     /// and nothing is written. An order without lines (or not in this company) takes no lock; the caller's own read answers it.
     /// </summary>
     private async Task<IDbContextTransaction?> LockOrderGeneralLinesAsync(Guid companyId, Guid orderId, CancellationToken cancellationToken,
-        IsolationLevel? isolationLevel = null)
+        IsolationLevel? isolationLevel = null, Func<CancellationToken, Task>? freshFence = null)
     {
         // KIM-D53/D55: cancelling a numbered order records its gap through Settings in this same
         // Serializable owner transaction. Borrowed transactions remain entirely the caller's responsibility.
@@ -792,14 +1019,17 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         {
             var transaction = dbContext.Database.CurrentTransaction
                 ?? throw new InvalidOperationException("Satır kilidi için etkin işlem bulunamadı.");
+            if (freshFence is not null) { cancellationToken.ThrowIfCancellationRequested(); await freshFence(cancellationToken); cancellationToken.ThrowIfCancellationRequested(); }
             var generalLineIds = await dbContext.OrderLines.AsNoTracking()
                 .Where(line => line.OrderId == orderId && line.Kind == (int)PurchaseOrderLineKind.General)
                 .Select(line => line.LineId)
                 .ToListAsync(cancellationToken);
+            if (freshFence is not null) { cancellationToken.ThrowIfCancellationRequested(); await freshFence(cancellationToken); cancellationToken.ThrowIfCancellationRequested(); }
             if (generalLineIds.Count > 0)
             {
                 await PurchaseLineSerializationLock.Bind(dbContext.Database.GetDbConnection(), transaction.GetDbTransaction(), companyId)
                     .AcquireAllAsync(generalLineIds, cancellationToken);
+                if (freshFence is not null) { cancellationToken.ThrowIfCancellationRequested(); await freshFence(cancellationToken); cancellationToken.ThrowIfCancellationRequested(); }
             }
 
             return owned;
@@ -834,9 +1064,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
     /// need is NOT given back, so the cancelled quantity is bought from another supplier through a new request.
     /// </para>
     /// </summary>
-    private async Task RequireSharesWithinNeedAsync(PurchaseOrder order, Guid sourceRequestId, CancellationToken cancellationToken)
+    private async Task RequireSharesWithinNeedAsync(PurchaseOrder order, Guid sourceRequestId, CancellationToken cancellationToken, Func<CancellationToken, Task>? mixedFence = null)
     {
-        var requestRow = await dbContext.Requests.SingleOrDefaultAsync(candidate => candidate.Id == sourceRequestId, cancellationToken)
+        var requestRow = await ReadMixedOwnerAsync(() => dbContext.Requests.SingleOrDefaultAsync(candidate => candidate.Id == sourceRequestId, cancellationToken), mixedFence, cancellationToken)
             ?? throw new InvalidOperationException("Siparişin kaynak talebi bu şirkette bulunamadı.");
         if (requestRow.Status != (int)PurchaseRequestStatus.Approved)
         {
@@ -847,20 +1077,20 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 [new PurchasingFieldError("sourceRequestId", "not_approved")]);
         }
 
-        var requestLines = await dbContext.RequestLines.AsNoTracking().Where(line => line.RequestId == sourceRequestId).ToListAsync(cancellationToken);
+        var requestLines = await ReadMixedOwnerAsync(() => dbContext.RequestLines.AsNoTracking().Where(line => line.RequestId == sourceRequestId).ToListAsync(cancellationToken), mixedFence, cancellationToken);
         var approvedStatus = (int)PurchaseOrderStatus.Approved;
         var cancelledStatus = (int)PurchaseOrderStatus.Cancelled;
-        var otherApprovedOrderIds = await dbContext.Orders.AsNoTracking()
+        var otherApprovedOrderIds = await ReadMixedOwnerAsync(() => dbContext.Orders.AsNoTracking()
             .Where(candidate => candidate.SourceRequestId == sourceRequestId
                                 && (candidate.Status == approvedStatus || candidate.Status == cancelledStatus) && candidate.Id != order.Id)
             .Select(candidate => candidate.Id)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken), mixedFence, cancellationToken);
         var generalKind = (int)PurchaseOrderLineKind.General;
         List<PurchaseOrderLineRow> approvedShares = otherApprovedOrderIds.Count == 0
             ? new List<PurchaseOrderLineRow>()
-            : await dbContext.OrderLines.AsNoTracking()
+            : await ReadMixedOwnerAsync(() => dbContext.OrderLines.AsNoTracking()
                 .Where(line => otherApprovedOrderIds.Contains(line.OrderId) && line.Kind == generalKind && line.SourceRequestLineId != null)
-                .ToListAsync(cancellationToken);
+                .ToListAsync(cancellationToken), mixedFence, cancellationToken);
         var errors = new List<PurchasingFieldError>();
         for (var index = 0; index < order.Lines.Count; index++)
         {
@@ -872,7 +1102,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
 
             var requestLine = requestLines.SingleOrDefault(candidate => candidate.LineId == sourceLineId)
                 ?? throw new InvalidOperationException("Siparişin bağlı olduğu talep satırı bulunamadı.");
-            var sum = approvedShares.Where(share => share.SourceRequestLineId == sourceLineId).Sum(share => share.Ordered) + line.Quantity.Value;
+            var sum = RequestLineOrderedShare(approvedShares, sourceLineId) + line.Quantity.Value;
             if (sum > requestLine.Quantity)
             {
                 errors.Add(new PurchasingFieldError($"lines[{index}].sourceRequestLineId", PurchasingStoreCodes.RequestLineOverSourced));
@@ -887,6 +1117,12 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
 
         requestRow.SourcingVersion = checked(requestRow.SourcingVersion + 1);
     }
+
+    /// <summary>The existing ALS-D68 request-use rule, shared with the price-free obligation observation.
+    /// Callers supply Approved/Cancelled orders only; technical slices are already within their general line.</summary>
+    internal static decimal RequestLineOrderedShare(IEnumerable<PurchaseOrderLineRow> shares, Guid requestLineId) =>
+        shares.Where(share => share.Kind == (int)PurchaseOrderLineKind.General
+            && share.SourceRequestLineId == requestLineId).Sum(share => share.Ordered);
 
     public async Task<StoredPurchaseOrder?> FindOrderAsync(Guid orderId, CancellationToken cancellationToken = default)
     {
@@ -1055,7 +1291,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
     /// version and status must be the ones the rebuild reaches. A submission recorded without its actor (before A1-1) is
     /// rebuilt without one, so the domain refuses any decision on it (fail-closed).
     /// </summary>
-    private static PurchaseRequest RestoreRequest(PurchaseRequestRow row, IReadOnlyList<PurchaseRequestLineRow> lines)
+    internal static PurchaseRequest RestoreRequest(PurchaseRequestRow row, IReadOnlyList<PurchaseRequestLineRow> lines)
     {
         var request = PurchaseRequest.Create(row.Id, row.CompanyId, row.CreatedBy, row.CreatedAtUtc);
         foreach (var line in lines)
@@ -1119,7 +1355,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 line.SourceDocumentId ?? throw new InvalidOperationException("Kayıtlı talep satırı kaynağının belgesi yok."),
                 line.SourceDocumentLineId ?? throw new InvalidOperationException("Kayıtlı talep satırı kaynağının belge satırı yok."));
 
-    private async Task<IReadOnlyList<StoredPurchaseOrder>> RestoreOrdersAsync(IReadOnlyList<PurchaseOrderRow> rows, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<StoredPurchaseOrder>> RestoreOrdersAsync(IReadOnlyList<PurchaseOrderRow> rows, CancellationToken cancellationToken,
+        Func<CancellationToken, Task>? ownerFence = null)
     {
         if (rows.Count == 0)
         {
@@ -1127,14 +1364,25 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         }
 
         var ids = rows.Select(row => row.Id).ToArray();
-        var lines = await dbContext.OrderLines.AsNoTracking().Where(line => ids.Contains(line.OrderId)).ToListAsync(cancellationToken);
-        var acceptances = await dbContext.Acceptances.AsNoTracking().Where(acceptance => ids.Contains(acceptance.OrderId)).ToListAsync(cancellationToken);
-        var slices = await dbContext.DeliverySlices.AsNoTracking().Where(slice => ids.Contains(slice.OrderId)).ToListAsync(cancellationToken);
-        var closures = await dbContext.LineClosureEvents.AsNoTracking().Where(closure => ids.Contains(closure.OrderId)).ToListAsync(cancellationToken);
-        var rates = await dbContext.ExchangeRateChanges.AsNoTracking().Where(rate => ids.Contains(rate.OrderId)).ToListAsync(cancellationToken);
-        var adjustments = await dbContext.ReceiptAdjustments.AsNoTracking().Where(item => ids.Contains(item.OrderId)).ToListAsync(cancellationToken);
-        var cancellations = await dbContext.CancellationHistory.AsNoTracking().Where(item => ids.Contains(item.OrderId)).ToListAsync(cancellationToken);
-        var batches = await dbContext.ReceiptAdjustmentBatches.AsNoTracking().Where(item => ids.Contains(item.OrderId)).ToListAsync(cancellationToken);
+        var membership = await ReadServiceMembershipsAsync(ids, cancellationToken, ownerFence);
+        var lines = await ReadMixedOwnerAsync(() => dbContext.OrderLines.AsNoTracking().Where(line => ids.Contains(line.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
+        var acceptances = await ReadMixedOwnerAsync(() => dbContext.Acceptances.AsNoTracking().Where(acceptance => ids.Contains(acceptance.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
+        var slices = await ReadMixedOwnerAsync(() => dbContext.DeliverySlices.AsNoTracking().Where(slice => ids.Contains(slice.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
+        var closures = await ReadMixedOwnerAsync(() => dbContext.LineClosureEvents.AsNoTracking().Where(closure => ids.Contains(closure.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
+        var rates = await ReadMixedOwnerAsync(() => dbContext.ExchangeRateChanges.AsNoTracking().Where(rate => ids.Contains(rate.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
+        var adjustments = await ReadMixedOwnerAsync(() => dbContext.ReceiptAdjustments.AsNoTracking().Where(item => ids.Contains(item.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
+        var cancellations = await ReadMixedOwnerAsync(() => dbContext.CancellationHistory.AsNoTracking().Where(item => ids.Contains(item.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
+        var batches = await ReadMixedOwnerAsync(() => dbContext.ReceiptAdjustmentBatches.AsNoTracking().Where(item => ids.Contains(item.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
+        var mixedReceipts = new Dictionary<Guid, PurchaseMixedOrderApprovalReceiptV1>();
+        foreach (var header in rows.Where(x => x.Status != (int)PurchaseOrderStatus.Draft && membership.Members.Any(m => m.OrderId == x.Id)))
+            mixedReceipts.Add(header.Id, await ReadMixedRestoreReceiptAsync(header, ownerFence, cancellationToken)
+                ?? throw new PurchasingServiceException(503, "service_unavailable"));
+        var mixedHistories = new Dictionary<Guid, MixedSupplierHistory>();
+        foreach (var header in rows)
+        {
+            var verified = await ReadMixedSupplierHistoryAsync(header, membership.Members.Any(m => m.OrderId == header.Id), ownerFence, cancellationToken);
+            if (verified is not null) mixedHistories.Add(header.Id, verified);
+        }
         return [.. rows.Select(row =>
         {
             var own = lines.Where(line => line.OrderId == row.Id).OrderBy(line => line.LineNo).ToList();
@@ -1145,10 +1393,14 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             var ownRates = rates.Where(rate => rate.OrderId == row.Id).OrderBy(rate => rate.OrderVersionAfter).ToList();
             return new StoredPurchaseOrder(RestoreOrder(row, own, ownAcceptances, ownSlices, ownClosures, ownRates,
                 adjustments.Where(item => item.OrderId == row.Id).ToArray(), cancellations.Where(item => item.OrderId == row.Id).ToArray(),
-                batches.Where(item => item.OrderId == row.Id).ToArray()), row.CompanyAccountId, row.EffectiveOn,
+                batches.Where(item => item.OrderId == row.Id).ToArray(),
+                membership.Members.Where(item => item.OrderId == row.Id).ToArray(),
+                membership.Prepared.Where(item => membership.Members.Any(m => m.OrderId == row.Id && m.ServiceOrderId == item.OrderId
+                    && m.PreparedVersion == item.Version && m.CompanyId == item.CompanyId)).ToArray(), mixedReceipts.GetValueOrDefault(row.Id), mixedHistories.GetValueOrDefault(row.Id)), row.CompanyAccountId, row.EffectiveOn,
                 VersionsOf(own)) { DocumentNumber = row.DocumentNumber };
         })];
     }
+
 
     /// <summary>
     /// Rebuilds the order through the domain in recording order (general lines, technical slices, approval, acceptance shares);
@@ -1167,12 +1419,17 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         IReadOnlyList<PurchaseOrderExchangeRateChangeRow>? exchangeRateChanges = null,
         IReadOnlyList<PurchaseReceiptAdjustmentRow>? receiptAdjustments = null,
         IReadOnlyList<PurchaseOrderCancellationHistoryRow>? cancellationHistory = null,
-        IReadOnlyList<PurchaseReceiptAdjustmentBatchRow>? receiptBatches = null)
+        IReadOnlyList<PurchaseReceiptAdjustmentBatchRow>? receiptBatches = null,
+        IReadOnlyList<PurchaseOrderServiceMembershipRow>? serviceMemberships = null,
+        IReadOnlyList<PurchaseServiceOrderRevisionRow>? preparedServices = null, PurchaseMixedOrderApprovalReceiptV1? mixedApproval = null, MixedSupplierHistory? mixedSupplierHistory = null)
     {
+        var membershipTimeline = MembershipTimeline(row, serviceMemberships, preparedServices, mixedApproval);
         var money = MoneyOf(row);
         var supplierHistory = PurchaseSupplierRevisionHistory.Read(row);
-        var originalSupplier = supplierHistory?.Revisions[0].PreviousSupplierPartyId ?? row.SupplierPartyId;
+        var originalSupplier = supplierHistory is { Revisions.Length: > 0 } ? supplierHistory.Revisions[0].PreviousSupplierPartyId : row.SupplierPartyId;
         var supplierActions = supplierHistory?.ReplayActions(row);
+        if (supplierHistory is not null && serviceMemberships is { Count: > 0 })
+            ApplyMixedSupplierHistory(row, supplierHistory, supplierActions!, mixedSupplierHistory);
         var order = row.SourceRequestId is { } sourceRequestId
             ? PurchaseOrder.CreateForRequest(row.Id, row.CompanyId, originalSupplier, sourceRequestId, money, row.CreatedAtUtc, row.CreatedBy)
             : PurchaseOrder.Create(row.Id, row.CompanyId, originalSupplier, money, row.CreatedAtUtc, row.CreatedBy);
@@ -1192,7 +1449,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             {
                 case PurchaseOrderLineKind.General:
                     order.AddLine(order.Version, line.LineId, line.ProductId, line.UnitId, quantity, line.SourceRequestLineId,
-                        supplierHistory is null ? PriceOf(line) : supplierHistory.OriginalPrice(line.LineId),
+                        supplierHistory is null || supplierHistory.Revisions.Length == 0 ? PriceOf(line) : supplierHistory.OriginalPrice(line.LineId),
                         row.CreatedAtUtc);
                     break;
                 case PurchaseOrderLineKind.Technical:
@@ -1216,6 +1473,21 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         while (true)
         {
             var draftVersionAfter = checked(order.Version + 1);
+            if (membershipTimeline.TryPeek(out var selectedMembership)
+                && ((revisions.TryPeek(out var competingSchedule) && competingSchedule[0].OrderVersionAfter == selectedMembership.Batch.OrderVersionAfter)
+                    || (rateChanges.TryPeek(out var competingRate) && competingRate.OrderVersionAfter == selectedMembership.Batch.OrderVersionAfter)
+                    || supplierActions?.ContainsKey(selectedMembership.Batch.OrderVersionAfter) == true))
+                throw new InvalidOperationException("A membership cannot share a recorded version with another native event.");
+            if (membershipTimeline.TryPeek(out var membershipBatch) && membershipBatch.Batch.OrderVersionAfter == draftVersionAfter)
+            {
+                membershipTimeline.Dequeue();
+                var originalAccount = mixedSupplierHistory is null ? row.CompanyAccountId
+                    : mixedSupplierHistory.Revisions.Values.Where(x => x.ResultVersion < membershipBatch.Batch.OrderVersionAfter)
+                        .OrderByDescending(x => x.ResultVersion).Select(x => (Guid?)x.CompanyAccountId).FirstOrDefault()
+                        ?? mixedSupplierHistory.Revisions.Values.OrderBy(x => x.ResultVersion).Select(x => (Guid?)x.PreviousCompanyAccountId).FirstOrDefault() ?? row.CompanyAccountId;
+                order.RestoreServiceMembershipBatch(membershipBatch.Batch, originalAccount, membershipBatch.Prepared);
+                continue;
+            }
             if (revisions.TryPeek(out var draftRevision) && draftRevision[0].OrderVersionAfter == draftVersionAfter)
             {
                 ReplaySchedule(order, row, lines, revisions.Dequeue());
@@ -1238,11 +1510,18 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             break;
         }
 
+        if (membershipTimeline.Count != 0) throw new InvalidOperationException("Stored membership has no exact Draft timeline slot.");
+
         if (supplierHistory is null && (row.Status == (int)PurchaseOrderStatus.Approved || row.Status == (int)PurchaseOrderStatus.Cancelled))
         {
             // A2a-5a (ALS-D3): a recorded approver is replayed through the maker ≠ checker rule; an order approved before A2a-5a
             // has none and is replayed without one (the fact is not invented, the rule is not applied backwards).
-            if (row.ApprovedBy is { } approvedBy)
+            if (order.ServiceMemberships.Count > 0)
+            {
+                var recorded = mixedApproval ?? throw new InvalidOperationException(PurchaseOrder.ServiceMembershipUnavailable);
+                order.RestoreRecordedServiceApproval(recorded.ExpectedVersion, recorded.ResultVersion, recorded.ActorId, recorded.RecordedAtUtc);
+            }
+            else if (row.ApprovedBy is { } approvedBy)
             {
                 order.Approve(order.Version, approvedBy,
                     row.ApprovedAtUtc ?? throw new InvalidOperationException("Kayıtlı sipariş onayının zamanı yok."));
@@ -1581,10 +1860,20 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         }),
     }, Json);
 
-    private static string Snapshot(PurchaseOrder order) => JsonSerializer.Serialize(new
+    // ALS-D94 only exempts a native date-only schedule command, never approval or commercial revision.
+    // Include the server-only membership and approval revision that the public audit snapshot omits.
+    private static string MixedScheduleInvariant(PurchaseOrder order) => JsonSerializer.Serialize(new
+    {
+        commercial = Snapshot(order, ignoreScheduleAndVersion: true),
+        order.ApprovalVersion,
+        order.ServiceMemberships,
+        order.ServiceMembershipBatches,
+    }, Json);
+
+    private static string Snapshot(PurchaseOrder order, bool ignoreScheduleAndVersion = false) => JsonSerializer.Serialize(new
     {
         status = order.Status.ToString(),
-        version = order.Version,
+        version = ignoreScheduleAndVersion ? (long?)null : order.Version,
         supplierPartyId = order.SupplierPartyId,
         supplierRevision = order.SupplierRevision,
         supplierRevisions = order.SupplierRevisions,
@@ -1623,7 +1912,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 ? new { closedBy = lineClosure.ClosedBy, closedAtUtc = lineClosure.ClosedAtUtc, reason = lineClosure.Reason }
                 : null,
             // A3 API-30 (ALS-D33): the line's current delivery schedule is part of the audited record.
-            deliverySchedule = line.DeliverySchedule.Select(slice => new
+            deliverySchedule = ignoreScheduleAndVersion ? null : line.DeliverySchedule.Select(slice => new
             {
                 sliceId = slice.SliceId, sliceNo = slice.SliceNo, quantity = slice.Quantity.Value, deliveryDate = slice.DeliveryDate,
             }),

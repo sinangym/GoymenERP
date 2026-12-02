@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
 /// <summary>ALS-D44/D59/D62/D64: consumer-owned offer after Purchasing has committed FinancePending.
@@ -8,7 +10,8 @@ public sealed record PurchaseInvoiceFinanceInstallmentV1(Guid OpenItemId, Guid I
 public sealed record PurchaseInvoiceFinanceAdmissionRequestV1(Guid CompanyId, string ActorId, string CorrelationId,
     string? CausationId, string IdempotencyKey, Guid AdmissionId, Guid InvoiceId, string FinalizedVersion,
     Guid SupplierPartyId, Guid CompanyAccountId, Guid CurrencyId, string? OfficialRate,
-    IReadOnlyList<PurchaseInvoiceFinanceInstallmentV1> Installments);
+    IReadOnlyList<PurchaseInvoiceFinanceInstallmentV1> Installments,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
 
 public enum PurchaseInvoiceFinanceAdmissionOutcomeV1 { Admitted = 1, Refused = 2, KeyConflict = 3, Retry = 4, Unavailable = 5 }
 public sealed record PurchaseInvoiceFinanceAdmissionAnswerV1(PurchaseInvoiceFinanceAdmissionOutcomeV1 Outcome, string Reason)

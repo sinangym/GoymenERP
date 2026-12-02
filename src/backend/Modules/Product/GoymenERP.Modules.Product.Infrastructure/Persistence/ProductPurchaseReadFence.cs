@@ -4,8 +4,10 @@ using GoymenERP.Modules.Product.Application.Contracts;
 
 namespace GoymenERP.Modules.Product.Infrastructure.Persistence;
 
+internal enum ProductPurchaseReadPurpose { Standard, UnorderedAcceptance }
+
 internal sealed class ProductPurchaseReadFence(ICompanyContext company, ICurrentUser user,
-    IErpAuthorityRevalidationService authority)
+    IErpAuthorityRevalidationService authority, ProductPurchaseReadPurpose purpose = ProductPurchaseReadPurpose.Standard)
 {
     public async Task<T> FencedAsync<T>(Func<Task<T>> read, ProductPurchaseReadScope scope, CancellationToken ct)
     {
@@ -24,10 +26,13 @@ internal sealed class ProductPurchaseReadFence(ICompanyContext company, ICurrent
             || company.CompanyId == Guid.Empty || !user.CanAccessCompany(company.CompanyId)) throw Denied();
         var scope = new ProductPurchaseReadScope(company.CompanyId, user.UserId);
         if (expected is not null && expected != scope) throw Denied();
-        var grant = await authority.RevalidatePermissionScopeAsync(ProductPermissionManifestV1.OperationalSelectionRead,
+        var permission = purpose == ProductPurchaseReadPurpose.UnorderedAcceptance
+            ? ErpPermissions.PurchasingGoodsReceiptsRecord : ProductPermissionManifestV1.OperationalSelectionRead;
+        var grant = await authority.RevalidatePermissionScopeAsync(permission,
             scope.CompanyId, ct);
         ct.ThrowIfCancellationRequested();
-        if (!grant.IsGranted || !user.IsAuthenticated || !company.IsResolved || company.CompanyId != scope.CompanyId
+        if (grant is null || !grant.IsGranted || purpose == ProductPurchaseReadPurpose.UnorderedAcceptance && !grant.IsCompanyWide
+            || !user.IsAuthenticated || !company.IsResolved || company.CompanyId != scope.CompanyId
             || user.UserId != scope.ActorId || !user.CanAccessCompany(scope.CompanyId)) throw Denied();
         return scope;
     }

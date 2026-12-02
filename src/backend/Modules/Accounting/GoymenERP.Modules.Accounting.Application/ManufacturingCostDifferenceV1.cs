@@ -48,15 +48,29 @@ public sealed record ManufacturingCostDifferenceViewV1(Guid ProposalId, Guid Com
     Guid GenerationId, string GenerationVersion, string Status, long Version, string SignedTlDifference,
     IReadOnlyList<ManufacturingCostDifferenceOutputViewV1> Outputs, DateTimeOffset SourceOccurredAtUtc,
     Guid? PeriodId, DateOnly? AccountingDate, DateOnly? TransactionDate, Guid? DebitAccountId, Guid? CreditAccountId,
-    Guid? PreparedBy, Guid? ApprovedBy, Guid? JournalId, string? Reason, ManufacturingCostDifferenceAccountPlanV1? AccountPlan = null);
+    Guid? PreparedBy, Guid? ApprovedBy, Guid? JournalId, string? Reason, ManufacturingCostDifferenceAccountPlanV1? AccountPlan = null)
+{
+    [JsonIgnore] public ManufacturingCostDifferenceApprovalReceiptV1? ApprovalReceipt { get; init; }
+}
 
 /// <summary>Both accounts and both dates are explicit human selections; no account or closed-period date is inferred.</summary>
 public sealed record PrepareManufacturingCostDifferenceV1(Guid ProposalId, long ExpectedVersion,
     Guid PeriodId, DateOnly AccountingDate, DateOnly TransactionDate, Guid DebitAccountId, Guid CreditAccountId,
     string Reason);
 
+public static class ManufacturingCostDifferenceCommandNamesV1
+{
+    public const string Approve = "accounting.manufacturing-cost-difference.approve.v1";
+}
+
 public interface IManufacturingCostDifferenceStoreV1
 {
+    // The runtime owns the entire approval command, including terminal receipts and original-key reads.
+    Task<AccountingApiResult<ManufacturingCostDifferenceViewV1>> RunApprovalAsync(
+        Func<bool, Task<AccountingApiResult<ManufacturingCostDifferenceViewV1>>> attempt,
+        Func<CancellationToken, Task> freshFence, CancellationToken token = default) =>
+        Task.FromResult(new AccountingApiResult<ManufacturingCostDifferenceViewV1>(AccountingApiStatus.Unavailable, null, false, null));
+
     Task AcceptAsync(WorkInboxEventV1 envelope, ManufacturingCostDifferenceEventV1 source,
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ManufacturingCostDifferenceViewV1>> ListAsync(CancellationToken cancellationToken = default);

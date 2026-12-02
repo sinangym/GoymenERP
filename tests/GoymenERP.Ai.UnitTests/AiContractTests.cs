@@ -210,6 +210,11 @@ public sealed class AiContractTests
         Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.NotRecorded));
         Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.Unknown, resultVersion: "v1"));
         Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.Unknown, isReplay: true));
+        Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.NotRecorded, isReplay: true));
+        Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.Refused, isReplay: true));
+        Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.Refused, resultVersion: "v1", refusalCode: "SENTETIK", isReplay: true));
+        Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.Refused, refusalCode: "customer secret text", isReplay: true));
+        Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.Applied, "v1", refusalCode: "SENTETIK", isReplay: true));
         Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.Applied));
         Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.Refused));
         Assert.Throws<ArgumentException>(() => new AiCommandResultV1(AiCommandOutcomeV1.Refused, refusalCode: "customer secret text"));
@@ -226,6 +231,7 @@ public sealed class AiContractTests
             new AiCommandResultV1(AiCommandOutcomeV1.Applied, "result-1"),
             new AiCommandResultV1(AiCommandOutcomeV1.Applied, "result-1", isReplay: true),
             new AiCommandResultV1(AiCommandOutcomeV1.Refused, refusalCode: "synthetic-refusal"),
+            new AiCommandResultV1(AiCommandOutcomeV1.Refused, refusalCode: "synthetic-refusal", isReplay: true),
         };
         foreach (var result in results)
         {
@@ -264,6 +270,7 @@ public sealed class AiContractTests
             new AiCommandResultV1(AiCommandOutcomeV1.Applied, "SENTETIK-version"),
             new AiCommandResultV1(AiCommandOutcomeV1.Applied, "SENTETIK-version", isReplay: true),
             new AiCommandResultV1(AiCommandOutcomeV1.Refused, refusalCode: "SENTETIK-refusal"),
+            new AiCommandResultV1(AiCommandOutcomeV1.Refused, refusalCode: "SENTETIK-refusal", isReplay: true),
             new AiCommandResultV1(AiCommandOutcomeV1.Unknown),
         };
         foreach (var result in results)

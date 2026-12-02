@@ -246,6 +246,8 @@ export const PROBLEM_CODE_TEXT: Record<LogisticsProblemCode, string> = {
   [LOGISTICS_PROBLEM_CODE.instructionShipped]:
     'Bu talimatta kesin sevk kaydı var; sevk kesinleştikten sonra talimat iptal edilemez. Talimat değişmedi.',
   [LOGISTICS_PROBLEM_CODE.loadExceedsInstructed]: 'Yükleme payı talimat kalanını aşıyor; pay kaydedilmedi.',
+  [LOGISTICS_PROBLEM_CODE.planExcessApprovalRequired]:
+    'Plan üstü sevk için bu satırın onaylı ve yeterli ek miktarı bulunmuyor. Onay durumunu ve seçilen istisnayı kontrol edin.',
   [LOGISTICS_PROBLEM_CODE.lineBlocked]: 'Satır bloklu; yeni yükleme payı kaydedilmez.',
   [LOGISTICS_PROBLEM_CODE.duplicateShare]: 'Bu yükleme kaydı daha önce işlendi; ikinci kez kaydedilmedi.',
   [LOGISTICS_PROBLEM_CODE.weighingAlreadyRecorded]:
@@ -260,6 +262,8 @@ export const PROBLEM_CODE_TEXT: Record<LogisticsProblemCode, string> = {
   [LOGISTICS_PROBLEM_CODE.shipmentNotFound]: 'Seçilen kayıt bu talimatın kesin sevki değil; taslak oluşturulmadı.',
   [LOGISTICS_PROBLEM_CODE.dispatchNoteState]:
     'İrsaliyenin durumu bu işleme uygun değil (ör. zaten onaylanmış, iptal edilmiş ya da e-İrsaliye numarası zaten kayıtlı); hiçbir şey değişmedi.',
+  [LOGISTICS_PROBLEM_CODE.dispatchNoteSelfApproval]:
+    'İrsaliye taslağını siz hazırladınız; hazırlayan kendi irsaliyesini onaylayamaz. Başka bir onaycı onaylamalıdır; hiçbir şey değişmedi.',
   [LOGISTICS_PROBLEM_CODE.eDispatchNumberInUse]: 'Bu e-İrsaliye numarası şirketin başka bir irsaliyesinde kayıtlı; numara kaydedilmedi.',
   [LOGISTICS_PROBLEM_CODE.shipmentRiskOverLimit]:
     'Müşteri risk limiti aşıldı; geçerli tek sevk istisnası olmadan kesin sevk kaydedilmez.',
@@ -269,6 +273,10 @@ export const PROBLEM_CODE_TEXT: Record<LogisticsProblemCode, string> = {
     'Müşteri riski okunamadı; geçerli tek sevk istisnası olmadan kesin sevk kaydedilmez.',
   [LOGISTICS_PROBLEM_CODE.shipmentRiskExceptionUsed]:
     'Bu siparişin tek sevk istisnası başka bir kesin sevkte kullanıldı; yeni istisna talebi ve onayı gerekir.',
+  [LOGISTICS_PROBLEM_CODE.overDeliveryApprovalPending]:
+    'Bu sevk sipariş satırını toleransın onay bandına taşıyor; fazla teslim onay talebi açıldı ve iş kutusunda bekliyor. Talep onaylanınca sevki yeniden kaydedin.',
+  [LOGISTICS_PROBLEM_CODE.overDeliveryBlocked]:
+    'Bu sevk sipariş satırını toleransın blok bandına taşıyor; fazla teslim onaylanamaz ve kesin sevk kaydedilmez.',
   [LOGISTICS_PROBLEM_CODE.sameKeyPayloadMismatch]:
     'Aynı işlem anahtarı farklı bir içerikle kullanılmış; bu gönderim uygulanmadı.',
   [LOGISTICS_PROBLEM_CODE.concurrentChange]: 'Aynı anda başka bir kayıt öne geçti; aynı gönderimi tekrar deneyin.',

@@ -26,6 +26,7 @@ public sealed class AccountingPermissionRegistrationTests
     [InlineData(AccountingPostingAccountMappingPermissionNamesV1.Read, ErpPermissions.AccountingPostingMappingsRead)]
     [InlineData(AccountingPostingAccountMappingPermissionNamesV1.Prepare, ErpPermissions.AccountingPostingMappingsPrepare)]
     [InlineData(AccountingPostingAccountMappingPermissionNamesV1.Activate, ErpPermissions.AccountingPostingMappingsActivate)]
+    [InlineData(AccountingFiscalClassificationPermissionNamesV1.Manage, ErpPermissions.AccountingFiscalClassificationsManage)]
     [InlineData(AccountPlanPermissionNamesV1.Read, ErpPermissions.AccountingAccountPlanRead)]
     public void The_owner_name_is_the_registered_central_name(string ownerName, string centralName)
     {
@@ -42,6 +43,7 @@ public sealed class AccountingPermissionRegistrationTests
         Assert.Equal(AccountingPermissionManifestV1.All
                 .Concat(NormalJournalPermissionNamesV1.All)
                 .Concat([
+                    AccountingFiscalClassificationPermissionNamesV1.Manage,
                     AccountingJournalReversalPermissionNamesV1.Propose,
                     AccountingJournalReversalPermissionNamesV1.Approve,
                     ApprovedAccountingSourceCatalogPermissionNamesV1.Prepare,

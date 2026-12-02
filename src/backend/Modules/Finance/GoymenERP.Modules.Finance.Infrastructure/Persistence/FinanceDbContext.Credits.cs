@@ -3,6 +3,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
 
 public sealed partial class FinanceDbContext
 {
+    internal const string CreditMovementKindCheck = "[Kind] IN (1,2,3,4,5,6)";
+    internal const string CreditMovementBankCheck = "([BankAccountId] IS NULL AND [BankAmountText] IS NULL AND [Kind] <> 6) OR ([BankAccountId] IS NOT NULL AND [BankAmountText] IS NOT NULL AND [Kind] IN (1,2,5,6))";
+    internal const string NonCashOccurrenceIndexFilter = "[Kind] IN (5,6) AND [Status] IN (1,2)";
     internal DbSet<FinanceCreditMovementRow> CreditMovements => Set<FinanceCreditMovementRow>();
     internal DbSet<FinanceCreditMovementCommandRow> CreditMovementCommands => Set<FinanceCreditMovementCommandRow>();
     internal DbSet<FinanceOutboxRow> OutboxMessages => Set<FinanceOutboxRow>();
@@ -13,9 +16,9 @@ public sealed partial class FinanceDbContext
         movement.ToTable("CreditMovements", Schema, table =>
         {
             table.HasCheckConstraint("CK_CreditMovements_Source", "ISJSON([SourceJson]) = 1 AND ISJSON([MoneyProfileJson]) = 1 AND LEN([SourceIdentityHash]) = 64");
-            table.HasCheckConstraint("CK_CreditMovements_Kind", "[Kind] IN (1,2,3,4)");
+            table.HasCheckConstraint("CK_CreditMovements_Kind", CreditMovementKindCheck);
             table.HasCheckConstraint("CK_CreditMovements_Decision", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [RejectionReason] IS NULL AND [Version] = 1) OR ([Status] IN (2,3) AND [DecidedBy] IS NOT NULL AND [DecidedBy] <> [ProposedBy] AND [DecidedAtUtc] IS NOT NULL AND [Version] >= 2 AND (([Status] = 2 AND [RejectionReason] IS NULL) OR ([Status] = 3 AND LEN([RejectionReason]) > 0)))");
-            table.HasCheckConstraint("CK_CreditMovements_Bank", "([BankAccountId] IS NULL AND [BankAmountText] IS NULL) OR ([BankAccountId] IS NOT NULL AND [BankAmountText] IS NOT NULL AND [Kind] IN (1,2))");
+            table.HasCheckConstraint("CK_CreditMovements_Bank", CreditMovementBankCheck);
             table.HasCheckConstraint("CK_CreditMovements_Opening", "([Kind] = 4 AND [BankAccountId] IS NULL) OR ([Kind] <> 4 AND [ReplacesOpeningMovementId] IS NULL AND [OpeningPeriodVersion] IS NULL AND [ReversedByMovementId] IS NULL)");
         });
         movement.HasKey(x => new { x.CompanyId, x.Id });
@@ -28,6 +31,7 @@ public sealed partial class FinanceDbContext
         movement.Property(x => x.BankAmountText).HasMaxLength(128).IsUnicode(false);
         movement.Property(x => x.OpeningPeriodVersion).HasMaxLength(64);
         movement.HasIndex(x => new { x.CompanyId, x.CreditAccountId, x.SourceIdentityHash }).IsUnique().HasFilter("[Status] IN (1,2)");
+        movement.HasIndex(x => new { x.CompanyId, x.SourceIdentityHash }).IsUnique().HasFilter(NonCashOccurrenceIndexFilter);
         movement.HasIndex(x => new { x.CompanyId, x.ReplacesOpeningMovementId }).IsUnique().HasFilter("[ReplacesOpeningMovementId] IS NOT NULL AND [Status] IN (1,2)");
         movement.HasIndex(x => new { x.CompanyId, x.CreditAccountId }).IsUnique()
             .HasFilter("[Kind] = 4 AND [ReplacesOpeningMovementId] IS NULL AND [Status] IN (1,2)");

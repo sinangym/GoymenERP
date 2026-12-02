@@ -25,12 +25,66 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
     private const string Actor = "SENTETIK-balance-transfer";
 
     [SqlServerFact]
+    public async Task Historical_untouched_multi_source_chain_reopens_each_dated_beneficiary_and_returns_to_origin_without_duplicate_effects()
+    {
+        await using var run = await Run.StartAsync();
+        var ids = new[] { await run.SeedItemAsync("100.0100", new(2026,11,1)), await run.SeedItemAsync("100.0100", new(2026,11,1)) };
+        var thirdParty = Guid.Parse("f3840000-0000-4000-8000-000000000006");
+        var thirdAccount = Guid.Parse("f3840000-0000-4000-8000-000000000007");
+        var steps = new[]
+        {
+            (Selection(), new DateOnly(2026,11,17)),
+            (new FinancePartyBalanceTransferSelectionV1(Successor, SuccessorAccount, thirdParty, thirdAccount), new DateOnly(2026,11,20)),
+            (new FinancePartyBalanceTransferSelectionV1(thirdParty, thirdAccount, Party, Account), new DateOnly(2026,11,23)),
+        };
+        RecordFinancePartyBalanceTransferV1? last = null;
+        for (var index = 0; index < steps.Length; index++)
+        {
+            var (selection, date) = steps[index];
+            await using var scope = run.Open(ownerSelection: selection);
+            var preview = await scope.Service.PreviewAuthorizedAsync(scope.Context, selection, default);
+            Assert.Equal(ReadOutcome.Found, preview.Outcome);
+            var request = Request(preview.Preview!) with { Selection = selection, OccurredOn = date };
+            Assert.Equal(CommandOutcome.Succeeded, (await scope.Service.RecordAsync(scope.Context, new($"chain-{index}"), request, default)).Outcome);
+            last = request;
+        }
+        await using var reopened = run.Open(ownerSelection: steps[^1].Item1);
+        var company = new CompanyContext(); company.Set(Company);
+        var historical = new FinanceOpenItemReadService(reopened.Db, company, new User(Company), new Permissions());
+        foreach (var (date, party, account) in new[]
+        {
+            (new DateOnly(2026,11,16), Party, Account),
+            (new DateOnly(2026,11,18), Successor, SuccessorAccount),
+            (new DateOnly(2026,11,21), thirdParty, thirdAccount),
+            (new DateOnly(2026,11,23), Party, Account),
+        })
+        {
+            var result = await historical.ListAsOfAuthorizedAsync(reopened.Context, date,
+                FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), default);
+            Assert.Equal(ReadOutcome.Found, result.Outcome);
+            Assert.Equal(ids.Order(), result.Resource!.Items.Select(item => item.Id).Order());
+            Assert.All(result.Resource.Items, item => Assert.Equal((party, account, "100.0100"),
+                (item.PartyId, item.CompanyAccountId, item.OutstandingAmount.Money!.Amount)));
+        }
+        Assert.True((await reopened.Service.RecordAsync(reopened.Context, new("chain-2"), last!, default)).Replayed);
+        Assert.Equal(3, await reopened.Db.PartyBalanceTransfers.CountAsync());
+        Assert.All(await reopened.Db.OpenItems.AsNoTracking().ToArrayAsync(), item => Assert.Equal(4L, item.Version));
+        Assert.All(await reopened.Db.PartyBalanceAssignments.AsNoTracking().ToArrayAsync(), position =>
+            Assert.True(FinanceExactDecimalText.TryParseNonNegative(position.AvailableAmountText, out var amount) && amount.IsZero));
+        await using var foreign = run.Open(OtherCompany);
+        var foreignCompany = new CompanyContext(); foreignCompany.Set(OtherCompany);
+        var hidden = await new FinanceOpenItemReadService(foreign.Db, foreignCompany, new User(OtherCompany), new Permissions())
+            .ListAsOfAuthorizedAsync(foreign.Context, new(2026,11,30), FinanceOpenItemDirectionV1.Receivable, new SourceListRequest(null), default);
+        Assert.Equal(ReadOutcome.Found, hidden.Outcome); Assert.Empty(hidden.Resource!.Items);
+    }
+
+    [SqlServerFact]
     public async Task Full_balance_and_allocation_positions_survive_reopen_replay_and_other_company_reads()
     {
         await using var run = await Run.StartAsync();
         var guard = Assert.IsType<SqlOperation>(new AddFinancePartyBalanceTransfers().DownOperations[0]).Sql;
         await run.ExecuteAsync(guard);
-        var itemId = await run.SeedItemAsync("100.0100");
+        var itemId = await run.SeedItemAsync("100.0100", new(2026,11,1));
         var receiptId = await run.SeedReceiptAsync("40.0100");
         RecordFinancePartyBalanceTransferV1 request;
         await using (var scope = run.Open())
@@ -45,13 +99,27 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
             var read = await reopened.Service.GetAuthorizedAsync(reopened.Context, request.TransferId, default);
             Assert.Equal(ReadOutcome.Found, read.Outcome);
             Assert.Equal("60.0000", Assert.Single(read.Transfer!.Currencies).Amount);
-            Assert.True((await reopened.Service.RecordAsync(reopened.Context, new("SENTETIK-transfer"), request, default)).Replayed);
+            var replay = await reopened.Service.RecordAsync(reopened.Context with { CorrelationId = "SENTETIK-reopened-retry" },
+                new("SENTETIK-transfer"), request, default);
+            Assert.True(replay.Replayed);
+            Assert.Equal("SENTETIK-transfer-correlation", replay.OriginalCorrelationId);
             var source = await reopened.Db.OpenItems.AsNoTracking().SingleAsync(x => x.Id == itemId);
             Assert.Equal((Party, Account, "100.0100", "100.0100", 2L),
                 (source.PartyId, source.CompanyAccountId, source.OriginalAmountText, source.OutstandingAmountText, source.Version));
             var rows = await reopened.Db.PartyBalanceAssignments.AsNoTracking().ToArrayAsync();
             Assert.Equal(2, rows.Length);
             Assert.All(rows, row => Assert.Equal(SuccessorAccount, row.CurrentAccountId));
+            // Same native SQL statement proves the retained original item and its exact first transfer position.
+            var company = new CompanyContext(); company.Set(Company);
+            var historical = new FinanceOpenItemReadService(reopened.Db, company, new User(Company), new Permissions());
+            foreach (var (date, party, account) in new[] { (new DateOnly(2026,11,16), Party, Account), (request.OccurredOn, Successor, SuccessorAccount) })
+            {
+                var asOf = await historical.ListAsOfAuthorizedAsync(reopened.Context, date, FinanceOpenItemDirectionV1.Receivable,
+                    new SourceListRequest(null), default);
+                Assert.Equal(ReadOutcome.Found, asOf.Outcome);
+                var item = Assert.Single(asOf.Resource!.Items);
+                Assert.Equal((itemId, party, account, "100.0100"), (item.Id, item.PartyId, item.CompanyAccountId, item.OutstandingAmount.Money!.Amount));
+            }
         }
         await using (var foreign = run.Open(OtherCompany))
         {
@@ -172,7 +240,7 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
             using var client = factory.CreateClient(); using var health = await client.GetAsync("/health/live"); health.EnsureSuccessStatusCode();
             await using var scope = run.Open(); await scope.Db.Database.MigrateAsync(); return run;
         }
-        public Scope Open(Guid? companyId = null)
+        public Scope Open(Guid? companyId = null, FinancePartyBalanceTransferSelectionV1? ownerSelection = null)
         {
             var company = new CompanyContext(); company.Set(companyId ?? Company);
             var collector = new AuditEventCollector(); var user = new User(company.CompanyId); var permissions = new Permissions();
@@ -181,12 +249,12 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).Options;
             var db = new FinanceDbContext(options, company); var ledger = new PartyLedgerService(db, company, user, permissions);
             var context = new FinanceContext(company.CompanyId, Actor, "SENTETIK-transfer-correlation", null);
-            var service = new FinancePartyBalanceTransferServiceV1(db, company, user, permissions, new Owner(), new Evidence(),
+            var service = new FinancePartyBalanceTransferServiceV1(db, company, user, permissions, new Owner(ownerSelection), new Evidence(),
                 ledger, new Period(), collector, new(FinancePartyBalanceTransferPermissionsV1.Record, ["SENTETIK"], "Web"), TimeProvider.System);
             return new(db, context, service, ledger, new(db, company, user, permissions, collector,
                 new(FinancePermissionNames.AllocationWrite, ["SENTETIK"], "Web"), TimeProvider.System));
         }
-        public async Task<Guid> SeedItemAsync(string amount)
+        public async Task<Guid> SeedItemAsync(string amount, DateOnly? economicDate = null)
         {
             await using var scope = Open(); var id = Guid.NewGuid(); var batch = Guid.NewGuid(); var now = DateTimeOffset.UtcNow;
             scope.Db.OpenItemSourceBatches.Add(new() { Id = batch, CompanyId = Company,
@@ -197,7 +265,7 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
                 SourceKind = FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
                 SourceVersion = "1", SourceBatchId = batch, SourceBatchVersion = "1", SourceBatchChecksum = new string('a', 64),
                 PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency, OriginalAmountText = amount,
-                OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1,
+                OutstandingAmountText = amount, Status = FinanceOpenItemStatuses.Open, Version = 1, EconomicDate = economicDate,
                 CreatedBy = Actor, UpdatedBy = Actor, CreatedAtUtc = now, UpdatedAtUtc = now });
             await scope.Db.SaveChangesAsync(); return id;
         }
@@ -239,12 +307,21 @@ public sealed class FinancePartyBalanceTransferSqlServerRelationalAcceptanceTest
         public bool CanAccessCompany(Guid value) => value == company;
     }
     private sealed class Permissions : IFinancePermissionPort
-    { public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id, CancellationToken token) => Task.FromResult(PermissionDecision.Allowed); }
-    private sealed class Owner : IFinancePartyBalanceTransferOwnerPortV1
+    {
+        public Task<FinanceOpenItemReadAuthorityV1?> CheckOpenItemReadAsync(FinanceContext context, Guid? sourceId, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.Contains(context.CompanyId, new[] { Company, OtherCompany }); Assert.Equal(Actor, context.ActorId);
+            // Explicit synthetic metadata+amount image for the actual owner read; no generic action fallback.
+            return Task.FromResult<FinanceOpenItemReadAuthorityV1?>(new(context.CompanyId, context.ActorId,
+                PermissionDecision.Allowed, PermissionDecision.Allowed));
+        }
+ public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? id, CancellationToken token) => Task.FromResult(PermissionDecision.Allowed); }
+    private sealed class Owner(FinancePartyBalanceTransferSelectionV1? selection = null) : IFinancePartyBalanceTransferOwnerPortV1
     {
         public Task<FinancePartyBalanceTransferOwnerAnswerV1> ReadAsync(FinanceContext context, Guid a, Guid b, Guid c, Guid d, CancellationToken token) => Task.FromResult(
             new FinancePartyBalanceTransferOwnerAnswerV1(FinancePartyBalanceTransferOwnerOutcomeV1.Available,
-                new(context.CompanyId, Party, Account, "2", "2", "SENTETIK old", "SENTETIK old party", Successor, SuccessorAccount,
+                new(context.CompanyId, selection?.PredecessorPartyId ?? Party, selection?.PredecessorAccountId ?? Account, "2", "2", "SENTETIK old", "SENTETIK old party", selection?.SuccessorPartyId ?? Successor, selection?.SuccessorAccountId ?? SuccessorAccount,
                     "1", "1", "SENTETIK new", "SENTETIK new party", FinancePartyBalanceTransferLinkKindV1.Succession,
                     new(2026, 11, 17), "SENTETIK basis", DateTimeOffset.UnixEpoch)));
     }

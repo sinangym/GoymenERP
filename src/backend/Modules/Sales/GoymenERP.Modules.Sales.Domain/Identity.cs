@@ -438,6 +438,18 @@ public static class SalesRuleCodes
     /// <summary>API-07 (SAT-D153/D159): the person who requested a single-shipment risk exception does not approve or reject it.</summary>
     public const string RiskExceptionSelfDecision = "sales_risk_exception_self_decision";
 
+    /// <summary>SAT-D475 / SAT-D216: the shipper who opened an over-delivery request never decides it.</summary>
+    public const string ApprovalRequestSelfDecision = "sales_approval_request_self_decision";
+
+    /// <summary>SAT-D475 / SAT-D476: a rejection of an approval request carries its reason.</summary>
+    public const string ApprovalRequestReasonRequired = "sales_approval_request_reason_required";
+
+    /// <summary>SAT-D475 / SAT-D476: a reason or note longer than its bound is refused, never cut.</summary>
+    public const string ApprovalRequestTextTooLong = "sales_approval_request_text_too_long";
+
+    /// <summary>SAT-D476: the request kind cannot take this decision (a quote request is approved by the quote's own approval).</summary>
+    public const string ApprovalRequestKindMismatch = "sales_approval_request_kind_mismatch";
+
     /// <summary>API-07 (SAT-D154, DEC-FIN-009): a risk exception request, and its rejection, carry a reason (the audit names it).</summary>
     public const string RiskExceptionReasonRequired = "sales_risk_exception_reason_required";
 
@@ -560,4 +572,19 @@ public static class SalesRuleCodes
     /// aggregate is the single authority; this code marks the second, defensive check.
     /// </summary>
     public const string InternalInvariant = "sales_internal_invariant";
+
+    /// <summary>
+    /// WP13 (YOL-D11): the signed approval document is not a clean PDF/PNG/JPEG uploaded to this sales order in the context
+    /// company, as the Documents owner answered it (unknown, another record's, not downloadable or another kind).
+    /// </summary>
+    public const string SignedApprovalDocumentInvalid = "sales_signed_approval_document_invalid";
+
+    /// <summary>WP13 (YOL-D11): this exact document version is already the order's active signed approval.</summary>
+    public const string SignedApprovalAlreadyCurrent = "sales_signed_approval_already_current";
+
+    /// <summary>WP13 (YOL-D11): a deactivation carries no reason.</summary>
+    public const string SignedApprovalReasonRequired = "sales_signed_approval_reason_required";
+
+    /// <summary>WP13 (YOL-D11): a deactivation reason exceeds its bound (never cut).</summary>
+    public const string SignedApprovalReasonTooLong = "sales_signed_approval_reason_too_long";
 }

@@ -18,7 +18,9 @@ public sealed partial class ShellCapabilityRegistryTests
             new ShellCapabilityAuthorityCatalog(
                 [ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail]));
 
-        Assert.Equal(4, registry.Registrations.Count);
+        Assert.Equal(9, registry.Registrations.Count); // Existing IBAN controls, two Work decisions and merge control.
+        foreach (var capabilityId in new[] { "cari.tax-identity-change.work-decision", "cari.legal-name-change.work-decision", "cari.parties.merge" })
+            Assert.Single(registry.Registrations, item => item.Declaration.CapabilityId == capabilityId);
         Assert.Equal(
             ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail,
             registry.Revision);

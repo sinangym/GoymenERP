@@ -21,7 +21,8 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
     IAccountingPostingAccountMappingResolverV1 mappings,
     IAccountingSourceDocumentAdmissionAuthorityV1 authority,
     ICompanyContext companyContext,
-    ICorrelationContext correlation)
+    ICorrelationContext correlation,
+    AccountingFiscalClassificationAdmissionV1? fiscalClassifications = null)
     : IAccountingSourceDocumentAdmissionPortV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -197,6 +198,18 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         AccountingSourceDocumentPlanV1 plan,
         CancellationToken cancellationToken)
     {
+        IReadOnlyDictionary<Guid, long>? classificationVersions = null;
+        if (fiscalClassifications is not null)
+        {
+            try
+            {
+                var classified = await fiscalClassifications.ApplyAsync(request, plan, cancellationToken);
+                plan = classified.Plan;
+                classificationVersions = classified.Versions;
+            }
+            catch (Exception error) when (error is AccountingStoreException or AccountingAmountScaleException or ArgumentException or OverflowException)
+            { return new(AccountingSourceDocumentAdmissionAnswerV1.Unavailable, null, null, false); }
+        }
         var cache = new Dictionary<(string, string?, string?, bool?, string?), AccountingPostingAccountMappingResolutionV1>();
         var lines = new List<AccountingSourceDocumentVoucherLineV1>();
         long? version = null;
@@ -269,7 +282,7 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return new(null, null, AccountingSourceDocumentAdmissionReasonsV1.VoucherUnbalanced, true);
         }
 
-        return new(null, new AccountingSourceDocumentVoucherDraftV1(Guid.NewGuid(), version.Value, lines), null, false);
+        return new(null, new AccountingSourceDocumentVoucherDraftV1(Guid.NewGuid(), version.Value, lines, classificationVersions), null, false);
     }
 
     private async Task<AccountingSourceDocumentAdmissionAnswerV1> WriteAsync(
@@ -354,6 +367,19 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         };
 
     /// <summary>The document content the request hash covers. Actor, correlation and causation are the call's context, not content.</summary>
+    private static object CanonicalLine(AccountingSourceDocumentLineV1 line)
+    {
+        // Preserve the exact historical field order and omission of the optional bridge on old retries.
+        var content = new Dictionary<string, object?>
+        {
+            ["lineNumber"] = line.LineNumber, ["itemType"] = line.ItemType, ["linePurpose"] = line.LinePurpose,
+            ["isExport"] = line.IsExport, ["vatRateCode"] = line.VatRateCode,
+            ["net"] = line.Net, ["vat"] = line.Vat, ["withholding"] = line.Withholding,
+        };
+        if (line.QuantityProof is { } proof) content.Add("quantityProof", proof);
+        return content;
+    }
+
     private static object Canonical(AccountingSourceDocumentAdmissionRequestV1 request) => new
     {
         kind = request.DocumentKind,
@@ -370,7 +396,7 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         functionalTotals = request.FunctionalTotals,
         lines = request.Lines?.Select(line => line is null
             ? null
-            : new { line.LineNumber, line.ItemType, line.LinePurpose, line.IsExport, line.VatRateCode, line.Net, line.Vat, line.Withholding })
+            : CanonicalLine(line))
             .ToArray(),
     };
 }

@@ -13,6 +13,8 @@ using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -21,7 +23,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// not fake the Inventory participant or host endpoints; full physical acceptance remains blocked on
 /// the owned participant and central Serializable runner.
 /// </summary>
-public sealed class LogisticsCustomerReturnSqlServerRelationalAcceptanceTests
+public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly DateTimeOffset T0 = new(2026, 10, 3, 20, 0, 0, TimeSpan.Zero);
@@ -180,11 +182,12 @@ public sealed class LogisticsCustomerReturnSqlServerRelationalAcceptanceTests
             run.Envelope("down-refusal", "alice", "down-refusal-original"),
             Hash("down-refusal"), requested));
 
-        // AddLoadingShareRecordedBy refuses Down (51260) while a share names its recorder; this test is about the return guard.
-        await run.ClearShareRecordedByAsync();
-        var refusal = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.MigrateAsync(previous));
+        // Native setup needs the full current model. Later migrations also refuse to drop share history,
+        // so isolate this historical migration's own SQL guard without traversing those newer guards.
+        var refusal = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteCustomerReturnDownGuardAsync());
         Assert.Equal(51057, refusal.Number);
         Assert.Contains(current, await run.AppliedMigrationsAsync());
+        Assert.Equal(applied, await run.AppliedMigrationsAsync());
         Assert.Equal((1, 1), await run.CountsAsync());
         await run.MigrateAsync();
     }
@@ -233,7 +236,7 @@ public sealed class LogisticsCustomerReturnSqlServerRelationalAcceptanceTests
     private sealed record Source(Guid InstructionId, Guid LineId, Guid DeliveryId, Guid ShipmentId,
         Guid OrderId, Guid OrderLineId, Guid UnitId, decimal Delivered);
 
-    private sealed class Run(SqlServerRelationalApiFactory factory) : IAsyncDisposable
+    private sealed partial class Run(SqlServerRelationalApiFactory factory) : IAsyncDisposable
     {
         public static async Task<Run> StartAsync()
         {
@@ -249,7 +252,7 @@ public sealed class LogisticsCustomerReturnSqlServerRelationalAcceptanceTests
         public LogisticsWriteEnvelope Envelope(string key, string actor, string correlation = "return-sql") =>
             new(actor, "SENTETIK-return", ["SENTETIK"], correlation, null, key, "Test");
 
-        public async Task<Source> CreateDeliveredSourceAsync(decimal quantity)
+        public async Task<Source> CreateDeliveredSourceAsync(decimal quantity, bool piece = false)
         {
             var company = new CompanyContext(); company.Set(Company);
             await using var context = new LogisticsDbContext(Options(company), company);
@@ -261,22 +264,23 @@ public sealed class LogisticsCustomerReturnSqlServerRelationalAcceptanceTests
                 {
                     var instruction = LoadingInstruction.Create(Guid.NewGuid(), Company, Guid.NewGuid(), Guid.NewGuid(), T0);
                     instruction.AddLine(1, lineId, new SourceOrderLineRef(order, orderLine, 0), Guid.NewGuid(), unit,
-                        Guid.NewGuid(), Quantity.Positive(quantity, QuantityUnit.Kilogram), T0);
+                        Guid.NewGuid(), Quantity.Positive(quantity, piece ? QuantityUnit.Piece : QuantityUnit.Kilogram), T0);
                     return instruction;
                 });
             var id = created.Instruction.Instruction.Id;
             await store.MutateInstructionAsync(Envelope("source-issue", "seed"), Hash("source-issue"), LogisticsCommands.IssueV1,
                 id, (item, now) => item.Issue(2, now), new("seed.issue", "Issue", "seed"));
             await store.MutateInstructionAsync(Envelope("source-load", "seed"), Hash("source-load"), LogisticsCommands.RecordLoadV1,
-                id, (item, now) => item.RecordLoad(3, Guid.NewGuid(), lineId, Quantity.Positive(quantity, QuantityUnit.Kilogram),
-                    MeasurementKind.Measured, now), new("seed.load", "Load", "seed"));
+                id, (item, now) => item.RecordLoad(3, Guid.NewGuid(), lineId, Quantity.Positive(quantity, piece ? QuantityUnit.Piece : QuantityUnit.Kilogram),
+                    MeasurementKind.Measured, now, piece ? Quantity.Positive(40, QuantityUnit.Kilogram) : null), new("seed.load", "Load", "seed"));
             var shipment = Guid.NewGuid();
             await store.MutateInstructionAsync(Envelope("source-ship", "seed"), Hash("source-ship"), LogisticsCommands.RecordShipmentV1,
-                id, (item, now) => item.MarkShipped(4, shipment, lineId, Quantity.Positive(quantity, QuantityUnit.Kilogram), now),
+                id, (item, now) => item.MarkShipped(4, shipment, lineId, Quantity.Positive(quantity, piece ? QuantityUnit.Piece : QuantityUnit.Kilogram), now,
+                    piece ? Quantity.Positive(40, QuantityUnit.Kilogram) : null),
                 new("seed.ship", "Ship", "seed"));
             var delivery = Guid.NewGuid();
             await store.MutateInstructionAsync(Envelope("source-deliver", "seed"), Hash("source-deliver"), LogisticsCommands.RecordDeliveryV1,
-                id, (item, now) => item.MarkDelivered(5, delivery, lineId, shipment, Quantity.Positive(quantity, QuantityUnit.Kilogram), now),
+                id, (item, now) => item.MarkDelivered(5, delivery, lineId, shipment, Quantity.Positive(quantity, piece ? QuantityUnit.Piece : QuantityUnit.Kilogram), now),
                 new("seed.deliver", "Deliver", "seed"));
             return new(id, lineId, delivery, shipment, order, orderLine, unit, quantity);
         }
@@ -335,11 +339,14 @@ public sealed class LogisticsCustomerReturnSqlServerRelationalAcceptanceTests
             return (T)(await command.ExecuteScalarAsync())!;
         }
 
-        public async Task ClearShareRecordedByAsync()
+        public async Task ExecuteCustomerReturnDownGuardAsync()
         {
+            var migration = new AddCustomerReturns();
+            var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+            Assert.Contains("THROW 51057", guard.Sql, StringComparison.Ordinal);
             await using var connection = new Microsoft.Data.SqlClient.SqlConnection(factory.DatabaseConnectionString);
             await connection.OpenAsync(); await using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE logistics.LoadingShares SET RecordedBy = NULL";
+            command.CommandText = guard.Sql;
             await command.ExecuteNonQueryAsync();
         }
 

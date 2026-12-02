@@ -135,6 +135,18 @@ public static class ErpPermissions
     public const string CounterpartyPartiesGroupDeactivate = "counterparty.parties.group-deactivate";
 
     /// <summary>
+    /// FNS-D121 (WP12): read a cari card's IBAN list in the resolved company. IBANs are personal/Confidential data (AI-D42),
+    /// so the list has its own read name, separate from counterparty.parties.read. Registered, not granted. Company-wide only.
+    /// </summary>
+    public const string CounterpartyPartyIbansRead = "counterparty.party-ibans.read";
+
+    /// <summary>
+    /// FNS-D121: add an IBAN to a cari card's list and deactivate one (versioned, audited; no deletion). Registered, not
+    /// granted. Company-wide only; not Critical.
+    /// </summary>
+    public const string CounterpartyPartyIbansManage = "counterparty.party-ibans.manage";
+
+    /// <summary>
     /// The narrow operational product-selection read (K-1(a), Sinan's decision relayed in Business
     /// #66 5719251344; registration asked for in 5720016574 §3). Registering the name makes it
     /// KNOWN, not granted: no role and no user receives it here, and an actor without an explicit
@@ -354,6 +366,16 @@ public static class ErpPermissions
     /// no approved source adds grant-time dual control.
     /// </summary>
     public const string InventoryOpeningCostApprove = "inventory.opening-cost.approve";
+
+    /// <summary>
+    /// AI-D45 (SINAN_KARARLARI_2026-11-22_EK_SORULAR.md, WP-A3b): the "maliyet görme izni" for the Inventory moving-average
+    /// purchase cost (SAT-D262 <c>IInventoryAverageCostReadPortV1</c>). It governs DISCLOSURE of the stock cost to its holder;
+    /// the first reader is the AI assistant's <c>inventory.average-cost.v1</c> READ tool (CONFIDENTIAL, never sent to a cloud
+    /// model). Its own name: no other Inventory, Sales or Purchasing name confers it and it confers none (the Sales margin read
+    /// stays <see cref="SalesOrdersMarginRead"/>). Registered, not granted: no seeded role and no real user receives it; the
+    /// persona → grant mapping is a human gate. Company-wide only, like the other Inventory reads. Not Critical.
+    /// </summary>
+    public const string InventoryAverageCostRead = "inventory.average-cost.read";
 
     /// <summary>
     /// Finance bank-account master (FS0, #312): names are the Finance owner's technical mapping
@@ -703,6 +725,12 @@ public static class ErpPermissions
     public const string FinanceCashTransfersCommit = "finance.cash-transfers.commit";
 
     /// <summary>
+    /// AI-D43 (WP-A3c): the treasury (kasa/banka) account balance read from the internal Finance ledger, with the latest
+    /// bank statement comparison. Company-wide, not Critical; registration grants nothing (grants are a human gate).
+    /// </summary>
+    public const string FinanceTreasuryBalanceRead = "finance.treasury-balance.read";
+
+    /// <summary>
     /// DEC-FIN-016 customer cheque / promissory-note portfolio: the Finance owner's names
     /// (FinancePermissionNames, same strings). Registration makes them measurable; it grants nothing — the
     /// user's decision of 2026-09-27 gives them only to the disposable fin01 browser actor, and the real-user
@@ -732,6 +760,21 @@ public static class ErpPermissions
     /// Registered, not granted. Company-wide only; no new Critical classification or seeded assignment.
     /// </summary>
     public const string FinancePartyBalanceTransfersRecord = "finance.party-balance-transfers.record";
+
+    /// <summary>
+    /// WP12 (FNS-D13/D52): reserve a bank statement import for a Finance bank account and parse its uploaded file into
+    /// control lines (a line never creates a movement). Registered, not granted. Company-wide only; not Critical.
+    /// </summary>
+    public const string FinanceBankStatementsImport = "finance.bank-statements.import";
+
+    /// <summary>WP12: read statement imports, lines and the exact match suggestions. Registered, not granted. Company-wide only.</summary>
+    public const string FinanceBankStatementsRead = "finance.bank-statements.read";
+
+    /// <summary>
+    /// WP12 / FNS-D113: confirm a statement line as one recorded movement (the only way a match becomes final) and reverse
+    /// a confirmed match with a reversal record. Registered, not granted. Company-wide only; not Critical.
+    /// </summary>
+    public const string FinanceBankStatementsMatch = "finance.bank-statements.match";
 
     /// <summary>FI04 independent read and amount disclosure; registration grants no user or role access.</summary>
     public const string FinanceOpenItemsRead = "finance.open-items.read";
@@ -1241,6 +1284,13 @@ public static class ErpPermissions
     /// <summary>Records a physical receipt; registered separately from order create/read/approve and grants nothing.</summary>
     public const string PurchasingGoodsReceiptsRecord = "purchasing.goods-receipts.record";
 
+    /// <summary>Reviews actual unordered material invoice facts; registered only, never a payment or grant.</summary>
+    public const string PurchasingUnorderedCommercialReviewDecide = "purchasing.unordered-commercial-review.decide";
+
+    /// <summary>ALS-D133: independent actual service acceptance control. Company-wide, not Critical.
+    /// Registered, not granted; conveys no receipt recording, invoice, payment or general catalogue read.</summary>
+    public const string PurchasingUnorderedServiceControlDecide = "purchasing.unordered-service-control.decide";
+
     /// <summary>
     /// A1-1 (plan API-01; ALS-D2, No.161 §1): the purchase manager approves a submitted purchase request or rejects a
     /// submitted/approved one — the Purchasing owner's name (PurchasingPermissionManifestV1.RequestsApprove), apart from
@@ -1425,6 +1475,10 @@ public static class ErpPermissions
     /// <inheritdoc cref="AccountingPostingMappingsRead"/>
     public const string AccountingPostingMappingsActivate = "accounting.posting-mappings.activate";
 
+    /// <summary>ROL-D26 / ALS-D132: narrow unposted fiscal-purpose quantity classification. Registered, not granted;
+    /// company-wide only, not Critical. Does not grant posting, mapping publication or stock valuation.</summary>
+    public const string AccountingFiscalClassificationsManage = "accounting.fiscal-classifications.manage";
+
     /// <summary>
     /// FIN-S16 (M-05 Hesap Planı, KALAN_MODULLER_HAZIRLIK_PLANI_v1 M-05): the Accounting owner's narrow read of the
     /// active approved account plan (code and name of each account). Its own name per #66 5738113623 §4 ("each read
@@ -1551,6 +1605,27 @@ public static class ErpPermissions
     public const string SettingsManufacturingScrapCostManage = "settings.manufacturing-scrap-cost.manage";
     /// <summary>KLN-D114/D115: register notification passivation duration management, no grant or deletion authority.</summary>
     public const string SettingsNotificationRetentionManage = "settings.notification-retention.manage";
+    /// <summary>
+    /// YOL-D17/YOL-D18 (W1-A): records the hour-scale and business-day approval duration class lengths. Registered, not
+    /// granted; company-wide only; not Critical.
+    /// </summary>
+    public const string SettingsWorkApprovalDurationManage = "settings.work-approval-duration.manage";
+    /// <summary>
+    /// WP-A1 (AI-D24, AI-D30; DALGA_PLANI_v2 A.1): reads and records the versioned AI gateway policy (task kind × data class
+    /// model table, monthly usage ceiling, per-feature switches). Registered, not granted; company-wide only; not Critical.
+    /// The budget value and the grant are human gates.
+    /// </summary>
+    public const string SettingsAiGatewayManage = "settings.ai-gateway.manage";
+    /// <summary>
+    /// WP15 (DALGA_PLANI_v2 1.16, YOL-D4 (c)): reads and records the company's legal deadline calendar versions. Registered, not
+    /// granted; company-wide only; not Critical.
+    /// </summary>
+    public const string SettingsLegalDeadlineCalendarManage = "settings.legal-deadline-calendar.manage";
+    /// <summary>
+    /// WP15 (1.16): sees the upcoming legal deadline counters in the Work view. Registered, not granted; company-wide only; not
+    /// Critical.
+    /// </summary>
+    public const string SettingsLegalDeadlinesRead = "settings.legal-deadlines.read";
     public const string SettingsDocumentNumberSeriesManage = "settings.document-number-series.manage";
 
     /// <summary>
@@ -1700,6 +1775,93 @@ public static class ErpPermissions
     /// tool still requires its own permissions in addition to this capability, and the runtime itself stays off (AI-D6).
     /// </summary>
     public const string AiPanelUse = "ai.panel.use";
+    /// <summary>
+    /// W1-C (AI-D20/AI-D23, YOL-D19; DALGA_PLANI_v2 1.7): write a note on a record the actor can read (the record's owner
+    /// answers the read) and passivate one's own note. A note is never edited or deleted. Company-wide only (Work filters by no
+    /// site, location or work center). Not Critical. Registered, not granted: no seeded role holds it; a grant is a human gate.
+    /// </summary>
+    public const string WorkNotesWrite = "work.notes.write";
+    /// <summary>
+    /// W1-C: create a task (bound to a readable record or free-standing) for an active member of the same company, and cancel a
+    /// task one assigned. Company-wide only. Not Critical. Registered, not granted (a grant is a human gate).
+    /// </summary>
+    public const string WorkTasksAssign = "work.tasks.assign";
+    /// <summary>
+    /// W1-C: complete a task assigned to oneself (only the assignee may; that rule lives in the Work domain, not here).
+    /// Company-wide only. Not Critical. Registered, not granted (a grant is a human gate).
+    /// </summary>
+    public const string WorkTasksComplete = "work.tasks.complete";
+    /// <summary>
+    /// WP-C6 (AI-D30; DALGA_PLANI_v2 C.6): view another person's personal assistant memory in the company and close one of
+    /// their entries or their whole memory. Every view and closure is audited and, per AI-D39, not notified to the person.
+    /// It never lets the holder edit or read the text of an entry its owner deleted. Separate from every other permission as
+    /// AI-D30 requires. Company-wide only. Not Critical. Registered, not granted: no seeded role holds it; a grant is a human gate.
+    /// </summary>
+    public const string WorkAssistantMemoryOversee = "work.assistant-memory.oversee";
+    /// <summary>
+    /// WP2 (YOL-D28, YOL-D17): "onay yükseltme". A holder receives in the Work inbox the approvals whose duration ran out after
+    /// the one reminder (the approval rule table's escalation permission names this one by default), and sees the "sahipsiz
+    /// onay" view (no eligible approver). It decides nothing: the decision is still the owner's command under the owner's
+    /// approver permission. Company-wide only. Not Critical. Registered, not granted: no seeded role holds it; while no one
+    /// holds it only the approvers get the reminder (YOL-D28). A grant is a human gate.
+    /// </summary>
+    public const string WorkApprovalsEscalate = "work.approvals.escalate";
+    /// <summary>ROL-D27: manages the company's approval delegations; never grants an approval permission.
+    /// Company-wide only. Registered, not granted; Critical classification and assignments remain human gates.</summary>
+    public const string WorkDelegationsManage = "work.delegations.manage";
+    /// <summary>
+    /// Y-A1 (AI-D12, AI-D32, DALGA_PLANI_v2 A.4 (1)): may use the READ tool <c>decisions.lookup.v1</c> over the decision
+    /// index in addition to <see cref="AiPanelUse"/>. AI-D36 recommends it for every user role (consistent with ROL-D16);
+    /// registered company-wide only, not critical, and no seeded role holds it: applying the grant is a human gate.
+    /// </summary>
+    public const string AiDecisionsRead = "ai.decisions.read";
+    /// <summary>
+    /// WP-B3 (AI-D22 "belgeden taslak", AI-D34 c, DALGA_PLANI_v2 B.3): may turn an e-mail, PDF, pasted text or structured
+    /// file into a sales order, supplier confirmation or incoming invoice DRAFT, in addition to <see cref="AiPanelUse"/> and
+    /// the owner module's own permission for that kind. A draft creates no record. Company-wide only, not critical.
+    /// Registered, not granted: no seeded role holds it; a grant is a human gate.
+    /// </summary>
+    public const string AiDocumentDraftsPrepare = "ai.document-drafts.prepare";
+    /// <summary>
+    /// WP-B3, AI-D41 ("belgeden taslak teyidi"): may turn a supplier's confirmation document into a supplier confirmation
+    /// DRAFT, in addition to <see cref="AiPanelUse"/> and <see cref="AiDocumentDraftsPrepare"/>. Replaces
+    /// ASSUMPTION-AI-DRAFT-CONFIRMATION-1. A draft creates no record. Company-wide only, not critical. Registered, not
+    /// granted: no seeded role holds it; a grant is a human gate.
+    /// </summary>
+    public const string AiDocumentDraftsSupplierConfirmation = "ai.document-drafts.supplier-confirmation";
+    /// <summary>
+    /// WP14 (DALGA_PLANI_v2 1.15, DEC-DOC-009): download a report-centre page as CSV/XLSX. The report's own owner read permissions
+    /// are required as well; every export writes an append-only export record and an audit event. Company-wide only. Not Critical
+    /// (a Critical marking is a human decision). Registered, not granted: no seeded role holds it; a grant is a human gate.
+    /// </summary>
+    public const string ReportingExport = "reporting.export";
+    /// <summary>
+    /// WP14 (YOL-D13, ROL-D13): build the company's auditor package (read-only export of the sections the actor can read; the
+    /// auditor gets no system access). Company-wide only. Not Critical. Registered, not granted (a grant is a human gate).
+    /// </summary>
+    public const string ReportingAuditorPackageExport = "reporting.auditor-package.export";
+    /// <summary>
+    /// WP14 (ROL-D15, YOL-D6): read the intercompany transaction dump. ROL-D15 recommends the general manager, the system
+    /// administrator and the accounting manager; registered, not granted: applying that grant is a human gate. Company-wide only.
+    /// Not Critical.
+    /// </summary>
+    public const string ReportingIntercompanyRead = "reporting.intercompany.read";
+    /// <summary>
+    /// WP14 (YOL-D31): link a party card to the Göymen group company it is, or clear the link (the intercompany report's only
+    /// definition of a group company; never a tax-number match). Group-wide field, changed from the active company with an audit
+    /// event. Company-wide only. Not Critical. Registered, not granted: no seeded role holds it; a grant is a human gate.
+    /// </summary>
+    public const string CounterpartyPartiesGroupCompanyLinkUpdate = "counterparty.parties.group-company-link.update";
+    /// <summary>
+    /// WP-A4 (AI-D32 "onaylı karar dizini", DALGA_PLANI_v2 A.4): approve (or withdraw the approval of) one published AI
+    /// knowledge package version (the decision index or the release behaviour knowledge) for the company; until an
+    /// approval of the exact packaged bytes exists, the reading tools answer unavailable. Company-wide only. Not marked
+    /// Critical (marking it is a human gate). Registered, not granted: no seeded role holds it; a grant is a human gate.
+    /// </summary>
+    public const string AiKnowledgeApprove = "ai.knowledge.approve";
+
+    /// <summary>AI-D55: human approval of exact record-bound email; no grant, provider activation or automatic send.</summary>
+    public const string AiEmailSend = "ai.email.send";
 
     public static IReadOnlySet<string> All { get; } = new HashSet<string>(
         [
@@ -1731,6 +1893,8 @@ public static class ErpPermissions
             CounterpartyPartiesMergeApprove,
             CounterpartyPartiesSuccessionRecord,
             CounterpartyPartiesGroupDeactivate,
+            CounterpartyPartyIbansRead,
+            CounterpartyPartyIbansManage,
             ProductOperationalSelectionRead,
             ProductPriceListsRead,
             ProductPriceListsWrite,
@@ -1818,6 +1982,7 @@ public static class ErpPermissions
             InventoryStockTransferLossApprove,
             InventoryOpeningCostSubmit,
             InventoryOpeningCostApprove,
+            InventoryAverageCostRead,
             LogisticsLoadingInstructionsCreate,
             LogisticsLoadingInstructionsRead,
             LogisticsLoadsRecord,
@@ -1844,6 +2009,8 @@ public static class ErpPermissions
             PurchasingOrdersRead,
             PurchasingOrdersApprove,
             PurchasingGoodsReceiptsRecord,
+            PurchasingUnorderedCommercialReviewDecide,
+            PurchasingUnorderedServiceControlDecide,
             PurchasingRequestsApprove,
             PurchasingRequestsWithdraw,
             PurchasingOrdersCancel,
@@ -1875,6 +2042,7 @@ public static class ErpPermissions
             AccountingPostingMappingsRead,
             AccountingPostingMappingsPrepare,
             AccountingPostingMappingsActivate,
+            AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
@@ -1920,6 +2088,7 @@ public static class ErpPermissions
         FinanceExpensePaymentRecord,
         FinanceCashTransfersRead,
         FinanceCashTransfersCommit,
+        FinanceTreasuryBalanceRead,
         FinanceCustomerInstrumentRead,
         FinanceCustomerInstrumentAmountRead,
         FinanceCustomerInstrumentReceive,
@@ -1928,6 +2097,9 @@ public static class ErpPermissions
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinanceBankStatementsImport,
+        FinanceBankStatementsRead,
+        FinanceBankStatementsMatch,
         FinanceOpenItemsRead,
         FinanceOpenItemsAmountRead,
         FinanceAllocationWrite,
@@ -1962,6 +2134,10 @@ public static class ErpPermissions
             SettingsFinanceOpeningPeriodManage,
             SettingsManufacturingScrapCostManage,
             SettingsNotificationRetentionManage,
+            SettingsWorkApprovalDurationManage,
+            SettingsAiGatewayManage,
+            SettingsLegalDeadlineCalendarManage,
+            SettingsLegalDeadlinesRead,
             SettingsDocumentNumberSeriesManage,
             SettingsReferenceListsManage,
             SettingsProductionReferenceListsManage,
@@ -1988,8 +2164,23 @@ public static class ErpPermissions
             IdentityAuditRead,
             IdentityAssignmentsRead,
             AiPanelUse,
+            AiDecisionsRead,
+            AiDocumentDraftsPrepare,
+            AiDocumentDraftsSupplierConfirmation,
+            AiKnowledgeApprove,
+            AiEmailSend,
             IdentityUsersManage,
             PlatformSecurityEventsRead,
+            WorkNotesWrite,
+            WorkTasksAssign,
+            WorkTasksComplete,
+            WorkAssistantMemoryOversee,
+            WorkApprovalsEscalate,
+            WorkDelegationsManage,
+            ReportingExport,
+            ReportingAuditorPackageExport,
+            ReportingIntercompanyRead,
+            CounterpartyPartiesGroupCompanyLinkUpdate,
         ],
         StringComparer.Ordinal);
 
@@ -2035,6 +2226,8 @@ public static class ErpPermissions
             CounterpartyPartiesMergeApprove,
             CounterpartyPartiesSuccessionRecord,
             CounterpartyPartiesGroupDeactivate,
+            CounterpartyPartyIbansRead,
+            CounterpartyPartyIbansManage,
             ProductOperationalSelectionRead,
             ProductPriceListsRead,
             ProductPriceListsWrite,
@@ -2121,6 +2314,7 @@ public static class ErpPermissions
             InventoryStockTransferLossApprove,
             InventoryOpeningCostSubmit,
             InventoryOpeningCostApprove,
+            InventoryAverageCostRead,
             LogisticsLoadingInstructionsCreate,
             LogisticsLoadingInstructionsRead,
             LogisticsLoadsRecord,
@@ -2147,6 +2341,8 @@ public static class ErpPermissions
             PurchasingOrdersRead,
             PurchasingOrdersApprove,
             PurchasingGoodsReceiptsRecord,
+            PurchasingUnorderedCommercialReviewDecide,
+            PurchasingUnorderedServiceControlDecide,
             PurchasingRequestsApprove,
             PurchasingRequestsWithdraw,
             PurchasingOrdersCancel,
@@ -2178,6 +2374,7 @@ public static class ErpPermissions
             AccountingPostingMappingsRead,
             AccountingPostingMappingsPrepare,
             AccountingPostingMappingsActivate,
+            AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
@@ -2223,6 +2420,7 @@ public static class ErpPermissions
         FinanceExpensePaymentRecord,
         FinanceCashTransfersRead,
         FinanceCashTransfersCommit,
+        FinanceTreasuryBalanceRead,
         FinanceCustomerInstrumentRead,
         FinanceCustomerInstrumentAmountRead,
         FinanceCustomerInstrumentReceive,
@@ -2231,6 +2429,9 @@ public static class ErpPermissions
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinanceBankStatementsImport,
+        FinanceBankStatementsRead,
+        FinanceBankStatementsMatch,
         FinanceOpenItemsRead,
         FinanceOpenItemsAmountRead,
         FinanceAllocationWrite,
@@ -2265,6 +2466,10 @@ public static class ErpPermissions
             SettingsFinanceOpeningPeriodManage,
             SettingsManufacturingScrapCostManage,
             SettingsNotificationRetentionManage,
+            SettingsWorkApprovalDurationManage,
+            SettingsAiGatewayManage,
+            SettingsLegalDeadlineCalendarManage,
+            SettingsLegalDeadlinesRead,
             SettingsDocumentNumberSeriesManage,
             SettingsReferenceListsManage,
             SettingsProductionReferenceListsManage,
@@ -2287,8 +2492,23 @@ public static class ErpPermissions
             IdentityAuditRead,
             IdentityAssignmentsRead,
             AiPanelUse,
+            AiDecisionsRead,
+            AiDocumentDraftsPrepare,
+            AiDocumentDraftsSupplierConfirmation,
+            AiKnowledgeApprove,
+            AiEmailSend,
             IdentityUsersManage,
             PlatformSecurityEventsRead,
+            WorkNotesWrite,
+            WorkTasksAssign,
+            WorkTasksComplete,
+            WorkAssistantMemoryOversee,
+            WorkApprovalsEscalate,
+            WorkDelegationsManage,
+            ReportingExport,
+            ReportingAuditorPackageExport,
+            ReportingIntercompanyRead,
+            CounterpartyPartiesGroupCompanyLinkUpdate,
         ],
         StringComparer.Ordinal);
 

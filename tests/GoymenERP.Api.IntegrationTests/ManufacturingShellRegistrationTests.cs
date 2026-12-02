@@ -61,7 +61,7 @@ public sealed class ManufacturingShellRegistrationTests
         // URT-S13 (1.7) adds the scrap price route (scrap-prices.read) and its record control (+ scrap-prices.write).
         // URT-S23 (1.8) adds the order-detail termin control (orders.read + orders.write).
         // URT-S19 (1.9) adds the order-detail cost trace control (orders.read + reports.read).
-        Assert.Equal(20, manufacturing.Length);
+        Assert.Equal(21, manufacturing.Length);
         string[] expected =
         [
             "manufacturing.orders.cancel", "manufacturing.orders.close", "manufacturing.orders.close-exception-approve",
@@ -69,6 +69,7 @@ public sealed class ManufacturingShellRegistrationTests
             "manufacturing.orders.list", "manufacturing.orders.output-correction", "manufacturing.orders.reopen",
             "manufacturing.plans.approve", "manufacturing.plans.cancel", "manufacturing.plans.create", "manufacturing.plans.detail",
             "manufacturing.plans.edit", "manufacturing.plans.list", "manufacturing.plans.order-create", "manufacturing.plans.reorder",
+            "manufacturing.plans.work-decision",
             "manufacturing.scrap-prices.list", "manufacturing.scrap-prices.record",
         ];
         Assert.Equal(expected,
@@ -76,6 +77,21 @@ public sealed class ManufacturingShellRegistrationTests
         Assert.All(manufacturing, item => Assert.Equal(
             item.Declaration.CapabilityId != ManufacturingShellCapabilityProvider.ReopenCapabilityId,
             item.Declaration.ImplementationAvailable));
+    }
+
+    [Fact]
+    public void Work_plan_purpose_is_a_standalone_approval_route_and_does_not_replace_native_browse_routes()
+    {
+        var provider = new ManufacturingShellCapabilityProvider();
+        Assert.Equal("1.15", provider.ContractVersion);
+        var declarations = provider.GetDeclarations();
+        var purpose = Assert.Single(declarations, item => item.CapabilityId == ManufacturingShellCapabilityProvider.PlanWorkDecisionCapabilityId);
+        Assert.True(purpose.ImplementationAvailable);
+        Assert.Null(purpose.ParentCapabilityId);
+        Assert.Equal("/onaylarim/manufacturing.plan.v1/:approvalId", purpose.RoutePath);
+        Assert.Equal([GoymenERP.BuildingBlocks.Security.ErpPermissions.ManufacturingPlansApprove], purpose.RequiredPermissions);
+        Assert.Equal("/uretim/plan/:planId", Assert.Single(declarations, item => item.CapabilityId == "manufacturing.plans.detail").RoutePath);
+        Assert.Equal("/uretim/planlar", Assert.Single(declarations, item => item.CapabilityId == "manufacturing.plans.list").RoutePath);
     }
 
     // Since Finance is host-wired (#325) the host always registers it: the earlier set without Finance

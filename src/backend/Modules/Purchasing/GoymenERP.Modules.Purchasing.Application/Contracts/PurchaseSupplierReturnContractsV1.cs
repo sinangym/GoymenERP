@@ -51,7 +51,8 @@ public sealed record PurchaseSupplierReturnViewV1(
     public string PriceDisclosure { get; init; } = PurchasingPriceDisclosureV1.Withheld;
 }
 
-public sealed record PurchaseSupplierReturnResponseV1(PurchaseSupplierReturnViewV1 Return, bool IsReplay, string OriginalCorrelationId);
+public sealed record PurchaseSupplierReturnResponseV1(PurchaseSupplierReturnViewV1 Return, bool IsReplay, string OriginalCorrelationId,
+    [property: JsonIgnore] bool CommandReceiptProven = false);
 public sealed record PurchaseSupplierReturnDetailV1(PurchaseSupplierReturnViewV1 Return);
 public sealed record PurchaseSupplierReturnPageV1(IReadOnlyList<PurchaseSupplierReturnViewV1> Items, bool SearchWindowFull);
 
@@ -274,6 +275,12 @@ public sealed record PurchaseSupplierReturnReplay(Guid? ReturnId, PurchasingTerm
 /// </summary>
 public interface IPurchaseSupplierReturnStore
 {
+    /// <summary>Only rejection owns this clean transaction; existing approval participants stay unchanged.
+    /// A legacy store must fail closed, never substitute its unguarded SaveDecision.</summary>
+    Task<T> ExecuteRejectionGuardedAsync<T>(Func<CancellationToken, Task<T>> operation,
+        Func<CancellationToken, Task> freshDecisionFence, CancellationToken cancellationToken = default) =>
+        throw new PurchasingServiceException(503, PurchaseSupplierReturnCodesV1.Unavailable);
+
     Task<PurchaseSupplierReturnReplay?> FindReplayAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,
         CancellationToken cancellationToken = default);
     Task<StoredPurchaseSupplierReturn?> FindAsync(Guid orderId, Guid returnId, CancellationToken cancellationToken = default);

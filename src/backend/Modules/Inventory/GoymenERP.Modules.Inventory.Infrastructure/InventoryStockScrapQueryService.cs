@@ -10,7 +10,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure;
 /// and again after the awaited owner read. A label of another company is the same 404 as an unknown one. No new
 /// permission, no write.
 /// </summary>
-internal sealed class InventoryStockScrapQueryService(
+internal sealed partial class InventoryStockScrapQueryService(
     ICompanyContext company,
     ICurrentUser user,
     IErpAuthorityRevalidationService authority,

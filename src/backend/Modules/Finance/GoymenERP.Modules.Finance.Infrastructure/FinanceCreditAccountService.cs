@@ -38,7 +38,8 @@ public sealed partial class FinanceCreditAccountService(
     FinanceCreditAccountEnvelopes envelopes,
     TimeProvider timeProvider,
     ISettingsPrerequisiteProvider? settings = null,
-    IFinanceCreditLenderPortV1? lenders = null) : IFinanceCreditAccountService
+    IFinanceCreditLenderPortV1? lenders = null,
+    IAuditTransactionWriterV1? auditOwner = null) : IFinanceCreditAccountService
 {
     public const string ProposeCommand = "finance.credit-account.propose";
     public const string ApproveCommand = "finance.credit-account.approve";
@@ -183,6 +184,7 @@ public sealed partial class FinanceCreditAccountService(
             InterestText = line.Interest,
             BsmvText = line.Bsmv,
             KkdfText = line.Kkdf,
+            VatText = line.Vat,
             ChargesJson = line.Charges is null ? null : JsonSerializer.Serialize(line.Charges, Json),
         }).ToList();
         dbContext.CreditAccounts.Add(row);
@@ -196,7 +198,7 @@ public sealed partial class FinanceCreditAccountService(
         return await SaveAsync(context, metadata, action, ProposeCommand, payloadHash, result, cancellationToken);
     }
 
-    public async Task<CreditAccountCommandResult> ApproveAsync(FinanceContext context, CommandMetadata metadata,
+    private async Task<CreditAccountCommandResult> ApproveCoreAsync(FinanceContext context, CommandMetadata metadata,
         CreditAccountApproveRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -231,7 +233,7 @@ public sealed partial class FinanceCreditAccountService(
             cancellationToken);
     }
 
-    public async Task<CreditAccountCommandResult> RejectAsync(FinanceContext context, CommandMetadata metadata,
+    private async Task<CreditAccountCommandResult> RejectCoreAsync(FinanceContext context, CommandMetadata metadata,
         CreditAccountRejectRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -465,6 +467,12 @@ public sealed partial class FinanceCreditAccountService(
         {
             dbContext.ChangeTracker.Clear();
             return Refused(context, CommandOutcome.ValidationFailed, [.. verdict.Issues]);
+        }
+
+        if (status == Approved && await InstrumentBindingRefusalAsync(context, action, row, storedProfile, cancellationToken) is { } bindingRefusal)
+        {
+            dbContext.ChangeTracker.Clear();
+            return bindingRefusal;
         }
 
         var now = timeProvider.GetUtcNow();
@@ -708,6 +716,7 @@ public sealed partial class FinanceCreditAccountService(
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
             || exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
+            if (FinanceTreasuryTransaction.RequiresFullRollback(dbContext)) throw;
             dbContext.ChangeTracker.Clear();
             if (await PriorAsync(context, metadata, action, command, payloadHash, cancellationToken) is { } prior)
             {
@@ -807,7 +816,7 @@ public sealed partial class FinanceCreditAccountService(
             string.Equals(row.ProposedBy, actorId, StringComparison.Ordinal), row.ProposedAtUtc, row.DecidedAtUtc,
             row.RejectionReason, VersionText(row.Version), totals,
             [.. ordered.Select(line => new CreditPlanInstallmentView(line.Sequence, line.DueDate, line.InstallmentText,
-                line.PrincipalText, line.InterestText, line.BsmvText, line.KkdfText, Charges(line)))], profile, Snapshot(row));
+                line.PrincipalText, line.InterestText, line.BsmvText, line.KkdfText, Charges(line), line.VatText))], profile, Snapshot(row));
     }
 
     private static List<CreditAccountInstallmentRow> Ordered(IEnumerable<CreditAccountInstallmentRow> lines) =>
@@ -815,7 +824,7 @@ public sealed partial class FinanceCreditAccountService(
 
     private static List<CreditPlanInstallmentInput> Inputs(IEnumerable<CreditAccountInstallmentRow> lines) =>
         [.. Ordered(lines).Select(line => new CreditPlanInstallmentInput(line.Sequence, line.DueDate, line.InstallmentText,
-            line.PrincipalText, line.InterestText, line.BsmvText, line.KkdfText, Charges(line)))];
+            line.PrincipalText, line.InterestText, line.BsmvText, line.KkdfText, Charges(line), line.VatText))];
 
     internal static int GroupCode(CreditAccountGroup group) => group switch
     {

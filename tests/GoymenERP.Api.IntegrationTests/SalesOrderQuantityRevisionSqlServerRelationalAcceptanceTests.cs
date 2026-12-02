@@ -72,6 +72,10 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, SalesPermissionManifestV1.DraftsRead, SalesPermissionManifestV1.DraftsCreate,
             SalesPermissionManifestV1.OrdersApprove, SalesPermissionManifestV1.OrdersQuantityWrite, SalesPermissionManifestV1.OrdersPriceRead);
         using var client = run.Client(subject, CompanyA);
+        // Submission and revision stay with the maker; native approval/rejection use a distinct actor.
+        var checker = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SalesPermissionManifestV1.OrdersApprove);
+        Assert.NotEqual(subject, checker);
+        using var decisionClient = run.Client(checker, CompanyA);
         var draftPath = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}";
         Assert.Equal(SalesOrderLineReferenceOutcomeV1.Approved, (await run.LineAsync(CompanyA, draft.Id, orderLine.Id)).Outcome);
 
@@ -133,7 +137,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
             Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
         }
 
-        using (var approved = await client.SendAsync(State($"{draftPath}/approval", "SENTETIK-approve-rev1", "6")))
+        using (var approved = await decisionClient.SendAsync(State($"{draftPath}/approval", "SENTETIK-approve-rev1", "6")))
         {
             Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         }
@@ -164,6 +168,10 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, SalesPermissionManifestV1.DraftsRead, SalesPermissionManifestV1.DraftsCreate,
             SalesPermissionManifestV1.OrdersApprove, SalesPermissionManifestV1.OrdersQuantityWrite);
         using var client = run.Client(subject, CompanyA);
+        // Submission and revision stay with the maker; native approval/rejection use a distinct actor.
+        var checker = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SalesPermissionManifestV1.OrdersApprove);
+        Assert.NotEqual(subject, checker);
+        using var decisionClient = run.Client(checker, CompanyA);
         var draftPath = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}";
         var path = $"{draftPath}/quantity-revision";
 
@@ -209,7 +217,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         }
 
         await run.AssertShippingAsync(CompanyA, draft.Id, orderLine.Id, "PendingApproval", "5", 6);
-        using (var rejected = await client.SendAsync(State($"{draftPath}/rejection", "SENTETIK-down-reject", "6")))
+        using (var rejected = await decisionClient.SendAsync(State($"{draftPath}/rejection", "SENTETIK-down-reject", "6")))
         {
             Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
         }
@@ -217,7 +225,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         // Rejected: shipping goes on up to the last approved 6 again; invoicing opens at Rev.0's prices.
         await run.AssertShippingAsync(CompanyA, draft.Id, orderLine.Id, "Rejected", "6", 7);
         var invoicing = (await run.JsonAsync(client, $"{draftPath}/status")).GetProperty("invoicing");
-        Assert.Equal(("NoSource", "Open", "Rev.0"), (invoicing.GetProperty("state").GetString(), invoicing.GetProperty("gate").GetString(),
+        Assert.Equal(("Partial", "Open", "Rev.0"), (invoicing.GetProperty("state").GetString(), invoicing.GetProperty("gate").GetString(),
             invoicing.GetProperty("priceBasisRevision").GetString()));
 
         // A stale version is still the key's terminal 409, recorded and replayed.
@@ -244,6 +252,10 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, SalesPermissionManifestV1.DraftsRead, SalesPermissionManifestV1.DraftsCreate,
             SalesPermissionManifestV1.OrdersApprove, SalesPermissionManifestV1.OrdersQuantityWrite);
         using var client = run.Client(subject, CompanyA);
+        // Submission and revision stay with the maker; native approval/rejection use a distinct actor.
+        var checker = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SalesPermissionManifestV1.OrdersApprove);
+        Assert.NotEqual(subject, checker);
+        using var decisionClient = run.Client(checker, CompanyA);
         var draftPath = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}";
 
         // Rev.1 decreases 6 → 4 with nothing loaded, is submitted and REJECTED: the cap is the last approved 6 again.
@@ -257,7 +269,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
             Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
         }
 
-        using (var rejected = await client.SendAsync(State($"{draftPath}/rejection", "SENTETIK-p1-reject", "6")))
+        using (var rejected = await decisionClient.SendAsync(State($"{draftPath}/rejection", "SENTETIK-p1-reject", "6")))
         {
             Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
         }
@@ -294,7 +306,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
             Assert.Equal(HttpStatusCode.OK, resubmitted.StatusCode);
         }
 
-        using (var approved = await client.SendAsync(State($"{draftPath}/approval", "SENTETIK-p1-approve", "9")))
+        using (var approved = await decisionClient.SendAsync(State($"{draftPath}/approval", "SENTETIK-p1-approve", "9")))
         {
             var problemCode = "unknown";
             if (approved.StatusCode != HttpStatusCode.OK)
@@ -333,6 +345,10 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
             SalesPermissionManifestV1.OrdersApprove, SalesPermissionManifestV1.OrdersPriceWrite, SalesPermissionManifestV1.OrdersPriceRead,
             SalesPermissionManifestV1.OrdersDiscountExceptionApprove);
         using var client = run.Client(subject, CompanyA);
+        // Submission and revision stay with the maker; native approval/rejection use a distinct actor.
+        var checker = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SalesPermissionManifestV1.OrdersApprove);
+        Assert.NotEqual(subject, checker);
+        using var decisionClient = run.Client(checker, CompanyA);
         var draftPath = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}";
         Assert.Equal("Open", (await run.JsonAsync(client, $"{draftPath}/status")).GetProperty("invoicing").GetProperty("gate").GetString());
 
@@ -346,7 +362,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         // Shipping goes on under Rev.0 (the port carries no price member at all); invoicing waits for the decision.
         await run.AssertShippingAsync(CompanyA, draft.Id, orderLine.Id, "Preparing", "6", 5);
         var waiting = (await run.JsonAsync(client, $"{draftPath}/status")).GetProperty("invoicing");
-        Assert.Equal(("NoSource", "AwaitingReapproval", JsonValueKind.Null), (waiting.GetProperty("state").GetString(),
+        Assert.Equal(("Partial", "AwaitingReapproval", JsonValueKind.Null), (waiting.GetProperty("state").GetString(),
             waiting.GetProperty("gate").GetString(), waiting.GetProperty("priceBasisRevision").ValueKind));
 
         // SAT-D43/D45: the manual price is approved (self-approvable without a list price), submitted and REJECTED.
@@ -362,7 +378,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         }
 
         await run.AssertShippingAsync(CompanyA, draft.Id, orderLine.Id, "PendingApproval", "6", 7);
-        using (var rejected = await client.SendAsync(State($"{draftPath}/rejection", "SENTETIK-price-reject", "7")))
+        using (var rejected = await decisionClient.SendAsync(State($"{draftPath}/rejection", "SENTETIK-price-reject", "7")))
         {
             Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
         }
@@ -378,7 +394,7 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
             Assert.Equal(HttpStatusCode.OK, resubmitted.StatusCode);
         }
 
-        using (var approvedRev1 = await client.SendAsync(State($"{draftPath}/approval", "SENTETIK-price-approve", "9")))
+        using (var approvedRev1 = await decisionClient.SendAsync(State($"{draftPath}/approval", "SENTETIK-price-approve", "9")))
         {
             Assert.Equal(HttpStatusCode.OK, approvedRev1.StatusCode);
         }

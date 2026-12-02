@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using GoymenERP.Modules.Sales.Domain.Invoices;
 
 namespace GoymenERP.Modules.Sales.Application.Contracts;
@@ -102,10 +103,10 @@ public sealed record SalesSubcontractServiceInvoiceLineView(
     Guid ProductId,
     Guid UnitId,
     string Quantity,
-    string NetUnitPrice,
-    string VatPercent,
+    string? NetUnitPrice,
+    string? VatPercent,
     string? WithholdingShare,
-    SalesInvoiceAmountsView Amounts);
+    SalesInvoiceAmountsView? Amounts);
 
 /// <summary>The subcontract service invoice draft as the screen shows it (amounts are the calculator's, frozen at creation).</summary>
 public sealed record SalesSubcontractServiceInvoiceDetailView(
@@ -123,12 +124,13 @@ public sealed record SalesSubcontractServiceInvoiceDetailView(
     Guid WeighingId,
     int WeighingRevision,
     string NetKg,
-    SalesInvoiceAmountsView Totals,
+    SalesInvoiceAmountsView? Totals,
     IReadOnlyList<SalesSubcontractServiceInvoiceLineView> Lines,
     string CreatedBy,
     DateTimeOffset CreatedAtUtc,
     bool IsReplay,
-    SalesSubcontractInvoiceLifecycleViewV1? Lifecycle = null);
+    SalesSubcontractInvoiceLifecycleViewV1? Lifecycle = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SalesPriceDisclosure? AmountDisclosure = null);
 
 public sealed record SalesSubcontractInvoiceLifecycleViewV1(
     SalesInvoiceDecisionView? Decision,

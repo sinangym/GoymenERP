@@ -33,6 +33,13 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
     public async Task ApplyAsync(WorkInboxEventV1 envelope, CancellationToken cancellationToken = default)
     {
         var source = InventoryPurchaseInvoiceCostSourceReaderV1.Read(envelope, company);
+        if (source.UnorderedReceipts is { Count: > 0 })
+        {
+            if (source.UnorderedReceipts.Any(x => x.Source.AcceptedQuantity is not null))
+                await ApplyUnorderedBaseUnitSharesAsync(envelope, source, cancellationToken);
+            else await ApplyWholeUnorderedBaseUnitAsync(envelope, source, cancellationToken);
+            return;
+        }
         firstCostFencedLabels.Clear();
         if (auditWriter.HasPendingDrafts) throw Unavailable("purchase_invoice_cost_audit_scope_busy");
         var companyId = source.CompanyId;

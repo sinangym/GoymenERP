@@ -1,6 +1,7 @@
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Contracts;
@@ -10,6 +11,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -19,7 +21,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// number and ETTN, a second acceptance of an identity whose receivable is not cancelled is refused, and the claim
 /// migration refuses its rollback while claims exist. Every row, actor and permission is SENTETIK test data.
 /// </summary>
-public sealed class FinanceOfficialInvoiceIdentityClaimSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelationalAcceptanceTests
 {
     private const string PreviousMigration = "20261115121907_RequirePartyCreditLimitSecondPerson";
     private static readonly Guid Company = TestCompanyIds.CompanyA;
@@ -146,7 +148,7 @@ public sealed class FinanceOfficialInvoiceIdentityClaimSqlServerRelationalAccept
 
     private sealed record Approved(Guid BatchId, ApprovedFinanceOpenItemSourceBatch Batch);
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
 
@@ -196,7 +198,8 @@ public sealed class FinanceOfficialInvoiceIdentityClaimSqlServerRelationalAccept
             return new Approved(batchId, source.Resource!);
         }
 
-        public async Task<FinanceOpenItemAdmissionResult> AdmitAsync(Approved approved, string key)
+        public async Task<FinanceOpenItemAdmissionResult> AdmitAsync(Approved approved, string key,
+            IFinanceSalesInvoiceIdentityReadPortV1? legacyIdentities = null)
         {
             var company = CompanyScope();
             var collector = new AuditEventCollector();
@@ -205,7 +208,7 @@ public sealed class FinanceOfficialInvoiceIdentityClaimSqlServerRelationalAccept
             var service = new FinanceOpenItemSourceAdmissionService(db, company, new User(actor),
                 new AllowSourceAuthority(), new FixedApprovedSource(approved.Batch), new ActiveParty(), collector,
                 new FinanceAuditEnvelope("synthetic.finance.open-item-source.admit", ["SENTETIK-FINANCE"], "Integration"),
-                TimeProvider.System);
+                TimeProvider.System, legacyIdentities);
             return await service.AdmitAsync(new FinanceContext(Company, actor, $"fin-s5-{Guid.NewGuid():N}", null),
                 new CommandMetadata(key),
                 new FinanceOpenItemSourceReference(approved.BatchId, approved.Batch.BatchVersion,
@@ -249,8 +252,11 @@ public sealed class FinanceOfficialInvoiceIdentityClaimSqlServerRelationalAccept
 
         private ImportScope ImportService(string actor)
         {
-            var company = CompanyScope();
-            var collector = new AuditEventCollector();
+            var owner = Factory.Services.CreateScope();
+            var company = owner.ServiceProvider.GetRequiredService<ICompanyContext>();
+            company.Set(Company);
+            var collector = owner.ServiceProvider.GetRequiredService<AuditEventCollector>();
+            var writer = owner.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
             var db = Context(company, collector);
             var service = new FinanceOfficialInvoiceImportApprovalServiceV1(db, company, new User(actor),
                 new FinanceOfficialInvoiceImportParserV1(), new AllowImportAuthority(), new AllowSourceAuthority(),
@@ -260,8 +266,8 @@ public sealed class FinanceOfficialInvoiceIdentityClaimSqlServerRelationalAccept
                         ["SENTETIK-FINANCE"], "Integration"),
                     new FinanceAuditEnvelope(FinanceOfficialInvoiceImportPermissionNamesV1.Approve,
                         ["SENTETIK-FINANCE"], "Integration")),
-                TimeProvider.System);
-            return new ImportScope(db, service, new FinanceContext(Company, actor, $"fin-s5-{Guid.NewGuid():N}", null));
+                TimeProvider.System, writer);
+            return new ImportScope(db, owner, service, new FinanceContext(Company, actor, $"fin-s5-{Guid.NewGuid():N}", null));
         }
 
         private static CompanyContext CompanyScope()
@@ -271,7 +277,7 @@ public sealed class FinanceOfficialInvoiceIdentityClaimSqlServerRelationalAccept
             return company;
         }
 
-        private FinanceDbContext Context(CompanyContext company, AuditEventCollector? collector)
+        private FinanceDbContext Context(ICompanyContext company, AuditEventCollector? collector)
         {
             var options = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
@@ -286,12 +292,17 @@ public sealed class FinanceOfficialInvoiceIdentityClaimSqlServerRelationalAccept
 
     private sealed class ImportScope(
         FinanceDbContext db,
+        IServiceScope owner,
         FinanceOfficialInvoiceImportApprovalServiceV1 service,
         FinanceContext context) : IAsyncDisposable
     {
         public FinanceOfficialInvoiceImportApprovalServiceV1 Service => service;
         public FinanceContext Context => context;
-        public ValueTask DisposeAsync() => db.DisposeAsync();
+        public async ValueTask DisposeAsync()
+        {
+            await db.DisposeAsync();
+            owner.Dispose();
+        }
     }
 
     private sealed class User(string actor) : ICurrentUser

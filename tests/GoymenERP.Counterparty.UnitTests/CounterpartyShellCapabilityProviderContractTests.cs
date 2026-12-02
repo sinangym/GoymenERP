@@ -18,7 +18,8 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
         var root = document.RootElement;
         var provider = new CounterpartyShellCapabilityProvider();
         var declarations = provider.GetDeclarations();
-        Assert.Equal(4, declarations.Count);
+        // Existing eight declarations plus the native merge control (Counterparty 1.9).
+        Assert.Equal(9, declarations.Count);
         var declaration = Assert.Single(
             declarations,
             item => item.CapabilityId
@@ -29,7 +30,9 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
                 .GetProperty("businessAndCariFeature")
                 .GetString(),
             provider.Owner);
-        Assert.Equal(root.GetProperty("contractVersion").GetString(), provider.ContractVersion);
+        // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
+        Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
+        Assert.Equal("1.9", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -91,7 +94,9 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
                 .GetProperty("businessAndCariFeature")
                 .GetString(),
             provider.Owner);
-        Assert.Equal(root.GetProperty("contractVersion").GetString(), provider.ContractVersion);
+        // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
+        Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
+        Assert.Equal("1.9", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -146,7 +151,9 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
                 .GetProperty("businessAndCariFeature")
                 .GetString(),
             provider.Owner);
-        Assert.Equal(root.GetProperty("contractVersion").GetString(), provider.ContractVersion);
+        // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
+        Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
+        Assert.Equal("1.9", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -203,7 +210,9 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
                 .GetProperty("businessAndCariFeature")
                 .GetString(),
             provider.Owner);
-        Assert.Equal(root.GetProperty("contractVersion").GetString(), provider.ContractVersion);
+        // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
+        Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
+        Assert.Equal("1.9", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -244,6 +253,65 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
         Assert.Equal("blocked", root.GetProperty("implementationReadiness").GetString());
         Assert.Equal("no_go", root.GetProperty("productionActivation").GetString());
         Assert.True(declaration.ImplementationAvailable);
+    }
+
+    [Fact]
+    public void Fns_d121_iban_controls_sit_inside_the_detail_and_need_their_own_permissions()
+    {
+        var provider = new CounterpartyShellCapabilityProvider();
+        var declarations = provider.GetDeclarations();
+        var detail = Assert.Single(declarations,
+            item => item.CapabilityId == CounterpartyShellCapabilityProvider.DetailCapabilityId);
+        var read = Assert.Single(declarations,
+            item => item.CapabilityId == CounterpartyShellCapabilityProvider.PartyIbansReadCapabilityId);
+        var manage = Assert.Single(declarations,
+            item => item.CapabilityId == CounterpartyShellCapabilityProvider.PartyIbansManageCapabilityId);
+
+        Assert.Equal("1.9", provider.ContractVersion);
+        foreach (var control in new[] { read, manage })
+        {
+            Assert.Equal(CounterpartyShellCapabilityProvider.DetailCapabilityId, control.ParentCapabilityId);
+            Assert.Equal(detail.RouteId, control.RouteId);
+            Assert.Equal(detail.RoutePath, control.RoutePath);
+            Assert.Equal(detail.ContextRequirement, control.ContextRequirement);
+            Assert.Equal(detail.ScopeRequirement, control.ScopeRequirement);
+        }
+        Assert.Equal([ErpPermissions.CounterpartyPartiesRead, ErpPermissions.CounterpartyPartyIbansRead],
+            read.RequiredPermissions);
+        Assert.Equal([ErpPermissions.CounterpartyPartiesRead, ErpPermissions.CounterpartyPartyIbansRead,
+            ErpPermissions.CounterpartyPartyIbansManage], manage.RequiredPermissions);
+    }
+
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public void Native_identity_decision_purposes_are_standalone_and_keep_both_native_companywide_permissions(bool tax)
+    {
+        var provider = new CounterpartyShellCapabilityProvider();
+        var capability = tax ? CounterpartyShellCapabilityProvider.TaxIdentityWorkDecisionCapabilityId : CounterpartyShellCapabilityProvider.LegalNameWorkDecisionCapabilityId;
+        var value = Assert.Single(provider.GetDeclarations(), item => item.CapabilityId == capability);
+        Assert.True(value.ImplementationAvailable); Assert.Null(value.ParentCapabilityId);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, value.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, value.ScopeRequirement);
+        Assert.Equal(tax ? CounterpartyShellCapabilityProvider.TaxIdentityWorkDecisionRoutePath : CounterpartyShellCapabilityProvider.LegalNameWorkDecisionRoutePath, value.RoutePath);
+        Assert.EndsWith("/:approvalId", value.RoutePath);
+        Assert.Equal([tax ? GoymenERP.Modules.Counterparty.Application.Contracts.CounterpartyTaxIdentityPermissionsV1.Approve
+            : GoymenERP.Modules.Counterparty.Application.Contracts.CounterpartyLegalNamePermissionsV1.Approve,
+            ErpPermissions.CounterpartyPartiesRead], value.RequiredPermissions);
+        Assert.True(ErpPermissions.IsCritical(GoymenERP.Modules.Counterparty.Application.Contracts.CounterpartyTaxIdentityPermissionsV1.Approve));
+    }
+
+    [Fact]
+    public void Merge_control_requires_both_existing_companywide_permissions_and_preserves_the_native_detail_route()
+    {
+        var provider = new CounterpartyShellCapabilityProvider();
+        var declarations = provider.GetDeclarations();
+        var detail = Assert.Single(declarations, x => x.CapabilityId == CounterpartyShellCapabilityProvider.DetailCapabilityId);
+        var merge = Assert.Single(declarations, x => x.CapabilityId == CounterpartyShellCapabilityProvider.PartyMergeCapabilityId);
+        Assert.Equal("cari.parties.merge", merge.CapabilityId); Assert.Equal(detail.CapabilityId, merge.ParentCapabilityId);
+        Assert.Equal(detail.RouteId, merge.RouteId); Assert.Equal("/cari/:partyId", merge.RoutePath); Assert.Equal(detail.ScreenId, merge.ScreenId);
+        Assert.Equal(detail.ContextRequirement, merge.ContextRequirement); Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, merge.ScopeRequirement);
+        Assert.Equal([ErpPermissions.CounterpartyPartiesRead, ErpPermissions.CounterpartyPartiesMergeApprove], merge.RequiredPermissions);
+        Assert.Equal([ErpPermissions.CounterpartyPartiesRead], detail.RequiredPermissions); Assert.True(merge.ImplementationAvailable);
     }
 
     private static string FindRepositoryRoot()

@@ -26,7 +26,7 @@ public sealed class CreditMovementNormalJournalSourceProviderV1(AccountingDbCont
         try { source = JsonSerializer.Deserialize<CreditMovementSourceV1>(row.SourceJson, Json); }
         catch (JsonException) { return null; }
         if (source is null || source.CompanyId != companyId || source.EventId != row.Id || source.MovementId != row.MovementId
-            || source.ReversesMovementId is not null || CreditMovementJournalComponentsV1.Purpose(source.Kind) is null) return null;
+            || source.ReversesMovementId is not null || CreditMovementJournalComponentsV1.Purpose(source) is null) return null;
         var actual = await movements.ListAsync(new FinanceContext(companyId, actor, correlation.CorrelationId, correlation.CausationId), source.CreditAccountId, cancellationToken);
         if (!Same(companyId, actor) || actual is not { Outcome: ReadOutcome.Found, Resource: { } page }
             || page.CompanyId != companyId || page.Items.Count(x => x.Id == source.MovementId) != 1) return null;
@@ -40,6 +40,7 @@ public sealed class CreditMovementNormalJournalSourceProviderV1(AccountingDbCont
             || request.Components.Count != source.Components.Count || request.Components.Where((x, i) =>
                 x.Kind != source.Components[i].Kind || x.Amount != source.Components[i].Amount || x.FunctionalAmount != source.Components[i].FunctionalAmount).Any()
             || JsonSerializer.Serialize(request.BankEffect, Json) != JsonSerializer.Serialize(source.BankEffect, Json)
+            || JsonSerializer.Serialize(request.NonCashActual, Json) != JsonSerializer.Serialize(source.NonCashActual, Json)
             || movement.MoneyProfile is not { } profile || profile.ProfileId == Guid.Empty || profile.ProfileVersion < 1
             || profile.CurrencyScale is < 0 or > Money.MaximumScale
             || profile.SmallestCurrencyUnit != (profile.CurrencyScale == 0 ? "1" : "0." + new string('0', profile.CurrencyScale - 1) + "1")) return null;

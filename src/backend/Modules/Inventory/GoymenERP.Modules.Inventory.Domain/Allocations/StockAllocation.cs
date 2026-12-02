@@ -20,9 +20,14 @@ public enum StockAllocationStatus
 /// allocations and enforces their version, position and remaining quantity while LOG-5's approved
 /// outbox schema is still unresolved.
 /// </summary>
-public sealed class StockAllocation
+public sealed partial class StockAllocation
 {
     private StockAllocation(Guid id, StockPosition position, Kilograms allocated, Kilograms remaining,
+        long version, StockAllocationStatus status, PieceCount? allocatedPieces, PieceCount? remainingPieces)
+        : this(id, position, StockPhysicalQuantityV1.FromKilograms(allocated), StockPhysicalQuantityV1.FromKilograms(remaining),
+            version, status, allocatedPieces, remainingPieces) { }
+
+    private StockAllocation(Guid id, StockPosition position, StockPhysicalQuantityV1 allocated, StockPhysicalQuantityV1 remaining,
         long version, StockAllocationStatus status, PieceCount? allocatedPieces, PieceCount? remainingPieces)
     {
         if (id == Guid.Empty || version < 1 || !Enum.IsDefined(status)
@@ -38,8 +43,11 @@ public sealed class StockAllocation
 
         Id = id;
         Position = position ?? throw new ArgumentNullException(nameof(position));
-        Allocated = allocated;
-        Remaining = remaining;
+        if (allocated.Binding != remaining.Binding || allocated.Binding is { } binding && binding.CompanyId != position.CompanyId
+            || !allocated.IsKilogram && (allocatedPieces is not null || remainingPieces is not null))
+            throw new ArgumentException("An allocation must retain its exact company and physical unit binding.");
+        PhysicalAllocated = allocated;
+        PhysicalRemaining = remaining;
         Version = version;
         Status = status;
         AllocatedPieces = allocatedPieces;
@@ -54,9 +62,23 @@ public sealed class StockAllocation
 
     public StockPosition Position { get; }
 
-    public Kilograms Allocated { get; private set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public StockPhysicalQuantityV1 PhysicalAllocated { get; private set; }
 
-    public Kilograms Remaining { get; private set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public StockPhysicalQuantityV1 PhysicalRemaining { get; private set; }
+
+    public Kilograms Allocated
+    {
+        get => PhysicalAllocated.RequireKilograms();
+        private set => PhysicalAllocated = StockPhysicalQuantityV1.FromKilograms(value);
+    }
+
+    public Kilograms Remaining
+    {
+        get => PhysicalRemaining.RequireKilograms();
+        private set => PhysicalRemaining = StockPhysicalQuantityV1.FromKilograms(value);
+    }
 
     /// <summary>
     /// KLN-D119 / SAT-D434 (AK-4b): the pieces this allocation reserved on a piece-tracking label, next to its kilograms;

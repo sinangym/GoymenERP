@@ -375,8 +375,8 @@ public static class SalesDraftProblemCodesV1
 /// terminal refusal answered again under the same key (ADR-011 §7) with its first correlation.
 /// </summary>
 public sealed class SalesDraftServiceException(int status, string code,
-    IReadOnlyList<SalesDraftFieldError>? errors = null, bool isReplay = false, string? originalCorrelationId = null)
-    : Exception($"{status} {code}")
+    IReadOnlyList<SalesDraftFieldError>? errors = null, bool isReplay = false, string? originalCorrelationId = null, Exception? innerException = null)
+    : Exception($"{status} {code}", innerException)
 {
     public int Status { get; } = status;
     public string Code { get; } = code;

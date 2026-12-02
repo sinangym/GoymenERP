@@ -146,11 +146,17 @@ internal static class InventoryCostLineageReader
                         .Select(row => row.TransformationId).ToArray();
                     headers.AddRange(found.Where(row => row.Kind != (int)InventoryLabelTransformationKind.Manufacturing));
                     if (repackIds.Length == 0) continue;
+                    // This reader proves kilogram cost lineage only. A typed base-unit edge is not kg evidence.
+                    if (await context.LabelTransformationInputs.AsNoTracking().AnyAsync(row => row.CompanyId == companyId
+                            && repackIds.Contains(row.TransformationId) && (row.QuantityKind != 1 || row.StoredQuantityKg == null), cancellationToken)
+                        || await context.LabelTransformationOutputs.AsNoTracking().AnyAsync(row => row.CompanyId == companyId
+                            && repackIds.Contains(row.TransformationId) && (row.QuantityKind != 1 || row.StoredQuantityKg == null), cancellationToken))
+                        return Failed(InventoryCostLineageOutcome.Unreadable, companyId, productId, rootLabelId);
                     var loadedInputs = await context.LabelTransformationInputs.AsNoTracking()
                         .Where(row => row.CompanyId == companyId && repackIds.Contains(row.TransformationId))
                         .OrderBy(row => row.TransformationId).ThenBy(row => row.Sequence)
                         .Select(row => new InventoryCostLineageEdgeFact(row.CompanyId, row.TransformationId, row.Sequence,
-                            row.LabelId, row.LabelVersion, row.QuantityKg))
+                            row.LabelId, row.LabelVersion, row.StoredQuantityKg!.Value))
                         .Take(InventoryCostLineageShares.MaximumQuantityRows - inputs.Count - outputs.Count + 1)
                         .ToListAsync(cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
@@ -161,7 +167,7 @@ internal static class InventoryCostLineageReader
                         .Where(row => row.CompanyId == companyId && repackIds.Contains(row.TransformationId))
                         .OrderBy(row => row.TransformationId).ThenBy(row => row.Sequence)
                         .Select(row => new InventoryCostLineageEdgeFact(row.CompanyId, row.TransformationId, row.Sequence,
-                            row.LabelId, row.LabelVersion, row.QuantityKg))
+                            row.LabelId, row.LabelVersion, row.StoredQuantityKg!.Value))
                         .Take(InventoryCostLineageShares.MaximumQuantityRows - inputs.Count - outputs.Count + 1)
                         .ToListAsync(cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
