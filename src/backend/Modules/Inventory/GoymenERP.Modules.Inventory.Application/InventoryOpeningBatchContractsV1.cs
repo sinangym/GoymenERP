@@ -69,6 +69,12 @@ public sealed record InventoryOpeningBatchViewV1(Guid BatchId, string Status, st
     DateOnly CountedOn, int LineCount, string TotalKg, string SubmittedBy, DateTimeOffset SubmittedAtUtc, string? DecidedBy,
     DateTimeOffset? DecidedAtUtc, string? DecisionReason, long Version);
 
+/// <summary>The approver's queue: batches still waiting for a decision, newest first (at most <see cref="MaximumItems"/>).</summary>
+public sealed record InventoryOpeningBatchQueueV1(IReadOnlyList<InventoryOpeningBatchViewV1> Items)
+{
+    public const int MaximumItems = 50;
+}
+
 /// <summary>The approver's decision on the whole batch, bound to the version and content hash it saw.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DecideInventoryOpeningBatchV1(

@@ -71,7 +71,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 () => scope.Service.DecideAsync(submitted.BatchId, approve, Metadata(run, "self", "corr-self") with { ActorId = submitter.ToString("D") }, default))));
         await using (var scope = BatchService(run, approver, codes))
         {
-            // The approver reads the batch on the review route (approve name) before deciding; an unknown id is 404.
+            // The approver finds the batch in the queue and reads it on the review route (approve name); an unknown id is 404.
+            Assert.Equal([submitted.BatchId], (await scope.Service.ListForDecisionAsync(default)).Items.Select(item => item.BatchId));
             var reviewed = await scope.Service.ReadAsync(submitted.BatchId, forDecision: true, default);
             Assert.Equal((InventoryOpeningBatchStatusesV1.Submitted, submitted.ContentSha256, "2242.625", submitter.ToString("D")),
                 (reviewed.Status, reviewed.ContentSha256, reviewed.TotalKg, reviewed.SubmittedBy));
@@ -116,6 +117,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var rejected = await scope.Service.DecideAsync(toReject.BatchId, reject with { Reason = "SENTETIK: sayım tekrarlanacak" },
                 Approver(run, approver, "reject"), default);
             Assert.Equal((InventoryOpeningBatchStatusesV1.Rejected, 0), (rejected.Batch.Status, rejected.RecordedPieces));
+            Assert.Empty((await scope.Service.ListForDecisionAsync(default)).Items);
         }
 
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCounts"));

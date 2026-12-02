@@ -151,6 +151,16 @@ public sealed partial class InventoryStore
         return (OpeningBatchView(row), withLines ? await LinesAsync(batchId, cancellationToken) : []);
     }
 
+    /// <summary>The approver's queue: the company's batches still waiting for a decision, newest first, at most <paramref name="take"/>.</summary>
+    internal async Task<IReadOnlyList<InventoryOpeningBatchViewV1>> ListSubmittedOpeningBatchesAsync(int take,
+        CancellationToken cancellationToken)
+    {
+        RequireResolvedCompany();
+        var rows = await dbContext.OpeningBatches.AsNoTracking().Where(batch => batch.Status == BatchSubmitted)
+            .OrderByDescending(batch => batch.SubmittedAtUtc).ThenBy(batch => batch.Id).Take(take).ToListAsync(cancellationToken);
+        return [.. rows.Select(OpeningBatchView)];
+    }
+
     /// <summary>
     /// DEC-MIG-001 preview reads: the (system, id) pairs of these source ids already loaded into the company, and the label
     /// codes another label of the company already holds.

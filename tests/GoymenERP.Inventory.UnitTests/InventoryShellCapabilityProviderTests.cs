@@ -24,12 +24,12 @@ public sealed class InventoryShellCapabilityProviderTests
     {
         var provider = new InventoryShellCapabilityProvider();
         var declarations = provider.GetDeclarations();
-        Assert.Equal(26, declarations.Count);
+        Assert.Equal(27, declarations.Count);
         var declaration = Assert.Single(declarations,
             item => item.CapabilityId == InventoryShellCapabilityProvider.OpeningStockCapabilityId);
 
         Assert.Equal("INVENTORY", provider.Owner);
-        Assert.Equal("1.22", provider.ContractVersion);
+        Assert.Equal("1.23", provider.ContractVersion);
         Assert.Equal(ErpPermissions.InventoryOpeningStockRecord, declaration.CapabilityId);
         Assert.Equal("inventory.opening-stock", declaration.RouteId);
         Assert.Equal("/stok/acilis", declaration.RoutePath);
@@ -38,6 +38,26 @@ public sealed class InventoryShellCapabilityProviderTests
         Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, declaration.ContextRequirement);
         Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, declaration.ScopeRequirement);
         Assert.Equal([ErpPermissions.InventoryOpeningStockRecord], declaration.RequiredPermissions);
+        Assert.True(declaration.ImplementationAvailable);
+        Assert.Null(declaration.ParentCapabilityId);
+    }
+
+    [Fact]
+    public void Opening_batch_approval_is_its_own_static_route_under_the_registered_approve_name_only()
+    {
+        var declaration = Assert.Single(new InventoryShellCapabilityProvider().GetDeclarations(),
+            item => item.CapabilityId == InventoryShellCapabilityProvider.OpeningBatchApprovalCapabilityId);
+
+        // P2-b (YOL-D51): the approver reaches the queue without the preparer's record name; publishing grants nothing.
+        Assert.Equal(ErpPermissions.InventoryOpeningStockApprove, declaration.CapabilityId);
+        Assert.Equal("inventory.opening-batch-approval", declaration.RouteId);
+        Assert.Equal("/stok/acilis/toplu-onaylar", declaration.RoutePath);
+        Assert.Equal("INV-OPEN-BATCH-APPROVE", declaration.ScreenId);
+        Assert.Equal(ShellCapabilityRoutePrecedence.Static, declaration.RoutePrecedence);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, declaration.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, declaration.ScopeRequirement);
+        Assert.Equal([ErpPermissions.InventoryOpeningStockApprove], declaration.RequiredPermissions);
+        Assert.DoesNotContain(ErpPermissions.InventoryOpeningStockRecord, declaration.RequiredPermissions);
         Assert.True(declaration.ImplementationAvailable);
         Assert.Null(declaration.ParentCapabilityId);
     }

@@ -18,7 +18,7 @@ public static partial class InventoryEndpoints
     /// W5-MIGRASYON/CUTOVER P2-b (YOL-D51, YOL-D54): the opening-count file as a hash-bound batch. Preview and submit name
     /// <see cref="ErpPermissions.InventoryOpeningStockRecord"/>; the whole-batch decision names
     /// <see cref="ErpPermissions.InventoryOpeningStockApprove"/> (registered only; nobody holds it until a human grants it), and so
-    /// does the approver's review read, so deciding never needs the preparer's permission.
+    /// do the approver's queue and review read, so deciding never needs the preparer's permission.
     /// The file travels as base64 bytes in JSON (the finance CSV import shape). Submit and decide take one canonical
     /// <c>Idempotency-Key</c>; 401/403 are platform problems; 400/404/409/422/503 carry the owner's closed code
     /// (<see cref="InventoryOpeningBatchHttpCodesV1"/>), the correlation id and, for refused lines, the issues.
@@ -153,6 +153,35 @@ public static partial class InventoryEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpNotFound([.. InventoryOpeningBatchHttpCodesV1.Status404Codes.Order(StringComparer.Ordinal)])
             .ProducesErpConflict([.. InventoryOpeningBatchHttpCodesV1.Status409Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpServiceUnavailable([.. InventoryOpeningBatchHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpAuthenticatedProblems();
+
+        endpoints.MapGet($"{InventoryOpeningBatchHttpCodesV1.Path}/review-queue", async (
+                HttpContext httpContext,
+                InventoryOpeningBatchService service,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext.Response);
+                try
+                {
+                    return Results.Json(await service.ListForDecisionAsync(cancellationToken), StockCountJson);
+                }
+                catch (InventoryOpeningBatchException exception)
+                {
+                    return OpeningBatchProblem(exception, correlation);
+                }
+                catch (InventoryOpeningServiceException exception)
+                {
+                    return OpeningBatchProblem(new InventoryOpeningBatchException(exception.Status, exception.Code), correlation);
+                }
+            })
+            .WithName("ListInventoryOpeningBatchReviewQueueV1")
+            .WithTags("Inventory")
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.InventoryOpeningStockApprove)
+            .Produces<InventoryOpeningBatchQueueV1>(StatusCodes.Status200OK)
             .ProducesErpServiceUnavailable([.. InventoryOpeningBatchHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
             .ProducesErpAuthenticatedProblems();
 

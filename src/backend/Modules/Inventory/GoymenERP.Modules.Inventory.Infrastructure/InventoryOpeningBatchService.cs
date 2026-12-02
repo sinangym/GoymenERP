@@ -92,6 +92,15 @@ public sealed class InventoryOpeningBatchService(
         return found?.View ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
     }
 
+    /// <summary>The approver's queue under <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>.</summary>
+    public async Task<InventoryOpeningBatchQueueV1> ListForDecisionAsync(CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(InventoryPermissionManifestV1.OpeningStockApprove, cancellationToken);
+        var items = await store.ListSubmittedOpeningBatchesAsync(InventoryOpeningBatchQueueV1.MaximumItems, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        return new(items);
+    }
+
     /// <summary>One opening count per location, with derived ids and a batch-bound key, so a resumed approval replays.</summary>
     private async Task<int> RecordCountsAsync(InventoryOpeningBatchViewV1 view, IReadOnlyList<InventoryOpeningBatchLineRow> lines,
         InventoryCommandMetadata metadata, CancellationToken cancellationToken)
