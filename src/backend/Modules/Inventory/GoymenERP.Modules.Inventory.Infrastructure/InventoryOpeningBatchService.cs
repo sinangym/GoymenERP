@@ -78,9 +78,15 @@ public sealed class InventoryOpeningBatchService(
         return new(view, recorded, lines.Count);
     }
 
-    public async Task<InventoryOpeningBatchViewV1> ReadAsync(Guid batchId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Reads a stored batch: the preparer under <see cref="InventoryPermissionManifestV1.OpeningStockRecord"/>, the approver
+    /// under <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/> (the review route), so deciding never needs the
+    /// preparer's permission.
+    /// </summary>
+    public async Task<InventoryOpeningBatchViewV1> ReadAsync(Guid batchId, bool forDecision, CancellationToken cancellationToken)
     {
-        var scope = await RequireAsync(InventoryPermissionManifestV1.OpeningStockRecord, cancellationToken);
+        var scope = await RequireAsync(forDecision ? InventoryPermissionManifestV1.OpeningStockApprove
+            : InventoryPermissionManifestV1.OpeningStockRecord, cancellationToken);
         var found = await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
         return found?.View ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);

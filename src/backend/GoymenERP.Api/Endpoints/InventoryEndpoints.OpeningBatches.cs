@@ -12,11 +12,13 @@ public static partial class InventoryEndpoints
 {
     private const string OpeningBatchRoute = "/api/v1/inventory/opening-batches/{batchId:guid}";
     private const string OpeningBatchDecisionRoute = "/api/v1/inventory/opening-batches/{batchId:guid}/decision";
+    private const string OpeningBatchReviewRoute = "/api/v1/inventory/opening-batches/{batchId:guid}/review";
 
     /// <summary>
     /// W5-MIGRASYON/CUTOVER P2-b (YOL-D51, YOL-D54): the opening-count file as a hash-bound batch. Preview and submit name
     /// <see cref="ErpPermissions.InventoryOpeningStockRecord"/>; the whole-batch decision names
-    /// <see cref="ErpPermissions.InventoryOpeningStockApprove"/> (registered only; nobody holds it until a human grants it).
+    /// <see cref="ErpPermissions.InventoryOpeningStockApprove"/> (registered only; nobody holds it until a human grants it), and so
+    /// does the approver's review read, so deciding never needs the preparer's permission.
     /// The file travels as base64 bytes in JSON (the finance CSV import shape). Submit and decide take one canonical
     /// <c>Idempotency-Key</c>; 401/403 are platform problems; 400/404/409/422/503 carry the owner's closed code
     /// (<see cref="InventoryOpeningBatchHttpCodesV1"/>), the correlation id and, for refused lines, the issues.
@@ -154,7 +156,17 @@ public static partial class InventoryEndpoints
             .ProducesErpServiceUnavailable([.. InventoryOpeningBatchHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
             .ProducesErpAuthenticatedProblems();
 
-        endpoints.MapGet(OpeningBatchRoute, async (
+        MapOpeningBatchRead(endpoints, OpeningBatchRoute, "GetInventoryOpeningBatchV1", ErpPermissions.InventoryOpeningStockRecord,
+            forDecision: false);
+        MapOpeningBatchRead(endpoints, OpeningBatchReviewRoute, "ReviewInventoryOpeningBatchV1",
+            ErpPermissions.InventoryOpeningStockApprove, forDecision: true);
+        return endpoints;
+    }
+
+    /// <summary>The batch read: the preparer's route under the record name, the approver's review route under the approve name.</summary>
+    private static void MapOpeningBatchRead(IEndpointRouteBuilder endpoints, string route, string name, string permission,
+        bool forDecision) =>
+        endpoints.MapGet(route, async (
                 Guid batchId,
                 HttpContext httpContext,
                 InventoryOpeningBatchService service,
@@ -164,24 +176,26 @@ public static partial class InventoryEndpoints
                 SetPrivateNoStore(httpContext.Response);
                 try
                 {
-                    return Results.Json(await service.ReadAsync(batchId, cancellationToken), StockCountJson);
+                    return Results.Json(await service.ReadAsync(batchId, forDecision, cancellationToken), StockCountJson);
                 }
                 catch (InventoryOpeningBatchException exception)
                 {
                     return OpeningBatchProblem(exception, correlation);
                 }
+                catch (InventoryOpeningServiceException exception)
+                {
+                    return OpeningBatchProblem(new InventoryOpeningBatchException(exception.Status, exception.Code), correlation);
+                }
             })
-            .WithName("GetInventoryOpeningBatchV1")
+            .WithName(name)
             .WithTags("Inventory")
             .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
             .RequireCompanyContext()
-            .RequireAuthorization(ErpPermissions.InventoryOpeningStockRecord)
+            .RequireAuthorization(permission)
             .Produces<InventoryOpeningBatchViewV1>(StatusCodes.Status200OK)
             .ProducesErpNotFound([.. InventoryOpeningBatchHttpCodesV1.Status404Codes.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable([.. InventoryOpeningBatchHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
             .ProducesErpAuthenticatedProblems();
-        return endpoints;
-    }
 
     /// <summary>The owner's refusal as a problem: 401/403 code-less, a closed-set code with its correlation (and issues) otherwise.</summary>
     private static IResult OpeningBatchProblem(InventoryOpeningBatchException exception, ICorrelationContext correlation)

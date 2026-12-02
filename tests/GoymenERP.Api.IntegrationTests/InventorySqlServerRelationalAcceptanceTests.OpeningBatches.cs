@@ -71,6 +71,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 () => scope.Service.DecideAsync(submitted.BatchId, approve, Metadata(run, "self", "corr-self") with { ActorId = submitter.ToString("D") }, default))));
         await using (var scope = BatchService(run, approver, codes))
         {
+            // The approver reads the batch on the review route (approve name) before deciding; an unknown id is 404.
+            var reviewed = await scope.Service.ReadAsync(submitted.BatchId, forDecision: true, default);
+            Assert.Equal((InventoryOpeningBatchStatusesV1.Submitted, submitted.ContentSha256, "2242.625", submitter.ToString("D")),
+                (reviewed.Status, reviewed.ContentSha256, reviewed.TotalKg, reviewed.SubmittedBy));
+            Assert.Equal((404, InventoryOpeningBatchCodesV1.NotFound), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ReadAsync(Guid.NewGuid(), forDecision: true, default))));
             Assert.Equal((409, InventoryOpeningBatchCodesV1.VersionConflict), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
                 () => scope.Service.DecideAsync(submitted.BatchId, approve with { ExpectedVersion = 7 }, Approver(run, approver, "stale"), default))));
             var decided = await scope.Service.DecideAsync(submitted.BatchId, approve, Approver(run, approver, "approve"), default);
@@ -87,6 +93,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
         await using (var scope = BatchService(run, submitter, codes))
         {
+            Assert.Equal((InventoryOpeningBatchStatusesV1.Approved, approver.ToString("D")),
+                (await scope.Service.ReadAsync(submitted.BatchId, forDecision: false, default)) is var read ? (read.Status, read.DecidedBy) : default);
             var again = await scope.Service.PreviewAsync("SYN-acilis-tekrar.csv", file.Concat(Encoding.UTF8.GetBytes("\n")).ToArray(), CountedOn, default);
             Assert.Contains(again.Issues, issue => issue is { LineNumber: 2, Code: InventoryOpeningBatchCodesV1.SourceAlreadyLoaded });
             Assert.Contains(again.Issues, issue => issue is { LineNumber: 2, Code: InventoryOpeningBatchCodesV1.LabelCodeTaken });
