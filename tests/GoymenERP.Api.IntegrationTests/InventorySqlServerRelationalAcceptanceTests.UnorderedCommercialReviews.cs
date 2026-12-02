@@ -126,6 +126,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(beforeSnapshot, await run.ScalarAsync<string>("SELECT SnapshotJson FROM purchasing.IncomingInvoiceRevisions WHERE InvoiceId=@id", ("@id", invoice.Id)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id=@id", ("@id", physical.MovementId)));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrders"));
+        // The history migration's Down guard on real SQL: an empty store (rolled-back review) passes, while a stored review and
+        // its replay history refuse with 52372 before any destructive DDL; the review row stays.
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+            new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddUnorderedCommercialReviewHistory().DownOperations[0]).Sql;
+        if (revokeAfterAudit) await run.ExecuteAsync(guard);
+        else Assert.Equal(52372, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard))).Number);
+        Assert.Equal(revokeAfterAudit ? 0 : 1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedCommercialReviews"));
     }
 
     private sealed class CommercialReviewAuthority : IErpAuthorityRevalidationService

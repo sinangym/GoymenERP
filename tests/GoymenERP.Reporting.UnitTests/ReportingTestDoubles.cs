@@ -154,6 +154,7 @@ internal sealed class FakeStockAging : IReportingStockAgingSourceV1
     public Guid? AnswerAs { get; set; }
     public ReportingSourceOutcomeV1 Outcome { get; set; } = ReportingSourceOutcomeV1.Found;
     public List<ReportingStockAgingSourceRowV1> Rows { get; } = [];
+    public int BaseUnitPositionsNotAged { get; set; }
     public Action? AfterRead { get; set; }
 
     public Task<ReportingStockAgingSourcePageV1> ReadAsync(Guid companyId, int page, int pageSize, Guid? productId, Guid? locationId,
@@ -162,7 +163,8 @@ internal sealed class FakeStockAging : IReportingStockAgingSourceV1
         AskedCompanies.Add(companyId);
         var slice = Rows.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
         AfterRead?.Invoke();
-        return Task.FromResult(new ReportingStockAgingSourcePageV1(Outcome, AnswerAs ?? companyId, slice, Rows.Count > page * pageSize));
+        return Task.FromResult(new ReportingStockAgingSourcePageV1(Outcome, AnswerAs ?? companyId, slice, Rows.Count > page * pageSize,
+            BaseUnitPositionsNotAged));
     }
 }
 

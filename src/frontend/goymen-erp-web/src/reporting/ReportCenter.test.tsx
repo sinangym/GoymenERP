@@ -126,6 +126,25 @@ describe('report centre', () => {
     expect(createObjectURL).toHaveBeenCalledOnce()
   })
 
+  it('names the base-unit stock positions the server left out of the kilogram aging (YOL-D45) instead of hiding them', async () => {
+    installFetch({ capabilities: [], respond: (url) => {
+      if (url.endsWith('/reporting/reports')) return json(catalog([agingDefinition]))
+      if (url.includes('/reporting/saved-views?')) return json(noViews)
+      if (url.includes('/reporting/reports/stock-aging?')) return json({ ...table, sourceStatuses: [{ id: 'baseUnitPositionsNotAged', value: '2' }] })
+      return undefined
+    } })
+    mount('/raporlar/stock-aging')
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { level: 1, name: T.reports['stock-aging'] })
+    await user.type(screen.getByLabelText(/Ölçüm tarihi/), '2026-11-22')
+    await user.click(screen.getByRole('button', { name: T.run }))
+    expect(await screen.findByText('SENTETIK-ETK-1')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: T.sourceStatus })).toBeTruthy()
+    const term = screen.getByText(T.summaryLabels.baseUnitPositionsNotAged)
+    expect(term.tagName).toBe('DT')
+    expect(term.nextElementSibling?.textContent).toBe('2')
+  })
+
   it('names a not-connected source instead of showing an empty report', async () => {
     installFetch({ capabilities: [], respond: (url) => {
       if (url.endsWith('/reporting/reports')) return json(catalog([{ ...agingDefinition, id: 'otif', parameters: [] }]))

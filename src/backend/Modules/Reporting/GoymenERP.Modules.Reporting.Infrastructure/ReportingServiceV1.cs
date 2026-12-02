@@ -191,7 +191,11 @@ public sealed class ReportingServiceV1(
 
         var summary = new List<ReportingSummaryItemV1> { new("pageTotalKg", Number(totalKg)), new("unknownAgeKg", Number(unknownKg)) };
         summary.AddRange(bucketKg.Select(pair => new ReportingSummaryItemV1("bucketKg:" + pair.Key, Number(pair.Value))));
-        return Table(actor, report, set, rows, page, pageSize, answer.HasMore, summary, []);
+        // YOL-D45: base-unit stock is not aged in kilograms; the table says how many positions it leaves out (never zero-filled).
+        if (answer.BaseUnitPositionsNotAged < 0) throw new ReportingException(503, ReportingProblemCodesV1.SourceUnavailable);
+        IReadOnlyList<ReportingSummaryItemV1> statuses = answer.BaseUnitPositionsNotAged == 0 ? []
+            : [new ReportingSummaryItemV1("baseUnitPositionsNotAged", answer.BaseUnitPositionsNotAged.ToString(CultureInfo.InvariantCulture))];
+        return Table(actor, report, set, rows, page, pageSize, answer.HasMore, summary, statuses);
     }
 
     private async Task<ReportingTableV1> OtifAsync(Actor actor, ReportingReportDefinitionV1 report, ReportingParameterSetV1 set, int page,

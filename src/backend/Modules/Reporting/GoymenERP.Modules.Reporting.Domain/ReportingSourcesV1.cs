@@ -35,11 +35,13 @@ public sealed record ReportingStockAgingSourceRowV1(
     DateTimeOffset? EntryAtUtc,
     bool EntryInherited);
 
+/// <param name="BaseUnitPositionsNotAged">YOL-D45: base-unit positions the owner left out of the kilogram aging (never zero-filled).</param>
 public sealed record ReportingStockAgingSourcePageV1(
     ReportingSourceOutcomeV1 Outcome,
     Guid CompanyId,
     IReadOnlyList<ReportingStockAgingSourceRowV1> Items,
-    bool HasMore);
+    bool HasMore,
+    int BaseUnitPositionsNotAged = 0);
 
 /// <summary>OTIF lines whose promised delivery day is in [from, to]; dated shipments in the line's own unit.</summary>
 public interface IReportingOtifSourceV1

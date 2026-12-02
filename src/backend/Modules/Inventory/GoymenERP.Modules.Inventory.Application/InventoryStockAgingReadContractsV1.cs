@@ -37,11 +37,17 @@ public sealed record InventoryStockAgingPositionV1(
     DateTimeOffset? EntryAtUtc,
     bool EntryInherited);
 
+/// <param name="BaseUnitPositionsNotAged">
+/// YOL-D45: the number of physical positions (label, location) in the same query scope whose stock is held in a base unit
+/// (pieces, metres…). They are neither converted to kilograms nor shown as zero; the owner names how many it left out so the
+/// consumer can show the report as incomplete. Zero on a non-Found answer.
+/// </param>
 public sealed record InventoryStockAgingPageV1(
     InventoryStockAgingOutcomeV1 Outcome,
     Guid CompanyId,
     IReadOnlyList<InventoryStockAgingPositionV1> Items,
-    bool HasMore);
+    bool HasMore,
+    int BaseUnitPositionsNotAged = 0);
 
 /// <summary>
 /// WP14: the Inventory-owned read port behind the report centre's aging report. The owner answers from its own
