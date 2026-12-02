@@ -96,3 +96,20 @@ public interface IInventoryOpeningCodeResolutionPortV1
     Task<IReadOnlyList<InventoryOpeningProductCodeV1>> ResolveProductsAsync(IReadOnlyCollection<string> legacyCodes,
         CancellationToken cancellationToken);
 }
+
+/// <summary>A refusal of the opening batch command with its HTTP status, stable code and per-line issues.</summary>
+public sealed class InventoryOpeningBatchException(int status, string code, IReadOnlyList<InventoryOpeningBatchIssueV1>? issues = null,
+    Exception? innerException = null) : Exception(code, innerException)
+{
+    public int Status { get; } = status;
+    public string Code { get; } = code;
+    public IReadOnlyList<InventoryOpeningBatchIssueV1> Issues { get; } = issues ?? [];
+}
+
+/// <summary>Batch statuses as the API names them.</summary>
+public static class InventoryOpeningBatchStatusesV1
+{
+    public const string Submitted = "Submitted";
+    public const string Approved = "Approved";
+    public const string Rejected = "Rejected";
+}
