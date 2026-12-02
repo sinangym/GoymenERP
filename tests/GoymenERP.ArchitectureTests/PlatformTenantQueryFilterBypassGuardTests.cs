@@ -1871,7 +1871,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedAcceptanceStoreV1.cs"] =
-                    new("f13bee6b08e468711787aaac82701000d5f77dcb281d15e45bfbe5312a6b58a0",
+                    // PR #1210: the deadlock classifier also recognises EF's wrapped 1205; counts unchanged (f13bee6b -> 662e0d89).
+                    new("662e0d89319f91eb835f3a3a9b6450ff85d7722d249c6625bbbee096cb3182af",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedCommercialReviewServiceV1.cs"] =
