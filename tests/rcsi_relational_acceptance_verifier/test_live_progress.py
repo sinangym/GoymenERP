@@ -388,7 +388,7 @@ class LiveProgressTests(unittest.TestCase):
                 mock.patch.object(VERIFIER, "run_checked", side_effect=run),
                 mock.patch.dict(VERIFIER.os.environ, {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": SECRET}),
                 mock.patch.object(sys, "argv", [
-                    "verifier", "--shard", "A", "--trx-output", str(trx), "--proof-output", str(proof),
+                    "verifier", "--shard", "A1", "--trx-output", str(trx), "--proof-output", str(proof),
                     "--source-head", "a" * 40, "--tested-commit", "b" * 40,
                 ]),
                 contextlib.redirect_stdout(io.StringIO()),
@@ -402,7 +402,7 @@ class LiveProgressTests(unittest.TestCase):
         self.assertEqual(["xUnit.DiagnosticMessages=true", "xUnit.LongRunningTestSeconds=60"], execution[-2:])
         self.assertEqual("--", execution[-3])
         self.assertEqual(
-            "|".join(f"FullyQualifiedName={name}" for name in VERIFIER.plan_sql_batches(VERIFIER.shard_executions("A"))[0]),
+            "|".join(f"FullyQualifiedName={name}" for name in VERIFIER.plan_sql_batches(VERIFIER.broad_shard_executions("A1"))[0]),
             execution[execution.index("--filter") + 1],
         )
 

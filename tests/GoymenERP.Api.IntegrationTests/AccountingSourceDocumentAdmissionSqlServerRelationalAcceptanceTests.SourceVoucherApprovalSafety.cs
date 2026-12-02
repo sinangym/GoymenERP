@@ -62,15 +62,26 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     [SqlServerFact]
     public async Task Source_voucher_owned_postsave_precommit_and_postcommit_fences_rollback_or_suppress_original_once()
     {
-        foreach(var phase in new[]{1,21,22})
+        // Calibrate the owned precommit/postcommit fence ordinals from the actual commit instead of a hand-counted
+        // list (receipt and source reads grow over time): the last fence before TransactionCommitting is precommit,
+        // the next one is postcommit. Phase 1 is the first fence after the final voucher save.
+        int precommit;
+        {
+            await using var run=await Run.StartAsync(true);await OpenVoucherPeriod(run);var admission=await run.AdmitAsync(CompanyA,Request(CompanyA));
+            var save=new VoucherApprovalSave();var commit=new VoucherApprovalCommitOrdinal();
+            await using var owner=new VoucherApprovalScope(run,save:save,transactions:commit);
+            owner.Authority.BeforeRead=_=>{if(save.VoucherSaved)commit.SavedFences++;return Task.CompletedTask;};
+            Assert.Equal(AccountingApiStatus.Ok,(await owner.Approve(admission.VoucherDraftId!.Value,"SENTETIK-calibration")).Status);
+            Assert.Equal(1,commit.Commits);precommit=commit.FencesAtCommit;Assert.True(precommit>1,$"precommit ordinal {precommit}");
+            Assert.True(commit.SavedFences>precommit,$"no postcommit fence after {precommit}");
+        }
+        foreach(var phase in new[]{1,precommit,precommit+1})
         {
             await using var run=await Run.StartAsync(true);await OpenVoucherPeriod(run);var admission=await run.AdmitAsync(CompanyA,Request(CompanyA));var before=await VoucherSafetyCounts(run);
             var save=new VoucherApprovalSave();await using var owner=new VoucherApprovalScope(run,save:save);var savedFences=0;var fired=false;
-            // Final voucher Save: 1 postSave, 2 store release, 3 service release, 4/5 receipt Commands fences;
-            // six source reads 6..17, final source 18, receipt release 19, runner result 20, precommit 21, postcommit 22.
             owner.Authority.BeforeRead=_=>{if(save.VoucherSaved&&++savedFences==phase){fired=true;owner.Authority.Granted=false;}return Task.CompletedTask;};
             var denied=await owner.Approve(admission.VoucherDraftId!.Value,"SENTETIK-late");Assert.True(fired);Assert.Equal(AccountingApiStatus.Denied,denied.Status);Assert.Null(denied.Resource);
-            var committed=phase==22;Assert.Equal(committed?before with{Journals=before.Journals+1,Lines=before.Lines+4,Deliveries=before.Deliveries+1,Commands=before.Commands+1,Audits=before.Audits+2}:before,await VoucherSafetyCounts(run));
+            var committed=phase==precommit+1;Assert.Equal(committed?before with{Journals=before.Journals+1,Lines=before.Lines+4,Deliveries=before.Deliveries+1,Commands=before.Commands+1,Audits=before.Audits+2}:before,await VoucherSafetyCounts(run));
             Assert.Equal(1,owner.Writer.Discards);owner.AssertClean();owner.Authority.BeforeRead=null;owner.Authority.Granted=true;
             var accepted=await owner.Approve(admission.VoucherDraftId!.Value,"SENTETIK-late");Assert.Equal(AccountingApiStatus.Ok,accepted.Status);Assert.Equal(committed,accepted.IsReplay);
             var replay=await owner.Approve(admission.VoucherDraftId.Value,"SENTETIK-late");Assert.True(replay.IsReplay);Assert.Equal(owner.CorrelationId,replay.OriginalCorrelationId);
@@ -107,7 +118,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var answer=await owner.Approve(admission.VoucherDraftId!.Value,"SENTETIK-business");Assert.Equal(AccountingApiStatus.Unprocessable,answer.Status);
             Assert.Equal(late?"source_voucher_posting_refused":"source_voucher_period_waiting",answer.Code);Assert.Null(answer.Resource);
             Assert.Equal(late,save.Injected);Assert.Equal(late?1:0,owner.Writer.Discards);Assert.Equal(before,await VoucherSafetyCounts(run));owner.AssertClean();
-            if(!late)await OpenVoucherPeriod(run);save.Fault=null;
+            // Opening the period is its own audited propose/approve pair; the approval's effects are measured from after it.
+            if(!late){await OpenVoucherPeriod(run);before=await VoucherSafetyCounts(run);}save.Fault=null;
             Assert.Equal(AccountingApiStatus.Ok,(await owner.Approve(admission.VoucherDraftId!.Value,"SENTETIK-business")).Status);
             Assert.True((await owner.Approve(admission.VoucherDraftId.Value,"SENTETIK-business")).IsReplay);
             Assert.Equal(before with{Journals=before.Journals+1,Lines=before.Lines+4,Deliveries=before.Deliveries+1,Commands=before.Commands+1,Audits=before.Audits+2},await VoucherSafetyCounts(run));owner.AssertClean();
@@ -254,6 +266,12 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     }
     private sealed class VoucherApprovalQuery(Action<string> after):DbCommandInterceptor
     {public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command,CommandExecutedEventData data,DbDataReader result,CancellationToken token=default){after(command.CommandText);return ValueTask.FromResult(result);}}
+    private sealed class VoucherApprovalCommitOrdinal:DbTransactionInterceptor
+    {
+        public int SavedFences,FencesAtCommit,Commits;
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,TransactionEventData data,InterceptionResult result,CancellationToken token=default)
+        {Commits++;FencesAtCommit=SavedFences;return ValueTask.FromResult(result);}
+    }
     private sealed class VoucherApprovalAfterRollback:DbTransactionInterceptor
     {
         public bool Fired;public Func<Task>? After;

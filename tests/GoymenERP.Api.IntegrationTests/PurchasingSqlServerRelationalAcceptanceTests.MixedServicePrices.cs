@@ -224,10 +224,10 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     public async Task Mixed_price_old_key_reconciles_after_postcommit_authority_loss_and_rejects_changed_actor_content_or_corrupt_original_proof()
     {
         await using var run = await Run.StartAsync(); var f = await SupplierRevisionSourcesAsync(run);
-        var body = PriceRequest(f, "4", "2", "3"); var envelope = AdmissionEnvelope(run, "mixed-price-unknown"); var fired = false;
+        var body = PriceRequest(f, "4", "2", "3"); var envelope = AdmissionEnvelope(run, "mixed-price-unknown"); var fired = false; var postCommit = new PostCommitDetector();
         await using (var scope = MixedApprovalScope(run))
             Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() => MixedPriceRevise(scope, f, body, envelope, _ => {
-                if (scope.Database.Database.CurrentTransaction is { } tx && tx.GetDbTransaction().Connection is null)
+                if (postCommit.Reached(scope.Database))
                 { fired = true; throw new PurchasingServiceException(403, "forbidden"); }
                 return Task.CompletedTask;
             }))).Status);
@@ -239,7 +239,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             Assert.Equal(PurchasingStoreCodes.SameKeyPayloadMismatch, (await Assert.ThrowsAsync<PurchasingStoreException>(() => MixedPriceRevise(changed, f,
                 actor ? body : body with { Reason = "SENTETIK other content" }, actor ? envelope with { ActorId = OrderApprover } : envelope))).Code);
         }
-        await run.ExecuteAsync("UPDATE audit.AuditEvents SET IntegrityHash=@bad WHERE CompanyId=@c AND EventType=@event AND EntityId=@id",
+        await run.TamperAuditEvidenceAsync("UPDATE audit.AuditEvents SET IntegrityHash=@bad WHERE CompanyId=@c AND EventType=@event AND EntityId=@id",
             ("@bad", new string('0', 64)), ("@c", CompanyA), ("@event", PurchaseMixedServicePriceIntentV1.Event), ("@id", f.Parent.Order.Id.ToString("D")));
         await using var corrupt = MixedApprovalScope(run);
         Assert.Equal(503, (await Assert.ThrowsAsync<PurchasingServiceException>(() => MixedPriceRevise(corrupt, f, body, envelope))).Status);

@@ -47,10 +47,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var (plan, line) = await DispatchedLossTransferAsync(run, "SYN-WORK-LOSS-RENEW");
         await LossRequestAsync(run, plan.TransferId, line, new("2", At.AddHours(2), LossRenewalExplanation), Metadata(run));
         await using var scope = run.Store(CompanyA); var actor = LossChecker(run).ActorId;
-        var delegationLive = true;
-        var host = LossPurposeHost(scope, actor, new LossPurposeDelegation(() => delegationLive, actor));
+        var host = LossPurposeHost(scope, actor);
         var id = InventoryWorkInboxFence.TransferLineItemId(WorkDecisionHostV1.InventoryTransferLoss, plan.TransferId, line);
-        var body = new WorkDecisionRequestV1("2", false, LossRenewalReason, Guid.NewGuid(), InventoryTransferLoss: new(1, At.AddHours(3)));
+        var body = new WorkDecisionRequestV1("2", false, LossRenewalReason, InventoryTransferLoss: new(1, At.AddHours(3)));
         var key = "work-loss-reject-" + Guid.NewGuid().ToString("N");
         var rejected = await host.DecideAsync(WorkDecisionHostV1.InventoryTransferLoss, id, body, key, default);
         Assert.Equal(("Rejected", false), (rejected.State, rejected.Replayed));
@@ -62,10 +61,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         // Unknown retry retains the original request, timestamp and key even though the preview now names request 2.
         var replay = await host.DecideAsync(WorkDecisionHostV1.InventoryTransferLoss, id, body, key, default);
         Assert.Equal(rejected with { Replayed = true }, replay);
-        delegationLive = false;
-        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(
-            WorkDecisionHostV1.InventoryTransferLoss, id, body, key, default))).Status);
-        delegationLive = true;
+        // YOL-D46 (2026-12-02): transfer loss has no native delegation lease yet, so even the original key's delegated
+        // retry is refused by the production factory before the owner runs.
+        var delegatedHost = LossPurposeHost(scope, actor, new LossPurposeDelegation(() => true, actor));
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => delegatedHost.DecideAsync(
+            WorkDecisionHostV1.InventoryTransferLoss, id, body with { DelegationId = Guid.NewGuid() }, key, default))).Status);
         Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(
             WorkDecisionHostV1.InventoryTransferLoss, id, body, "not-the-original-key", default))).Status);
         var nativeBody = new DecideInventoryTransferLossV1("2", InventoryTransferDecisionKindV1.Reject, At.AddHours(3), LossRenewalReason, 1);
@@ -92,21 +92,27 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task Work_loss_delegation_revoked_after_native_SQL_save_rolls_back_stock_receipt_and_real_audit()
+    public async Task Work_loss_unbound_delegation_is_refused_before_the_native_save_and_the_same_key_then_decides_directly()
     {
         await using var run = await Run.StartAsync();
         var (plan, line) = await DispatchedLossTransferAsync(run, "SYN-WORK-LOSS-DELEGATION");
         await LossRequestAsync(run, plan.TransferId, line, new("2", At.AddHours(2), LossRenewalExplanation), Metadata(run));
         var probe = new LossSafetySaveProbe(plan.TransferId);
         await using var scope = run.Store(CompanyA, probe);
-        var delegated = new LossPurposeDelegation(() => !probe.Saved);
-        var host = LossPurposeHost(scope, LossChecker(run).ActorId, delegated);
+        var host = LossPurposeHost(scope, LossChecker(run).ActorId, new LossPurposeDelegation(() => true));
         var id = InventoryWorkInboxFence.TransferLineItemId(WorkDecisionHostV1.InventoryTransferLoss, plan.TransferId, line);
         var body = new WorkDecisionRequestV1("2", true, LossRenewalReason, Guid.NewGuid(), InventoryTransferLoss: new(1, At.AddHours(3)));
-        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(
-            WorkDecisionHostV1.InventoryTransferLoss, id, body, "work-loss-revoked", default))).Status);
-        Assert.True(probe.Saved); Assert.Empty(scope.DbContext.ChangeTracker.Entries()); Assert.False(scope.AuditWriter.HasPendingDrafts);
+        // YOL-D46 (2026-12-02): transfer loss has no native delegation lease yet; the production factory refuses before the owner runs.
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(
+            WorkDecisionHostV1.InventoryTransferLoss, id, body, "work-loss-unbound", default))).Status);
+        Assert.False(probe.Saved); Assert.Equal(0, probe.SaveAttempts);
+        Assert.Empty(scope.DbContext.ChangeTracker.Entries()); Assert.False(scope.AuditWriter.HasPendingDrafts);
         await AssertLossSafetyAbsent(run, plan.TransferId);
+        // The refusal retained no key: the same key decides once directly under the checker's own authority.
+        var direct = LossPurposeHost(scope, LossChecker(run).ActorId);
+        Assert.Equal("Approved", (await direct.DecideAsync(WorkDecisionHostV1.InventoryTransferLoss, id,
+            body with { DelegationId = null }, "work-loss-unbound", default)).State);
+        Assert.True(probe.Saved);
     }
 
     // Controlled delegation state only; the native store, SaveChanges interceptor, audit collector and rollback are real SQL.
@@ -127,6 +133,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         // DecideLoss does not consult destination ownership; the native constructor still requires its existing port.
         var unusedDestination = System.Reflection.DispatchProxy.Create<IInventoryTransferDestinationPortV1, H.OwnerProxy>();
         var native = new InventoryTransferReceiptCommandService(scope.CompanyContext, user, authority, unusedDestination, scope.Store, scope.Store);
-        return H.CreateHost(scope.CompanyContext, user, authority, source, native, execution, delegations);
+        return H.CreateHost(scope.CompanyContext, user, authority, source, native, execution, delegations,
+            delegations is null ? null : ProductionWorkDelegationLeasesV1.For(scope.CompanyContext, user, new GoymenERP.BuildingBlocks.Observability.CorrelationContext(), scope.DbContext));
     }
 }

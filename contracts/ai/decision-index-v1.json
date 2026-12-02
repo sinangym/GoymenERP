@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "0ff396c65ec30da0b0220c3209dfe1b34a38f4d64a8275641fefbb10c20ca40c",
+ "source_set_sha256": "5f6e3b3502c08eec1fd8db0626c6c8be199aa06364d3590a4b9d4958454d7cf9",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -916,6 +916,11 @@
    "sha256": "cbfdea1f3c2cfcee5de8b6570002b3f21b5d7b60ba9ecdf3f189c67ff8ef221e"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_PR1210.md",
+   "kind": "sinan_kararlari",
+   "sha256": "6991e02f8ea3570f288d70c2f276ec1e65f1876f0de34b460b8df1b6894dd052"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -931,11 +936,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1499,
+  "record_count": 1502,
   "conflict_count": 0,
   "ambiguous_relation_count": 25,
   "status_counts": {
-   "kilitli": 1470,
+   "kilitli": 1473,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -944,7 +949,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1354,
+   "sinan_karari": 1357,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -952,7 +957,7 @@
   "personal_data_candidate_count": 207,
   "masked_record_count": 207,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1274,
+   "bulut_uygun_aday": 1277,
    "yerel_kalir": 225
   }
  },
@@ -48147,6 +48152,95 @@
    "scope": {
     "area": "Geçmiş tarihli borç ve alacak yaşlandırmasının tarihleri",
     "affected": "WP14, Finance tarihli açık kalem okuması, rapor tamlık kanıtı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D46",
+   "kind": "sinan_karari",
+   "title": "Bağlanmamış türlerde vekâletli Work kararı",
+   "text": "Yerel vekâlet kilidi kanıtı olmayan türlerde vekâletli Work kararı kapalı kalır (503, sahip etkisi yok). Bağlama ayrı bir iş olarak Codex backend şeridine bırakılır. Uygulama ayrıntısı (geri alınabilir).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_PR1210 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_PR1210.md",
+    "line": 19
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Bağlanmamış türlerde vekâletli Work kararı",
+    "affected": "`WorkDecisionDelegationLeaseFactoryV1`; Cari, Stok transfer fire/fazla, Satınalma iade/parti amaçlı Work SQL testleri"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D47",
+   "kind": "sinan_karari",
+   "title": "Satış siparişi onayında dışlanan kişi",
+   "text": "Onay ölçütü onay iznidir (YOL-D23). Yalnız siparişi hazırlayan (kaydı oluşturan) kendi siparişini onaylayamaz veya reddedemez ve başka bir onaycıya gider; bu her personada geçerlidir. Onaya gönderen veya katkı veren kişi onay iznine sahipse karar verebilir (5750987986 madde 2).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_PR1210 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_PR1210.md",
+    "line": 20
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Satış siparişi onayında dışlanan kişi",
+    "affected": "`SalesDraftService` persona çiti, `SalesOrderWorkDecisionReadV1` Work gelen kutusu dışlaması, ilgili birim/SQL testleri"
+   },
+   "references": [
+    "YOL-D23"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D48",
+   "kind": "sinan_karari",
+   "title": "Alış faturası eşleştirme kaydının denetim yolu ve kayıt hatası",
+   "text": "Eşleştirme (Match) komutu denetim kaydını komutun işlem içi denetim yazıcısıyla, kayıttan önce aynı SERIALIZABLE işlemde yazar (karma onay sınırındaki gibi). Bu kayıt aşamasındaki bilinmeyen hata işlemi bütünüyle geri alır (talep bağları, deneme, revizyon, denetim) ve 503 `service_unavailable` döner; anahtar tutulmaz, aynı anahtar yeniden denenebilir. Uygulama ayrıntısı (geri alınabilir).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_PR1210 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_PR1210.md",
+    "line": 21
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Alış faturası eşleştirme kaydının denetim yolu ve kayıt hatası",
+    "affected": "`PurchasingStore.IncomingInvoices`, `InventorySqlServerRelationalAcceptanceTests.UnorderedServiceClaims`"
    },
    "references": [],
    "relations": [],

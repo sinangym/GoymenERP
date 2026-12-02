@@ -35,11 +35,17 @@ public sealed class WorkSalesDecisionHostTests
     [InlineData(WorkDecisionHostV1.SalesOrder)]
     [InlineData(WorkDecisionHostV1.SalesInvoice)]
     [InlineData(WorkDecisionHostV1.SalesSubcontractInvoice)]
-    public async Task Maker_and_submitter_are_excluded_without_excluding_an_unrelated_reviewer(string kind)
+    public async Task Maker_and_invoice_submitter_are_excluded_and_an_order_submitter_or_unrelated_reviewer_decides(string kind)
     {
         var run=new Run(kind);run.Source.Maker=Actor;
         Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>run.Host.PreviewAsync(kind,Item,default))).Status);
         run.Source.Maker="SENTETIK-maker";run.Source.Submitter=Actor;
+        if(kind==WorkDecisionHostV1.SalesOrder)
+        {
+            // YOL-D23 as settled on 2026-12-02: only the order's preparer is excluded; an authorized submitter decides.
+            Assert.Equal("Approved",(await run.Host.DecideAsync(kind,Item,new("7",true,null),"key",default)).State);
+            return;
+        }
         Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>run.Host.DecideAsync(kind,Item,new("7",true,null),"key",default))).Status);
         Assert.Empty(run.Calls);run.Source.Submitter="SENTETIK-submitter";
         Assert.Equal("Approved",(await run.Host.DecideAsync(kind,Item,new("7",true,null),"key",default)).State);
@@ -157,7 +163,8 @@ public sealed class WorkSalesDecisionHostTests
         public string Module=>"sales";public string Kind=>kind;
         public string ApproverPermission=>kind==WorkDecisionHostV1.SalesOrder?SalesPermissionManifestV1.OrdersApprove:SalesPermissionManifestV1.InvoicesApprove;
         public Task<WorkApprovalDecisionSnapshotV1?> ReadDecisionAsync(WorkInboxSourceContextV1 context,Guid itemId,CancellationToken cancellationToken)=>
-            Task.FromResult<WorkApprovalDecisionSnapshotV1?>(new(Company,new(Module,kind,itemId,"SENTETIK",DateTimeOffset.UtcNow,"/onaylarim",Maker,[],[],[Submitter]),"8",Pending));
+            Task.FromResult<WorkApprovalDecisionSnapshotV1?>(new(Company,new(Module,kind,itemId,"SENTETIK",DateTimeOffset.UtcNow,"/onaylarim",Maker,[],[],
+                kind==WorkDecisionHostV1.SalesOrder?[]:[Submitter]),"8",Pending));
         public Task<WorkInboxSourceResultV1> ListPendingAsync(WorkInboxSourceContextV1 context,int maxCount,CancellationToken cancellationToken)=>throw new NotSupportedException();
     }
     private sealed class User:ICurrentUser

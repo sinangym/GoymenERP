@@ -185,7 +185,7 @@ public sealed class WorkSalesRemainderChangeDecisionHostTests
                 nameof(ISalesDraftService.RejectRemainderChangeAsync) => Native.Decide((Guid)a[0]!, (int)a[1]!, (SalesDraftRemainderDecisionRequest)a[2]!, (SalesCommandMetadata)a[3]!, false, (CancellationToken)a[4]!), _ => throw new NotSupportedException(m.Name) };
             Source = new(new SalesRemainderChangeWorkInboxSourceV1(Company, User, decorated, Owner)); Host = BuildHost(Owner);
         }
-        internal WorkDecisionHostV1 BuildHost(ISalesDraftService? owner) => new(Company, User, correlation, decorated, [Source], Delegations, execution, null!, null!, salesOrders: owner);
+        internal WorkDecisionHostV1 BuildHost(ISalesDraftService? owner) => new(Company, User, correlation, decorated, [Source], Delegations, execution, null!, null!, salesOrders: owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         internal void SetCorrelation(string value) { correlation = new(); correlation.Set(value, "SENTETIK-cause", "Web", null, null); Host = BuildHost(Owner); }
         internal Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(Kind, Id, default);
         internal Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1 q, string key = Key, CancellationToken token = default) => Host.DecideAsync(Kind, Id, q, key, token);

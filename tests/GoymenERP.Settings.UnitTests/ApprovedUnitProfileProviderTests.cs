@@ -124,23 +124,26 @@ public sealed class ApprovedUnitProfileProviderTests
         Assert.Equal(SettingsPrerequisiteCodesV1.UnitProfileNotFound, failure.Code);
     }
 
-    public static TheoryData<Guid, Guid> IdentityOnlyUnitsWithoutCompanyProfiles
+    // Guid theory rows are not pre-enumerated at discovery; canonical "D" strings keep discovery and execution 1:1
+    // (the backend group verifier requires exact multiplicity). The parsed identity is asserted unchanged.
+    public static TheoryData<string, string> IdentityOnlyUnitsWithoutCompanyProfiles
     {
         get
         {
-            var cases = new TheoryData<Guid, Guid>();
+            var cases = new TheoryData<string, string>();
             foreach (var company in new[] { Gdc, Gsp, ApprovedUnitProfileCatalog.GinCompanyId })
             foreach (var unit in new[] { SettingsUnitIdentitiesV1.Litre, SettingsUnitIdentitiesV1.Kit, SettingsUnitIdentitiesV1.Set,
                          SettingsUnitIdentitiesV1.Hour, SettingsUnitIdentitiesV1.Day, SettingsUnitIdentitiesV1.Service })
-                cases.Add(company, unit);
+                cases.Add(company.ToString("D"), unit.ToString("D"));
             return cases;
         }
     }
 
     [Theory]
     [MemberData(nameof(IdentityOnlyUnitsWithoutCompanyProfiles))]
-    public async Task A_new_global_identity_never_creates_or_activates_a_company_profile(Guid company, Guid unit)
+    public async Task A_new_global_identity_never_creates_or_activates_a_company_profile(string companyText, string unitText)
     {
+        var (company, unit) = (Guid.ParseExact(companyText, "D"), Guid.ParseExact(unitText, "D"));
         Assert.DoesNotContain(ApprovedUnitProfileCatalog.Approved.Entries, entry => entry.UnitId == unit);
         var failure = await Assert.ThrowsAsync<SettingsPrerequisiteException>(() => Provider(company)
             .GetUnitProfileAsync(unit, new DateOnly(2026, 11, 26)));

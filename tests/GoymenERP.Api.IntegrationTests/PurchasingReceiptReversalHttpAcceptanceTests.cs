@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>Stub service proves only HTTP wire/replay metadata; separate SQL facts exercise both owner implementations.</summary>
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingReceiptReversalHttpAcceptanceTests(GoymenErpApiFactory factory) : PurchasingHttpAcceptanceTestBase, IClassFixture<GoymenErpApiFactory>
 {
     [Theory]
     [InlineData(false)]

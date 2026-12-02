@@ -469,11 +469,19 @@ public sealed partial class CounterpartyPartyMergeSqlServerRelationalAcceptanceT
         public async Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         { var actual = await inner.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken); return probe.Denied ? PermissionScope.Denied : actual; }
     }
-    private sealed class MergePurposeAudit(IAuditTransactionWriterV1 inner, MergePurposeProbe probe) : IAuditTransactionWriterV1
+    // Forwards the real writer's event-id receipt so the owned merge proves its own event by primary key, as in production.
+    private sealed class MergePurposeAudit(IAuditTransactionWriterV1 inner, MergePurposeProbe probe) : IAuditTransactionReceiptWriterV1
     {
         public bool HasPendingDrafts => inner.HasPendingDrafts;
         public async Task WritePendingAsync(IDbTransaction transaction, CancellationToken cancellationToken = default)
         { await inner.WritePendingAsync(transaction, cancellationToken); if (probe.Phase is not null) probe.AuditWritten = true; }
+        public async Task<IReadOnlyList<Guid>> WritePendingWithEventIdsAsync(IDbTransaction transaction, CancellationToken cancellationToken = default)
+        {
+            var receipt = inner as IAuditTransactionReceiptWriterV1 ?? throw new InvalidOperationException("The real Audit writer must answer event ids.");
+            var written = await receipt.WritePendingWithEventIdsAsync(transaction, cancellationToken);
+            if (probe.Phase is not null) probe.AuditWritten = true;
+            return written;
+        }
         public void DiscardPending() { probe.Discards++; inner.DiscardPending(); }
     }
     private sealed class MergePurposeSave(MergePurposeProbe probe) : SaveChangesInterceptor

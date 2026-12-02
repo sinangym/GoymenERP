@@ -168,7 +168,7 @@ public sealed class WorkSalesCustomerReturnDecisionHostTests
                 nameof(ISalesCustomerReturnService.ApproveCustomerReturnAsync)=>Native.Decide((Guid)a[0]!, (SalesDraftStateCommandRequest)a[1]!, (SalesCommandMetadata)a[2]!,true,(CancellationToken)a[3]!),
                 nameof(ISalesCustomerReturnService.RejectCustomerReturnAsync)=>Native.Decide((Guid)a[0]!, (SalesDraftStateCommandRequest)a[1]!, (SalesCommandMetadata)a[2]!,false,(CancellationToken)a[3]!), _=>throw new NotSupportedException(m.Name)};
             Source=new(new SalesCustomerReturnWorkInboxSourceV1(null!,Company,User,decorated,Owner));Host=BuildHost(Owner);}
-        internal WorkDecisionHostV1 BuildHost(ISalesCustomerReturnService? owner)=>new(Company,User,correlation,decorated,[Source],Delegations,execution,null!,null!,salesCustomerReturns:owner);
+        internal WorkDecisionHostV1 BuildHost(ISalesCustomerReturnService? owner)=>new(Company,User,correlation,decorated,[Source],Delegations,execution,null!,null!,salesCustomerReturns:owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         internal void SetCorrelation(string c){correlation=new();correlation.Set(c,"SENTETIK-cause","Web",null,null);Host=BuildHost(Owner);}
         internal Task<WorkDecisionPreviewV1> Preview()=>Host.PreviewAsync(Kind,Id,default);
         internal Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1 q,string key=Key,CancellationToken token=default)=>Host.DecideAsync(Kind,Id,q,key,token);

@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.Invoices;
@@ -196,12 +195,8 @@ public sealed class SalesOrderInvoicedQuantityReadPortV1(SalesDbContext db, ICom
     }
 
     private static string OriginalSubcontractPayload(SalesSubcontractServiceInvoice invoice, SalesInvoiceFinalization finalization)
-    {
         // The native writer emitted the original finalized version. Cancellation retains all other frozen facts.
-        var payload = JsonNode.Parse(SalesStore.FinalizedSubcontractPayload(invoice, finalization))!;
-        payload["version"] = finalization.FinalizedVersion;
-        return payload.ToJsonString(Json);
-    }
+        => SalesStore.FinalizedSubcontractPayload(invoice, finalization, finalization.FinalizedVersion);
 
     private static string Sha(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
     private sealed record NormalLine(Guid InvoiceId, Guid LineId, Guid ShipmentId, DateTimeOffset? ReleasedAtUtc, int State, long Version);

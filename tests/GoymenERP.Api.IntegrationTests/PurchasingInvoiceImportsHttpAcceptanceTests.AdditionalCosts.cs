@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace GoymenERP.Api.IntegrationTests;
 
 // Wire contract only; the fake owner grants no production authority and makes no SQL acceptance claim.
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingInvoiceImportsHttpAcceptanceTests
 {
     [Fact]
     public async Task Additional_cost_uses_only_the_server_company_and_preserves_the_exact_expense_replay_receipt()

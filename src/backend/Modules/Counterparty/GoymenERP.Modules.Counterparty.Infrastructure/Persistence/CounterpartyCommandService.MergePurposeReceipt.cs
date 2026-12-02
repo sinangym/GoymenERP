@@ -36,7 +36,7 @@ internal sealed partial class CounterpartyCommandService
             || merge.MergedPartyVersion != shape.Merged + 1 || merge.Reason != shape.Reason
             || merge.ApprovedBy != command.ActorId || merge.CorrelationId != command.OriginalCorrelationId) return false;
         var artifact = await mergePurposeAudit.ReadAsync(new(metadata.CompanyId, request.MergedPartyId, metadata.ActorId,
-            command.ActorId, command.OriginalCorrelationId, state.KeyHash), state.Fence,
+            command.ActorId, command.OriginalCorrelationId, state.KeyHash, state.AuditEventId), state.Fence,
             dbContext.Database.CurrentTransaction!.GetDbTransaction(), token);
         await state.Fence(token);
         if (artifact is null || artifact.VersionBefore != shape.Merged || artifact.VersionAfter != merge.MergedPartyVersion) return false;

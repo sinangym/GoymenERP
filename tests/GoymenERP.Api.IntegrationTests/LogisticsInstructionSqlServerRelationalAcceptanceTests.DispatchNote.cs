@@ -221,13 +221,15 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             var applied = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
             var draftsIndex = Array.IndexOf(applied, DraftsMigration);
             Assert.True(draftsIndex > 0, "Dispatch-note drafts migration must have a named predecessor.");
-            // AddLoadingShareRecordedBy refuses Down (51260) while a share names its recorder; this test is about the drafts guard.
-            await run.ExecuteAsync("UPDATE logistics.LoadingShares SET RecordedBy = NULL");
+            // Since 20261126225736_AddCompanyWideLoadingShareIdentity (forward fix), any loading share refuses a rollback past it
+            // (52351), so the chain no longer reaches the drafts' Down; the drafts' own guard is executed directly and still
+            // refuses while a draft exists. The drafts' tables and the draft stay, and re-applying restores the exact chain.
             var error = await Assert.ThrowsAsync<SqlException>(() =>
                 context.GetService<IMigrator>().MigrateAsync(applied[draftsIndex - 1]));
-            Assert.Equal(51056, error.Number);
-            // A plain draft is the previous schema's shape, so the lifecycle migration may roll back before the drafts' Down refuses;
-            // the drafts' tables and the draft stay either way, and re-applying restores the lifecycle schema.
+            Assert.Equal(52351, error.Number);
+            var draftsGuard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+                new GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations.AddDispatchNoteDrafts().DownOperations[0]).Sql;
+            Assert.Equal(51056, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(draftsGuard))).Number);
             Assert.Contains(await context.Database.GetAppliedMigrationsAsync(), migration => migration.EndsWith("_AddDispatchNoteDrafts", StringComparison.Ordinal));
             await context.Database.MigrateAsync();
             Assert.Equal(applied, await context.Database.GetAppliedMigrationsAsync());

@@ -61,7 +61,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
                 Hash("identity-journey-note"), LogisticsCommands.CreateDispatchNoteV1, fixture.InstructionId,
                 (value, now) => value.CreateDispatchNoteDraft(delivered.Instruction.Version, noteId,
                     [request.ShipmentId], run.Actor, now), Drafted))!.Instruction;
-            await writer.Store.MutateInstructionAsync(run.Envelope("identity-journey-approve"),
+            await writer.Store.MutateInstructionAsync(run.Envelope("identity-journey-approve", actor: "SENTETIK-LOJD21-dispatch-approver"),
                 Hash("identity-journey-approve"), LogisticsCommands.ApproveDispatchNoteV1, fixture.InstructionId,
                 (value, now) => value.ApproveDispatchNote(drafted.Instruction.Version, noteId,
                     "SENTETIK-LOJD21-dispatch-approver", now), Approved);

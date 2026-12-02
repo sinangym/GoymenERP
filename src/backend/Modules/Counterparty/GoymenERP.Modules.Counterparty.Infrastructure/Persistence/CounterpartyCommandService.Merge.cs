@@ -112,6 +112,11 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyPartyMer
         var merged = await dbContext.Parties
             .SingleOrDefaultAsync(party => party.Id == mergedPartyId, cancellationToken);
         await MergePurposeFenceAsync(cancellationToken);
+        // Read the original key before the holding-account range. Under the owned Serializable transaction the key
+        // lookup's range lock is then taken first, so an independent account-link writer that already holds an
+        // adjacent idempotency key can never wait on this range while this merge waits on that key (1205 cycle).
+        var existing = await FindCommandExecutionAsync(ApprovePartyMergeCommandName, keyHash, cancellationToken);
+        await MergePurposeFenceAsync(cancellationToken);
         IReadOnlyList<CounterpartyPartyMergeHoldingAccountV1>? capturedAccounts = null;
         Guid[] affectedCompanyIds;
         bool mergedHeld;
@@ -146,8 +151,6 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyPartyMer
             await activeBeforeSave(token);
         };
 
-        var existing = await FindCommandExecutionAsync(ApprovePartyMergeCommandName, keyHash, cancellationToken);
-        await MergePurposeFenceAsync(cancellationToken);
         if (existing is not null)
         {
             if (replayOnly) await fullBeforeSave(cancellationToken);

@@ -54,7 +54,9 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(20));
             try { await scope.Database.SaveChangesAsync(); await tx.CommitAsync(); return true; }
             catch (Exception error) when (error is SqlException { Number: 1205 or 2601 or 2627 }
-                || error is DbUpdateException { InnerException: SqlException { Number: 1205 or 2601 or 2627 } })
+                || error is DbUpdateException { InnerException: SqlException { Number: 1205 or 2601 or 2627 } }
+                // EF's non-retrying execution strategy wraps the deadlock victim's save failure.
+                || error is InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } })
             {
                 // A deadlock victim has already lost its transaction; disposing the isolated context is sufficient.
                 return false;

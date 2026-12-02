@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingMixedOrdersHttpAcceptanceTests
 {
     [Theory]
     [InlineData(403)]

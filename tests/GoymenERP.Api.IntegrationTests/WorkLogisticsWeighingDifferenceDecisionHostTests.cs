@@ -97,9 +97,12 @@ public sealed class WorkLogisticsWeighingDifferenceDecisionHostTests
             Assert.Null(own.Owner.Captured);
         }
         var run = new Rig(); run.Owner.BeforeFence = () => run.Delegations.Live = false;
+        var delegationId = Guid.NewGuid();
         Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => run.Host.DecideAsync(run.Source.Kind, Record,
-            new("1", true, null, Guid.NewGuid()), "key", default))).Status);
+            new("1", true, null, delegationId), "key", default))).Status);
         Assert.False(run.Owner.Effect);
+        // The lease was opened for this delegation, revoked inside the owner and released without completing.
+        Assert.Equal((delegationId, false, true), (run.Lease.Opened, run.Lease.Completed, run.Lease.Disposed));
     }
 
     [Fact]
@@ -159,14 +162,16 @@ public sealed class WorkLogisticsWeighingDifferenceDecisionHostTests
     private sealed class Rig
     {
         public readonly Source Source = new(); public readonly Delegations Delegations = new(); public readonly Owner Owner;
+        public readonly ControlledLease Lease;
         public readonly WorkDecisionHostV1 Host;
         public Rig(string actor = Actor)
         {
+            Lease = new(Delegations);
             var company = new CompanyContext(); company.Set(Company); var correlation = new CorrelationContext(); correlation.Set("SENTETIK-work", null, "Web", null, null);
             var execution = new WorkDecisionExecutionFenceV1(); var authority = new WorkDecisionAuthorityV1(new WorkInventoryTransferLossDecisionHostTests.LossAuthority(), execution);
             Owner = new(authority);
             Host = new(company, new WorkInventoryTransferLossDecisionHostTests.LossUser(Company, actor), correlation, authority, [Source], Delegations, execution,
-                null!, null!, logisticsWeighingDifferences: Owner);
+                null!, null!, logisticsWeighingDifferences: Owner, delegationLeases: Lease);
         }
     }
     private sealed class Source : IWorkApprovalDecisionSourceV1
@@ -193,6 +198,20 @@ public sealed class WorkLogisticsWeighingDifferenceDecisionHostTests
         }
         public Task<WeighingDifferenceResponseV1> RecordAsync(RecordWeighingDifferenceV1 request, LogisticsCommandMetadata metadata, CancellationToken token) => throw new NotSupportedException();
         public Task<WeighingDifferenceViewV1> GetByDispatchNoteAsync(Guid id, CancellationToken token) => throw new NotSupportedException();
+    }
+    // Host-only controlled lifetime; actual locks and expiry use native SQL acceptance (same as the dispatch-note rig).
+    private sealed class ControlledLease(Delegations reader) : IWorkDecisionDelegationLeaseFactoryV1, IWorkDecisionDelegationLeaseV1
+    {
+        public Guid Opened; public bool Completed, Disposed;
+        public async Task<IWorkDecisionDelegationLeaseV1> OpenAsync(Guid id, IWorkInboxSourceV1 source, WorkInboxItemV1 item, CancellationToken token)
+        {
+            if (await reader.FindForActorAsync(id, item, token) is null) throw new WorkDecisionException(403);
+            Opened = id; return this;
+        }
+        public void RequireCurrent(CancellationToken token)
+        { token.ThrowIfCancellationRequested(); Assert.False(Disposed); if (!reader.Live) throw new WorkDecisionException(403); }
+        public void RequireOwnerCompleted(CancellationToken token) { RequireCurrent(token); Completed = true; }
+        public void Dispose() { Assert.False(Disposed); Disposed = true; }
     }
     private sealed class Delegations : IWorkDelegationReaderV1
     {

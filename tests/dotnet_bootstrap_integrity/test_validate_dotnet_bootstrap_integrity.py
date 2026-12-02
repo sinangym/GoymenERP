@@ -1077,7 +1077,7 @@ class WorkflowOrderingTests(unittest.TestCase):
             ).group(1),
             "      fail-fast: false\n"
             "      matrix:\n"
-            "        shard: [A, B, C]\n",
+            "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n",
         )
 
     def assert_sql_regression_dependency_boundaries(self) -> None:
@@ -1132,8 +1132,9 @@ class WorkflowOrderingTests(unittest.TestCase):
             "frontend-static": "e16985ebf417dedc42fd6d16eae98d4b0c1cba5adc4ef50937c070555db1a7e7",
             "frontend-test": "015ebb9531ce97a2e42625247b8010326d981164abb31388594dd50b2a2b1ae8",
             "frontend": "a69983a5f89deb4f1c7d026b3f53f518f007938e4919730495f39e0760ba45dc",
+            # 1 December 2026: only the matrix line changes, A/B/C -> nine broad parts (fafc3da9 -> 9e3a2e9b).
             "relational-shard": (
-                "fafc3da934febeabdde2b52b5c7ece2c74adeea09c8e298775458ad971dc109b"
+                "9e3a2e9b3435dd9df2bbf98233659c34e6800ca68b51a34c3ee78d21d997a1a8"
             ),
             "relational-rcsi": (
                 "45f868c324d0cc2d6c0f555bf0fcdaaaf9c2f135d2a83206d857e496611c156d"
@@ -1511,10 +1512,10 @@ class WorkflowOrderingTests(unittest.TestCase):
             "    strategy:\n"
             "      fail-fast: false\n"
             "      matrix:\n"
-            "        shard: [A, B, C]\n",
+            "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n",
             shard,
         )
-        self.assertEqual(shard.count("        shard: [A, B, C]\n"), 1)
+        self.assertEqual(shard.count("        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n"), 1)
         self.assertNotIn("    strategy:", self.job_body("relational-rcsi"))
 
         aggregate = self.job_body("relational")
@@ -1616,13 +1617,13 @@ class WorkflowOrderingTests(unittest.TestCase):
             ),
             (
                 "missing shard",
-                "        shard: [A, B, C]\n",
-                "        shard: [A, B]\n",
+                "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n",
+                "        shard: [A1, A2, B1, B2, B3, B4, C1, C2]\n",
             ),
             (
                 "duplicate shard",
-                "        shard: [A, B, C]\n",
-                "        shard: [A, B, C, C]\n",
+                "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]\n",
+                "        shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3, C3]\n",
             ),
             (
                 "missing aggregate dependency",

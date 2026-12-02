@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingInvoiceImportsHttpAcceptanceTests
 {
     [Fact]
     public async Task Import_mapping_HTTP_uses_source_bound_reads_and_never_accepts_client_company_or_duplicate_source_members()

@@ -67,12 +67,15 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
         foreach (var phase in new[] { 2, 3, 4, 5, 6 }) foreach (var cancel in new[] { false, true })
         {
             var pending = await run.PendingContractAsync("contract-receipt-fence-" + Guid.NewGuid().ToString("N")); var key = "receipt-fence-" + pending.Id.ToString("N");
-            var save = new ContractSaveProbe(); using var cts = new CancellationTokenSource(); await using var safe = ContractSafetyScope(run, save); var observed = 0; var fired = false;
-            safe.Authority.AfterRead = permission => { if (save.Saved && permission == SalesPermissionManifestV1.ContractsDiscountApprove && ++observed == phase)
-                { fired = true; if (cancel) cts.Cancel(); else safe.Authority.Granted = false; } return Task.CompletedTask; };
+            var save = new ContractSaveProbe(); using var cts = new CancellationTokenSource(); await using var safe = ContractSafetyScope(run, save); var observed = 0; var firedAt = 0; var fired = false;
+            safe.Authority.AfterRead = permission => { if (save.Saved && permission == SalesPermissionManifestV1.ContractsDiscountApprove && ++observed == phase && !fired)
+                { fired = true; firedAt = observed; if (cancel) cts.Cancel(); else safe.Authority.Granted = false; } return Task.CompletedTask; };
             if (cancel) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ContractDecision(safe, pending.Id, key, true, new("1"), cts.Token));
             else Assert.Equal(403, (await Assert.ThrowsAsync<SalesDraftServiceException>(() => ContractDecision(safe, pending.Id, key, true, new("1")))).Status);
-            Assert.True(fired); Assert.Equal(phase, observed); Assert.Equal((0, 0, 1L), await ContractDecisionFacts(run, pending.Id)); AssertContractSafetyClean(safe);
+            // The owned boundary re-runs the fresh fence once after rollback/cleanup; a revoked grant is read there and
+            // refused again, while a cancelled token stops before any further authority read.
+            Assert.True(fired); Assert.Equal(phase, firedAt); Assert.Equal(cancel ? phase : phase + 1, observed);
+            Assert.Equal((0, 0, 1L), await ContractDecisionFacts(run, pending.Id)); AssertContractSafetyClean(safe);
             safe.Authority.Granted = true; safe.Authority.AfterRead = null;
             var first = await ContractDecision(safe, pending.Id, key, true, new("1")); Assert.False(first.IsReplay); Assert.NotNull(first.OriginalDecisionReceipt);
             var replay = await ContractDecision(safe, pending.Id, key, true, new("1")); Assert.True(replay.IsReplay); Assert.Equal(first.OriginalCorrelationId, replay.OriginalCorrelationId); Assert.Equal((1, 1, 2L), await ContractDecisionFacts(run, pending.Id));

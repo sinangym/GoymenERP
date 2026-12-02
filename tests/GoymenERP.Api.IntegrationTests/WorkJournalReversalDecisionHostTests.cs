@@ -270,12 +270,12 @@ public sealed class WorkJournalReversalDecisionHostTests
             owner = new(Port, Port, authority, Company, User, correlation, new FixedTime());
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("reversal-work-" + Guid.NewGuid()).Options, Company);
             Source = new(new AccountingJournalReversalWorkInboxSourceV1(db, new(Company, User, authority), owner));
-            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, accountingJournalReversals: injectOwner ? owner : null);
+            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, accountingJournalReversals: injectOwner ? owner : null, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request => new("1", true, null);
         public Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(WorkDecisionHostV1.JournalReversal, Id, default);
         public Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1? request = null) => Host.DecideAsync(WorkDecisionHostV1.JournalReversal, Id, request ?? Request, Key, default);
-        public WorkDecisionHostV1 HostWith(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, accountingJournalReversals: owner);
+        public WorkDecisionHostV1 HostWith(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, accountingJournalReversals: owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         public void Dispose() => db.Dispose();
     }
     private sealed class ProtocolPort : IAccountingJournalReversalProposalStoreV1, IAccountingJournalReversalDecisionStoreV1, IAccountingCommandLog

@@ -75,7 +75,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 
         await using (var approver = run.Store(CompanyA))
         {
-            stored = (await approver.Store.MutateInstructionAsync(run.Envelope("invoice-source-approve"), Hash("invoice-source-approve"),
+            stored = (await approver.Store.MutateInstructionAsync(run.Envelope("invoice-source-approve", actor: "SENTETIK-dispatch-note-approver"), Hash("invoice-source-approve"),
                 LogisticsCommands.ApproveDispatchNoteV1, instruction.Id,
                 (value, now) => value.ApproveDispatchNote(stored.Instruction.Version, noteId, "SENTETIK-dispatch-note-approver", now), Approved))!.Instruction;
         }

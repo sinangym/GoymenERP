@@ -225,7 +225,7 @@ public sealed class WorkSalesQuoteConversionDecisionHostTests
         private readonly WorkDecisionExecutionFenceV1 execution=new();private readonly WorkDecisionAuthorityV1 decorated;
         internal Rig(){Authority.ActorSource=()=>User.UserId;Company.Set(WorkSalesQuoteConversionDecisionPreviewV1Tests.Company);correlation.Set(Correlation,"SENTETIK-cause","Web",null,null);decorated=new(Authority,execution);
             Native=new(this,decorated);Source=new(new SalesQuoteConversionRequestWorkInboxSourceV1(null!,Company,User,decorated,Native));Host=BuildHost(Native);}
-        internal WorkDecisionHostV1 BuildHost(ISalesQuoteConversionDecisionReadV1? owner)=>new(Company,User,correlation,decorated,[Source],Delegations,execution,null!,null!,salesQuoteConversions:owner);
+        internal WorkDecisionHostV1 BuildHost(ISalesQuoteConversionDecisionReadV1? owner)=>new(Company,User,correlation,decorated,[Source],Delegations,execution,null!,null!,salesQuoteConversions:owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         internal void SetCorrelation(string value){correlation=new();correlation.Set(value,"SENTETIK-cause","Web",null,null);Host=BuildHost(Native);}
         internal Task<WorkDecisionPreviewV1> Preview()=>Host.PreviewAsync(Kind,Id,default);
         internal Task<WorkDecisionResultV1> Decide(WorkDecisionRequestV1 q,string key=Key,CancellationToken token=default)=>Host.DecideAsync(Kind,Id,q,key,token);

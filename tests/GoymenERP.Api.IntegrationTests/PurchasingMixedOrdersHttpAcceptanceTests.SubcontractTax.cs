@@ -2,7 +2,7 @@ using System.Net;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingMixedOrdersHttpAcceptanceTests
 {
     [Fact]
     public async Task Subcontract_tax_transport_carries_only_actual_list_choices_and_keeps_replay_metadata()

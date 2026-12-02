@@ -6,7 +6,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     [SqlServerFact]
     public async Task Kilogram_transfer_plan_refuses_a_real_base_label_without_plan_command_audit_or_stock_effect()
     {
-        await using var run = await Run.StartAsync(); var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-GUARD");
+        // A product/location cost pool holds one quantity kind, so the base label lives at its own location (offset 2)
+        // while the kilogram source below keeps the company's first location; the database still mixes both kinds.
+        await using var run = await Run.StartAsync();
+        var receipt = await NativeBaseReceiptAsync(run, "TRANSFER-GUARD", locationId: await TransferLocationAsync(run, CompanyA, 2));
         var sourceLocation = receipt.Request.LocationId; var destination = await TransferLocationAsync(run, CompanyA, 1);
         var plan = new PlanInventoryTransferV1(Guid.NewGuid(), sourceLocation, "Company", CompanyA, destination, "Company", CompanyA, At,
             [new(Guid.NewGuid(), receipt.Request.LabelId, receipt.Result.LabelVersion, "3")]);
@@ -25,7 +28,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id", ("@id", receipt.Request.LabelId)));
         // The exact existing KG plan/hash/key replay continues on the same mixed-unit database.
         var kg = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-KG-PLAN-GUARD", 5m);
-        var kgPlan = TransferPlan(kg, sourceLocation, destination, "5"); var metadata = Metadata(run);
+        var kgPlan = TransferPlan(kg, await run.LocationOfAsync(CompanyA), destination, "5"); var metadata = Metadata(run);
         await using (var scope = run.Store(CompanyA))
         {
             var saved = await scope.Store.PlanAsync(kgPlan, metadata, Authorized);

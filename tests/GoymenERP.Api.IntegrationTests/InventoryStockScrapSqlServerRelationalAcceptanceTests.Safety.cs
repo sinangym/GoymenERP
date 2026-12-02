@@ -77,7 +77,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             {
                 if (deny && (phase == "before-save" ? scope.AuditWriter.HasPendingDrafts : probe.Saved))
                 {
-                    if (phase == "company-after-save") scope.CompanyContext.Set(CompanyB);
+                    if (phase == "company-after-save") scope.ReplaceRequestCompany(CompanyB);
                     else throw new InventoryStockScrapException(403, InventoryStockScrapCodesV1.Forbidden);
                 }
                 return Task.CompletedTask;
@@ -91,7 +91,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal(phase != "before-save", probe.Saved);
             Assert.Empty(scope.DbContext.ChangeTracker.Entries()); Assert.False(scope.AuditWriter.HasPendingDrafts);
             Assert.Null(scope.DbContext.Database.CurrentTransaction);
-            scope.CompanyContext.Set(CompanyA);
+            scope.ReplaceRequestCompany(CompanyA);
             Assert.Equal(before, await ScrapEffectsAsync(run, source.LabelId));
             deny = false;
             var result = await Invoke(); Assert.False(result.IsReplay);
@@ -389,6 +389,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     {
         // Existing real SQL/scoped Audit composition; only transaction diagnostics inject the revocation.
         var scope = run.Factory.Services.CreateScope();
+        // The scoped Audit writer resolves its batch company from the request scope, as Run.Store sets it.
+        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
         var company = new FaultInjectedCompanyContext(); company.Set(CompanyA);
         var collector = scope.ServiceProvider.GetRequiredService<AuditEventCollector>();
         var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();

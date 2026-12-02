@@ -19,22 +19,23 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var (transfer, line, received) = await ReceivedWithOverageAsync(run, "SYN-WORK-OVERAGE-REPLAY");
         var version = received.Transfer.Version; var actor = LossChecker(run).ActorId;
-        var delegatedLive = true;
-        await using var scope = run.Store(CompanyA); var host = OveragePurposeHost(scope, actor, new OveragePurposeDelegation(() => delegatedLive, actor));
+        await using var scope = run.Store(CompanyA); var host = OveragePurposeHost(scope, actor);
         var id = InventoryWorkInboxFence.TransferLineItemId(WorkDecisionHostV1.InventoryTransferOverage, transfer, line);
         var preview = await host.PreviewAsync(WorkDecisionHostV1.InventoryTransferOverage, id, default);
         Assert.Equal(1, preview.InventoryTransferOverage!.RequestNumber); Assert.Equal("2", preview.InventoryTransferOverage.Kilograms);
         Assert.False(string.IsNullOrWhiteSpace(preview.InventoryTransferOverage.Reason));
-        var original = new WorkDecisionRequestV1(version, false, OverageDecisionReason, Guid.NewGuid(), InventoryTransferOverage: new(1, At.AddHours(3)));
+        var original = new WorkDecisionRequestV1(version, false, OverageDecisionReason, InventoryTransferOverage: new(1, At.AddHours(3)));
         var key = "work-overage-reject-" + Guid.NewGuid().ToString("N");
         var rejected = await host.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id, original, key, default);
         await RenewOverageAsync(run, transfer, line, new(version, At.AddHours(4), "1.5", OverageRenewalReason), Metadata(run) with { ActorId = actor });
         Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.PreviewAsync(WorkDecisionHostV1.InventoryTransferOverage, id, default))).Status);
         var replay = await host.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id, original, key, default);
         Assert.Equal(rejected with { Replayed = true }, replay);
-        delegatedLive = false;
-        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id, original, key, default))).Status);
-        delegatedLive = true;
+        // YOL-D46 (2026-12-02): transfer overage has no native delegation lease yet, so even the original key's delegated
+        // retry is refused by the production factory before the owner runs.
+        var delegatedHost = OveragePurposeHost(scope, actor, new OveragePurposeDelegation(() => true, actor));
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => delegatedHost.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id,
+            original with { DelegationId = Guid.NewGuid() }, key, default))).Status);
         Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id, original, "different-key", default))).Status);
         Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id,
             new(version, true, OverageDecisionReason, InventoryTransferOverage: new(2, At.AddHours(5))), "fresh-own", default))).Status);
@@ -55,17 +56,18 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task Work_overage_post_save_delegation_revocation_rolls_back_movement_command_and_actual_audit_then_same_key_succeeds()
+    public async Task Work_overage_unbound_delegation_is_refused_before_any_native_effect_then_the_same_key_decides_directly()
     {
         await using var run = await Run.StartAsync();
         var (transfer, line, received) = await ReceivedWithOverageAsync(run, "SYN-WORK-OVERAGE-ROLLBACK");
         var probe = new OveragePurposeSaveProbe(transfer); await using var scope = run.Store(CompanyA, probe);
-        var live = true; var delegated = new OveragePurposeDelegation(() => live && !probe.Saved);
-        var host = OveragePurposeHost(scope, LossChecker(run).ActorId, delegated);
+        var host = OveragePurposeHost(scope, LossChecker(run).ActorId, new OveragePurposeDelegation(() => true));
         var id = InventoryWorkInboxFence.TransferLineItemId(WorkDecisionHostV1.InventoryTransferOverage, transfer, line);
         var body = new WorkDecisionRequestV1(received.Transfer.Version, true, OverageDecisionReason, Guid.NewGuid(), InventoryTransferOverage: new(1, At.AddHours(3)));
-        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id, body, "post-save-revoked", default))).Status);
-        Assert.True(probe.Saved); Assert.Empty(scope.DbContext.ChangeTracker.Entries()); Assert.False(scope.AuditWriter.HasPendingDrafts);
+        // YOL-D46 (2026-12-02): transfer overage has no native delegation lease yet; the production factory refuses before the owner runs.
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id, body, "post-save-revoked", default))).Status);
+        Assert.False(probe.Saved); Assert.Equal(0, probe.SaveAttempts);
+        Assert.Empty(scope.DbContext.ChangeTracker.Entries()); Assert.False(scope.AuditWriter.HasPendingDrafts);
         await using (var db = run.Context(CompanyA))
         {
             Assert.Empty(await db.TransferOverageDecisions.Where(row => row.TransferId == transfer).ToListAsync());
@@ -74,8 +76,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'inventory.transfer.overage-decided.v1' AND EntityId=@p", ("@p", transfer.ToString("D"))));
         var retry = OveragePurposeHost(scope, LossChecker(run).ActorId);
         Assert.Equal("Approved", (await retry.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id, body with { DelegationId = null }, "post-save-revoked", default)).State);
-        live = false;
-        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id, body, "post-save-revoked", default))).Status);
+        Assert.True(probe.Saved);
+        // A delegated retry of the decided key stays refused; it never reaches the original receipt.
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.InventoryTransferOverage, id, body, "post-save-revoked", default))).Status);
     }
 
     [SqlServerFact]
@@ -168,7 +171,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var source = new InventoryTransferOverageWorkInboxSourceV1(scope.DbContext, new InventoryWorkInboxFence(scope.CompanyContext, user, authority));
         var destination = System.Reflection.DispatchProxy.Create<IInventoryTransferDestinationPortV1, H.OwnerProxy>();
         var native = new InventoryTransferReceiptCommandService(scope.CompanyContext, user, authority, destination, scope.Store, scope.Store);
-        return H.CreateHost(scope.CompanyContext, user, authority, source, native, execution, delegations);
+        return H.CreateHost(scope.CompanyContext, user, authority, source, native, execution, delegations,
+            delegations is null ? null : ProductionWorkDelegationLeasesV1.For(scope.CompanyContext, user, new GoymenERP.BuildingBlocks.Observability.CorrelationContext(), scope.DbContext));
     }
     private sealed class OveragePurposeSaveProbe(Guid transfer) : SaveChangesInterceptor
     {

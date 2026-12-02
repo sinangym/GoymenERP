@@ -69,6 +69,9 @@ public sealed class ShellCapabilityAcceptanceTests(
                 CounterpartyShellCapabilityProvider.CreateCapabilityId,
                 CounterpartyShellCapabilityProvider.DetailCapabilityId,
                 CounterpartyShellCapabilityProvider.ListCapabilityId,
+                // The seeded group admin also holds identity.access.approve in CompanyA, so the single-company
+                // access-grant Work decision route (28 Nov owner capability) is published in the selected context only.
+                IdentityShellCapabilityProvider.AccessGrantWorkDecisionCapabilityId,
                 // UI-K02: the seeded group admin holds identity.audit.read in CompanyA, so Identity 1.1's audit list
                 // (single company, company-wide) is published in the selected context and never headerless.
                 IdentityShellCapabilityProvider.AuditListCapabilityId,
@@ -197,6 +200,9 @@ public sealed class ShellCapabilityAcceptanceTests(
                 CounterpartyShellCapabilityProvider.CreateCapabilityId,
                 CounterpartyShellCapabilityProvider.DetailCapabilityId,
                 CounterpartyShellCapabilityProvider.ListCapabilityId,
+                // The seeded group admin also holds identity.access.approve in CompanyA, so the single-company
+                // access-grant Work decision route (28 Nov owner capability) is published in the selected context only.
+                IdentityShellCapabilityProvider.AccessGrantWorkDecisionCapabilityId,
                 // UI-K02: the seeded group admin holds identity.audit.read in CompanyA, so Identity 1.1's audit list
                 // (single company, company-wide) is published in the selected context and never headerless.
                 IdentityShellCapabilityProvider.AuditListCapabilityId,

@@ -31,7 +31,13 @@ internal sealed class CounterpartyMergePurposeAuditReadV1(ICompanyContext compan
         await database.Database.UseTransactionAsync(transaction, cancellationToken);
         await Fence();
         var id = selector.MergedPartyId.ToString("D");
-        var rows = await database.AuditEvents.AsNoTracking().Where(x => x.CompanyId == selector.CompanyId
+        var events = database.AuditEvents.AsNoTracking();
+        if (selector.EventId is { } eventId)
+        {
+            if (eventId == Guid.Empty) return null;
+            events = events.Where(x => x.Id == eventId);
+        }
+        var rows = await events.Where(x => x.CompanyId == selector.CompanyId
             && x.EventType == "counterparty.party.merged.v1" && x.EntityType == "Counterparty.Party" && x.EntityId == id
             && x.Operation == "ApproveMerge" && x.ActorId == selector.OriginalActorId
             && x.CorrelationId == selector.OriginalCorrelationId && x.IdempotencyKeyHash == selector.IdempotencyKeyHash)

@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>Synthetic HTTP service proves batch wire, one final version and replay headers; separate SQL facts own atomicity.</summary>
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingReceiptReversalHttpAcceptanceTests
 {
     [Theory]
     [InlineData(false)]

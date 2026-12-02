@@ -58,7 +58,7 @@ public sealed partial class WorkDecisionHostV1
                 new(request.ExpectedVersion, request.Approve ? InventoryTransferDecisionKindV1.Approve : InventoryTransferDecisionKindV1.Reject,
                     selection.DecidedAtUtc, request.Reason!, selection.RequestNumber),
                 new(actor!, InventoryPermissionManifestV1.StockTransferLossApprove, [], correlation.CorrelationId,
-                    correlation.CausationId, key, "work"), token);
+                    correlation.CausationId, key, correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent), token);
             // Old numbered requests can only complete via the original immutable native key receipt.
             // Never substitute the latest request, its maker, or its timestamp for the captured payload.
             if (answer is null || !answer.CommandReceiptProven) throw new WorkDecisionException(503);

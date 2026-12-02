@@ -15,7 +15,7 @@ public sealed partial class SalesCustomerReturnServiceTests
         var source = new SalesCustomerReturnWorkInboxSourceV1(null!, f.Company, f.User, f.Authority, f.Service);
         var snapshot = Assert.IsType<WorkApprovalDecisionSnapshotV1>(await source.ReadDecisionAsync(new(Company, Approver, "SENTETIK-work", null), ReturnId, default));
         Assert.True(SalesCustomerReturnDecisionBindingV1.MatchesDecisionSnapshot(snapshot, detail)); Assert.True(snapshot.Pending); Assert.Equal("2", snapshot.SourceVersion);
-        Assert.Equal("/satis/iadeler/" + ReturnId.ToString("D"), snapshot.Item.Link); Assert.True(snapshot.Item.Excludes(Preparer)); Assert.True(snapshot.Item.Excludes("SENTETIK-submitter"));
+        Assert.Equal("/onaylarim/sales.customer-return.v1/" + ReturnId.ToString("D"), snapshot.Item.Link); Assert.True(snapshot.Item.Excludes(Preparer)); Assert.True(snapshot.Item.Excludes("SENTETIK-submitter"));
         var privateWire = JsonSerializer.Serialize(snapshot, SalesDraftJson.Options); Assert.DoesNotContain("sourceFactsDigest", privateWire, StringComparison.Ordinal);
         Assert.False(SalesCustomerReturnDecisionBindingV1.MatchesDecisionProof(snapshot.Item with { DocumentLabel = "SENTETIK wrong" }, snapshot.SalesCustomerReturnProof));
         Assert.False(SalesCustomerReturnDecisionBindingV1.MatchesDecisionProof(snapshot.Item with { Rules = [new("sales.customer-return-approval-required", null, "1", null, null)] }, snapshot.SalesCustomerReturnProof));

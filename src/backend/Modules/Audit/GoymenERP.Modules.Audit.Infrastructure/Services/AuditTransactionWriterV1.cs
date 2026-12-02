@@ -12,11 +12,14 @@ namespace GoymenERP.Modules.Audit.Infrastructure.Services;
 internal sealed class AuditTransactionWriterV1(
     AuditEventCollector collector,
     ICompanyContext companyContext,
-    IServiceScopeFactory scopeFactory) : IAuditTransactionWriterV1
+    IServiceScopeFactory scopeFactory) : IAuditTransactionReceiptWriterV1
 {
     public bool HasPendingDrafts => collector.Pending.Count != 0;
 
-    public async Task WritePendingAsync(IDbTransaction transaction, CancellationToken cancellationToken = default)
+    public Task WritePendingAsync(IDbTransaction transaction, CancellationToken cancellationToken = default)
+        => WritePendingWithEventIdsAsync(transaction, cancellationToken);
+
+    public async Task<IReadOnlyList<Guid>> WritePendingWithEventIdsAsync(IDbTransaction transaction, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -30,7 +33,7 @@ internal sealed class AuditTransactionWriterV1(
             if (drafts.Any(draft => draft.CompanyId != companyId))
                 throw new InvalidOperationException("Every audit draft must belong to the resolved company.");
             var events = drafts.Select(AuditEventFactory.Create).ToArray();
-            if (events.Length == 0) return;
+            if (events.Length == 0) return [];
 
             // A fresh owner scope cannot reuse another operation's tracked entities or transaction.
             // The owner context borrows the handles; disposing this scope never commits or closes them.
@@ -44,6 +47,7 @@ internal sealed class AuditTransactionWriterV1(
             await database.AppendCompanyBatchAsync(events, cancellationToken);
             if (!companyContext.IsResolved || companyContext.CompanyId != companyId)
                 throw new InvalidOperationException("The command company changed during the audit write.");
+            return Array.AsReadOnly(events.Select(auditEvent => auditEvent.Id).ToArray());
         }
         finally
         {

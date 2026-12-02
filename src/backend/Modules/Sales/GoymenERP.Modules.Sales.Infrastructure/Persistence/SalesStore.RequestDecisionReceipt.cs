@@ -15,7 +15,7 @@ public sealed partial class SalesStore
     {
         RequireRequestApprovalCommand(envelope, requestHash, command, writes: false);
         var company = RequireResolvedCompany(); var keyHash = IdempotencyKeyHash(envelope.IdempotencyKey);
-        var attempts = await RequestApprovalReadAsync(() => dbContext.RequestAttempts.AsNoTracking()
+        var attempts = await RequestApprovalReadAsync(() => dbContext.RequestAttempts.AsNoTracking().TagWith(OriginalDecisionReceiptQueryTag)
             .Where(x => x.CompanyId == company && x.CommandName == command && x.IdempotencyKeyHash == keyHash)
             .Take(2).ToArrayAsync(token), token);
         if (attempts.Length != 1 || attempts[0].RequestId is not { } id || id == Guid.Empty) return null;

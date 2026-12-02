@@ -132,7 +132,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             {
                 if (deny && (phase == "before-save" ? scope.AuditWriter.HasPendingDrafts : probe.Saved))
                 {
-                    if (phase == "company-after-save") scope.CompanyContext.Set(CompanyB);
+                    if (phase == "company-after-save") scope.ReplaceRequestCompany(CompanyB);
                     else throw new InventoryStockCountException(403, InventoryStockCountCodesV1.Forbidden);
                 }
                 return Task.CompletedTask;
@@ -146,7 +146,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal(phase != "before-save", probe.Saved);
             Assert.Empty(scope.DbContext.ChangeTracker.Entries()); Assert.False(scope.AuditWriter.HasPendingDrafts);
             Assert.Null(scope.DbContext.Database.CurrentTransaction);
-            scope.CompanyContext.Set(CompanyA);
+            scope.ReplaceRequestCompany(CompanyA);
             Assert.Equal(before, await CountEffectsAsync(run, source.LabelId));
             deny = false;
             var result = await Invoke(); Assert.False(result.IsReplay);

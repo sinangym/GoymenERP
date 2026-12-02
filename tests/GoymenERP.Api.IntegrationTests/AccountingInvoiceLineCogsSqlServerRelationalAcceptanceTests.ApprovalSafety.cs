@@ -359,7 +359,15 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         { if (!dispose && !Failed) { Failed = true; throw new InvalidOperationException("SENTETIK COGS rollback fault"); } return ValueTask.FromResult(result); }
     }
     private sealed class CogsApprovalReadProbe(Action<string> after) : DbCommandInterceptor
-    { public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData data, DbDataReader reader, CancellationToken token = default) { after(command.CommandText); return ValueTask.FromResult(reader); } }
+    {
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData data, DbDataReader reader, CancellationToken token = default)
+        {
+            // An injected provider failure behaves like a real one: the failed command leaves no open reader on the connection.
+            try { after(command.CommandText); }
+            catch { await reader.DisposeAsync(); throw; }
+            return reader;
+        }
+    }
     private static AccountingCommandRow CogsCaller() => new() { CompanyId = Company, CommandName = "SENTETIK caller", IdempotencyKeyHash = "caller", ActorId = "caller", PayloadHash = "hash", ResultJson = "{}", CorrelationId = "corr" };
     private static AuditEventDraft CogsCallerAudit() => new(Company, "SENTETIK caller", "Accounting.InvoiceLineCogsCorrection", "caller", "Approve", 1, 2, "User", Checker.ToString("D"), AccountingJournalReversalPermissionNamesV1.Approve, [], "{}", "{}", "SENTETIK", null, AuditAiInvolvement.None, null, "SQLSource", null, null, "SENTETIK-caller", null, "SENTETIK-key");
 }

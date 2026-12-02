@@ -110,7 +110,8 @@ public sealed partial class FinanceOfficialInvoiceImportApprovalSqlServerRelatio
             new FinanceOfficialInvoiceImportParserV1(), new AllowAuthority());
         var source = new NativeApprovalWorkInboxSourceV1(new FinanceInvoiceImportPendingApprovalAdapterV1(reader));
         return new(company, user, correlation, authority, [source], delegations, execution, null!, null!,
-            officialInvoiceImports: scope.Service, officialInvoiceImportReads: reader);
+            officialInvoiceImports: scope.Service, officialInvoiceImportReads: reader,
+            delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(delegations, () => delegations.Live));
     }
     private sealed class ImportPurposePermissions : IErpAuthorityRevalidationService
     {

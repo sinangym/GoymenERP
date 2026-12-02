@@ -24,7 +24,7 @@ public sealed partial class SalesStore
         OwnedOverDeliveryRequestApproval state, CancellationToken token)
     {
         var key = IdempotencyKeyHash(state.Envelope.IdempotencyKey);
-        var attempts = await OverDeliveryRequestApprovalReadAsync(() => dbContext.ApprovalRequestAttempts.AsNoTracking().Where(x =>
+        var attempts = await OverDeliveryRequestApprovalReadAsync(() => dbContext.ApprovalRequestAttempts.AsNoTracking().TagWith(OriginalDecisionReceiptQueryTag).Where(x =>
             x.CompanyId == state.CompanyId && x.CommandName == state.Command && x.IdempotencyKeyHash == key).Take(2).ToArrayAsync(token), token);
         if (attempts.Length != 1 || attempts[0].RequestId is not { } id) return result;
         var attempt = attempts[0];

@@ -140,6 +140,7 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
             if (replay is not null) { await requireStillAuthorized(cancellationToken); return replay; }
             var company = RequireResolvedCompany();
             await using var owned = await dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+            var nativeMatchSave = false;
             try
             {
                 var lockedOrders = orderIdsToLock.Distinct().OrderBy(value => value).ToArray();
@@ -192,7 +193,17 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
                 AddInvoiceRevision(after, json, now); AddInvoiceAttempt(company, command, envelope, requestHash, json, null, now);
                 Audit(envelope, company, "Purchasing.IncomingInvoice", invoice.Id, command.Replace(".v1", ".recorded.v1", StringComparison.Ordinal),
                     command, before.Version, after.Version, JsonSerializer.Serialize(before, Json), json, "Alış faturası işlem geçmişi");
+                if (command == PurchaseIncomingInvoiceCommandsV1.Match && decisionAuditWriter is not null)
+                {
+                    // YOL-D48 (Sinan 2026-12-02): the native match flushes its audit through the command's transactional
+                    // writer before the save, as the mixed approval boundary does. A failure in this save phase aborts the
+                    // owned transaction (claims, attempt, revision and audit together) and answers 503 below.
+                    nativeMatchSave = true;
+                    await decisionAuditWriter.WritePendingAsync(owned.GetDbTransaction(), cancellationToken);
+                    if (decisionAuditWriter.HasPendingDrafts) throw new InvalidOperationException("Fatura eşleştirme denetimi yazılmadı.");
+                }
                 await SaveAsync(cancellationToken);
+                nativeMatchSave = false;
                 if (command == PurchaseIncomingInvoiceCommandsV1.ApproveVariance)
                     await RequireInvoiceVarianceDeciderAsync(invoice, envelope.ActorId.Trim(), cancellationToken);
                 await requireStillAuthorized(cancellationToken);
@@ -210,6 +221,14 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
                 }
                 catch (Exception rollback) { throw new AggregateException(failure, rollback); }
                 throw;
+            }
+            catch (Exception failure) when (nativeMatchSave && failure is not (PurchasingStoreException or PurchasingServiceException
+                or OperationCanceledException))
+            {
+                // The owned transaction is disposed without commit; nothing of this attempt (including its key) is kept,
+                // so the same key may retry. The provider/writer failure itself is not disclosed on the wire.
+                dbContext.ChangeTracker.Clear();
+                throw new PurchasingServiceException(503, "service_unavailable");
             }
         }
         catch (Exception failure) when (MixedDeadlock(failure))

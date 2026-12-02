@@ -213,7 +213,7 @@ public sealed class WorkNormalJournalDraftDecisionHostTests
             var owner = new NormalJournalDraftServiceV1(Port, Port, new(binding, authority, Company, User), binding, authority, Company, User, correlation);
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("normal-work-" + Guid.NewGuid()).Options, Company);
             Source = new(new AccountingNormalJournalDraftWorkInboxSourceV1(db, new(Company, User, authority), owner));
-            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, normalJournalDrafts: owner);
+            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, normalJournalDrafts: owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request => new(version.ToString(CultureInfo.InvariantCulture), true, null, NormalJournalDraft: new(Period));
         public Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(WorkDecisionHostV1.NormalJournalDraft, Id, default);

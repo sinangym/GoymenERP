@@ -74,8 +74,12 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         async Task<Exception?> Write(string key) => await Record.ExceptionAsync(() => RecordFiscalSql(run, request, key));
         var outcomes = await Task.WhenAll(Write("SENTETIK-fiscal-race-a"), Write("SENTETIK-fiscal-race-b"));
         Assert.Single(outcomes, x => x is null);
+        // EF's non-retrying SQL Server strategy wraps a save deadlock (1205) in InvalidOperationException; accept only
+        // that exact wrapper of a real deadlock besides the native refusal and the raw database failures.
+        static bool WrappedDeadlock(Exception error) => error is InvalidOperationException { InnerException: { } inner }
+            && (inner as SqlException ?? inner.InnerException as SqlException) is { Number: 1205 };
         Assert.All(outcomes.Where(x => x is not null), error => Assert.True(error is AccountingStoreException or SqlException
-            or Microsoft.EntityFrameworkCore.DbUpdateException, error!.ToString()));
+            or Microsoft.EntityFrameworkCore.DbUpdateException || WrappedDeadlock(error!), error!.ToString()));
         await AssertFiscalSqlCounts(run, revisions: 1, commands: 1, audits: 1, drafts: 0);
     }
 

@@ -493,7 +493,7 @@ public sealed partial class SalesRequestSqlServerRelationalAcceptanceTests
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("RequestAttempts", StringComparison.Ordinal) && ++KeyReads == 1 && BeforeFirstRead is not null) await BeforeFirstRead();
+            if (SalesKeyReadProbe.IsKeyRead(command, "RequestAttempts") && ++KeyReads == 1 && BeforeFirstRead is not null) await BeforeFirstRead();
             return result;
         }
     }

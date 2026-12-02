@@ -172,7 +172,10 @@ public sealed class SalesDraftPermissionAndShellRegistrationTests
         // return screens and the submit / approve / finalize controls of the return detail.
         // W8: external official cancellation is a distinct route on invoice finalization authority.
         // Sales 1.27 (API-33 / API-36): the four invoice controls of the S-09 list (write, approve, match, finalize).
-        Assert.Equal(43, sales.Length);
+        // Sales 1.38 (27-30 Nov): the twelve paired Work decision routes (request, quote conversion, order draft, price floor,
+        // discount, over-delivery, risk, remainder, contract discount, customer return, invoice and subcontract invoice).
+        Assert.Equal(55, sales.Length);
+        Assert.Equal(12, sales.Count(item => item.Declaration.CapabilityId.EndsWith(".work-decision", StringComparison.Ordinal)));
         Assert.Equal(SalesShellCapabilityProvider.CustomerReturnDetailCapabilityId,
             Assert.Single(sales, item => item.Declaration.CapabilityId == SalesShellCapabilityProvider.CustomerReturnApproveCapabilityId)
                 .Declaration.ParentCapabilityId);

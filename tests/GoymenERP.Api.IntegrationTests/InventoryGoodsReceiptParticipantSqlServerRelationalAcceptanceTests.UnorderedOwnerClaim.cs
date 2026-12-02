@@ -83,10 +83,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         authority.Granted = false;
         Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
             host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
-        authority.Granted = true; company.Set(CompanyB);
+        authority.Granted = true;
+        // Another company's request is its own write-once request context (a2f7d7c5), never a mutated one.
+        var foreignCompany = new CompanyContext(); foreignCompany.Set(CompanyB);
+        var foreignHost = new PurchaseUnorderedPhysicalReceiptHostV1(db, foreignCompany, new FixedCurrentUser(run.Actor, CompanyA), authority,
+            new CorrelationContext(), owner, null!, null!, null!, null!, writer, TimeProvider.System);
         Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
-            host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
-        company.Set(CompanyA);
+            foreignHost.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
         authority.RevokeAt = authority.Calls + 2;
         Assert.Equal(403, (await Assert.ThrowsAsync<PurchasingServiceException>(() =>
             host.GetOptionsAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId))).Status);
@@ -98,11 +101,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var options = new DbContextOptionsBuilder<PurchasingDbContext>(
             (DbContextOptions<PurchasingDbContext>)db.GetService<IDbContextOptions>()).AddInterceptors(releaseBoundary);
         options.LogTo((eventId, _) => eventId == RelationalEventId.TransactionDisposed, _ => releaseBoundary.Disposed());
+        // A recording host carries the request's correlation and source channel, as the HTTP middleware sets them.
+        var releaseCorrelation = new CorrelationContext(); releaseCorrelation.Set("SENTETIK-nopo-release", null, "Integration", null, null);
         await using (var releaseDb = new PurchasingDbContext(options.Options, company))
         {
             var releaseOwner = new PurchaseUnorderedPhysicalReceiptStoreV1(releaseDb, company, audit, writer, TimeProvider.System);
             var releaseHost = new PurchaseUnorderedPhysicalReceiptHostV1(releaseDb, company, new FixedCurrentUser(run.Actor, CompanyA), authority,
-                new CorrelationContext(), releaseOwner, null!, GoodsReceiptSettings(run), null!, null!, writer, TimeProvider.System);
+                releaseCorrelation, releaseOwner, null!, GoodsReceiptSettings(run), null!, null!, writer, TimeProvider.System);
             foreach (var phase in new[] { "commit", "dispose" })
             {
                 authority.Granted = true; releaseBoundary.Arm(phase);

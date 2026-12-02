@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed class PurchasingMixedServicePricesHttpAcceptanceTests(GoymenErpApiFactory factory) : PurchasingHttpAcceptanceTestBase, IClassFixture<GoymenErpApiFactory>
 {
     // Controlled HTTP owner protocol and real scoped no-I/O DI identity only.
     // Not a genuine SQL receipt/rollback or actual first-use/browser acceptance claim.

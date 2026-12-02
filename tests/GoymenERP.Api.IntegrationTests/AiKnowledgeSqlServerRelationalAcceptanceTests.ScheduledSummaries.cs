@@ -25,7 +25,8 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
                 var result = await owner.Service.RunCurrentAsync(id, new(1, ScheduledAt, "settings-1"), ScheduledMeta("produce-summary"));
                 Assert.True(result.Run!.Summary!.IsBoundTo(result.Run));
                 Assert.Equal(1, production.Composes);
-                Assert.Single(await owner.Database.ScheduledTaskRuns.ToArrayAsync());
+                // Evidence reads stay untracked: the native reads below require a clean change tracker (IsCleanEntry).
+                Assert.Single(await owner.Database.ScheduledTaskRuns.AsNoTracking().ToArrayAsync());
                 owner.User.Actor = "SENTETIK-manager";
                 var metadata = Assert.Single((await owner.Service.ReadManagementPageAsync(0, 20, ScheduledMeta("summary-metadata"))).Items);
                 Assert.NotNull(metadata.LastRunAtUtc);
@@ -40,13 +41,13 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
                 Assert.True(replay.IsReplay);
                 Assert.Equal(1, production.Composes);
                 Assert.Equal(3, await restarted.Database.ScheduledTaskCommands.CountAsync());
-                Assert.Single(await restarted.Database.ScheduledTaskRuns.ToArrayAsync());
+                Assert.Single(await restarted.Database.ScheduledTaskRuns.AsNoTracking().ToArrayAsync());
                 production.Valid = false;
                 Assert.Null(await restarted.Service.ReadOwnLatestSummaryAsync(id));
                 Assert.Equal(503, (await Assert.ThrowsAsync<AiScheduledTaskException>(() => restarted.Service.RunCurrentAsync(
                     id, new(1, ScheduledAt, "settings-1"), ScheduledMeta("produce-summary")))).Status);
                 Assert.Equal(1, production.Composes);
-                Assert.Single(await restarted.Database.ScheduledTaskRuns.ToArrayAsync());
+                Assert.Single(await restarted.Database.ScheduledTaskRuns.AsNoTracking().ToArrayAsync());
             }
         });
     }

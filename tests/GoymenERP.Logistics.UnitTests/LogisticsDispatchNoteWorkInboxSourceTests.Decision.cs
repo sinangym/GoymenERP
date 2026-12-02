@@ -18,7 +18,8 @@ public sealed class LogisticsDispatchNoteWorkInboxDecisionSourceTests
         var proof = Assert.IsType<WorkLogisticsDispatchNoteProofV1>(snapshot.LogisticsDispatchNoteProof);
         Assert.Equal(count, proof.Note.Lines.Count); Assert.Single(snapshot.Item.References); Assert.Single(snapshot.Item.Rules);
         Assert.Equal(F.Id(10000 + count), proof.Note.Lines[^1].ShipmentId);
-        Assert.Equal(("1.250", "0.750"), (proof.Note.Lines[0].Quantity, proof.Note.Lines[0].QuantityKg));
+        // ebfc54e8 (30 Nov): the human proof renders the owner Quantity normalization; stored values are unchanged.
+        Assert.Equal(("1.25", "0.75"), (proof.Note.Lines[0].Quantity, proof.Note.Lines[0].QuantityKg));
         Assert.Equal("/onaylarim/logistics.dispatch-note.v1/" + F.Id(11), snapshot.Item.Link);
         Assert.Equal("/lojistik/yukleme-talimatlari/" + F.Id(1), Assert.Single(snapshot.Item.References).Link);
         var wire = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions(JsonSerializerDefaults.Web));

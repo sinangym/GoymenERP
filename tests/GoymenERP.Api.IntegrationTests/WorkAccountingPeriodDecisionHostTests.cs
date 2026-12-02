@@ -316,7 +316,7 @@ public sealed class WorkAccountingPeriodDecisionHostTests
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("period-work-" + Guid.NewGuid()).Options, Company);
             Source = new(reopen ? new AccountingPeriodReopeningWorkInboxSourceV1(db, new(Company, User, authority), owner)
                 : new AccountingPeriodOpeningWorkInboxSourceV1(db, new(Company, User, authority), owner));
-            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, accountingPeriods: injectOwner ? owner : null);
+            Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, accountingPeriods: injectOwner ? owner : null, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request => new("1", true, null, AccountingPeriodReopening: Reopen ? new("3") : null);
         public Task<WorkDecisionPreviewV1> Preview() => Host.PreviewAsync(Kind, Id, default);

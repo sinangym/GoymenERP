@@ -62,8 +62,10 @@ public sealed partial class AiKnowledgeSqlServerRelationalAcceptanceTests
             Assert.Single(await work.NotificationInbox.AsNoTracking().ToArrayAsync());
             var own = Assert.Single((await scope.ServiceProvider.GetRequiredService<IWorkNotificationReadV1>().ListMineAsync(false)).Items);
             Assert.Equal("ai-scheduled-task-stopped", own.Kind); Assert.Equal(taskId, own.SourceEntityId);
-            await using var foreign = Db(connection, TestCompanyIds.CompanyB); company.Set(TestCompanyIds.CompanyB);
-            Assert.Empty(await new AiScheduledTaskStoppedOutboxSourceV1(foreign, company).ReadAfterAsync(null, 20, default));
+            // The request company is write-once: another company is its own request context, never a mutated one.
+            await using var foreign = Db(connection, TestCompanyIds.CompanyB);
+            var foreignCompany = new CompanyContext(); foreignCompany.Set(TestCompanyIds.CompanyB);
+            Assert.Empty(await new AiScheduledTaskStoppedOutboxSourceV1(foreign, foreignCompany).ReadAfterAsync(null, 20, default));
             Assert.Empty(await work.InboxNotifications.AsNoTracking().Where(x => x.CompanyId == TestCompanyIds.CompanyB).ToArrayAsync());
         });
     }

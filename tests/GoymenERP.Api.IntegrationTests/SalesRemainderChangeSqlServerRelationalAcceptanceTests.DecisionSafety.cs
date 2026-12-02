@@ -50,7 +50,9 @@ public sealed partial class SalesRemainderChangeSqlServerRelationalAcceptanceTes
         Task<SalesOrderDraftResponse> Stale() => safe.Service.RejectRemainderChangeAsync(id, 1, new("4", "SENTETIK ret"), RemainderMetadata(key));
         var first = await Assert.ThrowsAsync<SalesDraftServiceException>(Stale); var replay = await Assert.ThrowsAsync<SalesDraftServiceException>(Stale);
         Assert.Equal(409, first.Status); Assert.Equal(first.Code, replay.Code); Assert.False(first.IsReplay); Assert.True(replay.IsReplay);
-        Assert.Equal(first.OriginalCorrelationId, replay.OriginalCorrelationId); Assert.Equal(1, await run.AttemptsAsync(key));
+        // Same terminal-refusal contract as the customer return: the first answer is original, the replay names it.
+        Assert.Null(first.OriginalCorrelationId); Assert.Equal(RemainderMetadata(key).CorrelationId, replay.OriginalCorrelationId);
+        Assert.Equal(1, await run.AttemptsAsync(key));
         Assert.Equal(before with { SalesAttempts = before.SalesAttempts + 1 }, await run.EffectsAsync(id)); AssertOwnedRemainderClean(safe);
     }
 
@@ -237,7 +239,7 @@ public sealed partial class SalesRemainderChangeSqlServerRelationalAcceptanceTes
     {
         internal int Reads; internal Func<Task>? BeforeFirst;
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData data, InterceptionResult<DbDataReader> result, CancellationToken token = default)
-        { if (command.CommandText.Contains("DraftAttempts", StringComparison.Ordinal) && ++Reads == 1 && BeforeFirst is not null) await BeforeFirst(); return result; }
+        { if (SalesKeyReadProbe.IsKeyRead(command, "DraftAttempts") && ++Reads == 1 && BeforeFirst is not null) await BeforeFirst(); return result; }
     }
     private static AuditEventDraft RemainderCallerAudit() => new(CompanyA, "SENTETIK.remainder.caller.v1", "Sales.Draft", "SENTETIK", "Caller", null, null,
         AuditActorTypes.User, "SENTETIK", SalesPermissionManifestV1.OrdersApprove, [], "{}", "{}", "SENTETIK caller", null, AuditAiInvolvement.None, null, "Web", null, null, "SENTETIK", null, "SENTETIK-remainder-caller");

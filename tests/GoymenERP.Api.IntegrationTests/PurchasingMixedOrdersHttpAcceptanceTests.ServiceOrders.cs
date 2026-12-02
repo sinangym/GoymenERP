@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingMixedOrdersHttpAcceptanceTests
 {
     [Fact]
     public async Task Service_order_approval_binds_expected_version_and_keeps_replay_headers_and_price_withholding()

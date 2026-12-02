@@ -178,7 +178,7 @@ class BackendGroupVerifierTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.sql_directory = self.root / "sql-proofs"
         sql = VERIFIER.relational_verifier(self.root)
-        for shard in sql.SHARD_MODULES:
+        for shard in sql.BROAD_SHARDS:
             artifact = self.sql_directory / f"ci-relational-shard-proof-{shard}"
             artifact.mkdir(parents=True)
             (artifact / f"proof-{shard}.json").write_text(
@@ -802,7 +802,7 @@ class BackendGroupVerifierTests(unittest.TestCase):
             with self.subTest(sql_workers=sql_workers, rcsi=rcsi):
                 with self.assertRaisesRegex(RuntimeError, "must succeed"):
                     self.aggregate(directory, sql_workers=sql_workers, rcsi=rcsi)
-        sql_path = self.sql_directory / "ci-relational-shard-proof-A" / "proof-A.json"
+        sql_path = self.sql_directory / "ci-relational-shard-proof-A1" / "proof-A1.json"
         sql_original = sql_path.read_text(encoding="utf-8")
         for field in ("sourceHead", "testedCommit", "executionMapHash", "catalogHash"):
             with self.subTest(foreign_field=field):

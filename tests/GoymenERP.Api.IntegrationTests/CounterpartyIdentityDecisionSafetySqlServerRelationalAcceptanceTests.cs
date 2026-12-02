@@ -305,11 +305,11 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
     }
     private sealed class Harness : IAsyncDisposable
     {
-        public readonly Case Data; public readonly User User = new(); public readonly Authority Authority = new();
+        public readonly Case Data; public readonly User User = new(); public readonly Authority Authority;
         public readonly WebApplicationFactory<Program> Factory;
         public Harness(Case data, SaveProbe probe, bool workFence = false, IWorkDelegationReaderV1? workDelegations = null)
         {
-            Data = data;
+            Data = data; Authority = new(User);
             Factory = data.Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<ICompanyContext>(); services.AddScoped<ICompanyContext>(_ => new RequestCompany());
@@ -373,7 +373,7 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid>([TestCompanyIds.CompanyA, TestCompanyIds.CompanyB]);
         public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
     }
-    private sealed class Authority : IErpAuthorizationService, IErpAuthorityRevalidationService
+    private sealed class Authority(User user) : IErpAuthorizationService, IErpAuthorityRevalidationService
     {
         public bool Granted = true, DelegationValid = true; public Func<Task>? BeforeFresh;
         private PermissionScope Scope() => new(Granted && DelegationValid, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>());
@@ -382,6 +382,15 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
         public Task<PermissionScope> GetPermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) => Task.FromResult(Scope());
         public async Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         { if (BeforeFresh is not null) await BeforeFresh(); return Scope(); }
+        // e2b5a19e: a two-permission Work identity decision (approve + parties read) is measured from one fresh image.
+        // The same grants, the same pre-read hook and the current actor; the host still checks company, actor and scope.
+        public async Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,
+            Guid companyId, CancellationToken cancellationToken = default)
+        {
+            if (BeforeFresh is not null) await BeforeFresh();
+            return new(companyId, user.UserId, new AuthorizationSnapshot("SENTETIK-counterparty-identity", new HashSet<Guid> { companyId },
+                permissions.ToDictionary(permission => permission, _ => Scope(), StringComparer.Ordinal)));
+        }
     }
     private sealed class SaveProbe : SaveChangesInterceptor
     {

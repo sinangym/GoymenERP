@@ -25,16 +25,19 @@ public sealed class SettingsPhysicalUnitSemanticsTests
         Assert.Equal(kg.SourceVersion, tonne.SourceVersion); Assert.NotNull(kg.SourceVersion);
     }
 
-    public static TheoryData<Guid> IdentityOnlyUnits => new()
+    // Guid theory rows are not pre-enumerated at discovery; canonical "D" strings keep discovery and execution 1:1
+    // (the backend group verifier requires exact multiplicity). The parsed identity is asserted unchanged.
+    public static TheoryData<string> IdentityOnlyUnits => new()
     {
-        SettingsUnitIdentitiesV1.Litre, SettingsUnitIdentitiesV1.Kit, SettingsUnitIdentitiesV1.Set,
-        SettingsUnitIdentitiesV1.Hour, SettingsUnitIdentitiesV1.Day, SettingsUnitIdentitiesV1.Service,
+        SettingsUnitIdentitiesV1.Litre.ToString("D"), SettingsUnitIdentitiesV1.Kit.ToString("D"), SettingsUnitIdentitiesV1.Set.ToString("D"),
+        SettingsUnitIdentitiesV1.Hour.ToString("D"), SettingsUnitIdentitiesV1.Day.ToString("D"), SettingsUnitIdentitiesV1.Service.ToString("D"),
     };
 
     [Theory]
     [MemberData(nameof(IdentityOnlyUnits))]
-    public async Task A_known_business_unit_does_not_inherit_piece_or_mass_conversion_semantics(Guid unit)
+    public async Task A_known_business_unit_does_not_inherit_piece_or_mass_conversion_semantics(string unitText)
     {
+        var unit = Guid.ParseExact(unitText, "D");
         var identities = new ApprovedSettingsUnitIdentityCatalog();
         Assert.NotNull(await identities.ReadAsync(unit));
         var result = await new ApprovedSettingsPhysicalUnitSemanticsV1(identities).ReadAsync(unit);

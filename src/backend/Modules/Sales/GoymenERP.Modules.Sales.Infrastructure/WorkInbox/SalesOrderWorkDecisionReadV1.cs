@@ -51,6 +51,7 @@ public sealed class SalesOrderWorkDecisionReadV1(SalesDbContext database,ICompan
             (row.SubmittedAtUtc??row.CreatedAtUtc).ToUniversalTime(),$"/onaylarim/sales.order-draft.v1/{row.Id:D}",maker,
             [new WorkApprovalRuleResultV1("sales.order-draft-approval",null,null,null,null)],
             [SalesWorkInboxItemsV1.OrderReference(row.Id,row.DocumentNo)],
-            string.IsNullOrWhiteSpace(row.SubmittedBy)?[]:SalesWorkInboxItemsV1.Others(maker,row.SubmittedBy));
+            // Only the preparer is excluded (YOL-D23 as settled on 2026-12-02); an authorized submitter decides.
+            []);
     }
 }

@@ -239,8 +239,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Reviewed the source delta and its timeout/redaction regression; re-fingerprinted with the house producer.
     // Exact discovery, skip0 and proof gates are unchanged; independent exact-head K3 review remains pending.
     // Measured representative-only diagnosis: no full receipt or downstream acceptance; K3 pending.
+    // 1 December 2026 ("Shard sayısını artır", budget unchanged): run 46323558374 hit the global deadline in all
+    // three broad shards, so each A/B/C group's broad run is dealt into BROAD_SHARD_PARTS (A2/B4/C3, nine jobs)
+    // module by module; the groups, the regression gate, exact discovery, skip0 and proof gates are unchanged.
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "bfb20029531007b8a9fb27ae290562d0a69e02fa20ffdc6a0cf0ca37e2a934d6";
+        "4dbe635a43f11de662d216ff1d6581f1ece374679916656e11cf9059aa9c47c0";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
@@ -260,7 +263,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // Measured native +3 facts and representative-only rejection/receipt regressions; K3 pending.
     private const string ReviewedSqlServerRcsiVerifierTestsFingerprint =
         // Source-bound regression-only mode and three retained mandatory Work facts; full acceptance gates unchanged, K3 pending.
-        "3efbafaf4a956f0cce11e0689feff23ea16b0066fb66456c43784503bf8bd97c";
+        // Broad parts: shard fixtures use A1/B1/C1, the old group names are refused and every module splits evenly.
+        "b738b1225a4158859773161c72e7f7a480228e8cbcd4f6486c76b98ea609bd92";
     // The broad relational inventory, one file per module (see RelationalInventoryDirectory). Each
     // pin is its own paragraph so that two modules re-pinning their own files change lines that are
     // not adjacent and combine cleanly; a file's owner is its module, the pin line is central.
@@ -307,7 +311,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 wave 3 (integration): +13 facts, ordinal-sorted (01f5d3ee… -> 02d8add9…).
                 // Re-fingerprinted for tren-1 W5 (integration): +1 fact(s) from the W5 team merges; value from guard_fingerprint.py (02d8add9… -> 0f10d031…).
                 // Source candidate cf039b3eb: measured d4974bbf -> 1dd61527; semantic K3 acceptance remains pending.
-                "d9a78cff24d8f384cbfaf70a8e6046ca23394b6762176fe95112f87da3e8ad83",
+                // PR #1210 YOL-D46: 4 unbound-delegation facts renamed, ordinal-sorted (d9a78cff -> 2cda4c26).
+                "2cda4c26ab4c357f3f1e22a2aaa63840dabcce7381dc59c4631bc8df18f46605",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -365,7 +370,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Final release regressions: +1 native SQL facts; measured 9cad3c1f -> b7f576e3; SQL and K3 pending.
                 // YOL-D45: multi-source transfer chain SQL fact added; measured 82ca704b -> 916f1841; actual SQL pending.
                 // Native Finance delegation cohort: +36 facts and one retained FQN rename; measured ab2a75ab -> cac4e328. Actual SQL and final K3 pending.
-                "8aa2f4e6069984fe54e337673f4257f278e274a660e1791cbff90ed8c3329aa9",
+                // Guarded official decisions need the relational owner: +3 HTTP facts moved from the in-memory host to
+                // FinanceOfficialSalesInvoiceHttpSqlServerRelationalAcceptanceTests, ordinal-sorted (8aa2f4e6 -> 40f07e9e).
+                "40f07e9eb5586d42d9f3d0d51bf73ab52b1984ddfea72aa70b7f6a2cabb7cb4d",
 
             // identity
             // SY-01/SY-02: +2 IdentityAccessViewSqlServerRelationalAcceptanceTests facts (b159330c… -> a521143a…).
@@ -418,7 +425,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
-                "753e795c5eb5a4b310405b26d0959c6936e42dc635581ea93a550888467ac3a1",
+                // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (753e795c -> c7fb13cf).
+                "c7fb13cf5040aec77de6ab3b39c78685f1bfa89c78a199cbe98f354e62dd568f",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -609,7 +617,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Final release regressions: +2 native SQL facts; measured eed82ad2 -> b08acf77; SQL and K3 pending.
                 // Measured 5ba6e546 -> 3f3b8def: +1 native receipt rejection commit/dispose release regression; SQL NOT_RUN.
                 // Repair wrapper regressions: +2 methods / +5 executions, ordinal-sorted (c645f0fe -> 56d2d0b4).
-                "56d2d0b486a4741eb0a4b9405b1c57fe975653518698c8a016be14bce67abc7c",
+                // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (56d2d0b4 -> 38db15b0).
+                "38db15b0136a896b595e927953024780c06cab7ffa80dc1df7e37c06625afe98",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).
@@ -770,7 +779,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // W8: production deferred cases are empty; explicit synthetic source/identity negative gates remain.
         // W8: complete >2 MiB proof and producer/consumer inclusive byte boundaries, including post-stat growth.
         // Train-2 source measured; independent K3 acceptance pending.
-        "87aaded42391318b071694a5e2284e1193491cbc219246c4efeae6a97d2b3082";
+        // 1 December 2026: the SQL proof fixture uses the nine broad part names (A1..C3); verifier unchanged.
+        "b7307ca4de317cce6d7a2e5ac4fb1556f834fa90542c5ae416291cc9cc70307a";
     // Re-reviewed with the existing recovery proof intact and the release-manifest proof bound to the exact head:
     // both jobs are artifact-free, fail closed and do not deploy; ci_safe_trx_summary guards them separately.
     // Re-fingerprinted for CIH-D5: only the trigger path filter under `on:` changed (prose no job reads does not
@@ -784,7 +794,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Source-bound narrow SQL regression gate independently read; 35 Python contract methods passed.
         // No acceptance waiver; full exact-head K3/CI remain pending.
         // 3b3b restored full prior-failure regression after the seven representative probes; workflow unchanged here. K3 pending.
-        "1ec4957ba1bf0b562887cee84ff6b34cf3078d1e662a5b80cb02791573b722e0";
+        // 1 December 2026: only the broad relational matrix changes, [A, B, C] -> nine parts; regression stays A/B/C.
+        "92e25c29a7f8dfa93c8614057acaf6c9031150ac7b3e6ea9da092e516893f9c6";
     // Re-fingerprinted for the ORG master edit: the seeder's three existing IgnoreQueryFilters projections also read
     // the row id, so a seeded record a user renamed is recognised by its deterministic id and never re-added under
     // its old code. No new bypass, query or write path; the IgnoreQueryFilters reads are the same three.
@@ -1557,6 +1568,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         ReviewedRuntimeDatabaseBypassSources =
             new Dictionary<string, ReviewedRuntimeDatabaseBypassSource>(StringComparer.Ordinal)
             {
+                // Owned approval same-key serialization; K3 review pending. One fixed parameterized sp_getapplock
+                // (Exclusive, Transaction owner) on the owned transaction's own connection, before the original-key
+                // read; company-resolved resource, no business write, no session lock, released with the transaction.
+                ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingStore.OwnedCommandKeyLock.cs"] = new("15e0e02151495cd75925b6a3943c66f1f448bd51c9aaa5a77ffc58c8fc61c671",
+                    new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["CreateCommand"] = 1 }),
                 // Native delegation source pin only; SQL and final K3 pending. Work-owned read-only Serializable session; one actual context plus one native view DTO; locks retained to disposal.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"] = new("5931937754ad1568043ea5c705b9439762ec0229c23fdef8ae0afa2defe9474b",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 3, ["GetDbConnection"] = 1 }),
@@ -1570,10 +1586,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/GoymenERP.Api/WorkRuntime/WorkDecisionDelegationLeaseV1.cs"] = new("0b62869931dc5ebcf251c1ec3d45bc6c40a6f3e3d74756756a7efb5e8ce26d31",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["GetDbConnection"] = 1 }),
                 // B3 supplier confirmation: SqlClient classifies only unique-key/deadlock failures; no new connection or raw SQL; K3 pending.
-                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("022e03a6efdf63b1708f64555c40ee562f2fe62ad3b3790c65b51fa55f0512b6",
+                // 1 Dec 2026: the audit draft carries the required non-empty reason; no bypass surface changes (022e03a6 -> 87e3a6e0).
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs"] = new("87e3a6e096a566aeb8b8a990cbdcdf570cb46f7578249fd6044ebea5e62ce60e",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; K3 acceptance pending. Same-company already-loaded tracked order by actual ID; no general or cross-company read.
-                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedServicePrices.cs"] = new("cfa93e936a9ad3eed4ba4ac76e68f9f11df34cb1752bc10961bf1c9d9a0c33f6",
+                ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedServicePrices.cs"] = new("0f5e4a7891b50888ff3eb8cab6645c6bd51c84353a8e839d523ae2ef2fa3ce0a",
                     new Dictionary<string, int>(StringComparer.Ordinal) { [".Local"] = 1 }),
                 // Train-2 source pin only; K3 acceptance pending. Fully-qualified DbException fail-closed source handling only, no raw command or new connection.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryStockAgingReadPortV1.cs"] = new("64e3ca4a41906a6ed9c61eece684564984a93028fe605f54a00805fe8f29dd23",
@@ -1615,9 +1632,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesWorkInboxApprovalStoreV1.cs"] = new("50c52cf619682c7a52e22d076c6e30793024a51e4b658bed771aebeec586492b", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesOrderWorkDecisionReadV1.cs"] = new("10ea43ff241ef5d3035b962023f51df0e8d70b26ae3b8b3dd29aed09193ba401", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // PR #1210 (Sinan 2026-12-02): only the preparer is excluded from an order decision; no API count change (10ea43ff -> bb756f69).
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesOrderWorkDecisionReadV1.cs"] = new("bb756f6992bb41819f5797ab43eff00ac9b2048e35eb14f7f28780a658dcd610", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesOrderInvoicedQuantityReadPortV1.cs"] = new("887e05aa0215389f84745d505f2942dbde676e14eea2c9a9c8a262ef2d1750b7", new Dictionary<string, int>(StringComparer.Ordinal)),
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesOrderInvoicedQuantityReadPortV1.cs"] = new("2d136b1f9d4195e505f3805b4382eba443c4194dccee59ce0d692533f618b177", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesFinalizedInvoiceIdentityReadPortV1.cs"] = new("34d86053b97a2ff597158abcb462d12cf83bf55b63f4b3ef0584ac39f024082e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
@@ -1775,7 +1793,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["FromSqlInterpolated"] = 1, ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Application/Contracts/ICounterpartyMergePurposeAuditReadV1.cs"] =
-                    new("4a2e873fba783a17bc5abc3be5ca62d1e17aa186b66c3f648be82e5137c59440",
+                    new("dd4083251ff162972c8669ee6555b1bab0137a961531e344b0c06bab10969f51",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Application/Contracts/IIdentityAccessDecisionAuditReadV1.cs"] =
@@ -1783,7 +1801,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Infrastructure/Services/CounterpartyMergePurposeAuditReadV1.cs"] =
-                    new("b7fd70d199cd830d60cb7b45be5e1c8e2017b68e80894891f0e2bb67673b3694",
+                    new("a647369671eb46454a1136715baef1f7503fd4c6c7c4b9a53db1343acc2efacb",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Infrastructure/Services/IdentityAccessDecisionAuditReadV1.cs"] =
@@ -1857,7 +1875,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedAcceptanceStoreV1.cs"] =
-                    new("f13bee6b08e468711787aaac82701000d5f77dcb281d15e45bfbe5312a6b58a0",
+                    // PR #1210: the deadlock classifier also recognises EF's wrapped 1205; counts unchanged (f13bee6b -> 662e0d89).
+                    new("662e0d89319f91eb835f3a3a9b6450ff85d7722d249c6625bbbee096cb3182af",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1, ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedCommercialReviewServiceV1.cs"] =
@@ -1911,7 +1930,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationServiceV1.cs"] =
                     // ROL-D4: reject combined SYS/manager recipients; existing SQL API counts unchanged.
-                    new("ca10679bc2db2e40e3dab56d5f101b0105ab622da24ae1989570623ff7da2271",
+                    // PR #1210: a wrapped bounded lease wait (SQL1222) is the same 409 concurrent change; counts unchanged (ca10679b -> 46ebccc4).
+                    new("46ebccc4bcafab1089cec195de812db1adafe42fadd90b423d210d8a7ea75714",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["CreateCommand"] = 6, ["Microsoft.Data.SqlClient"] = 1 }),
                 // W8 provider-error repair; K3 review pending. SqlClient classifies provider errors only;
                 // no connection creation, raw command, filter bypass or tenant-scope change.
@@ -2014,7 +2034,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // inside that transaction; it neither commits nor owns the connection. No raw SQL/filter bypass.
                 ["src/backend/Modules/Audit/GoymenERP.Modules.Audit.Infrastructure/Services/AuditTransactionWriterV1.cs"] =
                     // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
-                    new("58ed045d18a866febdc2eec5ad656323838c34d43ec7824ff98750927c088e29",
+                    new("d7df7b952830748fc44a2c6c996b0259f86fd2b0c508b5367fc4db56718cb2af",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Tren-1 K3 fix F5 (identity bootstrap-founder audit). The namespace is used only for the borrowed Serializable
                 // DbTransaction type: a fresh Audit-owned EF context joins the caller's open connection and transaction
@@ -2453,7 +2473,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 [ReviewedAccountingStorePath] =
                     new(
                 // Source candidate cf039b3eb: measured f1bf12e1 -> c39bd567; semantic K3 acceptance remains pending.
-                        "c39bd567508e77e2fa2a7c1e82f20c7766750399b39d85c88f2cf6321b4f3a5b",
+                        "8ef76359ba99fb1ee170207c57afc7a72c14a2c9b2b5e2afe23c72ca9a7234fd",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3194,7 +3214,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                  + "GoymenERP.Modules.Finance.Infrastructure/FinanceBankAccountService.cs"] =
                     new(
                 // Source candidate cf039b3eb: measured dfa5d4d6 -> b6ab8523; semantic K3 acceptance remains pending.
-                        "d43c680f39976bda7b6a78afb811f1daf4070c88445d3696744fb96f4ec955a5",
+                // PR #1210 ADR-011 §8: a pre-commit SQL1205 victim takes the existing read-only save-race lookup; same SqlClient count (d43c680f -> e88b9563).
+                        "e88b956335f0fa3cc95100e998087a9195c3caf6028abf0612353c6b3fe919d0",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3214,7 +3235,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W7: owner transaction or response changes; existing API counts retained; K3 review pending.
                         // W8 cash rejection shares the existing treasury rollback owner; same SqlClient count; K3 review pending.
                 // Source candidate cf039b3eb: measured 5fbfbf8b -> 040ae3c0; semantic K3 acceptance remains pending.
-                        "040ae3c01b721882abf9dfcda84797ec501a525b1071f55635526cb284f4a1af",
+                // PR #1210 ADR-011 §8: a decision's SQL1205 victim answers one read-only key lookup; same SqlClient count (040ae3c0 -> eea515d3).
+                        "eea515d36861c0cf16ff917c2d98aa993842b867ae7ee973eaf9f21993c0c276",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -3793,7 +3815,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for SAT-D426: the margin snapshot restore also reads the frozen approval sale rate (three
                         // nullable columns of the same filtered row); no SQL, connection or bypass added; SqlClient count unchanged.
                 // Source candidate cf039b3eb: measured 1c406892 -> be5d0a40; semantic K3 acceptance remains pending.
-                        "628cfe0ee191b6cceed8f80b0451d7dbdc1cd6d1d3aef9a227446c7df71610eb",
+                        "b5b859679a20d2c51aa63ec4608a14b5ca2d8a9954f4ad53ea1a2cc6ca7a6485",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                          {
                              ["Microsoft.Data.SqlClient"] = 1
@@ -4567,7 +4589,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.IncomingInvoices.cs"] =
                     // Re-fingerprinted for AK-3b (SAT-D436 TK6): +ReadOrderInvoiceSharesAsync, an untracked company-filtered read of the order's invoice revisions and receipt bindings (no write, no lock, no new bypass token); value from guard_fingerprint.py (a99b3fca… -> ef173cda…).
                 // Source candidate cf039b3eb: measured ef173cda -> e3d49317; semantic K3 acceptance remains pending.
-                    new("577495faed3c9e35d52ad5b9cf4692862a48de3b704cca95a68c05d6bc02dc3e",
+                // PR #1210 YOL-D48: the native match flushes audit through its transactional writer; counts unchanged (577495fa -> 16db6c6d).
+                    new("16db6c6d48218dcd25a29cc2b66100be6cf56dbee4fec279104c5327b75c8318",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["GetDbConnection"] = 1,
@@ -12088,7 +12111,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             || !shardLines.Contains("name: SQL Server relational shard (${{ matrix.shard }})",
                 StringComparer.Ordinal)
             || !shardLines.Contains("fail-fast: false", StringComparer.Ordinal)
-            || !shardLines.Contains("shard: [A, B, C]", StringComparer.Ordinal)
+            || !shardLines.Contains("shard: [A1, A2, B1, B2, B3, B4, C1, C2, C3]", StringComparer.Ordinal)
             || !rcsiLines.Contains("name: Exact RCSI relational acceptance", StringComparer.Ordinal)
             || !aggregateLines.Contains("name: SQL Server relational acceptance", StringComparer.Ordinal)
             || !aggregateLines.Contains("needs: [relational-shard, relational-rcsi]",

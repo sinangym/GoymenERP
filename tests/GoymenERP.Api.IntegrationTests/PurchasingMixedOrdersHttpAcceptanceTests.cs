@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace GoymenERP.Api.IntegrationTests;
 
 // Controlled native-owner transport and real no-I/O DI composition; not a relational transaction/acceptance proof.
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingMixedOrdersHttpAcceptanceTests(GoymenErpApiFactory factory) : PurchasingHttpAcceptanceTestBase, IClassFixture<GoymenErpApiFactory>
 {
     [Fact]
     public void Mixed_composition_aliases_use_the_same_scoped_native_parent_and_child_owners()

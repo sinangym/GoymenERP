@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingIncomingInvoicesHttpAcceptanceTests
 {
     [Fact]
     public async Task Unordered_service_routes_use_native_Match_and_lossless_durable_control_selection()

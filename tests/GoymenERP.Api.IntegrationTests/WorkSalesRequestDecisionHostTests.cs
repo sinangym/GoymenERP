@@ -217,7 +217,7 @@ public sealed class WorkSalesRequestDecisionHostTests
             // Selected source never uses the legacy pending-list store. A fallback would fail this protocol fixture.
             Source = new(new SalesRequestWorkInboxSourceV1(null!, Company, User, scopedAuthority, Native)); Host = BuildHost(Native);
         }
-        internal WorkDecisionHostV1 BuildHost(ISalesRequestService? owner) => new(Company, User, correlation, scopedAuthority, [Source], Delegations, execution, null!, null!, salesRequests: owner);
+        internal WorkDecisionHostV1 BuildHost(ISalesRequestService? owner) => new(Company, User, correlation, scopedAuthority, [Source], Delegations, execution, null!, null!, salesRequests: owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         internal void SetCorrelation(string value)
         {
             // A retry is a new HTTP scope. The real correlation context remains immutable within each request.

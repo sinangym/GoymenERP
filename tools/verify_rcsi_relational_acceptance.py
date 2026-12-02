@@ -78,6 +78,17 @@ SHARD_MODULES = {
     "B": ("finance", "accounting", "product", "identity", "organization", "logistics"),
     "C": ("counterparty", "sales", "platform"),
 }
+# 1 December 2026 (user decision "Shard sayısını artır"; the 10800s budget rule is unchanged): run
+# 46323558374 hit the global deadline in all three broad shards (A 824, B 560, C 731 results), so each
+# module group's broad run is split into parts. The A/B/C groups and the regression gate stay as they
+# are; the group's FQNs are dealt to its parts in turn, module by module in the group's order over each
+# module's ordinal-sorted inventory, so every module spreads evenly and the parts partition the group.
+BROAD_SHARD_PARTS = {"A": 2, "B": 4, "C": 3}
+BROAD_SHARDS = {
+    f"{group}{part}": (group, part, BROAD_SHARD_PARTS[group])
+    for group in SHARD_MODULES
+    for part in range(1, BROAD_SHARD_PARTS.get(group, 0) + 1)
+}
 TEST_NAMESPACE = "GoymenERP.Api.IntegrationTests."
 # A test class belongs to the module its name starts with; the Cari journey class, whose name has no
 # module prefix, is Counterparty's; every other class is central (platform).
@@ -369,8 +380,28 @@ def shard_executions(shard: str) -> dict[str, int]:
     return expected
 
 
+def broad_shard_executions(shard: str) -> dict[str, int]:
+    if set(BROAD_SHARD_PARTS) != set(SHARD_MODULES) or any(
+            type(parts) is not int or not 1 <= parts <= 9 for parts in BROAD_SHARD_PARTS.values()):
+        raise RuntimeError("Every relational shard group needs one bounded broad part count.")
+    if shard not in BROAD_SHARDS:
+        raise RuntimeError("Unknown relational broad shard.")
+    group, part, parts = BROAD_SHARDS[shard]
+    shard_executions(group)  # The A/B/C groups must still partition every inventory module exactly once.
+    expected: dict[str, int] = {}
+    dealt = 0
+    for module in SHARD_MODULES[group]:
+        for name, count in sorted(BROAD_INVENTORY[module].items()):
+            if dealt % parts == part - 1:
+                expected[name] = count
+            dealt += 1
+    if not expected:
+        raise RuntimeError("Relational broad shard cannot be empty.")
+    return expected
+
+
 def verify_shard_trx_results(path: Path, shard: str) -> None:
-    expected = shard_executions(shard)
+    expected = broad_shard_executions(shard)
     verify_trx(path, sum(expected.values()))
     if trx_test_executions(path) != expected:
         raise RuntimeError("Relational shard TRX must equal its exact FQN and execution inventory.")
@@ -394,7 +425,7 @@ def _canonical_head(value: str, name: str) -> str:
 
 
 def expected_shard_proof(shard: str, source_head: str, tested_commit: str) -> dict[str, object]:
-    expected = shard_executions(shard)
+    expected = broad_shard_executions(shard)
     return {
         "schemaVersion": 1,
         "shard": shard,
@@ -518,7 +549,7 @@ def verify_aggregate_proofs(
         raise RuntimeError("Every SQL shard and the separate RCSI job must succeed.")
     if BROAD_INVENTORY_ERROR is not None:
         raise BROAD_INVENTORY_ERROR
-    expected_names = {f"ci-relational-shard-proof-{shard}" for shard in SHARD_MODULES}
+    expected_names = {f"ci-relational-shard-proof-{shard}" for shard in BROAD_SHARDS}
     try:
         actual_names = {entry.name for entry in directory.iterdir()}
     except OSError as exception:
@@ -526,7 +557,7 @@ def verify_aggregate_proofs(
     if actual_names != expected_names:
         raise RuntimeError("Relational shard proofs are missing, duplicated or unknown.")
     covered: dict[str, int] = {}
-    for shard in SHARD_MODULES:
+    for shard in BROAD_SHARDS:
         artifact = directory / f"ci-relational-shard-proof-{shard}"
         try:
             contents = {entry.name for entry in artifact.iterdir()} if artifact.is_dir() else set()
@@ -543,7 +574,7 @@ def verify_aggregate_proofs(
             raise RuntimeError("Relational shard proof is unreadable or malformed.") from exception
         if proof != expected_shard_proof(shard, source_head, tested_commit):
             raise RuntimeError("Relational shard proof does not match the exact source and inventory.")
-        for name, count in shard_executions(shard).items():
+        for name, count in broad_shard_executions(shard).items():
             if name in covered:
                 raise RuntimeError("Relational shard proofs overlap.")
             covered[name] = count
@@ -1008,7 +1039,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--broad", action="store_true")
     mode.add_argument("--rcsi", action="store_true")
-    mode.add_argument("--shard", choices=tuple(SHARD_MODULES))
+    mode.add_argument("--shard", choices=tuple(BROAD_SHARDS))
     mode.add_argument("--regression-shard", choices=tuple(SHARD_MODULES))
     mode.add_argument("--aggregate", action="store_true")
     parser.add_argument("--trx-output", type=Path)
@@ -1100,7 +1131,7 @@ def main() -> int:
         verify_discovered = verify_broad_discovery
         gate_name = f"SQLSERVER_REGRESSION_SHARD_{args.regression_shard}"
     else:
-        expected = shard_executions(args.shard)
+        expected = broad_shard_executions(args.shard)
         filter_value = "|".join(f"FullyQualifiedName={name}" for name in sorted(expected))
         expected_total = sum(expected.values())
         verify_discovered = verify_broad_discovery
@@ -1177,7 +1208,7 @@ def main() -> int:
             verify_rcsi_trx_results(trx_path)
         else:
             expected = (BROAD_EXECUTIONS if args.broad else regression_executions(args.regression_shard)[0]
-                        if args.regression_shard else shard_executions(args.shard))
+                        if args.regression_shard else broad_shard_executions(args.shard))
             executed = (run_regression_batches(repository_root, trx_path, expected, args.regression_shard,
                                                representative_only=args.representative_only)
                         if args.regression_shard else run_sql_batches(repository_root, trx_path, expected))

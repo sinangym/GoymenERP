@@ -502,7 +502,17 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         }
         var outcomes = await Task.WhenAll(DispatchAsync(reverse, metadata), DispatchAsync(competing, competingMetadata));
         Assert.Single(outcomes, x => x.Success);
-        Assert.Equal(InventoryTransferReverseCodesV1.LineAlreadyReversed, Assert.Single(outcomes, x => !x.Success).Code);
+        // The physical-validation guard is optimistic: a loser that met real guard contention answers the controlled
+        // transfer 409 concurrent change and an explicit retry is required (same contract as the kg transfer race).
+        // That retry, or a loser that already saw the winner, must refuse the second reversal of the same receipt share.
+        var loserCode = Assert.Single(outcomes, x => !x.Success).Code;
+        Assert.Contains(loserCode, new[] { InventoryTransferReverseCodesV1.LineAlreadyReversed, InventoryTransferCodesV1.ConcurrentChange });
+        if (loserCode == InventoryTransferCodesV1.ConcurrentChange)
+        {
+            var loser = outcomes[0].Success ? competing : reverse;
+            var retried = await DispatchAsync(loser, outcomes[0].Success ? competingMetadata : metadata);
+            Assert.Equal((false, InventoryTransferReverseCodesV1.LineAlreadyReversed), retried);
+        }
         Assert.Equal(3m - decimal.Parse(quantity, CultureInfo.InvariantCulture),
             await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
         Assert.Equal(0m, await run.ScalarAsync<decimal>("SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
@@ -561,14 +571,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                     Assert.Equal("Accepted", (await scope.Store.AcceptBaseAsync(next.ReverseTransferId, next.Lines[0].LineId,
                         incoming, Metadata(run), Authorized)).Transfer.Status);
                 returned += 1m;
-                Assert.Equal(returned, await run.ScalarAsync<decimal>(
-                    "SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
-                    ("@id", receipt.Request.LabelId), ("@location", plan.SourceLocationId)));
-                Assert.Equal(3m - returned, await run.ScalarAsync<decimal>(
-                    "SELECT COALESCE(SUM(BaseQuantity),0) FROM inventory.Balances WHERE LabelId=@id AND LocationId=@location",
-                    ("@id", receipt.Request.LabelId), ("@location", plan.DestinationLocationId)));
-                Assert.Equal(3m, await run.ScalarAsync<decimal>(
-                    "SELECT SUM(BaseQuantity) FROM inventory.Balances WHERE LabelId=@id", ("@id", receipt.Request.LabelId)));
+                // Each returned unit travels on its real physical child label (rooted split), never back onto the
+                // spent root row, so positions are measured over the root's native genealogy.
+                Assert.Equal(returned, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.SourceLocationId));
+                Assert.Equal(3m - returned, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId, plan.DestinationLocationId));
+                Assert.Equal(3m, await BaseRootPhysicalQuantityAsync(run, receipt.Request.LabelId));
             }
             await using var exhausted = run.Store(CompanyA);
             var finalVersion = (await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id=@id",

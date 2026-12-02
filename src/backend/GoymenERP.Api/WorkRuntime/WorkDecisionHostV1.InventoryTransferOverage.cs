@@ -65,7 +65,7 @@ public sealed partial class WorkDecisionHostV1
                 new(request.ExpectedVersion, request.Approve ? InventoryTransferDecisionKindV1.Approve : InventoryTransferDecisionKindV1.Reject,
                     selection.DecidedAtUtc, request.Reason!, selection.RequestNumber),
                 new(actor, InventoryPermissionManifestV1.StockTransferOverageApprove, [], correlation.CorrelationId,
-                    correlation.CausationId, key, "work"), token);
+                    correlation.CausationId, key, correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent), token);
             if (answer is null || !answer.CommandReceiptProven) throw new WorkDecisionException(503);
             if (!answer.IsReplay && (selection.RequestNumber != proof.Requests.Count || !snapshot.Pending))
                 throw new WorkDecisionException(409, "work_decision_source_changed");

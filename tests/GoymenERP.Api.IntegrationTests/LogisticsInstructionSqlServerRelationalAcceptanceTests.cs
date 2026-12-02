@@ -682,7 +682,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             });
             inventory.Labels.Add(new LabelRow
             {
-                Id = labelId, CompanyId = CompanyA, Code = labelCode, ProductId = productId, LotId = lotId,
+                // A received label carries its product version; the historical shipment cost read requires it.
+                Id = labelId, CompanyId = CompanyA, Code = labelCode, ProductId = productId, LotId = lotId, ProductVersion = "7",
                 RequiredDocumentsJson = "[]", Version = 1, CreatedAtUtc = T0, UpdatedAtUtc = T0,
             });
             inventory.Balances.Add(new BalanceRow

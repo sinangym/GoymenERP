@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GoymenERP.Api.IntegrationTests;
 
-public sealed partial class PurchasingHttpAcceptanceTests
+public sealed partial class PurchasingInvoiceImportsHttpAcceptanceTests
 {
     [Fact]
     public async Task Expense_invoice_candidates_have_a_monetary_contract_and_reject_client_company_queries()

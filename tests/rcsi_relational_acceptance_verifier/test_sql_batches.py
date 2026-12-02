@@ -368,7 +368,7 @@ class SqlBatchTests(unittest.TestCase):
 
     def test_shard_with_diagnostic_failures_never_writes_acceptance_proof(self) -> None:
         native_calls = []
-        selected = V.shard_executions("A")
+        selected = V.broad_shard_executions("A1")
         fake = self.diagnostic_runner(selected, native_calls)
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             root = Path(directory)
@@ -381,7 +381,7 @@ class SqlBatchTests(unittest.TestCase):
                     return fake(arguments, repository_root, **kwargs)
                 return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
             with mock.patch.object(V, "run_checked", side_effect=run), mock.patch.dict(V.os.environ, {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"}), mock.patch.object(sys, "argv", [
-                "verifier", "--shard", "A", "--trx-output", str(root / "result.trx"),
+                "verifier", "--shard", "A1", "--trx-output", str(root / "result.trx"),
                 "--proof-output", str(proof), "--source-head", "a" * 40, "--tested-commit", "b" * 40,
             ]), contextlib.redirect_stdout(io.StringIO()), self.assertRaises(V.NativeTestFailure):
                 V.main()
@@ -408,7 +408,7 @@ class SqlBatchTests(unittest.TestCase):
 
     def test_first_failed_shard_batch_deletes_stale_proof_and_never_publishes_one(self) -> None:
         native_calls = []
-        selected = V.shard_executions("A")
+        selected = V.broad_shard_executions("A1")
         fake = self.fake_runner(selected, native_calls, fail=True)
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             root = Path(directory)
@@ -421,7 +421,7 @@ class SqlBatchTests(unittest.TestCase):
                     return fake(arguments, repository_root, **kwargs)
                 return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
             with mock.patch.object(V, "run_checked", side_effect=run), mock.patch.dict(V.os.environ, {"GOYMEN_ERP_TEST_SQLSERVER_CONNECTION": "synthetic"}), mock.patch.object(sys, "argv", [
-                "verifier", "--shard", "A", "--trx-output", str(root / "result.trx"),
+                "verifier", "--shard", "A1", "--trx-output", str(root / "result.trx"),
                 "--proof-output", str(proof), "--source-head", "a" * 40, "--tested-commit", "b" * 40,
             ]), contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "native code 7"):
                 V.main()

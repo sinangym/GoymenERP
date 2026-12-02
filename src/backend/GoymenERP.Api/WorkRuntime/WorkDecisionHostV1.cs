@@ -304,7 +304,9 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
         if (!Current()) throw new WorkDecisionException(403);
         AuthorityRevalidationBatch? image;
         try { image = await authority.RevalidatePermissionScopesAsync(permissions, companyId, token); }
-        catch (Exception error) when (error is not OperationCanceledException)
+        // A decision refusal raised by a borrowed-authority lease (e.g. 403 expiry) keeps its status, exactly as on
+        // the single-scope path; only an unexplained authority failure becomes 503.
+        catch (Exception error) when (error is not OperationCanceledException and not WorkDecisionException)
         { if (!Current()) throw new WorkDecisionException(403); throw new WorkDecisionException(503); }
         token.ThrowIfCancellationRequested();
         if (!Current() || image is { IsDenied: true }) throw new WorkDecisionException(403);

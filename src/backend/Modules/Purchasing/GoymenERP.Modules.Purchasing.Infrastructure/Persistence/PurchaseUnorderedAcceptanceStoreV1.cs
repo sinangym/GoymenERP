@@ -214,8 +214,11 @@ public sealed class PurchaseUnorderedAcceptanceStoreV1(PurchasingDbContext db, I
     private static bool Text(string? value) => !string.IsNullOrWhiteSpace(value) && value == value.Trim() && value.Length <= 128;
     private static string RequestHash(RecordPurchaseUnorderedAcceptanceV1 request) => PurchaseUnorderedAcceptanceOwnerContractV1.RequestHash(request);
     private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+    // EF's non-retrying execution strategy wraps a query/save deadlock victim in InvalidOperationException.
     private static bool Deadlock(Exception error) => error is SqlException { Number: 1205 }
-        || error is DbUpdateException { InnerException: SqlException { Number: 1205 } };
+        || error is DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        || error is InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
     private static bool Retryable(Exception error) => Deadlock(error) || error is DbUpdateConcurrencyException
         || error is DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } };
     private static PurchasingServiceException Failure(int status) => new(status, status == 400 ? "validation_failed"

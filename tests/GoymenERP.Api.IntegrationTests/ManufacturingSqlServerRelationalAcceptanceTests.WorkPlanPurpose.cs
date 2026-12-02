@@ -88,7 +88,8 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         var source = new ManufacturingPlanWorkInboxSourceV1(scope.Context, new ManufacturingWorkInboxFence(company, user, authority));
         var native = new ManufacturingCommandService(scope.Plans, scope.Orders, scope.Corrections, new ManufacturingMassVerifier(null!),
             authority, company, user, correlation, TimeProvider.System, planLifecycle: scope.Lifecycle);
-        return new(company, user, correlation, authority, [source], delegations, execution, null!, null!, manufacturingPlans: native);
+        return new(company, user, correlation, authority, [source], delegations, execution, null!, null!, manufacturingPlans: native,
+            delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(delegations, () => delegations.Allowed));
     }
     private sealed class PlanPurposeUser(Guid actor) : ICurrentUser
     {

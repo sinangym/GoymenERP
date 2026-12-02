@@ -204,7 +204,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.True(StringComparer.Ordinal.Compare(Convert.ToHexString(rowVersionBeforeDdl), Convert.ToHexString(rowVersionBeforeRefusal)) > 0);
         Assert.Equal(allocationProof, await run.ScalarAsync<string>(legacyAllocationSql, ("@id", salesId)));
         // The full old DDL runs against its own historical schema; current constraints and native rows stay intact.
-        await using var historical = await Run.StartAsync();
+        // Migrate Inventory straight to the historical schema: the current-schema lot seed would collide with the copied lot.
+        await using var historical = await Run.StartAsync(migrateInventory: false);
         await using var historicalContext = historical.Context(CompanyA);
         await historicalContext.GetService<IMigrator>().MigrateAsync(SubstituteFlagMigration);
         await CopyHistoricalSubstituteRowsAsync(run, historical, source.LabelId, salesId);
