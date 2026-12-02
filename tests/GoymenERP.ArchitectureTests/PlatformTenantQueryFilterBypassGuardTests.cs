@@ -243,7 +243,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // three broad shards, so each A/B/C group's broad run is dealt into BROAD_SHARD_PARTS (A2/B4/C3, nine jobs)
     // module by module; the groups, the regression gate, exact discovery, skip0 and proof gates are unchanged.
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "4dbe635a43f11de662d216ff1d6581f1ece374679916656e11cf9059aa9c47c0";
+        "cdfd323a55c77b89abed00ebf7d88233478363ed3e979cf6fe9979407a33dbe5";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
