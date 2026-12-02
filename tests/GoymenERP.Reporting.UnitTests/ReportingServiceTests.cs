@@ -192,6 +192,22 @@ public sealed class ReportingServiceTests
     }
 
     [Fact]
+    public async Task A_stock_aging_export_carries_the_base_unit_positions_it_left_out_and_hashes_that_content()
+    {
+        var harness = WithStock(); harness.StockAging.BaseUnitPositionsNotAged = 2;
+        var request = new ReportingExportRequestV1("csv", AgingParameters(), 1, 100, ["labelCode", "physicalKg", "bucket"]);
+        var file = await harness.Service(Reader, [.. InventoryRead, ErpPermissions.ReportingExport]).ExportAsync("stock-aging", request);
+        var text = Encoding.UTF8.GetString(file.Content, 3, file.Content.Length - 3);
+        Assert.Equal("Etiket,Fiziksel kg,Yaş aralığı\r\nETK-1,1250.5,0-30\r\n'=ETK-2,300,61-90\r\nETK-3,50,\r\n\r\nKaynak durumu\r\n"
+            + "\"Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu\",2\r\n", text);
+        Assert.Equal(3, file.RowCount);
+        await using var database = harness.Database();
+        var record = Assert.Single(await database.Exports.ToListAsync());
+        Assert.Equal((file.ContentSha256, 3), (record.ContentSha256, record.RowCount));
+        Assert.Equal(ReportingFileWritersV1.Sha256(file.Content), record.ContentSha256);
+    }
+
+    [Fact]
     public async Task An_export_refuses_an_unknown_column_format_or_oversized_page_before_reading()
     {
         var harness = WithStock();

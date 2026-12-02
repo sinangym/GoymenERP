@@ -15,6 +15,9 @@ public sealed record ReportingSheetColumnV1(string Id, ReportingColumnKindV1 Kin
 /// CR) are prefixed with an apostrophe (CSV/formula injection); numbers are written as numbers only in XLSX and only when they
 /// are invariant decimals within Excel's 15 significant digit limit; other exact values remain text.
 /// Flags are "Evet"/"Hayır".
+/// When the owner reported source statuses (YOL-D45: missing or unverifiable data is shown explicitly, never as full), an empty
+/// line and a "Kaynak durumu" block of label/value lines follow the table in both formats, so the file never reads as complete;
+/// without statuses the bytes are exactly the table alone.
 /// </summary>
 public static class ReportingFileWritersV1
 {
@@ -40,7 +43,8 @@ public static class ReportingFileWritersV1
             CultureInfo.InvariantCulture, out _) && !value.StartsWith('.') && !value.EndsWith('.') && !value.StartsWith('+');
 
     /// <summary>RFC 4180 CSV, UTF-8 with BOM, CRLF line ends, Turkish headers.</summary>
-    public static byte[] Csv(IReadOnlyList<ReportingSheetColumnV1> columns, IReadOnlyList<IReadOnlyList<string?>> rows)
+    public static byte[] Csv(IReadOnlyList<ReportingSheetColumnV1> columns, IReadOnlyList<IReadOnlyList<string?>> rows,
+        IReadOnlyList<ReportingSummaryItemV1>? sourceStatuses = null)
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(rows);
@@ -50,6 +54,13 @@ public static class ReportingFileWritersV1
         {
             if (row.Count != columns.Count) throw new ArgumentException("Every row has one cell per column.", nameof(rows));
             builder.Append(string.Join(',', columns.Select((column, index) => Quote(Cell(column, row[index]))))).Append("\r\n");
+        }
+
+        var notes = StatusLines(sourceStatuses);
+        if (notes.Count > 0)
+        {
+            builder.Append("\r\n");
+            foreach (var line in notes) builder.Append(string.Join(',', line.Select(Quote))).Append("\r\n");
         }
 
         var preamble = Encoding.UTF8.GetPreamble();
@@ -63,7 +74,8 @@ public static class ReportingFileWritersV1
             : value;
 
     /// <summary>A minimal single-sheet Office Open XML workbook (inline strings; no styles, macros or external links).</summary>
-    public static byte[] Xlsx(string sheetName, IReadOnlyList<ReportingSheetColumnV1> columns, IReadOnlyList<IReadOnlyList<string?>> rows)
+    public static byte[] Xlsx(string sheetName, IReadOnlyList<ReportingSheetColumnV1> columns, IReadOnlyList<IReadOnlyList<string?>> rows,
+        IReadOnlyList<ReportingSummaryItemV1>? sourceStatuses = null)
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(rows);
@@ -82,6 +94,13 @@ public static class ReportingFileWritersV1
                     && IsInvariantNumber(value) && FitsSpreadsheetPrecision(value);
                 return (Cell(column, value), numeric);
             }).ToArray());
+        }
+
+        var notes = StatusLines(sourceStatuses);
+        if (notes.Count > 0)
+        {
+            rowNumber++;
+            foreach (var line in notes) AppendRow(sheet, rowNumber++, line.Select(value => (value, false)).ToArray());
         }
 
         sheet.Append("</sheetData></worksheet>");
@@ -109,6 +128,25 @@ public static class ReportingFileWritersV1
                 + "</Relationships>"),
             ("xl/worksheets/sheet1.xml", sheet.ToString()),
         ]);
+    }
+
+    /// <summary>The "Kaynak durumu" title line, then one label/value line per status, in the owner's order.</summary>
+    private static IReadOnlyList<IReadOnlyList<string>> StatusLines(IReadOnlyList<ReportingSummaryItemV1>? statuses)
+    {
+        if (statuses is null || statuses.Count == 0) return [];
+        var lines = new List<IReadOnlyList<string>>(statuses.Count + 1) { new[] { ReportingTextsTrV1.SourceStatusTitle } };
+        foreach (var status in statuses)
+        {
+            var value = status.Value switch
+            {
+                "true" => ReportingTextsTrV1.FlagTrue,
+                "false" => ReportingTextsTrV1.FlagFalse,
+                _ => SafeText(status.Value),
+            };
+            lines.Add([SafeText(ReportingTextsTrV1.SourceStatusLabel(status.Id)), value]);
+        }
+
+        return lines;
     }
 
     private static bool FitsSpreadsheetPrecision(string value) =>
