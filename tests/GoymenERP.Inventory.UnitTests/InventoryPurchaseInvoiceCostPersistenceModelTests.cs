@@ -86,8 +86,9 @@ public sealed class InventoryPurchaseInvoiceCostPersistenceModelTests
         using var db = Context();
         Assert.False(db.Database.HasPendingModelChanges());
         var history = db.Database.GetMigrations().ToArray();
-        Assert.Equal(new[] { "20261129150137_BindUnorderedBaseCostSharesToInvoiceLines", "20261129203930_BaseUnitTransferPhysicalLabelSplits" }, history.TakeLast(3).Take(2));
-        Assert.EndsWith("_BindUnorderedBaseCostSharesToReceiptLines", history[^1], StringComparison.Ordinal);
+        Assert.Equal(new[] { "20261129150137_BindUnorderedBaseCostSharesToInvoiceLines", "20261129203930_BaseUnitTransferPhysicalLabelSplits" }, history.TakeLast(4).Take(2));
+        Assert.EndsWith("_BindUnorderedBaseCostSharesToReceiptLines", history[^2], StringComparison.Ordinal);
+        Assert.EndsWith("_AddInventoryOpeningBatches", history[^1], StringComparison.Ordinal);
         var migration = new BindUnorderedBaseCostSharesToInvoiceLines();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
