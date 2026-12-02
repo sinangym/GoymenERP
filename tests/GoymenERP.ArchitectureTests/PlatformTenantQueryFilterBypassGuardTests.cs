@@ -159,7 +159,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
         // Re-fingerprinted for AK-8 (SAT-D433/SAT-D441/SAT-D445): gated source-label supplier return; value from guard_fingerprint.py (759798d7… -> 74df118d…).
         // Train-2 source measured; independent K3 acceptance pending.
-        "44a845752b4e0b40e8bdc4c4b2611062b6405eca6a131ee8309dbff6ed5a7182";
+        "378087812f5e40469b6361cac3b63f56c3fe9023875a5115f94dfc1a9d7330cf";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -555,8 +555,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 reference-list provider failure: +1 SQL lock-timeout Fact; runtime proof pending.
                 // Source candidate cf039b3eb: measured 92a49f71 -> 5a5c9e8e; semantic K3 acceptance remains pending.
                 // Fresh native permission batch: +1 SQL fact; measured fa1de6ac -> f89d0deb; execution pending.
-                // W1-ORG/BOOTSTRAP database migrate command: +2 SQL facts (f89d0deb -> 33caa409).
-                "33caa40992ce6bafa2b68463c11931f209d1fd1227f071ed4d3ca9a33f126baa",
+                // W1-ORG/BOOTSTRAP database migrate (+2) and S5 setup initial-reference (+1) SQL facts (f89d0deb -> a4078787).
+                "a4078787a7827eac7afe81d2832441258e83db6377db1382fbd1f9357f942c4b",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).

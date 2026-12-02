@@ -296,6 +296,20 @@ bağlanmadı; production migration/seed çalıştırmadı.
 
 ### 4.5 İlk kurucu, şirketler ve ilk şirket yöneticisi
 
+**2 Aralık 2026 güncellemesi (S5, Sinan cevabı Issue #1189 7349142492: "Onaylı dosyadan tek komut").** Boş veritabanında
+`database migrate` sonrası ilk şirketler ve Sistem Yöneticisi rol tanımı onaylı bir dosyadan
+`dotnet GoymenERP.Api.dll setup initial-reference --file <onaylı.json>` (önce denetim) ve aynı komutun `--apply`
+biçimiyle yüklenir (`Startup/SetupCommandLine.cs`). Biçim: `docs/operations/veri/ilk_kurulum_referansi_v1.ornek.json`
+(SENTETIK örnek). Komut dosyayı ve onay alanını denetler, şirketlerde alan adı/VKN kontrol hanesi ve yer tutucu kurallarını,
+rolde `Identity:AdminRoleCode` eşliğini, katalogda olan ve en az bir Critical izin taşıyan listeyi ister; ilk yönetici
+seçme izni (KIM-D56) rol paketine giremez. Yazma Organization ve Identity sahipleri üzerinden Serializable işlemle olur;
+aynı dosya ikinci kez hiçbir şeyi değiştirmez, kayıtlı veriden farklı bir dosya ya da dosyanın adlandırmadığı bir şirket
+yüklemeyi reddeder. **Hiçbir rol atanmaz ve hiçbir yetki verilmez**; sıradaki adım `identity bootstrap-founder`'dır.
+Gerçek dosyanın içeriği (şirket kimlikleri, GIN yer tutucusunun durumu, ROL-D6 izin listesi) Sinan onayıyla hazırlanır.
+Kanıt: `PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests`, `SetupInitialReferenceCommandLineTests`.
+Bu yükleme ERP denetim satırı yazmaz (komut çıktısı dosya SHA-256'sını ve onay alanını verir; operatör saklar); kalıcı
+denetim kaydı hemen ardından çalışan kurucu kurulumundan gelir.
+
 Mevcut native komut yayın paketinde `dotnet GoymenERP.Api.dll identity bootstrap-founder`
 olarak çalıştırılabilir; **bu rehber komutu çalıştırmaz**. `IdentityCommandLine.RunAsync`
 yalnız LocalAccount modu, gerçek etkileşimli konsol ve gerekli önkoşullarla yürütür; web
@@ -458,7 +472,7 @@ belge güncellemesiyle yapılmış sayılmaz; **NOT_RUN / insan kapısı** olara
 | S2 | Sunucu donanımı, işletim sistemi, ağ, UPS; on-prem/kiralık/karma | `OPEN-014` | Sinan/BT |
 | S3 | SQL Server sürümü, lisansı, tek sunucu/kümeleme; uygulama ve migration hesaplarının izinleri | — | Sinan/BT |
 | S4 | Migration uygulama yöntemi (onaylı araç `database migrate --backup-confirmed` / EF bundle; düz veya idempotent SQL betiği bu sette derlenmez, Bölüm 4.2) ve Work modülünün dahil edilmesi | E2 | Sinan/BT + Codex |
-| S5 | Canlı ilk Admin ve şirket kaydının yöntemi ve ilk Admin kişisi; GIN yer tutucusunun durumu | E3 | Sinan |
+| S5 | Canlı ilk Admin ve şirket kaydının yöntemi (2 Aralık 2026: onaylı dosyadan `setup initial-reference`, Bölüm 4.5) ve ilk Admin kişisi; GIN yer tutucusunun durumu | E3 | Sinan |
 | S6 | Rol atama yolu ve ilk rol dağılımı | E4, `OPEN-013`, `SATIS_ROL_YETKI_ONERISI_v1.md` | Sinan |
 | S7 | Belge Kasası ilk gün açılsın mı; klasör konumu; Windows sunucu | DEC-DOC-009 | Sinan/BT |
 | S8 | Alan adı, TLS sertifika kaynağı, ters vekil (nginx/IIS), yalnız VPN mi dış erişim mi | `OPEN-014` | Sinan/BT |

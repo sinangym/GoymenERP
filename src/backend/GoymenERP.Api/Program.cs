@@ -775,6 +775,13 @@ if (DatabaseCommandLine.IsDatabaseCommand(args))
     return await DatabaseCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error, CancellationToken.None);
 }
 
+// S5 operator command (setup initial-reference --file <approved.json> [--apply]): loads the approved first companies and
+// System Administrator role once and exits; assigns nothing and never starts the web host.
+if (SetupCommandLine.IsSetupCommand(args))
+{
+    return await SetupCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error, CancellationToken.None);
+}
+
 if (!isOpenApiDocumentGeneration
     && databaseStartupMode == DatabaseStartupMode.Initialize
     && (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")))

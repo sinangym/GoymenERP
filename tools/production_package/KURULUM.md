@@ -32,4 +32,13 @@ Komut hiçbir şirket, kullanıcı, rol, yetki veya politika kaydı yazmaz.
 6. Komut ikinci kez çalıştırıldığında "toplam 0 migration" yazmalıdır.
 7. API normal başlatılır; `GET /health/ready` = 200 şema uyumluluğunu gösterir. Bu, işletme kabulü değildir.
 
-Sonraki adımlar (ilk kurucu, şirket açma, rol atama) `CANLI_ORTAM_KURULUM_REHBERI_v1.md` 4.5–4.6'dadır.
+8. İlk şirketler ve Sistem Yöneticisi rol tanımı onaylı dosyadan yüklenir (önce denetim, sonra `--apply`):
+
+   ```
+   dotnet GoymenERP.Api.dll setup initial-reference --file <onaylı.json>
+   dotnet GoymenERP.Api.dll setup initial-reference --file <onaylı.json> --apply
+   ```
+
+   Komut kimseye rol atamaz. Ardından ilk kişi `dotnet GoymenERP.Api.dll identity bootstrap-founder` ile oluşturulur.
+
+Ayrıntılar (şirket açma, rol atama) `CANLI_ORTAM_KURULUM_REHBERI_v1.md` 4.5–4.6'dadır.

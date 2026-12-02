@@ -108,12 +108,12 @@ EXPECTED_DURABLE_STORE_COUNT = 73
 # Native helper measured 1991 risky inputs and 417 migrations after immutable-origin and NULL-evidence repairs; full K3 pending.
 # YOL-D45 transfer replay adds System.Data.SqlTypes ordering; native helper measured 2007 inputs at 76c7241b0.
 # Shared Work disclosure removes three local System.Data.Common catch filters; measured exact cc217e327.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2017
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2019
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '853c6923fdfb36e188b642d1682100e8d3a1cdbead7696b3fe2f0e63db38af12'
+    'c0329169200bd3c7095a415873ea0ae743af6697bece235e83247eaac4ac141c'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
