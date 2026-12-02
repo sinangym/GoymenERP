@@ -71,6 +71,20 @@ kullanılmaz; çift sayımı önlemek için aynı cari için ikisi birlikte uygu
 Her dilim gerçek SQL kanıtı (yükleme, onay, ret, hazırlayan ≠ onaylayan, tekrar, eşleme), şirket ayrımı testi ve iki
 bağımsız exact-head review ister.
 
+## P2-b ön koşulları (2 Aralık 2026 kaynak okuması)
+
+- Mevcut açılış sayımı komutu (`InventoryOpeningCommandService.RecordAsync`) lokasyonu, ürünü (kart sürümüyle), etiketi ve
+  lotu iç kimlikleriyle ister; şablon ise lokasyon kodu ve ürün eski kodu taşır. Gerekenler:
+  - Organization: şirket içinde lokasyon kodundan kimliğe toplu okuma ucu (mevcut `IOrganizationLocationDisplayReaderV1`
+    deseni; izin uygulamaz, tüketen modül kendi yetkisini denetler).
+  - Product: eski koddan (`product.CodeRegistrations`, `IsCurrent = 0`) ürün kimliği, güncel kart sürümü ve yaşam
+    döngüsüne toplu okuma ucu; Ürün çalışma zamanı kapısına bağlıdır.
+  - Etiket ve lot kimlikleri batch kimliği ve satırdan belirlenimli türetilir; aynı satırın tekrarı aynı kimliği verir.
+- Mevcut açılış sayımı yalnız kg ile izlenen ürünü alır; temel birimli (adet, metre) ürünün açılış stoku için yol yok.
+  Bu P2-b'de ayrı alt iş olarak ele alınır (URN-D27: temel birim kg'a çevrilmez).
+- Açılış sayımı bugün tek yetkili kullanıcıyla yapılıyor (karar A, #66 5738113623 §2). YOL-D51 açılış dosyası için ayrı
+  onaylayan ister; batch akışı bunu ekler, tekil sayım komutu değişmez.
+
 ## Açık kalanlar
 
 - `Q-CUTOVER`: açılış tarihi, kaynak sistem listesi, RPO/RTO, geçiş ve destek sorumluları, fark toleransı.
