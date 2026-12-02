@@ -26,6 +26,21 @@ public sealed class PurchaseUnorderedPhysicalReceiptPersistenceTests
     }
 
     [Fact]
+    public void Commercial_review_history_migration_guards_its_reviews_and_replay_history_before_the_down_drop()
+    {
+        var migration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddUnorderedCommercialReviewHistory();
+        var created = Assert.Single(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.CreateTableOperation>());
+        Assert.Equal(("purchasing", "UnorderedCommercialReviews"), (created.Schema, created.Name));
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        // The guard runs first and refuses (52372) while any review or its replay history exists; only then the table drops.
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("THROW 52372", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[purchasing].[UnorderedCommercialReviews] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        var drop = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropTableOperation>(Assert.Single(migration.DownOperations.Skip(1)));
+        Assert.Equal(("purchasing", "UnorderedCommercialReviews"), (drop.Schema, drop.Name));
+    }
+
+    [Fact]
     public void Whole_occurrence_line_and_genuine_receipt_are_unique_company_scoped_claims_without_order_fields()
     {
         using var db = Database(); var model = db.GetService<IDesignTimeModel>().Model;

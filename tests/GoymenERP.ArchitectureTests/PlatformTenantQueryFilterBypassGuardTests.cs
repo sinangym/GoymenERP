@@ -4955,7 +4955,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261128184113_AddUnorderedPhysicalReceiptClaims.cs"] =
                     new("9d33f2008ab382e19ad4cab66cc77e8a236b31bf9b247e3ad24ae471f87dd86e",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
-                // Train-2 source pin only; K3/real-SQL acceptance pending. Down retains commercial decisions and replay history; THROW 52372.
+                // Train-2 source pin. Down retains commercial decisions and replay history; THROW 52372 (real-SQL Down proof:
+                // InventorySqlServerRelationalAcceptanceTests.UnorderedCommercialReviews; unit: PurchaseUnorderedPhysicalReceiptPersistenceTests).
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261128193148_AddUnorderedCommercialReviewHistory.cs"] =
                     new("f7d8429a900a0612add51a6619048df6e3b41ff1dc002643d13c9005e919d9f2",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
