@@ -13,7 +13,7 @@
 
 ## 29 Kasım 2026 hizmet kabul kontrolü eki
 
-Kayıtlı izin sayısı 316, Critical sayısı 17'dir. ALS-D133 kapsamında `purchasing.unordered-service-control.decide` yalnız şirket kapsamındaki bağımsız ihtiyaç/teslim kontrolüdür. İlgili bölümün gerçek yetkilisi insan tarafından atanır; hiçbir rol veya kişiye otomatik öneri/grant verilmez. Kabulü kaydeden kendi kontrolünü yapamaz; kontrol kısmi faturalar için tekrar istenmez.
+Kayıtlı izin sayısı 317, Critical sayısı 17'dir. ALS-D133 kapsamında `purchasing.unordered-service-control.decide` yalnız şirket kapsamındaki bağımsız ihtiyaç/teslim kontrolüdür. İlgili bölümün gerçek yetkilisi insan tarafından atanır; hiçbir rol veya kişiye otomatik öneri/grant verilmez. Kabulü kaydeden kendi kontrolünü yapamaz; kontrol kısmi faturalar için tekrar istenmez.
 
 ## 29 Kasım 2026 C7 eki
 
@@ -295,6 +295,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `inventory.stock-transfer.loss-approve` | K | · | · | · | · | K | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D5 transfer onayları. |
 | `inventory.opening-cost.submit` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | · | ÖNERİ | Açılış maliyeti muhasebe verisidir. |
 | `inventory.opening-cost.approve` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | ÖNERİ | Gönderen ≠ onaylayan. |
+| `inventory.opening-stock.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | YOL-D51: açılış stok sayımı dosyasının toplu onayı; hazırlayan ≠ onaylayan. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır. |
 | `inventory.average-cost.read` | + | · | + | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24; satış marjı izni ayrı kalır (`sales.orders.margin.read`, ROL-D21). |
 
 ### Finans (60 izin)

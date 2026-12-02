@@ -12,7 +12,7 @@ public sealed class AccountingFiscalClassificationPermissionParityTests
     [Fact]
     public void Registry_and_proposal_preserve_316_permissions_17_critical_and_no_automatic_assignment()
     {
-        Assert.Equal(316, ErpPermissions.All.Count);
+        Assert.Equal(317, ErpPermissions.All.Count);
         Assert.Equal(17, ErpPermissions.Critical.Count);
         const string name = AccountingFiscalClassificationPermissionNamesV1.Manage;
         Assert.Equal(ErpPermissions.AccountingFiscalClassificationsManage, name);
@@ -36,7 +36,7 @@ public sealed class AccountingFiscalClassificationPermissionParityTests
         for (var i = 4; i < header.Length - 2; i++) Assert.Equal("", email[i]);
         using var mapping = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "docs/delivery/YETKI_KAYNAK_ESLESMESI_v1.json")));
         var permissions = mapping.RootElement.GetProperty("permissions").EnumerateArray().ToArray();
-        Assert.Equal(316, permissions.Length);
+        Assert.Equal(317, permissions.Length);
         Assert.Single(permissions, entry => entry.GetProperty("permission").GetString() == name);
     }
     [Fact]

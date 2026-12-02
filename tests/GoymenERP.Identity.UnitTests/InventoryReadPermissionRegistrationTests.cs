@@ -44,6 +44,9 @@ public sealed class InventoryReadPermissionRegistrationTests
         // onaylayan); registered only, no shipped actor holds either.
         ErpPermissions.InventoryOpeningCostSubmit,
         ErpPermissions.InventoryOpeningCostApprove,
+        // P2-b / YOL-D51: the opening-count batch approval, separate from the record name (hazırlayan ≠ onaylayan);
+        // registered only, no shipped actor holds it.
+        ErpPermissions.InventoryOpeningStockApprove,
         // AI-D45: the stock cost disclosure name ("maliyet görme izni"); registered only, no shipped actor holds it.
         ErpPermissions.InventoryAverageCostRead,
     };
@@ -63,6 +66,7 @@ public sealed class InventoryReadPermissionRegistrationTests
         Assert.Equal("inventory.stock-count.approve", ErpPermissions.InventoryStockCountApprove);
         Assert.Equal("inventory.opening-cost.submit", ErpPermissions.InventoryOpeningCostSubmit);
         Assert.Equal("inventory.opening-cost.approve", ErpPermissions.InventoryOpeningCostApprove);
+        Assert.Equal("inventory.opening-stock.approve", ErpPermissions.InventoryOpeningStockApprove);
         Assert.Equal("inventory.average-cost.read", ErpPermissions.InventoryAverageCostRead);
     }
 
