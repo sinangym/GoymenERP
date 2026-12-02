@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "02a0b7137618542389516f13441aaaa4cc38318f30e692b895caea4fd42f51fe",
+ "source_set_sha256": "e8a219b667bf19dde4b70fbba6fec93f914f609aba7162ea9084f2b7fe49b673",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -918,7 +918,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
    "kind": "sinan_kararlari",
-   "sha256": "7f8a42fc246524da00c23f23ed2b468cea842cf4f173bd84281e238681075caf"
+   "sha256": "7489a22140624b8459d94204f948cdd26932a7a23758f5565e22ed58c25feebe"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_PR1210.md",
@@ -48202,7 +48202,7 @@
    "id": "YOL-D50",
    "kind": "sinan_karari",
    "title": "İlk kurulum referansı (kurulum rehberi S5)",
-   "text": "Boş veritabanında ilk şirketler ve Sistem Yöneticisi rol tanımı, [KİŞİ] onaylı bir dosyadan tek seferlik operatör komutuyla yüklenir. Komut dosyayı denetler, kayıtlı farklı veri veya dosyanın adlandırmadığı şirket/rol varsa reddeder, aynı dosyanın tekrarında değişiklik yapmaz ve hiçbir rol atamaz; ilk kişi mevcut kurucu komutuyla oluşturulur. Dosyanın içeriği (şirket kimlikleri, GIN yer tutucusunun durumu, ROL-D6 izin listesi) ayrıca [KİŞİ] onayıyla hazırlanır.",
+   "text": "Boş veritabanında ilk şirketler ve Sistem Yöneticisi rol tanımı, [KİŞİ] onaylı bir dosyadan tek seferlik operatör komutuyla yüklenir. Komut dosyayı denetler, kayıtlı farklı veri veya dosyanın adlandırmadığı şirket/rol varsa reddeder ve hiçbir rol atamaz; ilk kişi mevcut kurucu komutuyla oluşturulur. Dosyanın içeriği (şirket kimlikleri, GIN yer tutucusunun durumu, ROL-D6 izin listesi) ayrıca [KİŞİ] onayıyla hazırlanır. Uygulama ayrıntısı (geri alınabilir, [KİŞİ]'ın cevabında yok): aynı dosya ikinci kez verilirse komut hiçbir şeyi değiştirmeden başarılı döner (yarıda kesilen bir çalıştırmanın güvenle tekrarı için); [KİŞİ] isterse tekrar da reddedilir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
