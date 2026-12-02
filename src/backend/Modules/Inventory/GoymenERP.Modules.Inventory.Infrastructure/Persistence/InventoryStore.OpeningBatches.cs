@@ -27,6 +27,7 @@ public sealed partial class InventoryStore
 {
     internal const string SubmitOpeningBatchCommand = "inventory.opening-batch.submit";
     internal const string DecideOpeningBatchCommand = "inventory.opening-batch.decide";
+    internal const string ExcludeOpeningBatchLinesCommand = "inventory.opening-batch.exclude-lines";
     private const string OpeningBatchEntityType = "Inventory.OpeningBatch";
     private const int BatchSubmitted = 1, BatchApproved = 2, BatchRejected = 3;
 
@@ -75,7 +76,7 @@ public sealed partial class InventoryStore
             };
             dbContext.OpeningBatches.Add(row);
             foreach (var line in draft.Lines) dbContext.OpeningBatchLines.Add(line);
-            var view = OpeningBatchView(row, appliedPieces: 0);
+            var view = OpeningBatchView(row, appliedPieces: 0, excludedPieces: 0);
             dbContext.Commands.Add(OpeningBatchCommandRow(SubmitOpeningBatchCommand, companyId, keyHash, payloadHash, metadata, row.Id, view));
             Audit(metadata, companyId, OpeningBatchEntityType, row.Id, "inventory.opening-batch.submitted.v1", "Submit",
                 versionBefore: null, versionAfter: 1, before: "{}", after: JsonSerializer.Serialize(view, Json),
@@ -134,17 +135,17 @@ public sealed partial class InventoryStore
             // YOL-D51 / FNS-D23: the preparer never decides their own file (the schema enforces it too).
             if (string.Equals(row.SubmittedBy, metadata.ActorId.Trim(), StringComparison.Ordinal))
                 throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.SelfDecision);
-            var appliedBefore = await AppliedOpeningPiecesAsync(batchId, cancellationToken);
-            var before = JsonSerializer.Serialize(OpeningBatchView(row, appliedBefore), Json);
+            var (appliedBefore, excludedBefore) = await OpeningProgressAsync(row, cancellationToken);
+            var before = JsonSerializer.Serialize(OpeningBatchView(row, appliedBefore, excludedBefore), Json);
             if (continues)
             {
                 // No state change: the key is recorded so its replay continues the same application, and the audit names
                 // who continued it.
-                var current = OpeningBatchView(row, appliedBefore);
+                var current = OpeningBatchView(row, appliedBefore, excludedBefore);
                 dbContext.Commands.Add(OpeningBatchCommandRow(DecideOpeningBatchCommand, companyId, keyHash, payloadHash, metadata, row.Id, current));
                 Audit(metadata, companyId, OpeningBatchEntityType, row.Id, "inventory.opening-batch.apply-continued.v1", "Approve",
                     versionBefore: row.Version, versionAfter: row.Version, before, before,
-                    $"Açılış sayımı dosyasının uygulaması sürdürüldü ({appliedBefore}/{row.LineCount} etiket kayıtlı)");
+                    $"Açılış sayımı dosyasının uygulaması sürdürüldü ({appliedBefore}/{row.LineCount - excludedBefore} etiket kayıtlı)");
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
@@ -163,7 +164,7 @@ public sealed partial class InventoryStore
                     line.Released = true;
             }
 
-            var view = OpeningBatchView(row, appliedPieces: 0);
+            var view = OpeningBatchView(row, appliedPieces: 0, excludedPieces: 0);
             dbContext.Commands.Add(OpeningBatchCommandRow(DecideOpeningBatchCommand, companyId, keyHash, payloadHash, metadata, row.Id, view));
             Audit(metadata, companyId, OpeningBatchEntityType, row.Id,
                 request.Approve ? "inventory.opening-batch.approved.v1" : "inventory.opening-batch.rejected.v1",
@@ -197,8 +198,8 @@ public sealed partial class InventoryStore
         RequireResolvedCompany();
         var row = await dbContext.OpeningBatches.AsNoTracking().SingleOrDefaultAsync(batch => batch.Id == batchId, cancellationToken);
         if (row is null) return null;
-        return (OpeningBatchView(row, await AppliedOpeningPiecesAsync(batchId, cancellationToken)),
-            withLines ? await LinesAsync(batchId, cancellationToken) : []);
+        var (applied, excluded) = await OpeningProgressAsync(row, cancellationToken);
+        return (OpeningBatchView(row, applied, excluded), withLines ? await LinesAsync(batchId, cancellationToken) : []);
     }
 
     /// <summary>The opening counts of these derived ids that the core already recorded (an applied location).</summary>
@@ -228,15 +229,16 @@ public sealed partial class InventoryStore
             return;
         }
 
-        var applied = await AppliedOpeningPiecesAsync(batchId, cancellationToken);
-        var before = JsonSerializer.Serialize(OpeningBatchView(row, applied), Json);
+        var (applied, excluded) = await OpeningProgressAsync(row, cancellationToken);
+        var before = JsonSerializer.Serialize(OpeningBatchView(row, applied, excluded), Json);
         row.ApplyFailureCode = failureCode;
         Audit(metadata, companyContext.CompanyId, OpeningBatchEntityType, row.Id,
             failureCode is null ? "inventory.opening-batch.apply-completed.v1" : "inventory.opening-batch.apply-stopped.v1", "Apply",
-            versionBefore: row.Version, versionAfter: row.Version, before, JsonSerializer.Serialize(OpeningBatchView(row, applied), Json),
+            versionBefore: row.Version, versionAfter: row.Version, before,
+            JsonSerializer.Serialize(OpeningBatchView(row, applied, excluded), Json),
             failureCode is null
-                ? $"Açılış sayımı dosyasının uygulaması tamamlandı ({applied}/{row.LineCount} etiket kayıtlı)"
-                : $"Açılış sayımı dosyasının uygulaması durdu: {failureCode} ({applied}/{row.LineCount} etiket kayıtlı)");
+                ? $"Açılış sayımı dosyasının uygulaması tamamlandı ({applied}/{row.LineCount - excluded} etiket kayıtlı)"
+                : $"Açılış sayımı dosyasının uygulaması durdu: {failureCode} ({applied}/{row.LineCount - excluded} etiket kayıtlı)");
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -249,12 +251,110 @@ public sealed partial class InventoryStore
 
     /// <summary>The label codes a label of the company already holds (the approval's re-validation).</summary>
     internal async Task<IReadOnlySet<string>> ReadTakenLabelCodesAsync(IReadOnlyCollection<string> labelCodes,
+        CancellationToken cancellationToken) =>
+        new HashSet<string>((await ReadLabelCodeHoldersAsync(labelCodes, cancellationToken)).Keys, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The company's labels holding these codes, by code (YOL-D55: the approver opens the conflicting label).</summary>
+    internal async Task<IReadOnlyDictionary<string, Guid>> ReadLabelCodeHoldersAsync(IReadOnlyCollection<string> labelCodes,
         CancellationToken cancellationToken)
     {
         RequireResolvedCompany();
-        return labelCodes.Count == 0 ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : (await dbContext.Labels.AsNoTracking()
-                .Where(row => labelCodes.Contains(row.Code)).Select(row => row.Code).ToListAsync(cancellationToken))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var holders = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        if (labelCodes.Count == 0) return holders;
+        foreach (var label in await dbContext.Labels.AsNoTracking().Where(row => labelCodes.Contains(row.Code))
+                     .Select(row => new { row.Code, row.Id }).ToListAsync(cancellationToken))
+            holders.TryAdd(label.Code, label.Id);
+        return holders;
+    }
+
+    /// <summary>
+    /// YOL-D55: the pending lines of a batch (not excluded, their opening count not recorded), in line order.
+    /// </summary>
+    internal async Task<IReadOnlyList<InventoryOpeningBatchLineRow>> ReadPendingOpeningBatchLinesAsync(Guid batchId,
+        CancellationToken cancellationToken)
+    {
+        RequireResolvedCompany();
+        return await dbContext.OpeningBatchLines.AsNoTracking()
+            .Where(line => line.BatchId == batchId && !line.Released && !dbContext.OpeningCounts.Any(count => count.Id == line.CountId))
+            .OrderBy(line => line.LineNumber).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// YOL-D55 (Sinan 7357891411): an approver, never the submitter, excludes pending lines of an approved batch whose
+    /// application has not completed, with a reason, at the version and hash shown. The lines are released (they stop holding
+    /// their source records and label codes, so a corrected file carries them again), the version moves, and the command
+    /// record and one audit event naming the lines and the reason are written in one transaction. The same key and payload
+    /// replays the first answer; the remaining lines come back for the caller to apply.
+    /// </summary>
+    internal async Task<(InventoryOpeningBatchStoreAnswer Answer, IReadOnlyList<InventoryOpeningBatchLineRow> Lines)> ExcludeOpeningBatchLinesAsync(
+        Guid batchId, ExcludeInventoryOpeningBatchLinesV1 request, InventoryCommandMetadata metadata,
+        Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RequireMetadata(metadata);
+        RequireResolvedCompany();
+        var companyId = companyContext.CompanyId;
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        if (reason is null || reason.Length > 1000) throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.ReasonRequired);
+        var lineNumbers = request.LineNumbers ?? [];
+        if (lineNumbers.Count == 0 || lineNumbers.Distinct().Count() != lineNumbers.Count)
+            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.LinesRequired);
+        var ordered = lineNumbers.Order().ToArray();
+        var keyHash = GenealogyHash(metadata.IdempotencyKey.Trim());
+        var payloadHash = GenealogyPayloadHash(new { batchId, request.ExpectedVersion, request.ContentSha256, Lines = ordered, reason });
+        if (await FindOpeningBatchReplayAsync(ExcludeOpeningBatchLinesCommand, keyHash, payloadHash, metadata.ActorId,
+                freshAuthorityFence, cancellationToken) is { } replay)
+            return (replay, await LinesAsync(batchId, cancellationToken));
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var row = await dbContext.OpeningBatches.SingleOrDefaultAsync(batch => batch.Id == batchId, cancellationToken)
+                ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
+            var (appliedBefore, excludedBefore) = await OpeningProgressAsync(row, cancellationToken);
+            if (row.Status != BatchApproved || appliedBefore + excludedBefore >= row.LineCount)
+                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.NotIncomplete);
+            if (row.Version != request.ExpectedVersion) throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.VersionConflict);
+            if (!string.Equals(row.ContentSha256, request.ContentSha256, StringComparison.Ordinal))
+                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.HashMismatch);
+            // FNS-D23: the preparer never decides what their own file records.
+            if (string.Equals(row.SubmittedBy, metadata.ActorId.Trim(), StringComparison.Ordinal))
+                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.SelfDecision);
+            var pending = await dbContext.OpeningBatchLines
+                .Where(line => line.BatchId == batchId && !line.Released && !dbContext.OpeningCounts.Any(count => count.Id == line.CountId))
+                .ToDictionaryAsync(line => line.LineNumber, cancellationToken);
+            var notPending = ordered.Where(number => !pending.ContainsKey(number)).ToArray();
+            if (notPending.Length > 0)
+                throw new InventoryOpeningBatchException(422, InventoryOpeningBatchCodesV1.LinesInvalid,
+                    [.. notPending.Select(number => new InventoryOpeningBatchIssueV1(number, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotPending))]);
+            var before = JsonSerializer.Serialize(OpeningBatchView(row, appliedBefore, excludedBefore), Json);
+            foreach (var number in ordered) pending[number].Released = true;
+            row.Version = checked(row.Version + 1);
+            var view = OpeningBatchView(row, appliedBefore, excludedBefore + ordered.Length);
+            dbContext.Commands.Add(OpeningBatchCommandRow(ExcludeOpeningBatchLinesCommand, companyId, keyHash, payloadHash, metadata, row.Id, view));
+            Audit(metadata, companyId, OpeningBatchEntityType, row.Id, "inventory.opening-batch.lines-excluded.v1", "Exclude",
+                versionBefore: request.ExpectedVersion, versionAfter: row.Version, before, JsonSerializer.Serialize(view, Json),
+                ExclusionAuditReason(ordered, reason));
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return (new(view, Replayed: false, OriginalCorrelationId: null), await LinesAsync(batchId, cancellationToken));
+        }
+        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || IsUniqueConstraintViolation(exception))
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            dbContext.ChangeTracker.Clear();
+            if (await FindOpeningBatchReplayAsync(ExcludeOpeningBatchLinesCommand, keyHash, payloadHash, metadata.ActorId,
+                    freshAuthorityFence, cancellationToken) is { } winner)
+                return (winner, await LinesAsync(batchId, cancellationToken));
+            throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.VersionConflict, innerException: exception);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            dbContext.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     /// <summary>
@@ -271,9 +371,9 @@ public sealed partial class InventoryStore
         var open = new List<InventoryOpeningBatchViewV1>();
         foreach (var row in rows)
         {
-            var applied = row.Status == BatchApproved ? await AppliedOpeningPiecesAsync(row.Id, cancellationToken) : 0;
-            if (row.Status == BatchApproved && applied >= row.LineCount) continue;
-            open.Add(OpeningBatchView(row, applied));
+            var (applied, excluded) = await OpeningProgressAsync(row, cancellationToken);
+            if (row.Status == BatchApproved && applied + excluded >= row.LineCount) continue;
+            open.Add(OpeningBatchView(row, applied, excluded));
             if (open.Count == take) break;
         }
 
@@ -304,10 +404,26 @@ public sealed partial class InventoryStore
         await dbContext.OpeningBatchLines.AsNoTracking().Where(line => line.BatchId == batchId).OrderBy(line => line.LineNumber)
             .ToListAsync(cancellationToken);
 
-    private async Task<int> AppliedOpeningPiecesAsync(Guid batchId, CancellationToken cancellationToken) =>
-        await dbContext.OpeningBatchLines.AsNoTracking()
-            .Where(line => line.BatchId == batchId && dbContext.OpeningCounts.Any(count => count.Id == line.CountId))
+    /// <summary>
+    /// The batch's progress, derived and never stored: the lines whose opening count is recorded (an excluded line never
+    /// counts, even when its location's count was recorded without it) and, for an approved batch, the excluded lines.
+    /// </summary>
+    private async Task<(int Applied, int Excluded)> OpeningProgressAsync(InventoryOpeningBatchRow row, CancellationToken cancellationToken)
+    {
+        var applied = await dbContext.OpeningBatchLines.AsNoTracking()
+            .Where(line => line.BatchId == row.Id && !line.Released && dbContext.OpeningCounts.Any(count => count.Id == line.CountId))
             .CountAsync(cancellationToken);
+        var excluded = row.Status != BatchApproved ? 0 : await dbContext.OpeningBatchLines.AsNoTracking()
+            .Where(line => line.BatchId == row.Id && line.Released).CountAsync(cancellationToken);
+        return (applied, excluded);
+    }
+
+    /// <summary>The exclusion's audit reason within the audit column (1000): the line numbers, then the approver's reason.</summary>
+    private static string ExclusionAuditReason(IReadOnlyList<int> lines, string reason)
+    {
+        var text = $"Açılış sayımı dosyasından {lines.Count} satır çıkarıldı ({string.Join(", ", lines)}): {reason}";
+        return text.Length <= 1000 ? text : text[..1000];
+    }
 
     private async Task<InventoryOpeningBatchStoreAnswer?> FindOpeningBatchReplayAsync(string command, string keyHash, string payloadHash,
         string actorId, Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken)
@@ -332,7 +448,7 @@ public sealed partial class InventoryStore
             CorrelationId = metadata.CorrelationId.Trim(), RecordedAtUtc = timeProvider.GetUtcNow(),
         };
 
-    private static InventoryOpeningBatchViewV1 OpeningBatchView(InventoryOpeningBatchRow row, int appliedPieces) => new(row.Id,
+    private static InventoryOpeningBatchViewV1 OpeningBatchView(InventoryOpeningBatchRow row, int appliedPieces, int excludedPieces) => new(row.Id,
         row.Status switch
         {
             BatchSubmitted => InventoryOpeningBatchStatusesV1.Submitted,
@@ -342,5 +458,5 @@ public sealed partial class InventoryStore
         },
         row.FileName, row.ContentSha256, row.CountedOn, row.LineCount, row.TotalKg.ToString("0.000", CultureInfo.InvariantCulture),
         row.SubmittedBy, row.SubmittedAtUtc, row.DecidedBy, row.DecidedAtUtc, row.DecisionReason, row.Version, appliedPieces,
-        row.ApplyFailureCode);
+        excludedPieces, row.ApplyFailureCode);
 }

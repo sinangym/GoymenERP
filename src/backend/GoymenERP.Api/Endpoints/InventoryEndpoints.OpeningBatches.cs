@@ -12,12 +12,15 @@ public static partial class InventoryEndpoints
     private const string OpeningBatchRoute = "/api/v1/inventory/opening-batches/{batchId:guid}";
     private const string OpeningBatchDecisionRoute = "/api/v1/inventory/opening-batches/{batchId:guid}/decision";
     private const string OpeningBatchReviewRoute = "/api/v1/inventory/opening-batches/{batchId:guid}/review";
+    private const string OpeningBatchPendingLinesRoute = "/api/v1/inventory/opening-batches/{batchId:guid}/pending-lines";
+    private const string OpeningBatchExclusionsRoute = "/api/v1/inventory/opening-batches/{batchId:guid}/exclusions";
 
     /// <summary>
     /// W5-MIGRASYON/CUTOVER P2-b (YOL-D51, YOL-D54): the opening-count file as a hash-bound batch. Preview and submit name
     /// <see cref="ErpPermissions.InventoryOpeningStockRecord"/>; the whole-batch decision names
     /// <see cref="ErpPermissions.InventoryOpeningStockApprove"/> (registered only; nobody holds it until a human grants it), and so
-    /// do the approver's queue and review read, so deciding never needs the preparer's permission.
+    /// do the approver's queue and review read, so deciding never needs the preparer's permission. YOL-D55: the approver reads
+    /// the pending lines of an approved batch whose application stopped and excludes blocked ones with a reason (approve name).
     /// The file travels as base64 bytes in JSON (the finance CSV import shape). Submit and decide take one canonical
     /// <c>Idempotency-Key</c>; 401/403 are platform problems; 400/404/409/422/503 carry the owner's closed code
     /// (<see cref="InventoryOpeningBatchHttpCodesV1"/>), the correlation id and, for refused lines, the issues.
@@ -187,6 +190,82 @@ public static partial class InventoryEndpoints
             .RequireCompanyContext()
             .RequireAuthorization(ErpPermissions.InventoryOpeningStockApprove)
             .Produces<InventoryOpeningBatchQueueV1>(StatusCodes.Status200OK)
+            .ProducesErpServiceUnavailable([.. InventoryOpeningBatchHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpAuthenticatedProblems();
+
+        endpoints.MapGet(OpeningBatchPendingLinesRoute, async (
+                Guid batchId,
+                HttpContext httpContext,
+                IInventoryOpeningBatchServiceV1 service,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext.Response);
+                try
+                {
+                    return Results.Json(await service.ReadPendingLinesAsync(batchId, cancellationToken), StockCountJson);
+                }
+                catch (InventoryOpeningBatchException exception)
+                {
+                    return OpeningBatchProblem(exception, correlation);
+                }
+                catch (InventoryOpeningServiceException exception)
+                {
+                    return OpeningBatchProblem(new InventoryOpeningBatchException(exception.Status, exception.Code), correlation);
+                }
+            })
+            .WithName("ListInventoryOpeningBatchPendingLinesV1")
+            .WithTags("Inventory")
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.InventoryOpeningStockApprove)
+            .Produces<InventoryOpeningBatchPendingLinesV1>(StatusCodes.Status200OK)
+            .ProducesErpNotFound([.. InventoryOpeningBatchHttpCodesV1.Status404Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpConflict([.. InventoryOpeningBatchHttpCodesV1.Status409Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpServiceUnavailable([.. InventoryOpeningBatchHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpAuthenticatedProblems();
+
+        endpoints.MapPost(OpeningBatchExclusionsRoute, async (
+                Guid batchId,
+                HttpContext httpContext,
+                IInventoryOpeningBatchServiceV1 service,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext.Response);
+                var read = await ReadStockScrapBodyAsync<ExcludeInventoryOpeningBatchLinesV1>(httpContext, correlation, cancellationToken);
+                if (read.Problem is not null) return read.Problem;
+                try
+                {
+                    var excluded = await service.ExcludeLinesAsync(batchId, read.Request!,
+                        StockCountTransport(currentUser, correlation, read.Key, ErpPermissions.InventoryOpeningStockApprove),
+                        cancellationToken);
+                    if (excluded.Replayed) ApplyReplayHeaders(httpContext, excluded.OriginalCorrelationId!);
+                    return Results.Json(excluded.Result, StockCountJson);
+                }
+                catch (InventoryOpeningBatchException exception)
+                {
+                    return OpeningBatchProblem(exception, correlation);
+                }
+                catch (InventoryOpeningServiceException exception)
+                {
+                    return OpeningBatchProblem(new InventoryOpeningBatchException(exception.Status, exception.Code), correlation);
+                }
+            })
+            .WithName("ExcludeInventoryOpeningBatchLinesV1")
+            .WithTags("Inventory")
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.InventoryOpeningStockApprove)
+            .WithIdempotencyContract(StatusCodes.Status200OK)
+            .Accepts<ExcludeInventoryOpeningBatchLinesV1>("application/json")
+            .Produces<InventoryOpeningBatchDecisionResultV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest([.. InventoryOpeningBatchHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpNotFound([.. InventoryOpeningBatchHttpCodesV1.Status404Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpConflict([.. InventoryOpeningBatchHttpCodesV1.Status409Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpUnprocessableEntity([.. InventoryOpeningBatchHttpCodesV1.Status422Codes.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable([.. InventoryOpeningBatchHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
             .ProducesErpAuthenticatedProblems();
 

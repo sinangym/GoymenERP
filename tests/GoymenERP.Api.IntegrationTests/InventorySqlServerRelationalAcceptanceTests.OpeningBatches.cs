@@ -267,6 +267,105 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(52540, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(guard))).Number);
     }
 
+    /// <summary>
+    /// YOL-D55 (Sinan 7357891411) on real SQL: an approved batch whose application stopped lists its pending lines with what
+    /// blocks each now (a label code a single opening count took meanwhile names that label); the submitter cannot exclude,
+    /// an exclusion needs a reason and pending lines at the shown version; another approver excludes the blocked line with a
+    /// reason and the rest is recorded at once in one count (book = count), its replay records nothing more; the excluded
+    /// line releases its source record for a corrected file, one audit event names the lines and the reason, and a completed
+    /// batch is neither listed nor excluded again. SENTETIK codes only.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Opening_batch_pending_lines_show_their_block_and_another_approver_excludes_them_with_a_reason()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        var locationCode = await run.ScalarAsync<string>("SELECT Code FROM organization.Locations WHERE Id = @id", ("@id", location));
+        var codes = new BatchCodes(locationCode, location, ("SYN-OLD-1", Product));
+        var submitter = run.Actor;
+        var approver = Guid.NewGuid();
+        var secondApprover = Guid.NewGuid();
+        var counter = Guid.NewGuid();
+        var file = Csv(locationCode, ("STOKERP", "X-1", "SYN-EXC-1", "SYN-OLD-1", "10"), ("STOKERP", "X-2", "SYN-EXC-2", "SYN-OLD-1", "20"),
+            ("STOKERP", "X-3", "SYN-EXC-3", "SYN-OLD-1", "30.5"));
+
+        InventoryOpeningBatchViewV1 batch;
+        await using (var scope = BatchService(run, submitter, codes))
+        {
+            var preview = await scope.Service.PreviewAsync("SYN-cikarma.csv", file, CountedOn, default);
+            batch = (await scope.Service.SubmitAsync("SYN-cikarma.csv", file, CountedOn, preview.ContentSha256, Metadata(run, "exc-batch", "corr-exc"), default)).View;
+        }
+
+        await using (var scope = BatchService(run, approver, codes, coreLocations: new Locations()))
+        {
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.NotIncomplete), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ReadPendingLinesAsync(batch.BatchId, default))));
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.ApplyRefused), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.DecideAsync(batch.BatchId, new DecideInventoryOpeningBatchV1(true, 1, batch.ContentSha256, null),
+                    Approver(run, approver, "exc-approve"), default))));
+        }
+
+        // Meanwhile a single opening count takes the second line's label code (the race the approval cannot see).
+        var single = OpeningRequest(location, ("SYN-EXC-2", Product, "5"));
+        await using (var scope = BatchService(run, counter, codes))
+            await scope.Counts.RecordAsync(single, Metadata(run, "exc-single", "corr-exc-single") with { ActorId = counter.ToString("D") }, default);
+
+        InventoryOpeningBatchPendingLinesV1 pending;
+        await using (var scope = BatchService(run, secondApprover, codes))
+            pending = await scope.Service.ReadPendingLinesAsync(batch.BatchId, default);
+        Assert.Equal((batch.BatchId, 2L), (pending.BatchId, pending.Version));
+        Assert.Equal([2, 3, 4], pending.Items.Select(item => item.LineNumber));
+        Assert.Equal(("X-2", "SYN-EXC-2", "20.000"), (pending.Items[1].SourceId, pending.Items[1].LabelCode, pending.Items[1].QuantityKg));
+        Assert.Equal([("labelCode", InventoryOpeningBatchCodesV1.LabelCodeTaken, (Guid?)single.Lines[0].LabelId)],
+            pending.Items[1].Blocks.Select(block => (block.Field, block.Code, block.ConflictLabelId)));
+        Assert.All([pending.Items[0], pending.Items[2]], item => Assert.Empty(item.Blocks));
+
+        var exclude = new ExcludeInventoryOpeningBatchLinesV1(2, batch.ContentSha256, [3], "SENTETIK: etiket kodu tekil sayımda kullanıldı");
+        await using (var scope = BatchService(run, submitter, codes))
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.SelfDecision), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ExcludeLinesAsync(batch.BatchId, exclude, Metadata(run, "exc-self", "corr-exc-self"), default))));
+        await using (var scope = BatchService(run, secondApprover, codes))
+        {
+            Assert.Equal((400, InventoryOpeningBatchCodesV1.ReasonRequired), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ExcludeLinesAsync(batch.BatchId, exclude with { Reason = " " }, Approver(run, secondApprover, "exc-no-reason"), default))));
+            Assert.Equal((400, InventoryOpeningBatchCodesV1.LinesRequired), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ExcludeLinesAsync(batch.BatchId, exclude with { LineNumbers = [3, 3] }, Approver(run, secondApprover, "exc-twice"), default))));
+            var notPending = await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ExcludeLinesAsync(batch.BatchId, exclude with { LineNumbers = [3, 9] }, Approver(run, secondApprover, "exc-unknown"), default));
+            Assert.Equal((422, InventoryOpeningBatchCodesV1.LinesInvalid), Batch(notPending));
+            Assert.Equal([(9, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotPending)],
+                notPending.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.VersionConflict), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ExcludeLinesAsync(batch.BatchId, exclude with { ExpectedVersion = 1 }, Approver(run, secondApprover, "exc-stale"), default))));
+
+            var excluded = await scope.Service.ExcludeLinesAsync(batch.BatchId, exclude, Approver(run, secondApprover, "exc"), default);
+            Assert.Equal((InventoryOpeningBatchStatusesV1.Approved, 3L, 2, 1, 2, 2, null, false),
+                (excluded.Result.Batch.Status, excluded.Result.Batch.Version, excluded.Result.Batch.AppliedPieces, excluded.Result.Batch.ExcludedPieces,
+                    excluded.Result.RecordedPieces, excluded.Result.TotalPieces, excluded.Result.Batch.ApplyFailureCode, excluded.Replayed));
+            var replay = await scope.Service.ExcludeLinesAsync(batch.BatchId, exclude, Approver(run, secondApprover, "exc"), default);
+            Assert.Equal((true, "corr-exc", 2), (replay.Replayed, replay.OriginalCorrelationId, replay.Result.RecordedPieces));
+            Assert.Empty((await scope.Service.ListForDecisionAsync(default)).Items);
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.NotIncomplete), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ReadPendingLinesAsync(batch.BatchId, default))));
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.NotIncomplete), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ExcludeLinesAsync(batch.BatchId, exclude with { ExpectedVersion = 3, LineNumbers = [2] },
+                    Approver(run, secondApprover, "exc-late"), default))));
+        }
+
+        // Book = count: the batch's count carries the two remaining pieces; the single count keeps its own.
+        Assert.Equal((2, 3, "45.500"), (await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCounts"),
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE SourceKind = N'inventory.opening-count'"),
+            (await run.ScalarAsync<decimal>("SELECT SUM(QuantityKg) FROM inventory.Balances WHERE LocationId = @location", ("@location", location)))
+                .ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityId = @id AND EventType = N'inventory.opening-batch.lines-excluded.v1' AND Reason LIKE N'%(3): SENTETIK%'",
+            ("@id", batch.BatchId.ToString("D"))));
+        // The excluded line no longer holds its source record: a corrected file carries it again (its label code is the single count's).
+        await using (var scope = BatchService(run, submitter, codes))
+            Assert.Empty((await scope.Service.PreviewAsync("SYN-cikarma-duzeltilmis.csv", Csv(locationCode, ("STOKERP", "X-2", "SYN-EXC-2B", "SYN-OLD-1", "20")),
+                CountedOn, default)).Issues);
+    }
+
     private static (int, string) Batch(InventoryOpeningBatchException exception) => (exception.Status, exception.Code);
 
     private static InventoryCommandMetadata Approver(Run run, Guid approver, string key) =>
@@ -293,13 +392,15 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var active = new Locations((codes.LocationId, InventoryLocationStatus.Active));
         var counts = new InventoryOpeningCommandService(store.DbContext, store.Store, coreLocations ?? active,
             coreProducts ?? new Products(), context, user, authority, TimeProvider.System, new OwnerAccounts());
-        return new BatchScope(store, new InventoryOpeningBatchService(store.Store, counts, codes, batchLocations ?? active, new Products(),
+        return new BatchScope(store, counts, new InventoryOpeningBatchService(store.Store, counts, codes, batchLocations ?? active, new Products(),
             context, user, authority));
     }
 
-    private sealed class BatchScope(StoreScope store, InventoryOpeningBatchService service) : IAsyncDisposable
+    private sealed class BatchScope(StoreScope store, InventoryOpeningCommandService counts, InventoryOpeningBatchService service) : IAsyncDisposable
     {
         public InventoryOpeningBatchService Service => service;
+
+        public InventoryOpeningCommandService Counts => counts;
 
         public ValueTask DisposeAsync() => store.DisposeAsync();
     }
