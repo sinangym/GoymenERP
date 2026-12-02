@@ -69,6 +69,7 @@ public static class OrganizationModuleExtensions
         services.AddScoped<IOrganizationLocationCandidatesV1, OrganizationLocationCandidateReader>();
         services.AddScoped<IOrganizationTransferDestinationCandidatesV1, OrganizationTransferDestinationCandidateReader>();
         services.AddScoped<IOrganizationLocationDisplayReaderV1, OrganizationLocationDisplayReader>();
+        services.AddScoped<IOrganizationLocationCodeReaderV1, OrganizationLocationCodeReader>();
         // KIM-D35: the company's "VKN girilmemiş" mark for modules that issue a VKN-bearing official document.
         services.AddScoped<IOrganizationCompanyTaxIdStatusReaderV1, OrganizationCompanyTaxIdStatusReader>();
         services.AddOrganizationWorkCenterPlanningReferences();
