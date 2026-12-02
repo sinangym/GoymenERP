@@ -767,6 +767,14 @@ app.MapSettingsExchangeRateEndpoints();
 app.MapSettingsManufacturingProfileEndpoints();
 app.MapShellEndpoints();
 
+// W1-ORG/BOOTSTRAP operator command (database migrate --backup-confirmed): applies the owned migrations once and exits;
+// the web host is never started and nothing is seeded. Checked before the
+// development initialisation so the command never runs a seeder, whatever DatabaseStartup:Mode says.
+if (DatabaseCommandLine.IsDatabaseCommand(args))
+{
+    return await DatabaseCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error, CancellationToken.None);
+}
+
 if (!isOpenApiDocumentGeneration
     && databaseStartupMode == DatabaseStartupMode.Initialize
     && (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")))

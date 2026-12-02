@@ -159,7 +159,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
         // Re-fingerprinted for AK-8 (SAT-D433/SAT-D441/SAT-D445): gated source-label supplier return; value from guard_fingerprint.py (759798d7… -> 74df118d…).
         // Train-2 source measured; independent K3 acceptance pending.
-        "58fa8fcda34b719bf3570cf50236c9783967187cec394f1630a21ec304acaeb8";
+        "44a845752b4e0b40e8bdc4c4b2611062b6405eca6a131ee8309dbff6ed5a7182";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -555,7 +555,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 reference-list provider failure: +1 SQL lock-timeout Fact; runtime proof pending.
                 // Source candidate cf039b3eb: measured 92a49f71 -> 5a5c9e8e; semantic K3 acceptance remains pending.
                 // Fresh native permission batch: +1 SQL fact; measured fa1de6ac -> f89d0deb; execution pending.
-                "f89d0deb0895ebb2ed1cd6e7e9b87154aef1faa7b24ed30a23b81955e0a31e1f",
+                // W1-ORG/BOOTSTRAP database migrate command: +2 SQL facts (f89d0deb -> 33caa409).
+                "33caa40992ce6bafa2b68463c11931f209d1fd1227f071ed4d3ca9a33f126baa",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -2214,7 +2215,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (7b8efa68… -> ce4693e5…).
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured 27477bc9 -> 854e9c26; semantic K3 acceptance remains pending.
-                        "7593c7a19e89f8abca71f5babb2950ee82bb3d768d3f9a358d6735d88f46a962",
+                        "12bd8137b613ae5d8cca87ce3df95c8620571fc21904ef0a7a340a34fbe97031",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2263,7 +2264,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (9b3cc6d8… -> 77ddeb88…).
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured 606cf2f8 -> 60822d97; semantic K3 acceptance remains pending.
-                        "60822d972f254f807aedfbb711dc0eb5ace0c1667943120109fbbb2e54d74199",
+                        "907d650ac7472d1636a3046496fa435bdb7ec0067477bdcf4116be688ae2ceb6",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,

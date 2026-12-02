@@ -82,6 +82,20 @@ public static class OrganizationModuleExtensions
         this IServiceProvider services,
         CancellationToken cancellationToken = default)
     {
+        await services.MigrateOrganizationSchemaAsync(cancellationToken);
+        await using var scope = services.CreateAsyncScope();
+        var seeder = scope.ServiceProvider.GetRequiredService<OrganizationDataSeeder>();
+        await seeder.SeedAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Applies only the module's owned migrations, never the development seeder: the production
+    /// <c>database migrate --backup-confirmed</c> operator command (W1-ORG/BOOTSTRAP) and the development initialisation share it.
+    /// </summary>
+    public static async Task MigrateOrganizationSchemaAsync(
+        this IServiceProvider services,
+        CancellationToken cancellationToken = default)
+    {
         await using var scope = services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
 
@@ -93,8 +107,5 @@ public static class OrganizationModuleExtensions
         {
             await dbContext.Database.EnsureCreatedAsync(cancellationToken);
         }
-
-        var seeder = scope.ServiceProvider.GetRequiredService<OrganizationDataSeeder>();
-        await seeder.SeedAsync(cancellationToken);
     }
 }
