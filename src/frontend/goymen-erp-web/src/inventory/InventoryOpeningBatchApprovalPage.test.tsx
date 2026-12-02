@@ -25,7 +25,7 @@ const SHA = 'e'.repeat(64)
 const waiting: OpeningBatchView = {
   batchId: BATCH, status: 'Submitted', fileName: 'SENTETIK-acilis.csv', contentSha256: SHA, countedOn: '2026-12-31',
   lineCount: 3, totalKg: '2242.625', submittedBy: 'SENTETIK-preparer', submittedAtUtc: '2026-12-02T17:00:00+00:00',
-  decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1,
+  decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, applyFailureCode: null,
 }
 const clients: QueryClient[] = []
 
@@ -60,7 +60,7 @@ describe('InventoryOpeningBatchApprovalPage (P2-b approver queue)', () => {
 
   it('opens a waiting batch on the review route and approves it at the shown version and hash', async () => {
     vi.mocked(decideOpeningBatch).mockResolvedValue({ type: 'applied', replayed: false, response: {
-      batch: { ...waiting, status: 'Approved', decidedBy: 'SENTETIK-approver', decidedAtUtc: '2026-12-02T18:00:00Z', version: 2 },
+      batch: { ...waiting, status: 'Approved', decidedBy: 'SENTETIK-approver', decidedAtUtc: '2026-12-02T18:00:00Z', version: 2, appliedPieces: 3 },
       recordedPieces: 3, totalPieces: 3 } })
     const user = mount()
     await user.click(await screen.findByRole('button', { name: 'İncele' }))
@@ -87,6 +87,35 @@ describe('InventoryOpeningBatchApprovalPage (P2-b approver queue)', () => {
     await user.click(screen.getByRole('button', { name: 'Partiyi reddet' }))
     expect(await screen.findByText('Ret için gerekçe yazın.')).toBeTruthy()
     expect(vi.mocked(decideOpeningBatch).mock.calls[1][2]).toEqual({ approve: false, expectedVersion: 1, contentSha256: SHA, reason: null })
+  })
+
+  it('shows the lines a stale approval names and keeps the batch decidable', async () => {
+    vi.mocked(decideOpeningBatch).mockResolvedValue({ type: 'failed', status: 409, code: 'inventory_opening_batch_stale', replayed: false,
+      issues: [{ lineNumber: 2, field: 'locationCode', code: 'location_inactive' }] })
+    const user = mount()
+    await user.click(await screen.findByRole('button', { name: 'İncele' }))
+    await user.click(await screen.findByRole('button', { name: 'Partiyi onayla ve stoka kaydet' }))
+    expect(await screen.findByText(/bazı satırlar artık kaydedilemez/)).toBeTruthy()
+    expect(screen.getByRole('table', { name: 'Engel olan satırlar' }).textContent).toContain('Lokasyon pasif.')
+    expect(scenario.report).not.toHaveBeenCalled()
+  })
+
+  it('lists an approved batch whose application stopped and continues it at the approved version', async () => {
+    const stopped: OpeningBatchView = { ...waiting, status: 'Approved', decidedBy: 'SENTETIK-first-approver',
+      decidedAtUtc: '2026-12-02T18:00:00Z', version: 2, appliedPieces: 1, applyFailureCode: 'inventory_product_ineligible' }
+    vi.mocked(fetchOpeningBatchQueue).mockResolvedValue({ type: 'ok-single', data: { items: [stopped] } })
+    vi.mocked(fetchOpeningBatchForReview).mockResolvedValue({ type: 'ok-single', data: stopped })
+    vi.mocked(decideOpeningBatch).mockResolvedValue({ type: 'applied', replayed: false, response: {
+      batch: { ...stopped, appliedPieces: 3, applyFailureCode: null }, recordedPieces: 3, totalPieces: 3 } })
+    const user = mount()
+    expect(await screen.findByText('Uygulama tamamlanmadı')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'İncele' }))
+    expect(await screen.findByText(/3 parçanın 1 tanesi stoka kaydedildi/)).toBeTruthy()
+    expect(screen.getByText('Ürün kartı onaydan sonra değişti veya stokta izlenemiyor.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Partiyi reddet' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Uygulamayı sürdür' }))
+    expect(await screen.findByText('Parti onaylandı; 3 parça açılış stoku olarak kaydedildi.')).toBeTruthy()
+    expect(vi.mocked(decideOpeningBatch).mock.calls[0][2]).toEqual({ approve: true, expectedVersion: 2, contentSha256: SHA, reason: null })
   })
 
   it('rejects with the typed reason and resends a lost answer with the same key', async () => {

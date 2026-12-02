@@ -17,7 +17,7 @@ function view(overrides: Record<string, unknown> = {}) {
   return {
     batchId: BATCH, status: 'Submitted', fileName: FILE.fileName, contentSha256: SHA, countedOn: FILE.countedOn,
     lineCount: 2, totalKg: '10.500', submittedBy: 'SENTETIK-a', submittedAtUtc: '2026-12-02T17:00:00+00:00',
-    decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, ...overrides,
+    decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, applyFailureCode: null, ...overrides,
   }
 }
 
@@ -84,12 +84,15 @@ describe('opening batch API client (P2-b)', () => {
     })
     vi.stubGlobal('fetch', respond(409, { code: 'inventory_opening_batch_hash_mismatch' }))
     expect(await submitOpeningBatch(COMPANY, FILE, SHA, 'k')).toMatchObject({ type: 'failed', status: 409, code: 'inventory_opening_batch_hash_mismatch', issues: [] })
+    vi.stubGlobal('fetch', respond(409, { code: 'inventory_opening_batch_stale', issues: [{ lineNumber: 2, field: 'locationCode', code: 'location_inactive' }] }))
+    expect(await decideOpeningBatch(COMPANY, BATCH, { approve: true, expectedVersion: 1, contentSha256: SHA, reason: null }, 'k')).toMatchObject({
+      type: 'failed', status: 409, code: 'inventory_opening_batch_stale', issues: [{ lineNumber: 2, field: 'locationCode', code: 'location_inactive' }] })
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')))
     expect((await submitOpeningBatch(COMPANY, FILE, SHA, 'k')).type).toBe('unknown')
   })
 
   it('decides at the shown version and hash: 200 without replay headers is the first apply', async () => {
-    const decided = { batch: view({ status: 'Approved', decidedBy: 'SENTETIK-b', decidedAtUtc: '2026-12-02T18:00:00Z', version: 2 }), recordedPieces: 2, totalPieces: 2 }
+    const decided = { batch: view({ status: 'Approved', decidedBy: 'SENTETIK-b', decidedAtUtc: '2026-12-02T18:00:00Z', version: 2, appliedPieces: 2 }), recordedPieces: 2, totalPieces: 2 }
     const fetchMock = respond(200, decided)
     vi.stubGlobal('fetch', fetchMock)
     const decision = { approve: true, expectedVersion: 1, contentSha256: SHA, reason: null }
@@ -106,12 +109,15 @@ describe('opening batch API client (P2-b)', () => {
     expect(await decideOpeningBatch(COMPANY, BATCH, decision, 'k-4')).toMatchObject({ type: 'failed', status: 403 })
   })
 
-  it('reads the approver queue on its own route and fails closed on a decided item', async () => {
+  it('reads the approver queue on its own route and fails closed on a completed approval', async () => {
     const fetchMock = respond(200, { items: [view()] })
     vi.stubGlobal('fetch', fetchMock)
     expect((await fetchOpeningBatchQueue(COMPANY)).type).toBe('ok-single')
     expect((fetchMock.mock.calls[0] as [string])[0]).toBe(`${INVENTORY_OPENING_BATCHES_PATH}/review-queue`)
-    vi.stubGlobal('fetch', respond(200, { items: [view({ status: 'Approved', decidedBy: 'x', decidedAtUtc: '2026-12-02T18:00:00Z' })] }))
+    // A completed approval is never in the queue; an unfinished one is.
+    vi.stubGlobal('fetch', respond(200, { items: [view({ status: 'Approved', decidedBy: 'x', decidedAtUtc: '2026-12-02T18:00:00Z', appliedPieces: 2 })] }))
     expect(await fetchOpeningBatchQueue(COMPANY)).toEqual({ type: 'malformed' })
+    vi.stubGlobal('fetch', respond(200, { items: [view({ status: 'Approved', decidedBy: 'x', decidedAtUtc: '2026-12-02T18:00:00Z', appliedPieces: 1 })] }))
+    expect((await fetchOpeningBatchQueue(COMPANY)).type).toBe('ok-single')
   })
 })

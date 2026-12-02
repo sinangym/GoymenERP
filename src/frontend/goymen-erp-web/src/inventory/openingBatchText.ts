@@ -55,6 +55,17 @@ export const OPENING_BATCH_TEXT = {
   rejectedResult: 'Parti reddedildi; stoka hiçbir şey yazılmadı.',
   decisionReplay: 'Bu karar aynı anahtarla daha önce kaydedilmişti.',
   unknownOutcome: 'Sonuç bilinmiyor (bağlantı veya sunucu yanıtı). Aynı anahtarla yeniden göndermek güvenlidir.',
+  appliedLabel: 'Kaydedilen parça',
+  applyFailureLabel: 'Uygulama durdu',
+  incompleteTitle: 'Uygulama tamamlanmadı',
+  incompleteDetail: (applied: number, total: number) =>
+    `Parti onaylandı ancak ${total} parçanın ${applied} tanesi stoka kaydedildi. Engel giderildikten sonra uygulamayı sürdürün.`,
+  continueAction: 'Uygulamayı sürdür',
+  refusedLinesTitle: 'Engel olan satırlar',
+  subjectBatch: 'açılış partisi',
+  subjectQueue: 'açılış partisi onayları',
+  noCompany: 'Yetkili tek şirket bağlamı seçilmeden açılış stoku kullanılamaz.',
+  linesSummary: (lines: number, kg: string) => `${lines} satır · ${kg} kg`,
 } as const
 
 export const OPENING_BATCH_STATUS_TEXT: Readonly<Record<OpeningBatchStatus, string>> = {
@@ -94,6 +105,17 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   quantity_invalid: 'Kg pozitif ve en çok 3 ondalıklı olmalı.',
   base_unit_not_supported: 'Temel birimli açılış bu sürümde desteklenmiyor.',
   owner_party_not_supported: 'Müşteri malı açılışı bu sürümde desteklenmiyor.',
+  // The opening-count core's refusals while applying an approved batch (a race after the approval's re-validation).
+  inventory_location_not_found: 'Lokasyon artık bu şirkette yok.',
+  inventory_location_inactive: 'Lokasyon onaydan sonra pasifleşti.',
+  inventory_location_external: 'Lokasyon dış lokasyon olarak işaretlendi.',
+  inventory_product_ineligible: 'Ürün kartı onaydan sonra değişti veya stokta izlenemiyor.',
+  inventory_label_code_taken: 'Etiket kodu onaydan sonra başka bir etikete verildi.',
+  inventory_label_conflict: 'Etiket kimliği başka bir kayıtla çakışıyor.',
+  inventory_lot_conflict: 'Lot kimliği başka bir kayıtla çakışıyor.',
+  inventory_opening_conflict: 'Aynı sayım farklı içerikle kaydedilmiş.',
+  inventory_duplicate_source: 'Aynı kaynak hareketi daha önce kaydedilmiş.',
+  inventory_label_already_in_stock: 'Etiket zaten stokta.',
 }
 
 /** Whole-request refusal codes (`InventoryOpeningBatchHttpCodesV1`). */
@@ -109,6 +131,8 @@ export const OPENING_BATCH_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   inventory_opening_batch_version_conflict: 'Parti siz bakarken değişti; listeyi yenileyin.',
   inventory_opening_batch_already_decided: 'Bu partiye zaten karar verilmiş.',
   inventory_opening_batch_self_decision: 'Kendi gönderdiğiniz partiye karar veremezsiniz.',
+  inventory_opening_batch_stale: 'Dosya gönderildikten sonra bazı satırlar artık kaydedilemez; partiyi reddedin ve düzeltilmiş dosyayı yükletin.',
+  inventory_opening_batch_apply_refused: 'Parti onaylandı ancak stoka kaydedilirken bir lokasyonda engel çıktı; engel giderilince uygulamayı sürdürün.',
   source_already_loaded: 'Dosyadaki bir kaynak kaydı bu arada yüklendi; yeniden önizleyin.',
   idempotency_conflict: 'Aynı istek anahtarı farklı içerikle kullanılmış; formu yenileyin.',
   validation_failed: 'İstek biçimi geçersiz.',

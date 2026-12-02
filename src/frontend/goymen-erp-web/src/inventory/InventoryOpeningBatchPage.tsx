@@ -22,7 +22,7 @@ export function InventoryOpeningBatchPage() {
   const shell = useShellState()
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
   if (companyId === null) {
-    return <div className={styles.page}><p role="alert">Yetkili tek şirket bağlamı seçilmeden açılış stoku kullanılamaz.</p></div>
+    return <div className={styles.page}><p role="alert">{T.noCompany}</p></div>
   }
   return <OpeningBatchUpload key={`${companyId}::${shell.sessionEpoch}`} companyId={companyId} />
 }
@@ -105,7 +105,7 @@ function OpeningBatchUpload({ companyId }: { readonly companyId: string }) {
       ? <section className={styles.successCard} role="status">
         <h2>{T.submittedTitle}</h2>
         {phase.replayed ? <p>{T.submittedReplay}</p> : null}
-        <p>{phase.batch.fileName} · {phase.batch.lineCount} satır · {phase.batch.totalKg} kg</p>
+        <p>{phase.batch.fileName} · {T.linesSummary(phase.batch.lineCount, phase.batch.totalKg)}</p>
         <Link className={styles.primaryLink} to={inventoryOpeningBatchPath(phase.batch.batchId)}>{T.openBatch}</Link>
       </section>
       : <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void preview() }}>

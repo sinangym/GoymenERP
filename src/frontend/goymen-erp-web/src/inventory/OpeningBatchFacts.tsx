@@ -1,5 +1,5 @@
 import type { OpeningBatchView } from './openingBatchContract'
-import { OPENING_BATCH_STATUS_TEXT, OPENING_BATCH_TEXT as T } from './openingBatchText'
+import { OPENING_BATCH_STATUS_TEXT, OPENING_BATCH_TEXT as T, openingBatchIssueText } from './openingBatchText'
 import styles from './inventory.module.css'
 
 /** The stored batch as facts; every value is the server's decoded record, nothing is recomputed. */
@@ -16,5 +16,7 @@ export function OpeningBatchFacts({ batch }: { readonly batch: OpeningBatchView 
     {batch.decidedBy === null ? null : <div><dt>{T.decidedByLabel}</dt><dd className={styles.mono}>{batch.decidedBy}</dd></div>}
     {batch.decidedAtUtc === null ? null : <div><dt>{T.decidedAtLabel}</dt><dd>{batch.decidedAtUtc}</dd></div>}
     {batch.decisionReason === null ? null : <div><dt>{T.reasonLabel}</dt><dd>{batch.decisionReason}</dd></div>}
+    {batch.status === 'Approved' ? <div><dt>{T.appliedLabel}</dt><dd>{batch.appliedPieces} / {batch.lineCount}</dd></div> : null}
+    {batch.applyFailureCode === null ? null : <div><dt>{T.applyFailureLabel}</dt><dd>{openingBatchIssueText(batch.applyFailureCode)}</dd></div>}
   </dl>
 }

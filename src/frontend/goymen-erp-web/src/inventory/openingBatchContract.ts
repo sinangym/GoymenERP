@@ -42,6 +42,15 @@ export interface OpeningBatchView {
   readonly decidedAtUtc: string | null
   readonly decisionReason: string | null
   readonly version: number
+  /** Lines whose opening count is recorded (derived on the server from the recorded counts). */
+  readonly appliedPieces: number
+  /** The opening-count core's refusal code when applying an approved batch stopped; only an approved batch carries it. */
+  readonly applyFailureCode: string | null
+}
+
+/** An approved batch whose application has not recorded every line yet; any approver but the submitter continues it. */
+export function isApplicationIncomplete(batch: OpeningBatchView): boolean {
+  return batch.status === 'Approved' && batch.appliedPieces < batch.lineCount
 }
 
 export interface OpeningBatchQueue {
@@ -122,7 +131,7 @@ function list<T>(value: unknown, decode: (item: unknown) => T | null): T[] | nul
   return items.some((item) => item === null) ? null : items as T[]
 }
 
-/** The issues of a refused file, from a 422 problem body; an absent list is empty, a malformed one is null. */
+/** The issues of a refused file or approval, from a 409/422 problem body; an absent list is empty, a malformed one is null. */
 export function decodeOpeningBatchProblemIssues(body: unknown): readonly OpeningBatchIssue[] | null {
   const source = record(body)
   if (source === null || !Object.prototype.hasOwnProperty.call(source, 'issues')) return []
@@ -148,7 +157,7 @@ export function decodeOpeningBatchView(value: unknown): OpeningBatchView | null 
   const source = record(value)
   if (source === null || !exact(source, [
     'batchId', 'status', 'fileName', 'contentSha256', 'countedOn', 'lineCount', 'totalKg', 'submittedBy',
-    'submittedAtUtc', 'decidedBy', 'decidedAtUtc', 'decisionReason', 'version',
+    'submittedAtUtc', 'decidedBy', 'decidedAtUtc', 'decisionReason', 'version', 'appliedPieces', 'applyFailureCode',
   ])) return null
   if (!guid(source.batchId) || !STATUSES.includes(source.status as OpeningBatchStatus) || !text(source.fileName) ||
     typeof source.contentSha256 !== 'string' || !SHA256.test(source.contentSha256) || !isDateOnly(source.countedOn) ||
@@ -160,11 +169,16 @@ export function decodeOpeningBatchView(value: unknown): OpeningBatchView | null 
   if (decided ? !text(source.decidedBy) || !instant(source.decidedAtUtc) : source.decidedBy !== null || source.decidedAtUtc !== null) return null
   if (status === 'Rejected' ? !text(source.decisionReason) : source.decisionReason !== null && !text(source.decisionReason)) return null
   if (decided && source.decidedBy === source.submittedBy) return null
+  // Only an approved batch records pieces or carries an apply failure; never more pieces than lines.
+  if (!count(source.appliedPieces, 0) || source.appliedPieces > source.lineCount) return null
+  if (status !== 'Approved' && source.appliedPieces !== 0) return null
+  if (source.applyFailureCode !== null && (status !== 'Approved' || !text(source.applyFailureCode))) return null
   return {
     batchId: source.batchId, status, fileName: source.fileName, contentSha256: source.contentSha256,
     countedOn: source.countedOn, lineCount: source.lineCount, totalKg: source.totalKg, submittedBy: source.submittedBy,
     submittedAtUtc: source.submittedAtUtc, decidedBy: (source.decidedBy as string | null), decidedAtUtc: (source.decidedAtUtc as string | null),
-    decisionReason: (source.decisionReason as string | null), version: source.version,
+    decisionReason: (source.decisionReason as string | null), version: source.version, appliedPieces: source.appliedPieces,
+    applyFailureCode: (source.applyFailureCode as string | null),
   }
 }
 
@@ -172,7 +186,8 @@ export function decodeOpeningBatchQueue(value: unknown): OpeningBatchQueue | nul
   const source = record(value)
   if (source === null || !exact(source, ['items'])) return null
   const items = list(source.items, decodeOpeningBatchView)
-  if (items === null || items.some((item) => item.status !== 'Submitted')) return null
+  // The queue holds waiting batches and approved ones whose application has not completed.
+  if (items === null || items.some((item) => item.status !== 'Submitted' && !isApplicationIncomplete(item))) return null
   if (new Set(items.map((item) => item.batchId.toLowerCase())).size !== items.length) return null
   return { items }
 }
@@ -182,8 +197,10 @@ export function decodeOpeningBatchDecisionResult(value: unknown): OpeningBatchDe
   if (source === null || !exact(source, ['batch', 'recordedPieces', 'totalPieces'])) return null
   const batch = decodeOpeningBatchView(source.batch)
   if (batch === null || batch.status === 'Submitted' || !count(source.recordedPieces, 0) || !count(source.totalPieces, 0)) return null
-  // An approval records every piece of the batch; a rejection records none.
-  if (batch.status === 'Approved' ? source.recordedPieces !== source.totalPieces || source.totalPieces !== batch.lineCount
+  // A completed approval has recorded every piece of the batch; a rejection records none.
+  if (batch.status === 'Approved'
+    ? source.recordedPieces !== source.totalPieces || source.totalPieces !== batch.lineCount || batch.appliedPieces !== batch.lineCount
+      || batch.applyFailureCode !== null
     : source.recordedPieces !== 0 || source.totalPieces !== 0) return null
   return { batch, recordedPieces: source.recordedPieces, totalPieces: source.totalPieces }
 }

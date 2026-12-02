@@ -16,11 +16,11 @@ function view(overrides: Record<string, unknown> = {}): Record<string, unknown> 
   return {
     batchId: BATCH, status: 'Submitted', fileName: 'SENTETIK-acilis.csv', contentSha256: SHA, countedOn: '2026-12-31',
     lineCount: 3, totalKg: '2242.625', submittedBy: SUBMITTER, submittedAtUtc: '2026-12-02T17:00:00.1234567+00:00',
-    decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, ...overrides,
+    decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, applyFailureCode: null, ...overrides,
   }
 }
 
-const approved = () => view({ status: 'Approved', decidedBy: APPROVER, decidedAtUtc: '2026-12-02T18:00:00Z', version: 2 })
+const approved = () => view({ status: 'Approved', decidedBy: APPROVER, decidedAtUtc: '2026-12-02T18:00:00Z', version: 2, appliedPieces: 3 })
 
 describe('opening batch decoders (P2-b, fail closed)', () => {
   it('reads a preview with its per-location totals and per-line issues exactly', () => {
@@ -62,10 +62,20 @@ describe('opening batch decoders (P2-b, fail closed)', () => {
     expect(decodeOpeningBatchView(missing)).toBeNull()
   })
 
-  it('accepts only waiting, distinct batches in the approver queue', () => {
+  it('reads the applied pieces and an apply failure only where an approval can carry them', () => {
+    expect(decodeOpeningBatchView(view({ ...approved(), appliedPieces: 1, applyFailureCode: 'inventory_product_ineligible' }))?.applyFailureCode)
+      .toBe('inventory_product_ineligible')
+    expect(decodeOpeningBatchView(view({ appliedPieces: 1 }))).toBeNull()
+    expect(decodeOpeningBatchView(view({ applyFailureCode: 'inventory_product_ineligible' }))).toBeNull()
+    expect(decodeOpeningBatchView({ ...approved(), appliedPieces: 4 })).toBeNull()
+    expect(decodeOpeningBatchView({ ...approved(), appliedPieces: -1 })).toBeNull()
+  })
+
+  it('accepts only waiting batches and unfinished approvals, distinct, in the approver queue', () => {
     expect(decodeOpeningBatchQueue({ items: [view()] })?.items).toHaveLength(1)
     expect(decodeOpeningBatchQueue({ items: [] })?.items).toEqual([])
     expect(decodeOpeningBatchQueue({ items: [approved()] })).toBeNull()
+    expect(decodeOpeningBatchQueue({ items: [{ ...approved(), appliedPieces: 1 }] })?.items).toHaveLength(1)
     expect(decodeOpeningBatchQueue({ items: [view(), view()] })).toBeNull()
     expect(decodeOpeningBatchQueue({ items: [view()], next: null })).toBeNull()
   })
@@ -73,6 +83,7 @@ describe('opening batch decoders (P2-b, fail closed)', () => {
   it('reads a decision result only when an approval recorded every piece and a rejection none', () => {
     expect(decodeOpeningBatchDecisionResult({ batch: approved(), recordedPieces: 3, totalPieces: 3 })?.recordedPieces).toBe(3)
     expect(decodeOpeningBatchDecisionResult({ batch: approved(), recordedPieces: 2, totalPieces: 3 })).toBeNull()
+    expect(decodeOpeningBatchDecisionResult({ batch: { ...approved(), appliedPieces: 2 }, recordedPieces: 3, totalPieces: 3 })).toBeNull()
     const rejected = view({ status: 'Rejected', decidedBy: APPROVER, decidedAtUtc: '2026-12-02T18:00:00Z', decisionReason: 'SENTETIK', version: 2 })
     expect(decodeOpeningBatchDecisionResult({ batch: rejected, recordedPieces: 0, totalPieces: 0 })?.batch.status).toBe('Rejected')
     expect(decodeOpeningBatchDecisionResult({ batch: rejected, recordedPieces: 3, totalPieces: 3 })).toBeNull()

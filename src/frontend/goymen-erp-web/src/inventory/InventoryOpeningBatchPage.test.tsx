@@ -30,7 +30,7 @@ function preview(issues: OpeningBatchPreview['issues'] = []): OpeningBatchPrevie
 const stored: OpeningBatchView = {
   batchId: BATCH, status: 'Submitted', fileName: 'SENTETIK-acilis.csv', contentSha256: SHA, countedOn: '2026-12-31',
   lineCount: 2, totalKg: '10.500', submittedBy: 'SENTETIK-actor', submittedAtUtc: '2026-12-02T17:00:00+00:00',
-  decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1,
+  decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, applyFailureCode: null,
 }
 
 async function chooseAndPreview() {

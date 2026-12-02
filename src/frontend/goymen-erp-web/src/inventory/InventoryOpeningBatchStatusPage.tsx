@@ -38,7 +38,7 @@ function OpeningBatchStatus({ namespace }: { readonly namespace: string | null }
     },
   })
   if (companyId === null || namespace === null) {
-    return <div className={styles.page}><StateBlock state={{ kind: 'no-authorized-company' }} subject="açılış partisi" /></div>
+    return <div className={styles.page}><StateBlock state={{ kind: 'no-authorized-company' }} subject={T.subjectBatch} /></div>
   }
   const state = (query.isPending ? { kind: 'initial-loading' } : classifyOutcome(query.data ?? { type: 'malformed' })) as RemoteViewState<OpeningBatchView>
   return <div className={styles.page}>
@@ -48,6 +48,6 @@ function OpeningBatchStatus({ namespace }: { readonly namespace: string | null }
     </header>
     {state.kind === 'ready'
       ? <OpeningBatchFacts batch={state.data} />
-      : <StateBlock state={state} subject="açılış partisi" onRetry={() => void query.refetch()} />}
+      : <StateBlock state={state} subject={T.subjectBatch} onRetry={() => void query.refetch()} />}
   </div>
 }

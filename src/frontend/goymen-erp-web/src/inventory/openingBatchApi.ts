@@ -128,7 +128,7 @@ async function command<T>(
       : { type: 'applied', response: decoded, replayed: isReplay }
   }
   if ([400, 401, 403, 404, 409, 415, 422].includes(response.status)) {
-    const issues = response.status === 422 ? decodeOpeningBatchProblemIssues(body) : []
+    const issues = response.status === 409 || response.status === 422 ? decodeOpeningBatchProblemIssues(body) : []
     if (issues === null) return { type: 'unknown', reason: 'undecodable' }
     return { type: 'failed', status: response.status, code: problemCode(body), replayed, issues }
   }
