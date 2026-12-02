@@ -85,6 +85,25 @@ bağımsız exact-head review ister.
 - Açılış sayımı bugün tek yetkili kullanıcıyla yapılıyor (karar A, #66 5738113623 §2). YOL-D51 açılış dosyası için ayrı
   onaylayan ister; batch akışı bunu ekler, tekil sayım komutu değişmez.
 
+## P2-b uygulama planı
+
+- Okuma uçları: `IOrganizationLocationCodeReaderV1` (lokasyon kodu → kimlik, aktif/dış) ve
+  `IProductLegacyCodeResolverV1` (eski kod → kart kimliği, kod, güncel sürüm, yaşam döngüsü; operasyonel seçim okuma izni;
+  Ürün çalışma zamanı kapalıyken 503). İkisi de yalnız okur.
+- Tablolar (inventory şeması, ileri düzeltmeli Down): `OpeningBatches` (şirket, kimlik, tür, durum, dosya adı, içerik
+  SHA-256, satır sayısı, toplam kg, sayım tarihi, hazırlayan/zaman, karar veren/zaman/gerekçe, sürüm, korelasyon) ve
+  `OpeningBatchLines` (şirket, batch, satır no, kaynak sistem, kaynak kimliği, lokasyon, etiket ve lot kimliği
+  belirlenimli, etiket kodu, döküm/bobin, ürün kimliği ve sürümü, kg, sayım kimliği). Şirket içinde
+  (kaynak sistem, kaynak kimliği) tekil (DEC-MIG-001).
+- Akış: önizleme (dosya ayrıştırma, kod çözme, ürün stok uygunluğu, kalite raporu; yazma yok) → gönderme (aynı içerik
+  hash'iyle yeniden denetim, batch Submitted, audit, idempotency) → karar (ayrı izin `inventory.opening-stock.approve`,
+  hazırlayan ≠ onaylayan, beklenen sürüm ve içerik hash'i) → onayda lokasyon başına mevcut sayım çekirdeği belirlenimli
+  sayım kimliği ve idempotency anahtarıyla çağrılır; yarıda kalan uygulama aynı kararla güvenle sürdürülür.
+- Mevcut `InventoryOpeningCommandService.RecordAsync` davranışı değişmez; çekirdeği izin adını parametre alacak şekilde
+  ayrılır (tekil yol `opening-stock.record`, batch uygulaması `opening-stock.approve`, kaynak kanal `Import`).
+- Not: Ürün stok uygunluğu, onaylı ürün ailesi verisi yayımlanana kadar her seçimi 503 ile reddediyor
+  (`ProductStockEligibilityService`); bu, açılış sayımının gerçek veriyle uygulanması için bir veri ön koşuludur (Q-UNITS).
+
 ## Açık kalanlar
 
 - `Q-CUTOVER`: açılış tarihi, kaynak sistem listesi, RPO/RTO, geçiş ve destek sorumluları, fark toleransı.
