@@ -4589,7 +4589,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.IncomingInvoices.cs"] =
                     // Re-fingerprinted for AK-3b (SAT-D436 TK6): +ReadOrderInvoiceSharesAsync, an untracked company-filtered read of the order's invoice revisions and receipt bindings (no write, no lock, no new bypass token); value from guard_fingerprint.py (a99b3fca… -> ef173cda…).
                 // Source candidate cf039b3eb: measured ef173cda -> e3d49317; semantic K3 acceptance remains pending.
-                    new("577495faed3c9e35d52ad5b9cf4692862a48de3b704cca95a68c05d6bc02dc3e",
+                // PR #1210 YOL-D48: the native match flushes audit through its transactional writer; counts unchanged (577495fa -> 16db6c6d).
+                    new("16db6c6d48218dcd25a29cc2b66100be6cf56dbee4fec279104c5327b75c8318",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["GetDbConnection"] = 1,
