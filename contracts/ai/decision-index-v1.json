@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "5f6e3b3502c08eec1fd8db0626c6c8be199aa06364d3590a4b9d4958454d7cf9",
+ "source_set_sha256": "02a0b7137618542389516f13441aaaa4cc38318f30e692b895caea4fd42f51fe",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -916,6 +916,11 @@
    "sha256": "cbfdea1f3c2cfcee5de8b6570002b3f21b5d7b60ba9ecdf3f189c67ff8ef221e"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
+   "kind": "sinan_kararlari",
+   "sha256": "7f8a42fc246524da00c23f23ed2b468cea842cf4f173bd84281e238681075caf"
+  },
+  {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_PR1210.md",
    "kind": "sinan_kararlari",
    "sha256": "6991e02f8ea3570f288d70c2f276ec1e65f1876f0de34b460b8df1b6894dd052"
@@ -936,11 +941,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1502,
+  "record_count": 1509,
   "conflict_count": 0,
   "ambiguous_relation_count": 25,
   "status_counts": {
-   "kilitli": 1473,
+   "kilitli": 1480,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -949,16 +954,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1357,
+   "sinan_karari": 1364,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 207,
-  "masked_record_count": 207,
+  "personal_data_candidate_count": 208,
+  "masked_record_count": 208,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1277,
-   "yerel_kalir": 225
+   "bulut_uygun_aday": 1283,
+   "yerel_kalir": 226
   }
  },
  "records": [
@@ -48152,6 +48157,217 @@
    "scope": {
     "area": "Geçmiş tarihli borç ve alacak yaşlandırmasının tarihleri",
     "affected": "WP14, Finance tarihli açık kalem okuması, rapor tamlık kanıtı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D49",
+   "kind": "sinan_karari",
+   "title": "Rapor dışa aktarımında kaynak durumu (YOL-D45'i tamamlar)",
+   "text": "Bir rapor sayfasının CSV/XLSX dışa aktarımı, ekranda gösterilen kaynak durumu notlarını (ör. yaşlandırılmayan temel birimli pozisyon sayısı) dosyada da taşır; not yoksa dosya yalnız tablodur. #1209 main'e girdikten sonra uygulanır. Uygulama ayrıntısı (geri alınabilir): notların dosyadaki yeri ve biçimi.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
+    "line": 23
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Rapor dışa aktarımında kaynak durumu (YOL-D45'i tamamlar)",
+    "affected": "`ReportingFileWritersV1`, `ReportingServiceV1.ExportAsync`"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D50",
+   "kind": "sinan_karari",
+   "title": "İlk kurulum referansı (kurulum rehberi S5)",
+   "text": "Boş veritabanında ilk şirketler ve Sistem Yöneticisi rol tanımı, [KİŞİ] onaylı bir dosyadan tek seferlik operatör komutuyla yüklenir. Komut dosyayı denetler, kayıtlı farklı veri veya dosyanın adlandırmadığı şirket/rol varsa reddeder, aynı dosyanın tekrarında değişiklik yapmaz ve hiçbir rol atamaz; ilk kişi mevcut kurucu komutuyla oluşturulur. Dosyanın içeriği (şirket kimlikleri, GIN yer tutucusunun durumu, ROL-D6 izin listesi) ayrıca [KİŞİ] onayıyla hazırlanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
+    "line": 24
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İlk kurulum referansı (kurulum rehberi S5)",
+    "affected": "`setup initial-reference`, `OrganizationInitialReferenceV1`, `IdentityInitialReferenceV1`, kurulum rehberi 4.5"
+   },
+   "references": [
+    "ROL-D6"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "AI-D59",
+   "kind": "sinan_karari",
+   "title": "AI-D58 üç Work komutunda onay (AI-D25'i bu üç komut için netleştirir)",
+   "text": "Yalnız görev oluşturma, mevcut kayda not ekleme ve kişisel görevi tamamlama komutlarında, komutu isteyen yetkili kişi AI'ın gösterdiği somut önizlemeyi kendisi onaylayabilir. Diğer bütün AI komutlarında ikinci kişi kuralı ve AI-D25 kapalı listesi aynen sürer. Grant ve aktivasyon değişmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
+    "line": 25
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "AI-D58 üç Work komutunda onay (AI-D25'i bu üç komut için netleştirir)",
+    "affected": "T2/WP-C2 komut hattı"
+   },
+   "references": [
+    "AI-D25"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D51",
+   "kind": "sinan_karari",
+   "title": "Açılış kayıtlarının onayı (FNS-D23'ü toplu yükleme için uygular)",
+   "text": "Açılış verisi dosya bazında yüklenir: hazırlayan dosyayı yükler, sistem denetler ve özetler; ayrı bir onaylayan dosyanın tamamını hash'e bağlı olarak tek seferde onaylar veya reddeder; onaydan sonra dosya değişemez. Hazırlayan onaylayamaz. Her kayıt kaynak sistem, kaynak kimliği ve batch kimliği taşır (DEC-MIG-001).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
+    "line": 26
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış kayıtlarının onayı (FNS-D23'ü toplu yükleme için uygular)",
+    "affected": "Açılış yükleme araçları (P2)"
+   },
+   "references": [
+    "DEC-MIG-001"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D52",
+   "kind": "sinan_karari",
+   "title": "Açılışta cari bakiye ayrıntısı (FNS-D84'ü tamamlar)",
+   "text": "Cari açılışı açık fatura bazında yapılır: müşteri alacakları ve tedarikçi borçları vade tarihi ve tutarıyla yüklenir; yaşlandırma, vade takibi ve risk açılış kalemlerini görür. Tedarikçi borcu için yeni açılış yolu yazılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
+    "line": 27
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılışta cari bakiye ayrıntısı (FNS-D84'ü tamamlar)",
+    "affected": "Finans açık kalem, açılış yükleme araçları"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D53",
+   "kind": "sinan_karari",
+   "title": "Çek ve senet portföyü açılışı",
+   "text": "Vadesi gelmemiş müşteri çek/senetleri ve verilen çek/senetler açılışta numara, banka, vade, tutar ve cari bilgisiyle yüklenir; tahsil ve ödemeleri ilk günden ERP'de izlenir. Yeni açılış yolu yazılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
+    "line": 28
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Çek ve senet portföyü açılışı",
+    "affected": "Finans çek portföyü, açılış yükleme araçları"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D54",
+   "kind": "sinan_karari",
+   "title": "Açılış verisinin kaynağı ve biçimi",
+   "text": "Açılış verisi ERP'nin her veri türü için yayımladığı sabit Excel/CSV şablonlarıyla gelir; BT şablonları Mikro ve StokERP çıktılarından doldurur. Araç dosyayı önce denetler, sonra yükler; kaynak sistemlerin biçimi tahmin edilmez. Uygulama ayrıntısı (geri alınabilir): şablon kolonları ve dosya biçimi.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
+    "line": 29
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış verisinin kaynağı ve biçimi",
+    "affected": "Açılış şablonları ve yükleme araçları"
    },
    "references": [],
    "relations": [],
