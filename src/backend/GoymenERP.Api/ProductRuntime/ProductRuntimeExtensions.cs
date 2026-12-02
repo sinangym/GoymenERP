@@ -123,6 +123,13 @@ public static class ProductRuntimeExtensions
             (company, user, authority, records, policy, units) =>
                 new ProductStockEligibilityService(company, user, authority, records, policy, units),
             () => new UnconfiguredProductEligibility()));
+        // P2-b: old product codes of an opening-data template; 503 while the Product runtime is off.
+        services.AddScoped<IProductLegacyCodeResolverV1>(provider =>
+            provider.GetRequiredService<ProductRuntimeOptions>().IsEnabled
+                ? new ProductLegacyCodeResolverService(provider.GetRequiredService<ProductDbContext>(),
+                    provider.GetRequiredService<ICompanyContext>(), provider.GetRequiredService<ICurrentUser>(),
+                    provider.GetRequiredService<IErpAuthorityRevalidationService>())
+                : new UnconfiguredProductLegacyCodeResolver());
         services.AddScoped<IProductStockCandidateReader, SqlProductStockCandidateReader>();
         services.AddScoped<IProductStockCandidatesV1>(provider =>
         {
@@ -196,6 +203,13 @@ internal sealed class UnconfiguredProductSalesCandidates : IProductSalesCandidat
 {
     public Task<ProductSalesCandidatesV1> SearchAsync(ProductSalesCandidateQueryV1 query,
         CancellationToken cancellationToken) => Task.FromException<ProductSalesCandidatesV1>(
+            new ProductOperationException(UnconfiguredProductEligibility.UnavailableCode, 503));
+}
+
+internal sealed class UnconfiguredProductLegacyCodeResolver : IProductLegacyCodeResolverV1
+{
+    public Task<IReadOnlyList<ProductLegacyCodeV1>> ResolveAsync(IReadOnlyCollection<string> legacyCodes,
+        CancellationToken cancellationToken = default) => Task.FromException<IReadOnlyList<ProductLegacyCodeV1>>(
             new ProductOperationException(UnconfiguredProductEligibility.UnavailableCode, 503));
 }
 
