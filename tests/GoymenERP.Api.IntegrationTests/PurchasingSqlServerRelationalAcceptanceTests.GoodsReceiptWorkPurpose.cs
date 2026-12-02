@@ -18,27 +18,27 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 {
     [SqlServerFact]
-    public async Task Batch_purpose_native_reject_post_save_delegation_loss_aborts_and_same_key_retries_then_replays_once()
+    public async Task Batch_purpose_unbound_delegation_is_refused_before_the_native_reject_then_the_same_key_decides_and_replays_once()
     {
         await using var run = await Run.StartAsync(); var seed = await BatchRejectSeedAsync(run);
         var before = await BatchRejectCountsAsync(run, seed.BatchId);
         var delegation = new BatchPurposeDelegations();
-        var saved = new RequestDecisionSavedInterceptor(() => delegation.Allowed = false);
+        var saved = new RequestDecisionSavedInterceptor(() => { });
         await using (var failed = BatchRejectScopeFor(run, CompanyA, saved))
         {
+            // YOL-D46 (2026-12-02): goods receipt batches have no native delegation lease yet; the production factory refuses before the owner runs.
             var host = BatchPurposeHost(failed, OrderApprover, delegation, "SENTETIK-aborted-purpose");
             var error = await Assert.ThrowsAsync<WorkDecisionException>(() => host.DecideAsync(WorkDecisionHostV1.PurchaseGoodsReceiptBatch,
                 seed.BatchId, new("1", false, "SENTETIK red", delegation.Id), "batch-purpose-key", default));
-            Assert.Equal(403, error.Status); Assert.Equal(1, saved.Calls);
+            Assert.Equal(503, error.Status); Assert.Equal(0, saved.Calls);
             Assert.Empty(failed.Database.ChangeTracker.Entries()); Assert.False(failed.AuditWriter.HasPendingDrafts);
         }
         Assert.Equal(before, await BatchRejectCountsAsync(run, seed.BatchId));
-        delegation.Allowed = true;
         await using (var retry = BatchRejectScopeFor(run, CompanyA))
         {
             var result = await BatchPurposeHost(retry, OrderApprover, delegation, "SENTETIK-first-purpose").DecideAsync(
                 WorkDecisionHostV1.PurchaseGoodsReceiptBatch, seed.BatchId,
-                new("1", false, "SENTETIK red", delegation.Id), "batch-purpose-key", default);
+                new("1", false, "SENTETIK red"), "batch-purpose-key", default);
             Assert.Equal("Rejected", result.State); Assert.False(result.Replayed); Assert.Equal("SENTETIK-first-purpose", result.OriginalCorrelationId);
         }
         var committed = await BatchRejectCountsAsync(run, seed.BatchId);
@@ -48,8 +48,10 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var preview = await replayHost.PreviewAsync(WorkDecisionHostV1.PurchaseGoodsReceiptBatch, seed.BatchId, default);
         Assert.False(preview.Pending); Assert.Equal("2", preview.SourceVersion);
         var repeated = await replayHost.DecideAsync(WorkDecisionHostV1.PurchaseGoodsReceiptBatch, seed.BatchId,
-            new("1", false, "SENTETIK red", delegation.Id), "batch-purpose-key", default);
+            new("1", false, "SENTETIK red"), "batch-purpose-key", default);
         Assert.True(repeated.Replayed); Assert.Equal("SENTETIK-first-purpose", repeated.OriginalCorrelationId);
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => replayHost.DecideAsync(WorkDecisionHostV1.PurchaseGoodsReceiptBatch,
+            seed.BatchId, new("1", false, "SENTETIK red", delegation.Id), "batch-purpose-key", default))).Status);
         Assert.Equal(committed, await BatchRejectCountsAsync(run, seed.BatchId));
     }
 
@@ -133,7 +135,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             services.GetRequiredService<IPurchasingPartyAccountPortV1>(), services.GetService<IProductPurchaseEligibilityPortV1>(),
             services.GetRequiredService<PurchaseUnitVerifier>(), services.GetRequiredService<IPurchasingStore>(),
             new PurchasingServiceBindings(), TimeProvider.System, batchStore: scope.Store);
-        return new(scope.Company, user, correlation, authority, [source], delegations, execution, null!, null!, goodsReceiptBatches: native);
+        return new(scope.Company, user, correlation, authority, [source], delegations, execution, null!, null!, goodsReceiptBatches: native,
+            delegationLeases: ProductionWorkDelegationLeasesV1.For(scope.Company, user, correlation, scope.Database));
     }
     private sealed class BatchPurposeAuthority : IErpAuthorityRevalidationService
     {

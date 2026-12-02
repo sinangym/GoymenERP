@@ -214,12 +214,13 @@ public sealed class WorkInventoryTransferLossDecisionHostTests
         }
     }
     internal static WorkDecisionHostV1 CreateHost(ICompanyContext company, ICurrentUser user, IErpAuthorityRevalidationService authority,
-        IWorkInboxSourceV1 source, IInventoryTransferReceiptCommandV1 owner, WorkDecisionExecutionFenceV1? execution = null, IWorkDelegationReaderV1? delegations = null)
+        IWorkInboxSourceV1 source, IInventoryTransferReceiptCommandV1 owner, WorkDecisionExecutionFenceV1? execution = null, IWorkDelegationReaderV1? delegations = null,
+        IWorkDecisionDelegationLeaseFactoryV1? leases = null)
     {
         var correlation = new CorrelationContext(); correlation.Set("SENTETIK-work", null, "Web", null, null);
         var reader = delegations ?? new NoDelegations();
         return new(company, user, correlation, authority, [source], reader, execution ?? new(), null!, null!,
-            inventoryTransferReceipts: owner, delegationLeases: reader as IWorkDecisionDelegationLeaseFactoryV1);
+            inventoryTransferReceipts: owner, delegationLeases: leases ?? reader as IWorkDecisionDelegationLeaseFactoryV1);
     }
     public class OwnerProxy : DispatchProxy
     {

@@ -311,7 +311,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 wave 3 (integration): +13 facts, ordinal-sorted (01f5d3ee… -> 02d8add9…).
                 // Re-fingerprinted for tren-1 W5 (integration): +1 fact(s) from the W5 team merges; value from guard_fingerprint.py (02d8add9… -> 0f10d031…).
                 // Source candidate cf039b3eb: measured d4974bbf -> 1dd61527; semantic K3 acceptance remains pending.
-                "d9a78cff24d8f384cbfaf70a8e6046ca23394b6762176fe95112f87da3e8ad83",
+                // PR #1210 YOL-D46: 4 unbound-delegation facts renamed, ordinal-sorted (d9a78cff -> 2cda4c26).
+                "2cda4c26ab4c357f3f1e22a2aaa63840dabcce7381dc59c4631bc8df18f46605",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -424,7 +425,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for the tren-1 piece/kg integration (AK-3b, AK-8b, golden EK1 switches): producer-measured (2d0b7ef5… -> 94908a78…); API counts checked by the guard; K3 review pending.
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
-                "753e795c5eb5a4b310405b26d0959c6936e42dc635581ea93a550888467ac3a1",
+                // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (753e795c -> c7fb13cf).
+                "c7fb13cf5040aec77de6ab3b39c78685f1bfa89c78a199cbe98f354e62dd568f",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -615,7 +617,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Final release regressions: +2 native SQL facts; measured eed82ad2 -> b08acf77; SQL and K3 pending.
                 // Measured 5ba6e546 -> 3f3b8def: +1 native receipt rejection commit/dispose release regression; SQL NOT_RUN.
                 // Repair wrapper regressions: +2 methods / +5 executions, ordinal-sorted (c645f0fe -> 56d2d0b4).
-                "56d2d0b486a4741eb0a4b9405b1c57fe975653518698c8a016be14bce67abc7c",
+                // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (56d2d0b4 -> 38db15b0).
+                "38db15b0136a896b595e927953024780c06cab7ffa80dc1df7e37c06625afe98",
 
             // sales
             // DEC-SAL-003: +3 SalesDeliveryScheduleSqlServerRelationalAcceptanceTests facts (16fa5110… -> 00189b7b…).

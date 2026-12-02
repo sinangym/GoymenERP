@@ -43,22 +43,24 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
-    public async Task Work_supplier_return_post_save_delegation_loss_rolls_back_native_receipt_and_real_audit_then_same_key_succeeds()
+    public async Task Work_supplier_return_unbound_delegation_is_refused_before_the_native_receipt_then_the_same_key_decides_directly()
     {
         await using var run=await Run.StartAsync();var(_,id)=await SeedRejectionReturnAsync(run);var checker=Guid.NewGuid();await GrantReturnDisclosureActorAsync(run,checker,price:false);
         await using var scope=run.Factory.Services.CreateAsyncScope();var services=scope.ServiceProvider;var delegation=new SupplierReturnPurposeDelegations();
-        var host=SupplierReturnPurposeHost(services,checker,delegation,out var authority);
-        var db=services.GetRequiredService<PurchasingDbContext>();var observed=false;
-        authority.BeforeRead=()=>{if(db.ChangeTracker.Entries<PurchaseSupplierReturnRow>().Any(e=>e.State==EntityState.Unchanged && e.Entity.DecidedBy is not null)){observed=true;delegation.Live=false;}};
+        var host=SupplierReturnPurposeHost(services,checker,delegation,out _);
+        var db=services.GetRequiredService<PurchasingDbContext>();
         var body=new WorkDecisionRequestV1("1",false,"SENTETIK rollback",Guid.NewGuid());
-        Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>host.DecideAsync(WorkDecisionHostV1.SupplierReturnCostException,id,body,"supplier-work-rollback",default))).Status);
-        Assert.True(observed);Assert.Empty(db.ChangeTracker.Entries());
+        // YOL-D46 (2026-12-02): supplier return cost exceptions have no native delegation lease yet; the production factory refuses before the owner runs.
+        Assert.Equal(503,(await Assert.ThrowsAsync<WorkDecisionException>(()=>host.DecideAsync(WorkDecisionHostV1.SupplierReturnCostException,id,body,"supplier-work-rollback",default))).Status);
+        Assert.Empty(db.ChangeTracker.Entries());
         Assert.Equal(1L,await run.ScalarAsync<long>("SELECT Version FROM purchasing.PurchaseSupplierReturns WHERE ReturnId=@id",("@id",id)));
         Assert.Equal(1,await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseSupplierReturnAttempts WHERE ReturnId=@id",("@id",id)));
         Assert.Equal(0,await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType=N'purchasing.supplier-return.cost-exception-rejected.v1' AND EntityId=@id",("@id",id.ToString("D"))));
-        authority.BeforeRead=null;delegation.Live=true;
-        Assert.Equal("Rejected",(await host.DecideAsync(WorkDecisionHostV1.SupplierReturnCostException,id,body,"supplier-work-rollback",default)).State);
-        Assert.True((await host.DecideAsync(WorkDecisionHostV1.SupplierReturnCostException,id,body,"supplier-work-rollback",default)).Replayed);
+        // The refusal retained no key: the same key decides once directly under the checker's own grant and then replays.
+        var direct=body with{DelegationId=null};
+        Assert.Equal("Rejected",(await host.DecideAsync(WorkDecisionHostV1.SupplierReturnCostException,id,direct,"supplier-work-rollback",default)).State);
+        Assert.True((await host.DecideAsync(WorkDecisionHostV1.SupplierReturnCostException,id,direct,"supplier-work-rollback",default)).Replayed);
+        Assert.Equal(503,(await Assert.ThrowsAsync<WorkDecisionException>(()=>host.DecideAsync(WorkDecisionHostV1.SupplierReturnCostException,id,body,"supplier-work-rollback",default))).Status);
     }
 
     // Reuse the actual SQL fixture, native service/store, same scoped audit writer, Identity grants and owner source.
@@ -73,16 +75,16 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             services.GetRequiredService<PurchaseUnitVerifier>(),services.GetRequiredService<IPurchasingStore>(),new PurchasingServiceBindings(),TimeProvider.System,
             returnStore:services.GetRequiredService<IPurchaseSupplierReturnStore>());
         var source=new PurchaseSupplierReturnCostExceptionWorkInboxSourceV1(services.GetRequiredService<PurchasingDbContext>(),new PurchasingWorkInboxFence(company,user,authority));
-        return new(company,user,correlation,authority,[source],delegations,execution,null!,null!,supplierReturns:service);
+        return new(company,user,correlation,authority,[source],delegations,execution,null!,null!,supplierReturns:service,
+            delegationLeases:ProductionWorkDelegationLeasesV1.For(company,user,correlation,services.GetRequiredService<PurchasingDbContext>()));
     }
     private sealed class SupplierReturnPurposeAuthority(IErpAuthorityRevalidationService inner):IErpAuthorityRevalidationService
     {
-        public Action? BeforeRead;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission,Guid company,CancellationToken token=default)
-        {BeforeRead?.Invoke();return inner.RevalidatePermissionScopeAsync(permission,company,token);}
+            =>inner.RevalidatePermissionScopeAsync(permission,company,token);
         // The priced preview reads one coherent native image (approve + price); forward it, or the default null answers 503.
         public Task<AuthorityRevalidationBatch?> RevalidatePermissionScopesAsync(IReadOnlyCollection<string> permissions,Guid company,CancellationToken token=default)
-        {BeforeRead?.Invoke();return inner.RevalidatePermissionScopesAsync(permissions,company,token);}
+            =>inner.RevalidatePermissionScopesAsync(permissions,company,token);
     }
     private sealed class SupplierReturnPurposeDelegations:IWorkDelegationReaderV1
     {

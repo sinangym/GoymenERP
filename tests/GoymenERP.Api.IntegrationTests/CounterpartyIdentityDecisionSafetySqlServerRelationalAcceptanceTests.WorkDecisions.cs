@@ -14,13 +14,13 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationalAcceptanceTests
 {
     [SqlServerFact]
-    public Task Work_tax_identity_approval_rolls_back_late_delegation_loss_then_replays_after_later_change() => WorkIdentityDecisionAsync(true, true);
+    public Task Work_tax_identity_approval_refuses_an_unbound_delegation_then_decides_directly_and_replays_after_later_change() => WorkIdentityDecisionAsync(true, true);
     [SqlServerFact]
-    public Task Work_tax_identity_rejection_rolls_back_late_delegation_loss_then_replays_after_later_change() => WorkIdentityDecisionAsync(true, false);
+    public Task Work_tax_identity_rejection_refuses_an_unbound_delegation_then_decides_directly_and_replays_after_later_change() => WorkIdentityDecisionAsync(true, false);
     [SqlServerFact]
-    public Task Work_legal_name_approval_rolls_back_late_delegation_loss_then_replays_after_later_change() => WorkIdentityDecisionAsync(false, true);
+    public Task Work_legal_name_approval_refuses_an_unbound_delegation_then_decides_directly_and_replays_after_later_change() => WorkIdentityDecisionAsync(false, true);
     [SqlServerFact]
-    public Task Work_legal_name_rejection_rolls_back_late_delegation_loss_then_replays_after_later_change() => WorkIdentityDecisionAsync(false, false);
+    public Task Work_legal_name_rejection_refuses_an_unbound_delegation_then_decides_directly_and_replays_after_later_change() => WorkIdentityDecisionAsync(false, false);
 
     private async Task WorkIdentityDecisionAsync(bool tax, bool approve)
     {
@@ -29,14 +29,14 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
         await using var harness = new Harness(data, probe, workFence: true, workDelegations: delegation);
         var kind = tax ? WorkDecisionHostV1.CounterpartyTaxIdentity : WorkDecisionHostV1.CounterpartyLegalName;
         var version = data.Version.ToString(CultureInfo.InvariantCulture); var delegationId = Guid.NewGuid();
-        // Real native SaveChanges/audit inside the owned transaction; the Work lease is revoked at that late boundary.
-        probe.AfterSaved = () => delegation.Allowed = false;
-        var refused = await Assert.ThrowsAsync<WorkDecisionException>(() => Decide("SENTETIK-work-abort"));
-        Assert.Equal(403, refused.Status); Assert.Equal(0, await data.CommandCountAsync());
+        // YOL-D46 (2026-12-02): Counterparty identity changes have no native delegation lease yet, so the production
+        // deferred factory refuses a delegated decision before the owner command, its save or its audit runs.
+        var refused = await Assert.ThrowsAsync<WorkDecisionException>(() => Decide("SENTETIK-work-abort", delegationId));
+        Assert.Equal((503, 0), (refused.Status, probe.SaveAttempts)); Assert.Equal(0, await data.CommandCountAsync());
         Assert.Equal(0, await data.DecisionAuditCountAsync()); Assert.Equal("Pending", await data.StatusAsync());
         Assert.Equal(data.Version, await data.VersionAsync());
-        delegation.Allowed = true; probe.AfterSaved = null;
-        var success = await Decide("SENTETIK-work-first");
+        // The refusal retained no key: the same key decides once directly under the approver's own grant.
+        var success = await Decide("SENTETIK-work-first", null);
         Assert.Equal((approve ? "Approved" : "Rejected", false, "SENTETIK-work-first"), (success.State, success.Replayed, success.OriginalCorrelationId));
         Assert.Equal(approve ? data.Version + 1 : data.Version, await data.VersionAsync());
         Assert.Equal(1, await data.CommandCountAsync()); Assert.Equal(1, await data.DecisionAuditCountAsync());
@@ -47,14 +47,14 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
             Assert.Equal(204, (await native.DecideAsync(true, "later-native", "SENTETIK-later-native", requestId: laterId,
                 expectedVersion: approve ? data.Version + 1 : data.Version)).Response.StatusCode);
         }
-        var replay = await Decide("SENTETIK-work-replay");
+        var replay = await Decide("SENTETIK-work-replay", null);
         Assert.Equal((success.State, true, "SENTETIK-work-first"), (replay.State, replay.Replayed, replay.OriginalCorrelationId));
         Assert.Equal(2, await data.CommandCountAsync()); Assert.Equal(2, await data.DecisionAuditCountAsync());
-        delegation.Allowed = false;
-        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => Decide("SENTETIK-revoked-replay"))).Status);
+        // A delegated retry of the decided key stays refused; it never reaches the original receipt.
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => Decide("SENTETIK-delegated-replay", delegationId))).Status);
         Assert.Equal(2, await data.CommandCountAsync()); Assert.Equal(2, await data.DecisionAuditCountAsync());
 
-        async Task<WorkDecisionResultV1> Decide(string correlation)
+        async Task<WorkDecisionResultV1> Decide(string correlation, Guid? delegated)
         {
             await using var scope = harness.Factory.Services.CreateAsyncScope();
             var services = scope.ServiceProvider;
@@ -79,7 +79,7 @@ public sealed partial class CounterpartyIdentityDecisionSafetySqlServerRelationa
             }
             var metadataWire = JsonSerializer.Serialize(new { preview.References, preview.Rules });
             Assert.DoesNotContain("1234567890", metadataWire); Assert.DoesNotContain("10000000146", metadataWire); Assert.DoesNotContain("4567890128", metadataWire);
-            return await host.DecideAsync(kind, data.RequestId, new(version, approve, new string('n', 1000), delegationId), "work-original-key", default);
+            return await host.DecideAsync(kind, data.RequestId, new(version, approve, new string('n', 1000), delegated), "work-original-key", default);
         }
     }
 
