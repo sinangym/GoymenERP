@@ -1629,7 +1629,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesWorkInboxApprovalStoreV1.cs"] = new("50c52cf619682c7a52e22d076c6e30793024a51e4b658bed771aebeec586492b", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
-                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesOrderWorkDecisionReadV1.cs"] = new("10ea43ff241ef5d3035b962023f51df0e8d70b26ae3b8b3dd29aed09193ba401", new Dictionary<string, int>(StringComparer.Ordinal)),
+                // PR #1210 (Sinan 2026-12-02): only the preparer is excluded from an order decision; no API count change (10ea43ff -> bb756f69).
+                ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesOrderWorkDecisionReadV1.cs"] = new("bb756f6992bb41819f5797ab43eff00ac9b2048e35eb14f7f28780a658dcd610", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.
                 ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesOrderInvoicedQuantityReadPortV1.cs"] = new("2d136b1f9d4195e505f3805b4382eba443c4194dccee59ce0d692533f618b177", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed DTO sites only; no executable direct database API; K3 pending.

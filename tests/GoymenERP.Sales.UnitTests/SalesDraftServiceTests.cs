@@ -809,12 +809,13 @@ public sealed partial class SalesDraftServiceTests
     }
 
     /// <summary>
-    /// YOL-D23 (2026-11-22) supersedes the earlier submitter exception: A creates, B submits, an independent C decides.
+    /// YOL-D23 as Sinan settled it on 2026-12-02 (PR #1210, Issue #1189; 5750987986 point 2): A prepares, B submits;
+    /// A needs another approver, B holding the approve name decides.
     /// </summary>
     [Theory]
     [InlineData("approve")]
     [InlineData("reject")]
-    public async Task YOL_D23_excludes_both_preparer_and_submitter_but_an_independent_authorized_reviewer_decides(string decision)
+    public async Task YOL_D23_excludes_the_preparer_and_an_authorized_submitter_who_did_not_prepare_decides(string decision)
     {
         var world = new World();
         world.ActiveRoleCodes.Codes.Add(ErpPersonaRoleCodes.SalesSupport);
@@ -835,15 +836,12 @@ public sealed partial class SalesDraftServiceTests
         var refused = await Assert.ThrowsAsync<SalesDraftServiceException>(Decide);
         Assert.Equal((403, "forbidden", transitions, 0), (refused.Status, refused.Code, world.Store.Transitions.Count, world.Store.Refusals.Count));
 
-        // YOL-D23 also excludes the submitter, irrespective of persona; an independent authorized reviewer remains allowed.
+        // The submitter, who did not prepare the order and holds the approve name, decides it.
         world.User.Id="synthetic-submitter";
         world.ActiveRoleCodes.Codes.Clear();
-        var submitter=await Assert.ThrowsAsync<SalesDraftServiceException>(Decide);
-        Assert.Equal((403,"forbidden",transitions),(submitter.Status,submitter.Code,world.Store.Transitions.Count));
-        world.User.Id="synthetic-independent-reviewer";
         var decided=await Decide();
         Assert.Equal(decision=="approve"?"Approved":"Rejected",decided.Detail.Draft.ApprovalState);
-        Assert.Equal(("synthetic-submitter","synthetic-independent-reviewer"),(decided.Detail.Approval.SubmittedBy,decided.Detail.Approval.DecidedBy));
+        Assert.Equal(("synthetic-submitter","synthetic-submitter"),(decided.Detail.Approval.SubmittedBy,decided.Detail.Approval.DecidedBy));
         Assert.Equal(transitions+1,world.Store.Transitions.Count);
     }
 

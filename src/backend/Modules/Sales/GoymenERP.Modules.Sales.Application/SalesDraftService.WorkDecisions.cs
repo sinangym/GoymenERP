@@ -4,7 +4,8 @@ namespace GoymenERP.Modules.Sales.Application;
 
 public sealed partial class SalesDraftService
 {
-    /// <summary>YOL-D23 (2026-11-22): only the immutable maker and current submitter are excluded; other contributors are not.</summary>
-    private static bool IsMakerOrSubmitter(Scope scope,SalesOrderDraft draft) => IsOwn(scope,draft)
-        || string.Equals(draft.Approval.SubmittedBy,scope.ActorId,StringComparison.Ordinal);
+    /// <summary>YOL-D23 as Sinan settled it on 2026-12-02 (PR #1210, Issue #1189; Sinan 5750987986 point 2): only the
+    /// immutable preparer is excluded and needs another approver. A submitter or contributor holding the approve name
+    /// decides.</summary>
+    private static bool IsPreparer(Scope scope,SalesOrderDraft draft) => IsOwn(scope,draft);
 }

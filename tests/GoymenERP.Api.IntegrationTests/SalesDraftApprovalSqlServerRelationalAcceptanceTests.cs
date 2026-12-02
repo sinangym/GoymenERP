@@ -982,10 +982,9 @@ public sealed partial class SalesDraftApprovalSqlServerRelationalAcceptanceTests
         Assert.Equal((3, submitter), (await run.ScalarAsync<int>("SELECT [ApprovalState] FROM [sales].[Drafts] WHERE [Id] = @id", ("@id", third.Id)),
             await run.ScalarAsync<string>("SELECT [DecidedBy] FROM [sales].[Drafts] WHERE [Id] = @id", ("@id", third.Id))));
 
-        // (6) D2md1 source conformance: CreatedBy still defines `own`, but only the accepted SALES_SUPPORT persona turns
-        //     that relationship into the own-decision refusal. A creator with no SALES_SUPPORT role and the already-existing
-        //     approve permission may decide their own submitted draft exactly as before D2. No new permission, role code,
-        //     grant or admin bypass participates in this case.
+        // (6) YOL-D23 supersedes the D2md1 persona exception (Sinan 2026-12-02, PR #1210 / Issue #1189): CreatedBy defines
+        //     `own` in every persona, so a creator with no SALES_SUPPORT role but the approve permission still needs another
+        //     approver for the draft they prepared. The refusal records nothing and leaves the pending draft untouched.
         const string nonSalesSupportCreator = "SENTETIK-non-sales-support-creator";
         SalesOrderDraft fourth;
         await using (var a = run.Store(CompanyA))
@@ -1000,21 +999,23 @@ public sealed partial class SalesDraftApprovalSqlServerRelationalAcceptanceTests
             await run.ScalarAsync<string>("SELECT [CreatedBy] FROM [sales].[Drafts] WHERE [Id] = @id", ("@id", fourth.Id)),
             await run.ScalarAsync<string>("SELECT [SubmittedBy] FROM [sales].[Drafts] WHERE [Id] = @id", ("@id", fourth.Id))));
         var creatorAsks = new RecordingAuthority(SalesPermissionManifestV1.OrdersApprove);
+        var attemptsBeforeCreator = await AttemptsAsync();
         await using (var a = run.Store(CompanyA))
         {
-            var decidedByCreator = await run.Service(a, nonSalesSupportCreator, creatorAsks).ApproveDraftAsync(
+            var refusedCreator = await Assert.ThrowsAsync<SalesDraftServiceException>(() => run.Service(a, nonSalesSupportCreator, creatorAsks).ApproveDraftAsync(
                 fourth.Id,
                 new SalesDraftStateCommandRequest("3"),
-                run.Metadata("k-fourth-creator-approves"));
-            Assert.Equal(("Approved", nonSalesSupportCreator, true),
-                (decidedByCreator.Detail.Draft.ApprovalState, decidedByCreator.Detail.Approval.DecidedBy, decidedByCreator.Detail.IsOwnDraft));
+                run.Metadata("k-fourth-creator-approves")));
+            Assert.Equal((403, "forbidden"), (refusedCreator.Status, refusedCreator.Code));
         }
 
         Assert.All(creatorAsks.Measured, ask => Assert.Contains(ask.Permission,
             new[] { SalesPermissionManifestV1.OrdersApprove, SalesPermissionManifestV1.OrdersPriceRead }));
-        Assert.Equal((3, nonSalesSupportCreator), (
+        Assert.Equal((2, 3L, attemptsBeforeCreator), (
             await run.ScalarAsync<int>("SELECT [ApprovalState] FROM [sales].[Drafts] WHERE [Id] = @id", ("@id", fourth.Id)),
-            await run.ScalarAsync<string>("SELECT [DecidedBy] FROM [sales].[Drafts] WHERE [Id] = @id", ("@id", fourth.Id))));
+            await run.ScalarAsync<long>("SELECT [Version] FROM [sales].[Drafts] WHERE [Id] = @id", ("@id", fourth.Id)),
+            await AttemptsAsync()));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM [sales].[Drafts] WHERE [Id] = @id AND [DecidedBy] IS NULL", ("@id", fourth.Id)));
     }
 
     /// <summary>
