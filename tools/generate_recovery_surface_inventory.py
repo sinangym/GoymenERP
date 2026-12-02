@@ -113,7 +113,7 @@ EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2016
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'ec56cbb990410c3a466f1777c98bf6521e36233f60a5c295b1b4937b86ee7fd9'
+    '10c7bf35459c4cdb948197494e68fb18b57d8f33701f56b1e0bc59e4a22bfc07'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1775,7 +1775,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseSupplierConfirmationServiceV1.cs": "87e3a6e096a566aeb8b8a990cbdcdf570cb46f7578249fd6044ebea5e62ce60e",
     'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiKnowledgeApprovalServiceV1.cs': '3dd5db9bf576238e215c9f694a75f3e2a2f112ccc317aec5d075b12f7df7ba1b',
     'src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs': '4b62d88a20f11546370dbac314c1fb68a65b91b7778023a71582a1097e4b7968',
-    'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs': 'fe37b0346cbde3c93841cd7df457b11e741185f417a04c4bb02cb552bd9b5aa6',
+    'src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs': 'eaedca9f66a3d811e27b9471e99b5a9e242ce48b2a0b9f0451caad66547dfad1',
     'src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Collaboration/WorkCollaborationServiceV1.cs': 'cebb6b2034f4a552b0226e17a46126e03f479f22553596538dc13f92514671fd',
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.ApprovalRequests.cs": "66b25cb703edeeae330e8ec3e74ed20bb5b8e6a71f45ff93d958a57c0ac1a452",
     "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.SignedApprovals.cs": "06bef4da873a08660efce9501e2c1b195d2a809afdd5e64632042a19485d5ee2",

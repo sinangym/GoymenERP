@@ -1733,7 +1733,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/GoymenERP.Api/Ai/Pilot/AiExternalReadPilotAdmissionAuditV1.cs"] = new("1e2b3478457eacb0e3cc7ce7fc2b3d56dae9dcbdc3cbef55b29574a4bb3bef2e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Seven in-memory ReportingCatalogV1.Find calls, never DbSet.Find; K3 pending.
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("fe37b0346cbde3c93841cd7df457b11e741185f417a04c4bb02cb552bd9b5aa6", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("eaedca9f66a3d811e27b9471e99b5a9e242ce48b2a0b9f0451caad66547dfad1", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
