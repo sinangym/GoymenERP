@@ -426,7 +426,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured cb02b3ed -> 2ce24396; semantic K3 acceptance remains pending.
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
                 // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (753e795c -> c7fb13cf).
-                "c7fb13cf5040aec77de6ab3b39c78685f1bfa89c78a199cbe98f354e62dd568f",
+                // PR #1209 review P2-1 (YOL-D45): +1 base-unit stock-aging coverage fact, ordinal-sorted (c7fb13cf -> c4562b8c).
+                "c4562b8c982ecdc6684c1c4431681fb3765c8860b5275e787b8ba5f24313c170",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -1593,7 +1594,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchasingStore.MixedServicePrices.cs"] = new("0f5e4a7891b50888ff3eb8cab6645c6bd51c84353a8e839d523ae2ef2fa3ce0a",
                     new Dictionary<string, int>(StringComparer.Ordinal) { [".Local"] = 1 }),
                 // Train-2 source pin only; K3 acceptance pending. Fully-qualified DbException fail-closed source handling only, no raw command or new connection.
-                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryStockAgingReadPortV1.cs"] = new("64e3ca4a41906a6ed9c61eece684564984a93028fe605f54a00805fe8f29dd23",
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryStockAgingReadPortV1.cs"] = new("9cd54bbd116c2b1b70b183a31be88981b36d796258c1cb4ab6fabff85e97af98",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1 }),
                 // Train-2 source pin only; K3 acceptance pending. Fully-qualified DbException failure classification only, no raw command or new connection.
                 // Native Settings currency fence; same exception API count, no new raw SQL or connection. Full K3 pending.
@@ -1732,7 +1733,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/GoymenERP.Api/Ai/Pilot/AiExternalReadPilotAdmissionAuditV1.cs"] = new("1e2b3478457eacb0e3cc7ce7fc2b3d56dae9dcbdc3cbef55b29574a4bb3bef2e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Seven in-memory ReportingCatalogV1.Find calls, never DbSet.Find; K3 pending.
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("1d947b9b33c282bbb4a7fdbcb1c735e06145338308b02da26bbb8032970c9fa0", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("fe37b0346cbde3c93841cd7df457b11e741185f417a04c4bb02cb552bd9b5aa6", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
@@ -4954,7 +4955,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261128184113_AddUnorderedPhysicalReceiptClaims.cs"] =
                     new("9d33f2008ab382e19ad4cab66cc77e8a236b31bf9b247e3ad24ae471f87dd86e",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
-                // Train-2 source pin only; K3/real-SQL acceptance pending. Down retains commercial decisions and replay history; THROW 52372.
+                // Train-2 source pin. Down retains commercial decisions and replay history; THROW 52372 (real-SQL Down proof:
+                // InventorySqlServerRelationalAcceptanceTests.UnorderedCommercialReviews; unit: PurchaseUnorderedPhysicalReceiptPersistenceTests).
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/Migrations/20261128193148_AddUnorderedCommercialReviewHistory.cs"] =
                     new("f7d8429a900a0612add51a6619048df6e3b41ff1dc002643d13c9005e919d9f2",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),

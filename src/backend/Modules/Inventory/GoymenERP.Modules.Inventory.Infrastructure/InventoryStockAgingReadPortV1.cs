@@ -46,6 +46,15 @@ internal sealed class SqlInventoryStockAgingReadPortV1(InventoryDbContext databa
                 .Take(query.PageSize + 1)
                 .ToArrayAsync(cancellationToken);
             var page = positions.Take(query.PageSize).ToArray();
+            // YOL-D45: base-unit positions in the same scope are not aged in kilograms and never shown as zero; count them so
+            // the answer states that it is incomplete. A base-unit row carries its own label/location/product identity.
+            var baseUnitPositionsNotAged = await database.PhysicalBalances.AsNoTracking().OfType<BaseUnitBalanceRow>()
+                .Where(row => row.CompanyId == companyId
+                    && (query.ProductId == null || row.ProductId == query.ProductId)
+                    && (query.LocationId == null || row.LocationId == query.LocationId))
+                .GroupBy(row => new { row.LabelId, row.LocationId, row.ProductId })
+                .Where(group => group.Sum(row => row.BaseQuantity) > 0)
+                .CountAsync(cancellationToken);
             var labelIds = page.Select(row => row.LabelId).Distinct().ToArray();
             var labels = await database.Labels.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && labelIds.Contains(row.Id))
@@ -67,7 +76,7 @@ internal sealed class SqlInventoryStockAgingReadPortV1(InventoryDbContext databa
                     label.HeatNumber, label.CoilNumber, Kilograms(position.Kg), entry, inherited));
             }
 
-            return new(InventoryStockAgingOutcomeV1.Found, companyId, items, positions.Length > query.PageSize);
+            return new(InventoryStockAgingOutcomeV1.Found, companyId, items, positions.Length > query.PageSize, baseUnitPositionsNotAged);
         }
         catch (Exception exception) when (exception is DbUpdateException or InvalidOperationException
             or System.Data.Common.DbException or TimeoutException)

@@ -33,7 +33,8 @@ internal sealed class ReportingInventoryStockAgingSourceV1(IInventoryStockAgingR
         return new(outcome, answer.CompanyId, outcome == ReportingSourceOutcomeV1.Found
             ? answer.Items.Select(item => new ReportingStockAgingSourceRowV1(item.LabelId, item.LabelCode, item.ProductId, item.LocationId,
                 item.HeatNumber, item.CoilNumber, item.PhysicalKg, item.EntryAtUtc, item.EntryInherited)).ToArray()
-            : [], outcome == ReportingSourceOutcomeV1.Found && answer.HasMore);
+            : [], outcome == ReportingSourceOutcomeV1.Found && answer.HasMore,
+            outcome == ReportingSourceOutcomeV1.Found ? answer.BaseUnitPositionsNotAged : 0);
     }
 }
 

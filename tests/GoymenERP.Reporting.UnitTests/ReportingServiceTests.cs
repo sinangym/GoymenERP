@@ -76,6 +76,21 @@ public sealed class ReportingServiceTests
         Assert.Contains(table.Summary, item => item is { Id: "bucketKg:61-90", Value: "300" });
         Assert.Contains(table.Summary, item => item is { Id: "unknownAgeKg", Value: "50" });
         Assert.Contains(table.Summary, item => item is { Id: "pageTotalKg", Value: "1600.5" });
+        Assert.Empty(table.SourceStatuses);
+    }
+
+    [Fact]
+    public async Task Stock_aging_states_how_many_base_unit_positions_it_leaves_out_instead_of_hiding_or_zero_filling_them()
+    {
+        // YOL-D45: base-unit stock (pieces, metres…) is neither converted to kilograms nor shown as zero; the table is marked incomplete.
+        var harness = WithStock(); harness.StockAging.BaseUnitPositionsNotAged = 2;
+        var table = await harness.Service(Reader, InventoryRead).RunAsync("stock-aging", AgingParameters(), null, null);
+        Assert.Equal(new ReportingSummaryItemV1("baseUnitPositionsNotAged", "2"), Assert.Single(table.SourceStatuses));
+        Assert.Contains(table.Summary, item => item is { Id: "pageTotalKg", Value: "1600.5" });
+        Assert.Equal(3, table.Rows.Count);
+        harness.StockAging.BaseUnitPositionsNotAged = -1;
+        Assert.Equal(503, (await Assert.ThrowsAsync<ReportingException>(() =>
+            harness.Service(Reader, InventoryRead).RunAsync("stock-aging", AgingParameters(), null, null))).StatusCode);
     }
 
     [Fact]
