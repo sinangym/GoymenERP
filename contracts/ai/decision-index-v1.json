@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "e1982f33e5c76354d7a0e138d9dd0b71c272abba895d5afa8b1a1ac15801802c",
+ "source_set_sha256": "f7cd8402153ed0854d3b78fb2a3c3a7434b60338ee286045c35b73ea31870553",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -931,6 +931,11 @@
    "sha256": "6991e02f8ea3570f288d70c2f276ec1e65f1876f0de34b460b8df1b6894dd052"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_VERGI_DAIRESI.md",
+   "kind": "sinan_kararlari",
+   "sha256": "2316624f6c96f90018faa240c388ed9aa645e04ce484f0c8619898ee19e478a1"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -946,11 +951,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1569,
+  "record_count": 1571,
   "conflict_count": 0,
   "ambiguous_relation_count": 25,
   "status_counts": {
-   "kilitli": 1540,
+   "kilitli": 1542,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -959,7 +964,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1424,
+   "sinan_karari": 1426,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -967,7 +972,7 @@
   "personal_data_candidate_count": 219,
   "masked_record_count": 219,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1332,
+   "bulut_uygun_aday": 1334,
    "yerel_kalir": 237
   }
  },
@@ -50263,6 +50268,66 @@
    "scope": {
     "area": "Alış faturası eşleştirme kaydının denetim yolu ve kayıt hatası",
     "affected": "`PurchasingStore.IncomingInvoices`, `InventorySqlServerRelationalAcceptanceTests.UnorderedServiceClaims`"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D75",
+   "kind": "sinan_karari",
+   "title": "Vergi dairesinin düzeyi ve düzenleme izni (KIM-D62'deki çelişkinin kapanışı)",
+   "text": "Vergi dairesi cari kartında (`counterparty.Parties.TaxOffice`) tek değer olarak tutulur; şirket hesabı düzeyinde ayrı değer tutulmaz. Kartta düzenleme vergi kimliği güncelleme izniyle (`counterparty.parties.tax-identity.update`) doğrudan yapılır ve audit'e yazılır; VKN'nin kendisi CARI-DEC-004 talep + onay akışında kalır. Açılış partisinde ERP'deki vergi dairesi boşsa dosyadaki yazılır, doluysa değişmez ve fark uyarı olur (KIM-D62).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_VERGI_DAIRESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_VERGI_DAIRESI.md",
+    "line": 21
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Vergi dairesinin düzeyi ve düzenleme izni (KIM-D62'deki çelişkinin kapanışı)",
+    "affected": "PR #1214 (P2-c açılış partisi, `Parties.TaxOffice`); kart düzenleme ekranı ve endpoint'i ayrı dilimde"
+   },
+   "references": [
+    "KIM-D62"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D76",
+   "kind": "sinan_karari",
+   "title": "Kayıtlı yurt dışı vergi kimliği değişikliğinin onay izni (KIM-D73)",
+   "text": "Değişiklik talebini mevcut vergi kimliği onay izni (`counterparty.parties.tax-identity.approve`) onaylar; talep eden onaylayamaz. Yeni izin kaydedilmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_VERGI_DAIRESI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_VERGI_DAIRESI.md",
+    "line": 22
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kayıtlı yurt dışı vergi kimliği değişikliğinin onay izni (KIM-D73)",
+    "affected": "P2-c3 PR'ı (yurt dışı kimlik değişiklik talebi ve onayı)"
    },
    "references": [],
    "relations": [],
