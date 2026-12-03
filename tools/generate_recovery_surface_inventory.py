@@ -115,7 +115,7 @@ EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2032
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'c6cff5be0df3eff0999598d1eb9d2b59728b1bceca6c12a295187dab867be0d9'
+    'bb2b81230491611d3d99c21f22de9f983a6f45312298ec640c38bb9f030ae9e2'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
@@ -1637,7 +1637,7 @@ REVIEWED_OPERATIVE_METHOD_FINGERPRINTS = {
     (
         "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs",
         "RecordCoreAsync",
-    ): "47639f20f2543e4d2ef0f6240c726cab3dffb7cd14cc97fdc35b7a471e5ee992",
+    ): "f7bc661817ab277aa32d97fde099537a98a2c00ef857b5fe83801fab5bbeec3d",
     (
         "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryCustomerReturnParticipant.cs",
         "StageAsync",
@@ -1819,7 +1819,7 @@ REVIEWED_LIVE_SOURCE_SHA256 = {
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpenItemSourceAdmissionService.cs": 'd24b482d8d9cc5bfa2ff927efefdbc581c1c964b2e4f9d0582724f152e3613ea',
     "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/ReceiptDraftService.cs": 'fbc693bdc5e3b51052489193c39f85125cfc0155d9f542e2fd63ee3b73a28b10',
     "src/backend/Modules/Idempotency/GoymenERP.Modules.Idempotency.Infrastructure/Executions/SqlGroupSharedCommandTerminalStore.cs": "5ecf927a5505ff79b5d2f3d79e436dc674d1b98aa05db28c8ae6e6669ac9b301",
-    "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs": "e3c412ec57afe85ae4bff4ee321a89f2543ba4a26acd38ecfd4f74e9127c6a96",
+    "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs": "826671929b23725e7e426ace03bdc1c2aa476b0873acf7654e4d20e75c5cb1e9",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryCustomerReturnParticipant.cs": "ea94f274a36a2705794833b55b97d6003a9bbdcc09101e3670192ac350af852b",
     "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryDefiniteShipmentParticipant.cs": 'f73f2cb767ee6c3350bcdb1c0362219a57ddb465cc8a52905f16a4fa6a9d4706',
     "src/backend/Modules/Logistics/GoymenERP.Modules.Logistics.Infrastructure/Persistence/LogisticsCustomerReturnStore.cs": '3cd703a89275f7e70e6f883602eb2354141161f0bc097eca49bb44e98532ea7a',
