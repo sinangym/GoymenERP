@@ -689,6 +689,7 @@ public sealed partial class CounterpartyDbContext(
     {
         CounterpartyAuditEventTenantGuard.Validate(this, companyContext);
         GuardPartyIbans();
+        GuardOpeningBatches();
 
         foreach (var entry in ChangeTracker.Entries<Party>())
         {
@@ -1033,17 +1034,18 @@ public sealed partial class CounterpartyDbContext(
     /// F-027 / C-02: the trade name edit touches only these. The official legal name never rides along: it has its own
     /// maker-checker commands and permissions (ALS-D111/D113), and a tax identity change never rides along either.
     /// </summary>
-    private static readonly string[] MutableTaxOfficePartyProperties =
+    private static readonly string[] MutableTradeNamePartyProperties =
     [
-        nameof(Party.TaxOffice),
+        nameof(Party.TradeName),
         nameof(Party.Version),
         nameof(Party.UpdatedAtUtc),
         nameof(Party.RowVersion),
     ];
 
-    private static readonly string[] MutableTradeNamePartyProperties =
+    /// <summary>KIM-D62 (P2-c): an opening batch fills a blank tax office and touches only these.</summary>
+    private static readonly string[] MutableTaxOfficePartyProperties =
     [
-        nameof(Party.TradeName),
+        nameof(Party.TaxOffice),
         nameof(Party.Version),
         nameof(Party.UpdatedAtUtc),
         nameof(Party.RowVersion),

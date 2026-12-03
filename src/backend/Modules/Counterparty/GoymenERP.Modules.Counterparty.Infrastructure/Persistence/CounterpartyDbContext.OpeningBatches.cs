@@ -216,4 +216,66 @@ public sealed partial class CounterpartyDbContext
             .OnDelete(DeleteBehavior.Restrict);
         source.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
+
+    private static readonly string[] MutableOpeningBatchProperties =
+    [
+        nameof(CounterpartyOpeningBatchRow.Status),
+        nameof(CounterpartyOpeningBatchRow.DecidedBy),
+        nameof(CounterpartyOpeningBatchRow.DecidedAtUtc),
+        nameof(CounterpartyOpeningBatchRow.DecisionReason),
+        nameof(CounterpartyOpeningBatchRow.Version),
+        nameof(CounterpartyOpeningBatchRow.ApplyFailureCode),
+    ];
+
+    /// <summary>
+    /// P2-c (YOL-D51, DEC-MIG-001): the opening batch tables are written in the active company only and never deleted. A
+    /// batch changes only its decision, version and apply outcome; a line only becomes released, once; a recorded source
+    /// identity never changes.
+    /// </summary>
+    private void GuardOpeningBatches()
+    {
+        foreach (var entry in ChangeTracker.Entries<CounterpartyOpeningBatchRow>())
+        {
+            if (entry.State is EntityState.Unchanged or EntityState.Detached) continue;
+            if (entry.State == EntityState.Added)
+            {
+                if (!companyContext.IsResolved || entry.Entity.CompanyId != companyContext.CompanyId || entry.Entity.Status != 1
+                    || entry.Entity.Version != 1)
+                    throw new InvalidOperationException("Cari açılış partisi yalnız etkin şirkette, gönderilmiş ve ilk sürümle eklenir.");
+                continue;
+            }
+
+            if (entry.State != EntityState.Modified || !companyContext.IsResolved
+                || entry.Entity.CompanyId != companyContext.CompanyId
+                || entry.Properties.Any(property => property.IsModified
+                    && !MutableOpeningBatchProperties.Contains(property.Metadata.Name, StringComparer.Ordinal)))
+                throw new InvalidOperationException("Cari açılış partisi silinmez; yalnız kararı ve uygulama sonucu değişir.");
+        }
+
+        foreach (var entry in ChangeTracker.Entries<CounterpartyOpeningBatchLineRow>())
+        {
+            if (entry.State is EntityState.Unchanged or EntityState.Detached) continue;
+            if (entry.State == EntityState.Added)
+            {
+                if (!companyContext.IsResolved || entry.Entity.CompanyId != companyContext.CompanyId || entry.Entity.Released)
+                    throw new InvalidOperationException("Cari açılış satırı yalnız etkin şirkette ve serbest bırakılmamış eklenir.");
+                continue;
+            }
+
+            if (entry.State != EntityState.Modified || !companyContext.IsResolved
+                || entry.Entity.CompanyId != companyContext.CompanyId
+                || entry.Property(x => x.Released).OriginalValue || !entry.Entity.Released
+                || entry.Properties.Any(property => property.IsModified
+                    && property.Metadata.Name != nameof(CounterpartyOpeningBatchLineRow.Released)))
+                throw new InvalidOperationException("Cari açılış satırı silinmez; yalnız bir kez serbest bırakılır.");
+        }
+
+        foreach (var entry in ChangeTracker.Entries<CounterpartyPartySourceIdentityRow>())
+        {
+            if (entry.State is EntityState.Unchanged or EntityState.Detached) continue;
+            if (entry.State != EntityState.Added || !companyContext.IsResolved
+                || entry.Entity.CompanyId != companyContext.CompanyId)
+                throw new InvalidOperationException("Cari kaynak kimliği yalnız etkin şirkette eklenir ve değişmez.");
+        }
+    }
 }

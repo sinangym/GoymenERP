@@ -11,7 +11,7 @@ using System.Linq.Expressions;
 
 namespace GoymenERP.Counterparty.UnitTests;
 
-public sealed class CounterpartyPersistenceModelTests
+public sealed partial class CounterpartyPersistenceModelTests
 {
     [Fact]
     public void Model_UsesExpectedSchemaAndTenantSafeIndexes()
@@ -364,9 +364,11 @@ public sealed class CounterpartyPersistenceModelTests
             dbContext.Database.GetMigrations());
         // FNS-D121 and WP14 (YOL-D31) retain their order; the forward evidence fix follows both.
         var migrations = dbContext.Database.GetMigrations().ToArray();
-        Assert.Equal("20261123075528_AddPartyIbans", migrations[^3]);
-        Assert.Equal("20261123075942_AddPartyGroupCompanyLink", migrations[^2]);
-        Assert.Equal("20261129171245_RequireInactivePartyIbanEvidence", migrations[^1]);
+        Assert.Equal("20261123075528_AddPartyIbans", migrations[^4]);
+        Assert.Equal("20261123075942_AddPartyGroupCompanyLink", migrations[^3]);
+        Assert.Equal("20261129171245_RequireInactivePartyIbanEvidence", migrations[^2]);
+        // P2-c (YOL-D51): the Cari opening batch follows.
+        Assert.Equal("20261203073540_AddCounterpartyOpeningBatches", migrations[^1]);
         Assert.False(dbContext.Database.HasPendingModelChanges());
     }
 
@@ -1051,7 +1053,7 @@ public sealed class CounterpartyPersistenceModelTests
         };
     }
 
-    private static CounterpartyDbContext CreateContext(ICompanyContext? companyContext = null)
+    internal static CounterpartyDbContext CreateContext(ICompanyContext? companyContext = null)
     {
         var options = new DbContextOptionsBuilder<CounterpartyDbContext>()
             .UseSqlServer(
