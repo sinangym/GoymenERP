@@ -94,7 +94,11 @@ public sealed class InventoryOpeningBatchService(
         {
             await RequireStillAsync(scope, cancellationToken);
             var stale = await RevalidateAsync(scope, waiting.View, waiting.Lines, cancellationToken);
-            if (stale.Count > 0) throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.Stale, stale);
+            // A concurrent approval may have applied the batch meanwhile (its labels then hold the codes): that is not a
+            // stale file but a decided batch, so the store answers it (version conflict) instead.
+            if (stale.Count > 0 && (await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken))?.View.Status
+                    == InventoryOpeningBatchStatusesV1.Submitted)
+                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.Stale, stale);
         }
 
         var (answer, lines) = await store.DecideOpeningBatchAsync(batchId, request, authorized,

@@ -2,12 +2,14 @@ import type { ViewOutcome } from '../shell/uiState'
 import { API_BASE, inventoryHeaders } from './api'
 import {
   decodeOpeningBatchDecisionResult,
+  decodeOpeningBatchPendingLines,
   decodeOpeningBatchPreview,
   decodeOpeningBatchProblemIssues,
   decodeOpeningBatchQueue,
   decodeOpeningBatchView,
   type OpeningBatchDecisionResult,
   type OpeningBatchIssue,
+  type OpeningBatchPendingLines,
   type OpeningBatchPreview,
   type OpeningBatchQueue,
   type OpeningBatchView,
@@ -192,6 +194,34 @@ export function fetchOpeningBatch(companyId: string, batchId: string, signal?: A
 /** The approver's review read (approve name). */
 export function fetchOpeningBatchForReview(companyId: string, batchId: string, signal?: AbortSignal): Promise<ViewOutcome<OpeningBatchView>> {
   return read(`${openingBatchPath(batchId)}/review`, companyId, sameBatch(batchId), signal)
+}
+
+/** YOL-D55: the approver's exclusion of pending lines, with a reason, at the version and hash shown; the rest is applied. */
+export interface OpeningBatchExclusion {
+  readonly expectedVersion: number
+  readonly contentSha256: string
+  readonly lineNumbers: readonly number[]
+  readonly reason: string
+}
+
+export function excludeOpeningBatchLines(
+  companyId: string, batchId: string, exclusion: OpeningBatchExclusion, idempotencyKey: string,
+): Promise<OpeningBatchCommandOutcome<OpeningBatchDecisionResult>> {
+  return command(`${openingBatchPath(batchId)}/exclusions`, companyId, idempotencyKey, exclusion, 200, (body) => {
+    const result = decodeOpeningBatchDecisionResult(body)
+    // The answer is the approved batch after the exclusion: it moved past the shown version and excludes at least these lines.
+    return result !== null && result.batch.batchId === batchId && result.batch.contentSha256 === exclusion.contentSha256 &&
+      result.batch.status === 'Approved' && result.batch.version > exclusion.expectedVersion &&
+      result.batch.excludedPieces >= exclusion.lineNumbers.length ? result : null
+  })
+}
+
+/** YOL-D55: the pending lines of an approved, incomplete batch and what blocks each now (approve name). */
+export function fetchOpeningBatchPendingLines(companyId: string, batchId: string, signal?: AbortSignal): Promise<ViewOutcome<OpeningBatchPendingLines>> {
+  return read(`${openingBatchPath(batchId)}/pending-lines`, companyId, (body) => {
+    const lines = decodeOpeningBatchPendingLines(body)
+    return lines !== null && lines.batchId.toLowerCase() === batchId.toLowerCase() ? lines : null
+  }, signal)
 }
 
 /** The approver's queue of batches waiting for a decision (approve name). */

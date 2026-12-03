@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   decodeOpeningBatchDecisionResult,
+  decodeOpeningBatchPendingLines,
   decodeOpeningBatchPreview,
   decodeOpeningBatchProblemIssues,
   decodeOpeningBatchQueue,
@@ -16,7 +17,7 @@ function view(overrides: Record<string, unknown> = {}): Record<string, unknown> 
   return {
     batchId: BATCH, status: 'Submitted', fileName: 'SENTETIK-acilis.csv', contentSha256: SHA, countedOn: '2026-12-31',
     lineCount: 3, totalKg: '2242.625', submittedBy: SUBMITTER, submittedAtUtc: '2026-12-02T17:00:00.1234567+00:00',
-    decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, applyFailureCode: null, ...overrides,
+    decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, excludedPieces: 0, applyFailureCode: null, ...overrides,
   }
 }
 
@@ -88,6 +89,32 @@ describe('opening batch decoders (P2-b, fail closed)', () => {
     expect(decodeOpeningBatchDecisionResult({ batch: rejected, recordedPieces: 0, totalPieces: 0 })?.batch.status).toBe('Rejected')
     expect(decodeOpeningBatchDecisionResult({ batch: rejected, recordedPieces: 3, totalPieces: 3 })).toBeNull()
     expect(decodeOpeningBatchDecisionResult({ batch: view(), recordedPieces: 0, totalPieces: 0 })).toBeNull()
+  })
+
+  it('reads excluded lines only on an approval and counts them toward completion (YOL-D55)', () => {
+    const excluded = { ...approved(), appliedPieces: 2, excludedPieces: 1 }
+    expect(decodeOpeningBatchView(excluded)?.excludedPieces).toBe(1)
+    expect(decodeOpeningBatchQueue({ items: [excluded] })).toBeNull()
+    expect(decodeOpeningBatchQueue({ items: [{ ...excluded, appliedPieces: 1 }] })?.items).toHaveLength(1)
+    expect(decodeOpeningBatchView(view({ excludedPieces: 1 }))).toBeNull()
+    expect(decodeOpeningBatchView({ ...approved(), appliedPieces: 3, excludedPieces: 1 })).toBeNull()
+    const { excludedPieces: _excluded, ...missing } = view()
+    expect(decodeOpeningBatchView(missing)).toBeNull()
+    expect(decodeOpeningBatchDecisionResult({ batch: excluded, recordedPieces: 2, totalPieces: 2 })?.totalPieces).toBe(2)
+    expect(decodeOpeningBatchDecisionResult({ batch: excluded, recordedPieces: 2, totalPieces: 3 })).toBeNull()
+  })
+
+  it('reads pending lines in line order and names a conflicting label only for a taken code', () => {
+    const line = (lineNumber: number, blocks: unknown[] = []) => ({ lineNumber, sourceSystem: 'STOKERP', sourceId: `S-${lineNumber}`,
+      locationId: BATCH, labelCode: `SENTETIK-${lineNumber}`, productId: BATCH, quantityKg: '10.500', blocks })
+    const taken = { field: 'labelCode', code: 'label_code_taken', conflictLabelId: BATCH }
+    expect(decodeOpeningBatchPendingLines({ batchId: BATCH, version: 2, items: [line(2), line(3, [taken])] })?.items[1].blocks[0].conflictLabelId)
+      .toBe(BATCH)
+    expect(decodeOpeningBatchPendingLines({ batchId: BATCH, version: 2, items: [line(3), line(2)] })).toBeNull()
+    expect(decodeOpeningBatchPendingLines({ batchId: BATCH, version: 2, items: [] })).toBeNull()
+    expect(decodeOpeningBatchPendingLines({ batchId: BATCH, version: 1, items: [line(2)] })).toBeNull()
+    expect(decodeOpeningBatchPendingLines({ batchId: BATCH, version: 2, items: [line(2, [{ ...taken, code: 'location_inactive' }])] })).toBeNull()
+    expect(decodeOpeningBatchPendingLines({ batchId: BATCH, version: 2, items: [line(2)], extra: 1 })).toBeNull()
   })
 
   it('reads the refused lines of a 422 problem and fails closed on a malformed list', () => {

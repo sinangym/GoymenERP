@@ -16,7 +16,8 @@ export function OpeningBatchFacts({ batch }: { readonly batch: OpeningBatchView 
     {batch.decidedBy === null ? null : <div><dt>{T.decidedByLabel}</dt><dd className={styles.mono}>{batch.decidedBy}</dd></div>}
     {batch.decidedAtUtc === null ? null : <div><dt>{T.decidedAtLabel}</dt><dd>{batch.decidedAtUtc}</dd></div>}
     {batch.decisionReason === null ? null : <div><dt>{T.reasonLabel}</dt><dd>{batch.decisionReason}</dd></div>}
-    {batch.status === 'Approved' ? <div><dt>{T.appliedLabel}</dt><dd>{batch.appliedPieces} / {batch.lineCount}</dd></div> : null}
+    {batch.status === 'Approved' ? <div><dt>{T.appliedLabel}</dt><dd>{batch.appliedPieces} / {batch.lineCount - batch.excludedPieces}</dd></div> : null}
+    {batch.excludedPieces > 0 ? <div><dt>{T.excludedLabel}</dt><dd>{batch.excludedPieces}</dd></div> : null}
     {batch.applyFailureCode === null ? null : <div><dt>{T.applyFailureLabel}</dt><dd>{openingBatchIssueText(batch.applyFailureCode)}</dd></div>}
   </dl>
 }

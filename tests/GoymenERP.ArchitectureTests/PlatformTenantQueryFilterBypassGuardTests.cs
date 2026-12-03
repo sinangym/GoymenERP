@@ -429,7 +429,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (753e795c -> c7fb13cf).
                 // PR #1209 review P2-1 (YOL-D45): +1 base-unit stock-aging coverage fact, ordinal-sorted (c7fb13cf -> c4562b8c).
                 // P2-b (YOL-D51): +1 opening batch fact, ordinal-sorted (c4562b8c -> 4b528996).
-                "4b52899655a325a6246cc4d506be3ee618148f6820f2e78b5fd2cd824961a88d",
+                // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
+                "d75634eb69cadd07548fc6fa8926251c83fae452a076469b65d1d194a0c9d19a",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
