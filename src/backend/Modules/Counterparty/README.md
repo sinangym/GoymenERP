@@ -307,6 +307,24 @@ and its add/deactivate controls only with the manage control; the API re-checks 
 envelopes and the CARI-ACCEPTANCE-006 profile keep both controls closed/outside. The screen pre-checks only the ISO 13616
 shape and check digits; the country length table stays the server's.
 Real SQL facts are written and NOT_RUN locally.
+## P2-c — Cari opening batch (YOL-D51, YOL-D55, KIM-D60/D61/D62/D65) — K3
+
+The preparer uploads the `counterparties` opening template; the plan groups lines by tax identity and gives each group one
+action (Create, Link to this company, Map to the existing account). Another person approves or rejects the whole file;
+the approval re-plans first and refuses a changed plan. Design: `docs/delivery/ACILIS_VERISI_TASARIMI_v1.md` (P2-c).
+
+| Part | What |
+|---|---|
+| Permissions | `counterparty.parties.create` + `counterparty.parties.read` (prepare, read own batch); `counterparty.opening-batches.approve` (decide, review, continue, exclude; company-wide, not Critical, no grant) |
+| Endpoints | `POST /api/v1/counterparties/opening-batches/preview`, `POST …/opening-batches`, `GET …/{id}`, `GET …/{id}/lines`, `GET …/review-queue`, `GET …/{id}/review`, `GET …/{id}/review/lines`, `POST …/{id}/decision`, `GET …/{id}/pending-lines`, `POST …/{id}/exclusions` |
+| Tables | `counterparty.OpeningBatches`, `OpeningBatchLines`, `PartySourceIdentities`; `Parties.TaxOffice`, `Parties.ForeignTaxCountryCode/ForeignTaxNumber`; filtered unique `UX_CompanyPartyAccounts_ExternalIntegrationCode` |
+| Rules | Maker ≠ checker (BIN2 check); expected version + content hash; at most 500 groups per apply (the batch stays "incomplete" and is continued); a source record is mapped once per company; rejection releases the lines; write guard refuses deleting a batch or editing a stored line or source identity |
+| Migration | `20261203073540_AddCounterpartyOpeningBatches`; Down refuses with **THROW 52541** while batches, source identities, tax offices or foreign tax identities exist (forward fix) |
+
+Shell (Counterparty 1.10): `cari.opening-batches.prepare` and `cari.opening-batches.approve`; the declarations grant
+nothing and the API re-checks each permission. The card views of the tax office, foreign identity and integration code
+are the follow-up P2-c2.
+
 ## Grup şirketi bağlantısı (WP14, YOL-D31)
 
 `Party.GroupCompanyId` cari kartının hangi Göymen grup şirketi olduğunu tutar (grup geneli; cari gibi bütün şirketlerde aynı).

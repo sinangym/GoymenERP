@@ -104,6 +104,42 @@ bağımsız exact-head review ister.
 - Not: Ürün stok uygunluğu, onaylı ürün ailesi verisi yayımlanana kadar her seçimi 503 ile reddediyor
   (`ProductStockEligibilityService`); bu, açılış sayımının gerçek veriyle uygulanması için bir veri ön koşuludur (Q-UNITS).
 
+## P2-c uygulaması — cari açılış partisi (3 Aralık 2026)
+
+Dayanak: YOL-D51, YOL-D54, YOL-D55, YOL-D61, KIM-D60, KIM-D61, KIM-D62, KIM-D65
+(`SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md`), DEC-MIG-001.
+
+- Şablon (`contracts/migration/opening-templates-v1.json`, `counterparties`): 20 kolon; `code` kolonu yoktur, cari kodunu
+  ERP üretir (KIM-D60). Eski programın cari kodu `integrationCode` ile gelir ve şirket hesabının
+  `ExternalIntegrationCode` alanına yazılır; şirket içinde tekildir (filtreli tekil indeks). Yer tutucu VKN/TCKN
+  (`1111111111`, `2222222222`, `11111111111`) satırı reddedilir; yurt dışı cari `foreignCountryCode` + `foreignTaxNumber`
+  ile gelir (TR yazılamaz; KIM-D65). `taxOffice` yalnız vergi kimliği olan satırda yazılır (KIM-D62).
+- Plan (önizleme = onaydaki yeniden planlama): satırlar vergi kimliğine göre gruplanır; VKN'siz satır kendi grubudur.
+  Grup başına eylem: **Create** (yeni cari), **Link** (kayıtlı cari bu şirkete bağlanır), **Map** (cari bu şirkette zaten
+  kayıtlı; kaynak kimliği ve entegrasyon kodu mevcut hesaba eşlenir, eksik roller audit'li eklenir). Unvan/tür/vergi
+  dairesi farkı, benzer unvan, aynı yabancı kimlik, yazılmayan entegrasyon kodu ve uygulanmayan iletişim uyarıdır.
+  Pasif/birleştirilmiş cari, aynı VKN'de birden fazla aktif cari ve kullanıcının göremediği cari satırı reddeder (KIM-D61).
+- Tablolar (`counterparty` şeması): `OpeningBatches`, `OpeningBatchLines` (aktif kaynak tekil: `[Released] = 0`),
+  `PartySourceIdentities` (şirket içinde (kaynak sistem, kaynak kimliği) bir kez; yalnız eklenir — P2-e/P2-f de kullanır);
+  `Parties.TaxOffice`, `Parties.ForeignTaxCountryCode/ForeignTaxNumber`. Migration `20261203073540_AddCounterpartyOpeningBatches`;
+  Down, açılış partisi, kaynak kimliği, vergi dairesi veya yabancı vergi kimliği varken **THROW 52541** ile durur
+  (ileri düzeltme). SaveChanges koruyucusu partiyi
+  ve kaynak kimliğini değiştirmeye/silmeye izin vermez; satır yalnız bir kez serbest bırakılır.
+- Akış: önizleme (yazmaz) → gönderme (aynı içerik hash'i, idempotency, audit) → karar (ayrı izin
+  `counterparty.opening-batches.approve`, hazırlayan ≠ onaylayan BIN2, beklenen sürüm + hash; plan değiştiyse
+  `counterparty_opening_batch_stale` ve değişen satırlar) → uygulama (çağrı başına en çok 500 grup; büyük dosyada parti
+  "uygulaması yarım" olarak kuyrukta kalır ve sürdürülür) → YOL-D55/D61: engelli bekleyen satırlar gerekçeyle çıkarılır.
+  Ret bütün kaynak kayıtlarını serbest bırakır.
+- Uçlar `/api/v1/counterparties/opening-batches` (10 rota; Cari istemci sözleşmesi başlığı zorunlu). Kabuk Counterparty 1.10:
+  `cari.opening-batches.prepare` (`/cari/acilis`, `/cari/acilis/partiler/:batchId`) ve `cari.opening-batches.approve`
+  (`/cari/acilis/toplu-onaylar`); ikisi Ayarlar → "İlk kurulum ve veri aktarımı" bölümünde stok açılışından sonra
+  (geri alınabilir yerleşim).
+- İzin kayıtlıdır; hiçbir role verilmez (insan kapısı). Kanıt: birim (persistence modeli, Down, yazma koruyucusu, şablon),
+  HTTP sözleşmesi ve gerçek SQL (`CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests`: oluştur+bağla+eşle bir
+  kez, bayat plan ve ret, 502 grupla yarım uygulama ve gerekçeli çıkarma).
+- Sonraki dilim P2-c2: cari kartında vergi dairesi ve yabancı kimliğin gösterimi/düzenlenmesi (KIM-D62, KIM-D65) ve
+  entegrasyon kodunun cari okuma yetkisiyle görünmesi (KIM-D60).
+
 ## Açık kalanlar
 
 - `Q-CUTOVER`: açılış tarihi, kaynak sistem listesi, RPO/RTO, geçiş ve destek sorumluları, fark toleransı.
