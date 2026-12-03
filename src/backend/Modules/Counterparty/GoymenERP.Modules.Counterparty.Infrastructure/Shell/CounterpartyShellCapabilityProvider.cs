@@ -7,7 +7,7 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Shell;
 public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/CARI";
-    public const string OwnerContractVersion = "1.9";
+    public const string OwnerContractVersion = "1.10";
     public const string ListCapabilityId = "cari.parties.list";
     public const string ListRouteId = "cari.list";
     public const string ListRoutePath = "/cari";
@@ -38,6 +38,21 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
     public const string LegalNameWorkDecisionCapabilityId = "cari.legal-name-change.work-decision";
     public const string TaxIdentityWorkDecisionRoutePath = "/onaylarim/counterparty.tax-identity-change.v1/:approvalId";
     public const string LegalNameWorkDecisionRoutePath = "/onaylarim/counterparty.legal-name-change.v1/:approvalId";
+
+    /// <summary>
+    /// W5-MIGRASYON/CUTOVER P2-c (Counterparty 1.10): the Cari opening file. The preparer's screen needs
+    /// <c>counterparty.parties.create</c>; the approver's queue needs <c>counterparty.opening-batches.approve</c> (registered,
+    /// held by nobody until a human grants it), so maker and checker are separate screens. Both also need
+    /// <c>counterparty.parties.read</c>. A declaration grants nothing; the API re-checks each permission per request.
+    /// </summary>
+    public const string OpeningBatchPrepareCapabilityId = "cari.opening-batches.prepare";
+    public const string OpeningBatchPrepareRouteId = "cari.opening-batches.prepare";
+    public const string OpeningBatchPrepareRoutePath = "/cari/acilis";
+    public const string OpeningBatchPrepareScreenId = "CARI-OPEN-BATCH-PREPARE";
+    public const string OpeningBatchApproveCapabilityId = "cari.opening-batches.approve";
+    public const string OpeningBatchApproveRouteId = "cari.opening-batches.approve";
+    public const string OpeningBatchApproveRoutePath = "/cari/acilis/toplu-onaylar";
+    public const string OpeningBatchApproveScreenId = "CARI-OPEN-BATCH-APPROVE";
 
     public string Owner => OwnerId;
 
@@ -100,6 +115,15 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide,
                 [CounterpartyLegalNamePermissionsV1.Approve, ErpPermissions.CounterpartyPartiesRead], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(OpeningBatchPrepareCapabilityId, OpeningBatchPrepareRouteId,
+                OpeningBatchPrepareRoutePath, OpeningBatchPrepareScreenId, ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+                [ErpPermissions.CounterpartyPartiesCreate, ErpPermissions.CounterpartyPartiesRead], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(OpeningBatchApproveCapabilityId, OpeningBatchApproveRouteId,
+                OpeningBatchApproveRoutePath, OpeningBatchApproveScreenId, ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+                [ErpPermissions.CounterpartyOpeningBatchesApprove, ErpPermissions.CounterpartyPartiesRead],
+                ImplementationAvailable: true),
             detail,
             detail with
             {

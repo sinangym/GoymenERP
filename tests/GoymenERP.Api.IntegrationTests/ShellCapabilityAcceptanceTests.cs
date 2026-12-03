@@ -66,6 +66,10 @@ public sealed class ShellCapabilityAcceptanceTests(
             groupSnapshot.GetProperty("capabilities").EnumerateArray().Select(item => item.GetString()!));
         Assert.Equal(
             [
+                // P2-c: the seeded group admin holds counterparty.parties.create and .read in CompanyA, so the opening
+                // batch preparer's screen (single company) is published there; the approver's screen is not, because
+                // nobody holds counterparty.opening-batches.approve.
+                CounterpartyShellCapabilityProvider.OpeningBatchPrepareCapabilityId,
                 CounterpartyShellCapabilityProvider.CreateCapabilityId,
                 CounterpartyShellCapabilityProvider.DetailCapabilityId,
                 CounterpartyShellCapabilityProvider.ListCapabilityId,
@@ -197,6 +201,10 @@ public sealed class ShellCapabilityAcceptanceTests(
             .ToArray();
         Assert.Equal(
             [
+                // P2-c: the seeded group admin holds counterparty.parties.create and .read in CompanyA, so the opening
+                // batch preparer's screen (single company) is published there; the approver's screen is not, because
+                // nobody holds counterparty.opening-batches.approve.
+                CounterpartyShellCapabilityProvider.OpeningBatchPrepareCapabilityId,
                 CounterpartyShellCapabilityProvider.CreateCapabilityId,
                 CounterpartyShellCapabilityProvider.DetailCapabilityId,
                 CounterpartyShellCapabilityProvider.ListCapabilityId,
@@ -217,6 +225,9 @@ public sealed class ShellCapabilityAcceptanceTests(
             capabilities);
         Assert.DoesNotContain(
             CounterpartyShellCapabilityProvider.LinkCapabilityId,
+            capabilities);
+        Assert.DoesNotContain(
+            CounterpartyShellCapabilityProvider.OpeningBatchApproveCapabilityId,
             capabilities);
         Assert.Contains(
             CounterpartyShellCapabilityProvider.DetailCapabilityId,

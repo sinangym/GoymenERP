@@ -12,7 +12,7 @@ public sealed class CounterpartyMergeCapabilityRegistryTests
     {
         var provider = new CounterpartyShellCapabilityProvider();
         var registry = new ShellCapabilityRegistry([provider], new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision([provider])]));
-        Assert.Equal("1.9", provider.ContractVersion); Assert.Equal(9, registry.Registrations.Count);
+        Assert.Equal("1.10", provider.ContractVersion); Assert.Equal(11, registry.Registrations.Count);
         var control = Assert.Single(registry.Registrations, x => x.Declaration.CapabilityId == CounterpartyShellCapabilityProvider.PartyMergeCapabilityId).Declaration;
         var native = Assert.Single(registry.Registrations, x => x.Declaration.CapabilityId == CounterpartyShellCapabilityProvider.DetailCapabilityId).Declaration;
         Assert.Equal(native.CapabilityId, control.ParentCapabilityId); Assert.Equal(native.RoutePath, control.RoutePath);

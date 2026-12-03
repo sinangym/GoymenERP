@@ -17,7 +17,7 @@
     {
       "id": "counterparties",
       "owner": "Counterparty",
-      "currentPath": "Tek tek oluşturma; toplu yükleme P2-c",
+      "currentPath": "Tek tek oluşturma veya toplu açılış partisi (P2-c: hazırlayan önizler ve gönderir, başka bir onaycı onaylar)",
       "columns": [
         {
           "name": "sourceSystem",
@@ -32,10 +32,10 @@
           "description": "Kaynak sistemdeki kayıt kimliği; sourceSystem ile birlikte dosyada tekil (DEC-MIG-001)."
         },
         {
-          "name": "code",
-          "type": "code",
-          "required": true,
-          "description": "Cari kodu."
+          "name": "integrationCode",
+          "type": "text",
+          "required": false,
+          "description": "Eski sistemdeki cari kodu; entegrasyon kodu olarak saklanır. ERP cari kodu (CAR-…) sistemce verilir (KIM-D60)."
         },
         {
           "name": "partyKind",
@@ -50,34 +50,94 @@
           "description": "Resmî unvan veya ad soyad."
         },
         {
+          "name": "tradeName",
+          "type": "text",
+          "required": false,
+          "description": "Ticari ad."
+        },
+        {
           "name": "taxId",
           "type": "digits",
           "required": false,
-          "description": "VKN (10) veya TCKN (11)."
+          "description": "VKN (10) veya TCKN (11); aynı vergi numaralı satırlar tek cariye bağlanır. 1111111111, 2222222222 ve 11111111111 yer tutucudur, kabul edilmez (KIM-D65)."
         },
         {
           "name": "taxOffice",
           "type": "text",
           "required": false,
-          "description": "Vergi dairesi."
+          "description": "Vergi dairesi; yalnız taxId doluysa."
+        },
+        {
+          "name": "foreignCountryCode",
+          "type": "iso3166-alpha2",
+          "required": false,
+          "description": "Yurt dışı carinin ülkesi (TR olamaz); foreignTaxNumber ile birlikte doldurulur (KIM-D65)."
+        },
+        {
+          "name": "foreignTaxNumber",
+          "type": "text",
+          "required": false,
+          "description": "Yurt dışı carinin kendi ülkesindeki vergi numarası; foreignCountryCode ile birlikte doldurulur."
         },
         {
           "name": "roles",
-          "type": "enum-set:Customer|Supplier",
+          "type": "enum-set:Customer|Supplier|Tolling|Service",
           "required": true,
           "description": "Cari rolleri, | ile ayrılır."
         },
         {
-          "name": "countryCode",
-          "type": "iso3166-alpha2",
+          "name": "addressPurpose",
+          "type": "enum:billing|delivery|operational",
           "required": false,
-          "description": "Ülke kodu."
+          "description": "Adres amacı; herhangi bir adres hücresi doluysa zorunlu (KIM-D62)."
+        },
+        {
+          "name": "addressLine1",
+          "type": "text",
+          "required": false,
+          "description": "Adres satırı 1; herhangi bir adres hücresi doluysa zorunlu."
+        },
+        {
+          "name": "addressLine2",
+          "type": "text",
+          "required": false,
+          "description": "Adres satırı 2."
+        },
+        {
+          "name": "district",
+          "type": "text",
+          "required": false,
+          "description": "İlçe."
         },
         {
           "name": "city",
           "type": "text",
           "required": false,
           "description": "İl."
+        },
+        {
+          "name": "postalCode",
+          "type": "text",
+          "required": false,
+          "description": "Posta kodu."
+        },
+        {
+          "name": "countryCode",
+          "type": "iso3166-alpha2",
+          "required": false,
+          "description": "Adresin ülke kodu; herhangi bir adres hücresi doluysa zorunlu."
+        },
+        {
+          "name": "phone",
+          "type": "text",
+          "required": false,
+          "description": "Telefon."
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "required": false,
+          "description": "E-posta."
         }
       ],
       "reconciliation": {
@@ -90,7 +150,10 @@
       },
       "decisions": [
         "DEC-MIG-001",
-        "YOL-D54"
+        "YOL-D54",
+        "KIM-D60",
+        "KIM-D62",
+        "KIM-D65"
       ]
     },
     {

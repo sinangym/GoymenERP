@@ -80,6 +80,23 @@ public sealed class CompanyPartyAccount
         Touch(DateTimeOffset.UtcNow);
     }
 
+    /// <summary>
+    /// KIM-D61 (P2-c): adds the roles this account lacks; existing roles are never removed here. Returns false and leaves
+    /// the version untouched when nothing is added.
+    /// </summary>
+    public bool AddRoles(PartyRole roles)
+    {
+        var validated = RequireRoles(roles);
+        if ((Roles | validated) == Roles)
+        {
+            return false;
+        }
+
+        Roles |= validated;
+        Touch(DateTimeOffset.UtcNow);
+        return true;
+    }
+
     public void SetExternalIntegrationCode(string? externalIntegrationCode)
     {
         var normalized = NormalizeOptionalText(
