@@ -286,15 +286,16 @@ internal sealed partial class CounterpartyOpeningBatchService
 
         // KIM-D60: an integration code is unique in the company, among accounts and the lines other batches still hold.
         var codes = lines.Select(line => line.IntegrationCode).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var codeHolders = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        var codeHolders = new Dictionary<string, (Guid AccountId, Guid PartyId)>(StringComparer.OrdinalIgnoreCase);
         var pendingCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var chunk in codes.Chunk(LookupChunkSize))
         {
             foreach (var holder in await dbContext.CompanyPartyAccounts.AsNoTracking()
                          .Where(account => account.CompanyId == scope.CompanyId && account.ExternalIntegrationCode != null
                              && chunk.Contains(account.ExternalIntegrationCode))
-                         .Select(account => new { account.Id, account.ExternalIntegrationCode }).ToListAsync(cancellationToken))
-                codeHolders[holder.ExternalIntegrationCode!] = holder.Id;
+                         .Select(account => new { account.Id, account.PartyId, account.ExternalIntegrationCode })
+                         .ToListAsync(cancellationToken))
+                codeHolders[holder.ExternalIntegrationCode!] = (holder.Id, holder.PartyId);
             pendingCodes.UnionWith(await dbContext.OpeningBatchLines.AsNoTracking()
                 .Where(line => line.BatchId != batchId && !line.Released && line.IntegrationCode != null
                     && chunk.Contains(line.IntegrationCode)
@@ -303,28 +304,30 @@ internal sealed partial class CounterpartyOpeningBatchService
                 .Select(line => line.IntegrationCode!).ToListAsync(cancellationToken));
         }
 
-        // DEC-MIG-001: a source record recorded in this company, or held by another batch's line, is loaded.
-        var loaded = new HashSet<(string, string)>();
+        // DEC-MIG-001: a source record recorded in this company (on that card), or held by another batch's line (no card yet),
+        // is loaded.
+        var loaded = new Dictionary<(string, string), Guid?>();
         foreach (var system in lines.GroupBy(line => line.SourceSystem, StringComparer.Ordinal))
         {
             foreach (var chunk in system.Select(line => line.SourceId).Distinct(StringComparer.Ordinal).Chunk(LookupChunkSize))
             {
-                foreach (var sourceId in await dbContext.PartySourceIdentities.AsNoTracking()
+                foreach (var recorded in await dbContext.PartySourceIdentities.AsNoTracking()
                              .Where(source => source.SourceSystem == system.Key && chunk.Contains(source.SourceId))
-                             .Select(source => source.SourceId).ToListAsync(cancellationToken))
-                    loaded.Add((system.Key, sourceId));
+                             .Select(source => new { source.SourceId, source.PartyId }).ToListAsync(cancellationToken))
+                    loaded[(system.Key, recorded.SourceId)] = recorded.PartyId;
                 foreach (var sourceId in await dbContext.OpeningBatchLines.AsNoTracking()
                              .Where(line => line.BatchId != batchId && !line.Released && line.SourceSystem == system.Key
                                  && chunk.Contains(line.SourceId))
                              .Select(line => line.SourceId).ToListAsync(cancellationToken))
-                    loaded.Add((system.Key, sourceId));
+                    loaded.TryAdd((system.Key, sourceId), null);
             }
         }
 
         var similar = withWarnings ? await CompanyLegalNameKeysAsync(scope, cancellationToken)
             : new Dictionary<string, string>(StringComparer.Ordinal);
         var foreignNumbers = !withWarnings ? []
-            : lines.Select(line => line.ForeignTaxNumber).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+            : lines.Select(line => line.ForeignTaxNumber).OfType<string>().Where(number => !IsTaxIdentityPlaceholder(number))
+                .Distinct(StringComparer.Ordinal).ToArray();
         var foreignCards = new List<(Guid Id, string Code, string Country, string Number)>();
         foreach (var chunk in foreignNumbers.Chunk(LookupChunkSize))
             foreach (var card in await dbContext.Parties.AsNoTracking()
@@ -343,8 +346,10 @@ internal sealed partial class CounterpartyOpeningBatchService
             var members = group.OrderBy(line => line.LineNumber).ToArray();
             var first = members[0];
             var groupIssues = new List<Finding>();
-            foreach (var line in members.Where(line => loaded.Contains((line.SourceSystem, line.SourceId))))
-                groupIssues.Add(new(line.LineNumber, "sourceId", CounterpartyOpeningBatchCodesV1.SourceAlreadyLoaded));
+            foreach (var line in members)
+                if (loaded.TryGetValue((line.SourceSystem, line.SourceId), out var loadedOn))
+                    groupIssues.Add(new(line.LineNumber, "sourceId", CounterpartyOpeningBatchCodesV1.SourceAlreadyLoaded,
+                        PartyId: loadedOn));
             var roles = members.Aggregate(PartyRole.None, (all, line) => all | line.Roles);
             var code = members.Select(line => line.IntegrationCode).OfType<string>().FirstOrDefault();
             var taxOffice = members.Select(line => line.TaxOffice).OfType<string>().FirstOrDefault();
@@ -392,9 +397,11 @@ internal sealed partial class CounterpartyOpeningBatchService
                 else if (key.Length > 0 && fileNames.ContainsKey(key))
                     linePlanWarnings.Add(new(first.LineNumber, "legalName", CounterpartyOpeningBatchCodesV1.SimilarLegalName));
                 if (key.Length > 0) fileNames.TryAdd(key, first.LineNumber);
-                if (first.ForeignTaxCountryCode is { } country && first.ForeignTaxNumber is { } foreign)
+                if (first.ForeignTaxCountryCode is { } country && first.ForeignTaxNumber is { } foreign
+                    && !IsTaxIdentityPlaceholder(foreign))
                 {
-                    // KIM-D65: the same country and foreign number on another card or line is shown, never refused.
+                    // KIM-D65: the same country and foreign number on another card or line is shown, never refused;
+                    // the duplicate check leaves placeholder numbers out.
                     var card = foreignCards.FirstOrDefault(item => item.Country == country
                         && string.Equals(item.Number, foreign, StringComparison.OrdinalIgnoreCase));
                     if (card.Id != Guid.Empty || !fileForeign.Add((country, foreign.ToUpperInvariant())))
@@ -468,8 +475,9 @@ internal sealed partial class CounterpartyOpeningBatchService
                              && !string.Equals(line.IntegrationCode, code, StringComparison.OrdinalIgnoreCase)))
                     linePlanWarnings.Add(new(line.LineNumber, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeNotKept));
                 var carrier = members.First(line => string.Equals(line.IntegrationCode, code, StringComparison.OrdinalIgnoreCase));
-                if ((codeHolders.TryGetValue(code, out var holder) && holder != accountId) || pendingCodes.Contains(code))
-                    groupIssues.Add(new(carrier.LineNumber, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeTaken));
+                if ((codeHolders.TryGetValue(code, out var holder) && holder.AccountId != accountId) || pendingCodes.Contains(code))
+                    groupIssues.Add(new(carrier.LineNumber, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeTaken,
+                        PartyId: holder.AccountId != Guid.Empty && holder.AccountId != accountId ? holder.PartyId : null));
                 else if (!keptCodes.TryAdd(code, group.Key))
                     groupIssues.Add(new(carrier.LineNumber, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeConflict));
             }
@@ -513,10 +521,23 @@ internal sealed partial class CounterpartyOpeningBatchService
                 ActionLink when now.Action == ActionMap && now.PartyId == line.PartyId => CounterpartyOpeningBatchCodesV1.AccountExists,
                 _ => CounterpartyOpeningBatchCodesV1.PartyInactive,
             };
-            blocks.Add(new(line.LineNumber, "taxId", code));
+            // YOL-D55: the card the plan now meets (a new card with this tax number, or this company's new account on it).
+            blocks.Add(new(line.LineNumber, "taxId", code,
+                PartyId: code == CounterpartyOpeningBatchCodesV1.PartyInactive ? null : now.PartyId));
         }
 
-        return [.. blocks.Distinct().OrderBy(block => block.LineNumber).ThenBy(block => block.Field, StringComparer.Ordinal)];
+        // The conflicting card is named only where the reader may see it (its code read with it); otherwise neither is.
+        var conflicts = blocks.Select(block => block.PartyId).OfType<Guid>().Distinct().ToArray();
+        var visible = await VisiblePartyIdsAsync(scope, conflicts, cancellationToken);
+        var partyCodes = new Dictionary<Guid, string>();
+        foreach (var chunk in visible.Chunk(LookupChunkSize))
+            foreach (var party in await dbContext.Parties.AsNoTracking().Where(party => chunk.Contains(party.Id))
+                         .Select(party => new { party.Id, Code = party.Code.Value }).ToListAsync(cancellationToken))
+                partyCodes[party.Id] = party.Code;
+        return [.. blocks
+            .Select(block => block.PartyId is { } id && partyCodes.TryGetValue(id, out var partyCode)
+                ? block with { PartyCode = partyCode } : block with { PartyId = null, PartyCode = null })
+            .Distinct().OrderBy(block => block.LineNumber).ThenBy(block => block.Field, StringComparer.Ordinal)];
     }
 
     /// <summary>The companies whose cards the reader sees: this one and every other one with company-wide parties.read.</summary>
@@ -615,6 +636,9 @@ internal sealed partial class CounterpartyOpeningBatchService
         "changes.addresses.postalCode" => "postalCode",
         _ => "*",
     };
+
+    private static bool IsTaxIdentityPlaceholder(string number) =>
+        CounterpartyOpeningBatchFormatV1.TaxIdentityPlaceholders.Contains(number, StringComparer.Ordinal);
 
     private static bool HasContact(FileLine line) => line.AddressLine1 is not null || line.Phone is not null || line.Email is not null;
 
@@ -731,7 +755,11 @@ internal sealed partial class CounterpartyOpeningBatchService
     private sealed record Plan(IReadOnlyDictionary<int, LinePlan> Lines, IReadOnlyList<Finding> Issues,
         IReadOnlyList<Finding> Warnings);
 
-    private sealed record Finding(int LineNumber, string Field, string Code, string? PartyCode = null);
+    /// <summary>
+    /// A line's finding; <see cref="PartyCode"/> names a card for a warning, and for a block (YOL-D55) also
+    /// <see cref="PartyId"/>, the conflicting card, once <see cref="InspectAsync"/> found it visible.
+    /// </summary>
+    private sealed record Finding(int LineNumber, string Field, string Code, string? PartyCode = null, Guid? PartyId = null);
 
     private sealed record PartyFacts(Guid Id, string Code, PartyKind Kind, string LegalName, string? TaxIdentityNumber,
         string? TaxOffice, bool IsActive);

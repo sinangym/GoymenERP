@@ -28,6 +28,10 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
     private static readonly Guid LinkedParty = Guid.Parse("72000000-0000-0000-0000-000000000002");
     private static readonly Guid StaleParty = Guid.Parse("72000000-0000-0000-0000-000000000003");
     private static readonly Guid MappedAccount = Guid.Parse("72000000-0000-0000-0000-000000000011");
+    private static readonly Guid CodeHolderOne = Guid.Parse("72000000-0000-0000-0000-000000000004");
+    private static readonly Guid CodeHolderTwo = Guid.Parse("72000000-0000-0000-0000-000000000005");
+    private static readonly Guid CodeHolderOneAccount = Guid.Parse("72000000-0000-0000-0000-000000000014");
+    private static readonly Guid CodeHolderTwoAccount = Guid.Parse("72000000-0000-0000-0000-000000000015");
     private static readonly Guid Preparer = Guid.Parse("72000000-0000-0000-0000-0000000000a1");
     private static readonly Guid Approver = Guid.Parse("72000000-0000-0000-0000-0000000000a2");
     private static readonly Guid SecondApprover = Guid.Parse("72000000-0000-0000-0000-0000000000a3");
@@ -90,6 +94,21 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
                     "SENTETIK-hatali.csv", refused, bad.ContentSha256, Metadata(Preparer, "bad"), default))).Status);
                 Assert.Equal((400, CounterpartyOpeningBatchCodesV1.HeaderInvalid), Problem(await Assert.ThrowsAsync<CounterpartyOpeningBatchException>(
                     () => scope.Service.PreviewAsync("SENTETIK-baslik.csv", Encoding.UTF8.GetBytes("sourceSystem,sourceId,code\nMIKRO,1,X\n"), default))));
+            }
+
+            // KIM-D65: the same country and foreign number twice is a warning, never a refusal; placeholders are left out.
+            var foreign = Csv(
+                "STOKERP,W-1,,Company,SENTETIK ALMAN BIR,,,,DE,DE999,Customer,,,,,,,,,",
+                "STOKERP,W-2,,Company,SENTETIK ALMAN IKI,,,,DE,de999,Customer,,,,,,,,,",
+                "STOKERP,W-3,,Company,SENTETIK INGILIZ BIR,,,,GB,1111111111,Customer,,,,,,,,,",
+                "STOKERP,W-4,,Company,SENTETIK INGILIZ IKI,,,,GB,1111111111,Customer,,,,,,,,,");
+            await using (var scope = Service(factory, Preparer))
+            {
+                var duplicates = await scope.Service.PreviewAsync("SENTETIK-yabanci.csv", foreign, default);
+                Assert.Empty(duplicates.Issues);
+                Assert.Equal([(3, "foreignTaxNumber", (string?)null)], duplicates.Warnings
+                    .Where(warning => warning.Code == CounterpartyOpeningBatchCodesV1.ForeignIdentityDuplicate)
+                    .Select(warning => (warning.LineNumber, warning.Field, warning.PartyCode)));
             }
 
             Assert.Equal((0, 0, 3), (await CountAsync(connection, "counterparty.OpeningBatches"),
@@ -258,17 +277,23 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
     }
 
     /// <summary>
-    /// YOL-D55/YOL-D61: an approved batch larger than one apply call stays approved and incomplete, its pending lines name
-    /// no block, and another approver excludes the rest with a reason (the excluded lines release their source records); a
-    /// replayed exclusion records nothing more and a complete batch refuses further exclusions.
+    /// YOL-D55/YOL-D61: an approved batch larger than one apply call stays approved and incomplete and its pending lines name
+    /// no block, so none of them is excluded (a pending line nothing blocks waits for the next continuation). Once another
+    /// card of the company takes two lines' integration codes, those lines name the code and the card that holds it. An
+    /// exclusion that starts while a group of the batch is being applied (its serializable transaction holds the batch row)
+    /// waits for it and then reads that line as applied, releasing nothing; another approver then excludes the other blocked
+    /// line with a reason (it releases its source record) and the remaining line is applied at once. A replayed exclusion
+    /// records nothing more and a complete batch refuses further exclusions.
     /// </summary>
     [SqlServerFact]
     public async Task Opening_batch_over_one_apply_stays_incomplete_and_an_approver_excludes_the_rest_with_a_reason()
     {
         await WithDatabaseAsync(async (factory, connection) =>
         {
-            var groups = CounterpartyOpeningBatchFormatV1.MaximumGroupsPerApply + 2;
-            var file = Csv([.. Enumerable.Range(1, groups).Select(number => $"MIKRO,B-{number:D4},,Person,SENTETIK KISI {number:D4},,,,,,Customer,,,,,,,,,")]);
+            var groups = CounterpartyOpeningBatchFormatV1.MaximumGroupsPerApply + 3;
+            // The last three lines stay pending; the first two of them carry integration codes.
+            var file = Csv([.. Enumerable.Range(1, groups).Select(number =>
+                $"MIKRO,B-{number:D4},{(number > groups - 3 && number < groups ? $"M-{number:D4}" : "")},Person,SENTETIK KISI {number:D4},,,,,,Customer,,,,,,,,,")]);
             CounterpartyOpeningBatchViewV1 submitted;
             await using (var scope = Service(factory, Preparer))
             {
@@ -286,20 +311,118 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
                 Assert.Equal([submitted.BatchId], (await scope.Service.ListForDecisionAsync(default)).Items.Select(item => item.BatchId));
             }
 
+            int[] pendingLines = [groups - 1, groups, groups + 1];
+            await using (var scope = Service(factory, SecondApprover, approves: true))
+            {
+                var pending = await scope.Service.ReadPendingLinesAsync(submitted.BatchId, default);
+                Assert.Equal(pendingLines, pending.Items.Select(line => line.LineNumber));
+                Assert.All(pending.Items, line => Assert.Empty(line.Blocks));
+                var unblocked = await Assert.ThrowsAsync<CounterpartyOpeningBatchException>(() => scope.Service.ExcludeLinesAsync(submitted.BatchId,
+                    new ExcludeCounterpartyOpeningBatchLinesV1(pending.Version, submitted.ContentSha256, [groups], "SENTETIK eski kayit"),
+                    Metadata(SecondApprover, "exc-unblocked"), default));
+                Assert.Equal((422, CounterpartyOpeningBatchCodesV1.LinesInvalid), Problem(unblocked));
+                Assert.Equal([(groups, "lineNumbers", CounterpartyOpeningBatchCodesV1.LineNotBlocked)],
+                    unblocked.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+            }
+
+            // Meanwhile two other cards of company A take the codes of the first two pending lines.
+            await ExecuteAsync(connection, """
+                INSERT INTO [counterparty].[Parties]
+                    ([Id], [Code], [Kind], [LegalName], [TradeName], [TaxIdentityNumber], [IsActive], [Version], [CreatedAtUtc], [UpdatedAtUtc])
+                VALUES
+                    (@One, N'CAR-990201', N'LegalEntity', N'SENTETIK KOD SAHIBI BIR', NULL, NULL, 1, 1, @Now, @Now),
+                    (@Two, N'CAR-990202', N'LegalEntity', N'SENTETIK KOD SAHIBI IKI', NULL, NULL, 1, 1, @Now, @Now);
+                INSERT INTO [counterparty].[CompanyPartyAccounts]
+                    ([Id], [CompanyId], [PartyId], [Roles], [ExternalIntegrationCode], [IsActive], [Version], [CreatedAtUtc], [UpdatedAtUtc])
+                VALUES
+                    (@OneAccount, @CompanyA, @One, 1, @OneCode, 1, 1, @Now, @Now),
+                    (@TwoAccount, @CompanyA, @Two, 1, @TwoCode, 1, 1, @Now, @Now);
+                """,
+                ("@One", CodeHolderOne), ("@Two", CodeHolderTwo), ("@OneAccount", CodeHolderOneAccount), ("@TwoAccount", CodeHolderTwoAccount),
+                ("@OneCode", $"M-{groups - 2:D4}"), ("@TwoCode", $"M-{groups - 1:D4}"), ("@CompanyA", TestCompanyIds.CompanyA),
+                ("@Now", new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero)));
+
+            await using (var scope = Service(factory, SecondApprover, approves: true))
+            {
+                var pending = await scope.Service.ReadPendingLinesAsync(submitted.BatchId, default);
+                Assert.Equal(pendingLines, pending.Items.Select(line => line.LineNumber));
+                Assert.Equal([
+                        [("integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeTaken, (Guid?)CodeHolderOne, "CAR-990201")],
+                        [("integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeTaken, (Guid?)CodeHolderTwo, "CAR-990202")],
+                        []],
+                    pending.Items.Select(line => line.Blocks.Select(block => (block.Field, block.Code, block.ConflictPartyId, block.ConflictPartyCode)).ToArray()));
+            }
+
+            // A group of the batch is being applied: its serializable transaction holds the batch row and maps the first pending
+            // line's source record. The exclusion of that line waits for it, then reads the line as applied.
+            await using (var applying = new SqlConnection(factory.DatabaseConnectionString))
+            {
+                await applying.OpenAsync();
+                await using var group = (SqlTransaction)await applying.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+                await using (var hold = new SqlCommand("""
+                    SELECT [Version] FROM [counterparty].[OpeningBatches] WITH (HOLDLOCK) WHERE [Id] = @Batch;
+                    INSERT INTO [counterparty].[PartySourceIdentities]
+                        ([CompanyId], [SourceSystem], [SourceId], [PartyId], [CompanyPartyAccountId], [BatchId], [LineNumber], [IntegrationCode],
+                         [RecordedBy], [RecordedAtUtc], [CorrelationId])
+                    VALUES (@CompanyA, 'MIKRO', @Source, @One, @OneAccount, @Batch, @Line, NULL, N'synthetic-apply', SYSDATETIMEOFFSET(), N'corr-race-apply');
+                    """, applying, group))
+                {
+                    foreach (var (name, value) in new (string, object)[]
+                             {
+                                 ("@Batch", submitted.BatchId), ("@CompanyA", TestCompanyIds.CompanyA), ("@Source", $"B-{groups - 2:D4}"),
+                                 ("@One", CodeHolderOne), ("@OneAccount", CodeHolderOneAccount), ("@Line", groups - 1),
+                             })
+                        hold.Parameters.AddWithValue(name, value);
+                    await hold.ExecuteNonQueryAsync();
+                }
+
+                int holderSession;
+                await using (var session = new SqlCommand("SELECT @@SPID", applying, group))
+                    holderSession = Convert.ToInt32(await session.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+                var version = await ScalarAsync<long>(connection, "SELECT [Version] FROM [counterparty].[OpeningBatches] WHERE [Id] = @Batch",
+                    ("@Batch", submitted.BatchId));
+                var racing = Task.Run(async () =>
+                {
+                    await using var scope = Service(factory, SecondApprover, approves: true);
+                    return await scope.Service.ExcludeLinesAsync(submitted.BatchId, new ExcludeCounterpartyOpeningBatchLinesV1(version,
+                        submitted.ContentSha256, [groups - 1], "SENTETIK kod baska caride"), Metadata(SecondApprover, "exc-race"), default);
+                });
+                for (var attempt = 0; ; attempt++)
+                {
+                    Assert.False(racing.IsCompleted, "The exclusion finished without waiting for the group's lock.");
+                    Assert.True(attempt < 1200, "The exclusion never waited for the group's lock.");
+                    if (await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @Holder",
+                            ("@Holder", holderSession)) > 0)
+                        break;
+                    await Task.Delay(25);
+                }
+
+                await group.CommitAsync();
+                var raced = await Assert.ThrowsAsync<CounterpartyOpeningBatchException>(() => racing);
+                Assert.Equal((422, CounterpartyOpeningBatchCodesV1.LinesInvalid), Problem(raced));
+                Assert.Equal([(groups - 1, "lineNumbers", CounterpartyOpeningBatchCodesV1.LineNotPending)],
+                    raced.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+                Assert.Equal((0, version), (
+                    await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM counterparty.OpeningBatchLines WHERE BatchId = @Batch AND Released = 1",
+                        ("@Batch", submitted.BatchId)),
+                    await ScalarAsync<long>(connection, "SELECT [Version] FROM [counterparty].[OpeningBatches] WHERE [Id] = @Batch",
+                        ("@Batch", submitted.BatchId))));
+            }
+
             await using (var scope = Service(factory, SecondApprover, approves: true))
             {
                 var pending = await scope.Service.ReadPendingLinesAsync(submitted.BatchId, default);
                 Assert.Equal([groups, groups + 1], pending.Items.Select(line => line.LineNumber));
-                Assert.All(pending.Items, line => Assert.Empty(line.Blocks));
-                var exclude = new ExcludeCounterpartyOpeningBatchLinesV1(pending.Version, submitted.ContentSha256, [groups + 1], "SENTETIK eski kayit");
+                var exclude = new ExcludeCounterpartyOpeningBatchLinesV1(pending.Version, submitted.ContentSha256, [groups], "SENTETIK eski kayit");
                 Assert.Equal(CounterpartyOpeningBatchCodesV1.ReasonRequired, (await Assert.ThrowsAsync<CounterpartyOpeningBatchException>(
                     () => scope.Service.ExcludeLinesAsync(submitted.BatchId, exclude with { Reason = " " }, Metadata(SecondApprover, "exc-blank"), default))).Code);
                 var excluded = await scope.Service.ExcludeLinesAsync(submitted.BatchId, exclude, Metadata(SecondApprover, "exc"), default);
-                Assert.Equal((1, false), (excluded.Result.Batch.ExcludedLines, excluded.Replayed));
+                // The remaining line is applied at once: the batch is complete.
+                Assert.Equal((1, groups - 1, false), (excluded.Result.Batch.ExcludedLines, excluded.Result.Batch.AppliedLines, excluded.Replayed));
                 var replay = await scope.Service.ExcludeLinesAsync(submitted.BatchId, exclude, Metadata(SecondApprover, "exc") with { CorrelationId = "corr-again" }, default);
                 Assert.Equal((true, "corr-exc"), (replay.Replayed, replay.OriginalCorrelationId));
 
-                // The remaining line is applied by the next continuation at the current version.
+                // A continuation at the current version finds nothing left to apply.
                 var current = await scope.Service.ReadAsync(submitted.BatchId, forDecision: true, default);
                 var done = await scope.Service.DecideAsync(submitted.BatchId, approve with { ExpectedVersion = current.Version },
                     Metadata(SecondApprover, "big-continue"), default);
@@ -310,10 +433,14 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
                         Metadata(SecondApprover, "exc-late"), default))));
             }
 
-            Assert.Equal((groups - 1, groups - 1), (await CountAsync(connection, "counterparty.PartySourceIdentities"),
+            // The raced line is the group's (mapped to the code holder); the excluded line released its source record.
+            Assert.Equal((groups - 1, groups - 2), (await CountAsync(connection, "counterparty.PartySourceIdentities"),
                 await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM counterparty.Parties WHERE LegalName LIKE N'SENTETIK KISI %'")));
             Assert.Equal(1, await ScalarAsync<int>(connection,
-                "SELECT COUNT(*) FROM counterparty.OpeningBatchLines WHERE Released = 1 AND SourceId = @source", ("@source", $"B-{groups:D4}")));
+                "SELECT COUNT(*) FROM counterparty.OpeningBatchLines WHERE Released = 1 AND SourceId = @source", ("@source", $"B-{groups - 1:D4}")));
+            Assert.Equal(1, await ScalarAsync<int>(connection,
+                "SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityId = @id AND EventType = N'counterparty.opening-batch.lines-excluded.v1'",
+                ("@id", submitted.BatchId.ToString("D"))));
         });
     }
 

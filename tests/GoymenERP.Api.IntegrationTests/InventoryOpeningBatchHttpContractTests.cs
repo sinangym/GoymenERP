@@ -72,12 +72,14 @@ public sealed class InventoryOpeningBatchHttpContractTests(GoymenErpApiFactory f
         Assert.Equal("SENTETIK-original-decide", replay.Headers.GetValues("Idempotency-Original-Correlation-Id").Single());
 
         stub.Refusal = new InventoryOpeningBatchException(422, InventoryOpeningBatchCodesV1.LinesInvalid,
-            [new InventoryOpeningBatchIssueV1(3, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotPending)]);
+            [new InventoryOpeningBatchIssueV1(3, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotPending),
+                new InventoryOpeningBatchIssueV1(4, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotBlocked)]);
         using var refused = await client.SendAsync(Exclude("SENTETIK-exclude-2"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
         var body = await refused.Content.ReadAsStringAsync();
         Assert.Contains(InventoryOpeningBatchCodesV1.LinesInvalid, body, StringComparison.Ordinal);
         Assert.Contains(InventoryOpeningBatchCodesV1.LineNotPending, body, StringComparison.Ordinal);
+        Assert.Contains(InventoryOpeningBatchCodesV1.LineNotBlocked, body, StringComparison.Ordinal);
 
         stub.Refusal = new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.NotIncomplete);
         using var complete = await client.GetAsync($"{InventoryOpeningBatchHttpCodesV1.Path}/{BatchId:D}/pending-lines");

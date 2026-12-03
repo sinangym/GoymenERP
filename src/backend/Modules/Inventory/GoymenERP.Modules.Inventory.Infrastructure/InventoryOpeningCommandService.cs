@@ -77,13 +77,19 @@ public sealed class InventoryOpeningCommandService(
     /// P2-b (YOL-D51): records one count of an approved opening batch under the approver's own
     /// <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>, with exactly the rules, idempotency and audit of
     /// <see cref="RecordAsync"/>; only the measured permission differs. Called by the batch decision, never by a route.
+    /// <paramref name="stageBatchFence"/> (YOL-D55) runs right before the store records the count and stages the batch's
+    /// own check into the same save; its refusal (<see cref="InventoryStoreCodes.ConcurrentChange"/>) records nothing.
     /// </summary>
     internal Task<OpeningCountResultV1> RecordForApprovedBatchAsync(OpeningCountRequestV1 request,
-        InventoryCommandMetadata metadata, CancellationToken cancellationToken) =>
-        RecordCoreAsync(request, metadata, InventoryPermissionManifestV1.OpeningStockApprove, cancellationToken);
+        InventoryCommandMetadata metadata, Func<CancellationToken, Task> stageBatchFence, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stageBatchFence);
+        return RecordCoreAsync(request, metadata, InventoryPermissionManifestV1.OpeningStockApprove, cancellationToken,
+            stageBatchFence);
+    }
 
     private async Task<OpeningCountResultV1> RecordCoreAsync(OpeningCountRequestV1 request, InventoryCommandMetadata metadata,
-        string permission, CancellationToken cancellationToken)
+        string permission, CancellationToken cancellationToken, Func<CancellationToken, Task>? stageBatchFence = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(metadata);
@@ -198,6 +204,11 @@ public sealed class InventoryOpeningCommandService(
         InventoryWriteOutcome outcome;
         try
         {
+            if (stageBatchFence is not null)
+            {
+                await stageBatchFence(cancellationToken);
+            }
+
             outcome = await store.RecordAsync(count, command, cancellationToken, ownerProof);
         }
         catch (Exception exception) when (exception is InventoryStoreException or InventoryRuleException)

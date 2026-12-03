@@ -81,12 +81,14 @@ public sealed class CounterpartyOpeningBatchHttpContractTests(GoymenErpApiFactor
         Assert.Equal("true", replay.Headers.GetValues("Idempotency-Replayed").Single());
 
         stub.Refusal = new CounterpartyOpeningBatchException(422, CounterpartyOpeningBatchCodesV1.LinesInvalid,
-            [new CounterpartyOpeningBatchIssueV1(3, "lineNumbers", CounterpartyOpeningBatchCodesV1.LineNotPending)]);
+            [new CounterpartyOpeningBatchIssueV1(3, "lineNumbers", CounterpartyOpeningBatchCodesV1.LineNotPending),
+                new CounterpartyOpeningBatchIssueV1(4, "lineNumbers", CounterpartyOpeningBatchCodesV1.LineNotBlocked)]);
         using var refused = await client.SendAsync(Exclude("SENTETIK-cari-exclude-2"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
         var body = await refused.Content.ReadAsStringAsync();
         Assert.Contains(CounterpartyOpeningBatchCodesV1.LinesInvalid, body, StringComparison.Ordinal);
         Assert.Contains(CounterpartyOpeningBatchCodesV1.LineNotPending, body, StringComparison.Ordinal);
+        Assert.Contains(CounterpartyOpeningBatchCodesV1.LineNotBlocked, body, StringComparison.Ordinal);
 
         stub.Refusal = new CounterpartyOpeningBatchException(409, CounterpartyOpeningBatchCodesV1.NotIncomplete);
         using var complete = await client.GetAsync($"{Path}/{BatchId:D}/pending-lines");

@@ -30,6 +30,7 @@ vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => ({ capture: 
 const COMPANY = '11111111-1111-4111-8111-111111111111'
 const BATCH = '44444444-5555-4666-8777-888888888888'
 const SHA = 'e'.repeat(64)
+const CONFLICT = '55555555-6666-4777-8888-999999999999'
 const waiting: CariOpeningBatchView = {
   batchId: BATCH, status: 'Submitted', fileName: 'SENTETIK-cari.csv', contentSha256: SHA, lineCount: 3, groupCount: 2,
   createCount: 1, linkCount: 1, mapCount: 0, warningCount: 1, submittedBy: 'SENTETIK-preparer', submittedAtUtc: '2026-12-03T08:00:00Z',
@@ -39,7 +40,7 @@ const approvedPart: CariOpeningBatchView = { ...waiting, status: 'Approved', dec
   decidedAtUtc: '2026-12-03T09:00:00Z', version: 2, appliedLines: 1 }
 const pendingLines: CariOpeningBatchPendingLines = { batchId: BATCH, version: 2, items: [
   { lineNumber: 3, sourceSystem: 'SENTETIK-ESKI', sourceId: 'C-2', legalName: 'SENTETIK İkinci Ltd.', taxIdentityNumber: '9876543217',
-    action: 'Link', blocks: [{ field: 'taxId', code: 'account_exists' }] },
+    action: 'Link', blocks: [{ field: 'taxId', code: 'account_exists', conflictPartyId: CONFLICT, conflictPartyCode: 'CAR-990301' }] },
   { lineNumber: 4, sourceSystem: 'SENTETIK-ESKI', sourceId: 'C-3', legalName: 'SENTETIK Üçüncü Ltd.', taxIdentityNumber: null,
     action: 'Create', blocks: [] },
 ] }
@@ -138,6 +139,10 @@ describe('CariOpeningBatchApprovalPage (P2-c approver queue)', () => {
     const table = await screen.findByRole('table', { name: 'Eşlenmemiş satırlar' })
     expect(table.textContent).toContain('Cari onaydan sonra bu şirkete bağlandı.')
     expect(table.textContent).toContain('Engel görünmüyor')
+    // The block names the visible card it meets; a line nothing blocks cannot be selected.
+    expect(screen.getByRole('link', { name: 'Çakışan kart CAR-990301' }).getAttribute('href')).toBe(`/cari/${CONFLICT}`)
+    expect((screen.getByRole('checkbox', { name: 'Satır 4 seç' }) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByRole('checkbox', { name: 'Satır 3 seç' }) as HTMLInputElement).disabled).toBe(false)
     await user.click(screen.getByRole('button', { name: 'Seçili satırları çıkar ve kalanı uygula' }))
     expect(screen.getByText('Çıkarmak için en az bir satır seçin ve gerekçe yazın.')).toBeTruthy()
     expect(excludeCariOpeningBatchLines).not.toHaveBeenCalled()

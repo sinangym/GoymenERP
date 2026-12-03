@@ -100,10 +100,24 @@ describe('Cari opening batch decoders (P2-c)', () => {
   })
 
   it('decodes pending lines with their blocks and the problem issues of a refusal', () => {
-    const pending = { batchId: BATCH, version: 2, items: [{ lineNumber: 3, sourceSystem: 'SENTETIK-ESKI', sourceId: 'C-2',
-      legalName: 'SENTETIK Kişi', taxIdentityNumber: '11111111110', action: 'Link',
-      blocks: [{ field: 'taxId', code: 'account_exists' }] }] }
-    expect(decodeCariOpeningBatchPendingLines(pending)?.items[0].blocks[0].code).toBe('account_exists')
+    const block = { field: 'taxId', code: 'account_exists', conflictPartyId: BATCH, conflictPartyCode: 'CAR-990301' }
+    const line = { lineNumber: 3, sourceSystem: 'SENTETIK-ESKI', sourceId: 'C-2', legalName: 'SENTETIK Kişi',
+      taxIdentityNumber: '11111111110', action: 'Link', blocks: [block] }
+    const pending = { batchId: BATCH, version: 2, items: [line] }
+    const withBlock = (changed: Record<string, unknown>) => ({ ...pending, items: [{ ...line, blocks: [{ ...block, ...changed }] }] })
+    expect(decodeCariOpeningBatchPendingLines(pending)?.items[0].blocks[0]).toEqual(block)
+    // A block names the conflicting card whole or not at all, and only for a code that meets another card.
+    expect(decodeCariOpeningBatchPendingLines(withBlock({ conflictPartyId: null, conflictPartyCode: null }))?.items[0].blocks[0].conflictPartyId)
+      .toBeNull()
+    expect(decodeCariOpeningBatchPendingLines(withBlock({ conflictPartyCode: null }))).toBeNull()
+    expect(decodeCariOpeningBatchPendingLines(withBlock({ conflictPartyId: null }))).toBeNull()
+    expect(decodeCariOpeningBatchPendingLines(withBlock({ conflictPartyId: 'not-a-guid' }))).toBeNull()
+    expect(decodeCariOpeningBatchPendingLines(withBlock({ code: 'party_inactive' }))).toBeNull()
+    expect(decodeCariOpeningBatchPendingLines(withBlock({ code: 'party_inactive', conflictPartyId: null, conflictPartyCode: null })))
+      .not.toBeNull()
+    expect(decodeCariOpeningBatchPendingLines(withBlock({ extra: true }))).toBeNull()
+    expect(decodeCariOpeningBatchPendingLines({ ...pending, items: [{ ...line, blocks: [{ field: 'taxId', code: 'account_exists' }] }] }))
+      .toBeNull()
     expect(decodeCariOpeningBatchPendingLines({ ...pending, items: [] })).toBeNull()
     expect(decodeCariOpeningBatchPendingLines({ ...pending, version: 1 })).toBeNull()
     expect(decodeCariOpeningBatchProblemIssues({ code: 'x' })).toEqual([])

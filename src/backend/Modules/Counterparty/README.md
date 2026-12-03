@@ -318,11 +318,12 @@ the approval re-plans first and refuses a changed plan. Design: `docs/delivery/A
 
 | Part | What |
 |---|---|
-| Permissions | `counterparty.parties.create` + `counterparty.parties.read` (prepare, read own batch); `counterparty.opening-batches.approve` (decide, review, continue, exclude; company-wide, not Critical, no grant) |
+| Permissions | `counterparty.parties.create` + `counterparty.parties.read` (prepare; read every batch of the company, not only the reader's own); `counterparty.opening-batches.approve` (decide, review, continue, exclude; company-wide, not Critical, no grant) |
 | Endpoints | `POST /api/v1/counterparties/opening-batches/preview`, `POST …/opening-batches`, `GET …/{id}`, `GET …/{id}/lines`, `GET …/review-queue`, `GET …/{id}/review`, `GET …/{id}/review/lines`, `POST …/{id}/decision`, `GET …/{id}/pending-lines`, `POST …/{id}/exclusions` |
 | Tables | `counterparty.OpeningBatches`, `OpeningBatchLines`, `PartySourceIdentities`; `Parties.TaxOffice`, `Parties.ForeignTaxCountryCode/ForeignTaxNumber`; filtered unique `UX_CompanyPartyAccounts_ExternalIntegrationCode` |
 | Rules | Maker ≠ checker (BIN2 check); expected version + content hash; at most 500 groups per apply (the batch stays "incomplete" and is continued); a source record is mapped once per company; rejection releases the lines; write guard refuses deleting a batch or editing a stored line or source identity |
 | Migration | `20261203073540_AddCounterpartyOpeningBatches`; Down refuses with **THROW 52541** while batches, source identities, tax offices or foreign tax identities exist (forward fix) |
+| Before Up | The filtered unique index fails (SQL error 1505) if a company already holds one integration code on two accounts. Run `SELECT [CompanyId], [ExternalIntegrationCode], COUNT(*) FROM [counterparty].[CompanyPartyAccounts] WHERE [ExternalIntegrationCode] IS NOT NULL GROUP BY [CompanyId], [ExternalIntegrationCode] HAVING COUNT(*) > 1;` first; any row is cleared by a human decision before the migration, never by the migration |
 
 Shell (Counterparty 1.10): `cari.opening-batches.prepare` and `cari.opening-batches.approve`; the declarations grant
 nothing and the API re-checks each permission.

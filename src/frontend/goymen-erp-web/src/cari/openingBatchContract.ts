@@ -97,9 +97,15 @@ export interface CariOpeningBatchDecisionResult {
   readonly totalLines: number
 }
 
+/**
+ * YOL-D55: what blocks a pending line now. The conflicting card (its id and code, both or neither) is named only for a code
+ * that meets another card and only when the reader may see that card.
+ */
 export interface CariOpeningBatchLineBlock {
   readonly field: string
   readonly code: string
+  readonly conflictPartyId: string | null
+  readonly conflictPartyCode: string | null
 }
 
 export interface CariOpeningBatchPendingLine {
@@ -129,6 +135,8 @@ const COUNTRY = /^[A-Z]{2}$/
 const STATUSES: readonly CariOpeningBatchStatus[] = ['Submitted', 'Approved', 'Rejected']
 const ACTIONS: readonly CariOpeningBatchAction[] = ['Create', 'Link', 'Map']
 const STATES: readonly CariOpeningBatchLineState[] = ['Pending', 'Applied', 'Excluded']
+/** The block codes that meet another card (the card is named when visible). */
+const CONFLICT_CODES: readonly string[] = ['source_already_loaded', 'integration_code_taken', 'tax_identity_registered', 'account_exists']
 const KINDS: readonly CariOpeningPartyKind[] = ['Company', 'Person']
 const ROLES: readonly CariOpeningRole[] = ['Customer', 'Supplier', 'Tolling', 'Service']
 
@@ -306,8 +314,16 @@ export function decodeCariOpeningBatchDecisionResult(value: unknown): CariOpenin
 
 function lineBlock(value: unknown): CariOpeningBatchLineBlock | null {
   const source = record(value)
-  if (source === null || !exact(source, ['field', 'code']) || !text(source.field) || !text(source.code)) return null
-  return { field: source.field, code: source.code }
+  if (source === null || !exact(source, ['field', 'code', 'conflictPartyId', 'conflictPartyCode']) || !text(source.field) ||
+    !text(source.code)) return null
+  const named = source.conflictPartyId !== null
+  // The card is named whole (id and code) or not at all, and only for a code that meets another card.
+  if (named !== (source.conflictPartyCode !== null)) return null
+  if (named && (!guid(source.conflictPartyId) || !text(source.conflictPartyCode) || !CONFLICT_CODES.includes(source.code))) return null
+  return {
+    field: source.field, code: source.code, conflictPartyId: source.conflictPartyId as string | null,
+    conflictPartyCode: source.conflictPartyCode as string | null,
+  }
 }
 
 function pendingLine(value: unknown): CariOpeningBatchPendingLine | null {

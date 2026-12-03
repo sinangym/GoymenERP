@@ -3,6 +3,10 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -270,7 +274,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     /// <summary>
     /// YOL-D55 (Sinan 7357891411) on real SQL: an approved batch whose application stopped lists its pending lines with what
     /// blocks each now (a label code a single opening count took meanwhile names that label); the submitter cannot exclude,
-    /// an exclusion needs a reason and pending lines at the shown version; another approver excludes the blocked line with a
+    /// an exclusion needs a reason and blocked pending lines at the shown version (a pending line nothing blocks is refused,
+    /// it waits for its location's count); another approver excludes the blocked line with a
     /// reason and the rest is recorded at once in one count (book = count), its replay records nothing more; the excluded
     /// line releases its source record for a corrected file, one audit event names the lines and the reason, and a completed
     /// batch is neither listed nor excluded again. SENTETIK codes only.
@@ -335,6 +340,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal((422, InventoryOpeningBatchCodesV1.LinesInvalid), Batch(notPending));
             Assert.Equal([(9, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotPending)],
                 notPending.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+            // Only a blocked line is excluded: a pending line nothing blocks waits for its location's count.
+            var notBlocked = await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.ExcludeLinesAsync(batch.BatchId, exclude with { LineNumbers = [2, 3] }, Approver(run, secondApprover, "exc-unblocked"), default));
+            Assert.Equal((422, InventoryOpeningBatchCodesV1.LinesInvalid), Batch(notBlocked));
+            Assert.Equal([(2, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotBlocked)],
+                notBlocked.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
             Assert.Equal((409, InventoryOpeningBatchCodesV1.VersionConflict), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
                 () => scope.Service.ExcludeLinesAsync(batch.BatchId, exclude with { ExpectedVersion = 1 }, Approver(run, secondApprover, "exc-stale"), default))));
 
@@ -366,6 +377,150 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 CountedOn, default)).Issues);
     }
 
+    /// <summary>
+    /// YOL-D55 race fences on real SQL: an exclusion and a count of the same approved batch never both take a line. (1) Another
+    /// approver excludes a blocked line while a continuation's count of that location is being saved: the count's save fails
+    /// on the batch version the exclusion moved and records nothing, the continuation reads the location's lines again and
+    /// records one count without the excluded line (book = count), and the batch completes with no apply code. (2) An
+    /// exclusion that starts while a count of the batch is being committed waits for the batch's lock and then reads that
+    /// count as recorded: the batch is complete, the exclusion is refused and releases nothing. SENTETIK codes only.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Opening_batch_exclusion_and_a_count_of_the_batch_never_both_take_a_line()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        var locationCode = await run.ScalarAsync<string>("SELECT Code FROM organization.Locations WHERE Id = @id", ("@id", location));
+        var codes = new BatchCodes(locationCode, location, ("SYN-OLD-1", Product));
+        var approver = Guid.NewGuid();
+        var resumer = Guid.NewGuid();
+        var excluder = Guid.NewGuid();
+        // The excluder's re-check sees the location inactive, so every pending line is blocked for it.
+        var inactive = new Locations((location, InventoryLocationStatus.Inactive));
+
+        // (1) The exclusion commits after the count's fence read and before its save.
+        var first = await StoppedBatchAsync(run, codes, approver, "race-one", Csv(locationCode,
+            ("STOKERP", "R-1", "SYN-RACE-1", "SYN-OLD-1", "10"), ("STOKERP", "R-2", "SYN-RACE-2", "SYN-OLD-1", "20"),
+            ("STOKERP", "R-3", "SYN-RACE-3", "SYN-OLD-1", "30")));
+        InventoryOpeningBatchException? excluderAnswer = null;
+        var hook = new CountSaveHook(async () =>
+        {
+            var version = await run.ScalarAsync<long>("SELECT Version FROM inventory.OpeningBatches WHERE Id = @id", ("@id", first.BatchId));
+            // The excluder's own count meets a location the core no longer finds, so its run records nothing.
+            await using var scope = BatchService(run, excluder, codes, batchLocations: inactive, coreLocations: new Locations());
+            excluderAnswer = await Assert.ThrowsAsync<InventoryOpeningBatchException>(() => scope.Service.ExcludeLinesAsync(first.BatchId,
+                new ExcludeInventoryOpeningBatchLinesV1(version, first.ContentSha256, [3], "SENTETIK: yaris"),
+                Approver(run, excluder, "race-one-exclude"), default));
+        });
+        InventoryOpeningBatchDecisionOutcomeV1 resumed;
+        await using (var scope = BatchService(run, resumer, codes, interceptor: hook))
+            resumed = await scope.Service.DecideAsync(first.BatchId, new DecideInventoryOpeningBatchV1(true, 2, first.ContentSha256, null),
+                Approver(run, resumer, "race-one-resume"), default);
+        Assert.Equal((409, InventoryOpeningBatchCodesV1.ApplyRefused), Batch(excluderAnswer!));
+        Assert.Equal(2, hook.CountSaves);
+        Assert.Equal((2, 1, 2, 2, null), (resumed.Result.Batch.AppliedPieces, resumed.Result.Batch.ExcludedPieces,
+            resumed.Result.RecordedPieces, resumed.Result.TotalPieces, resumed.Result.Batch.ApplyFailureCode));
+        var firstCount = await run.ScalarAsync<Guid>("SELECT CountId FROM inventory.OpeningBatchLines WHERE BatchId = @id AND LineNumber = 2",
+            ("@id", first.BatchId));
+        Assert.Equal((1, 2, "40.000", 3), (
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCounts WHERE Id = @count", ("@count", firstCount)),
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCountLines WHERE CountId = @count", ("@count", firstCount)),
+            (await run.ScalarAsync<decimal>("SELECT SUM(QuantityKg) FROM inventory.OpeningCountLines WHERE CountId = @count", ("@count", firstCount)))
+                .ToString("0.000", System.Globalization.CultureInfo.InvariantCulture),
+            await run.ScalarAsync<int>("SELECT LineNumber FROM inventory.OpeningBatchLines WHERE BatchId = @id AND Released = 1", ("@id", first.BatchId))));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM inventory.OpeningBatches WHERE Id = @id AND ApplyFailureCode IS NULL", ("@id", first.BatchId)));
+
+        // (2) A count of the batch is being committed (its save holds the batch row at the fence's unchanged version).
+        var second = await StoppedBatchAsync(run, codes, approver, "race-two", Csv(locationCode,
+            ("STOKERP", "Q-1", "SYN-RACE-4", "SYN-OLD-1", "5"), ("STOKERP", "Q-2", "SYN-RACE-5", "SYN-OLD-1", "6")));
+        var secondCount = await run.ScalarAsync<Guid>("SELECT CountId FROM inventory.OpeningBatchLines WHERE BatchId = @id AND LineNumber = 2",
+            ("@id", second.BatchId));
+        await using var holder = new SqlConnection(run.Factory.DatabaseConnectionString);
+        await holder.OpenAsync();
+        await using var commit = (SqlTransaction)await holder.BeginTransactionAsync();
+        await using (var hold = new SqlCommand("""
+            UPDATE inventory.OpeningBatches SET Version = Version WHERE Id = @id;
+            INSERT INTO inventory.OpeningCounts (Id, CompanyId, LocationId, CountedOn, SheetReference, ContentHash, RecordedAtUtc, RecordedBy, CorrelationId)
+            VALUES (@count, @company, @location, @countedOn, N'SYN-RACE-COUNT', REPLICATE('C', 64), SYSDATETIMEOFFSET(), N'synthetic-counter', N'corr-race-count');
+            """, holder, commit))
+        {
+            hold.Parameters.AddWithValue("@id", second.BatchId);
+            hold.Parameters.AddWithValue("@count", secondCount);
+            hold.Parameters.AddWithValue("@company", CompanyA);
+            hold.Parameters.AddWithValue("@location", location);
+            hold.Parameters.AddWithValue("@countedOn", CountedOn.ToDateTime(TimeOnly.MinValue));
+            Assert.Equal(2, await hold.ExecuteNonQueryAsync());
+        }
+
+        int holderSession;
+        await using (var session = new SqlCommand("SELECT @@SPID", holder, commit))
+            holderSession = Convert.ToInt32(await session.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+        var exclusion = Task.Run(async () =>
+        {
+            await using var scope = BatchService(run, excluder, codes, batchLocations: inactive);
+            return await scope.Service.ExcludeLinesAsync(second.BatchId, new ExcludeInventoryOpeningBatchLinesV1(2, second.ContentSha256, [2],
+                "SENTETIK: yaris"), Approver(run, excluder, "race-two-exclude"), default);
+        });
+        await WaitUntilBlockedAsync(run, holderSession, exclusion);
+        await commit.CommitAsync();
+        Assert.Equal((409, InventoryOpeningBatchCodesV1.NotIncomplete), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(() => exclusion)));
+        Assert.Equal((0, 2L, 0), (
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningBatchLines WHERE BatchId = @id AND Released = 1", ("@id", second.BatchId)),
+            await run.ScalarAsync<long>("SELECT Version FROM inventory.OpeningBatches WHERE Id = @id", ("@id", second.BatchId)),
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EntityId = @id AND EventType = N'inventory.opening-batch.lines-excluded.v1'",
+                ("@id", second.BatchId.ToString("D")))));
+        await using (var scope = BatchService(run, excluder, codes))
+            Assert.Empty((await scope.Service.ListForDecisionAsync(default)).Items);
+    }
+
+    /// <summary>A submitted batch whose first approval stopped (the core no longer finds the location): approved, version 2.</summary>
+    private static async Task<InventoryOpeningBatchViewV1> StoppedBatchAsync(Run run, BatchCodes codes, Guid approver, string key, byte[] file)
+    {
+        InventoryOpeningBatchViewV1 batch;
+        await using (var scope = BatchService(run, run.Actor, codes))
+        {
+            var preview = await scope.Service.PreviewAsync($"SYN-{key}.csv", file, CountedOn, default);
+            Assert.Empty(preview.Issues);
+            batch = (await scope.Service.SubmitAsync($"SYN-{key}.csv", file, CountedOn, preview.ContentSha256, Metadata(run, key, "corr-" + key), default)).View;
+        }
+
+        await using (var scope = BatchService(run, approver, codes, coreLocations: new Locations()))
+            Assert.Equal((409, InventoryOpeningBatchCodesV1.ApplyRefused), Batch(await Assert.ThrowsAsync<InventoryOpeningBatchException>(
+                () => scope.Service.DecideAsync(batch.BatchId, new DecideInventoryOpeningBatchV1(true, 1, batch.ContentSha256, null),
+                    Approver(run, approver, key + "-approve"), default))));
+        return batch;
+    }
+
+    /// <summary>Waits until a request of the database waits for <paramref name="holderSession"/>'s lock; the waiter must not finish first.</summary>
+    private static async Task WaitUntilBlockedAsync(Run run, int holderSession, Task waiter)
+    {
+        for (var attempt = 0; attempt < 1200; attempt++)
+        {
+            Assert.False(waiter.IsCompleted, "The exclusion finished without waiting for the batch's lock.");
+            if (await run.ScalarAsync<int>("SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @holder",
+                    ("@holder", holderSession)) > 0)
+                return;
+            await Task.Delay(25);
+        }
+
+        Assert.Fail("The exclusion never waited for the batch's lock.");
+    }
+
+    /// <summary>Runs <paramref name="race"/> once, just before the first save that records an opening count.</summary>
+    private sealed class CountSaveHook(Func<Task> race) : SaveChangesInterceptor
+    {
+        public int CountSaves { get; private set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<OpeningCountRow>().Any(entry => entry.State == EntityState.Added) && ++CountSaves == 1)
+                await race();
+            return result;
+        }
+    }
+
     private static (int, string) Batch(InventoryOpeningBatchException exception) => (exception.Status, exception.Code);
 
     private static InventoryCommandMetadata Approver(Run run, Guid approver, string key) =>
@@ -378,13 +533,15 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     /// <summary>
     /// The batch service over real SQL. <paramref name="batchLocations"/> is the location port the approval's re-validation reads;
     /// <paramref name="coreProducts"/> and <paramref name="coreLocations"/> are the ports the opening-count core reads while
-    /// applying (so a race after the re-validation can be shown); <paramref name="company"/> is the request company (A).
+    /// applying (so a race after the re-validation can be shown); <paramref name="company"/> is the request company (A);
+    /// <paramref name="interceptor"/> joins the store's DbContext (a race at a save).
     /// </summary>
     private static BatchScope BatchService(Run run, Guid actor, BatchCodes codes, IInventoryLocationStatusPort? batchLocations = null,
-        IInventoryProductStockPort? coreProducts = null, IInventoryLocationStatusPort? coreLocations = null, Guid? company = null)
+        IInventoryProductStockPort? coreProducts = null, IInventoryLocationStatusPort? coreLocations = null, Guid? company = null,
+        IInterceptor? interceptor = null)
     {
         var companyId = company ?? CompanyA;
-        var store = run.Store(companyId);
+        var store = interceptor is null ? run.Store(companyId) : run.Store(companyId, interceptor);
         var context = new CompanyContext();
         context.Set(companyId);
         var user = new FixedCurrentUser(actor, companyId);

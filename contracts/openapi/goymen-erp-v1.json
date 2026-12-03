@@ -321507,7 +321507,9 @@
       "CounterpartyOpeningBatchLineBlockV1": {
         "required": [
           "field",
-          "code"
+          "code",
+          "conflictPartyId",
+          "conflictPartyCode"
         ],
         "type": "object",
         "properties": {
@@ -321516,6 +321518,19 @@
           },
           "code": {
             "type": "string"
+          },
+          "conflictPartyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "conflictPartyCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
