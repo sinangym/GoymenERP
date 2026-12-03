@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "8a17894fb7ba3206caa78bffa48205574703abd46a6dd18cf6008db76d99ff23",
+ "source_set_sha256": "e1982f33e5c76354d7a0e138d9dd0b71c272abba895d5afa8b1a1ac15801802c",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -918,7 +918,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
    "kind": "sinan_kararlari",
-   "sha256": "07e55e2a9d2219e8106e5519d8247f44fb8a47425e33072d8f5c84457bf2719d"
+   "sha256": "88427567e6c8515f52008b558af00d784b0e93a0c592805a9c7e3df4d12673cb"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KURULUM_VE_ACILIS.md",
@@ -946,11 +946,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1566,
+  "record_count": 1569,
   "conflict_count": 0,
   "ambiguous_relation_count": 25,
   "status_counts": {
-   "kilitli": 1537,
+   "kilitli": 1540,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -959,7 +959,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1421,
+   "sinan_karari": 1424,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -967,7 +967,7 @@
   "personal_data_candidate_count": 219,
   "masked_record_count": 219,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1329,
+   "bulut_uygun_aday": 1332,
    "yerel_kalir": 237
   }
  },
@@ -48178,14 +48178,14 @@
    "id": "YOL-D55",
    "kind": "sinan_karari",
    "title": "Yarım kalan onaylı açılış partisi (#1189 7357891411)",
-   "text": "Kalıcı sebeple uygulanamayan satırlar varken parti onay kuyruğunda \"uygulaması yarım\" kalır ve engel kalkınca sürdürülür; ayrıca engelli satırlar sebebi ve çakışan kaydıyla gösterilir ve onay yetkilisi (gönderen hariç) satırları gerekçe yazarak çıkarabilir (audit'li); kalan satırlar uygulanır, çıkarılan satırlar düzeltilmiş dosyayla yeniden yüklenir. Satır düzenleme yoktur (YOL-D51).",
+   "text": "Kalıcı sebeple uygulanamayan satırlar varken parti onay kuyruğunda \"uygulaması yarım\" kalır ve engel kalkınca sürdürülür; ayrıca engelli satırlar sebebi ve çakışan kaydıyla gösterilir ve onay yetkilisi (gönderen hariç) satırları gerekçe yazarak çıkarabilir (audit'li); kalan satırlar uygulanır, çıkarılan satırlar düzeltilmiş dosyayla yeniden yüklenir. Satır düzenleme yoktur. YOL-D51'in dar uzlaştırmasıdır: onaylanan dosyanın satırları değişmez; çıkarma, onaylı bir satırın kayıt üretmesini gerekçe ve audit ile durdurur.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 94
+    "line": 111
    },
    "also_seen_in": [],
    "scope": {
@@ -48216,7 +48216,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 95
+    "line": 112
    },
    "also_seen_in": [],
    "scope": {
@@ -48247,7 +48247,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 96
+    "line": 113
    },
    "also_seen_in": [],
    "scope": {
@@ -48276,7 +48276,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 97
+    "line": 114
    },
    "also_seen_in": [],
    "scope": {
@@ -48307,7 +48307,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 98
+    "line": 115
    },
    "also_seen_in": [],
    "scope": {
@@ -48336,7 +48336,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 99
+    "line": 116
    },
    "also_seen_in": [],
    "scope": {
@@ -48367,7 +48367,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 100
+    "line": 117
    },
    "also_seen_in": [],
    "scope": {
@@ -48391,24 +48391,25 @@
   {
    "id": "YOL-D62",
    "kind": "sinan_karari",
-   "title": "Genel ilke: az personel",
-   "text": "Bir seçimde kararla zorunlu olmayan onay adımı eklenmez; operasyonel süreci uzatmayan, az personelle yürüyen seçenek tercih edilir. İki kişi kuralı yalnız kararla zorunlu yerlerde (ör. FNS-D23, YOL-D51, kilitli kararlar) uygulanır.",
+   "title": "Genel ilke: az personel (soru 37 ve 80)",
+   "text": "Yeni akışlarda kararla zorunlu olmayan onay adımı eklenmez; operasyonel süreci uzatmayan, az personelle yürüyen seçenek tercih edilir. Karar veya kabul edilmiş özellikle (ör. FNS-D23, YOL-D51, CARI-DEC-004, ALS-D95, kayıt düzeyinde \"hazırlayan kendi kaydını onaylayamaz\") zorunlu iki kişi kuralları bu ilkeyle kalkmaz; onları değiştirmek ayrıca sorulur (soru 80).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 101
+    "line": 118
    },
    "also_seen_in": [],
    "scope": {
-    "area": "Genel ilke: az personel",
+    "area": "Genel ilke: az personel (soru 37 ve 80)",
     "affected": "Bütün yeni akışlar"
    },
    "references": [
     "FNS-D23",
-    "YOL-D51"
+    "YOL-D51",
+    "ALS-D95"
    ],
    "relations": [],
    "superseded_by": [],
@@ -48431,7 +48432,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 102
+    "line": 119
    },
    "also_seen_in": [],
    "scope": {
@@ -48460,7 +48461,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 103
+    "line": 120
    },
    "also_seen_in": [],
    "scope": {
@@ -48491,7 +48492,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 104
+    "line": 121
    },
    "also_seen_in": [],
    "scope": {
@@ -48520,7 +48521,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 105
+    "line": 122
    },
    "also_seen_in": [],
    "scope": {
@@ -48549,7 +48550,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 106
+    "line": 123
    },
    "also_seen_in": [],
    "scope": {
@@ -48573,14 +48574,14 @@
    "id": "YOL-D68",
    "kind": "sinan_karari",
    "title": "Test/UAT bayrakları",
-   "text": "Test/UAT ortamında hazır olan bütün özellik bayrakları açılır (sağlayıcı anahtarı gerektirenler anahtar girilince). Canlı aktivasyon her durumda ayrıca [KİŞİ] kararıdır.",
+   "text": "Test/UAT ortamında hazır olan bütün özellik bayrakları açılır (sağlayıcı anahtarı gerektirenler anahtar girilince). AI, test ortamında sağlayıcı anahtarı girilince açılabilir; soru 55'teki \"AI işletme kabulüne kadar kapalı\" canlı ortamı kasteder. Canlı aktivasyon her durumda ayrıca [KİŞİ] kararıdır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 107
+    "line": 124
    },
    "also_seen_in": [],
    "scope": {
@@ -48611,7 +48612,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 108
+    "line": 125
    },
    "also_seen_in": [],
    "scope": {
@@ -48640,7 +48641,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 109
+    "line": 126
    },
    "also_seen_in": [],
    "scope": {
@@ -48671,7 +48672,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 110
+    "line": 127
    },
    "also_seen_in": [],
    "scope": {
@@ -48700,7 +48701,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 111
+    "line": 128
    },
    "also_seen_in": [],
    "scope": {
@@ -48735,7 +48736,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 112
+    "line": 129
    },
    "also_seen_in": [],
    "scope": {
@@ -48767,7 +48768,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 113
+    "line": 130
    },
    "also_seen_in": [],
    "scope": {
@@ -48796,7 +48797,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 114
+    "line": 131
    },
    "also_seen_in": [],
    "scope": {
@@ -48825,7 +48826,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 115
+    "line": 132
    },
    "also_seen_in": [],
    "scope": {
@@ -48854,7 +48855,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 116
+    "line": 133
    },
    "also_seen_in": [],
    "scope": {
@@ -48875,19 +48876,19 @@
   {
    "id": "KIM-D62",
    "kind": "sinan_karari",
-   "title": "Vergi dairesi (#1189 7355053616)",
-   "text": "Cari kartına vergi dairesi alanı eklenir; VKN'yi düzenleme yetkisi olan kişi aynı ekranda düzenler (audit'li); açılışta bağlamada ERP'deki boşsa dosyadaki yazılır, doluysa değişmez ve fark uyarı olur.",
+   "title": "Vergi dairesi ve şablonda adres (#1189 7355053616)",
+   "text": "Cari kartına vergi dairesi alanı eklenir. Vergi dairesi, CARI-DEC-004'ün kritik değişiklik listesinde (resmî unvan, VKN/TCKN, MERSİS, IBAN) olmadığından vergi kimliği güncelleme izniyle (`counterparty.parties.tax-identity.update`) doğrudan düzenlenir ve audit'e yazılır; VKN'nin kendisi CARI-DEC-004 talep + onay akışında kalır. Açılışta bağlamada ERP'deki vergi dairesi boşsa dosyadaki yazılır, doluysa değişmez ve fark uyarı olur. Cari açılış şablonuna adres satırı (amaç, adres 1–2, ilçe, il, posta kodu, ülke) eklenir (7355053616 ikinci cevap).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 117
+    "line": 134
    },
    "also_seen_in": [],
    "scope": {
-    "area": "Vergi dairesi (#1189 7355053616)",
+    "area": "Vergi dairesi ve şablonda adres (#1189 7355053616)",
     "affected": "Cari, açılış şablonu"
    },
    "references": [],
@@ -48912,7 +48913,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 118
+    "line": 135
    },
    "also_seen_in": [],
    "scope": {
@@ -48933,19 +48934,19 @@
   {
    "id": "KIM-D64",
    "kind": "sinan_karari",
-   "title": "IBAN değişimi",
-   "text": "Yetkili kişi IBAN'ı tek başına değiştirir (audit'li); değişiklikten önce hazırlanmış bekleyen ödeme önerilerinde uyarı görünür; ikinci onay yoktur.",
+   "title": "IBAN değişimi (CARI-DEC-004 ve ALS-D95 korunur; soru 79)",
+   "text": "Cari IBAN'ının eklenmesi, değiştirilmesi ve pasife alınması CARI-DEC-004 akışında kalır: talep + tek yetkili onayı, hazırlayan kendi talebini onaylayamaz. Onaylanana kadar o IBAN'a ödeme önerilmez; değişiklikten önce hazırlanmış bekleyen ödeme önerilerinde uyarı görünür. Soru 17'deki \"Tek kişi + uyarı\" cevabı, soru CARI-DEC-004 belirtilmeden sorulduğu için geçersizdir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 119
+    "line": 136
    },
    "also_seen_in": [],
    "scope": {
-    "area": "IBAN değişimi",
+    "area": "IBAN değişimi (CARI-DEC-004 ve ALS-D95 korunur; soru 79)",
     "affected": "Cari IBAN, ödeme önerisi"
    },
    "references": [],
@@ -48970,7 +48971,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 120
+    "line": 137
    },
    "also_seen_in": [],
    "scope": {
@@ -48994,14 +48995,14 @@
    "id": "KIM-D66",
    "kind": "sinan_karari",
    "title": "Ürün aileleri ve çift stok miktarı (Q-UNITS'i kısmen kapatır; KIM-D44–D46'yı uygular)",
-   "text": "GDC ilk kullanım aileleri: sıcak hadde rulo/sac, soğuk hadde ve kaplamalı (galvaniz, boyalı), dilinmiş bant, boru/profil (ERW), inşaat demiri, HEB, HEA, köşebent, lama, silme, kare, NPU, NPI, IPE. Boru, profil ve uzun ürünlerde stok, satış biriminden bağımsız olarak hem kg hem adet/metre olarak tutulur; sevkte her iki miktar kaydedilir. Ürün kartında siparişin varsayılan satış (fiyat) birimi seçilir; sipariş sırasında satır bazında değiştirilebilir (ALS-D51/ALS-D60'ın satış karşılığı). Fatura, siparişten çektiği satırın biriminde kesilir: adet fiyatlı satır sevk edilen adetle, kg fiyatlı satır kantarın gerçek kg'ı ile faturalanır (soru 77); teorik kg yalnız kontrol ve fark uyarısıdır. Aile alanları, değer listeleri ve standart ağırlıklar Claude tarafından araştırılıp taslak olarak hazırlanır; üretim/satış sorumlusu düzeltir, [KİŞİ] onaylayıp yayımlar; onaysız yayımlanmaz.",
+   "text": "GDC ilk kullanım ürün maddeleri (ERP aile yapısı KIM-D69): sıcak hadde rulo/sac, soğuk hadde ve kaplamalı (galvaniz, boyalı), dilinmiş bant, boru/profil (ERW), inşaat demiri, HEB, HEA, köşebent, lama, silme, kare, NPU, NPI, IPE. Boru, profil ve uzun ürünlerde (uygulama yorumu: [KİŞİ]'ın metni boru/profil örneğiyle yazıldı, gerekçesi adetle izlenen bütün uzun ürünlere uyar; bu kapsama 7361307057'deki netleştirmede itiraz etmedi) stok, satış biriminden bağımsız olarak hem kg hem adet/metre olarak tutulur; sevkte her iki miktar kaydedilir. Ürün kartında siparişin varsayılan satış (fiyat) birimi seçilir; sipariş sırasında satır bazında değiştirilebilir (ALS-D51/ALS-D60'ın satış karşılığı). Fatura, siparişten çektiği satırın biriminde kesilir: adet fiyatlı satır sevk edilen adetle, kg fiyatlı satır kantarın gerçek kg'ı ile faturalanır (soru 77); teorik kg yalnız kontrol ve fark uyarısıdır. Aile alanları, değer listeleri ve standart ağırlıklar Claude tarafından araştırılıp taslak olarak hazırlanır; üretim/satış sorumlusu düzeltir, [KİŞİ] onaylayıp yayımlar; onaysız yayımlanmaz.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 121
+    "line": 138
    },
    "also_seen_in": [],
    "scope": {
@@ -49009,6 +49010,7 @@
     "affected": "Ürün aile tanımları, stok, satış, sevk"
    },
    "references": [
+    "KIM-D69",
     "ALS-D51",
     "ALS-D60"
    ],
@@ -49035,7 +49037,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 122
+    "line": 139
    },
    "also_seen_in": [],
    "scope": {
@@ -49064,7 +49066,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 123
+    "line": 140
    },
    "also_seen_in": [],
    "scope": {
@@ -49072,6 +49074,96 @@
     "affected": "Etiket ekranı"
    },
    "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D69",
+   "kind": "sinan_karari",
+   "title": "Ürün aile yapısı (soru 83–84, 87–89, 95)",
+   "text": "GDC'nin 14 ürün maddesi 19 ERP ailesine karşılık gelir: mevcut 5 aile (sıcak hadde rulo, sıcak hadde kesilmiş sac/levha, soğuk hadde rulo, sıcak ve soğuk hadde dilinmiş bant) + 14 yeni aile (soğuk hadde kesilmiş sac; ERW yuvarlak boru, kare ve dikdörtgen kutu profil; nervürlü inşaat demiri düz boy; HEB, HEA, IPE, NPU, NPI; eşit ve farklı kollu köşebent; lama/silme; kare). Galvanizli ve boyalı ayrı aile değildir, soğuk hadde kartında Kaplama ve Boya alanıdır. Lama ve silme tek ailedir. İnşaat demiri yalnız B500C, nervürlü, düz boydur; kangal ailesi yoktur ve inşaat demirinde kaplama alanı bulunmaz. Boru ailesinde ilk sürümde yalnız ERW boru ve kutu profil vardır. Asitli-yağlı (HRP) ve kalın levha sıcak hadde kartında \"Yüzey\" alanıdır. Parça galvaniz ilk sürümde yoktur. Uygulama ayrıntısı (geri alınabilir): teknik aile kodları ve yeni kural setlerinin adları.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
+    "line": 141
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ürün aile yapısı (soru 83–84, 87–89, 95)",
+    "affected": "Ürün aile tanımları (PRD-FAM-1)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D70",
+   "kind": "sinan_karari",
+   "title": "Boy ve kart (soru 85–86, 93)",
+   "text": "Standart boylar aile bazında listedir ve kartta listeden seçilir (profiller 12 m ve 6 m; köşebent, lama/silme, kare 6 m; boru/kutu profil 6 m; inşaat demiri 12 m); liste ana veri yetkilisince genişletilir. Her standart boy ayrı karttır; müşteriye özel kesim standart boydan kesim işlemiyle yeni etikete dönüşür; sık kullanılan özel boylar için kart açılabilir, nadir olanlar \"serbest boy\" kartında gerçek boy ve kg ile tutulur. Köşebent standart tanım listesinden (ör. 50x50x5) seçilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
+    "line": 142
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Boy ve kart (soru 85–86, 93)",
+    "affected": "Ürün kartı, etiket dönüşümü"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D71",
+   "kind": "sinan_karari",
+   "title": "Değer listeleri, varsayılan birim ve kg/m kaynağı (soru 90–92, 94)",
+   "text": "Kalite, kaplama türü/sınıfı ve RAL renk aday listeleri satış/üretim sorumlusunca işaretlenir; işaretlenenler onaylı, diğerleri aday kalır; boyalı üründe altlık varsayılanı galvanizdir (Z). Kartta varsayılan satış birimi boru ve kutu profilde adet, diğer bütün ailelerde kg'dır; sipariş satırında değiştirilebilir (KIM-D66). Standart profillerin kg/m değerleri taslak tablolardan ön doldurulan içe aktarma Excel'inden gelir; üretim tedarikçi kataloglarıyla düzeltir, ana veri yetkilisi onaylar (KIM-D46). Üretici kalite kodu bütün ailelerde isteğe bağlı bilgi alanıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-02",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
+    "line": 143
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Değer listeleri, varsayılan birim ve kg/m kaynağı (soru 90–92, 94)",
+    "affected": "Ürün sözlükleri, kart içe aktarımı"
+   },
+   "references": [
+    "KIM-D66",
+    "KIM-D46"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
@@ -49093,7 +49185,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 124
+    "line": 144
    },
    "also_seen_in": [],
    "scope": {
@@ -49122,7 +49214,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 125
+    "line": 145
    },
    "also_seen_in": [],
    "scope": {
@@ -49153,7 +49245,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 126
+    "line": 146
    },
    "also_seen_in": [],
    "scope": {
@@ -49174,7 +49266,7 @@
   {
    "id": "FNS-D135",
    "kind": "sinan_karari",
-   "title": "13 haftalık nakit planı (DEC-FIN-013'ü zamanlar, OPEN-011 politikasını kapatır)",
+   "title": "13 haftalık nakit planı (DEC-FIN-013'ü zamanlar; OPEN-011'e [KİŞİ]'ın politika cevabını kaydeder, OPEN-011'in kapatılması ayrı insan kapısıdır)",
    "text": "İlk canlı kullanımdan sonra bayrakla gelir: açık alacak/borç vadeleri, çek/senet ve kredi taksitlerinden 13 haftalık projeksiyon; minimum nakit tamponu şirket bazında GM tarafından Ayarlar'da girilir; tampon altına düşen hafta uyarıdır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
@@ -49182,22 +49274,24 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 127
+    "line": 147
    },
    "also_seen_in": [],
    "scope": {
-    "area": "13 haftalık nakit planı (DEC-FIN-013'ü zamanlar, OPEN-011 politikasını kapatır)",
+    "area": "13 haftalık nakit planı (DEC-FIN-013'ü zamanlar; OPEN-011'e [KİŞİ]'ın politika cevabını kaydeder, OPEN-011'in kapatılması ayrı insan kapısıdır)",
     "affected": "Finans"
    },
    "references": [],
    "relations": [],
    "superseded_by": [],
-   "data_class_candidate": "kisisel_veri_isareti_yok",
-   "personal_data_signals": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
    "commercial_signals": [],
-   "masked": false,
-   "cloud_eligibility": "bulut_uygun_aday",
-   "cloud_data_class": "internal",
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
@@ -49211,7 +49305,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 128
+    "line": 148
    },
    "also_seen_in": [],
    "scope": {
@@ -49240,7 +49334,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 129
+    "line": 149
    },
    "also_seen_in": [],
    "scope": {
@@ -49271,7 +49365,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 130
+    "line": 150
    },
    "also_seen_in": [],
    "scope": {
@@ -49300,7 +49394,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 131
+    "line": 151
    },
    "also_seen_in": [],
    "scope": {
@@ -49322,21 +49416,23 @@
    "id": "FNS-D140",
    "kind": "sinan_karari",
    "title": "Hesap eşlemesi (Q-MAPPING'i kısmen kapatır)",
-   "text": "Üç şirket aynı Tekdüzen ana planı, şirkete özel alt hesaplarla kullanır; eşleme tablosu şirket bazındadır. Stok hesabı ürün tipi ve kullanım amacına göre ayrılır (150/151/152/153). Kabul edilmiş stoğun mali sınıfı sonradan miktarlı olarak (kg ve adet, etiket/lot payı) virmanlanabilir: fiziksel stok hareketi ve cari etkisi oluşmaz, yalnız mali sınıf ve değer fişi değişir (mükerrer stok veya cari bakiye üretmez). Giderler 7/A yöntemiyle; her ERP gider kalemi şirket bazında bir hesaba eşlenir; eşlemesi olmayan kalem muhasebe kuyruğuna düşer. Eşleme tablosunu muhasebe ve mali müşavir onaylar.",
+   "text": "Üç şirket aynı Tekdüzen ana planı, şirkete özel alt hesaplarla kullanır; eşleme tablosu şirket bazındadır. Stok hesabı ürün tipi ve kullanım amacına göre ayrılır (150/151/152/153). Kabul edilmiş stoğun mali sınıfı sonradan miktarlı olarak (kg ve adet, etiket/lot payı) virmanlanabilir: fiziksel stok hareketi ve cari etkisi oluşmaz, yalnız mali sınıf ve değer fişi değişir (mükerrer stok veya cari bakiye üretmez); virmanı muhasebe personeli hazırlar, muhasebe müdürü onaylar, limit üstünde GM (FNS-D136 akışı; soru 82); muhasebenin onaylı kuralı olan durumda (ör. tahsise bağlı) öneri otomatik hazırlanır. Giderler 7/A yöntemiyle; her ERP gider kalemi şirket bazında bir hesaba eşlenir; eşlemesi olmayan kalem muhasebe kuyruğuna düşer. Eşleme tablosunu muhasebe ve mali müşavir onaylar.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 132
+    "line": 152
    },
    "also_seen_in": [],
    "scope": {
     "area": "Hesap eşlemesi (Q-MAPPING'i kısmen kapatır)",
     "affected": "Muhasebe eşlemesi, mali sınıf virmanı"
    },
-   "references": [],
+   "references": [
+    "FNS-D136"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
@@ -49358,7 +49454,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 133
+    "line": 153
    },
    "also_seen_in": [],
    "scope": {
@@ -49387,7 +49483,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 134
+    "line": 154
    },
    "also_seen_in": [],
    "scope": {
@@ -49416,7 +49512,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 135
+    "line": 155
    },
    "also_seen_in": [],
    "scope": {
@@ -49445,7 +49541,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 136
+    "line": 156
    },
    "also_seen_in": [],
    "scope": {
@@ -49476,7 +49572,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 137
+    "line": 157
    },
    "also_seen_in": [],
    "scope": {
@@ -49505,7 +49601,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 138
+    "line": 158
    },
    "also_seen_in": [],
    "scope": {
@@ -49534,7 +49630,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 139
+    "line": 159
    },
    "also_seen_in": [],
    "scope": {
@@ -49563,7 +49659,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 140
+    "line": 160
    },
    "also_seen_in": [],
    "scope": {
@@ -49592,7 +49688,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 141
+    "line": 161
    },
    "also_seen_in": [],
    "scope": {
@@ -49621,7 +49717,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 142
+    "line": 162
    },
    "also_seen_in": [],
    "scope": {
@@ -49650,7 +49746,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 143
+    "line": 163
    },
    "also_seen_in": [],
    "scope": {
@@ -49671,19 +49767,19 @@
   {
    "id": "KLN-D122",
    "kind": "sinan_karari",
-   "title": "Stok sahibi değişimi ([KİŞİ] cevabının uygulama yorumu; [KİŞİ] itiraz edebilir)",
-   "text": "Fiziksel hareket olmadan sahiplik, kaynak belgenin (emanet malın alış faturası, fason devir belgesi vb.) kendi onayıyla değişir; ayrı ikinci onay adımı eklenmez (YOL-D62); stok miktarı değişmez, sahip bazlı bakiyeler değişir; muhasebe etkisi kaynak belgeden gelir. Kaynak belgesiz düzeltme yalnız gerekçe ve audit ile yapılır.",
+   "title": "Stok sahibi değişimi (soru 37'nin uygulama yorumu ve soru 81)",
+   "text": "Fiziksel hareket olmadan sahiplik, kaynak belgenin (emanet malın alış faturası, fason devir belgesi vb.) kendi onayıyla değişir; ayrı ikinci onay adımı eklenmez (YOL-D62); stok miktarı değişmez, sahip bazlı bakiyeler değişir; muhasebe etkisi kaynak belgeden gelir. Kaynak belgesiz düzeltme yoktur: yanlışlık kaynak belgenin iptali/ters belgesi ve doğru belgeyle düzeltilir (soru 81).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI kullanıcı kararı tablosu",
    "effective_date": "2026-12-02",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 144
+    "line": 164
    },
    "also_seen_in": [],
    "scope": {
-    "area": "Stok sahibi değişimi ([KİŞİ] cevabının uygulama yorumu; [KİŞİ] itiraz edebilir)",
+    "area": "Stok sahibi değişimi (soru 37'nin uygulama yorumu ve soru 81)",
     "affected": "Stok sahipliği"
    },
    "references": [
@@ -49691,14 +49787,12 @@
    ],
    "relations": [],
    "superseded_by": [],
-   "data_class_candidate": "kisisel_veri_adayi",
-   "personal_data_signals": [
-    "kisi_adi"
-   ],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
    "commercial_signals": [],
-   "masked": true,
-   "cloud_eligibility": "yerel_kalir",
-   "cloud_data_class": "confidential",
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {
@@ -49712,7 +49806,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 145
+    "line": 165
    },
    "also_seen_in": [],
    "scope": {
@@ -49741,7 +49835,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 146
+    "line": 166
    },
    "also_seen_in": [],
    "scope": {
@@ -49770,7 +49864,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 147
+    "line": 167
    },
    "also_seen_in": [],
    "scope": {
@@ -49799,7 +49893,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 148
+    "line": 168
    },
    "also_seen_in": [],
    "scope": {
@@ -49830,7 +49924,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 149
+    "line": 169
    },
    "also_seen_in": [],
    "scope": {
@@ -49863,7 +49957,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-02_KAPANIS_SORULARI.md",
-    "line": 150
+    "line": 170
    },
    "also_seen_in": [],
    "scope": {

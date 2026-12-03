@@ -241,7 +241,7 @@ Not: bazı satırlar birden çok maddeyi birlikte sayar (örneğin "P26-1..5"). 
 | P10-11 | Yeni tedarikçide kimlik + benzer ad kontrolü, yabancı kimlik | KISMI | link-candidates; tax-identity/duplicates | Yabancı kimlik yok |
 | P10-12 | İşlem ekranında hızlı cari | VAR | CariQuickCreate; CounterpartyCreationNeedV1 | SQL/tarayıcı kabulü |
 | P10-13 | Eksik bilgide taslak, tamamlanmadan resmî belge/ödeme yok | KISMI | talep yolu | Party taslak durumu ve tamlık kapısı yok |
-| P10-14 | IBAN değişiminde doğrulama, ödeme önerisi yeniden teyit | KISMI | izin + audit + pasifleştirme | Dört göz ve yeniden teyit yok |
+| P10-14 | IBAN değişiminde doğrulama, ödeme önerisi yeniden teyit | KISMI | izin + audit + pasifleştirme; CARI-DEC-004 (KABUL) IBAN için talep + onay akışını ister | Kodda tek izin (`counterparty.party-ibans.manage`), CARI-DEC-004 akışı ve yeniden teyit yok (KIM-D64, İP-16) |
 | P10-15 | Grup şirketi karşılıklı mutabakat | KISMI | grup bağı + rapor | Mutabakat akışı yok |
 | P10-16 | Cari risk çift sayımsız | VAR | FinanceSalesPartyRiskReadPortV1 | Cari 360 gösterimi doğrulanmadı |
 | P10-17 | Aktif cari açma MUHM/GM | INSAN-KAPISI | izinler (grant yok) | — |
