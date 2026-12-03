@@ -70,7 +70,7 @@ export const CARI_OPENING_TEXT = {
   continueAction: 'Uygulamayı sürdür',
   pendingTitle: 'Eşlenmemiş satırlar',
   pendingIntro: 'Engeli olan satırı ilgili cari kartında giderip uygulamayı sürdürebilir ya da satırı gerekçe yazarak partiden '
-    + 'çıkarabilirsiniz. Çıkarılan satır cari açmaz; düzeltilmiş dosyayla yeniden yüklenebilir.',
+    + 'çıkarabilirsiniz. Yalnız engelli satır çıkarılabilir. Çıkarılan satır cari açmaz; düzeltilmiş dosyayla yeniden yüklenebilir.',
   pendingSubject: 'eşlenmemiş satırlar',
   selectColumn: 'Seç',
   sourceColumn: 'Kaynak',
@@ -78,7 +78,8 @@ export const CARI_OPENING_TEXT = {
   taxIdColumn: 'Vergi kimliği',
   actionNameColumn: 'Plan',
   blockColumn: 'Engel',
-  noBlock: 'Engel görünmüyor (sıradaki uygulamayı bekliyor).',
+  noBlock: 'Engel görünmüyor (sıradaki uygulamayı bekliyor; çıkarılamaz).',
+  openConflictParty: (code: string) => `Çakışan kart ${code}`,
   selectLine: (line: number) => `Satır ${line} seç`,
   excludeReasonLabel: 'Çıkarma gerekçesi',
   excludeAction: 'Seçili satırları çıkar ve kalanı uygula',

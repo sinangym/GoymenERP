@@ -723,7 +723,7 @@ public sealed class CounterpartyReadPageSqlServerRelationalAcceptanceTests
 
             INSERT INTO [counterparty].[CompanyPartyAccounts]
                 ([Id], [CompanyId], [PartyId], [Roles], [ExternalIntegrationCode], [IsActive], [Version], [CreatedAtUtc], [UpdatedAtUtc])
-            SELECT [Id], [CompanyId], [PartyId], [Roles], N'ERP-SECRET', [IsActive], 1, @Now, @Now
+            SELECT [Id], [CompanyId], [PartyId], [Roles], CONCAT(N'ERP-SECRET-', [Id]), [IsActive], 1, @Now, @Now
             FROM OPENJSON(@Accounts)
             WITH
             (

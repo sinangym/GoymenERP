@@ -315,7 +315,7 @@ the approval re-plans first and refuses a changed plan. Design: `docs/delivery/A
 
 | Part | What |
 |---|---|
-| Permissions | `counterparty.parties.create` + `counterparty.parties.read` (prepare, read own batch); `counterparty.opening-batches.approve` (decide, review, continue, exclude; company-wide, not Critical, no grant) |
+| Permissions | `counterparty.parties.create` + `counterparty.parties.read` (prepare; read every batch of the company, not only the reader's own); `counterparty.opening-batches.approve` (decide, review, continue, exclude; company-wide, not Critical, no grant) |
 | Endpoints | `POST /api/v1/counterparties/opening-batches/preview`, `POST …/opening-batches`, `GET …/{id}`, `GET …/{id}/lines`, `GET …/review-queue`, `GET …/{id}/review`, `GET …/{id}/review/lines`, `POST …/{id}/decision`, `GET …/{id}/pending-lines`, `POST …/{id}/exclusions` |
 | Tables | `counterparty.OpeningBatches`, `OpeningBatchLines`, `PartySourceIdentities`; `Parties.TaxOffice`, `Parties.ForeignTaxCountryCode/ForeignTaxNumber`; filtered unique `UX_CompanyPartyAccounts_ExternalIntegrationCode` |
 | Rules | Maker ≠ checker (BIN2 check); expected version + content hash; at most 500 groups per apply (the batch stays "incomplete" and is continued); a source record is mapped once per company; rejection releases the lines; write guard refuses deleting a batch or editing a stored line or source identity |

@@ -209,7 +209,8 @@ function sendingDecision(attempt: Attempt, approve: boolean): boolean {
 
 /**
  * YOL-D55: the pending lines of an incomplete approval with what blocks each now (a taken label code links the label
- * holding it). The approver selects blocked lines, writes a reason and excludes them; the rest is applied at once.
+ * holding it). The approver selects blocked lines (a line nothing blocks waits for its location's count and cannot be
+ * selected), writes a reason and excludes them; the rest is applied at once.
  */
 function PendingLines({ companyId, namespace, batch, busy, onExclude }: {
   readonly companyId: string; readonly namespace: string; readonly batch: OpeningBatchView; readonly busy: boolean
@@ -240,9 +241,11 @@ function PendingLines({ companyId, namespace, batch, busy, onExclude }: {
 
   function submit() {
     const trimmed = reason.trim()
-    if (selected.length === 0 || trimmed === '') { setHint(true); return }
+    // A selection made before a refresh keeps only the lines still blocked now.
+    const chosen = selected.filter((number) => lines.items.some((line) => line.lineNumber === number && line.blocks.length > 0))
+    if (chosen.length === 0 || trimmed === '') { setHint(true); return }
     setHint(false)
-    onExclude(selected, trimmed, lines.version)
+    onExclude(chosen, trimmed, lines.version)
   }
 
   return <section aria-label={T.pendingTitle}>
@@ -253,8 +256,8 @@ function PendingLines({ companyId, namespace, batch, busy, onExclude }: {
       <th scope="col">{T.sourceColumn}</th><th scope="col">{T.kgColumn}</th><th scope="col">{T.blockColumn}</th>
     </tr></thead><tbody>
       {lines.items.map((line) => <tr key={line.lineNumber}>
-        <td><input type="checkbox" aria-label={T.selectLine(line.lineNumber)} checked={selected.includes(line.lineNumber)} disabled={busy}
-          onChange={() => toggle(line.lineNumber)} /></td>
+        <td><input type="checkbox" aria-label={T.selectLine(line.lineNumber)} checked={selected.includes(line.lineNumber)}
+          disabled={busy || line.blocks.length === 0} onChange={() => toggle(line.lineNumber)} /></td>
         <td>{line.lineNumber}</td><td>{line.labelCode}</td><td>{`${line.sourceSystem} · ${line.sourceId}`}</td><td>{line.quantityKg}</td>
         <td>{line.blocks.length === 0 ? T.noBlock : <ul>{line.blocks.map((block) => <li key={`${block.field}:${block.code}`}>
           {`${openingBatchFieldText(block.field)}: ${openingBatchIssueText(block.code)}`}

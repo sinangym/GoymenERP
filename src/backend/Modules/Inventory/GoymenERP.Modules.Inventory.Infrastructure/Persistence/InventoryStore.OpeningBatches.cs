@@ -214,13 +214,16 @@ public sealed partial class InventoryStore
     /// <summary>
     /// Records how applying an approved batch ended: the core's refusal code when it stopped, or none when it completed.
     /// Only an approved batch carries one (the schema's state check enforces it). Each change writes one audit event naming
-    /// the code before and after; an unchanged outcome writes nothing.
+    /// the code before and after; an unchanged outcome writes nothing. The record is advisory: an exclusion that moved the
+    /// batch meanwhile (YOL-D55) leaves it to that exclusion's own run.
     /// </summary>
     internal async Task RecordOpeningBatchApplyOutcomeAsync(Guid batchId, string? failureCode, InventoryCommandMetadata metadata,
         CancellationToken cancellationToken)
     {
         RequireMetadata(metadata);
         RequireResolvedCompany();
+        // The decision or a count's fence may have left the row tracked at an older version: read it afresh.
+        foreach (var tracked in dbContext.ChangeTracker.Entries<InventoryOpeningBatchRow>().ToArray()) tracked.State = EntityState.Detached;
         var row = await dbContext.OpeningBatches.SingleOrDefaultAsync(batch => batch.Id == batchId, cancellationToken)
             ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
         if (row.Status != BatchApproved || string.Equals(row.ApplyFailureCode, failureCode, StringComparison.Ordinal))
@@ -242,6 +245,10 @@ public sealed partial class InventoryStore
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // An exclusion moved the batch after this read; its own run records the outcome.
         }
         finally
         {
@@ -280,28 +287,45 @@ public sealed partial class InventoryStore
     }
 
     /// <summary>
-    /// YOL-D55 (Sinan 7357891411): an approver, never the submitter, excludes pending lines of an approved batch whose
-    /// application has not completed, with a reason, at the version and hash shown. The lines are released (they stop holding
-    /// their source records and label codes, so a corrected file carries them again), the version moves, and the command
-    /// record and one audit event naming the lines and the reason are written in one transaction. The same key and payload
-    /// replays the first answer; the remaining lines come back for the caller to apply.
+    /// YOL-D55: an exclusion's stored answer under its key and payload, read before the caller re-checks the lines (ADR-011:
+    /// a replay answers before any validation, so lines its first answer released never refuse their own replay). The
+    /// payload is validated as <see cref="ExcludeOpeningBatchLinesAsync"/> does (400).
     /// </summary>
-    internal async Task<(InventoryOpeningBatchStoreAnswer Answer, IReadOnlyList<InventoryOpeningBatchLineRow> Lines)> ExcludeOpeningBatchLinesAsync(
+    internal async Task<(InventoryOpeningBatchStoreAnswer Answer, IReadOnlyList<InventoryOpeningBatchLineRow> Lines)?> FindOpeningBatchExclusionReplayAsync(
         Guid batchId, ExcludeInventoryOpeningBatchLinesV1 request, InventoryCommandMetadata metadata,
         Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken)
     {
+        RequireMetadata(metadata);
+        RequireResolvedCompany();
+        var (keyHash, payloadHash, _, _) = ExclusionKey(batchId, request, metadata);
+        return await FindOpeningBatchReplayAsync(ExcludeOpeningBatchLinesCommand, keyHash, payloadHash, metadata.ActorId,
+                freshAuthorityFence, cancellationToken) is { } replay
+            ? (replay, await LinesAsync(batchId, cancellationToken))
+            : null;
+    }
+
+    /// <summary>
+    /// YOL-D55 (Sinan 7357891411): an approver, never the submitter, excludes blocked pending lines of an approved batch whose
+    /// application has not completed, with a reason, at the version and hash shown. <paramref name="blocked"/> are the pending
+    /// lines the caller's re-check found blocked now; a named pending line outside it is refused (<c>line_not_blocked</c>).
+    /// The batch row is written first (its version moves), so the exclusion holds the batch's lock before it reads which
+    /// lines are pending: an opening count of this batch being recorded at that moment (which writes the batch row in its own
+    /// save, see <see cref="StageOpeningBatchCountFenceAsync"/>) commits first and its lines read as recorded, or it fails on
+    /// the moved version and records nothing. The lines are released (they stop holding their source records and label
+    /// codes, so a corrected file carries them again), and the command record and one audit event naming the lines and the
+    /// reason are written in the same transaction. The same key and payload replays the first answer; the remaining lines
+    /// come back for the caller to apply.
+    /// </summary>
+    internal async Task<(InventoryOpeningBatchStoreAnswer Answer, IReadOnlyList<InventoryOpeningBatchLineRow> Lines)> ExcludeOpeningBatchLinesAsync(
+        Guid batchId, ExcludeInventoryOpeningBatchLinesV1 request, IReadOnlySet<int> blocked, InventoryCommandMetadata metadata,
+        Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(blocked);
         RequireMetadata(metadata);
         RequireResolvedCompany();
         var companyId = companyContext.CompanyId;
-        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
-        if (reason is null || reason.Length > 1000) throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.ReasonRequired);
-        var lineNumbers = request.LineNumbers ?? [];
-        if (lineNumbers.Count == 0 || lineNumbers.Distinct().Count() != lineNumbers.Count)
-            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.LinesRequired);
-        var ordered = lineNumbers.Order().ToArray();
-        var keyHash = GenealogyHash(metadata.IdempotencyKey.Trim());
-        var payloadHash = GenealogyPayloadHash(new { batchId, request.ExpectedVersion, request.ContentSha256, Lines = ordered, reason });
+        var (keyHash, payloadHash, ordered, reason) = ExclusionKey(batchId, request, metadata);
         if (await FindOpeningBatchReplayAsync(ExcludeOpeningBatchLinesCommand, keyHash, payloadHash, metadata.ActorId,
                 freshAuthorityFence, cancellationToken) is { } replay)
             return (replay, await LinesAsync(batchId, cancellationToken));
@@ -311,25 +335,32 @@ public sealed partial class InventoryStore
         {
             var row = await dbContext.OpeningBatches.SingleOrDefaultAsync(batch => batch.Id == batchId, cancellationToken)
                 ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
-            var (appliedBefore, excludedBefore) = await OpeningProgressAsync(row, cancellationToken);
-            if (row.Status != BatchApproved || appliedBefore + excludedBefore >= row.LineCount)
-                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.NotIncomplete);
+            if (row.Status != BatchApproved) throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.NotIncomplete);
             if (row.Version != request.ExpectedVersion) throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.VersionConflict);
             if (!string.Equals(row.ContentSha256, request.ContentSha256, StringComparison.Ordinal))
                 throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.HashMismatch);
             // FNS-D23: the preparer never decides what their own file records.
             if (string.Equals(row.SubmittedBy, metadata.ActorId.Trim(), StringComparison.Ordinal))
                 throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.SelfDecision);
+            // The batch's lock first (a concurrent count or exclusion of this batch fails on the version or waits): every read
+            // below starts after it, so it sees each count of this batch that committed before.
+            row.Version = checked(row.Version + 1);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            var (appliedBefore, excludedBefore) = await OpeningProgressAsync(row, cancellationToken);
+            if (appliedBefore + excludedBefore >= row.LineCount)
+                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.NotIncomplete);
             var pending = await dbContext.OpeningBatchLines
                 .Where(line => line.BatchId == batchId && !line.Released && !dbContext.OpeningCounts.Any(count => count.Id == line.CountId))
                 .ToDictionaryAsync(line => line.LineNumber, cancellationToken);
-            var notPending = ordered.Where(number => !pending.ContainsKey(number)).ToArray();
-            if (notPending.Length > 0)
+            var invalid = ordered
+                .Select(number => (number, code: !pending.ContainsKey(number) ? InventoryOpeningBatchCodesV1.LineNotPending
+                    : !blocked.Contains(number) ? InventoryOpeningBatchCodesV1.LineNotBlocked : null))
+                .Where(item => item.code is not null).ToArray();
+            if (invalid.Length > 0)
                 throw new InventoryOpeningBatchException(422, InventoryOpeningBatchCodesV1.LinesInvalid,
-                    [.. notPending.Select(number => new InventoryOpeningBatchIssueV1(number, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotPending))]);
-            var before = JsonSerializer.Serialize(OpeningBatchView(row, appliedBefore, excludedBefore), Json);
+                    [.. invalid.Select(item => new InventoryOpeningBatchIssueV1(item.number, "lineNumbers", item.code!))]);
+            var before = JsonSerializer.Serialize(OpeningBatchView(row, appliedBefore, excludedBefore) with { Version = request.ExpectedVersion }, Json);
             foreach (var number in ordered) pending[number].Released = true;
-            row.Version = checked(row.Version + 1);
             var view = OpeningBatchView(row, appliedBefore, excludedBefore + ordered.Length);
             dbContext.Commands.Add(OpeningBatchCommandRow(ExcludeOpeningBatchLinesCommand, companyId, keyHash, payloadHash, metadata, row.Id, view));
             Audit(metadata, companyId, OpeningBatchEntityType, row.Id, "inventory.opening-batch.lines-excluded.v1", "Exclude",
@@ -355,6 +386,47 @@ public sealed partial class InventoryStore
             dbContext.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    /// <summary>The lines of one location's count of a batch that are not excluded (what that count records now), in line order.</summary>
+    internal async Task<IReadOnlyList<InventoryOpeningBatchLineRow>> ReadOpeningBatchCountLinesAsync(Guid batchId, Guid countId,
+        CancellationToken cancellationToken)
+    {
+        RequireResolvedCompany();
+        return await dbContext.OpeningBatchLines.AsNoTracking()
+            .Where(line => line.BatchId == batchId && line.CountId == countId && !line.Released)
+            .OrderBy(line => line.LineNumber).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// YOL-D55 race fence for one count of an approved batch, staged in the opening-count core's own save: the batch row is
+    /// read at its current version and then the count's lines; unless exactly <paramref name="lineNumbers"/> are the count's
+    /// lines that are not excluded, the count is refused (<see cref="InventoryStoreCodes.ConcurrentChange"/>, nothing
+    /// recorded; the caller reads the lines again). Otherwise the batch row joins the core's save unchanged under that
+    /// version (its concurrency check and lock): an exclusion that commits before that save moves the version and the count
+    /// fails, and one that starts after it waits for the save and then reads the count as recorded
+    /// (<see cref="ExcludeOpeningBatchLinesAsync"/>). The core's tracker keeps the row only until its save or its refusal.
+    /// </summary>
+    internal async Task StageOpeningBatchCountFenceAsync(Guid batchId, Guid countId, IReadOnlyCollection<int> lineNumbers,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(lineNumbers);
+        RequireResolvedCompany();
+        // A row an earlier count of this run left tracked would answer with its old version: read it afresh.
+        foreach (var tracked in dbContext.ChangeTracker.Entries<InventoryOpeningBatchRow>().ToArray()) tracked.State = EntityState.Detached;
+        // The version first, then the lines: an exclusion committing between the two reads is seen in the lines.
+        var row = await dbContext.OpeningBatches.SingleOrDefaultAsync(batch => batch.Id == batchId, cancellationToken);
+        var current = row is null ? [] : await dbContext.OpeningBatchLines.AsNoTracking()
+            .Where(line => line.BatchId == batchId && line.CountId == countId && !line.Released)
+            .Select(line => line.LineNumber).ToListAsync(cancellationToken);
+        if (row is not { Status: BatchApproved } || !current.Order().SequenceEqual(lineNumbers.Order()))
+        {
+            if (row is not null) dbContext.Entry(row).State = EntityState.Detached;
+            throw Refused(InventoryStoreCodes.ConcurrentChange,
+                "Açılış sayımı dosyasının bu lokasyondaki satırları değişti; sayım kaydedilmedi, satırlar yeniden okunur.");
+        }
+
+        dbContext.Entry(row).Property(batch => batch.Version).IsModified = true;
     }
 
     /// <summary>
@@ -416,6 +488,21 @@ public sealed partial class InventoryStore
         var excluded = row.Status != BatchApproved ? 0 : await dbContext.OpeningBatchLines.AsNoTracking()
             .Where(line => line.BatchId == row.Id && line.Released).CountAsync(cancellationToken);
         return (applied, excluded);
+    }
+
+    /// <summary>The exclusion's validated payload (400 otherwise) and its key and payload hashes.</summary>
+    private static (string KeyHash, string PayloadHash, int[] Ordered, string Reason) ExclusionKey(Guid batchId,
+        ExcludeInventoryOpeningBatchLinesV1 request, InventoryCommandMetadata metadata)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        if (reason is null || reason.Length > 1000) throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.ReasonRequired);
+        var lineNumbers = request.LineNumbers ?? [];
+        if (lineNumbers.Count == 0 || lineNumbers.Distinct().Count() != lineNumbers.Count)
+            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.LinesRequired);
+        var ordered = lineNumbers.Order().ToArray();
+        return (GenealogyHash(metadata.IdempotencyKey.Trim()),
+            GenealogyPayloadHash(new { batchId, request.ExpectedVersion, request.ContentSha256, Lines = ordered, reason }), ordered, reason);
     }
 
     /// <summary>The exclusion's audit reason within the audit column (1000): the line numbers, then the approver's reason.</summary>

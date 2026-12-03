@@ -149,6 +149,9 @@ describe('InventoryOpeningBatchApprovalPage (P2-b approver queue)', () => {
     expect(table.textContent).toContain('Etiket kodu başka bir etikette kullanılıyor.')
     expect(screen.getByRole('link', { name: 'Kodu tutan etiketi aç' }).getAttribute('href')).toBe(`/stok/etiket/${LABEL}`)
     expect(fetchOpeningBatchPendingLines).toHaveBeenCalledWith(COMPANY, BATCH, expect.any(AbortSignal))
+    // A line nothing blocks waits for its location's count and cannot be selected.
+    expect((screen.getByRole('checkbox', { name: 'Satır 2 seç' }) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByRole('checkbox', { name: 'Satır 3 seç' }) as HTMLInputElement).disabled).toBe(false)
     // Nothing is sent without a selected line and a reason.
     await user.click(screen.getByRole('button', { name: 'Seçili satırları çıkar ve kalanı uygula' }))
     expect(screen.getByText('Çıkarmak için en az bir satır seçin ve gerekçe yazın.')).toBeTruthy()

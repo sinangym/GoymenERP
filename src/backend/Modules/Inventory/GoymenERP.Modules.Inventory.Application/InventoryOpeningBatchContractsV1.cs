@@ -65,11 +65,17 @@ public static class InventoryOpeningBatchCodesV1
     /// <summary>An exclusion names no line, or a line twice.</summary>
     public const string LinesRequired = "inventory_opening_batch_lines_required";
 
-    /// <summary>An exclusion names a line that is not pending (already recorded, already excluded or unknown); issues name it.</summary>
+    /// <summary>
+    /// An exclusion names a line that is not pending (already recorded, already excluded or unknown) or a pending line that
+    /// nothing blocks now (YOL-D55: only blocked lines are excluded); issues name each.
+    /// </summary>
     public const string LinesInvalid = "inventory_opening_batch_lines_invalid";
 
     /// <summary>The issue code of a named line that is not pending.</summary>
     public const string LineNotPending = "line_not_pending";
+
+    /// <summary>The issue code of a named pending line that nothing blocks now (it waits for its location's count).</summary>
+    public const string LineNotBlocked = "line_not_blocked";
 }
 
 /// <summary>One refused cell of the file: its line (1 = header), column and reason code.</summary>

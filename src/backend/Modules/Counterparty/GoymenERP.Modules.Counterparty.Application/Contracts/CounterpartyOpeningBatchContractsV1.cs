@@ -82,7 +82,10 @@ public static class CounterpartyOpeningBatchCodesV1
     /// <summary>An exclusion names no line, or a line twice.</summary>
     public const string LinesRequired = "counterparty_opening_batch_lines_required";
 
-    /// <summary>An exclusion names a line that is not pending; issues name it.</summary>
+    /// <summary>
+    /// An exclusion names a line that is not pending, or a pending line that nothing blocks now (YOL-D55: only blocked lines
+    /// are excluded); issues name each.
+    /// </summary>
     public const string LinesInvalid = "counterparty_opening_batch_lines_invalid";
 
     public const string Unauthenticated = "counterparty_opening_batch_unauthenticated";
@@ -110,6 +113,9 @@ public static class CounterpartyOpeningBatchCodesV1
     public const string PartyNotVisible = "party_not_visible";
     public const string AccountInactive = "account_inactive";
     public const string LineNotPending = "line_not_pending";
+
+    /// <summary>The issue code of a named pending line that nothing blocks now (it waits for its group).</summary>
+    public const string LineNotBlocked = "line_not_blocked";
 
     /// <summary>An apply-time refusal: a Cari with this tax number appeared after the plan, so a new card is not opened.</summary>
     public const string TaxIdentityRegistered = "tax_identity_registered";
@@ -196,8 +202,14 @@ public sealed record CounterpartyOpeningBatchQueueV1(IReadOnlyList<CounterpartyO
     public const int MaximumItems = 50;
 }
 
-/// <summary>What blocks a pending line now; an empty list means it waits for its group or a passing condition.</summary>
-public sealed record CounterpartyOpeningBatchLineBlockV1(string Field, string Code);
+/// <summary>
+/// What blocks a pending line now; an empty list means it waits for its group or a passing condition. YOL-D55: the
+/// conflicting Cari card, when the reader may see it, for <c>tax_identity_registered</c> and <c>account_exists</c> (the card
+/// now carrying the tax number), <c>integration_code_taken</c> (the card whose account in this company holds the code) and
+/// <c>source_already_loaded</c> (the card the source record is recorded on); both null otherwise (another batch's line holds
+/// it, or the card is not visible).
+/// </summary>
+public sealed record CounterpartyOpeningBatchLineBlockV1(string Field, string Code, Guid? ConflictPartyId, string? ConflictPartyCode);
 
 /// <summary>A pending line of an approved, incomplete batch with what blocks it now.</summary>
 public sealed record CounterpartyOpeningBatchPendingLineV1(int LineNumber, string SourceSystem, string SourceId,

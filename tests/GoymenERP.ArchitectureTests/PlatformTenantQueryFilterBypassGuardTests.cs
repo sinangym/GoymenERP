@@ -431,7 +431,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // PR #1209 review P2-1 (YOL-D45): +1 base-unit stock-aging coverage fact, ordinal-sorted (c7fb13cf -> c4562b8c).
                 // P2-b (YOL-D51): +1 opening batch fact, ordinal-sorted (c4562b8c -> 4b528996).
                 // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
-                "d75634eb69cadd07548fc6fa8926251c83fae452a076469b65d1d194a0c9d19a",
+                "2ba504b4991d772a16893a00ce8532dbdb73cf1e22d258bbea480960a8fd4d6f",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -2399,7 +2399,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-b (YOL-D51): the approved-batch entry reuses the same core under the approve permission; SqlClient count stays 1 (fd384d4c -> e3c412ec).
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs"] =
                     new(
-                        "e3c412ec57afe85ae4bff4ee321a89f2543ba4a26acd38ecfd4f74e9127c6a96",
+                        "826671929b23725e7e426ace03bdc1c2aa476b0873acf7654e4d20e75c5cb1e9",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1

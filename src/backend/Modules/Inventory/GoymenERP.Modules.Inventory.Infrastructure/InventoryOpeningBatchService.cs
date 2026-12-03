@@ -43,6 +43,9 @@ public sealed class InventoryOpeningBatchService(
     private const int SourceSystemMaximumLength = 32;
     private const int KilogramScale = 3;
 
+    /// <summary>How many times one count is read and offered again after an exclusion changed its lines meanwhile.</summary>
+    private const int CountFenceAttempts = 3;
+
     /// <summary>The stored kilogram columns are decimal(18,3): a line, and the running file total, never exceed this.</summary>
     private const decimal MaximumKg = 999_999_999_999_999.999m;
 
@@ -138,9 +141,11 @@ public sealed class InventoryOpeningBatchService(
     }
 
     /// <summary>
-    /// YOL-D55 (Sinan 7357891411): an approver, never the submitter, excludes pending lines of an approved, incomplete batch
-    /// with a reason at the version and hash shown; the remaining lines are applied at once under this command's key (its
-    /// replay replays the core's answers). The answer is the batch and its recorded pieces of the lines left to record.
+    /// YOL-D55 (Sinan 7357891411): an approver, never the submitter, excludes blocked pending lines of an approved, incomplete
+    /// batch with a reason at the version and hash shown; the remaining lines are applied at once under this command's key
+    /// (its replay replays the core's answers). A line is blocked when the pending lines' re-check (the approval's own checks,
+    /// <see cref="ReadPendingLinesAsync"/>) names it now; a pending line nothing blocks is refused (<c>line_not_blocked</c>).
+    /// The answer is the batch and its recorded pieces of the lines left to record.
     /// </summary>
     public async Task<InventoryOpeningBatchDecisionOutcomeV1> ExcludeLinesAsync(Guid batchId, ExcludeInventoryOpeningBatchLinesV1 request,
         InventoryCommandMetadata metadata, CancellationToken cancellationToken)
@@ -150,8 +155,24 @@ public sealed class InventoryOpeningBatchService(
         const string permission = InventoryPermissionManifestV1.OpeningStockApprove;
         var scope = await RequireAsync(permission, cancellationToken);
         var authorized = Authorized(metadata, scope, permission);
-        var (answer, lines) = await store.ExcludeOpeningBatchLinesAsync(batchId, request, authorized,
-            token => RequireStillAsync(scope, token), cancellationToken);
+        Func<CancellationToken, Task> fence = token => RequireStillAsync(scope, token);
+        var stored = await store.FindOpeningBatchExclusionReplayAsync(batchId, request, authorized, fence, cancellationToken);
+        if (stored is null)
+        {
+            // The re-check before the store's transaction: the store refuses a named pending line outside this set.
+            var blocked = new HashSet<int>();
+            if (await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken) is
+                { View.Status: InventoryOpeningBatchStatusesV1.Approved } found)
+            {
+                var pending = await store.ReadPendingOpeningBatchLinesAsync(batchId, cancellationToken);
+                await RequireStillAsync(scope, cancellationToken);
+                blocked.UnionWith((await InspectAsync(scope, found.View, pending, cancellationToken)).Select(issue => issue.LineNumber));
+            }
+
+            stored = await store.ExcludeOpeningBatchLinesAsync(batchId, request, blocked, authorized, fence, cancellationToken);
+        }
+
+        var (answer, lines) = stored.Value;
         await RecordCountsAsync(answer.View, lines, authorized, cancellationToken);
         var current = (await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken))?.View
             ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
@@ -251,41 +272,54 @@ public sealed class InventoryOpeningBatchService(
     /// Idempotency-Key: the decision's replay replays the core's answers, while a new continuation (any approver but the
     /// submitter) is evaluated afresh, so a refusal the core keeps for good under one key never blocks the next attempt
     /// (ADR-011 §7). The count ids stay derived, so a count already recorded is skipped, and the core answers the same count
-    /// under another key as a replay (book = count, recorded once). A core refusal stops the run: if another approver recorded
-    /// that count meanwhile it is skipped; otherwise the code is kept on the batch (audited) and answered 409
-    /// <see cref="InventoryOpeningBatchCodesV1.ApplyRefused"/> naming that location's lines. A completed run clears it.
+    /// under another key as a replay (book = count, recorded once). YOL-D55: each count carries the location's lines that are
+    /// not excluded, read just before it, and the core records it only while exactly those lines are not excluded
+    /// (<see cref="InventoryStore.StageOpeningBatchCountFenceAsync"/>); a count an exclusion changed meanwhile is refused
+    /// with nothing recorded and read again, at most <see cref="CountFenceAttempts"/> times. A core refusal stops the run:
+    /// if another approver recorded that count meanwhile it is skipped; otherwise the code is kept on the batch (audited)
+    /// and answered 409 <see cref="InventoryOpeningBatchCodesV1.ApplyRefused"/> naming that location's lines. A completed
+    /// run clears it.
     /// </summary>
     private async Task RecordCountsAsync(InventoryOpeningBatchViewV1 view, IReadOnlyList<InventoryOpeningBatchLineRow> lines,
         InventoryCommandMetadata metadata, CancellationToken cancellationToken)
     {
         // YOL-D55: an excluded line is never recorded; its location's count carries the other lines.
-        lines = [.. lines.Where(line => !line.Released)];
-        var recorded = await store.ReadRecordedOpeningCountIdsAsync([.. lines.Select(line => line.CountId).Distinct()], cancellationToken);
+        var countIds = lines.Where(line => !line.Released).Select(line => line.CountId).Distinct().Order().ToArray();
+        var recorded = await store.ReadRecordedOpeningCountIdsAsync(countIds, cancellationToken);
         var attempt = Derive(view.BatchId, "apply", metadata.IdempotencyKey.Trim());
-        foreach (var location in lines.GroupBy(line => (line.LocationId, line.CountId)).Where(group => !recorded.Contains(group.Key.CountId))
-                     .OrderBy(group => group.Key.CountId))
+        foreach (var countId in countIds.Where(id => !recorded.Contains(id)))
         {
-            var request = new OpeningCountRequestV1(location.Key.CountId, location.Key.LocationId, view.CountedOn,
-                Truncate($"{view.FileName} · {view.BatchId:N}", 200),
-                [.. location.OrderBy(line => line.LineNumber).Select(line => new OpeningCountLineRequestV1(
-                    Derive(view.BatchId, "line", line.LineNumber), line.LabelId, line.LabelCode, line.LotId, line.HeatNumber,
-                    line.CoilNumber, line.ProductId, line.ProductVersion,
-                    line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture)))]);
-            try
+            for (var round = 1; ; round++)
             {
-                await counts.RecordForApprovedBatchAsync(request, metadata with
+                var location = await store.ReadOpeningBatchCountLinesAsync(view.BatchId, countId, cancellationToken);
+                if (location.Count == 0) break;
+                var request = new OpeningCountRequestV1(countId, location[0].LocationId, view.CountedOn,
+                    Truncate($"{view.FileName} · {view.BatchId:N}", 200),
+                    [.. location.Select(line => new OpeningCountLineRequestV1(
+                        Derive(view.BatchId, "line", line.LineNumber), line.LabelId, line.LabelCode, line.LotId, line.HeatNumber,
+                        line.CoilNumber, line.ProductId, line.ProductVersion,
+                        line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture)))]);
+                int[] numbers = [.. location.Select(line => line.LineNumber)];
+                try
                 {
-                    IdempotencyKey = $"opening-batch:{view.BatchId:N}:{location.Key.CountId:N}:{attempt:N}",
-                }, cancellationToken);
-            }
-            catch (InventoryOpeningServiceException refusal) when (refusal.Status is 409 or 422)
-            {
-                if ((await store.ReadRecordedOpeningCountIdsAsync([location.Key.CountId], CancellationToken.None)).Contains(location.Key.CountId))
-                    continue;
-                await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, refusal.Code, metadata, CancellationToken.None);
-                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.ApplyRefused,
-                    [.. location.OrderBy(line => line.LineNumber).Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "*", refusal.Code))],
-                    refusal);
+                    await counts.RecordForApprovedBatchAsync(request, metadata with
+                    {
+                        IdempotencyKey = $"opening-batch:{view.BatchId:N}:{countId:N}:{attempt:N}",
+                    }, token => store.StageOpeningBatchCountFenceAsync(view.BatchId, countId, numbers, token), cancellationToken);
+                    break;
+                }
+                catch (InventoryOpeningServiceException refusal) when (refusal.Status is 409 or 422)
+                {
+                    if ((await store.ReadRecordedOpeningCountIdsAsync([countId], CancellationToken.None)).Contains(countId))
+                        break;
+                    // The fence's refusal records nothing under the key: the count is read again and offered once more.
+                    if (refusal.Status == 409 && refusal.Code == InventoryStoreCodes.ConcurrentChange && round < CountFenceAttempts)
+                        continue;
+                    await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, refusal.Code, metadata, CancellationToken.None);
+                    throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.ApplyRefused,
+                        [.. location.Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "*", refusal.Code))],
+                        refusal);
+                }
             }
         }
 

@@ -256,13 +256,15 @@ internal sealed partial class CounterpartyOpeningBatchService(
         await RequireStillAsync(scope, cancellationToken);
         return new(view.BatchId, view.Version, [.. pending.Select(line => new CounterpartyOpeningBatchPendingLineV1(
             line.LineNumber, line.SourceSystem, line.SourceId, line.LegalName, line.TaxIdentityNumber, ActionName(line.Action),
-            [.. blocks[line.LineNumber].Select(block => new CounterpartyOpeningBatchLineBlockV1(block.Field, block.Code))]))]);
+            [.. blocks[line.LineNumber].Select(block => new CounterpartyOpeningBatchLineBlockV1(block.Field, block.Code,
+                block.PartyId, block.PartyCode))]))]);
     }
 
     /// <summary>
-    /// YOL-D55/YOL-D61: an approver, never the submitter, excludes pending lines of an approved, incomplete batch with a
-    /// reason at the version and hash shown; the remaining groups are applied at once. The answer is the batch and its
-    /// applied lines of the lines left to apply.
+    /// YOL-D55/YOL-D61: an approver, never the submitter, excludes blocked pending lines of an approved, incomplete batch
+    /// with a reason at the version and hash shown; the remaining groups are applied at once. A line is blocked when the
+    /// pending lines' re-check (<see cref="ReadPendingLinesAsync"/>) names it now; a pending line nothing blocks is refused
+    /// (<c>line_not_blocked</c>). The answer is the batch and its applied lines of the lines left to apply.
     /// </summary>
     public async Task<CounterpartyOpeningBatchDecisionOutcomeV1> ExcludeLinesAsync(Guid batchId,
         ExcludeCounterpartyOpeningBatchLinesV1 request, CounterpartyCommandMetadata metadata,
@@ -283,8 +285,17 @@ internal sealed partial class CounterpartyOpeningBatchService(
             request.ContentSha256, ordered, reason));
         var replay = await FindReplayAsync(ExcludeCommand, keyHash, payloadHash, scope, cancellationToken);
         if (replay is null)
-            await StoreExclusionAsync(batchId, request, ordered, reason, keyHash, payloadHash, metadata, scope,
+        {
+            // The re-check before the transaction: the store refuses a named pending line outside this set.
+            var blocked = new HashSet<int>();
+            if (await dbContext.OpeningBatches.AsNoTracking().SingleOrDefaultAsync(row => row.Id == batchId, cancellationToken)
+                is { Status: StatusApproved })
+                blocked.UnionWith((await InspectAsync(scope, await LinesAsync(batchId, pendingOnly: true, cancellationToken),
+                    cancellationToken)).Select(block => block.LineNumber));
+            await RequireStillAsync(scope, cancellationToken);
+            await StoreExclusionAsync(batchId, request, ordered, blocked, reason, keyHash, payloadHash, metadata, scope,
                 cancellationToken);
+        }
         await ApplyAsync(batchId, metadata, scope, cancellationToken);
         var current = await ReadViewAsync(batchId, cancellationToken)
             ?? throw new CounterpartyOpeningBatchException(404, CounterpartyOpeningBatchCodesV1.NotFound);
@@ -373,9 +384,15 @@ internal sealed partial class CounterpartyOpeningBatchService(
         }
     }
 
+    /// <summary>
+    /// The exclusion's one transaction. The batch row is written first (its version moves), so the exclusion holds the
+    /// batch's lock before it reads which lines are pending: a group being applied at that moment (its serializable
+    /// transaction holds the batch row it read) commits first and its lines read as applied, and a group starting after it
+    /// waits and then reads the released lines. Only named pending lines in <paramref name="blocked"/> are released.
+    /// </summary>
     private async Task StoreExclusionAsync(Guid batchId, ExcludeCounterpartyOpeningBatchLinesV1 request,
-        IReadOnlyList<int> ordered, string reason, string keyHash, string payloadHash, CounterpartyCommandMetadata metadata,
-        Scope scope, CancellationToken cancellationToken)
+        IReadOnlyList<int> ordered, IReadOnlySet<int> blocked, string reason, string keyHash, string payloadHash,
+        CounterpartyCommandMetadata metadata, Scope scope, CancellationToken cancellationToken)
     {
         dbContext.ChangeTracker.Clear();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -383,8 +400,7 @@ internal sealed partial class CounterpartyOpeningBatchService(
         {
             var row = await dbContext.OpeningBatches.SingleOrDefaultAsync(batch => batch.Id == batchId, cancellationToken)
                 ?? throw new CounterpartyOpeningBatchException(404, CounterpartyOpeningBatchCodesV1.NotFound);
-            var (appliedBefore, excludedBefore) = await ProgressAsync(row, cancellationToken);
-            if (row.Status != StatusApproved || appliedBefore + excludedBefore >= row.LineCount)
+            if (row.Status != StatusApproved)
                 throw new CounterpartyOpeningBatchException(409, CounterpartyOpeningBatchCodesV1.NotIncomplete);
             if (row.Version != request.ExpectedVersion)
                 throw new CounterpartyOpeningBatchException(409, CounterpartyOpeningBatchCodesV1.VersionConflict);
@@ -393,18 +409,25 @@ internal sealed partial class CounterpartyOpeningBatchService(
             // FNS-D23: the preparer never decides what their own file records.
             if (string.Equals(row.SubmittedBy, scope.ActorId, StringComparison.Ordinal))
                 throw new CounterpartyOpeningBatchException(409, CounterpartyOpeningBatchCodesV1.SelfDecision);
+            // The batch's lock first: every read below starts after it and sees each group of this batch committed before.
+            row.Version = checked(row.Version + 1);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            var (appliedBefore, excludedBefore) = await ProgressAsync(row, cancellationToken);
+            if (appliedBefore + excludedBefore >= row.LineCount)
+                throw new CounterpartyOpeningBatchException(409, CounterpartyOpeningBatchCodesV1.NotIncomplete);
             var pending = await dbContext.OpeningBatchLines
                 .Where(line => line.BatchId == batchId && !line.Released && !dbContext.PartySourceIdentities.Any(
                     source => source.BatchId == batchId && source.LineNumber == line.LineNumber))
                 .ToDictionaryAsync(line => line.LineNumber, cancellationToken);
-            var notPending = ordered.Where(number => !pending.ContainsKey(number)).ToArray();
-            if (notPending.Length > 0)
+            var invalid = ordered
+                .Select(number => (number, code: !pending.ContainsKey(number) ? CounterpartyOpeningBatchCodesV1.LineNotPending
+                    : !blocked.Contains(number) ? CounterpartyOpeningBatchCodesV1.LineNotBlocked : null))
+                .Where(item => item.code is not null).ToArray();
+            if (invalid.Length > 0)
                 throw new CounterpartyOpeningBatchException(422, CounterpartyOpeningBatchCodesV1.LinesInvalid,
-                    [.. notPending.Select(number => new CounterpartyOpeningBatchIssueV1(number, "lineNumbers",
-                        CounterpartyOpeningBatchCodesV1.LineNotPending))]);
-            var before = JsonSerializer.Serialize(View(row, appliedBefore, excludedBefore), Json);
+                    [.. invalid.Select(item => new CounterpartyOpeningBatchIssueV1(item.number, "lineNumbers", item.code!))]);
+            var before = JsonSerializer.Serialize(View(row, appliedBefore, excludedBefore) with { Version = request.ExpectedVersion }, Json);
             foreach (var number in ordered) pending[number].Released = true;
-            row.Version = checked(row.Version + 1);
             var view = View(row, appliedBefore, excludedBefore + ordered.Count);
             dbContext.CommandExecutions.Add(CommandRow(ExcludeCommand, keyHash, payloadHash, metadata, scope, 200, view));
             var text = $"Cari açılış dosyasından {ordered.Count} satır çıkarıldı ({string.Join(", ", ordered)}): {reason}";
