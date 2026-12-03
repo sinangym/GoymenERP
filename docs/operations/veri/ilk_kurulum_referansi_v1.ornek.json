@@ -1,0 +1,14 @@
+{
+  "format": "goymenerp.initial-reference.v1",
+  "approval": { "approvedBy": "SENTETIK Onaylayan", "approvedOn": "2026-12-02", "reference": "SENTETIK örnek; gerçek dosya Sinan onayıyla hazırlanır" },
+  "companies": [
+    { "id": "5e000000-0000-4000-8000-000000000001", "code": "SNT-A", "legalName": "SENTETIK Birinci Şirket A.Ş.", "vkn": "9000000017", "isPlaceholder": false, "invoiceCapable": true },
+    { "id": "5e000000-0000-4000-8000-000000000003", "code": "SNT-P", "legalName": "SENTETIK Yer Tutucu", "vkn": null, "isPlaceholder": true, "invoiceCapable": false }
+  ],
+  "systemAdministratorRole": {
+    "id": "5e000000-0000-4000-8000-0000000000aa",
+    "code": "SENTETIK-SYS",
+    "name": "SENTETIK Sistem Yöneticisi",
+    "permissions": ["organization.companies.open", "identity.roles.manage", "organization.sites.read"]
+  }
+}

@@ -185,6 +185,20 @@ public static class IdentityModuleExtensions
         this IServiceProvider services,
         CancellationToken cancellationToken = default)
     {
+        await services.MigrateIdentitySchemaAsync(cancellationToken);
+        await using var scope = services.CreateAsyncScope();
+        var seeder = scope.ServiceProvider.GetRequiredService<IdentityDataSeeder>();
+        await seeder.SeedAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Applies only the module's owned migrations, never the development seeder: the production
+    /// <c>database migrate --backup-confirmed</c> operator command (W1-ORG/BOOTSTRAP) and the development initialisation share it.
+    /// </summary>
+    public static async Task MigrateIdentitySchemaAsync(
+        this IServiceProvider services,
+        CancellationToken cancellationToken = default)
+    {
         await using var scope = services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
 
@@ -196,9 +210,6 @@ public static class IdentityModuleExtensions
         {
             await dbContext.Database.EnsureCreatedAsync(cancellationToken);
         }
-
-        var seeder = scope.ServiceProvider.GetRequiredService<IdentityDataSeeder>();
-        await seeder.SeedAsync(cancellationToken);
     }
 }
 

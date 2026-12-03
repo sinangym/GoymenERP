@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 316,
+  "count": 317,
   "critical_count": 17,
-  "company_wide_count": 301,
-  "role_matrix_rows": 316,
+  "company_wide_count": 302,
+  "role_matrix_rows": 317,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -6692,6 +6692,37 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "inventory.opening-stock.approve",
+      "constant": "InventoryOpeningStockApprove",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 1,
+          "locations": [
+            "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Application/InventoryOpeningContractsV1.cs"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "capability": {
+          "occurrences": 0,
+          "locations": []
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "P2-b (YOL-D51): registered only; no role proposal or grant."
     },
     {
       "permission": "inventory.average-cost.read",

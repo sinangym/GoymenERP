@@ -353,8 +353,8 @@ public sealed class ReportingServiceV1(
         var indexes = columns.Select(column => table.Columns.ToList().IndexOf(column.Id)).ToArray();
         var rows = table.Rows.Select(row => (IReadOnlyList<string?>)indexes.Select(index => row[index]).ToArray()).ToArray();
         var content = format == ReportingApiV1.FormatCsv
-            ? ReportingFileWritersV1.Csv(columns, rows)
-            : ReportingFileWritersV1.Xlsx(report.Id, columns, rows);
+            ? ReportingFileWritersV1.Csv(columns, rows, table.SourceStatuses)
+            : ReportingFileWritersV1.Xlsx(report.Id, columns, rows, table.SourceStatuses);
         await RequireAllAgainAsync(scope, permissions, cancellationToken);
         var fileName = string.Create(CultureInfo.InvariantCulture,
             $"{report.Id}-{time.GetUtcNow():yyyyMMdd'T'HHmmss'Z'}-p{page}.{format}");

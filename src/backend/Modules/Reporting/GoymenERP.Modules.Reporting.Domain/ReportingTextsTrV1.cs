@@ -66,8 +66,23 @@ public static class ReportingTextsTrV1
         ["balance"] = "Bakiye",
     };
 
+    /// <summary>Source status labels; the same texts the report screen shows (reportingText.ts summaryLabels).</summary>
+    public static IReadOnlyDictionary<string, string> SourceStatusLabels { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["windowFull"] = "İz sınırı doldu",
+        ["productionStatus"] = "Üretim bilgisi",
+        ["partyStatus"] = "Cari bilgisi",
+        ["partyNameStatus"] = "Cari unvanı bilgisi",
+        ["baseUnitPositionsNotAged"] = "Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu",
+    };
+
+    public const string SourceStatusTitle = "Kaynak durumu";
+
     public const string FlagTrue = "Evet";
     public const string FlagFalse = "Hayır";
 
     public static string Header(string columnId) => ColumnHeaders.TryGetValue(columnId, out var text) ? text : columnId;
+
+    public static string SourceStatusLabel(string statusId) =>
+        SourceStatusLabels.TryGetValue(statusId, out var text) ? text : statusId;
 }

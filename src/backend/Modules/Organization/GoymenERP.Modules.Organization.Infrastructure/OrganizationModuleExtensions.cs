@@ -69,6 +69,7 @@ public static class OrganizationModuleExtensions
         services.AddScoped<IOrganizationLocationCandidatesV1, OrganizationLocationCandidateReader>();
         services.AddScoped<IOrganizationTransferDestinationCandidatesV1, OrganizationTransferDestinationCandidateReader>();
         services.AddScoped<IOrganizationLocationDisplayReaderV1, OrganizationLocationDisplayReader>();
+        services.AddScoped<IOrganizationLocationCodeReaderV1, OrganizationLocationCodeReader>();
         // KIM-D35: the company's "VKN girilmemiş" mark for modules that issue a VKN-bearing official document.
         services.AddScoped<IOrganizationCompanyTaxIdStatusReaderV1, OrganizationCompanyTaxIdStatusReader>();
         services.AddOrganizationWorkCenterPlanningReferences();
@@ -79,6 +80,20 @@ public static class OrganizationModuleExtensions
     }
 
     public static async Task InitializeOrganizationModuleAsync(
+        this IServiceProvider services,
+        CancellationToken cancellationToken = default)
+    {
+        await services.MigrateOrganizationSchemaAsync(cancellationToken);
+        await using var scope = services.CreateAsyncScope();
+        var seeder = scope.ServiceProvider.GetRequiredService<OrganizationDataSeeder>();
+        await seeder.SeedAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Applies only the module's owned migrations, never the development seeder: the production
+    /// <c>database migrate --backup-confirmed</c> operator command (W1-ORG/BOOTSTRAP) and the development initialisation share it.
+    /// </summary>
+    public static async Task MigrateOrganizationSchemaAsync(
         this IServiceProvider services,
         CancellationToken cancellationToken = default)
     {
@@ -93,8 +108,5 @@ public static class OrganizationModuleExtensions
         {
             await dbContext.Database.EnsureCreatedAsync(cancellationToken);
         }
-
-        var seeder = scope.ServiceProvider.GetRequiredService<OrganizationDataSeeder>();
-        await seeder.SeedAsync(cancellationToken);
     }
 }

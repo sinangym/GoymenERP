@@ -1,0 +1,493 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+
+namespace GoymenERP.Modules.Inventory.Infrastructure;
+
+/// <summary>
+/// W5-MIGRASYON/CUTOVER P2-b (YOL-D51, YOL-D54, DEC-MIG-001): the opening-count file as a hash-bound batch.
+/// <list type="bullet">
+/// <item><b>Preview</b> (<see cref="InventoryPermissionManifestV1.OpeningStockRecord"/>): parses the
+/// <c>stock-opening-count</c> template exactly, resolves location codes and old product codes through their owners, asks
+/// Product's stock eligibility for every product at its current version on the counted-on date, and refuses duplicates in
+/// the file, source records already loaded and label codes already taken. It writes nothing.</item>
+/// <item><b>Submit</b> (same permission): repeats the preview on the same bytes; only an issue-free file whose hash the
+/// preparer saw is stored, with every identity derived from the batch and line.</item>
+/// <item><b>Decide</b> (<see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>): a different person approves or
+/// rejects the whole batch at the version and hash they saw. Before an approval the stored lines are re-validated against
+/// the same location and product ports the core uses and the current labels (409 <c>inventory_opening_batch_stale</c> with
+/// the lines; nothing changes). Approval then records one opening count per location through the existing opening-count
+/// core (same rules, idempotency and audit; the approver's permission), skipping counts already recorded. A core refusal
+/// during that application (a race after the re-validation) is kept on the batch and answered 409
+/// <c>inventory_opening_batch_apply_refused</c>; any approver but the submitter continues it with an approve decision at
+/// the approved version. A rejection releases the lines so the corrected file can carry the same source records.</item>
+/// </list>
+/// Version 1 records company-owned kilogram pieces only: a base-unit quantity or an owner party is refused per line.
+/// </summary>
+public sealed class InventoryOpeningBatchService(
+    InventoryStore store,
+    InventoryOpeningCommandService counts,
+    IInventoryOpeningCodeResolutionPortV1 codes,
+    IInventoryLocationStatusPort locations,
+    IInventoryProductStockPort products,
+    ICompanyContext companyContext,
+    ICurrentUser currentUser,
+    IErpAuthorityRevalidationService authority) : IInventoryOpeningBatchServiceV1
+{
+    private const int CodeMaximumLength = 64;
+    private const int SourceIdMaximumLength = 128;
+    private const int SourceSystemMaximumLength = 32;
+    private const int KilogramScale = 3;
+
+    /// <summary>The stored kilogram columns are decimal(18,3): a line, and the running file total, never exceed this.</summary>
+    private const decimal MaximumKg = 999_999_999_999_999.999m;
+
+    public async Task<InventoryOpeningBatchPreviewV1> PreviewAsync(string fileName, byte[] content, DateOnly countedOn,
+        CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(InventoryPermissionManifestV1.OpeningStockRecord, cancellationToken);
+        var analysis = await AnalyzeAsync(scope, fileName, content, countedOn, cancellationToken);
+        return analysis.Preview;
+    }
+
+    public async Task<InventoryOpeningBatchSubmitResultV1> SubmitAsync(string fileName, byte[] content, DateOnly countedOn,
+        string expectedContentSha256, InventoryCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        const string permission = InventoryPermissionManifestV1.OpeningStockRecord;
+        var scope = await RequireAsync(permission, cancellationToken);
+        ArgumentNullException.ThrowIfNull(content);
+        // Each submission is its own batch (the same file may come back after a rejection); its key's replay keeps the id and
+        // answers before any validation (ADR-011), so the lines the first answer holds never refuse their own replay.
+        var submissionKey = metadata.IdempotencyKey.Trim();
+        var contentSha = Convert.ToHexStringLower(SHA256.HashData(content));
+        if (await store.FindSubmittedOpeningBatchReplayAsync(Derive(scope.CompanyId, "batch", $"{contentSha}\n{submissionKey}"), contentSha,
+                countedOn, TrimmedName(fileName), Authorized(metadata, scope, permission), token => RequireStillAsync(scope, token),
+                cancellationToken) is { } replay)
+            return new(replay.View, replay.Replayed, replay.OriginalCorrelationId);
+        var analysis = await AnalyzeAsync(scope, fileName, content, countedOn, cancellationToken, submissionKey);
+        if (!string.Equals(analysis.Preview.ContentSha256, expectedContentSha256, StringComparison.Ordinal))
+            throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.HashMismatch);
+        if (analysis.Preview.Issues.Count > 0)
+            throw new InventoryOpeningBatchException(422, InventoryOpeningBatchCodesV1.HasIssues, analysis.Preview.Issues);
+        var draft = new InventoryOpeningBatchDraft(analysis.BatchId, analysis.Preview.FileName, analysis.Preview.ContentSha256,
+            countedOn, analysis.TotalKg, analysis.Lines);
+        var answer = await store.SubmitOpeningBatchAsync(draft, Authorized(metadata, scope, permission),
+            token => RequireStillAsync(scope, token), cancellationToken);
+        return new(answer.View, answer.Replayed, answer.OriginalCorrelationId);
+    }
+
+    public async Task<InventoryOpeningBatchDecisionOutcomeV1> DecideAsync(Guid batchId, DecideInventoryOpeningBatchV1 request,
+        InventoryCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(metadata);
+        const string permission = InventoryPermissionManifestV1.OpeningStockApprove;
+        var scope = await RequireAsync(permission, cancellationToken);
+        var authorized = Authorized(metadata, scope, permission);
+        if (request.Approve && await store.ReadOpeningBatchAsync(batchId, withLines: true, cancellationToken) is
+                { View.Status: InventoryOpeningBatchStatusesV1.Submitted } waiting)
+        {
+            await RequireStillAsync(scope, cancellationToken);
+            var stale = await RevalidateAsync(scope, waiting.View, waiting.Lines, cancellationToken);
+            if (stale.Count > 0) throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.Stale, stale);
+        }
+
+        var (answer, lines) = await store.DecideOpeningBatchAsync(batchId, request, authorized,
+            token => RequireStillAsync(scope, token), cancellationToken);
+        if (answer.View.Status != InventoryOpeningBatchStatusesV1.Approved)
+            return new(new(answer.View, 0, 0), answer.Replayed, answer.OriginalCorrelationId);
+        await RecordCountsAsync(answer.View, lines, authorized, cancellationToken);
+        var current = (await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken))?.View
+            ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
+        await RequireStillAsync(scope, cancellationToken);
+        return new(new(current, current.AppliedPieces, current.LineCount), answer.Replayed, answer.OriginalCorrelationId);
+    }
+
+    /// <summary>
+    /// The approval's re-validation of the stored lines: each location through the core's location port, each product at the
+    /// stored card version through the core's stock eligibility port on the counted-on date, and each label code against the
+    /// company's labels. A refused line is an issue; an unavailable owner is 503 (the core's own answer).
+    /// </summary>
+    private async Task<IReadOnlyList<InventoryOpeningBatchIssueV1>> RevalidateAsync(Scope scope, InventoryOpeningBatchViewV1 view,
+        IReadOnlyList<InventoryOpeningBatchLineRow> lines, CancellationToken cancellationToken)
+    {
+        var issues = new List<InventoryOpeningBatchIssueV1>();
+        foreach (var location in lines.GroupBy(line => line.LocationId))
+        {
+            InventoryLocationStatus status;
+            try
+            {
+                status = await locations.ReadAsync(scope.CompanyId, location.Key, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.LocationUnavailable, innerException: exception);
+            }
+
+            await RequireStillAsync(scope, cancellationToken);
+            var code = status switch
+            {
+                InventoryLocationStatus.Active => null,
+                InventoryLocationStatus.NotFound => InventoryOpeningBatchCodesV1.LocationUnknown,
+                InventoryLocationStatus.Inactive => InventoryOpeningBatchCodesV1.LocationInactive,
+                InventoryLocationStatus.External => InventoryOpeningBatchCodesV1.LocationExternal,
+                _ => throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.LocationUnavailable),
+            };
+            if (code is not null) issues.AddRange(location.Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "locationCode", code)));
+        }
+
+        foreach (var product in lines.GroupBy(line => (line.ProductId, line.ProductVersion)))
+        {
+            InventoryProductStockAnswer answer;
+            try
+            {
+                answer = await products.EvaluateAsync(product.Key.ProductId, product.Key.ProductVersion, view.CountedOn, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.ProductEligibilityUnavailable, innerException: exception);
+            }
+
+            await RequireStillAsync(scope, cancellationToken);
+            if (!answer.IsEligible)
+                issues.AddRange(product.Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "productLegacyCode",
+                    InventoryOpeningBatchCodesV1.ProductNotEligible)));
+        }
+
+        var taken = await store.ReadTakenLabelCodesAsync([.. lines.Select(line => line.LabelCode).Distinct(StringComparer.OrdinalIgnoreCase)],
+            cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        issues.AddRange(lines.Where(line => taken.Contains(line.LabelCode))
+            .Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "labelCode", InventoryOpeningBatchCodesV1.LabelCodeTaken)));
+        return [.. issues.OrderBy(issue => issue.LineNumber).ThenBy(issue => issue.Field, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// Reads a stored batch: the preparer under <see cref="InventoryPermissionManifestV1.OpeningStockRecord"/>, the approver
+    /// under <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/> (the review route), so deciding never needs the
+    /// preparer's permission.
+    /// </summary>
+    public async Task<InventoryOpeningBatchViewV1> ReadAsync(Guid batchId, bool forDecision, CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(forDecision ? InventoryPermissionManifestV1.OpeningStockApprove
+            : InventoryPermissionManifestV1.OpeningStockRecord, cancellationToken);
+        var found = await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        return found?.View ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
+    }
+
+    /// <summary>The approver's queue under <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>.</summary>
+    public async Task<InventoryOpeningBatchQueueV1> ListForDecisionAsync(CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(InventoryPermissionManifestV1.OpeningStockApprove, cancellationToken);
+        var items = await store.ListOpenOpeningBatchesAsync(InventoryOpeningBatchQueueV1.MaximumItems, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        return new(items);
+    }
+
+    /// <summary>
+    /// One opening count per location, with derived ids. Each count's key is bound to the batch, the count and THIS decision's
+    /// Idempotency-Key: the decision's replay replays the core's answers, while a new continuation (any approver but the
+    /// submitter) is evaluated afresh, so a refusal the core keeps for good under one key never blocks the next attempt
+    /// (ADR-011 §7). The count ids stay derived, so a count already recorded is skipped, and the core answers the same count
+    /// under another key as a replay (book = count, recorded once). A core refusal stops the run: if another approver recorded
+    /// that count meanwhile it is skipped; otherwise the code is kept on the batch (audited) and answered 409
+    /// <see cref="InventoryOpeningBatchCodesV1.ApplyRefused"/> naming that location's lines. A completed run clears it.
+    /// </summary>
+    private async Task RecordCountsAsync(InventoryOpeningBatchViewV1 view, IReadOnlyList<InventoryOpeningBatchLineRow> lines,
+        InventoryCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        var recorded = await store.ReadRecordedOpeningCountIdsAsync([.. lines.Select(line => line.CountId).Distinct()], cancellationToken);
+        var attempt = Derive(view.BatchId, "apply", metadata.IdempotencyKey.Trim());
+        foreach (var location in lines.GroupBy(line => (line.LocationId, line.CountId)).Where(group => !recorded.Contains(group.Key.CountId))
+                     .OrderBy(group => group.Key.CountId))
+        {
+            var request = new OpeningCountRequestV1(location.Key.CountId, location.Key.LocationId, view.CountedOn,
+                Truncate($"{view.FileName} · {view.BatchId:N}", 200),
+                [.. location.OrderBy(line => line.LineNumber).Select(line => new OpeningCountLineRequestV1(
+                    Derive(view.BatchId, "line", line.LineNumber), line.LabelId, line.LabelCode, line.LotId, line.HeatNumber,
+                    line.CoilNumber, line.ProductId, line.ProductVersion,
+                    line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture)))]);
+            try
+            {
+                await counts.RecordForApprovedBatchAsync(request, metadata with
+                {
+                    IdempotencyKey = $"opening-batch:{view.BatchId:N}:{location.Key.CountId:N}:{attempt:N}",
+                }, cancellationToken);
+            }
+            catch (InventoryOpeningServiceException refusal) when (refusal.Status is 409 or 422)
+            {
+                if ((await store.ReadRecordedOpeningCountIdsAsync([location.Key.CountId], CancellationToken.None)).Contains(location.Key.CountId))
+                    continue;
+                await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, refusal.Code, metadata, CancellationToken.None);
+                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.ApplyRefused,
+                    [.. location.OrderBy(line => line.LineNumber).Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "*", refusal.Code))],
+                    refusal);
+            }
+        }
+
+        // Unconditional: another approver's stopped run may have left a code after this run read the batch.
+        await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, null, metadata, cancellationToken);
+    }
+
+    private async Task<Analysis> AnalyzeAsync(Scope scope, string fileName, byte[] content, DateOnly countedOn,
+        CancellationToken cancellationToken, string? submissionKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var name = (fileName ?? "").Trim();
+        if (name.Length is 0 or > 260 || name.Any(char.IsControl) || countedOn == default)
+            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.FileInvalid);
+        if (content.Length is 0) throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.Empty);
+        if (content.Length > InventoryOpeningBatchFormatV1.MaximumFileBytes)
+            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.TooLarge);
+        var sha = Convert.ToHexStringLower(SHA256.HashData(content));
+        var batchId = Derive(scope.CompanyId, "batch", submissionKey is null ? sha : $"{sha}\n{submissionKey}");
+        var rows = ParseCsv(content);
+        if (rows.Count == 0 || !rows[0].SequenceEqual(InventoryOpeningBatchFormatV1.Columns, StringComparer.Ordinal))
+            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.HeaderInvalid);
+        if (rows.Count == 1) throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.Empty);
+        if (rows.Count - 1 > InventoryOpeningBatchFormatV1.MaximumLines)
+            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.TooLarge);
+
+        var issues = new List<InventoryOpeningBatchIssueV1>();
+        var parsed = new List<ParsedLine>();
+        for (var index = 1; index < rows.Count; index++)
+        {
+            var lineNumber = index + 1;
+            var cells = rows[index];
+            if (cells.Count != InventoryOpeningBatchFormatV1.Columns.Count)
+            {
+                issues.Add(new(lineNumber, "*", InventoryOpeningBatchCodesV1.FileInvalid));
+                continue;
+            }
+
+            string Cell(int column) => cells[column].Trim();
+            var line = new ParsedLine(lineNumber, Cell(0), Cell(1), Cell(2), Cell(3), Cell(4), Null(Cell(5)), Null(Cell(6)), null);
+            Require(line.SourceSystem, "sourceSystem", SourceSystemMaximumLength);
+            Require(line.SourceId, "sourceId", SourceIdMaximumLength);
+            Require(line.LocationCode, "locationCode", CodeMaximumLength);
+            Require(line.LabelCode, "labelCode", CodeMaximumLength);
+            Require(line.ProductLegacyCode, "productLegacyCode", CodeMaximumLength);
+            if (line.HeatNumber?.Length > CodeMaximumLength) issues.Add(new(lineNumber, "heatNumber", InventoryOpeningBatchCodesV1.TooLong));
+            if (line.CoilNumber?.Length > CodeMaximumLength) issues.Add(new(lineNumber, "coilNumber", InventoryOpeningBatchCodesV1.TooLong));
+            if (Cell(8).Length > 0) issues.Add(new(lineNumber, "baseQuantity", InventoryOpeningBatchCodesV1.BaseUnitNotSupported));
+            if (Cell(9).Length > 0) issues.Add(new(lineNumber, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerNotSupported));
+            if (decimal.TryParse(Cell(7), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var kg)
+                && kg > 0 && kg <= MaximumKg && decimal.Round(kg, KilogramScale) == kg && Cell(7).Length <= 22)
+                line = line with { QuantityKg = kg };
+            else
+                issues.Add(new(lineNumber, "quantityKg", InventoryOpeningBatchCodesV1.QuantityInvalid));
+            parsed.Add(line);
+
+            void Require(string value, string field, int maximum)
+            {
+                if (value.Length == 0) issues.Add(new(lineNumber, field, InventoryOpeningBatchCodesV1.Required));
+                else if (value.Length > maximum || value.Any(char.IsControl)) issues.Add(new(lineNumber, field, InventoryOpeningBatchCodesV1.TooLong));
+            }
+        }
+
+        // The file total (and so every location total) fits the stored column: a line that would carry it over is refused.
+        var runningKg = 0m;
+        for (var index = 0; index < parsed.Count; index++)
+        {
+            if (parsed[index].QuantityKg is not { } kg) continue;
+            if (runningKg + kg <= MaximumKg)
+            {
+                runningKg += kg;
+                continue;
+            }
+
+            issues.Add(new(parsed[index].LineNumber, "quantityKg", InventoryOpeningBatchCodesV1.QuantityInvalid));
+            parsed[index] = parsed[index] with { QuantityKg = null };
+        }
+
+        foreach (var duplicate in parsed.GroupBy(line => (line.SourceSystem, line.SourceId)).Where(group => group.Count() > 1).SelectMany(group => group.Skip(1)))
+            issues.Add(new(duplicate.LineNumber, "sourceId", InventoryOpeningBatchCodesV1.Duplicate));
+        foreach (var duplicate in parsed.GroupBy(line => line.LabelCode, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).SelectMany(group => group.Skip(1)))
+            issues.Add(new(duplicate.LineNumber, "labelCode", InventoryOpeningBatchCodesV1.Duplicate));
+
+        var valid = parsed.Where(line => line.SourceId.Length > 0 && line.LabelCode.Length > 0).ToArray();
+        // DEC-MIG-001: a source record already loaded into this company, and label codes another label holds.
+        var (loaded, taken) = await store.ReadOpeningBatchConflictsAsync(
+            valid.Select(line => line.SourceId).Distinct(StringComparer.Ordinal).ToArray(),
+            valid.Select(line => line.LabelCode).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        foreach (var line in valid)
+        {
+            if (loaded.Contains((line.SourceSystem, line.SourceId))) issues.Add(new(line.LineNumber, "sourceId", InventoryOpeningBatchCodesV1.SourceAlreadyLoaded));
+            if (taken.Contains(line.LabelCode)) issues.Add(new(line.LineNumber, "labelCode", InventoryOpeningBatchCodesV1.LabelCodeTaken));
+        }
+
+        var locationCodes = parsed.Select(line => line.LocationCode).Where(code => code.Length is > 0 and <= CodeMaximumLength)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var locations = (locationCodes.Length == 0 ? [] : await codes.ResolveLocationsAsync(scope.CompanyId, locationCodes, cancellationToken))
+            .ToDictionary(row => row.Code, StringComparer.OrdinalIgnoreCase);
+        await RequireStillAsync(scope, cancellationToken);
+        var productCodes = parsed.Select(line => line.ProductLegacyCode).Where(code => code.Length is > 0 and <= CodeMaximumLength)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        var cards = (productCodes.Length == 0 ? [] : await codes.ResolveProductsAsync(productCodes, cancellationToken))
+            .ToDictionary(row => row.LegacyCode, StringComparer.Ordinal);
+        await RequireStillAsync(scope, cancellationToken);
+        var eligibility = new Dictionary<Guid, bool>();
+        foreach (var card in cards.Values)
+        {
+            eligibility[card.ProductId] = (await products.EvaluateAsync(card.ProductId, card.ProductVersion, countedOn, cancellationToken)).IsEligible;
+            await RequireStillAsync(scope, cancellationToken);
+        }
+
+        var lines = new List<InventoryOpeningBatchLineRow>();
+        foreach (var line in parsed)
+        {
+            locations.TryGetValue(line.LocationCode, out var location);
+            cards.TryGetValue(line.ProductLegacyCode, out var card);
+            if (line.LocationCode.Length > 0 && location is null) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationUnknown));
+            else if (location is { IsActive: false }) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationInactive));
+            else if (location is { IsExternal: true }) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationExternal));
+            if (line.ProductLegacyCode.Length > 0 && card is null) issues.Add(new(line.LineNumber, "productLegacyCode", InventoryOpeningBatchCodesV1.ProductUnknown));
+            else if (card is not null && !eligibility[card.ProductId]) issues.Add(new(line.LineNumber, "productLegacyCode", InventoryOpeningBatchCodesV1.ProductNotEligible));
+            if (location is null || card is null || line.QuantityKg is not { } quantity) continue;
+            lines.Add(new InventoryOpeningBatchLineRow
+            {
+                CompanyId = scope.CompanyId, BatchId = batchId, LineNumber = line.LineNumber, SourceSystem = line.SourceSystem,
+                SourceId = line.SourceId, LocationId = location.LocationId, CountId = Derive(batchId, "count", location.LocationId),
+                LabelId = Derive(batchId, "label", line.LineNumber), LabelCode = line.LabelCode,
+                LotId = Derive(batchId, "lot", line.LineNumber), HeatNumber = line.HeatNumber, CoilNumber = line.CoilNumber,
+                ProductId = card.ProductId, ProductVersion = card.ProductVersion, QuantityKg = quantity,
+            });
+        }
+
+        var ordered = issues.OrderBy(issue => issue.LineNumber).ThenBy(issue => issue.Field, StringComparer.Ordinal).ToArray();
+        var totalKg = lines.Sum(line => line.QuantityKg);
+        var totals = parsed.Where(line => line.QuantityKg is not null).GroupBy(line => line.LocationCode, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new InventoryOpeningBatchLocationTotalV1(group.Key, group.Count(),
+                group.Sum(line => line.QuantityKg!.Value).ToString("0.000", CultureInfo.InvariantCulture)))
+            .ToArray();
+        var preview = new InventoryOpeningBatchPreviewV1(name, sha, countedOn, parsed.Count,
+            parsed.Where(line => line.QuantityKg is not null).Sum(line => line.QuantityKg!.Value).ToString("0.000", CultureInfo.InvariantCulture),
+            totals, ordered);
+        return new Analysis(batchId, preview, lines, totalKg);
+    }
+
+    /// <summary>RFC 4180 CSV in UTF-8 (BOM allowed): quoted fields may hold commas, quotes ("") and line breaks.</summary>
+    internal static IReadOnlyList<IReadOnlyList<string>> ParseCsv(byte[] content)
+    {
+        string text;
+        try
+        {
+            text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(content);
+        }
+        catch (DecoderFallbackException exception)
+        {
+            throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.FileInvalid, innerException: exception);
+        }
+
+        if (text.Length > 0 && text[0] == '﻿') text = text[1..];
+        var rows = new List<IReadOnlyList<string>>();
+        var cells = new List<string>();
+        var cell = new StringBuilder();
+        var quoted = false;
+        for (var index = 0; index < text.Length; index++)
+        {
+            var character = text[index];
+            if (quoted)
+            {
+                if (character == '"' && index + 1 < text.Length && text[index + 1] == '"') { cell.Append('"'); index++; }
+                else if (character == '"') quoted = false;
+                else cell.Append(character);
+                continue;
+            }
+
+            switch (character)
+            {
+                case '"' when cell.Length == 0:
+                    quoted = true;
+                    break;
+                case ',':
+                    cells.Add(cell.ToString()); cell.Clear();
+                    break;
+                case '\r' when index + 1 < text.Length && text[index + 1] == '\n':
+                    break;
+                case '\r' or '\n':
+                    cells.Add(cell.ToString()); cell.Clear();
+                    if (!(cells.Count == 1 && cells[0].Length == 0)) rows.Add(cells);
+                    cells = [];
+                    break;
+                default:
+                    cell.Append(character);
+                    break;
+            }
+        }
+
+        if (quoted) throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.FileInvalid);
+        if (cell.Length > 0 || cells.Count > 0)
+        {
+            cells.Add(cell.ToString());
+            if (!(cells.Count == 1 && cells[0].Length == 0)) rows.Add(cells);
+        }
+
+        return rows;
+    }
+
+    /// <summary>A name-based identity (RFC 4122 version 5 layout over SHA-256) for a batch part.</summary>
+    internal static Guid Derive(Guid owner, string purpose, object part)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(
+            string.Create(CultureInfo.InvariantCulture, $"goymenerp.opening-batch.v1|{owner:N}|{purpose}|{part}")));
+        var guid = bytes[..16];
+        guid[6] = (byte)((guid[6] & 0x0F) | 0x50);
+        guid[8] = (byte)((guid[8] & 0x3F) | 0x80);
+        return new Guid(guid, bigEndian: true);
+    }
+
+    private static string? Null(string value) => value.Length == 0 ? null : value;
+
+    private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
+
+    private static InventoryCommandMetadata Authorized(InventoryCommandMetadata metadata, Scope scope, string permission) => metadata with
+    {
+        ActorId = scope.ActorId,
+        PermissionCode = permission,
+        RoleCodes = scope.RoleCodes,
+    };
+
+    private async Task<Scope> RequireAsync(string permission, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.UserId))
+            throw new InventoryOpeningBatchException(401, InventoryOpeningCodesV1.Unauthenticated);
+        if (!companyContext.IsResolved || companyContext.CompanyId == Guid.Empty || !currentUser.CanAccessCompany(companyContext.CompanyId))
+            throw new InventoryOpeningBatchException(403, InventoryOpeningCodesV1.Forbidden);
+        if (!ErpPermissions.IsKnown(permission))
+            throw new InventoryOpeningBatchException(503, InventoryOpeningCodesV1.PermissionUnregistered);
+        var companyId = companyContext.CompanyId;
+        var actorId = currentUser.UserId;
+        var granted = await authority.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken);
+        if (!granted.IsGranted || !granted.IsCompanyWide || !companyContext.IsResolved || companyContext.CompanyId != companyId
+            || !string.Equals(currentUser.UserId, actorId, StringComparison.Ordinal))
+            throw new InventoryOpeningBatchException(403, InventoryOpeningCodesV1.Forbidden);
+        return new Scope(companyId, actorId, [.. granted.RoleCodes.Order(StringComparer.Ordinal)], permission);
+    }
+
+    private async Task RequireStillAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        var current = await RequireAsync(scope.Permission, cancellationToken);
+        if (current.CompanyId != scope.CompanyId || !string.Equals(current.ActorId, scope.ActorId, StringComparison.Ordinal))
+            throw new InventoryOpeningBatchException(403, InventoryOpeningCodesV1.Forbidden);
+    }
+
+    private static string TrimmedName(string? fileName) => (fileName ?? "").Trim();
+
+    private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes, string Permission);
+
+    private sealed record ParsedLine(int LineNumber, string SourceSystem, string SourceId, string LocationCode, string LabelCode,
+        string ProductLegacyCode, string? HeatNumber, string? CoilNumber, decimal? QuantityKg);
+
+    private sealed record Analysis(Guid BatchId, InventoryOpeningBatchPreviewV1 Preview, IReadOnlyList<InventoryOpeningBatchLineRow> Lines,
+        decimal TotalKg);
+}

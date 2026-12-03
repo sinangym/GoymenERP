@@ -12,7 +12,8 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Shell;
 public sealed class InventoryShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "INVENTORY";
-    public const string OwnerContractVersion = "1.22";
+    public const string OwnerContractVersion = "1.23";
+    // 1.23 / P2-b (YOL-D51): the opening batch approver's queue route under the registered approve name; no grant is added.
     // STK-S8: actual Settings/departure owners are registered by the host; their unavailable/legacy fences still apply.
     // 1.8 / STK-S18: future supply allocation read route and separately granted write control; no grant is added.
     public const string FutureAllocationReadCapabilityId = InventoryPermissionManifestV1.FutureAllocationRead;
@@ -61,6 +62,10 @@ public sealed class InventoryShellCapabilityProvider : IShellCapabilityProvider
     public const string OpeningStockRouteId = "inventory.opening-stock";
     public const string OpeningStockRoutePath = "/stok/acilis";
     public const string OpeningStockScreenId = "INV-OPEN-2";
+    public const string OpeningBatchApprovalCapabilityId = ErpPermissions.InventoryOpeningStockApprove;
+    public const string OpeningBatchApprovalRouteId = "inventory.opening-batch-approval";
+    public const string OpeningBatchApprovalRoutePath = "/stok/acilis/toplu-onaylar";
+    public const string OpeningBatchApprovalScreenId = "INV-OPEN-BATCH-APPROVE";
 
     public string Owner => OwnerId;
     public string ContractVersion => OwnerContractVersion;
@@ -231,6 +236,9 @@ public sealed class InventoryShellCapabilityProvider : IShellCapabilityProvider
             ShellCapabilityScopeRequirement.CompanyWide,
             [ErpPermissions.InventoryOpeningStockRecord],
             ImplementationAvailable: true),
+        new(OpeningBatchApprovalCapabilityId, OpeningBatchApprovalRouteId, OpeningBatchApprovalRoutePath, OpeningBatchApprovalScreenId,
+            ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
+            ShellCapabilityScopeRequirement.CompanyWide, [ErpPermissions.InventoryOpeningStockApprove], ImplementationAvailable: true),
         new("inventory.transfer-overage.work-decision", "inventory.transfer-overage-work-decision",
             "/onaylarim/inventory.transfer-overage.v1/:approvalId", "W-INV-TRANSFER-OVERAGE-01",
             ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,

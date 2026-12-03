@@ -117,6 +117,12 @@ public static class InventoryPermissionManifestV1
     /// Registration/classification and every grant remain central/user-owned.
     /// </summary>
     public const string OpeningCostApprove = "inventory.opening-cost.approve";
+
+    /// <summary>
+    /// P2-b (YOL-D51): approve or reject one submitted opening-count batch as a whole (hazırlayan ≠ onaylayan); approval
+    /// records its counts. Registration/classification and every grant remain central/user-owned.
+    /// </summary>
+    public const string OpeningStockApprove = "inventory.opening-stock.approve";
 }
 
 /// <summary>The opening count as the client sends it: one physical count sheet of one location.</summary>

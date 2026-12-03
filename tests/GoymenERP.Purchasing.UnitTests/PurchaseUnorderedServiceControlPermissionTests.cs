@@ -17,6 +17,6 @@ public sealed class PurchaseUnorderedServiceControlPermissionTests
         Assert.NotEqual(PurchasingPermissionManifestV1.GoodsReceiptsRecord, permission);
         Assert.NotEqual(PurchaseIncomingInvoicePermissionNamesV1.Match, permission);
         Assert.NotEqual(PurchaseUnorderedCommercialReviewContractV1.Permission, permission);
-        Assert.Equal(316, ErpPermissions.All.Count); Assert.Equal(17, ErpPermissions.Critical.Count);
+        Assert.Equal(317, ErpPermissions.All.Count); Assert.Equal(17, ErpPermissions.Critical.Count);
     }
 }

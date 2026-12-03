@@ -200,3 +200,57 @@ public sealed class ProductInventoryStockPort(IProductStockEligibilityV1 eligibi
             .ToArray());
     }
 }
+
+/// <summary>
+/// P2-b: the opening batch's code resolution over the Organization location-code read and the Product old-code resolver.
+/// Organization's read carries no user permission (Inventory authorizes its own command); Product's resolver measures its
+/// operational selection read, whose 401/403 keep the opening's meaning. Every other owner failure is 503 unavailable.
+/// </summary>
+public sealed class InventoryOpeningCodeResolutionPortV1(IOrganizationLocationCodeReaderV1 locations,
+    IProductLegacyCodeResolverV1 products) : IInventoryOpeningCodeResolutionPortV1
+{
+    /// <summary>Both owners read at most this many distinct codes per call; a larger file is resolved in parts.</summary>
+    internal const int OwnerBatchSize = 1000;
+
+    public async Task<IReadOnlyList<InventoryOpeningLocationCodeV1>> ResolveLocationsAsync(Guid companyId,
+        IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var found = new List<InventoryOpeningLocationCodeV1>();
+            foreach (var part in codes.Chunk(OwnerBatchSize))
+                found.AddRange((await locations.ReadAsync(companyId, part, cancellationToken))
+                    .Select(row => new InventoryOpeningLocationCodeV1(row.LocationCode, row.LocationId, row.IsActive, row.IsExternal)));
+            return found;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InventoryOpeningServiceException(StatusCodes.Status503ServiceUnavailable, InventoryOpeningCodesV1.LocationUnavailable);
+        }
+    }
+
+    public async Task<IReadOnlyList<InventoryOpeningProductCodeV1>> ResolveProductsAsync(IReadOnlyCollection<string> legacyCodes,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var found = new List<InventoryOpeningProductCodeV1>();
+            foreach (var part in legacyCodes.Chunk(OwnerBatchSize))
+                found.AddRange((await products.ResolveAsync(part, cancellationToken))
+                    .Select(row => new InventoryOpeningProductCodeV1(row.LegacyCode, row.ProductId, row.ProductVersion)));
+            return found;
+        }
+        catch (ProductOperationException exception) when (exception.StatusCode == StatusCodes.Status401Unauthorized)
+        {
+            throw new InventoryOpeningServiceException(StatusCodes.Status401Unauthorized, InventoryOpeningCodesV1.Unauthenticated);
+        }
+        catch (ProductOperationException exception) when (exception.StatusCode == StatusCodes.Status403Forbidden)
+        {
+            throw new InventoryOpeningServiceException(StatusCodes.Status403Forbidden, InventoryOpeningCodesV1.Forbidden);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InventoryOpeningServiceException(StatusCodes.Status503ServiceUnavailable, InventoryOpeningCodesV1.ProductEligibilityUnavailable);
+        }
+    }
+}

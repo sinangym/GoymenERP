@@ -159,7 +159,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
         // Re-fingerprinted for AK-8 (SAT-D433/SAT-D441/SAT-D445): gated source-label supplier return; value from guard_fingerprint.py (759798d7… -> 74df118d…).
         // Train-2 source measured; independent K3 acceptance pending.
-        "58fa8fcda34b719bf3570cf50236c9783967187cec394f1630a21ec304acaeb8";
+        // P2-b (YOL-D51): registers the opening code resolution port; no network or startup change (37808781 -> 02b1e66e).
+        "02b1e66ef8c55ed0c610e10967537f960204ba74f1f113d1a54c620c11d69c4f";
     private const string ReviewedOpenApiGenerationModeFingerprint =
         "74ff9d4e8033732b06b8b6639699ce97781a967b3a3f658da4c8571d7573da50";
     private const string ReviewedProductManufacturingTechnicalRegistrationPath =
@@ -243,7 +244,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
     // three broad shards, so each A/B/C group's broad run is dealt into BROAD_SHARD_PARTS (A2/B4/C3, nine jobs)
     // module by module; the groups, the regression gate, exact discovery, skip0 and proof gates are unchanged.
     private const string ReviewedSqlServerRcsiVerifierFingerprint =
-        "4dbe635a43f11de662d216ff1d6581f1ece374679916656e11cf9059aa9c47c0";
+        "cdfd323a55c77b89abed00ebf7d88233478363ed3e979cf6fe9979407a33dbe5";
     private const string SqlServerRcsiVerifierTestsPath =
         "tests/rcsi_relational_acceptance_verifier/"
         + "test_verify_rcsi_relational_acceptance.py";
@@ -427,7 +428,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Closure regressions: +2 native SQL facts; measured 44374099 -> 0652cabb; execution and K3 pending.
                 // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (753e795c -> c7fb13cf).
                 // PR #1209 review P2-1 (YOL-D45): +1 base-unit stock-aging coverage fact, ordinal-sorted (c7fb13cf -> c4562b8c).
-                "c4562b8c982ecdc6684c1c4431681fb3765c8860b5275e787b8ba5f24313c170",
+                // P2-b (YOL-D51): +1 opening batch fact, ordinal-sorted (c4562b8c -> 4b528996).
+                "4b52899655a325a6246cc4d506be3ee618148f6820f2e78b5fd2cd824961a88d",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -555,7 +557,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // W8 reference-list provider failure: +1 SQL lock-timeout Fact; runtime proof pending.
                 // Source candidate cf039b3eb: measured 92a49f71 -> 5a5c9e8e; semantic K3 acceptance remains pending.
                 // Fresh native permission batch: +1 SQL fact; measured fa1de6ac -> f89d0deb; execution pending.
-                "f89d0deb0895ebb2ed1cd6e7e9b87154aef1faa7b24ed30a23b81955e0a31e1f",
+                // W1-ORG/BOOTSTRAP database migrate (+2) and S5 setup initial-reference (+1) SQL facts (f89d0deb -> a4078787).
+                "a4078787a7827eac7afe81d2832441258e83db6377db1382fbd1f9357f942c4b",
 
             // product
             // DEC-CAR-003: +4 ProductDeactivationSqlServerRelationalAcceptanceTests facts (d7dbec7f… -> ddeead62…).
@@ -1141,7 +1144,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for AK-2b (KLN-D119): nullable piece columns and checks on TransferBuckets, TransferReceipts, TransferOverageRenewals and StockScraps (784574b9… -> 3f6624d9…).
                 // Re-fingerprinted for AK-4b (KLN-D119, SAT-D434): Allocations.AllocatedPieces/RemainingPieces with CK_Allocations_Pieces; no query filter or bypass change (3f6624d9… -> fb2fc9f9…).
                 // Source candidate cf039b3eb: measured ffbe903d -> 614f1c07; semantic K3 acceptance remains pending.
-                "ae706996b46f0e22881d0a465626c723dcce5c91d825e4fa3516fa7e4ec2292d",
+                // P2-b (YOL-D51): opening batch tables and their decision-only update allowance; no query filter or bypass change (ae706996 -> 074e2da5).
+                // P2-b review fix: released lines, filtered uniqueness, apply failure code and their update allowance (074e2da5 -> 6dd4a922).
+                "6dd4a9223a97be5eeca86a257c8ec58134d27ac7fa6dc8fadfa8c99ea918a926",
             ["src/backend/Modules/Product/GoymenERP.Modules.Product.Infrastructure/"
              + "Persistence/ProductDbContext.cs"] =
                 "f9d6ed01001b1cbfcb725a21daaae4c9f393564e804f1f1293ce9e3717128b04",
@@ -1733,7 +1738,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/GoymenERP.Api/Ai/Pilot/AiExternalReadPilotAdmissionAuditV1.cs"] = new("1e2b3478457eacb0e3cc7ce7fc2b3d56dae9dcbdc3cbef55b29574a4bb3bef2e", new Dictionary<string, int>(StringComparer.Ordinal)),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Seven in-memory ReportingCatalogV1.Find calls, never DbSet.Find; K3 pending.
-                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("fe37b0346cbde3c93841cd7df457b11e741185f417a04c4bb02cb552bd9b5aa6", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
+                ["src/backend/Modules/Reporting/GoymenERP.Modules.Reporting.Infrastructure/ReportingServiceV1.cs"] = new("eaedca9f66a3d811e27b9471e99b5a9e242ce48b2a0b9f0451caad66547dfad1", new Dictionary<string, int>(StringComparer.Ordinal) { [".Find"] = 8 }),
                 // Native owner target-typed result constructions only; empty direct API set, no raw SQL/owned connection; K3 pending.
                 // Two packaged-catalog Find calls and DbException fail-closed mapping, no generic database read; K3 pending.
                 // A11: fresh authority after SaveChanges, before native commit; same two Find calls and DbCommon import.
@@ -2072,8 +2077,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // initialization still owns exactly the same two migrations.
                 // Re-measured for Product stock-display publication: one DI-only batch projection registration
                 // is gated by the existing Product runtime flag; database capability counts stay unchanged.
+                // P2-b (YOL-D51): adds the legacy-code resolver registration and its unconfigured stand-in (03fe9844 -> 505f21d2).
                 [ReviewedProductRuntimeExtensionsPath] =
-                    new("03fe98444b2482b614d5a643b66d26ff6f7a60f4fad57683e49b9d39d3dcc5a5",
+                    new("505f21d29eed04cc379caae0c6e046dc83506cf1ce102f1995298a23f80d9a18",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         { ["MigrateAsync"] = 2 }),
                 // Re-measured for PRD-UNIT-1: the Product participant gets Settings' unit-identity catalog
@@ -2214,7 +2220,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W5 (integration): the seven team merges combined; value from the guard output (7b8efa68… -> ce4693e5…).
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured 27477bc9 -> 854e9c26; semantic K3 acceptance remains pending.
-                        "7593c7a19e89f8abca71f5babb2950ee82bb3d768d3f9a358d6735d88f46a962",
+                        "12bd8137b613ae5d8cca87ce3df95c8620571fc21904ef0a7a340a34fbe97031",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2263,7 +2269,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 wave 3 (integration): the team slices combined; token counts checked by the guard (9b3cc6d8… -> 77ddeb88…).
                         // Re-fingerprinted for tren-1 W7: in-process owner registrations; activation flags unchanged; K3 review pending.
                 // Source candidate cf039b3eb: measured 606cf2f8 -> 60822d97; semantic K3 acceptance remains pending.
-                        "60822d972f254f807aedfbb711dc0eb5ace0c1667943120109fbbb2e54d74199",
+                // P2-b (YOL-D51): registers the location code reader for the opening batch; value from guard_fingerprint.py (907d650a -> a679d603).
+                        "a679d603e127de4360b427029f194371a215fa5394247469e9920985eb08e972",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2285,7 +2292,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         // Re-fingerprinted for tren-1 W6: STK-S17/S18: register future-allocation commands, queries and the fail-closed schedule source; reviewed API counts unchanged (ae06f965... -> ea6ca888...).
                         // Re-fingerprinted for AK-8 (SAT-D433/SAT-D441/SAT-D445): gated source-label supplier return; value from guard_fingerprint.py (73eba049… -> 134b730d…).
                 // Source candidate cf039b3eb: measured 134b730d -> b0f58691; semantic K3 acceptance remains pending.
-                        "b0f5869130cd17dfafb0ff8f13fba8507f95583775245dfe6a51e2f91d6cbceb",
+                // P2-b (YOL-D51): registers the opening batch service and forwards the opening command interface; value from guard_fingerprint.py (b0f58691 -> 408ea0d9).
+                // P2-b review fix: forwards the new opening batch service interface for the routes (408ea0d9 -> 962a9016).
+                        "962a90166c8aa48ef56c75e197008112f6382f7b55793eda1f07052630f18e40",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["EnsureCreatedAsync"] = 1,
@@ -2385,9 +2394,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // the SqlClient namespace only to recognise a unique-key violation (SqlException 2601/2627) in a
                 // catch filter, as the other module stores do. No connection, command or raw SQL.
                 // Customer-owned opening adds only the reviewed owner-account validation branch; SqlClient count stays 1.
+                // P2-b (YOL-D51): the approved-batch entry reuses the same core under the approve permission; SqlClient count stays 1 (fd384d4c -> e3c412ec).
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs"] =
                     new(
-                        "fd384d4cdc34ec642db71049b1dbd0180f2d317f38acfd3a6758d943d571bebb",
+                        "e3c412ec57afe85ae4bff4ee321a89f2543ba4a26acd38ecfd4f74e9127c6a96",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -4930,6 +4940,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Generated receipt-line identity; Down refuses collapsing distinct native physical cost shares with THROW 52539. SQL/K3 pending.
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261130092718_BindUnorderedBaseCostSharesToReceiptLines.cs"] =
                     new("1095a4c5678a61b75d3e37d9b602e06d55534abf930cac6ad8cca8965214962d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // P2-b (YOL-D51); K3 review A P1-1 fix regenerated it (released lines, filtered source/label-code uniqueness, apply failure code). Down refuses (52540, used by no other migration) while any opening batch exists; AddInventoryOpeningBatches is not rolled back (forward fix). Up is pure DDL. 1 lexical Sql call(s); real SQL executed locally.
+                ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261202185154_AddInventoryOpeningBatches.cs"] =
+                    new("e080f0e99b4f2e5d641fa8e66e972f1f60c566109a35c50fb3ab5acd1ca183a5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261129150137_BindUnorderedBaseCostSharesToInvoiceLines.cs"] =
                     new("fb69123b12702be9fe3052ee56eabbbc3bbaeab8b64dd8f5eaf53c3c2e65d458", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/Migrations/20261128234223_InventoryBaseUnitTransfersV2.cs"] =

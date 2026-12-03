@@ -57,6 +57,7 @@ inventory.stock-transfer.loss-record,inventory,hayır,evet,,,,,,,+,,,,,,,,,,ÖNE
 inventory.stock-transfer.loss-approve,inventory,hayır,evet,K,,,,,K,,,,,,,,,,,KARARLI,ROL-D5 transfer onayları.
 inventory.opening-cost.submit,inventory,hayır,evet,,,,,,,,,,,,,,+,,,ÖNERİ,Açılış maliyeti muhasebe verisidir.
 inventory.opening-cost.approve,inventory,hayır,evet,+,,,,,,,,,,,,,,K,,ÖNERİ,Gönderen ≠ onaylayan.
+inventory.opening-stock.approve,inventory,hayır,evet,,,,,,,,,,,,,,,,,YOK,"YOL-D51: açılış stok sayımı dosyasının toplu onayı; hazırlayan ≠ onaylayan. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır."
 finance.bank-account.read,finance,hayır,evet,,,,,,,,,,,,+,,,,,KARARLI,SAT-D196 (Finans Uzmanı); GM almaz (SAT-D197).
 finance.bank-account.propose,finance,evet,evet,,,,,,,,,,,,IK,,,,,IK,"Critical. Aday: Finans. Öneren, ödeme onaylayan kişi olmamalı (SoD-08)."
 finance.bank-account.approve,finance,evet,evet,,,,,,,,,,,,,IK,,,,IK,Critical. Aday: Finans Müdürü; öneren ≠ onaylayan.

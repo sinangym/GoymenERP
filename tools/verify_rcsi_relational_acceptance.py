@@ -1033,7 +1033,7 @@ def run_regression_batches(
 def main() -> int:
     repository_root = Path(__file__).resolve().parent.parent
     if not (repository_root / "GoymenERP.slnx").is_file():
-        raise RuntimeError("GÃƒÂ¶ymen ERP repository root could not be resolved.")
+        raise RuntimeError("Göymen ERP repository root could not be resolved.")
 
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)

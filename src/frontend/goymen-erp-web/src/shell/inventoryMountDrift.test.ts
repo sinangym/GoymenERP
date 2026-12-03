@@ -4,8 +4,10 @@ import { matchPath, matchRoutes } from 'react-router'
 import {
   INVENTORY_LABEL_TRACE_ROUTE,
   INVENTORY_MOVEMENT_TIMELINE_ROUTE,
+  INVENTORY_OPENING_BATCH_APPROVE_CAPABILITY,
   INVENTORY_OPENING_CAPABILITY,
   INVENTORY_OPENING_ROUTE,
+  inventoryOpeningBatchPath,
   INVENTORY_SHORTAGE_WARNINGS_ROUTE,
   INVENTORY_STOCK_POSITIONS_CAPABILITY,
   INVENTORY_STOCK_POSITIONS_ROUTE,
@@ -36,7 +38,7 @@ describe('shell ↔ Inventory opening-stock contract', () => {
     expect(CAPABILITY_ROUTE[CAPABILITY.inventoryStockPositionsList]).toBe(INVENTORY_STOCK_POSITIONS_ROUTE)
     expect(CAPABILITY_NAV_LABEL[CAPABILITY.inventoryStockPositionsList]).toBe('Stok / Malzeme Pozisyonu')
     expect(NAV_CAPABILITIES.filter((item) => item === INVENTORY_STOCK_POSITIONS_CAPABILITY)).toHaveLength(1)
-    expect(inventoryRoutes).toHaveLength(16)
+    expect(inventoryRoutes).toHaveLength(19)
     const futurePath = inventoryFutureAllocationPath('order-1', 'line-2')
     expect(matchRoutes(inventoryRoutes, futurePath)?.at(-1)?.route.path)
       .toBe(INVENTORY_FUTURE_ALLOCATION_ROUTE.slice(1))
@@ -67,6 +69,26 @@ describe('shell ↔ Inventory opening-stock contract', () => {
     expect(matchRoutes(inventoryRoutes, '/stok/etiket/label-1')?.at(-1)?.route.path).toBe(
       INVENTORY_LABEL_DETAIL_ROUTE.slice(1),
     )
+  })
+
+  it('mounts the P2-b batch upload and status under the record capability and the approver queue under its own', () => {
+    expect(CAPABILITY.inventoryOpeningBatchApprove).toBe(INVENTORY_OPENING_BATCH_APPROVE_CAPABILITY)
+    expect(CAPABILITY_ROUTE[CAPABILITY.inventoryOpeningBatchApprove]).toBe(INVENTORY_OPENING_ROUTE.batchApprovals)
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.inventoryOpeningBatchApprove]).toBe('Açılış partisi onayları')
+    expect(NAV_CAPABILITIES.filter((item) => item === INVENTORY_OPENING_BATCH_APPROVE_CAPABILITY)).toHaveLength(1)
+    expect(NAV_GROUPS.filter((group) => group.entries.includes(INVENTORY_OPENING_BATCH_APPROVE_CAPABILITY)).map((group) => group.id))
+      .toEqual(['settings'])
+    const capabilityOf = (path: string) =>
+      (matchRoutes(inventoryRoutes, path)?.at(-1)?.route.element as { props?: { capability?: string } } | undefined)?.props?.capability
+    // The upload is static and never read as a count id; the stored batch is its own two-segment route.
+    expect(matchRoutes(inventoryRoutes, INVENTORY_OPENING_ROUTE.batch)?.at(-1)?.route.path).toBe(INVENTORY_OPENING_ROUTE.batch.slice(1))
+    expect(matchRoutes(inventoryRoutes, INVENTORY_OPENING_ROUTE.batch)?.at(-1)?.params.countId).toBeUndefined()
+    expect(capabilityOf(INVENTORY_OPENING_ROUTE.batch)).toBe(INVENTORY_OPENING_CAPABILITY)
+    expect(matchRoutes(inventoryRoutes, inventoryOpeningBatchPath('BATCH-1'))?.at(-1)?.params.batchId).toBe('BATCH-1')
+    expect(capabilityOf(inventoryOpeningBatchPath('BATCH-1'))).toBe(INVENTORY_OPENING_CAPABILITY)
+    // The approver's queue needs only the approve name, never the preparer's record name.
+    expect(matchRoutes(inventoryRoutes, INVENTORY_OPENING_ROUTE.batchApprovals)?.at(-1)?.params.countId).toBeUndefined()
+    expect(capabilityOf(INVENTORY_OPENING_ROUTE.batchApprovals)).toBe(INVENTORY_OPENING_BATCH_APPROVE_CAPABILITY)
   })
 
   it('keeps static create before detail and never reads yeni as a count id', () => {
@@ -112,7 +134,7 @@ it('registers the existing native opening-cost purpose literal and its separate 
  expect(CAPABILITY_NAV_LABEL[CAPABILITY.inventoryOpeningCostWorkDecision]).toBe('')
  expect(matchRoutes(workRoutes,'/onaylarim/inventory.opening-cost.v1/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path)
   .toBe('onaylarim/inventory.opening-cost.v1/:approvalId')
- expect(inventoryRoutes).toHaveLength(16)
+ expect(inventoryRoutes).toHaveLength(19)
 })
 
 
@@ -125,7 +147,7 @@ it('mounts the loss Work purpose separately from the unchanged native loss appro
  expect(CAPABILITY.inventoryTransferLossApproval).toBe('inventory.stock-transfer.loss-approve')
  expect(CAPABILITY_ROUTE[CAPABILITY.inventoryTransferLossApproval]).toBe('/stok/transferler/kayip-onaylari')
  expect(matchRoutes(inventoryRoutes,'/stok/transferler/kayip-onaylari')?.at(-1)?.route.path).toBe('stok/transferler/kayip-onaylari')
- expect(inventoryRoutes).toHaveLength(16)
+ expect(inventoryRoutes).toHaveLength(19)
 })
 
 
@@ -138,7 +160,7 @@ it('mounts overage Work purpose independently of its unchanged native approval s
  expect((route?.element as {props?:{capability?:readonly string[]}} | undefined)?.props?.capability).toEqual(['inventory.transfer-overage.work-decision'])
  expect(CAPABILITY.inventoryTransferOverageApproval).toBe('inventory.stock-transfer.overage-approve')
  expect(CAPABILITY_ROUTE[CAPABILITY.inventoryTransferOverageApproval]).toBe('/stok/transferler/fazla-kabul-onaylari')
- expect(inventoryRoutes).toHaveLength(16)
+ expect(inventoryRoutes).toHaveLength(19)
 })
 
 
@@ -152,7 +174,7 @@ it('mounts stock count under its exact standalone Work capability without changi
  expect(route?.path).toBe('onaylarim/inventory.stock-count.v1/:approvalId')
  expect((route?.element as {props?:{capability?:readonly string[]}}|undefined)?.props?.capability).toEqual(['inventory.stock-count.work-decision'])
  expect(WORK_INBOX_KINDS.filter(row=>row.kind==='inventory.stock-count.v1')).toEqual([{kind:'inventory.stock-count.v1',module:'inventory',capability}])
- expect(inventoryRoutes).toHaveLength(16)
+ expect(inventoryRoutes).toHaveLength(19)
  expect(matchRoutes(inventoryRoutes,'/stok/etiket/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path).toBe(INVENTORY_LABEL_DETAIL_ROUTE.slice(1))
 })
 
@@ -165,6 +187,6 @@ it('mounts stock scrap with its exact Work capability without replacing the nati
  expect(route?.path).toBe('onaylarim/inventory.stock-scrap.v1/:approvalId')
  expect((route?.element as {props?:{capability?:readonly string[]}}|undefined)?.props?.capability).toEqual(['inventory.stock-scrap.work-decision'])
  expect(WORK_INBOX_KINDS.filter(row=>row.kind==='inventory.stock-scrap.v1')).toEqual([{kind:'inventory.stock-scrap.v1',module:'inventory',capability}])
- expect(inventoryRoutes).toHaveLength(16)
+ expect(inventoryRoutes).toHaveLength(19)
  expect(matchRoutes(inventoryRoutes,'/stok/etiket/cccccccc-0000-4000-8000-000000000001')?.at(-1)?.route.path).toBe(INVENTORY_LABEL_DETAIL_ROUTE.slice(1))
 })

@@ -7,6 +7,7 @@ import {
   INVENTORY_SUBCONTRACT_RELEASE_CAPABILITY,
   INVENTORY_SUBCONTRACT_RELEASE_ROUTE,
   INVENTORY_OPENING_CAPABILITY,
+  INVENTORY_OPENING_BATCH_APPROVE_CAPABILITY,
   INVENTORY_MOVEMENT_TIMELINE_ROUTE,
   INVENTORY_OPENING_ROUTE,
   INVENTORY_SHORTAGE_WARNINGS_ROUTE,
@@ -26,6 +27,9 @@ import { InventoryMovementTimelinePage } from './InventoryMovementTimelinePage'
 import { InventoryOpeningCreatePage } from './InventoryOpeningCreatePage'
 import { InventoryOpeningDetailPage } from './InventoryOpeningDetailPage'
 import { InventoryOpeningHomePage } from './InventoryOpeningHomePage'
+import { InventoryOpeningBatchPage } from './InventoryOpeningBatchPage'
+import { InventoryOpeningBatchStatusPage } from './InventoryOpeningBatchStatusPage'
+import { InventoryOpeningBatchApprovalPage } from './InventoryOpeningBatchApprovalPage'
 import { InventoryShortageWarningPage } from './InventoryShortageWarningPage'
 import { NegativeStockAttemptPage } from './NegativeStockAttemptPage'
 import { InventoryLabelDetailPage } from './InventoryLabelDetailPage'
@@ -95,4 +99,8 @@ export const inventoryRoutes: RouteObject[] = [
   { path: INVENTORY_OPENING_ROUTE.create.slice(1), element: gate(<InventoryOpeningCreatePage />) },
   { path: INVENTORY_OPENING_ROUTE.home.slice(1), element: gate(<InventoryOpeningHomePage />) },
   { path: INVENTORY_OPENING_ROUTE.detail.slice(1), element: gate(<InventoryOpeningDetailPage />) },
+  { path: INVENTORY_OPENING_ROUTE.batch.slice(1), element: gate(<InventoryOpeningBatchPage />) },
+  { path: INVENTORY_OPENING_ROUTE.batchStatus.slice(1), element: gate(<InventoryOpeningBatchStatusPage />) },
+  { path: INVENTORY_OPENING_ROUTE.batchApprovals.slice(1), element: <CapabilityRoute capability={INVENTORY_OPENING_BATCH_APPROVE_CAPABILITY as CapabilityId}>
+    <InventoryOpeningBatchApprovalPage /></CapabilityRoute> },
 ]

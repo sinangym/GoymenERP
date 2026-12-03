@@ -132,6 +132,41 @@ public sealed class ReportingDomainTests
         Assert.Throws<ArgumentException>(() => ReportingFileWritersV1.Csv(columns, [["only-one"]]));
     }
 
+    // YOL-D45 (Sinan 2026-12-02, Issue #1189 7346755467): the exported file carries the screen's source statuses, so a page that
+    // left data out never reads as complete; without statuses the bytes are exactly the table alone.
+    [Fact]
+    public void The_csv_appends_a_source_status_block_after_the_table_and_is_unchanged_without_statuses()
+    {
+        var columns = new[] { new ReportingSheetColumnV1("labelCode", ReportingColumnKindV1.Text), new ReportingSheetColumnV1("physicalKg", ReportingColumnKindV1.Number) };
+        IReadOnlyList<IReadOnlyList<string?>> rows = [["ETK-1", "4.5"]];
+        Assert.Equal(ReportingFileWritersV1.Csv(columns, rows), ReportingFileWritersV1.Csv(columns, rows, []));
+        var bytes = ReportingFileWritersV1.Csv(columns, rows,
+            [new("baseUnitPositionsNotAged", "7"), new("windowFull", "false"), new("ownerNote", "=unverified")]);
+        Assert.Equal(bytes, ReportingFileWritersV1.Csv(columns, rows,
+            [new("baseUnitPositionsNotAged", "7"), new("windowFull", "false"), new("ownerNote", "=unverified")]));
+        var text = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        Assert.Equal("Etiket,Fiziksel kg\r\nETK-1,4.5\r\n\r\nKaynak durumu\r\n"
+            + "\"Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu\",7\r\n"
+            + "İz sınırı doldu,Hayır\r\nownerNote,'=unverified\r\n", text);
+    }
+
+    [Fact]
+    public void The_xlsx_writes_the_source_status_block_as_text_rows_after_one_empty_row()
+    {
+        var columns = new[] { new ReportingSheetColumnV1("labelCode", ReportingColumnKindV1.Text), new ReportingSheetColumnV1("physicalKg", ReportingColumnKindV1.Number) };
+        IReadOnlyList<IReadOnlyList<string?>> rows = [["ETK-1", "4.5"], ["ETK-2", "3"]];
+        Assert.Equal(ReportingFileWritersV1.Xlsx("stock-aging", columns, rows), ReportingFileWritersV1.Xlsx("stock-aging", columns, rows, []));
+        var content = ReportingFileWritersV1.Xlsx("stock-aging", columns, rows, [new("baseUnitPositionsNotAged", "7")]);
+        using var archive = new ZipArchive(new MemoryStream(content));
+        using var reader = new StreamReader(archive.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        var sheet = reader.ReadToEnd();
+        Assert.DoesNotContain("<row r=\"4\">", sheet);
+        Assert.Contains("<row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Kaynak durumu</t></is></c></row>", sheet);
+        Assert.Contains("<c r=\"A6\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Yaşlandırmaya dahil edilmeyen temel birimli (adet, metre vb.) stok pozisyonu</t></is></c>", sheet);
+        Assert.Contains("<c r=\"B6\" t=\"inlineStr\"><is><t xml:space=\"preserve\">7</t></is></c>", sheet);
+        Assert.DoesNotContain("<v>7</v>", sheet);
+    }
+
     [Theory]
     [InlineData("9007199254740993", false)]
     [InlineData("1234567890123456", false)]

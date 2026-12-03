@@ -43,7 +43,7 @@ kurulum provası **NOT_RUN** olarak kalır.
 | # | Güncel durum | Mevcut kaynak / kalan kapı |
 |---|---|---|
 | E1 | Yerel hesap giriş ekranı ve oturum akışı vardır; "canlı giriş kodu hiç yok" eski tespiti geçersizdir. Bu, seçilmemiş OIDC sağlayıcısının hazır olduğu anlamına gelmez. | `identity/LoginPage.tsx`, `identity/loginApi.ts`; onaylı kimlik modu, MFA ve gerçek giriş kabulü insan kapısıdır. |
-| E2 | Production başlangıcı migration veya geliştirme seed'i çalıştırmaz. Bütün context'lerin tasarım zamanı fabrikaları mevcut; tek onaylı production uygulama/seed paketi ve provası teslim edilmiş değildir. | Bölüm 4.2; şema SQL'i üretmek veri/ilk rol kurmak değildir. |
+| E2 | Production başlangıcı migration veya geliştirme seed'i çalıştırmaz. 2 Aralık 2026: şema için açık operatör komutu `database migrate --backup-confirmed` ve kaynak commit'e bağlı inceleme paketi üreticisi eklendi (Bölüm 4.2); boş RCSI veritabanında gerçek SQL kanıtı var. Gerçek hedefte uygulama, onaylı başlangıç verisi (şirket/rol/politika) ve provalar hâlâ insan kapısı/teslim konusudur. | Bölüm 4.2; şema kurmak veri/ilk rol kurmak değildir. |
 | E3 | `identity bootstrap-founder` ve şirket açma/ilk yönetici atama owner'ları vardır; "ilk kullanıcı yolu yok" eski tespiti geçersizdir. | Bölüm 4.5. Komut, önceden mevcut onaylı şirket/rol/politika kayıtlarını gerektirir; bunları kendisi yaratmaz. Fresh DB'ye bu asgari kayıtların yüklenme artefaktı/gerçek girdileri ve insan seçimi bekler. |
 | E4 | Mevcut `identity/AccessGrantPanel.tsx` ve Identity owner atama/onay akışları vardır; salt okuma iddiası geçersizdir. | Gerçek kişi–şirket–rol listesi, Critical/ikinci onay ve etkin atamalar insan kapısıdır; hazır ekran otomatik grant vermez. |
 
@@ -164,6 +164,32 @@ tekrarlayın (`DEPLOY_BACKUP_RPO_RTO.md` "Ortamlar").
 
 ### 4.2 Migration (şema) uygulama
 
+**2 Aralık 2026 güncellemesi (W1-ORG/BOOTSTRAP).** Ölçülen gerçek: bu migration seti **düz SQL betiğiyle
+kurulamaz**. Hem `--idempotent` hem tam (`--idempotent` olmayan) EF betiği boş SQL Server 2022 veritabanında
+ilk bağlamda (`OrganizationDbContext`, `20260831142045_AddCompanyFiscalRuntimeSeed`) `Invalid column name 'Vkn'`
+ile durur, çünkü migration aynı adımda eklediği kolonu hemen kullanır ve SQL Server bütün batch'i önce derler.
+Uygulamanın kendi EF migrator'ı komutları tek tek çalıştırdığı için aynı set sorunsuz uygulanır. Bu nedenle:
+
+- **Uygulama:** aynı commit'ten yayımlanan API, hedef bağlantı dizesiyle
+  `dotnet GoymenERP.Api.dll database migrate --backup-confirmed` olarak çalıştırılır (`Startup/DatabaseCommandLine.cs`).
+  Web sunucusu başlamaz; RCSI hazır değilse hiçbir migration uygulanmadan durur; modüller aşağıdaki sırayla kendi
+  migration giriş noktalarıyla uygulanır (Organization ve Identity için seed çalıştırmayan `Migrate…SchemaAsync`);
+  Ürün adımları Ürün çalışma zamanı kapısına bağlıdır; sonunda `/health/ready` ile aynı şema denetimi çalışır.
+  Seed, şirket, kullanıcı, rol, yetki veya politika kaydı yazılmaz. Çıkış: 0 tamamlandı, 1 reddedildi/başarısız,
+  2 kullanım. Kanıt: `PlatformDatabaseMigrateCommandSqlServerRelationalAcceptanceTests` (boş RCSI veritabanında
+  21 bağlam kaynak migration listesine eşit, seed yok, ikinci çalıştırma değişiklik yapmaz, readiness 200; RCSI
+  kapalıyken ret ve hiç migration tablosu yok).
+- **İnceleme paketi:** `python3 tools/generate_production_migration_package.py --output <boş-klasör>` temiz bir
+  commit'te API'yi bir kez derler ve her bağlam için `dotnet-ef migrations script` inceleme kopyasını, `ORDER`,
+  `manifest.json` (kaynak commit, bağlam başına migration listesi ve SHA-256) ve `SHA256SUMS` dosyalarını üretir;
+  `--check <klasör>` paketi .NET olmadan yeniden doğrular. Paket içindeki `KURULUM.md` operatör adımlarını verir.
+  Kod içindeki gözden geçirilmiş sıra, migration'ı olan bütün bağlamları birebir kapsamazsa ya da bir betik kendi
+  bağlamının bir migration'ını içermezse araç durur. SQL dosyaları doğrudan uygulanmaz.
+- Aşağıdaki 2. adımdaki `--startup-project <Infrastructure>` örneği çalışmaz (Infrastructure projeleri
+  `Microsoft.EntityFrameworkCore.Design` içermez); başlangıç projesi `src/backend/GoymenERP.Api/GoymenERP.Api.csproj`
+  olmalıdır. Araç bunu kendisi kullanır.
+- S4 (uygulama yöntemi) seçimi Sinan/BT'dedir; bu güncelleme yalnız düz SQL yolunun ölçülen sınırını ve hazır komutu kaydeder.
+
 Canlıda uygulama şemayı **kendisi kurmaz** (E2). `Program.cs` yalnız
 `Development`/`Testing` ve `DatabaseStartup:Mode=Initialize` birleşiminde
 `Initialize…ModuleAsync` çağırır. Production için `ValidateOnly` seçilerek bu davranış
@@ -269,6 +295,20 @@ bağlanmadı; production migration/seed çalıştırmadı.
    doğrulanır; OIDC veya başka sağlayıcı kendiliğinden açılmaz.
 
 ### 4.5 İlk kurucu, şirketler ve ilk şirket yöneticisi
+
+**2 Aralık 2026 güncellemesi (S5, Sinan cevabı Issue #1189 7349142492: "Onaylı dosyadan tek komut").** Boş veritabanında
+`database migrate` sonrası ilk şirketler ve Sistem Yöneticisi rol tanımı onaylı bir dosyadan
+`dotnet GoymenERP.Api.dll setup initial-reference --file <onaylı.json>` (önce denetim) ve aynı komutun `--apply`
+biçimiyle yüklenir (`Startup/SetupCommandLine.cs`). Biçim: `docs/operations/veri/ilk_kurulum_referansi_v1.ornek.json`
+(SENTETIK örnek). Komut dosyayı ve onay alanını denetler, şirketlerde alan adı/VKN kontrol hanesi ve yer tutucu kurallarını,
+rolde `Identity:AdminRoleCode` eşliğini, katalogda olan ve en az bir Critical izin taşıyan listeyi ister; ilk yönetici
+seçme izni (KIM-D56) rol paketine giremez. Yazma Organization ve Identity sahipleri üzerinden Serializable işlemle olur;
+aynı dosya ikinci kez hiçbir şeyi değiştirmez, kayıtlı veriden farklı bir dosya ya da dosyanın adlandırmadığı bir şirket
+yüklemeyi reddeder. **Hiçbir rol atanmaz ve hiçbir yetki verilmez**; sıradaki adım `identity bootstrap-founder`'dır.
+Gerçek dosyanın içeriği (şirket kimlikleri, GIN yer tutucusunun durumu, ROL-D6 izin listesi) Sinan onayıyla hazırlanır.
+Kanıt: `PlatformInitialReferenceCommandSqlServerRelationalAcceptanceTests`, `SetupInitialReferenceCommandLineTests`.
+Bu yükleme ERP denetim satırı yazmaz (komut çıktısı dosya SHA-256'sını ve onay alanını verir; operatör saklar); kalıcı
+denetim kaydı hemen ardından çalışan kurucu kurulumundan gelir.
 
 Mevcut native komut yayın paketinde `dotnet GoymenERP.Api.dll identity bootstrap-founder`
 olarak çalıştırılabilir; **bu rehber komutu çalıştırmaz**. `IdentityCommandLine.RunAsync`
@@ -431,8 +471,8 @@ belge güncellemesiyle yapılmış sayılmaz; **NOT_RUN / insan kapısı** olara
 | S1 | Kimlik sağlayıcı (OIDC/SSO), MFA, dış erişim politikası | `OPEN-013` | Sinan |
 | S2 | Sunucu donanımı, işletim sistemi, ağ, UPS; on-prem/kiralık/karma | `OPEN-014` | Sinan/BT |
 | S3 | SQL Server sürümü, lisansı, tek sunucu/kümeleme; uygulama ve migration hesaplarının izinleri | — | Sinan/BT |
-| S4 | Migration uygulama yöntemi (idempotent SQL betiği / EF bundle / onaylı araç) ve Work modülünün dahil edilmesi | E2 | Sinan/BT + Codex |
-| S5 | Canlı ilk Admin ve şirket kaydının yöntemi ve ilk Admin kişisi; GIN yer tutucusunun durumu | E3 | Sinan |
+| S4 | Migration uygulama yöntemi (onaylı araç `database migrate --backup-confirmed` / EF bundle; düz veya idempotent SQL betiği bu sette derlenmez, Bölüm 4.2) ve Work modülünün dahil edilmesi | E2 | Sinan/BT + Codex |
+| S5 | Canlı ilk Admin ve şirket kaydının yöntemi (2 Aralık 2026: onaylı dosyadan `setup initial-reference`, Bölüm 4.5) ve ilk Admin kişisi; GIN yer tutucusunun durumu | E3 | Sinan |
 | S6 | Rol atama yolu ve ilk rol dağılımı | E4, `OPEN-013`, `SATIS_ROL_YETKI_ONERISI_v1.md` | Sinan |
 | S7 | Belge Kasası ilk gün açılsın mı; klasör konumu; Windows sunucu | DEC-DOC-009 | Sinan/BT |
 | S8 | Alan adı, TLS sertifika kaynağı, ters vekil (nginx/IIS), yalnız VPN mi dış erişim mi | `OPEN-014` | Sinan/BT |

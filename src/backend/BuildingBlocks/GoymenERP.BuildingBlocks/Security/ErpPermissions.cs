@@ -368,6 +368,16 @@ public static class ErpPermissions
     public const string InventoryOpeningCostApprove = "inventory.opening-cost.approve";
 
     /// <summary>
+    /// W5-MIGRASYON/CUTOVER P2-b (YOL-D51): approve or reject one submitted opening-count batch (an opening-data file of
+    /// labelled pieces) as a whole, bound to its content hash; approval records its counts. A separate name from
+    /// <see cref="InventoryOpeningStockRecord"/>; the service also refuses the submitter's own decision (hazırlayan ≠
+    /// onaylayan). Registration grants nothing: no seeded role or real user receives this command, and the role proposal is
+    /// left empty for Sinan's decision. Company-wide only: a batch names any location of the company. Not Critical: no
+    /// approved source adds grant-time dual control.
+    /// </summary>
+    public const string InventoryOpeningStockApprove = "inventory.opening-stock.approve";
+
+    /// <summary>
     /// AI-D45 (SINAN_KARARLARI_2026-11-22_EK_SORULAR.md, WP-A3b): the "maliyet görme izni" for the Inventory moving-average
     /// purchase cost (SAT-D262 <c>IInventoryAverageCostReadPortV1</c>). It governs DISCLOSURE of the stock cost to its holder;
     /// the first reader is the AI assistant's <c>inventory.average-cost.v1</c> READ tool (CONFIDENTIAL, never sent to a cloud
@@ -1982,6 +1992,7 @@ public static class ErpPermissions
             InventoryStockTransferLossApprove,
             InventoryOpeningCostSubmit,
             InventoryOpeningCostApprove,
+            InventoryOpeningStockApprove,
             InventoryAverageCostRead,
             LogisticsLoadingInstructionsCreate,
             LogisticsLoadingInstructionsRead,
@@ -2314,6 +2325,7 @@ public static class ErpPermissions
             InventoryStockTransferLossApprove,
             InventoryOpeningCostSubmit,
             InventoryOpeningCostApprove,
+            InventoryOpeningStockApprove,
             InventoryAverageCostRead,
             LogisticsLoadingInstructionsCreate,
             LogisticsLoadingInstructionsRead,

@@ -1,4 +1,6 @@
 export const INVENTORY_OPENING_CAPABILITY = 'inventory.opening-stock.record' as const
+/** P2-b (YOL-D51): the opening batch approver's own route capability (the server re-measures the name). */
+export const INVENTORY_OPENING_BATCH_APPROVE_CAPABILITY = 'inventory.opening-stock.approve' as const
 export const INVENTORY_STOCK_POSITIONS_CAPABILITY = 'inventory.stock-positions.list' as const
 export const INVENTORY_PHYSICAL_ALLOCATION_WRITE_CAPABILITY = 'inventory.physical-allocation.write' as const
 export const INVENTORY_FUTURE_ALLOCATION_READ_CAPABILITY = 'inventory.future-allocation.read' as const
@@ -96,7 +98,16 @@ export const INVENTORY_OPENING_ROUTE = {
   home: '/stok/acilis',
   create: '/stok/acilis/yeni',
   detail: '/stok/acilis/:countId',
+  /** P2-b: the preparer's file upload and the stored batch, under the same record capability. */
+  batch: '/stok/acilis/toplu',
+  batchStatus: '/stok/acilis/toplu/:batchId',
+  /** P2-b: the approver's queue, under its own approve capability. */
+  batchApprovals: '/stok/acilis/toplu-onaylar',
 } as const
+
+export function inventoryOpeningBatchPath(batchId: string): string {
+  return `/stok/acilis/toplu/${encodeURIComponent(batchId)}`
+}
 
 export function inventoryOpeningDetailPath(countId: string): string {
   return `/stok/acilis/${encodeURIComponent(countId)}`

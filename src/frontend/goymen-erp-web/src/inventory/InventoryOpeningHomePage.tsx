@@ -17,6 +17,7 @@ export function InventoryOpeningHomePage() {
     <p>Bir lokasyondaki fiziksel parçaları gerçek ürün, stok birimi ve etiket kimliğiyle tek atomik sayımda kaydedin.</p>
     <div className={styles.actions}>
       <Link className={styles.primaryLink} to={INVENTORY_OPENING_ROUTE.create}>Yeni açılış sayımı</Link>
+      <Link to={INVENTORY_OPENING_ROUTE.batch}>Dosyadan toplu açılış</Link>
       {last === null ? null : <Link to={inventoryOpeningDetailPath(last.countId)}>Son kaydı yeniden aç</Link>}
     </div>
   </main>

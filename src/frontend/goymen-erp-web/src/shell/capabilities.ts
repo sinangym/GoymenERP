@@ -356,6 +356,8 @@ export const CAPABILITY = {
   inventoryStockCountWorkDecision: 'inventory.stock-count.work-decision',
   inventoryOpeningCostWorkDecision: 'inventory.opening-cost.work-decision',
   inventoryOpeningStockRecord: 'inventory.opening-stock.record',
+  /** P2-b (YOL-D51): the opening batch approver's queue; registered only, no role receives it without a human grant. */
+  inventoryOpeningBatchApprove: 'inventory.opening-stock.approve',
   /** ST-01 bounded, company-scoped physical stock-position read. */
   inventoryStockPositionsList: 'inventory.stock-positions.list',
   inventorySubcontractRelease: 'inventory.subcontract-allocations.release-unused',
@@ -684,6 +686,7 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.inventoryStockCountWorkDecision]: '/onaylarim/inventory.stock-count.v1/:approvalId',
   [CAPABILITY.inventoryOpeningCostWorkDecision]: '/onaylarim/inventory.opening-cost.v1/:approvalId',
   [CAPABILITY.inventoryOpeningStockRecord]: '/stok/acilis',
+  [CAPABILITY.inventoryOpeningBatchApprove]: '/stok/acilis/toplu-onaylar',
   [CAPABILITY.inventoryStockPositionsList]: '/stok/pozisyonlar',
   [CAPABILITY.inventorySubcontractRelease]: '/stok/fason-ayirma-birak',
   [CAPABILITY.inventoryTransferPlanning]: '/stok/transferler/planla',

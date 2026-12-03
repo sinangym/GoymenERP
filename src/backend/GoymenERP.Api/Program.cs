@@ -394,6 +394,7 @@ builder.Services.AddScoped<IInventoryTransferDestinationPortV1, OrganizationInve
 builder.Services.AddScoped<IInventoryLocationStatusPort, OrganizationInventoryLocationStatusPort>();
 builder.Services.AddScoped<IInventoryProductStockPort, ProductInventoryStockPort>();
 builder.Services.AddScoped<IInventoryOpeningOwnerAccountPortV1, CounterpartyInventoryOpeningOwnerAccountPortV1>();
+builder.Services.AddScoped<IInventoryOpeningCodeResolutionPortV1, InventoryOpeningCodeResolutionPortV1>();
 builder.Services.AddManufacturingModule(
     builder.Configuration,
     (services, options) => options.AddInterceptors(
@@ -766,6 +767,21 @@ app.MapSettingsSalesQuoteAndEInvoicePolicyEndpoints();
 app.MapSettingsExchangeRateEndpoints();
 app.MapSettingsManufacturingProfileEndpoints();
 app.MapShellEndpoints();
+
+// W1-ORG/BOOTSTRAP operator command (database migrate --backup-confirmed): applies the owned migrations once and exits;
+// the web host is never started and nothing is seeded. Checked before the
+// development initialisation so the command never runs a seeder, whatever DatabaseStartup:Mode says.
+if (DatabaseCommandLine.IsDatabaseCommand(args))
+{
+    return await DatabaseCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error, CancellationToken.None);
+}
+
+// S5 operator command (setup initial-reference --file <approved.json> [--apply]): loads the approved first companies and
+// System Administrator role once and exits; assigns nothing and never starts the web host.
+if (SetupCommandLine.IsSetupCommand(args))
+{
+    return await SetupCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error, CancellationToken.None);
+}
 
 if (!isOpenApiDocumentGeneration
     && databaseStartupMode == DatabaseStartupMode.Initialize
