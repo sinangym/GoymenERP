@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkCreateTaxIdentityDuplicates } from './taxIdentityApi'
+import { checkCreateTaxIdentityDuplicates, checkForeignTaxIdentityDuplicates } from './taxIdentityApi'
 import {
+  checkForeignTaxIdentity,
   checkTaxIdentity,
+  decodeForeignTaxDuplicateCheck,
   decodeTaxDuplicateCheck,
   decodeTaxIdentityView,
   isValidTckn,
@@ -24,7 +26,7 @@ function view(over: Record<string, unknown> = {}) {
     pendingChange: null,
     lastDecidedChange: null,
     viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false },
-    taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null,
+    taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null, foreignDuplicates: [],
     ...over,
   }
 }
@@ -173,4 +175,60 @@ it.each([{taxIdentityNumber:'9876543217'},{kind:'tckn'},{companyId:OTHER},{dupli
  {duplicates:[{partyId:PARTY,code:'SENTETIK',legalName:'SENTETIK',accountIsActive:true},{partyId:PARTY,code:'SENTETIK',legalName:'SENTETIK',accountIsActive:true}]}])('refuses foreign-number, partial or unbounded pre-create warning %j',async delta=>{
  vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({taxIdentityNumber:'1234567890',kind:'vkn',duplicates:[],...delta}),{status:200})))
  expect(await checkCreateTaxIdentityDuplicates(COMPANY,'1234567890')).toEqual({type:'malformed'})
+})
+
+describe('KIM-D73 foreign tax identity rule and decoders', () => {
+  const bound = { partyId: PARTY, companyId: COMPANY }
+  const row = { partyId: OTHER, code: 'CAR-000002', legalName: 'SENTETIK Diger', accountIsActive: true }
+
+  it('normalizes the pair as the server stores it and refuses what the server refuses', () => {
+    expect(checkForeignTaxIdentity(' de ', '  SENTETIK-DE-1 ')).toEqual({ ok: true, countryCode: 'DE', taxNumber: 'SENTETIK-DE-1' })
+    expect(checkForeignTaxIdentity('DE', 'S'.repeat(50))).toMatchObject({ ok: true })
+    expect(checkForeignTaxIdentity('  ', 'SENTETIK-1')).toMatchObject({ ok: false, field: 'country' })
+    expect(checkForeignTaxIdentity('TR', '1234567890')).toMatchObject({ ok: false, field: 'country' })
+    expect(checkForeignTaxIdentity('D1', 'SENTETIK-1')).toMatchObject({ ok: false, field: 'country' })
+    expect(checkForeignTaxIdentity('DEU', 'SENTETIK-1')).toMatchObject({ ok: false, field: 'country' })
+    expect(checkForeignTaxIdentity('DE', '   ')).toMatchObject({ ok: false, field: 'number' })
+    expect(checkForeignTaxIdentity('DE', 'S'.repeat(51))).toMatchObject({ ok: false, field: 'number' })
+    expect(checkForeignTaxIdentity('DE', 'SENTETIK\t1')).toMatchObject({ ok: false, field: 'number' })
+  })
+
+  it('carries the foreign duplicate warning only beside a stored pair and never names the card itself', () => {
+    const stored = { foreignTaxCountryCode: 'DE', foreignTaxNumber: 'SENTETIK-DE-1' }
+    expect(decodeTaxIdentityView(view({ ...stored, foreignDuplicates: [row] }), bound)?.foreignDuplicates).toEqual([row])
+    expect(decodeTaxIdentityView(view({ foreignDuplicates: undefined }), bound)).toBeNull()
+    expect(decodeTaxIdentityView(view({ foreignDuplicates: null }), bound)).toBeNull()
+    expect(decodeTaxIdentityView(view({ foreignDuplicates: [row] }), bound)).toBeNull()
+    expect(decodeTaxIdentityView(view({ ...stored, foreignDuplicates: [{ ...row, partyId: PARTY }] }), bound)).toBeNull()
+    expect(decodeTaxIdentityView(view({ ...stored, foreignDuplicates: [{ ...row, accountIsActive: 'yes' }] }), bound)).toBeNull()
+  })
+
+  it('binds the probe answer to the pair it was asked for, with exact keys and a bounded unique list', () => {
+    const expected = { countryCode: 'DE', taxNumber: 'SENTETIK-DE-1' }
+    const answer = { countryCode: 'DE', taxNumber: 'SENTETIK-DE-1', duplicates: [row] }
+    expect(decodeForeignTaxDuplicateCheck(answer, expected)?.duplicates).toEqual([row])
+    for (const malformed of [
+      { ...answer, countryCode: 'FR' },
+      { ...answer, taxNumber: 'SENTETIK-DE-2' },
+      { ...answer, extra: true },
+      { countryCode: 'DE', taxNumber: 'SENTETIK-DE-1' },
+      { ...answer, duplicates: [row, row] },
+      { ...answer, duplicates: Array.from({ length: 21 }, (_, index) => ({ ...row, partyId: `22222222-2222-2222-2222-${String(index).padStart(12, '0')}` })) },
+    ]) {
+      expect(decodeForeignTaxDuplicateCheck(malformed, expected)).toBeNull()
+    }
+  })
+
+  it('sends the pair only in the JSON body to the company-scoped probe', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ countryCode: 'DE', taxNumber: 'SENTETIK-DE-1', duplicates: [] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await checkForeignTaxIdentityDuplicates(COMPANY, 'DE', 'SENTETIK-DE-1')).toEqual({
+      type: 'ok', data: { countryCode: 'DE', taxNumber: 'SENTETIK-DE-1', duplicates: [] },
+    })
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/v1/counterparties/foreign-tax-identity/duplicates')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ countryCode: 'DE', taxNumber: 'SENTETIK-DE-1' })
+    expect((init.headers as Record<string, string>)['X-Company-Id']).toBe(COMPANY)
+  })
 })

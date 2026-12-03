@@ -383,6 +383,7 @@ public static partial class CounterpartyEndpoints
         MapLegalNameEndpoints(group);
         MapPartyMergeEndpoints(group);
         MapCustomerGroupEndpoints(group);
+        MapIntegrationCodeEndpoints(group);
         MapEDocumentProfileEndpoints(group);
         MapIdentityHistoryEndpoints(group);
         MapOpeningBatchEndpoints(group);

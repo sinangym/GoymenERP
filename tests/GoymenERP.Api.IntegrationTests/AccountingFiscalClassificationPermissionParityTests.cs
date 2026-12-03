@@ -36,7 +36,7 @@ public sealed class AccountingFiscalClassificationPermissionParityTests
         for (var i = 4; i < header.Length - 2; i++) Assert.Equal("", email[i]);
         using var mapping = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "docs/delivery/YETKI_KAYNAK_ESLESMESI_v1.json")));
         var permissions = mapping.RootElement.GetProperty("permissions").EnumerateArray().ToArray();
-        Assert.Equal(318, permissions.Length);
+        Assert.Equal(319, permissions.Length);
         Assert.Single(permissions, entry => entry.GetProperty("permission").GetString() == name);
     }
     [Fact]

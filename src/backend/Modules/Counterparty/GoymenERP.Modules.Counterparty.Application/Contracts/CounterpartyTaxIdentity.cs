@@ -54,6 +54,23 @@ public interface ICounterpartyTaxIdentityService
     Task<CounterpartyCommandExecution> UpdateTaxOfficeAsync(
         Guid partyId, UpdateCounterpartyTaxOffice command,
         CounterpartyCommandMetadata metadata, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// KIM-D73: the duplicate warning for a candidate foreign tax identity (country + number): the Cari cards of the active
+    /// company already carrying it. Used before the card's first entry and before a create; a duplicate is a warning,
+    /// never a refusal. The candidate must already be valid (two Latin letters other than TR and a number).
+    /// </summary>
+    Task<CounterpartyForeignTaxIdentityDuplicateCheck> CheckForeignTaxIdentityDuplicatesAsync(
+        string countryCode, string taxNumber, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// KIM-D73: first entry of a foreign Cari's country + tax number, directly with the tax identity update permission
+    /// while the party has none (as the first VKN/TCKN entry). A party that already carries one answers 409
+    /// <c>foreign_tax_identity_change_requires_approval</c>: changing it needs a second person's approval.
+    /// </summary>
+    Task<CounterpartyCommandExecution> EnterForeignTaxIdentityAsync(
+        Guid partyId, EnterCounterpartyForeignTaxIdentity command,
+        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken);
 }
 
 /// <summary>First entry. <c>expectedVersion</c> is the PARTY version (decimal text) from the read the form opened on.</summary>
@@ -91,6 +108,23 @@ public sealed record UpdateCounterpartyTaxOffice(
     [property: JsonRequired] string ExpectedVersion,
     [property: JsonRequired] string? TaxOffice);
 
+/// <summary>
+/// KIM-D73 first entry. <c>expectedVersion</c> is the PARTY version (decimal text) from the read the form opened on;
+/// <c>countryCode</c> is ISO 3166-1 alpha-2 other than TR (upper-cased as stored), <c>taxNumber</c> that country's tax or
+/// company number (trimmed, at most 50 characters).
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record EnterCounterpartyForeignTaxIdentity(
+    [property: JsonRequired] string ExpectedVersion,
+    [property: JsonRequired] string CountryCode,
+    [property: JsonRequired] string TaxNumber);
+
+/// <summary>KIM-D73/D74: a foreign tax identity duplicate-warning probe; the number travels in the JSON body only.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CheckCounterpartyForeignTaxIdentityDuplicates(
+    [property: JsonRequired] string CountryCode,
+    [property: JsonRequired] string TaxNumber);
+
 public static class CounterpartyTaxIdentityDecisionsV1
 {
     public const string Approve = "approve";
@@ -117,6 +151,10 @@ public sealed record CounterpartyTaxIdentityDuplicate(
 public sealed record CounterpartyTaxIdentityDuplicateCheck(
     string TaxIdentityNumber, string Kind, IReadOnlyList<CounterpartyTaxIdentityDuplicate> Duplicates);
 
+/// <summary>KIM-D73/D74: the candidate as it would be stored and the active company's cards already carrying it.</summary>
+public sealed record CounterpartyForeignTaxIdentityDuplicateCheck(
+    string CountryCode, string TaxNumber, IReadOnlyList<CounterpartyTaxIdentityDuplicate> Duplicates);
+
 public sealed record CounterpartyTaxIdentityChangeView(
     Guid Id,
     string Status,
@@ -138,7 +176,9 @@ public sealed record CounterpartyTaxIdentityViewer(bool CanUpdate, bool CanAppro
 /// The card's tax identity. KIM-D62: <paramref name="TaxOffice"/> is the party's tax office (changed with the update
 /// permission, <see cref="ICounterpartyTaxIdentityService.UpdateTaxOfficeAsync"/>). KIM-D65: a foreign Cari carries
 /// <paramref name="ForeignTaxCountryCode"/> and <paramref name="ForeignTaxNumber"/> together (both null otherwise); they are
-/// shown here and written when the card is created from an opening batch.
+/// shown here, written when the card is created from an opening batch, and entered on the card while empty (KIM-D73,
+/// <see cref="ICounterpartyTaxIdentityService.EnterForeignTaxIdentityAsync"/>). <paramref name="ForeignDuplicates"/> is
+/// the KIM-D73 warning: the other Cari cards of the active company with the same country + number (empty without one).
 /// </summary>
 public sealed record CounterpartyTaxIdentityView(
     Guid PartyId,
@@ -152,7 +192,8 @@ public sealed record CounterpartyTaxIdentityView(
     CounterpartyTaxIdentityViewer Viewer,
     string? TaxOffice,
     string? ForeignTaxCountryCode,
-    string? ForeignTaxNumber);
+    string? ForeignTaxNumber,
+    IReadOnlyList<CounterpartyTaxIdentityDuplicate> ForeignDuplicates);
 
 /// <summary>AT-009: the submitted number fails the VKN/TCKN rules. Answered 400 <c>tax_identity_invalid</c>; never stored.</summary>
 public sealed class CounterpartyTaxIdentityInvalidException(string message) : ArgumentException(message);

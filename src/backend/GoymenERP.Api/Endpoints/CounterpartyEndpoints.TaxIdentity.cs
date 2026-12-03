@@ -23,6 +23,11 @@ namespace GoymenERP.Api.Endpoints;
 /// <item><c>PUT …/{partyId}/tax-identity/change-request</c> — propose a change (204); it stays pending.</item>
 /// <item><c>PUT …/{partyId}/tax-identity/change-request/decision</c> — another person approves or rejects (204); the
 /// proposer is refused 409 <c>tax_identity_self_decision</c> (maker-checker).</item>
+/// <item><c>POST …/foreign-tax-identity/duplicates</c> — KIM-D73: the same active-company warning for a foreign country +
+/// number (before saving on the card, or before a party exists); one side blank, TR or too long is 400.</item>
+/// <item><c>PUT …/{partyId}/foreign-tax-identity</c> — KIM-D73 first entry of the foreign identity while the party carries
+/// none (204, audited with the number masked). A stored one answers 409
+/// <c>foreign_tax_identity_change_requires_approval</c>.</item>
 /// <item><c>PUT …/{partyId}/tax-office</c> — KIM-D62: set, change or clear the tax office directly with the update
 /// permission (204, audited); without a VKN/TCKN a tax office is refused 409 <c>tax_office_requires_tax_identity</c>.</item>
 /// </list>
@@ -169,6 +174,47 @@ public static partial class CounterpartyEndpoints
             ],
             (service, partyId, command, metadata, cancellationToken) =>
                 service.DecideTaxIdentityChangeAsync(partyId, command, metadata, cancellationToken));
+        group.MapPost("/foreign-tax-identity/duplicates", async (
+            CheckCounterpartyForeignTaxIdentityDuplicates command, ICounterpartyTaxIdentityService service,
+            HttpContext context, CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(context.Response.Headers);
+            if (context.Request.Query.Count != 0)
+            {
+                return ValidationProblem("Cari yurt dışı vergi kimliği kontrolü geçersiz.",
+                    "Ülke ve numara yalnız JSON gövdesinde kabul edilir; sorgu parametresi kabul edilmez.");
+            }
+
+            try
+            {
+                return Results.Ok(await service.CheckForeignTaxIdentityDuplicatesAsync(
+                    command.CountryCode, command.TaxNumber, cancellationToken));
+            }
+            catch (ArgumentException exception)
+            {
+                return ValidationProblem("Cari yurt dışı vergi kimliği kontrolü geçersiz.", exception.Message);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden);
+            }
+        })
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.CounterpartyPartiesRead)
+            .RequireAuthorization(CounterpartyTaxIdentityPermissionsV1.Update)
+            .WithName("CheckCounterpartyForeignTaxIdentityDuplicatesV1")
+            .Accepts<CheckCounterpartyForeignTaxIdentityDuplicates>("application/json")
+            .Produces<CounterpartyForeignTaxIdentityDuplicateCheck>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(CounterpartyProblemCodesV1.ValidationFailed)
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpConflict(CounterpartyClientContract.RequiredCode, CounterpartyClientContract.UnsupportedCode)
+            .ProducesErpAuthenticatedProblems();
+
+        MapTaxIdentityCommand<EnterCounterpartyForeignTaxIdentity>(group, "/{partyId:guid}/foreign-tax-identity",
+            "EnterCounterpartyForeignTaxIdentityV1", CounterpartyTaxIdentityPermissionsV1.Update, takesNumber: false,
+            [CounterpartyProblemCodesV1.ForeignTaxIdentityChangeRequiresApproval],
+            (service, partyId, command, metadata, cancellationToken) =>
+                service.EnterForeignTaxIdentityAsync(partyId, command, metadata, cancellationToken));
         MapTaxIdentityCommand<UpdateCounterpartyTaxOffice>(group, "/{partyId:guid}/tax-office",
             "UpdateCounterpartyTaxOfficeV1", CounterpartyTaxIdentityPermissionsV1.Update, takesNumber: false,
             [CounterpartyProblemCodesV1.TaxOfficeRequiresTaxIdentity],

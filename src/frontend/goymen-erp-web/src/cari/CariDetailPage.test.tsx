@@ -233,6 +233,32 @@ describe('C-03 core summary (spec §5.1)', () => {
     expect(document.querySelector('[data-integration-code="absent"]')).toBeTruthy()
   })
 
+  it('offers the KIM-D72 Mikro code editor only under its own control, seeded from the account read', async () => {
+    installFetch({
+      capabilities: [CAPABILITY.cariPartiesList, CAPABILITY.cariPartiesDetail, 'cari.accounts.integration-code.update'],
+      detail: () => json(detail({
+        companyAccounts: [{ id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '7',
+          externalIntegrationCode: 'SENTETIK-120.01.001' }],
+      })),
+    })
+    renderAt(`/cari/${PARTY}`)
+    await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
+    const field = screen.getByLabelText('Mikro cari kodunu değiştir') as HTMLInputElement
+    expect(field.value).toBe('SENTETIK-120.01.001')
+    // It belongs to the selected company's account, not to the shared identity.
+    expect(document.querySelector('[data-section="account"]')?.contains(field)).toBe(true)
+
+    cleanup()
+    // The basic edit capability does not open it (KIM-D72: a separate permission).
+    installFetch({
+      capabilities: [CAPABILITY.cariPartiesList, CAPABILITY.cariPartiesDetail, 'cari.accounts.contact.update'],
+    })
+    renderAt(`/cari/${PARTY}`)
+    await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
+    expect(screen.queryByLabelText('Mikro cari kodunu değiştir')).toBeNull()
+    expect(document.querySelector('[data-testid="cari-integration-code-editor"]')).toBeNull()
+  })
+
   it('draws the FNS-D121 IBAN panel only with its read control and never asks for the list without it', async () => {
     const ibans = (companyId: string | null, url: string) => url.includes('/ibans')
       ? json({ companyId, partyId: PARTY, ibans: [] })

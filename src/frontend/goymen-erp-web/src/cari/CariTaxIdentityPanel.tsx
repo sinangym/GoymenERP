@@ -11,6 +11,9 @@
  *  - DECIDE (approve / reject) someone else's pending request.
  *  - KIM-D62/D65: READ the tax office and a foreign Cari's country + tax number; with the update permission and a stored
  *    number, SET, CHANGE or CLEAR the tax office directly (no maker-checker: it is not a CARI-DEC-004 critical field).
+ *  - KIM-D73: with the update permission and NO stored foreign identity, ENTER a foreign country + tax number "as the
+ *    VKN": the same company's other cards carrying the pair are looked up first and shown as a WARNING that never
+ *    blocks. A stored foreign identity is never changed here (its change needs a second person's approval).
  *
  * What is offered comes from the read's `viewer` block, measured by the server for this actor and company; the server
  * re-authorizes every command anyway. Every command carries one Idempotency-Key per attempt: an answer the client
@@ -27,8 +30,10 @@ import type { ContractContext } from './clientContract'
 import {
   KIND_LABEL,
   TAX_IDENTITY_TEXT as T,
+  FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH,
   TAX_OFFICE_MAXIMUM_LENGTH,
   TAX_PROBLEM_CODE,
+  checkForeignTaxIdentity,
   checkTaxIdentity,
   taxProblemCodeOf,
   type TaxChange,
@@ -36,8 +41,10 @@ import {
   type TaxIdentityView,
 } from './taxIdentity'
 import {
+  checkForeignTaxIdentityDuplicates,
   checkTaxIdentityDuplicates,
   decideTaxIdentityChange,
+  enterForeignTaxIdentity,
   enterTaxIdentity,
   fetchTaxIdentity,
   requestTaxIdentityChange,
@@ -73,6 +80,10 @@ interface Notice {
 
 type Sender = TaxIdentitySender
 type DuplicateProbe = (number: string) => ReturnType<typeof checkTaxIdentityDuplicates>
+type ForeignDuplicateProbe = (
+  countryCode: string,
+  taxNumber: string,
+) => ReturnType<typeof checkForeignTaxIdentityDuplicates>
 
 const REFETCH_CODES = new Set<string>([
   TAX_PROBLEM_CODE.versionConflict,
@@ -82,6 +93,7 @@ const REFETCH_CODES = new Set<string>([
   TAX_PROBLEM_CODE.requiresApproval,
   TAX_PROBLEM_CODE.notSet,
   TAX_PROBLEM_CODE.taxOfficeRequiresTaxIdentity,
+  TAX_PROBLEM_CODE.foreignRequiresApproval,
 ])
 
 function refusalText(status: number, body: unknown): string {
@@ -97,7 +109,8 @@ function canRetryWithFreshView(attempt: FrozenTaxIdentityAttempt, view: TaxIdent
   // so its new-command state preconditions must not hide the only safe replay.
   // The current operation authority still fences the resend; the server
   // revalidates the two-person and version rules and returns the stored answer.
-  return attempt.operation === 'enter' || attempt.operation === 'request' || attempt.operation === 'tax-office'
+  return attempt.operation === 'enter' || attempt.operation === 'request' || attempt.operation === 'tax-office' ||
+    attempt.operation === 'foreign-enter'
     ? view.viewer.canUpdate
     : view.viewer.canApprove
 }
@@ -161,6 +174,16 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
     const requestBinding = binding
     const security = boundary.capture()
     const outcome = await checkTaxIdentityDuplicates(partyId, companyId, number)
+    if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) {
+      boundary.report(outcome.status, security)
+    }
+    return bindingRef.current === requestBinding ? outcome : { type: 'aborted' }
+  }
+
+  const probeForeignDuplicates: ForeignDuplicateProbe = async (countryCode, taxNumber) => {
+    const requestBinding = binding
+    const security = boundary.capture()
+    const outcome = await checkForeignTaxIdentityDuplicates(companyId, countryCode, taxNumber)
     if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) {
       boundary.report(outcome.status, security)
     }
@@ -335,6 +358,13 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
       {view.duplicates.length > 0 ? (
         <DuplicateWarning title={T.duplicateTitle} duplicates={view.duplicates} state="tax-identity-duplicate" />
       ) : null}
+      {view.foreignDuplicates.length > 0 ? (
+        <DuplicateWarning
+          title={T.foreignDuplicateTitle}
+          duplicates={view.foreignDuplicates}
+          state="foreign-tax-identity-duplicate"
+        />
+      ) : null}
 
       {view.lastDecidedChange !== null && pending === null ? <LastDecision change={view.lastDecidedChange} /> : null}
 
@@ -413,6 +443,26 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
         />
       ) : view.viewer.canUpdate ? (
         <p className={styles.muted} data-state="tax-office-needs-number">{T.taxOfficeNeedsNumber}</p>
+      ) : null}
+
+      {view.viewer.canUpdate && view.foreignTaxCountryCode === null ? (
+        <ForeignIdentityForm
+          key={`foreign:${formKey}`}
+          busy={attempt.phase === 'submitting'}
+          locked={unresolved}
+          partyId={partyId}
+          probeDuplicates={probeForeignDuplicates}
+          onSend={(countryCode, taxNumber) =>
+            run(
+              'foreign-enter',
+              `foreign-enter:${countryCode}:${taxNumber}:${view.version}`,
+              (context) => enterForeignTaxIdentity(context, partyId, view.version, countryCode, taxNumber),
+              T.foreignSaved,
+            )
+          }
+        />
+      ) : view.viewer.canUpdate ? (
+        <p className={styles.muted} data-state="foreign-tax-identity-change-note">{T.foreignChangeNote}</p>
       ) : null}
 
       {visibleNotice !== null ? (
@@ -699,6 +749,140 @@ function TaxOfficeForm({
     </form>
   )
 }
+
+/**
+ * KIM-D73: country + number, checked as the server stores them, then the same company's other cards carrying the pair
+ * are looked up. A warning never blocks: it asks for one more, explicit click; a failed look-up is said out loud and
+ * asks for the same click. Collapsed until opened, so a domestic card is not crowded by it.
+ */
+function ForeignIdentityForm({
+  busy,
+  locked,
+  partyId,
+  probeDuplicates,
+  onSend,
+}: {
+  readonly busy: boolean
+  readonly locked: boolean
+  readonly partyId: string
+  readonly probeDuplicates: ForeignDuplicateProbe
+  readonly onSend: (countryCode: string, taxNumber: string) => Promise<boolean>
+}) {
+  const [open, setOpen] = useState(false)
+  const [country, setCountry] = useState('')
+  const [number, setNumber] = useState('')
+  const [fieldError, setFieldError] = useState<{ readonly field: 'country' | 'number'; readonly message: string } | null>(
+    null,
+  )
+  const [warning, setWarning] = useState<{
+    readonly pair: string
+    readonly duplicates: readonly TaxDuplicate[] | null
+  } | null>(null)
+  const [checking, setChecking] = useState(false)
+  const countryId = `foreign-tax-country-${partyId}`
+  const numberId = `foreign-tax-number-${partyId}`
+  if (!open) {
+    return (
+      <div className={styles.actions}>
+        <button type="button" className={styles.button} disabled={locked} onClick={() => setOpen(true)}>
+          {T.foreignOpen}
+        </button>
+      </div>
+    )
+  }
+  const edit = (apply: () => void) => {
+    apply()
+    setFieldError(null)
+    setWarning(null)
+  }
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const check = checkForeignTaxIdentity(country, number)
+    if (!check.ok) {
+      setFieldError({ field: check.field, message: check.message })
+      setWarning(null)
+      return
+    }
+    setFieldError(null)
+    const pair = `${check.countryCode} ${check.taxNumber}`
+    if (warning === null || warning.pair !== pair) {
+      setChecking(true)
+      const outcome = await probeDuplicates(check.countryCode, check.taxNumber).finally(() => setChecking(false))
+      if (outcome.type === 'aborted') return
+      if (outcome.type === 'http' && outcome.code === TAX_PROBLEM_CODE.validationFailed) {
+        setFieldError({ field: 'country', message: T.foreignInvalid })
+        return
+      }
+      if (outcome.type !== 'ok') {
+        setWarning({ pair, duplicates: null })
+        return
+      }
+      if (outcome.data.duplicates.length > 0) {
+        setWarning({ pair, duplicates: outcome.data.duplicates })
+        return
+      }
+    }
+    await onSend(check.countryCode, check.taxNumber)
+  }
+  const countryError = fieldError?.field === 'country' ? fieldError.message : null
+  const numberError = fieldError?.field === 'number' ? fieldError.message : null
+  return (
+    <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate data-state="foreign-tax-identity-form">
+      <label htmlFor={countryId}>{T.foreignCountryLabel}</label>
+      <input
+        id={countryId}
+        autoComplete="off"
+        maxLength={8}
+        value={country}
+        aria-invalid={countryError !== null}
+        aria-describedby={countryError !== null ? `${countryId}-error` : undefined}
+        onChange={(e) => edit(() => setCountry(e.target.value))}
+      />
+      {countryError !== null ? (
+        <p id={`${countryId}-error`} className={styles.error} role="alert">
+          {countryError}
+        </p>
+      ) : null}
+      <label htmlFor={numberId}>{T.foreignNumberLabel}</label>
+      <input
+        id={numberId}
+        autoComplete="off"
+        maxLength={FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH + 16}
+        value={number}
+        aria-invalid={numberError !== null}
+        aria-describedby={numberError !== null ? `${numberId}-error` : undefined}
+        onChange={(e) => edit(() => setNumber(e.target.value))}
+      />
+      {numberError !== null ? (
+        <p id={`${numberId}-error`} className={styles.error} role="alert">
+          {numberError}
+        </p>
+      ) : null}
+      {warning === null ? null : warning.duplicates === null ? (
+        <div className={styles.warning} role="status" data-state="foreign-tax-identity-check-failed">
+          <p>{FOREIGN_CHECK_FAILED}</p>
+        </div>
+      ) : (
+        <DuplicateWarning
+          title={T.foreignDuplicateTitle}
+          duplicates={warning.duplicates}
+          state="foreign-tax-identity-duplicate-before-save"
+        />
+      )}
+      <div className={styles.actions}>
+        <button type="submit" className={styles.button} disabled={busy || locked || checking}>
+          {checking ? T.checking : busy ? T.sending : warning !== null ? T.saveAnyway : T.foreignSave}
+        </button>
+        <button type="button" className={styles.button} disabled={busy || locked} onClick={() => setOpen(false)}>
+          {T.cancel}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+const FOREIGN_CHECK_FAILED =
+  'Mükerrer kontrolü yapılamadı. Kimliği yine de kaydedebilirsiniz; kayıttan sonra kart uyarıyı gösterir.'
 
 function ChangeRequest({
   busy,

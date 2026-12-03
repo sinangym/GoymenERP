@@ -18,9 +18,9 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
         var root = document.RootElement;
         var provider = new CounterpartyShellCapabilityProvider();
         var declarations = provider.GetDeclarations();
-        // Existing eight declarations, the native merge control (Counterparty 1.9) and the two P2-c opening batch
-        // screens (Counterparty 1.10).
-        Assert.Equal(11, declarations.Count);
+        // Existing eight declarations, the native merge control (Counterparty 1.9), the two P2-c opening batch
+        // screens (Counterparty 1.10) and the KIM-D72 integration code control (Counterparty 1.11).
+        Assert.Equal(12, declarations.Count);
         var declaration = Assert.Single(
             declarations,
             item => item.CapabilityId
@@ -33,7 +33,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             provider.Owner);
         // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
         Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
-        Assert.Equal("1.10", provider.ContractVersion);
+        Assert.Equal("1.11", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -97,7 +97,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             provider.Owner);
         // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
         Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
-        Assert.Equal("1.10", provider.ContractVersion);
+        Assert.Equal("1.11", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -154,7 +154,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             provider.Owner);
         // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
         Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
-        Assert.Equal("1.10", provider.ContractVersion);
+        Assert.Equal("1.11", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -213,7 +213,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             provider.Owner);
         // The accepted 1.6 browse declarations remain unchanged; 1.8 publishes only the separately tested native purposes.
         Assert.Equal("1.6", root.GetProperty("contractVersion").GetString());
-        Assert.Equal("1.10", provider.ContractVersion);
+        Assert.Equal("1.11", provider.ContractVersion);
 
         var route = root.GetProperty("routes")
             .EnumerateArray()
@@ -268,7 +268,7 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
         var manage = Assert.Single(declarations,
             item => item.CapabilityId == CounterpartyShellCapabilityProvider.PartyIbansManageCapabilityId);
 
-        Assert.Equal("1.10", provider.ContractVersion);
+        Assert.Equal("1.11", provider.ContractVersion);
         foreach (var control in new[] { read, manage })
         {
             Assert.Equal(CounterpartyShellCapabilityProvider.DetailCapabilityId, control.ParentCapabilityId);
@@ -342,6 +342,25 @@ public sealed class CounterpartyShellCapabilityProviderContractTests
             approve.RequiredPermissions);
         Assert.DoesNotContain(ErpPermissions.CounterpartyPartiesCreate, approve.RequiredPermissions);
         Assert.False(ErpPermissions.IsCritical(ErpPermissions.CounterpartyOpeningBatchesApprove));
+    }
+
+    [Fact]
+    public void Integration_code_control_sits_on_the_detail_route_and_needs_its_own_registered_permission()
+    {
+        var declarations = new CounterpartyShellCapabilityProvider().GetDeclarations();
+        var detail = Assert.Single(declarations, x => x.CapabilityId == CounterpartyShellCapabilityProvider.DetailCapabilityId);
+        var control = Assert.Single(declarations,
+            x => x.CapabilityId == CounterpartyShellCapabilityProvider.IntegrationCodeUpdateCapabilityId);
+        Assert.Equal("cari.accounts.integration-code.update", control.CapabilityId);
+        Assert.Equal(detail.CapabilityId, control.ParentCapabilityId);
+        Assert.Equal((detail.RouteId, detail.RoutePath, detail.ScreenId), (control.RouteId, control.RoutePath, control.ScreenId));
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, control.ScopeRequirement);
+        Assert.True(control.ImplementationAvailable);
+        Assert.Equal([ErpPermissions.CounterpartyPartiesRead, ErpPermissions.CounterpartyAccountsIntegrationCodeUpdate],
+            control.RequiredPermissions);
+        // KIM-D72: its own name, not the basic edit, contact or tax identity names, and not Critical.
+        Assert.DoesNotContain(ErpPermissions.CounterpartyPartiesUpdateBasic, control.RequiredPermissions);
+        Assert.False(ErpPermissions.IsCritical(ErpPermissions.CounterpartyAccountsIntegrationCodeUpdate));
     }
 
     private static string FindRepositoryRoot()

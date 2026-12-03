@@ -17,6 +17,17 @@ public interface ICounterpartyCommandService
         SetCompanyPartyAccountActiveState command,
         CounterpartyCommandMetadata metadata,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// KIM-D72: set, change or clear the accounting program (Mikro) Cari code (KIM-D60's integration code) of the party's
+    /// account in the active company, directly with <c>counterparty.accounts.integration-code.update</c>, audited, fenced
+    /// on the account version. A code another account of the company holds is refused 409 <c>integration_code_taken</c>.
+    /// </summary>
+    Task<CounterpartyCommandExecution> UpdateIntegrationCodeAsync(
+        Guid partyId,
+        UpdateCounterpartyIntegrationCode command,
+        CounterpartyCommandMetadata metadata,
+        CancellationToken cancellationToken);
 }
 
 public interface ICounterpartyCompanyAccountLinkService
@@ -186,6 +197,14 @@ public enum CounterpartyCommandResult
 
     /// <summary>KIM-D62: a tax office is written only while the party has a VKN/TCKN (409).</summary>
     TaxOfficeRequiresTaxIdentity = 36,
+
+    /// <summary>KIM-D72: another account of the company already holds this integration (Mikro) code (409).</summary>
+    IntegrationCodeTaken = 37,
+
+    /// <summary>
+    /// KIM-D73: the party already carries a foreign tax identity; replacing it needs a second person's approval (409).
+    /// </summary>
+    ForeignTaxIdentityChangeRequiresApproval = 38,
 }
 
 public static class CounterpartyProblemCodesV1
@@ -279,6 +298,12 @@ public static class CounterpartyProblemCodesV1
     /// <summary>KIM-D62: the party has no VKN/TCKN, so no tax office is written.</summary>
     public const string TaxOfficeRequiresTaxIdentity = "tax_office_requires_tax_identity";
 
+    /// <summary>KIM-D72: the integration (Mikro) code is already held by another account of the company.</summary>
+    public const string IntegrationCodeTaken = "integration_code_taken";
+
+    /// <summary>KIM-D73: a stored foreign tax identity is not replaced by the first-entry command.</summary>
+    public const string ForeignTaxIdentityChangeRequiresApproval = "foreign_tax_identity_change_requires_approval";
+
     public static string RequiredForProblem(CounterpartyCommandResult result)
     {
         return result switch
@@ -318,6 +343,8 @@ public static class CounterpartyProblemCodesV1
             CounterpartyCommandResult.LegalNameChangeStale => LegalNameChangeStale,
             CounterpartyCommandResult.LegalNameSelfDecision => LegalNameSelfDecision,
             CounterpartyCommandResult.TaxOfficeRequiresTaxIdentity => TaxOfficeRequiresTaxIdentity,
+            CounterpartyCommandResult.IntegrationCodeTaken => IntegrationCodeTaken,
+            CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval => ForeignTaxIdentityChangeRequiresApproval,
             _ => throw new InvalidOperationException(
                 $"Cari terminal sonucu stable ProblemDetails koduyla eşleşmiyor: {result}."),
         };

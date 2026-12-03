@@ -45,6 +45,8 @@ import { CariCustomerGroupPanel } from './CariCustomerGroupPanel'
 import { CariEDocumentPanel } from './CariEDocumentPanel'
 import { CariPartyIbanPanel } from './CariPartyIbanPanel'
 import { PARTY_IBAN_CAPABILITY } from './partyIban'
+import { CariIntegrationCodeEditor } from './CariIntegrationCodeEditor'
+import { INTEGRATION_CODE_CAPABILITY } from './integrationCode'
 import {
   armTaxIdentityDiscard,
   forgetTaxIdentityAttempt,
@@ -249,6 +251,11 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
         q.queryKey[0] === namespace && typeof q.queryKey[1] === 'string' && NAMES_QUERY_KINDS.has(q.queryKey[1]),
     })
   }, [detailQueryKey, namespace, queryClient])
+  // KIM-D72: an applied (or refused-as-stale) Mikro code change re-reads the card, whose account block carries the code
+  // and the account version the next change is fenced on.
+  const onAccountChanged = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: detailQueryKey })
+  }, [detailQueryKey, queryClient])
   // A recorded succession makes THIS cari's account passive in the selected company (KLN-D38), so every cached read of
   // this context (the detail, its account facts and the list rows) is dropped and read again.
   const onSucceeded = useCallback(() => {
@@ -518,6 +525,19 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             data-integration-code={account.externalIntegrationCode === null ? 'absent' : 'present'}
           />
         </dl>
+        {/* KIM-D72: set, change or clear that code — only under its own control capability, for the selected company's
+            own account. */}
+        {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId &&
+        hasCapability(shell, INTEGRATION_CODE_CAPABILITY) ? (
+          <CariIntegrationCodeEditor
+            partyId={detail.id}
+            companyId={activeCompanyId}
+            accountVersion={account.version}
+            stored={account.externalIntegrationCode}
+            contractContext={contractContext}
+            onChanged={onAccountChanged}
+          />
+        ) : null}
         {/**
           * Offered only where the server granted the editor's own capability.
           *

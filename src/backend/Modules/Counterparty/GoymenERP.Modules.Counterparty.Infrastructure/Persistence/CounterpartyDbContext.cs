@@ -734,6 +734,7 @@ public sealed partial class CounterpartyDbContext(
                 && !IsTaxIdentityOnlyPartyChange(entry)
                 && !IsTradeNameOnlyPartyChange(entry)
                 && !IsTaxOfficeOnlyPartyChange(entry, taxOfficeEditPermits > 0)
+                && !IsForeignTaxIdentityFirstEntry(entry)
                 && !IsGroupCompanyOnlyPartyChange(entry)
                 && !IsLegalNameOnlyPartyChange(entry)
                 && !IsMergedPartyChange(entry)
@@ -1077,6 +1078,16 @@ public sealed partial class CounterpartyDbContext(
         nameof(Party.RowVersion),
     ];
 
+    /// <summary>KIM-D73: the foreign tax identity first entry touches only these.</summary>
+    private static readonly string[] MutableForeignTaxIdentityPartyProperties =
+    [
+        nameof(Party.ForeignTaxCountryCode),
+        nameof(Party.ForeignTaxNumber),
+        nameof(Party.Version),
+        nameof(Party.UpdatedAtUtc),
+        nameof(Party.RowVersion),
+    ];
+
     /// <summary>
     /// ALS-D111/D113 (approved legal-name change; formerly ALS-D95 19.22): the legal name change touches only these. The trade name and the tax identity never ride along,
     /// so each name change is fenced and audited under its own permission.
@@ -1181,6 +1192,26 @@ public sealed partial class CounterpartyDbContext(
         return modified.Contains(nameof(Party.TaxOffice), StringComparer.Ordinal)
             && (editPermitted || entry.Property(x => x.TaxOffice).OriginalValue is null)
             && modified.All(name => MutableTaxOfficePartyProperties.Contains(name, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// KIM-D73: the first entry of a foreign tax identity. Only a party that carried NONE may receive one here, and only
+    /// with both values; a stored foreign identity is never replaced or cleared in this slice (its change needs a second
+    /// person's approval, which is a separate path).
+    /// </summary>
+    private static bool IsForeignTaxIdentityFirstEntry(
+        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry)
+    {
+        var modified = entry.Properties.Where(property => property.IsModified)
+            .Select(property => property.Metadata.Name)
+            .ToArray();
+        return modified.Contains(nameof(Party.ForeignTaxCountryCode), StringComparer.Ordinal)
+            && modified.Contains(nameof(Party.ForeignTaxNumber), StringComparer.Ordinal)
+            && entry.Property(x => x.ForeignTaxCountryCode).OriginalValue is null
+            && entry.Property(x => x.ForeignTaxNumber).OriginalValue is null
+            && entry.Entity.ForeignTaxCountryCode is not null
+            && entry.Entity.ForeignTaxNumber is not null
+            && modified.All(name => MutableForeignTaxIdentityPartyProperties.Contains(name, StringComparer.Ordinal));
     }
 
     private static bool IsLegalNameOnlyPartyChange(

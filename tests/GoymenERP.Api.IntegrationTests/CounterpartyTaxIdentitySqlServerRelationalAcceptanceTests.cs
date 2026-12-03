@@ -645,6 +645,7 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
                     var administrator = options.Roles.Single(role => role.Code == "SYSTEM_ADMINISTRATOR");
                     administrator.Permissions.Add(CounterpartyTaxIdentityPermissionsV1.Update);
                     administrator.Permissions.Add(CounterpartyTaxIdentityPermissionsV1.Approve);
+                    administrator.Permissions.Add(CounterpartyIntegrationCodePermissionsV1.Update);
                     var operatorRole = options.Roles.Single(role => role.Code == "ORGANIZATION_OPERATOR");
                     operatorRole.Permissions.Add(ErpPermissions.CounterpartyPartiesRead);
                     operatorRole.Permissions.Add(CounterpartyTaxIdentityPermissionsV1.Approve);

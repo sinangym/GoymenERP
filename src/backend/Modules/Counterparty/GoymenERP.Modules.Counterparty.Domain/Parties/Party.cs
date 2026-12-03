@@ -216,6 +216,30 @@ public sealed class Party
         return true;
     }
 
+    /// <summary>
+    /// KIM-D73 first entry: a foreign Cari's country + tax number, allowed only while the party carries none (as the first
+    /// VKN/TCKN entry). Replacing a stored one is never done here: it needs a second person's approval. Both values are
+    /// required and normalized as <see cref="NormalizeForeignTaxIdentity"/> stores them.
+    /// </summary>
+    internal void EnterForeignTaxIdentity(string? countryCode, string? number, DateTimeOffset utcNow)
+    {
+        var (country, value) = NormalizeForeignTaxIdentity(countryCode, number);
+        if (country is null || value is null)
+        {
+            throw new ArgumentException("Yabancı vergi kimliği ülke ve numarayla birlikte girilir.", nameof(number));
+        }
+
+        if (ForeignTaxCountryCode is not null || ForeignTaxNumber is not null)
+        {
+            throw new InvalidOperationException(
+                "Kayıtlı yurt dışı vergi kimliği doğrudan değiştirilemez; değişiklik ikinci kişi onayı gerektirir.");
+        }
+
+        ForeignTaxCountryCode = country;
+        ForeignTaxNumber = value;
+        Touch(utcNow);
+    }
+
     /// <summary>The tax office as stored (trimmed, blank as null, at most <see cref="TaxOfficeMaximumLength"/>, no control).</summary>
     public static string? NormalizeTaxOffice(string? taxOffice)
     {

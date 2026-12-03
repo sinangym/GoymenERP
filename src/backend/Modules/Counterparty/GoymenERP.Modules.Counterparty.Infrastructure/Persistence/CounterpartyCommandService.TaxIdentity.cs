@@ -64,6 +64,11 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
             : await FindDuplicatesAsync(
                 companyId, partyId, pending.ProposedTaxIdentityNumber, cancellationToken);
         var pendingView = pending is null ? null : ToView(pending, pendingDuplicates);
+        // KIM-D73: the same warning for the stored foreign identity (other cards of the active company only).
+        var foreignDuplicates = party.ForeignTaxCountryCode is null || party.ForeignTaxNumber is null
+            ? []
+            : await FindForeignDuplicatesAsync(
+                companyId, partyId, party.ForeignTaxCountryCode, party.ForeignTaxNumber, cancellationToken);
         await RequireTaxIdentityReadStillAsync(companyId, actorId, additionalPermission: null, cancellationToken);
         return new CounterpartyTaxIdentityView(
             party.Id,
@@ -80,7 +85,8 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
                 pending is not null && pending.IsRequestedBy(actorId)),
             party.TaxOffice,
             party.ForeignTaxCountryCode,
-            party.ForeignTaxNumber);
+            party.ForeignTaxNumber,
+            foreignDuplicates);
     }
 
     public async Task<CounterpartyTaxIdentityDuplicateCheck> CheckCreateTaxIdentityDuplicatesAsync(
@@ -650,6 +656,9 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
             CounterpartyCommandResult.TaxOfficeRequiresTaxIdentity => Problem(result, 409,
                 "Vergi/kimlik numarası yok.",
                 "Vergi dairesi yalnız vergi/kimlik numarası olan cariye yazılır; önce numarayı girin."),
+            CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval => Problem(result, 409,
+                "Kayıtlı yurt dışı vergi kimliği var.",
+                "Bu carinin kayıtlı bir yurt dışı vergi kimliği var; doğrudan değiştirilemez. Değişiklik başka bir yetkilinin onayını gerektirir."),
             _ => throw new InvalidOperationException($"AT-009 ret sonucu değil: {result}."),
         };
 
