@@ -282,9 +282,13 @@ public sealed partial class ProductPriceListSqlServerRelationalAcceptanceTests
         return stream.ToArray();
     }
 
+    // A fixed entry time keeps the same content byte-identical: the import hashes the file, so a rebuilt workbook that
+    // crossed a two-second zip time boundary would otherwise be a different request and its replay a 409.
     private static void PackageEntry(ZipArchive archive, string name, string content)
     {
-        using var writer = new StreamWriter(archive.CreateEntry(name).Open(), new UTF8Encoding(false));
+        var entry = archive.CreateEntry(name);
+        entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
         writer.Write(content);
     }
 
