@@ -19,6 +19,10 @@ import { CariCreatePage } from '../cari/CariCreatePage'
 import { CariLinkWorkspacePage } from '../cari/CariLinkWorkspacePage'
 import { CariDetailPage } from '../cari/CariDetailPage'
 import { CariContactEditPage } from '../cari/CariContactEditPage'
+import { CariOpeningBatchPage } from '../cari/CariOpeningBatchPage'
+import { CariOpeningBatchStatusPage } from '../cari/CariOpeningBatchStatusPage'
+import { CariOpeningBatchApprovalPage } from '../cari/CariOpeningBatchApprovalPage'
+import { CARI_OPENING_ROUTE } from '../cari/openingBatchRoute'
 import { productRoutes } from '../product/productRoutes'
 import { organizationRoutes } from '../organization/organizationRoutes'
 import { salesRoutes } from '../sales/salesRoutes'
@@ -94,6 +98,35 @@ export const shellRoutes: RouteObject[] = [
         element: (
           <CapabilityRoute capability={CAPABILITY.cariAccountsContactUpdate}>
             <CariContactEditPage />
+          </CapabilityRoute>
+        ),
+      },
+      {
+        /**
+         * P2-c (YOL-D51) — the Cari opening file, STATIC segments ahead of `/cari/:partyId` like `yeni`: the preparer's
+         * upload and stored batch under `cari.opening-batches.prepare`, the approver's queue under its own
+         * `cari.opening-batches.approve` (never the preparer's name). The API re-checks each permission per request.
+         */
+        path: CAPABILITY_ROUTE[CAPABILITY.cariOpeningBatchesPrepare].slice(1),
+        element: (
+          <CapabilityRoute capability={CAPABILITY.cariOpeningBatchesPrepare}>
+            <CariOpeningBatchPage />
+          </CapabilityRoute>
+        ),
+      },
+      {
+        path: CARI_OPENING_ROUTE.batchStatus.slice(1),
+        element: (
+          <CapabilityRoute capability={CAPABILITY.cariOpeningBatchesPrepare}>
+            <CariOpeningBatchStatusPage />
+          </CapabilityRoute>
+        ),
+      },
+      {
+        path: CAPABILITY_ROUTE[CAPABILITY.cariOpeningBatchesApprove].slice(1),
+        element: (
+          <CapabilityRoute capability={CAPABILITY.cariOpeningBatchesApprove}>
+            <CariOpeningBatchApprovalPage />
           </CapabilityRoute>
         ),
       },
