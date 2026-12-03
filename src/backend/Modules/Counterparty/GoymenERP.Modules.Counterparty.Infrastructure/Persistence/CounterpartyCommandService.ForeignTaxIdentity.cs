@@ -108,11 +108,14 @@ internal sealed partial class CounterpartyCommandService
 
     /// <summary>
     /// Other Cari cards of the active company whose party carries the same country + number. Only this company's accounts
-    /// are joined, so a card another company holds is never named here.
+    /// are joined, so a card another company holds is never named here. KIM-D65: the duplicate check leaves placeholder
+    /// numbers (the opening batch's list) out.
     /// </summary>
     private async Task<IReadOnlyList<CounterpartyTaxIdentityDuplicate>> FindForeignDuplicatesAsync(
         Guid companyId, Guid partyId, string countryCode, string number, CancellationToken cancellationToken)
     {
+        if (CounterpartyOpeningBatchFormatV1.TaxIdentityPlaceholders.Contains(number, StringComparer.Ordinal))
+            return [];
         var rows = await (
                 from account in dbContext.CompanyPartyAccounts.AsNoTracking()
                 join party in dbContext.Parties.AsNoTracking() on account.PartyId equals party.Id

@@ -150,6 +150,23 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
         Assert.Equal(0, await test.ScalarAsync<int>(
             "SELECT COUNT(*) FROM [counterparty].[Parties] WHERE [Id]=@Party AND [ForeignTaxNumber] IS NOT NULL;", third));
         Assert.Equal(0, await CountForeignEventsAsync(test, third));
+
+        // KIM-D65: a placeholder number on two cards is stored but never named as a duplicate.
+        var fourth = await CreateAsync(maker, "Yurt Disi Dort");
+        var fifth = await CreateAsync(maker, "Yurt Disi Bes");
+        foreach (var card in new[] { fourth, fifth })
+        {
+            NewKey(maker);
+            using var placeholder = await PutAsync(maker, ForeignPathFor(card),
+                Body(new { expectedVersion = "1", countryCode = "GB", taxNumber = "1111111111" }));
+            Assert.Equal(HttpStatusCode.NoContent, placeholder.StatusCode);
+        }
+
+        Assert.Empty((await ForeignProbeAsync(maker, "GB", "1111111111")).GetProperty("duplicates").EnumerateArray());
+        Assert.Empty((await ReadAsync(maker, PathFor(fifth))).GetProperty("foreignDuplicates").EnumerateArray());
+        Assert.Equal(2, await test.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM [counterparty].[Parties] WHERE [ForeignTaxCountryCode]=N'GB' AND [ForeignTaxNumber]=N'1111111111' AND [Id]<>@Party;",
+            third));
     }
 
     private static string ForeignPathFor(Guid party) => $"/api/v1/counterparties/{party}/foreign-tax-identity";
