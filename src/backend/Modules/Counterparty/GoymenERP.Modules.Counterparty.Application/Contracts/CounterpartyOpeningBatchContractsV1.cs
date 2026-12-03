@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using GoymenERP.Modules.Counterparty.Domain.Parties;
 
 namespace GoymenERP.Modules.Counterparty.Application.Contracts;
 
@@ -36,10 +37,11 @@ public static class CounterpartyOpeningBatchFormatV1
     public const string PartyKindPerson = "Person";
 
     /// <summary>
-    /// KIM-D65: numbers that stand in for a foreign or unregistered buyer on a document. They are never a Cari's tax
-    /// number; a foreign Cari carries its country and foreign tax number instead.
+    /// KIM-D65/KIM-D77: numbers that stand in for a foreign or unregistered buyer on a document. They are never a Cari's tax
+    /// number nor its foreign tax number; a foreign Cari carries its country and, when known, its foreign tax number. The
+    /// party's own list (<see cref="Party.TaxIdentityPlaceholders"/>).
     /// </summary>
-    public static IReadOnlyList<string> TaxIdentityPlaceholders { get; } = ["1111111111", "2222222222", "11111111111"];
+    public static IReadOnlyList<string> TaxIdentityPlaceholders => Party.TaxIdentityPlaceholders;
 }
 
 /// <summary>

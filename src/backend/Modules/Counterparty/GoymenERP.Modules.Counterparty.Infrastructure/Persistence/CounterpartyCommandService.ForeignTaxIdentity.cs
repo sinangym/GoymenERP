@@ -10,11 +10,13 @@ using Microsoft.Extensions.Logging;
 namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
 
 /// <summary>
-/// KIM-D73 (Sinan 2026-12-03, Issue #1189 7376170493) foreign tax identity on the Cari card, "as the VKN": while the
-/// party carries none, its country + tax number is entered directly under the tax identity update permission plus Cari
-/// read; a stored one is never replaced here (409 <c>foreign_tax_identity_change_requires_approval</c>: the change needs a
+/// KIM-D73 (Sinan 2026-12-03, Issue #1189 7376170493) foreign tax identity on the Cari card, "as the VKN", with KIM-D77
+/// (Issue #1189 7390954286): the country is required and the number optional (a placeholder is refused; an unknown number
+/// stays empty). While the party carries no foreign number, its country (with or without the number), or the number for
+/// the country it already carries, is entered directly under the tax identity update permission plus Cari read; a stored
+/// country or number is never replaced here (409 <c>foreign_tax_identity_change_requires_approval</c>: the change needs a
 /// second person's approval, a separate path). The same country + number on another Cari card of the ACTIVE company is a
-/// warning (the duplicate probe and the read), never a refusal. The Counterparty command shape: permissions measured first
+/// warning (the duplicate probe and the read), never a refusal; a country without a number warns about nothing. The Counterparty command shape: permissions measured first
 /// and re-validated before the single save, one Idempotency-Key (stored terminal answers replay), the PARTY version as
 /// the fence, the company's account as the existence fence (no account in the active company = 404), and one audit event.
 /// </summary>
@@ -28,7 +30,7 @@ internal sealed partial class CounterpartyCommandService
         var fence = CounterpartyContactInformationAuthorityFence.Capture(currentUser, companyContext);
         await RequireCompanyWidePermissionAsync(CounterpartyTaxIdentityPermissionsV1.Update, cancellationToken);
         await RequireCompanyWidePermissionAsync(ErpPermissions.CounterpartyPartiesRead, cancellationToken);
-        var (country, number) = NormalizeForeignTaxIdentityInput(countryCode, taxNumber);
+        var (country, number) = NormalizeForeignTaxIdentityProbeInput(countryCode, taxNumber);
         // No party is excluded: the card's own party carries no foreign identity while its first entry is offered, and a
         // pre-create probe has no party at all.
         var result = new CounterpartyForeignTaxIdentityDuplicateCheck(country, number,
@@ -51,7 +53,7 @@ internal sealed partial class CounterpartyCommandService
             metadata, CounterpartyTaxIdentityPermissionsV1.Update, token);
         RequirePartyId(partyId);
         var expectedVersion = CounterpartyContactInformationEditor.ParseVersion(command.ExpectedVersion);
-        var (country, number) = NormalizeForeignTaxIdentityInput(command.CountryCode, command.TaxNumber);
+        var (country, number) = NormalizeForeignTaxIdentityEntryInput(command.CountryCode, command.TaxNumber);
         var keyHash = IdempotencyHash.ComputeKey(metadata.IdempotencyKey);
         var requestHash = IdempotencyHash.ComputePayload(new
         {
@@ -70,7 +72,7 @@ internal sealed partial class CounterpartyCommandService
             ? Responses.NotFound()
             : party.Version != expectedVersion
                 ? Responses.VersionConflict(expectedVersion, party.Version)
-                : party.ForeignTaxCountryCode is not null || party.ForeignTaxNumber is not null
+                : !party.CanEnterForeignTaxIdentity(country)
                     ? TaxResponses.Refused(CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval)
                     : null;
         if (refusal is not null)
@@ -80,7 +82,19 @@ internal sealed partial class CounterpartyCommandService
         }
 
         var beforeVersion = party!.Version;
-        party.EnterForeignTaxIdentity(country, number, DateTimeOffset.UtcNow);
+        var beforeCountry = party.ForeignTaxCountryCode;
+        if (!party.EnterForeignTaxIdentity(country, number, DateTimeOffset.UtcNow))
+        {
+            // The stored country again without a number: guard the no-op with the same Version + rowversion predicate
+            // without advancing the logical business version or writing an audit event.
+            dbContext.Entry(party).Property(value => value.ForeignTaxCountryCode).IsModified = true;
+            var unchanged = await CompleteCommandAsync(EnterForeignTaxIdentityCommandName, Responses.Succeeded(),
+                keyHash, requestHash, metadata, new PartyConcurrencyContext(partyId, expectedVersion),
+                cancellationToken, beforeSave);
+            LogForeignTaxIdentityCommand(metadata, partyId, unchanged);
+            return unchanged;
+        }
+
         auditEventCollector.Enqueue(new AuditEventDraft(
             metadata.CompanyId,
             "counterparty.party.foreign-tax-identity.entered.v1",
@@ -89,7 +103,7 @@ internal sealed partial class CounterpartyCommandService
             beforeVersion, party.Version,
             AuditActorTypes.User, metadata.ActorId,
             CounterpartyTaxIdentityPermissionsV1.Update, scope.RoleCodes,
-            SerializeForeignTaxIdentitySnapshot(null, null, beforeVersion),
+            SerializeForeignTaxIdentitySnapshot(beforeCountry, null, beforeVersion),
             SerializeForeignTaxIdentitySnapshot(party.ForeignTaxCountryCode, party.ForeignTaxNumber, party.Version),
             Reason: "Cari yurt dışı vergi kimliği ilk giriş",
             ApprovalContextJson: null, AuditAiInvolvement.None, AiContextJson: null,
@@ -99,22 +113,27 @@ internal sealed partial class CounterpartyCommandService
         var result = await CompleteCommandAsync(EnterForeignTaxIdentityCommandName, Responses.Succeeded(),
             keyHash, requestHash, metadata, new PartyConcurrencyContext(partyId, expectedVersion),
             cancellationToken, beforeSave);
-        // The number itself is never logged (it may identify a natural person).
+        LogForeignTaxIdentityCommand(metadata, partyId, result);
+        return result;
+    }
+
+    /// <summary>The number itself is never logged (it may identify a natural person).</summary>
+    private void LogForeignTaxIdentityCommand(
+        CounterpartyCommandMetadata metadata, Guid partyId, CounterpartyCommandExecution result) =>
         logger.LogInformation(
             "Counterparty foreign tax identity command completed. CompanyId={CompanyId} PartyId={PartyId} CorrelationId={CorrelationId} Result={Result} IsReplay={IsReplay}",
             metadata.CompanyId, partyId, metadata.CorrelationId, result.Response.Result, result.IsReplay);
-        return result;
-    }
 
     /// <summary>
     /// Other Cari cards of the active company whose party carries the same country + number. Only this company's accounts
     /// are joined, so a card another company holds is never named here. KIM-D65: the duplicate check leaves placeholder
-    /// numbers (the opening batch's list) out.
+    /// numbers (<see cref="Party.TaxIdentityPlaceholders"/>) out; a card that took one before KIM-D77 is never matched.
     /// </summary>
     private async Task<IReadOnlyList<CounterpartyTaxIdentityDuplicate>> FindForeignDuplicatesAsync(
-        Guid companyId, Guid partyId, string countryCode, string number, CancellationToken cancellationToken)
+        Guid companyId, Guid partyId, string countryCode, string? number, CancellationToken cancellationToken)
     {
-        if (CounterpartyOpeningBatchFormatV1.TaxIdentityPlaceholders.Contains(number, StringComparer.Ordinal))
+        // KIM-D77: a country without a number is no duplicate of anything.
+        if (number is null || Party.TaxIdentityPlaceholders.Contains(number, StringComparer.Ordinal))
             return [];
         var rows = await (
                 from account in dbContext.CompanyPartyAccounts.AsNoTracking()
@@ -133,16 +152,49 @@ internal sealed partial class CounterpartyCommandService
             .ToArray();
     }
 
-    /// <summary>The submitted pair as the party would store it; anything else (one side blank, TR, too long) is a 400.</summary>
-    private static (string CountryCode, string Number) NormalizeForeignTaxIdentityInput(string? countryCode, string? number)
+    /// <summary>
+    /// The duplicate probe's pair as the party would store it: both required (a country alone warns about nothing);
+    /// anything else (one side blank, TR, too long, a placeholder) is a 400.
+    /// </summary>
+    private static (string CountryCode, string Number) NormalizeForeignTaxIdentityProbeInput(
+        string? countryCode, string? number)
+    {
+        var (country, value) = NormalizeForeignTaxIdentityEntryInput(countryCode, number);
+        return value is null
+            ? throw new ArgumentException(
+                "taxNumber: Mükerrer kontrolü için yurt dışı vergi numarası gerekir.", nameof(number))
+            : (country, value);
+    }
+
+    /// <summary>
+    /// KIM-D77: the submitted country (required) and number (optional, blank as none) as the party would store them;
+    /// anything else (no country, TR, too long, a control character, a placeholder) is a 400.
+    /// </summary>
+    private static (string CountryCode, string? Number) NormalizeForeignTaxIdentityEntryInput(
+        string? countryCode, string? number)
     {
         try
         {
             var (country, value) = Party.NormalizeForeignTaxIdentity(countryCode, number);
-            return country is null || value is null
+            return country is null
                 ? throw new ArgumentException(
-                    "countryCode: Yurt dışı vergi kimliği ülke ve numarayla birlikte girilir.", nameof(countryCode))
+                    "countryCode: Yurt dışı vergi kimliğinde ülke zorunludur.", nameof(countryCode))
                 : (country, value);
+        }
+        catch (ArgumentException exception) when (exception is not ArgumentOutOfRangeException
+            && exception.ParamName == nameof(countryCode))
+        {
+            throw new ArgumentException(
+                "countryCode: Yurt dışı vergi numarası ülkeyle birlikte girilir.", nameof(countryCode));
+        }
+        catch (ArgumentException exception) when (exception is not ArgumentOutOfRangeException
+            && exception.ParamName == nameof(number))
+        {
+            throw new ArgumentException(
+                Party.TaxIdentityPlaceholders.Contains(number?.Trim() ?? string.Empty, StringComparer.Ordinal)
+                    ? "taxNumber: Yer tutucu numara yurt dışı vergi numarası olarak yazılamaz; numara bilinmiyorsa boş bırakılır."
+                    : "taxNumber: Yurt dışı vergi numarası kontrol karakteri içeremez.",
+                nameof(number));
         }
         catch (ArgumentOutOfRangeException exception) when (exception.ParamName == nameof(countryCode))
         {

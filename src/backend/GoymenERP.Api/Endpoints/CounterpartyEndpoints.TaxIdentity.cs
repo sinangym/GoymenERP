@@ -24,9 +24,11 @@ namespace GoymenERP.Api.Endpoints;
 /// <item><c>PUT …/{partyId}/tax-identity/change-request/decision</c> — another person approves or rejects (204); the
 /// proposer is refused 409 <c>tax_identity_self_decision</c> (maker-checker).</item>
 /// <item><c>POST …/foreign-tax-identity/duplicates</c> — KIM-D73: the same active-company warning for a foreign country +
-/// number (before saving on the card, or before a party exists); one side blank, TR or too long is 400.</item>
-/// <item><c>PUT …/{partyId}/foreign-tax-identity</c> — KIM-D73 first entry of the foreign identity while the party carries
-/// none (204, audited with the number masked). A stored one answers 409
+/// number (before saving on the card, or before a party exists); one side blank, TR, too long or a placeholder is
+/// 400.</item>
+/// <item><c>PUT …/{partyId}/foreign-tax-identity</c> — KIM-D73 first entry of the foreign identity; KIM-D77: the country
+/// is required and the number optional (null or blank when unknown, a placeholder is 400), and the number may later be
+/// added to the stored country (204, audited with the number masked). Replacing a stored country or number answers 409
 /// <c>foreign_tax_identity_change_requires_approval</c>.</item>
 /// <item><c>PUT …/{partyId}/tax-office</c> — KIM-D62: set, change or clear the tax office directly with the update
 /// permission (204, audited); without a VKN/TCKN a tax office is refused 409 <c>tax_office_requires_tax_identity</c>.</item>

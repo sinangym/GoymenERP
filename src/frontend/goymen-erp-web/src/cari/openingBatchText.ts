@@ -164,7 +164,7 @@ export const CARI_OPENING_ISSUE_TEXT: Readonly<Record<string, string>> = {
   tax_identity_invalid: 'Vergi kimliği geçersiz (VKN 10, TCKN 11 hane ve kontrol hanesi tutmalı).',
   tax_identity_placeholder: 'Yer tutucu vergi kimliği (1111111111 gibi) kabul edilmez.',
   tax_office_requires_tax_identity: 'Vergi dairesi yalnız vergi kimliği olan satırda yazılır.',
-  foreign_identity_incomplete: 'Yabancı vergi ülkesi ve numarası birlikte yazılmalı.',
+  foreign_identity_incomplete: 'Yabancı vergi numarası ülkesiz yazılamaz; önce yabancı vergi ülkesini yazın.',
   foreign_country_invalid: 'Yabancı vergi ülkesi geçerli bir iki harfli ülke kodu değil (TR yazılamaz).',
   roles_invalid: 'Roller Customer, Supplier, Tolling, Service değerlerinden oluşmalı.',
   address_incomplete: 'Adres amacı, adres satırı 1 ve ülke birlikte yazılmalı.',

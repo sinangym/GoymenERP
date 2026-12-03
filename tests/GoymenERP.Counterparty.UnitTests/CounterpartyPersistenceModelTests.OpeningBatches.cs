@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using GoymenERP.Modules.Counterparty.Domain.Accounts;
 using GoymenERP.Modules.Counterparty.Domain.Parties;
 using GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
@@ -44,7 +45,10 @@ public sealed partial class CounterpartyPersistenceModelTests
         Assert.Equal(["CompanyId", "SourceSystem", "SourceId"], active.Properties.Select(property => property.Name));
         Assert.Equal("Latin1_General_100_BIN2", line.FindProperty(nameof(CounterpartyOpeningBatchLineRow.SourceId))!.GetCollation());
         var text = Assert.Single(line.GetCheckConstraints(), check => check.Name == "CK_OpeningBatchLines_Text");
+        Assert.Equal(CounterpartyDbContext.OpeningBatchLineTextCheck, text.Sql);
         Assert.Contains("([TaxOffice] IS NULL OR [TaxIdentityNumber] IS NOT NULL)", text.Sql, StringComparison.Ordinal);
+        // KIM-D77: a line may carry the foreign country alone, never a number without it.
+        Assert.Contains("([ForeignTaxNumber] IS NULL OR [ForeignTaxCountryCode] IS NOT NULL)", text.Sql, StringComparison.Ordinal);
         Assert.Contains(line.GetCheckConstraints(), check => check.Name == "CK_OpeningBatchLines_TaxIdentityNumber");
         Assert.All(line.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
 
@@ -98,6 +102,31 @@ public sealed partial class CounterpartyPersistenceModelTests
         Assert.Single(migration.DownOperations.OfType<SqlOperation>());
         // The guard precedes every drop.
         Assert.All(migration.DownOperations.Skip(1), operation => Assert.IsNotType<SqlOperation>(operation));
+    }
+
+    [Fact]
+    public void Foreign_country_migration_relaxes_the_two_checks_and_Down_first_refuses_with_THROW_52542_while_a_country_stands_alone()
+    {
+        var migration = new AllowForeignTaxCountryWithoutNumber();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(operation => operation.Name);
+        Assert.Equal(2, added.Count);
+        Assert.Equal(CounterpartyDbContext.PartyForeignTaxIdentityCheck, added["CK_Parties_ForeignTaxIdentity"].Sql);
+        Assert.Equal(CounterpartyDbContext.OpeningBatchLineTextCheck, added["CK_OpeningBatchLines_Text"].Sql);
+
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52542", guard, StringComparison.Ordinal);
+        Assert.Contains("[counterparty].[Parties]", guard, StringComparison.Ordinal);
+        Assert.Contains("[counterparty].[OpeningBatchLines]", guard, StringComparison.Ordinal);
+        Assert.Equal(2, Regex.Matches(guard, @"\[ForeignTaxCountryCode\] IS NOT NULL AND \[ForeignTaxNumber\] IS NULL").Count);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.All(migration.DownOperations.Skip(1), operation => Assert.IsNotType<SqlOperation>(operation));
+        // Down restores the pair rules exactly as they stood.
+        var restored = migration.DownOperations.OfType<AddCheckConstraintOperation>().ToDictionary(operation => operation.Name);
+        Assert.Equal(CounterpartyDbContext.PartyForeignTaxIdentityPairCheck, restored["CK_Parties_ForeignTaxIdentity"].Sql);
+        Assert.Equal(CounterpartyDbContext.OpeningBatchLineTextPairCheck, restored["CK_OpeningBatchLines_Text"].Sql);
+        Assert.Contains("[ForeignTaxNumber] IS NOT NULL AND LEN(", CounterpartyDbContext.PartyForeignTaxIdentityPairCheck,
+            StringComparison.Ordinal);
     }
 
     [Fact]

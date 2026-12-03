@@ -169,7 +169,7 @@ internal sealed partial class CounterpartyOpeningBatchService
         if (taxText.Length > 0)
         {
             // KIM-D65: a placeholder never becomes a Cari's tax number, whatever its check digit says.
-            if (CounterpartyOpeningBatchFormatV1.TaxIdentityPlaceholders.Contains(taxText, StringComparer.Ordinal))
+            if (IsTaxIdentityPlaceholder(taxText))
                 issues.Add(new(lineNumber, "taxId", CounterpartyOpeningBatchCodesV1.TaxIdentityPlaceholder));
             else if (TaxIdentityNumber.TryParse(taxText, out var number, out _)) taxNumber = number.Value;
             else issues.Add(new(lineNumber, "taxId", CounterpartyOpeningBatchCodesV1.TaxIdentityInvalid));
@@ -179,19 +179,22 @@ internal sealed partial class CounterpartyOpeningBatchService
         if (taxOffice is not null && taxText.Length == 0)
             issues.Add(new(lineNumber, "taxOffice", CounterpartyOpeningBatchCodesV1.TaxOfficeRequiresTaxIdentity));
 
+        // KIM-D77: the country is required for a foreign identity and its number optional (an unknown number stays empty);
+        // a number without a country is incomplete and a placeholder is refused as in the VKN column.
         string? foreignCountry = null, foreignNumber = null;
         var countryText = Cell(8).ToUpperInvariant();
         var foreignText = Cell(9);
         if (countryText.Length > 0 || foreignText.Length > 0)
         {
-            if (countryText.Length == 0 || foreignText.Length == 0)
-                issues.Add(new(lineNumber, countryText.Length == 0 ? "foreignCountryCode" : "foreignTaxNumber",
-                    CounterpartyOpeningBatchCodesV1.ForeignIdentityIncomplete));
+            if (countryText.Length == 0)
+                issues.Add(new(lineNumber, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.ForeignIdentityIncomplete));
             else if (countryText.Length != 2 || countryText.Any(character => character is < 'A' or > 'Z') || countryText == "TR")
                 issues.Add(new(lineNumber, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.ForeignCountryInvalid));
             else if (foreignText.Length > Party.ForeignTaxNumberMaximumLength || foreignText.Any(char.IsControl))
                 issues.Add(new(lineNumber, "foreignTaxNumber", CounterpartyOpeningBatchCodesV1.TooLong));
-            else (foreignCountry, foreignNumber) = (countryText, foreignText);
+            else if (IsTaxIdentityPlaceholder(foreignText))
+                issues.Add(new(lineNumber, "foreignTaxNumber", CounterpartyOpeningBatchCodesV1.TaxIdentityPlaceholder));
+            else (foreignCountry, foreignNumber) = (countryText, foreignText.Length == 0 ? null : foreignText);
         }
 
         var roles = PartyRole.None;
@@ -350,6 +353,11 @@ internal sealed partial class CounterpartyOpeningBatchService
                 if (loaded.TryGetValue((line.SourceSystem, line.SourceId), out var loadedOn))
                     groupIssues.Add(new(line.LineNumber, "sourceId", CounterpartyOpeningBatchCodesV1.SourceAlreadyLoaded,
                         PartyId: loadedOn));
+            // KIM-D77: a line stored before placeholders were refused never gives a Cari a placeholder foreign number.
+            foreach (var line in members)
+                if (line.ForeignTaxNumber is { } storedForeign && IsTaxIdentityPlaceholder(storedForeign))
+                    groupIssues.Add(new(line.LineNumber, "foreignTaxNumber",
+                        CounterpartyOpeningBatchCodesV1.TaxIdentityPlaceholder));
             var roles = members.Aggregate(PartyRole.None, (all, line) => all | line.Roles);
             var code = members.Select(line => line.IntegrationCode).OfType<string>().FirstOrDefault();
             var taxOffice = members.Select(line => line.TaxOffice).OfType<string>().FirstOrDefault();
@@ -638,7 +646,7 @@ internal sealed partial class CounterpartyOpeningBatchService
     };
 
     private static bool IsTaxIdentityPlaceholder(string number) =>
-        CounterpartyOpeningBatchFormatV1.TaxIdentityPlaceholders.Contains(number, StringComparer.Ordinal);
+        Party.TaxIdentityPlaceholders.Contains(number, StringComparer.Ordinal);
 
     private static bool HasContact(FileLine line) => line.AddressLine1 is not null || line.Phone is not null || line.Email is not null;
 

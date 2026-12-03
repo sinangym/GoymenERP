@@ -577,7 +577,7 @@ describe('KIM-D73 foreign tax identity entry on the Cari card', () => {
     expect(probes(calls)).toHaveLength(1)
   })
 
-  it('refuses TR, a blank side or an over-long number on the client and sends nothing', async () => {
+  it('refuses TR, a missing country, a placeholder or an over-long number on the client and sends nothing', async () => {
     const calls = install(() => json(taxView()))
     renderPanel()
     const user = userEvent.setup()
@@ -593,17 +593,79 @@ describe('KIM-D73 foreign tax identity entry on the Cari card', () => {
     expect(country.getAttribute('aria-invalid')).toBe('true')
 
     await user.clear(country)
+    await save()
+    expect(await screen.findByText(T.foreignCountryRequired)).toBeTruthy()
+
+    // KIM-D77: a placeholder is never a foreign tax number.
     await user.type(country, 'DE')
     await user.clear(number)
+    await user.type(number, '1111111111')
     await save()
-    expect(await screen.findByText(T.foreignNumberRequired)).toBeTruthy()
+    expect(await screen.findByText(T.foreignNumberPlaceholder)).toBeTruthy()
+    expect(number.getAttribute('aria-invalid')).toBe('true')
 
+    await user.clear(number)
     await user.click(number)
     await user.paste('9'.repeat(51))
     await save()
     expect(await screen.findByText(T.foreignNumberTooLong)).toBeTruthy()
     expect(probes(calls)).toHaveLength(0)
     expect(puts(calls)).toHaveLength(0)
+  })
+
+  it('KIM-D77: enters the country alone with a null number and no look-up, and shows the number as unknown', async () => {
+    let stored: string | null = null
+    const calls = install((call) => {
+      if (call.method === 'GET') {
+        return json(taxView(stored === null
+          ? {}
+          : { version: '2', foreignTaxCountryCode: stored, foreignTaxNumber: null }))
+      }
+      if (call.method === 'POST') return json({ code: 'unexpected' }, 500)
+      stored = (call.body as { countryCode: string }).countryCode
+      return noContent()
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: T.foreignOpen }))
+    await user.type(screen.getByLabelText(T.foreignCountryLabel), ' gb ')
+    await user.type(screen.getByLabelText(T.foreignNumberLabel), '   ')
+    await user.click(screen.getByRole('button', { name: T.foreignSave }))
+
+    expect(await screen.findByText(T.foreignSaved)).toBeTruthy()
+    expect(probes(calls)).toHaveLength(0)
+    const [put] = puts(calls)
+    expect(put.body).toEqual({ expectedVersion: '1', countryCode: 'GB', taxNumber: null })
+    await waitFor(() =>
+      expect(document.querySelector('[data-foreign-tax-identity="GB"]')?.textContent).toBe(`GB (${T.foreignNumberUnknown})`))
+    expect(document.querySelector('[data-foreign-tax-number="none"]')).not.toBeNull()
+    // The card now offers only to add the number, never to change the country.
+    expect(screen.getByRole('button', { name: T.foreignAddNumberOpen })).toBeTruthy()
+    expect(screen.queryByText(T.foreignChangeNote)).toBeNull()
+  })
+
+  it('KIM-D77: a card with a lone country adds only the number, looked up first, under the stored country', async () => {
+    const calls = install((call) => {
+      if (call.method === 'GET') return json(taxView({ foreignTaxCountryCode: 'GB', foreignTaxNumber: null }))
+      if (call.method === 'POST') return json({ countryCode: 'GB', taxNumber: 'SENTETIK-GB-1', duplicates: [] })
+      return noContent()
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: T.foreignAddNumberOpen }))
+    expect(screen.queryByLabelText(T.foreignCountryLabel)).toBeNull()
+    expect(document.querySelector('[data-state="foreign-tax-identity-stored-country"]')?.textContent)
+      .toBe(`${T.foreignStoredCountryLabel}: GB`)
+    const save = () => user.click(screen.getByRole('button', { name: T.foreignAddNumberSave }))
+    await save()
+    expect(await screen.findByText(T.foreignNumberRequired)).toBeTruthy()
+    expect(puts(calls)).toHaveLength(0)
+
+    await user.type(screen.getByLabelText(T.foreignNumberToAddLabel), ' SENTETIK-GB-1 ')
+    await save()
+    await waitFor(() => expect(puts(calls)).toHaveLength(1))
+    expect(probes(calls)[0].body).toEqual({ countryCode: 'GB', taxNumber: 'SENTETIK-GB-1' })
+    expect(puts(calls)[0].body).toEqual({ expectedVersion: '1', countryCode: 'GB', taxNumber: 'SENTETIK-GB-1' })
   })
 
   it('says a failed look-up out loud and still lets the user save with the explicit click', async () => {

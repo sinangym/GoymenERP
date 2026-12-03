@@ -315,7 +315,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // PR #1210 YOL-D46: 4 unbound-delegation facts renamed, ordinal-sorted (d9a78cff -> 2cda4c26).
                 // P2-c (YOL-D51): +3 Cari opening batch SQL facts, ordinal-sorted; value from guard_fingerprint.py (2cda4c26 -> 3182783c).
                 // P2-c2 (KIM-D62): +1 tax office SQL fact, ordinal-sorted; value from the guard output (3182783c -> 83a99178).
-                "641840f4b78dbdc7081c41e903babd1cbb06cbe573a74ebf88d05be242833b2c",
+                // P2-c2 (KIM-D73): +1 foreign tax identity SQL fact, ordinal-sorted; value from the guard output (83a99178 -> 641840f4).
+                // KIM-D77: +1 lone foreign country SQL fact, ordinal-sorted; value from the guard output (641840f4 -> f509120e).
+                "f509120ecb6f523e20887fc41dcc8bd334dfad4d9280df864630166c7175edd7",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -6952,6 +6954,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-c (YOL-D51): Down refuses while opening batches, source identities, tax offices or foreign identities exist (52541). K3 pending.
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs"] =
                     new("5c3693dc83bd02c2f1900af78939ef564d3ca9cdadec13d88aca81217b7bc6dd", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // KIM-D77: Down refuses while a Cari or an opening batch line keeps a foreign country without a tax number (52542). K3 pending.
+                ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203203019_AllowForeignTaxCountryWithoutNumber.cs"] =
+                    new("669534a6f302a68a2d2415789e9ece558e8fd9165dbd1259fca754f654f0429d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.
@@ -7371,7 +7376,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261123075528_AddPartyIbans.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261123075942_AddPartyGroupCompanyLink.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261129171245_RequireInactivePartyIbanEvidence.cs",
-                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs"
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203203019_AllowForeignTaxCountryWithoutNumber.cs"
                  })
             migrationSources.Add(path, File.ReadAllText(Path.Combine(repositoryRoot,
                 path.Replace('/', Path.DirectorySeparatorChar))));

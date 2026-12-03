@@ -120,10 +120,13 @@ export interface TaxIdentityView {
   }
   /** KIM-D62: the party's tax office, or null; changed directly with the update permission. */
   readonly taxOffice: string | null
-  /** KIM-D65: a foreign Cari's country (ISO alpha-2, never TR) and tax number, both or neither. */
+  /**
+   * KIM-D65/KIM-D77: a foreign Cari's country (ISO alpha-2, never TR) and, when known, its tax number; never a number
+   * without a country, both null for a domestic Cari.
+   */
   readonly foreignTaxCountryCode: string | null
   readonly foreignTaxNumber: string | null
-  /** KIM-D73: other cards of the ACTIVE company carrying the same country + number (a warning; empty when none stored). */
+  /** KIM-D73: other cards of the ACTIVE company carrying the same country + number (a warning; empty without a number). */
   readonly foreignDuplicates: readonly TaxDuplicate[]
 }
 
@@ -144,13 +147,17 @@ export interface ForeignTaxDuplicateCheck {
 }
 
 export type ForeignTaxIdentityCheck =
-  | { readonly ok: true; readonly countryCode: string; readonly taxNumber: string }
+  | { readonly ok: true; readonly countryCode: string; readonly taxNumber: string | null }
   | { readonly ok: false; readonly field: 'country' | 'number'; readonly message: string }
 
+/** KIM-D65/KIM-D77: numbers that stand in for a buyer on a document; never a Cari's (foreign) tax number. */
+export const TAX_IDENTITY_PLACEHOLDERS: readonly string[] = ['1111111111', '2222222222', '11111111111']
+
 /**
- * KIM-D73 the server's own rule (`Party.NormalizeForeignTaxIdentity`): both or neither, the country two Latin letters
- * other than TR (upper-cased), the number trimmed, at most 50 characters, no control character. The client check only
- * saves a round trip; the server refuses on its own (`validation_failed`).
+ * KIM-D73 with KIM-D77, the server's own rule (`Party.NormalizeForeignTaxIdentity`): the country is required, two Latin
+ * letters other than TR (upper-cased); the number is optional (blank = unknown, sent as null), trimmed, at most 50
+ * characters, no control character and never a placeholder. The client check only saves a round trip; the server
+ * refuses on its own (`validation_failed`).
  */
 export function checkForeignTaxIdentity(country: string, number: string): ForeignTaxIdentityCheck {
   const countryCode = country.trim().toUpperCase()
@@ -159,11 +166,14 @@ export function checkForeignTaxIdentity(country: string, number: string): Foreig
   if (!/^[A-Z]{2}$/.test(countryCode) || countryCode === 'TR') {
     return { ok: false, field: 'country', message: TAX_IDENTITY_TEXT.foreignCountryInvalid }
   }
-  if (taxNumber === '') return { ok: false, field: 'number', message: TAX_IDENTITY_TEXT.foreignNumberRequired }
+  if (taxNumber === '') return { ok: true, countryCode, taxNumber: null }
   if (taxNumber.length > FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH) {
     return { ok: false, field: 'number', message: TAX_IDENTITY_TEXT.foreignNumberTooLong }
   }
   if (/\p{Cc}/u.test(taxNumber)) return { ok: false, field: 'number', message: TAX_IDENTITY_TEXT.foreignNumberControl }
+  if (TAX_IDENTITY_PLACEHOLDERS.includes(taxNumber)) {
+    return { ok: false, field: 'number', message: TAX_IDENTITY_TEXT.foreignNumberPlaceholder }
+  }
   return { ok: true, countryCode, taxNumber }
 }
 
@@ -279,10 +289,11 @@ export function decodeTaxIdentityView(
     !(
       (raw.foreignTaxCountryCode === null && raw.foreignTaxNumber === null) ||
       (typeof raw.foreignTaxCountryCode === 'string' && /^[A-Z]{2}$/.test(raw.foreignTaxCountryCode) &&
-        raw.foreignTaxCountryCode !== 'TR' && isStoredText(raw.foreignTaxNumber, FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH))
+        raw.foreignTaxCountryCode !== 'TR' &&
+        (raw.foreignTaxNumber === null || isStoredText(raw.foreignTaxNumber, FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH)))
     ) ||
     foreignDuplicates === null ||
-    (raw.foreignTaxCountryCode === null && foreignDuplicates.length > 0) ||
+    (raw.foreignTaxNumber === null && foreignDuplicates.length > 0) ||
     foreignDuplicates.some((row) => row.partyId === expected.partyId)
   ) {
     return null
@@ -411,17 +422,25 @@ export const TAX_IDENTITY_TEXT = {
   taxOfficeTooLong: 'Vergi dairesi en çok 100 karakter olabilir.',
   taxOfficeNeedsNumber: 'Vergi dairesi, vergi/kimlik numarası girildikten sonra yazılabilir.',
   foreignIdentityLabel: 'Yabancı vergi kimliği',
+  foreignNumberUnknown: 'numara yok',
   foreignOpen: 'Yabancı vergi kimliği gir',
+  foreignAddNumberOpen: 'Yabancı vergi numarasını ekle',
   foreignCountryLabel: 'Ülke kodu (iki harf, ör. DE)',
-  foreignNumberLabel: 'Yabancı vergi numarası',
+  foreignStoredCountryLabel: 'Kayıtlı ülke',
+  foreignNumberLabel: 'Yabancı vergi numarası (bilinmiyorsa boş bırakın)',
+  foreignNumberToAddLabel: 'Yabancı vergi numarası',
   foreignSave: 'Yabancı vergi kimliğini kaydet',
+  foreignAddNumberSave: 'Numarayı kaydet',
   foreignSaved: 'Yabancı vergi kimliği kaydedildi.',
   foreignCountryRequired: 'Ülke kodunu girin.',
   foreignCountryInvalid: 'Ülke kodu TR dışında iki Latin harfi olmalıdır (ör. DE, FR).',
-  foreignNumberRequired: 'Yabancı vergi numarasını girin.',
+  foreignNumberRequired: 'Eklenecek yabancı vergi numarasını girin.',
   foreignNumberTooLong: 'Yabancı vergi numarası en çok 50 karakter olabilir.',
   foreignNumberControl: 'Yabancı vergi numarasında sekme veya satır sonu gibi görünmeyen karakter olamaz.',
-  foreignInvalid: 'Ülke kodu veya numara kabul edilmedi: ülke TR dışında iki harf, numara en çok 50 karakter olmalıdır.',
+  foreignNumberPlaceholder:
+    'Yer tutucu numara (1111111111 gibi) yazılamaz; numara bilinmiyorsa alanı boş bırakın.',
+  foreignInvalid:
+    'Ülke kodu veya numara kabul edilmedi: ülke TR dışında iki harf, numara en çok 50 karakter olmalı ve yer tutucu olmamalıdır.',
   foreignDuplicateTitle: 'Aynı yabancı vergi kimliği bu şirketin başka cari kartında da kayıtlı',
   foreignChangeNote:
     'Kayıtlı yabancı vergi kimliği doğrudan değiştirilemez; değişikliği ikinci bir yetkilinin onayını gerektirir.',

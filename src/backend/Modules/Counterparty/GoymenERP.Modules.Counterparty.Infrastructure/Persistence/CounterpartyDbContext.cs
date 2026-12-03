@@ -22,8 +22,18 @@ public sealed partial class CounterpartyDbContext(
     /// <summary>KIM-D62 (P2-c): a stored tax office is not blank.</summary>
     internal const string PartyTaxOfficeCheck = "[TaxOffice] IS NULL OR LEN(LTRIM(RTRIM([TaxOffice]))) > 0";
 
-    /// <summary>KIM-D65 (P2-c): both foreign identity columns or neither; the country is two upper-case letters, never TR.</summary>
+    /// <summary>
+    /// KIM-D65 (P2-c) with KIM-D77: no foreign number without a country; the country is two upper-case letters, never TR;
+    /// a stored number is not blank. The country alone (number unknown) is allowed.
+    /// </summary>
     internal const string PartyForeignTaxIdentityCheck =
+        "([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL "
+        + "AND ([ForeignTaxNumber] IS NULL OR LEN(LTRIM(RTRIM([ForeignTaxNumber]))) > 0) "
+        + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' "
+        + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')";
+
+    /// <summary>KIM-D65 (P2-c), as it stood before KIM-D77: both foreign identity columns or neither.</summary>
+    internal const string PartyForeignTaxIdentityPairCheck =
         "([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL "
         + "AND [ForeignTaxNumber] IS NOT NULL AND LEN(LTRIM(RTRIM([ForeignTaxNumber]))) > 0 "
         + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' "
@@ -1195,9 +1205,11 @@ public sealed partial class CounterpartyDbContext(
     }
 
     /// <summary>
-    /// KIM-D73: the first entry of a foreign tax identity. Only a party that carried NONE may receive one here, and only
-    /// with both values; a stored foreign identity is never replaced or cleared in this slice (its change needs a second
-    /// person's approval, which is a separate path).
+    /// KIM-D73 with KIM-D77: the first entry of a foreign tax identity. A party that carried no foreign number may receive
+    /// here its country (with or without a number), or a number for the country it already carries (the unchanged country
+    /// alone is the command's no-op, guarded by the version predicate); a stored country or number is never replaced or
+    /// cleared in this slice (its change needs a second person's approval, which is a separate path), and a number never
+    /// comes without a country.
     /// </summary>
     private static bool IsForeignTaxIdentityFirstEntry(
         Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry)
@@ -1205,12 +1217,13 @@ public sealed partial class CounterpartyDbContext(
         var modified = entry.Properties.Where(property => property.IsModified)
             .Select(property => property.Metadata.Name)
             .ToArray();
-        return modified.Contains(nameof(Party.ForeignTaxCountryCode), StringComparer.Ordinal)
-            && modified.Contains(nameof(Party.ForeignTaxNumber), StringComparer.Ordinal)
-            && entry.Property(x => x.ForeignTaxCountryCode).OriginalValue is null
+        var originalCountry = entry.Property(x => x.ForeignTaxCountryCode).OriginalValue;
+        var country = entry.Entity.ForeignTaxCountryCode;
+        return (modified.Contains(nameof(Party.ForeignTaxCountryCode), StringComparer.Ordinal)
+                || modified.Contains(nameof(Party.ForeignTaxNumber), StringComparer.Ordinal))
             && entry.Property(x => x.ForeignTaxNumber).OriginalValue is null
-            && entry.Entity.ForeignTaxCountryCode is not null
-            && entry.Entity.ForeignTaxNumber is not null
+            && country is not null
+            && (originalCountry is null || string.Equals(originalCountry, country, StringComparison.Ordinal))
             && modified.All(name => MutableForeignTaxIdentityPartyProperties.Contains(name, StringComparer.Ordinal));
     }
 

@@ -329674,7 +329674,10 @@
             "type": "string"
           },
           "taxNumber": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false

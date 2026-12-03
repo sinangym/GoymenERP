@@ -11,9 +11,11 @@
  *  - DECIDE (approve / reject) someone else's pending request.
  *  - KIM-D62/D65: READ the tax office and a foreign Cari's country + tax number; with the update permission and a stored
  *    number, SET, CHANGE or CLEAR the tax office directly (no maker-checker: it is not a CARI-DEC-004 critical field).
- *  - KIM-D73: with the update permission and NO stored foreign identity, ENTER a foreign country + tax number "as the
+ *  - KIM-D73: with the update permission and NO stored foreign number, ENTER a foreign country + tax number "as the
  *    VKN": the same company's other cards carrying the pair are looked up first and shown as a WARNING that never
- *    blocks. A stored foreign identity is never changed here (its change needs a second person's approval).
+ *    blocks. KIM-D77: the country is required and the number optional (blank when unknown, never a placeholder); a card
+ *    carrying a lone country may add its number here. A stored country or number is never changed here (its change
+ *    needs a second person's approval).
  *
  * What is offered comes from the read's `viewer` block, measured by the server for this actor and company; the server
  * re-authorizes every command anyway. Every command carries one Idempotency-Key per attempt: an answer the client
@@ -346,11 +348,12 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
           )}
         </p>
       ) : null}
-      {view.foreignTaxCountryCode !== null && view.foreignTaxNumber !== null ? (
+      {view.foreignTaxCountryCode !== null ? (
         <p>
           <span className={styles.muted}>{T.foreignIdentityLabel}: </span>
           <span className={styles.value} data-foreign-tax-identity={view.foreignTaxCountryCode}>
-            {view.foreignTaxCountryCode} {view.foreignTaxNumber}
+            {view.foreignTaxCountryCode}{' '}
+            {view.foreignTaxNumber ?? <span data-foreign-tax-number="none">({T.foreignNumberUnknown})</span>}
           </span>
         </p>
       ) : null}
@@ -445,17 +448,18 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
         <p className={styles.muted} data-state="tax-office-needs-number">{T.taxOfficeNeedsNumber}</p>
       ) : null}
 
-      {view.viewer.canUpdate && view.foreignTaxCountryCode === null ? (
+      {view.viewer.canUpdate && view.foreignTaxNumber === null ? (
         <ForeignIdentityForm
           key={`foreign:${formKey}`}
           busy={attempt.phase === 'submitting'}
           locked={unresolved}
           partyId={partyId}
+          storedCountry={view.foreignTaxCountryCode}
           probeDuplicates={probeForeignDuplicates}
           onSend={(countryCode, taxNumber) =>
             run(
               'foreign-enter',
-              `foreign-enter:${countryCode}:${taxNumber}:${view.version}`,
+              `foreign-enter:${countryCode}:${taxNumber ?? ''}:${view.version}`,
               (context) => enterForeignTaxIdentity(context, partyId, view.version, countryCode, taxNumber),
               T.foreignSaved,
             )
@@ -751,22 +755,26 @@ function TaxOfficeForm({
 }
 
 /**
- * KIM-D73: country + number, checked as the server stores them, then the same company's other cards carrying the pair
- * are looked up. A warning never blocks: it asks for one more, explicit click; a failed look-up is said out loud and
- * asks for the same click. Collapsed until opened, so a domestic card is not crowded by it.
+ * KIM-D73 with KIM-D77: the country (required) and, when known, the number, checked as the server stores them; with a
+ * number the same company's other cards carrying the pair are looked up first (a country alone warns about nothing). A
+ * warning never blocks: it asks for one more, explicit click; a failed look-up is said out loud and asks for the same
+ * click. A card that already carries a lone country only adds the number here (its country is shown, not edited: a
+ * different country needs a second person's approval). Collapsed until opened, so a domestic card is not crowded by it.
  */
 function ForeignIdentityForm({
   busy,
   locked,
   partyId,
+  storedCountry,
   probeDuplicates,
   onSend,
 }: {
   readonly busy: boolean
   readonly locked: boolean
   readonly partyId: string
+  readonly storedCountry: string | null
   readonly probeDuplicates: ForeignDuplicateProbe
-  readonly onSend: (countryCode: string, taxNumber: string) => Promise<boolean>
+  readonly onSend: (countryCode: string, taxNumber: string | null) => Promise<boolean>
 }) {
   const [open, setOpen] = useState(false)
   const [country, setCountry] = useState('')
@@ -785,7 +793,7 @@ function ForeignIdentityForm({
     return (
       <div className={styles.actions}>
         <button type="button" className={styles.button} disabled={locked} onClick={() => setOpen(true)}>
-          {T.foreignOpen}
+          {storedCountry === null ? T.foreignOpen : T.foreignAddNumberOpen}
         </button>
       </div>
     )
@@ -797,13 +805,22 @@ function ForeignIdentityForm({
   }
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    const check = checkForeignTaxIdentity(country, number)
+    const check = checkForeignTaxIdentity(storedCountry ?? country, number)
     if (!check.ok) {
       setFieldError({ field: check.field, message: check.message })
       setWarning(null)
       return
     }
+    if (storedCountry !== null && check.taxNumber === null) {
+      setFieldError({ field: 'number', message: T.foreignNumberRequired })
+      setWarning(null)
+      return
+    }
     setFieldError(null)
+    if (check.taxNumber === null) {
+      await onSend(check.countryCode, null)
+      return
+    }
     const pair = `${check.countryCode} ${check.taxNumber}`
     if (warning === null || warning.pair !== pair) {
       setChecking(true)
@@ -828,22 +845,31 @@ function ForeignIdentityForm({
   const numberError = fieldError?.field === 'number' ? fieldError.message : null
   return (
     <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate data-state="foreign-tax-identity-form">
-      <label htmlFor={countryId}>{T.foreignCountryLabel}</label>
-      <input
-        id={countryId}
-        autoComplete="off"
-        maxLength={8}
-        value={country}
-        aria-invalid={countryError !== null}
-        aria-describedby={countryError !== null ? `${countryId}-error` : undefined}
-        onChange={(e) => edit(() => setCountry(e.target.value))}
-      />
+      {storedCountry === null ? (
+        <>
+          <label htmlFor={countryId}>{T.foreignCountryLabel}</label>
+          <input
+            id={countryId}
+            autoComplete="off"
+            maxLength={8}
+            value={country}
+            aria-invalid={countryError !== null}
+            aria-describedby={countryError !== null ? `${countryId}-error` : undefined}
+            onChange={(e) => edit(() => setCountry(e.target.value))}
+          />
+        </>
+      ) : (
+        <p data-state="foreign-tax-identity-stored-country">
+          <span className={styles.muted}>{T.foreignStoredCountryLabel}: </span>
+          <span className={styles.value}>{storedCountry}</span>
+        </p>
+      )}
       {countryError !== null ? (
         <p id={`${countryId}-error`} className={styles.error} role="alert">
           {countryError}
         </p>
       ) : null}
-      <label htmlFor={numberId}>{T.foreignNumberLabel}</label>
+      <label htmlFor={numberId}>{storedCountry === null ? T.foreignNumberLabel : T.foreignNumberToAddLabel}</label>
       <input
         id={numberId}
         autoComplete="off"
@@ -871,7 +897,15 @@ function ForeignIdentityForm({
       )}
       <div className={styles.actions}>
         <button type="submit" className={styles.button} disabled={busy || locked || checking}>
-          {checking ? T.checking : busy ? T.sending : warning !== null ? T.saveAnyway : T.foreignSave}
+          {checking
+            ? T.checking
+            : busy
+              ? T.sending
+              : warning !== null
+                ? T.saveAnyway
+                : storedCountry === null
+                  ? T.foreignSave
+                  : T.foreignAddNumberSave}
         </button>
         <button type="button" className={styles.button} disabled={busy || locked} onClick={() => setOpen(false)}>
           {T.cancel}

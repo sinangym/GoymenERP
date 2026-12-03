@@ -112,8 +112,9 @@ Dayanak: YOL-D51, YOL-D54, YOL-D55, YOL-D61, KIM-D60, KIM-D61, KIM-D62, KIM-D65
 - Şablon (`contracts/migration/opening-templates-v1.json`, `counterparties`): 20 kolon; `code` kolonu yoktur, cari kodunu
   ERP üretir (KIM-D60). Eski programın cari kodu `integrationCode` ile gelir ve şirket hesabının
   `ExternalIntegrationCode` alanına yazılır; şirket içinde tekildir (filtreli tekil indeks). Yer tutucu VKN/TCKN
-  (`1111111111`, `2222222222`, `11111111111`) satırı reddedilir; yurt dışı cari `foreignCountryCode` + `foreignTaxNumber`
-  ile gelir (TR yazılamaz; KIM-D65). `taxOffice` yalnız vergi kimliği olan satırda yazılır (KIM-D62).
+  (`1111111111`, `2222222222`, `11111111111`) satırı reddedilir; yurt dışı cari `foreignCountryCode` ile gelir (TR
+  yazılamaz; KIM-D65), `foreignTaxNumber` varsa yazılır, bilinmiyorsa boş kalır ve yer tutucu numara reddedilir
+  (KIM-D77). `taxOffice` yalnız vergi kimliği olan satırda yazılır (KIM-D62).
 - Plan (önizleme = onaydaki yeniden planlama): satırlar vergi kimliğine göre gruplanır; VKN'siz satır kendi grubudur.
   Grup başına eylem: **Create** (yeni cari), **Link** (kayıtlı cari bu şirkete bağlanır), **Map** (cari bu şirkette zaten
   kayıtlı; kaynak kimliği ve entegrasyon kodu mevcut hesaba eşlenir, eksik roller audit'li eklenir). Unvan/tür/vergi

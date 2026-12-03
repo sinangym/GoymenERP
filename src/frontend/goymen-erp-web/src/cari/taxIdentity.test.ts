@@ -8,6 +8,8 @@ import {
   decodeTaxIdentityView,
   isValidTckn,
   isValidVkn,
+  TAX_IDENTITY_PLACEHOLDERS,
+  TAX_IDENTITY_TEXT,
   taxProblemCodeOf,
 } from './taxIdentity'
 
@@ -115,6 +117,10 @@ describe('AT-009 decoders are strict and bound to the request', () => {
     expect(decoded?.foreignTaxCountryCode).toBe('DE')
     expect(decoded?.foreignTaxNumber).toBe('SENTETIK-DE-1')
     expect(decodeTaxIdentityView(view(), bound)?.taxOffice).toBeNull()
+    // KIM-D77: the country alone (number unknown) is a stored state.
+    const lone = decodeTaxIdentityView(view({ foreignTaxCountryCode: 'DE', foreignTaxNumber: null }), bound)
+    expect(lone?.foreignTaxCountryCode).toBe('DE')
+    expect(lone?.foreignTaxNumber).toBeNull()
     for (const malformed of [
       { taxOffice: undefined },
       { taxOffice: '' },
@@ -123,7 +129,8 @@ describe('AT-009 decoders are strict and bound to the request', () => {
       { taxOffice: 7 },
       { foreignTaxCountryCode: 'TR', foreignTaxNumber: 'SENTETIK-1' },
       { foreignTaxCountryCode: 'de', foreignTaxNumber: 'SENTETIK-1' },
-      { foreignTaxCountryCode: 'DE', foreignTaxNumber: null },
+      { foreignTaxCountryCode: 'DE', foreignTaxNumber: '' },
+      { foreignTaxCountryCode: 'DE', foreignTaxNumber: ' SENTETIK-1' },
       { foreignTaxCountryCode: null, foreignTaxNumber: 'SENTETIK-1' },
       { foreignTaxCountryCode: 'DE', foreignTaxNumber: 'S'.repeat(51) },
     ]) {
@@ -188,9 +195,19 @@ describe('KIM-D73 foreign tax identity rule and decoders', () => {
     expect(checkForeignTaxIdentity('TR', '1234567890')).toMatchObject({ ok: false, field: 'country' })
     expect(checkForeignTaxIdentity('D1', 'SENTETIK-1')).toMatchObject({ ok: false, field: 'country' })
     expect(checkForeignTaxIdentity('DEU', 'SENTETIK-1')).toMatchObject({ ok: false, field: 'country' })
-    expect(checkForeignTaxIdentity('DE', '   ')).toMatchObject({ ok: false, field: 'number' })
+    // KIM-D77: the number is optional (blank = unknown, sent as null) and never a placeholder.
+    expect(checkForeignTaxIdentity(' de ', '   ')).toEqual({ ok: true, countryCode: 'DE', taxNumber: null })
+    expect(checkForeignTaxIdentity('  ', '   ')).toMatchObject({ ok: false, field: 'country' })
     expect(checkForeignTaxIdentity('DE', 'S'.repeat(51))).toMatchObject({ ok: false, field: 'number' })
     expect(checkForeignTaxIdentity('DE', 'SENTETIK\t1')).toMatchObject({ ok: false, field: 'number' })
+    for (const placeholder of TAX_IDENTITY_PLACEHOLDERS) {
+      expect(checkForeignTaxIdentity('GB', ` ${placeholder} `)).toEqual({
+        ok: false,
+        field: 'number',
+        message: TAX_IDENTITY_TEXT.foreignNumberPlaceholder,
+      })
+    }
+    expect(TAX_IDENTITY_PLACEHOLDERS).toEqual(['1111111111', '2222222222', '11111111111'])
   })
 
   it('carries the foreign duplicate warning only beside a stored pair and never names the card itself', () => {
@@ -199,6 +216,10 @@ describe('KIM-D73 foreign tax identity rule and decoders', () => {
     expect(decodeTaxIdentityView(view({ foreignDuplicates: undefined }), bound)).toBeNull()
     expect(decodeTaxIdentityView(view({ foreignDuplicates: null }), bound)).toBeNull()
     expect(decodeTaxIdentityView(view({ foreignDuplicates: [row] }), bound)).toBeNull()
+    // KIM-D77: a lone country warns about nothing; a duplicate beside it is not the server's answer.
+    expect(
+      decodeTaxIdentityView(view({ foreignTaxCountryCode: 'DE', foreignTaxNumber: null, foreignDuplicates: [row] }), bound),
+    ).toBeNull()
     expect(decodeTaxIdentityView(view({ ...stored, foreignDuplicates: [{ ...row, partyId: PARTY }] }), bound)).toBeNull()
     expect(decodeTaxIdentityView(view({ ...stored, foreignDuplicates: [{ ...row, accountIsActive: 'yes' }] }), bound)).toBeNull()
   })

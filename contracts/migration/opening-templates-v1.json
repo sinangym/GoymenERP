@@ -71,13 +71,13 @@
           "name": "foreignCountryCode",
           "type": "iso3166-alpha2",
           "required": false,
-          "description": "Yurt dışı carinin ülkesi (TR olamaz); foreignTaxNumber ile birlikte doldurulur (KIM-D65)."
+          "description": "Yurt dışı carinin ülkesi (TR olamaz); yurt dışı caride zorunludur, foreignTaxNumber yalnız bununla yazılır (KIM-D65, KIM-D77)."
         },
         {
           "name": "foreignTaxNumber",
           "type": "text",
           "required": false,
-          "description": "Yurt dışı carinin kendi ülkesindeki vergi numarası; foreignCountryCode ile birlikte doldurulur."
+          "description": "Yurt dışı carinin kendi ülkesindeki vergi numarası; varsa yazılır, bilinmiyorsa boş kalır. Yer tutucu (1111111111 gibi) kabul edilmez (KIM-D77)."
         },
         {
           "name": "roles",

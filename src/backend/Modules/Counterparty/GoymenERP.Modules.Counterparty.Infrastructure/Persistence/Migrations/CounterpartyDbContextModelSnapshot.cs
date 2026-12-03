@@ -568,7 +568,7 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Parties_Code_Format", "LEFT([Code], 4) COLLATE Latin1_General_100_BIN2 = N'CAR-' AND SUBSTRING([Code], 5, 28) COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND TRY_CONVERT(bigint, SUBSTRING([Code], 5, 28)) IS NOT NULL AND ((LEN([Code]) = 10 AND TRY_CONVERT(bigint, SUBSTRING([Code], 5, 28)) BETWEEN 1 AND 999999) OR (LEN([Code]) > 10 AND SUBSTRING([Code], 5, 1) <> N'0' AND TRY_CONVERT(bigint, SUBSTRING([Code], 5, 28)) >= 1000000))");
 
-                            t.HasCheckConstraint("CK_Parties_ForeignTaxIdentity", "([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL AND [ForeignTaxNumber] IS NOT NULL AND LEN(LTRIM(RTRIM([ForeignTaxNumber]))) > 0 AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')");
+                            t.HasCheckConstraint("CK_Parties_ForeignTaxIdentity", "([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL AND ([ForeignTaxNumber] IS NULL OR LEN(LTRIM(RTRIM([ForeignTaxNumber]))) > 0) AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')");
 
                             t.HasCheckConstraint("CK_Parties_Kind", "[Kind] IN (N'LegalEntity', N'NaturalPerson')");
 
@@ -1038,7 +1038,7 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_OpeningBatchLines_TaxIdentityNumber", "[TaxIdentityNumber] IS NULL OR (LEN([TaxIdentityNumber]) IN (10, 11) AND DATALENGTH([TaxIdentityNumber]) = LEN([TaxIdentityNumber]) AND [TaxIdentityNumber] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%')");
 
-                            t.HasCheckConstraint("CK_OpeningBatchLines_Text", "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN(LTRIM(RTRIM([LegalName]))) > 0 AND ([TaxOffice] IS NULL OR [TaxIdentityNumber] IS NOT NULL) AND (([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL AND [ForeignTaxNumber] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_OpeningBatchLines_Text", "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN(LTRIM(RTRIM([LegalName]))) > 0 AND ([TaxOffice] IS NULL OR [TaxIdentityNumber] IS NOT NULL) AND ([ForeignTaxNumber] IS NULL OR [ForeignTaxCountryCode] IS NOT NULL)");
                         });
                 });
 

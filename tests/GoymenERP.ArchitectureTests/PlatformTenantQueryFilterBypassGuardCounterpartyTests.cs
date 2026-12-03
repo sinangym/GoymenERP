@@ -29,7 +29,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // guard output (5ca33ae1… -> ec8e8846…).
         // P2-c2 (KIM-D73): the foreign tax identity first-entry rule in the write guard; tenant filters unchanged; value
         // from the guard output (ec8e8846… -> cef5a4b6…).
-        "cef5a4b67376baa90bf03381b4505416b660555f3fc6a6c0c5e64bc23904cea7";
+        // KIM-D77: the foreign identity checks admit a country without a number (the pair checks stay for Down) and
+        // the first-entry rule lets a number join a stored lone country; tenant filters unchanged; value from the guard
+        // output (cef5a4b6… -> 8ad96c97…).
+        "8ad96c9753970a89a0818cf53346eaf70edec7beffbcf9b9f0af86028daf0c7e";
     private const string ReviewedCounterpartyPurchasingRecordPartyDisplaySourcePath =
         "src/backend/Modules/Counterparty/"
         + "GoymenERP.Modules.Counterparty.Infrastructure/Persistence/"

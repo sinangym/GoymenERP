@@ -244,13 +244,16 @@ export function checkForeignTaxIdentityDuplicates(
   )
 }
 
-/** KIM-D73 first entry while the party carries none; `expectedVersion` is the PARTY version of the read. */
+/**
+ * KIM-D73 first entry while the party carries no foreign number; `expectedVersion` is the PARTY version of the read.
+ * KIM-D77: `taxNumber` is null when unknown (the country alone), and may later be added to the stored country.
+ */
 export function enterForeignTaxIdentity(
   context: CommandContext,
   partyId: string,
   expectedVersion: string,
   countryCode: string,
-  taxNumber: string,
+  taxNumber: string | null,
   signal?: AbortSignal,
 ): Promise<CommandOutcome<null>> {
   return putVersionedCommand(
