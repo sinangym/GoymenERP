@@ -2,10 +2,10 @@
   "version": "1.0",
   "source_commit": "01822f12dfb67e8fb80d3763f78ee101a70b8e10",
   "source_path": "src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs",
-  "count": 317,
+  "count": 318,
   "critical_count": 17,
-  "company_wide_count": 302,
-  "role_matrix_rows": 317,
+  "company_wide_count": 303,
+  "role_matrix_rows": 318,
   "original_matrix_rows": 306,
   "added_proposal_rows": [
     "counterparty.parties.group-company-link.update",
@@ -15591,6 +15591,63 @@
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
       "notes": "Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+    },
+    {
+      "permission": "counterparty.opening-batches.approve",
+      "constant": "CounterpartyOpeningBatchesApprove",
+      "critical": false,
+      "company_wide_only": true,
+      "role_proposals": {},
+      "proposal_status": "YOK",
+      "evidence": {
+        "backend": {
+          "occurrences": 11,
+          "locations": [
+            "src/backend/GoymenERP.Api/Endpoints/CounterpartyEndpoints.OpeningBatches.cs:18",
+            "src/backend/GoymenERP.Api/Endpoints/CounterpartyEndpoints.OpeningBatches.cs:172",
+            "src/backend/GoymenERP.Api/Endpoints/CounterpartyEndpoints.OpeningBatches.cs:204",
+            "src/backend/GoymenERP.Api/Endpoints/CounterpartyEndpoints.OpeningBatches.cs:232",
+            "src/backend/GoymenERP.Api/Endpoints/CounterpartyEndpoints.OpeningBatches.cs:270",
+            "src/backend/GoymenERP.Api/Endpoints/CounterpartyEndpoints.OpeningBatches.cs:286",
+            "src/backend/GoymenERP.Api/Endpoints/CounterpartyEndpoints.OpeningBatches.cs:290",
+            "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Application/Contracts/CounterpartyOpeningBatchContractsV1.cs:53",
+            "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Application/Contracts/CounterpartyOpeningBatchContractsV1.cs:299",
+            "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyOpeningBatchService.cs:25",
+            "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/CounterpartyOpeningBatchService.cs:56"
+          ]
+        },
+        "frontend": {
+          "occurrences": 0,
+          "locations": []
+        },
+        "test": {
+          "occurrences": 12,
+          "locations": [
+            "tests/GoymenERP.Api.IntegrationTests/CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests.cs:372",
+            "tests/GoymenERP.Api.IntegrationTests/CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests.cs:374",
+            "tests/GoymenERP.Api.IntegrationTests/ShellCapabilityAcceptanceTests.cs:71",
+            "tests/GoymenERP.Api.IntegrationTests/ShellCapabilityAcceptanceTests.cs:206",
+            "tests/GoymenERP.ArchitectureTests/C01E2eActivationBoundaryTests.cs:20",
+            "tests/GoymenERP.Counterparty.UnitTests/CounterpartyShellCapabilityProviderContractTests.cs:341",
+            "tests/GoymenERP.Counterparty.UnitTests/CounterpartyShellCapabilityProviderContractTests.cs:344",
+            "tests/GoymenERP.Identity.UnitTests/CounterpartyOpeningBatchPermissionRegistrationTests.cs:22",
+            "tests/GoymenERP.Identity.UnitTests/CounterpartyOpeningBatchPermissionRegistrationTests.cs:30",
+            "tests/GoymenERP.Identity.UnitTests/CounterpartyOpeningBatchPermissionRegistrationTests.cs:31",
+            "tests/GoymenERP.Identity.UnitTests/CounterpartyOpeningBatchPermissionRegistrationTests.cs:32",
+            "tests/GoymenERP.Identity.UnitTests/CounterpartyOpeningBatchPermissionRegistrationTests.cs:33"
+          ]
+        },
+        "capability": {
+          "occurrences": 2,
+          "locations": [
+            "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Shell/CounterpartyShellCapabilityProvider.cs:44",
+            "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Shell/CounterpartyShellCapabilityProvider.cs:125"
+          ]
+        }
+      },
+      "semantic_authorization": "NOT_VERIFIED",
+      "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
+      "notes": "P2-c (YOL-D51): registered only; no role proposal or grant. Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
     },
     {
       "permission": "work.delegations.manage",
