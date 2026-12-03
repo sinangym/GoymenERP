@@ -77,7 +77,10 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
             new CounterpartyTaxIdentityViewer(
                 canUpdate,
                 canApprove,
-                pending is not null && pending.IsRequestedBy(actorId)));
+                pending is not null && pending.IsRequestedBy(actorId)),
+            party.TaxOffice,
+            party.ForeignTaxCountryCode,
+            party.ForeignTaxNumber);
     }
 
     public async Task<CounterpartyTaxIdentityDuplicateCheck> CheckCreateTaxIdentityDuplicatesAsync(
@@ -644,6 +647,9 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
             CounterpartyCommandResult.TaxIdentitySelfDecision => Problem(result, 409,
                 "Kendi talebinizi karara bağlayamazsınız.",
                 "Vergi/kimlik numarası değişikliğini talebi açan kişiden farklı bir yetkili onaylamalı veya reddetmelidir."),
+            CounterpartyCommandResult.TaxOfficeRequiresTaxIdentity => Problem(result, 409,
+                "Vergi/kimlik numarası yok.",
+                "Vergi dairesi yalnız vergi/kimlik numarası olan cariye yazılır; önce numarayı girin."),
             _ => throw new InvalidOperationException($"AT-009 ret sonucu değil: {result}."),
         };
 

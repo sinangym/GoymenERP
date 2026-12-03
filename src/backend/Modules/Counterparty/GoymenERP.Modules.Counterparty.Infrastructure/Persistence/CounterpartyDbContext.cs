@@ -685,6 +685,32 @@ public sealed partial class CounterpartyDbContext(
         entity.HasKey(x => x.Id);
     }
 
+    private int taxOfficeEditPermits;
+
+    /// <summary>
+    /// KIM-D62: the tax office edit command opens this scope around its single save; only inside it may a stored tax office
+    /// be replaced or cleared. Every other path (the opening batch) only fills a blank one.
+    /// </summary>
+    internal IDisposable PermitTaxOfficeEdit()
+    {
+        taxOfficeEditPermits++;
+        return new TaxOfficeEditPermit(this);
+    }
+
+    private sealed class TaxOfficeEditPermit(CounterpartyDbContext owner) : IDisposable
+    {
+        private bool disposed;
+
+        public void Dispose()
+        {
+            if (!disposed)
+            {
+                disposed = true;
+                owner.taxOfficeEditPermits--;
+            }
+        }
+    }
+
     private void ApplyWriteGuards()
     {
         CounterpartyAuditEventTenantGuard.Validate(this, companyContext);
@@ -707,7 +733,7 @@ public sealed partial class CounterpartyDbContext(
             if (entry.State == EntityState.Modified
                 && !IsTaxIdentityOnlyPartyChange(entry)
                 && !IsTradeNameOnlyPartyChange(entry)
-                && !IsTaxOfficeFillPartyChange(entry)
+                && !IsTaxOfficeOnlyPartyChange(entry, taxOfficeEditPermits > 0)
                 && !IsGroupCompanyOnlyPartyChange(entry)
                 && !IsLegalNameOnlyPartyChange(entry)
                 && !IsMergedPartyChange(entry)
@@ -1042,7 +1068,7 @@ public sealed partial class CounterpartyDbContext(
         nameof(Party.RowVersion),
     ];
 
-    /// <summary>KIM-D62 (P2-c): an opening batch fills a blank tax office and touches only these.</summary>
+    /// <summary>KIM-D62: the opening batch fill and the tax office edit touch only these.</summary>
     private static readonly string[] MutableTaxOfficePartyProperties =
     [
         nameof(Party.TaxOffice),
@@ -1143,17 +1169,17 @@ public sealed partial class CounterpartyDbContext(
     }
 
     /// <summary>
-    /// KIM-D62 (P2-c): an opening batch fills a blank tax office (<see cref="Party.FillBlankTaxOffice"/>); a stored value is
-    /// never replaced through this path.
+    /// KIM-D62: a tax-office-only change. An opening batch fills a blank tax office (<see cref="Party.FillBlankTaxOffice"/>);
+    /// a stored value is replaced or cleared only inside <see cref="PermitTaxOfficeEdit"/> (the audited edit command).
     /// </summary>
-    private static bool IsTaxOfficeFillPartyChange(
-        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry)
+    private static bool IsTaxOfficeOnlyPartyChange(
+        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry, bool editPermitted)
     {
         var modified = entry.Properties.Where(property => property.IsModified)
             .Select(property => property.Metadata.Name)
             .ToArray();
         return modified.Contains(nameof(Party.TaxOffice), StringComparer.Ordinal)
-            && entry.Property(x => x.TaxOffice).OriginalValue is null
+            && (editPermitted || entry.Property(x => x.TaxOffice).OriginalValue is null)
             && modified.All(name => MutableTaxOfficePartyProperties.Contains(name, StringComparer.Ordinal));
     }
 

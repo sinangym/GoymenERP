@@ -21,7 +21,7 @@ public sealed class CounterpartyFinanceOfficialInvoiceCustomerPortV1Tests
         var company = CompanyContext(); var user = new User();
         var port = new CounterpartyFinanceOfficialInvoiceCustomerPortV1(company, user, new Owner(Detail()));
         Assert.Equal(ReadOutcome.Found, await port.CheckCompanyPartyAsync(Context(), Party, default));
-        var foreign = Detail() with { CompanyAccounts = [new(Account, Guid.NewGuid(), PartyRole.Customer, true, "4")] };
+        var foreign = Detail() with { CompanyAccounts = [new(Account, Guid.NewGuid(), PartyRole.Customer, true, "4", null)] };
         Assert.Equal(ReadOutcome.NotFound, await new CounterpartyFinanceOfficialInvoiceCustomerPortV1(company, user, new Owner(foreign))
             .CheckCompanyPartyAsync(Context(), Party, default));
         Assert.Equal(ReadOutcome.Unavailable, await new CounterpartyFinanceOfficialInvoiceCustomerPortV1(company, user, new Owner(Detail() with { Version = "invalid" }))
@@ -47,7 +47,7 @@ public sealed class CounterpartyFinanceOfficialInvoiceCustomerPortV1Tests
         public void Set(Guid value) => CompanyId = value;
     }
     private static CounterpartyDetailView Detail() => new(Party, "SENTETIK-1", PartyKind.LegalEntity,
-        "SENTETIK kaynak cari", null, false, "3", [new(Account, Company, PartyRole.None, false, "4")]);
+        "SENTETIK kaynak cari", null, false, "3", [new(Account, Company, PartyRole.None, false, "4", null)]);
     private sealed class Owner(CounterpartyDetailView? value) : ICounterpartyReadService
     {
         public Action? DuringRead { get; init; }

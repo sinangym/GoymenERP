@@ -73,6 +73,7 @@ function taxView(over: Record<string, unknown> = {}) {
     pendingChange: null,
     lastDecidedChange: null,
     viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false },
+    taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null,
     ...over,
   }
 }
@@ -262,6 +263,7 @@ describe('AT-009 VKN/TCKN on the Cari card', () => {
           kind: 'vkn',
           pendingChange,
           viewer: { canUpdate: true, canApprove: true, isRequesterOfPending: true },
+          taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null,
         }),
       ),
     )
@@ -285,6 +287,7 @@ describe('AT-009 VKN/TCKN on the Cari card', () => {
             kind: 'vkn',
             pendingChange,
             viewer: { canUpdate: false, canApprove: true, isRequesterOfPending: false },
+            taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null,
           }),
         )
       }
@@ -410,4 +413,101 @@ it('retains the native result but never calls a departed caller after unmount wh
  await userEvent.click(screen.getByRole('button',{name:TAX_IDENTITY_TEXT.save}));await waitFor(()=>expect(puts(calls)).toHaveLength(1))
  mounted.unmount();await act(async()=>{resolve(noContent());await response})
  expect(onApplied).not.toHaveBeenCalled()
+})
+
+describe('KIM-D62/D65 tax office and foreign identity on the Cari card', () => {
+  it('shows the stored tax office and the foreign identity, and saves a trimmed tax office under its own command', async () => {
+    let office: string | null = 'SENTETIK Kadıköy VD'
+    let version = 2
+    const calls = install((call) => {
+      if (call.method === 'GET') {
+        return json(taxView({
+          version: String(version), taxIdentityNumber: '1234567890', kind: 'vkn', taxOffice: office,
+          foreignTaxCountryCode: 'DE', foreignTaxNumber: 'SENTETIK-DE-1',
+        }))
+      }
+      office = (call.body as { taxOffice: string | null }).taxOffice
+      version += 1
+      return noContent()
+    })
+    renderPanel()
+    const user = userEvent.setup()
+
+    await waitFor(() => expect(document.querySelector('[data-tax-office="SENTETIK Kadıköy VD"]')).not.toBeNull())
+    expect(document.querySelector('[data-foreign-tax-identity="DE"]')?.textContent).toBe('DE SENTETIK-DE-1')
+    const input = screen.getByLabelText('Vergi dairesi (boş bırakılırsa silinir)')
+    const save = screen.getByRole('button', { name: 'Vergi dairesini kaydet' })
+    // The stored value is not a change: nothing to send.
+    expect((save as HTMLButtonElement).disabled).toBe(true)
+
+    await user.clear(input)
+    await user.type(input, '  SENTETIK Moda VD  ')
+    await user.click(screen.getByRole('button', { name: 'Vergi dairesini kaydet' }))
+    await waitFor(() => expect(puts(calls)).toHaveLength(1))
+    const [put] = puts(calls)
+    expect(put.url).toBe(`/api/v1/counterparties/${PARTY}/tax-office`)
+    expect(put.body).toEqual({ expectedVersion: '2', taxOffice: 'SENTETIK Moda VD' })
+    expect(put.headers['Idempotency-Key']).toMatch(/\S/)
+    expect(put.headers['X-Company-Id']).toBe(COMPANY)
+    expect(await screen.findByText('Vergi dairesi kaydedildi.')).toBeTruthy()
+    // The re-read, not the request, is what the card shows.
+    await waitFor(() => expect(document.querySelector('[data-tax-office="SENTETIK Moda VD"]')).not.toBeNull())
+  })
+
+  it('clears with a blank field and refuses an over-long value on the client', async () => {
+    const calls = install((call) => call.method === 'GET'
+      ? json(taxView({ version: '3', taxIdentityNumber: '1234567890', kind: 'vkn', taxOffice: 'SENTETIK VD' }))
+      : noContent())
+    renderPanel()
+    const user = userEvent.setup()
+    const input = await screen.findByLabelText('Vergi dairesi (boş bırakılırsa silinir)')
+
+    await user.clear(input)
+    await user.type(input, 'V'.repeat(101))
+    await user.click(screen.getByRole('button', { name: 'Vergi dairesini kaydet' }))
+    expect(await screen.findByText('Vergi dairesi en çok 100 karakter olabilir.')).toBeTruthy()
+    expect(puts(calls)).toHaveLength(0)
+
+    await user.clear(input)
+    await user.click(screen.getByRole('button', { name: 'Vergi dairesini kaydet' }))
+    await waitFor(() => expect(puts(calls)).toHaveLength(1))
+    expect(puts(calls)[0].body).toEqual({ expectedVersion: '3', taxOffice: null })
+  })
+
+  it('offers no tax office form before a number and says why; a reader without the grant sees only the value', async () => {
+    install(() => json(taxView()))
+    renderPanel()
+    expect(await screen.findByText('Vergi dairesi, vergi/kimlik numarası girildikten sonra yazılabilir.')).toBeTruthy()
+    expect(screen.queryByLabelText('Vergi dairesi (boş bırakılırsa silinir)')).toBeNull()
+    expect(document.querySelector('[data-tax-office]')).toBeNull()
+    cleanup()
+
+    install(() => json(taxView({
+      taxIdentityNumber: '1234567890', kind: 'vkn', taxOffice: 'SENTETIK VD',
+      viewer: { canUpdate: false, canApprove: false, isRequesterOfPending: false },
+    })))
+    renderPanel()
+    await waitFor(() => expect(document.querySelector('[data-tax-office="SENTETIK VD"]')).not.toBeNull())
+    expect(screen.queryByLabelText('Vergi dairesi (boş bırakılırsa silinir)')).toBeNull()
+    expect(screen.queryByText('Vergi dairesi, vergi/kimlik numarası girildikten sonra yazılabilir.')).toBeNull()
+  })
+
+  it('re-reads after a tax_office_requires_tax_identity refusal and shows its own text', async () => {
+    let reads = 0
+    const calls = install((call) => {
+      if (call.method === 'GET') {
+        reads += 1
+        return json(taxView({ version: '2', taxIdentityNumber: '1234567890', kind: 'vkn' }))
+      }
+      return json({ code: 'tax_office_requires_tax_identity' }, 409)
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    const input = await screen.findByLabelText('Vergi dairesi (boş bırakılırsa silinir)')
+    await user.type(input, 'SENTETIK VD')
+    await user.click(screen.getByRole('button', { name: 'Vergi dairesini kaydet' }))
+    expect(await screen.findByText(/Vergi dairesi yalnız vergi\/kimlik numarası olan cariye yazılır/)).toBeTruthy()
+    expect(puts(calls)).toHaveLength(1)
+    await waitFor(() => expect(reads).toBeGreaterThan(1))
+  })
 })

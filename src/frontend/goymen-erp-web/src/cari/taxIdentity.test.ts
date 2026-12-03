@@ -24,6 +24,7 @@ function view(over: Record<string, unknown> = {}) {
     pendingChange: null,
     lastDecidedChange: null,
     viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false },
+    taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null,
     ...over,
   }
 }
@@ -102,6 +103,30 @@ describe('AT-009 decoders are strict and bound to the request', () => {
     expect(decodeTaxIdentityView(view({ viewer: { canUpdate: true } }), bound)).toBeNull()
     expect(decodeTaxIdentityView(view({ kind: 'tckn' }), bound)).toBeNull()
     expect(decodeTaxIdentityView(view({ taxIdentityNumber: null, kind: null, duplicates: [] }), bound)).not.toBeNull()
+  })
+
+  it('carries the KIM-D62 tax office and the KIM-D65 foreign identity, and fails closed on a malformed one', () => {
+    const bound = { partyId: PARTY, companyId: COMPANY }
+    const decoded = decodeTaxIdentityView(
+      view({ taxOffice: 'SENTETIK Kadıköy VD', foreignTaxCountryCode: 'DE', foreignTaxNumber: 'SENTETIK-DE-1' }), bound)
+    expect(decoded?.taxOffice).toBe('SENTETIK Kadıköy VD')
+    expect(decoded?.foreignTaxCountryCode).toBe('DE')
+    expect(decoded?.foreignTaxNumber).toBe('SENTETIK-DE-1')
+    expect(decodeTaxIdentityView(view(), bound)?.taxOffice).toBeNull()
+    for (const malformed of [
+      { taxOffice: undefined },
+      { taxOffice: '' },
+      { taxOffice: 'SENTETIK\tVD' },
+      { taxOffice: 'V'.repeat(101) },
+      { taxOffice: 7 },
+      { foreignTaxCountryCode: 'TR', foreignTaxNumber: 'SENTETIK-1' },
+      { foreignTaxCountryCode: 'de', foreignTaxNumber: 'SENTETIK-1' },
+      { foreignTaxCountryCode: 'DE', foreignTaxNumber: null },
+      { foreignTaxCountryCode: null, foreignTaxNumber: 'SENTETIK-1' },
+      { foreignTaxCountryCode: 'DE', foreignTaxNumber: 'S'.repeat(51) },
+    ]) {
+      expect(decodeTaxIdentityView(view(malformed), bound)).toBeNull()
+    }
   })
 
   it('accepts a pending change only as pending and a decided one only as decided', () => {

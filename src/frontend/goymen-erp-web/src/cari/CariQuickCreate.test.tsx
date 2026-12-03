@@ -139,7 +139,7 @@ it('a fresh native 403 revokes the create entry and never announces or selects a
 
 function taxView(over: Record<string,unknown>={}) {
  return {partyId:PARTY,companyId:A_ID,version:'1',taxIdentityNumber:null,kind:null,duplicates:[],pendingChange:null,lastDecidedChange:null,
-  viewer:{canUpdate:true,canApprove:false,isRequesterOfPending:false},...over}
+  viewer:{canUpdate:true,canApprove:false,isRequesterOfPending:false},taxOffice:null,foreignTaxCountryCode:null,foreignTaxNumber:null,...over}
 }
 const emptyPage=()=>json({items:[],nextCursor:null,hasMore:false,totalCount:null,countScope:null})
 async function createThenOpenTax() {

@@ -314,7 +314,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured d4974bbf -> 1dd61527; semantic K3 acceptance remains pending.
                 // PR #1210 YOL-D46: 4 unbound-delegation facts renamed, ordinal-sorted (d9a78cff -> 2cda4c26).
                 // P2-c (YOL-D51): +3 Cari opening batch SQL facts, ordinal-sorted; value from guard_fingerprint.py (2cda4c26 -> 3182783c).
-                "3182783c1d71f4b2bd8ce17e1055ab866dd9f81e91fadc6af6f03ee2af4e7714",
+                // P2-c2 (KIM-D62): +1 tax office SQL fact, ordinal-sorted; value from the guard output (3182783c -> 83a99178).
+                "83a9917895140aaf507c048f8e269190cad7f6e057276fee93c3e9627506ec1f",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).

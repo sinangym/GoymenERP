@@ -183,6 +183,9 @@ public enum CounterpartyCommandResult
 
     /// <summary>ALS-D113: the proposer tried to decide their own legal-name request (409, maker-checker).</summary>
     LegalNameSelfDecision = 35,
+
+    /// <summary>KIM-D62: a tax office is written only while the party has a VKN/TCKN (409).</summary>
+    TaxOfficeRequiresTaxIdentity = 36,
 }
 
 public static class CounterpartyProblemCodesV1
@@ -273,6 +276,9 @@ public static class CounterpartyProblemCodesV1
 
     public const string LegalNameSelfDecision = "legal_name_self_decision";
 
+    /// <summary>KIM-D62: the party has no VKN/TCKN, so no tax office is written.</summary>
+    public const string TaxOfficeRequiresTaxIdentity = "tax_office_requires_tax_identity";
+
     public static string RequiredForProblem(CounterpartyCommandResult result)
     {
         return result switch
@@ -311,6 +317,7 @@ public static class CounterpartyProblemCodesV1
             CounterpartyCommandResult.LegalNameChangeNotPending => LegalNameChangeNotPending,
             CounterpartyCommandResult.LegalNameChangeStale => LegalNameChangeStale,
             CounterpartyCommandResult.LegalNameSelfDecision => LegalNameSelfDecision,
+            CounterpartyCommandResult.TaxOfficeRequiresTaxIdentity => TaxOfficeRequiresTaxIdentity,
             _ => throw new InvalidOperationException(
                 $"Cari terminal sonucu stable ProblemDetails koduyla eşleşmiyor: {result}."),
         };

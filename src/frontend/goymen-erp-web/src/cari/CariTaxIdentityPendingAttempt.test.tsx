@@ -130,6 +130,7 @@ describe('Cari tax identity pending attempt across the real shell boundary', () 
         pendingChange: null,
         lastDecidedChange: null,
         viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false },
+        taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null,
       },
     },
     {
@@ -158,6 +159,7 @@ describe('Cari tax identity pending attempt across the real shell boundary', () 
         },
         lastDecidedChange: null,
         viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: true },
+        taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null,
       },
     },
     {
@@ -186,6 +188,7 @@ describe('Cari tax identity pending attempt across the real shell boundary', () 
           proposedDuplicates: [],
         },
         viewer: { canUpdate: false, canApprove: true, isRequesterOfPending: false },
+        taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null,
       },
     },
   ])('replays a committed $name response-lost attempt after remount even when the fresh view already changed', async ({ operation, view }) => {
@@ -278,6 +281,7 @@ describe('Cari tax identity pending attempt across the real shell boundary', () 
             pendingChange: null,
             lastDecidedChange: null,
             viewer: { canUpdate: viewerAuthorized, canApprove: false, isRequesterOfPending: false },
+            taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null,
           }), {
             status: 200,
             headers: { 'Content-Type': 'application/json', [COUNTERPARTY_CONTRACT_HEADER]: COUNTERPARTY_CONTRACT_VERSION },

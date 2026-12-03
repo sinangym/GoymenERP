@@ -29,6 +29,7 @@ export const TAX_PROBLEM_CODE = {
   changeNotPending: 'tax_identity_change_not_pending',
   changeStale: 'tax_identity_change_stale',
   selfDecision: 'tax_identity_self_decision',
+  taxOfficeRequiresTaxIdentity: 'tax_office_requires_tax_identity',
   versionConflict: 'version_conflict',
   notFound: 'not_found',
   idempotencyConflict: 'idempotency_conflict',
@@ -115,7 +116,20 @@ export interface TaxIdentityView {
     readonly canApprove: boolean
     readonly isRequesterOfPending: boolean
   }
+  /** KIM-D62: the party's tax office, or null; changed directly with the update permission. */
+  readonly taxOffice: string | null
+  /** KIM-D65: a foreign Cari's country (ISO alpha-2, never TR) and tax number, both or neither. */
+  readonly foreignTaxCountryCode: string | null
+  readonly foreignTaxNumber: string | null
 }
+
+/** The longest tax office the server stores (Party.TaxOfficeMaximumLength). */
+export const TAX_OFFICE_MAXIMUM_LENGTH = 100
+const FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH = 50
+
+const isStoredText = (value: unknown, maximum: number): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= maximum && value === value.trim() &&
+  !/\p{Cc}/u.test(value)
 
 export interface TaxDuplicateCheck {
   readonly taxIdentityNumber: string
@@ -223,7 +237,13 @@ export function decodeTaxIdentityView(
       (lastDecidedChange === null || lastDecidedChange.status === TAX_CHANGE_STATUS.pending)) ||
     typeof viewer.canUpdate !== 'boolean' ||
     typeof viewer.canApprove !== 'boolean' ||
-    typeof viewer.isRequesterOfPending !== 'boolean'
+    typeof viewer.isRequesterOfPending !== 'boolean' ||
+    !(raw.taxOffice === null || isStoredText(raw.taxOffice, TAX_OFFICE_MAXIMUM_LENGTH)) ||
+    !(
+      (raw.foreignTaxCountryCode === null && raw.foreignTaxNumber === null) ||
+      (typeof raw.foreignTaxCountryCode === 'string' && /^[A-Z]{2}$/.test(raw.foreignTaxCountryCode) &&
+        raw.foreignTaxCountryCode !== 'TR' && isStoredText(raw.foreignTaxNumber, FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH))
+    )
   ) {
     return null
   }
@@ -241,6 +261,9 @@ export function decodeTaxIdentityView(
       canApprove: viewer.canApprove,
       isRequesterOfPending: viewer.isRequesterOfPending,
     },
+    taxOffice: raw.taxOffice as string | null,
+    foreignTaxCountryCode: raw.foreignTaxCountryCode as string | null,
+    foreignTaxNumber: raw.foreignTaxNumber as string | null,
   }
 }
 
@@ -321,6 +344,13 @@ export const TAX_IDENTITY_TEXT = {
   unknownOutcome:
     'Sunucudan kesin yanıt alınamadı. İşlem uygulanmış olabilir; aynı işlem anahtarıyla yeniden deneyin.',
   retrySame: 'Aynı işlemi yeniden gönder',
+  taxOfficeLabel: 'Vergi dairesi',
+  taxOfficeInputLabel: 'Vergi dairesi (boş bırakılırsa silinir)',
+  taxOfficeSave: 'Vergi dairesini kaydet',
+  taxOfficeSaved: 'Vergi dairesi kaydedildi.',
+  taxOfficeTooLong: 'Vergi dairesi en çok 100 karakter olabilir.',
+  taxOfficeNeedsNumber: 'Vergi dairesi, vergi/kimlik numarası girildikten sonra yazılabilir.',
+  foreignIdentityLabel: 'Yabancı vergi kimliği',
   forbidden: 'Bu işlem için yetkiniz yok.',
   refusal: {
     tax_identity_invalid: 'Numara geçersiz; sunucu kaydetmedi.',
@@ -333,6 +363,7 @@ export const TAX_IDENTITY_TEXT = {
     tax_identity_change_stale:
       'Kayıtlı numara talepten sonra değişmiş; talep onaylanamaz. Reddedip yeni talep açılmalı.',
     tax_identity_self_decision: 'Kendi açtığınız talebi onaylayamaz veya reddedemezsiniz.',
+    tax_office_requires_tax_identity: 'Vergi dairesi yalnız vergi/kimlik numarası olan cariye yazılır.',
     version_conflict: 'Cari kart başka bir işlemle değişmiş. Güncel bilgi yüklendi; tekrar deneyin.',
     not_found: 'Cari bu şirkette bulunamadı.',
     idempotency_conflict: 'İşlem anahtarı başka bir istek için kullanılmış; işlemi yeniden başlatın.',

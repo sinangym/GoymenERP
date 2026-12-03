@@ -184,7 +184,7 @@ public sealed class CounterpartyReadAiToolsTests
         var owner = new Owner
         {
             Detail = new CounterpartyDetailView(party, "C-0001", PartyKind.NaturalPerson, "Sentetik Kişi Adı", null, true, "4",
-                [new CounterpartyDetailAccountView(Id(11), Company, PartyRole.Customer, true, "2")]),
+                [new CounterpartyDetailAccountView(Id(11), Company, PartyRole.Customer, true, "2", null)]),
         };
 
         var result = await new CounterpartyPartySummaryAiTool(owner, new FixedTime(Now))
@@ -213,9 +213,9 @@ public sealed class CounterpartyReadAiToolsTests
         foreach (var detail in new[]
                  {
                      new CounterpartyDetailView(Id(2), "C-2", PartyKind.LegalEntity, "SENTETIK", null, true, "1",
-                         [new CounterpartyDetailAccountView(Id(12), Company, PartyRole.Customer, true, "1")]),
+                         [new CounterpartyDetailAccountView(Id(12), Company, PartyRole.Customer, true, "1", null)]),
                      new CounterpartyDetailView(party, "C-1", PartyKind.LegalEntity, "SENTETIK", null, true, "1",
-                         [new CounterpartyDetailAccountView(Id(12), OtherCompany, PartyRole.Customer, true, "1")]),
+                         [new CounterpartyDetailAccountView(Id(12), OtherCompany, PartyRole.Customer, true, "1", null)]),
                  })
         {
             var result = await new CounterpartyPartySummaryAiTool(new Owner { Detail = detail }, new FixedTime(Now))

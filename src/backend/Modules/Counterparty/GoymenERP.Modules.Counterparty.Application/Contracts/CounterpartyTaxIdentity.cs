@@ -45,6 +45,15 @@ public interface ICounterpartyTaxIdentityService
     Task<CounterpartyCommandExecution> DecideTaxIdentityChangeAsync(
         Guid partyId, DecideCounterpartyTaxIdentityChange command,
         CounterpartyCommandMetadata metadata, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// KIM-D62: set, change or clear the party's tax office directly with the tax identity update permission (not a
+    /// CARI-DEC-004 critical field, so no maker-checker), audited. A tax office is written only while the party has a
+    /// VKN/TCKN (409 <c>tax_office_requires_tax_identity</c>); clearing is always allowed.
+    /// </summary>
+    Task<CounterpartyCommandExecution> UpdateTaxOfficeAsync(
+        Guid partyId, UpdateCounterpartyTaxOffice command,
+        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken);
 }
 
 /// <summary>First entry. <c>expectedVersion</c> is the PARTY version (decimal text) from the read the form opened on.</summary>
@@ -72,6 +81,15 @@ public sealed record DecideCounterpartyTaxIdentityChange(
     [property: JsonRequired] Guid ChangeRequestId,
     [property: JsonRequired] string Decision,
     string? Note = null);
+
+/// <summary>
+/// KIM-D62. <c>expectedVersion</c> is the PARTY version (decimal text) from the read the form opened on. <c>taxOffice</c> is
+/// required as a member; null or blank clears it. A save of the stored value is a no-op (204, no new version, no audit).
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UpdateCounterpartyTaxOffice(
+    [property: JsonRequired] string ExpectedVersion,
+    [property: JsonRequired] string? TaxOffice);
 
 public static class CounterpartyTaxIdentityDecisionsV1
 {
@@ -116,6 +134,12 @@ public sealed record CounterpartyTaxIdentityChangeView(
 /// <summary>What the reader may do here, measured by the server for this actor and company at read time.</summary>
 public sealed record CounterpartyTaxIdentityViewer(bool CanUpdate, bool CanApprove, bool IsRequesterOfPending);
 
+/// <summary>
+/// The card's tax identity. KIM-D62: <paramref name="TaxOffice"/> is the party's tax office (changed with the update
+/// permission, <see cref="ICounterpartyTaxIdentityService.UpdateTaxOfficeAsync"/>). KIM-D65: a foreign Cari carries
+/// <paramref name="ForeignTaxCountryCode"/> and <paramref name="ForeignTaxNumber"/> together (both null otherwise); they are
+/// shown here and written when the card is created from an opening batch.
+/// </summary>
 public sealed record CounterpartyTaxIdentityView(
     Guid PartyId,
     Guid CompanyId,
@@ -125,7 +149,10 @@ public sealed record CounterpartyTaxIdentityView(
     IReadOnlyList<CounterpartyTaxIdentityDuplicate> Duplicates,
     CounterpartyTaxIdentityChangeView? PendingChange,
     CounterpartyTaxIdentityChangeView? LastDecidedChange,
-    CounterpartyTaxIdentityViewer Viewer);
+    CounterpartyTaxIdentityViewer Viewer,
+    string? TaxOffice,
+    string? ForeignTaxCountryCode,
+    string? ForeignTaxNumber);
 
 /// <summary>AT-009: the submitted number fails the VKN/TCKN rules. Answered 400 <c>tax_identity_invalid</c>; never stored.</summary>
 public sealed class CounterpartyTaxIdentityInvalidException(string message) : ArgumentException(message);

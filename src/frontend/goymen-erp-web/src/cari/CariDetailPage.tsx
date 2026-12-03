@@ -510,6 +510,13 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             value={rolesText(account.roles, NO_COMMERCIAL_ROLE_DETAIL)}
             data-roles={account.roles === 0 ? 'none' : 'legacy'}
           />
+          {/* KIM-D60 (Sinan 2026-12-02): the accounting program's code of this company's account is shown to everyone
+              who may read the Cari card. It belongs to the account, not to the shared identity. */}
+          <Fact
+            label={CARD.integrationCodeLabel}
+            value={account.externalIntegrationCode ?? CARD.integrationCodeAbsent}
+            data-integration-code={account.externalIntegrationCode === null ? 'absent' : 'present'}
+          />
         </dl>
         {/**
           * Offered only where the server granted the editor's own capability.

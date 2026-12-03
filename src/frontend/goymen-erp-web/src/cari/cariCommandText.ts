@@ -121,6 +121,9 @@ export const CARI_CARD_TEXT = {
   identityNote: 'Bütün yetkili şirketlerde aynı olan ortak taraf kimliği.',
   accountHeading: 'Bu şirketteki hesap',
   accountNote: 'Yalnız seçili şirketin hesabına ait bilgiler.',
+  /** KIM-D60: the account's code in the accounting program, readable with the Cari read permission. */
+  integrationCodeLabel: 'Muhasebe programı (Mikro) cari kodu',
+  integrationCodeAbsent: 'Girilmemiş',
   editContact: 'İletişim ve adres bilgilerini düzenle',
   openLedger: 'Cari hesap ekstresini aç',
 } as const

@@ -194,6 +194,28 @@ public sealed class Party
         return true;
     }
 
+    /// <summary>
+    /// KIM-D62: the tax office edit (set, change or clear). A tax office belongs to a VKN/TCKN, so a non-null value needs
+    /// the party's number. Returns false and leaves the version untouched when the value is the stored one.
+    /// </summary>
+    internal bool ChangeTaxOffice(string? taxOffice, DateTimeOffset utcNow)
+    {
+        var normalized = NormalizeTaxOffice(taxOffice);
+        if (normalized is not null && TaxIdentityNumber is null)
+        {
+            throw new InvalidOperationException("Vergi dairesi yalnız vergi/kimlik numarası olan cariye yazılır.");
+        }
+
+        if (string.Equals(TaxOffice, normalized, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        TaxOffice = normalized;
+        Touch(utcNow);
+        return true;
+    }
+
     /// <summary>The tax office as stored (trimmed, blank as null, at most <see cref="TaxOfficeMaximumLength"/>, no control).</summary>
     public static string? NormalizeTaxOffice(string? taxOffice)
     {

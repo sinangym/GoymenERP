@@ -62,17 +62,9 @@ function isLosslessVersion(value: unknown): value is string {
 /**
  * The selected company's account, as C-03 is allowed to know it.
  *
- * `externalIntegrationCode` is deliberately ABSENT from this type and never copied
- * out of the raw response (§5.2).
- *
- * The precise claim, because the loose one is false: the raw JSON DOES reach the
- * browser — it is in the fetch response and in transport memory, and nothing here
- * changes that. What this guarantees is narrower and is the part we control: the
- * field never enters the decoded business model, so it cannot reach React state,
- * props, a devtools inspection of that state, a future child component, or
- * anything that serializes the decoded value.
- *
- * "Not rendering it" would not have been enough for that.
+ * `externalIntegrationCode` (KIM-D60, Sinan 2026-12-02): the accounting program's code of this account, shown on the
+ * Cari card with the Cari read permission. Until that decision it was deliberately kept out of the decoded model (§5.2);
+ * the other Cari views (list, mutation answer, candidates, relationships) still leave it behind.
  */
 export interface CounterpartyDetailAccount {
   readonly id: string
@@ -86,7 +78,12 @@ export interface CounterpartyDetailAccount {
    * never arithmetic'd on — it is an opaque concurrency token.
    */
   readonly version: string
+  /** KIM-D60: the integration (accounting program) code in this company, or null. */
+  readonly externalIntegrationCode: string | null
 }
+
+/** The longest integration code the server stores (CompanyPartyAccount, 128). */
+const INTEGRATION_CODE_MAXIMUM_LENGTH = 128
 
 export interface CounterpartyDetail {
   readonly id: string
@@ -163,9 +160,16 @@ export function decodeCounterpartyDetail(
   if ((a.roles & ~ALL_ROLE_FLAGS) !== 0) return null
   if (typeof a.isActive !== 'boolean') return null
   if (!isLosslessVersion(a.version)) return null
+  if (
+    a.externalIntegrationCode !== null &&
+    (!isNonEmptyString(a.externalIntegrationCode, INTEGRATION_CODE_MAXIMUM_LENGTH) ||
+      a.externalIntegrationCode !== a.externalIntegrationCode.trim())
+  ) {
+    return null
+  }
 
-  // Built field by field, never spread. `externalIntegrationCode` and anything else
-  // the server may add stays behind (§5.2) — a spread would carry it silently.
+  // Built field by field, never spread. Anything else the server may add stays behind — a spread would carry it
+  // silently.
   return {
     id: p.id,
     code: p.code,
@@ -180,6 +184,7 @@ export function decodeCounterpartyDetail(
       roles: a.roles,
       isActive: a.isActive,
       version: a.version,
+      externalIntegrationCode: a.externalIntegrationCode as string | null,
     },
   }
 }

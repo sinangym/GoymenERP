@@ -288,7 +288,7 @@ public sealed class CounterpartyClientContractTests
                 null, false, null, null)),
             "detail" => Results.Ok(new CounterpartyDetailView(partyId, "TEST",
                 PartyKind.LegalEntity, "Test", null, true, "1",
-                [new CounterpartyDetailAccountView(accountId, companyId, roles, true, "1")])),
+                [new CounterpartyDetailAccountView(accountId, companyId, roles, true, "1", null)])),
             "candidates" => Results.Ok(new CounterpartyLinkCandidatePage(
                 [new CounterpartyLinkCandidateItem(partyId, "TEST", PartyKind.LegalEntity,
                     "Test", null, true,

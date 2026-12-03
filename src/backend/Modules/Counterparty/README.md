@@ -24,13 +24,15 @@ storage and seed Party mapping are separate delivery slices.
 | First entry | `PUT /api/v1/counterparties/{partyId}/tax-identity` `{expectedVersion, taxIdentityNumber}` → 204. A party that already has a number: `409 tax_identity_change_requires_approval`. |
 | Change | `PUT …/tax-identity/change-request` `{expectedVersion, proposedTaxIdentityNumber, reason}` → 204; the request is **pending** and the stored number does not move. One pending request per party per company (filtered unique index `UX_PartyTaxIdentityChangeRequests_Pending`, `[Status] = N'Pending'`). Refusals: `tax_identity_not_set`, `tax_identity_unchanged`, `tax_identity_change_pending`. |
 | Maker-checker | `PUT …/tax-identity/change-request/decision` `{expectedVersion, changeRequestId, decision: approve\|reject, note?}` → 204. The proposer is refused `409 tax_identity_self_decision` even when they hold the approve permission; the database refuses a decided row whose decider is its requester. Approval re-checks that the party still carries the number the request was made for (`409 tax_identity_change_stale`). A decided request never moves again (`tax_identity_change_not_pending`). |
-| Read | `GET …/tax-identity` → number, kind (`vkn`/`tckn`), duplicates, `pendingChange`, `lastDecidedChange`, and `viewer {canUpdate, canApprove, isRequesterOfPending}` measured for the reader. |
+| Read | `GET …/tax-identity` → number, kind (`vkn`/`tckn`), duplicates, `pendingChange`, `lastDecidedChange`, `viewer {canUpdate, canApprove, isRequesterOfPending}` measured for the reader, and (P2-c2) `taxOffice`, `foreignTaxCountryCode`, `foreignTaxNumber`. |
+| Tax office (KIM-D62) | `PUT /api/v1/counterparties/{partyId}/tax-office` `{expectedVersion, taxOffice}` → 204; `null` or blank clears it. Edited directly (not in CARI-DEC-004's critical list, so no maker-checker) under `counterparty.parties.tax-identity.update` + `counterparty.parties.read`. Written only beside a number: `409 tax_office_requires_tax_identity`. At most 100 characters, no control characters (`400 validation_failed`). A save of the stored value is a guarded no-op (no new version, no audit). The persistence guard lets a stored tax office be replaced or cleared only inside the command's edit permit; an opening batch may only fill a blank one. Audit `counterparty.party.tax-office.changed.v1`. |
 
 Common to every command: company-wide permission (`counterparty.parties.tax-identity.update` for entry and request,
 `counterparty.parties.tax-identity.approve` for the decision, plus `counterparty.parties.read`), one `Idempotency-Key`
 (204 / 404 / 409 answers are stored and replayed), the **Party** version as decimal text (`version_conflict` when
 stale), the active company's account as the existence fence (404 otherwise), one audit event per real change
-(`counterparty.party.tax-identity.entered|change-requested|change-approved|change-rejected.v1`; the approval carries
+(`counterparty.party.tax-identity.entered|change-requested|change-approved|change-rejected.v1`,
+`counterparty.party.tax-office.changed.v1`; the approval carries
 its `ApprovalContextJson`). The number is never written to logs.
 
 The number belongs to the **Party** (one legal counterparty for every Göymen company, DEC-CAR-001); the change
@@ -322,8 +324,12 @@ the approval re-plans first and refuses a changed plan. Design: `docs/delivery/A
 | Migration | `20261203073540_AddCounterpartyOpeningBatches`; Down refuses with **THROW 52541** while batches, source identities, tax offices or foreign tax identities exist (forward fix) |
 
 Shell (Counterparty 1.10): `cari.opening-batches.prepare` and `cari.opening-batches.approve`; the declarations grant
-nothing and the API re-checks each permission. The card views of the tax office, foreign identity and integration code
-are the follow-up P2-c2.
+nothing and the API re-checks each permission.
+
+P2-c2 (KIM-D60/D62/D65) on the Cari card: the detail account carries `externalIntegrationCode` (the accounting
+program's code of the account, shown with the Cari read permission as "Muhasebe programı (Mikro) cari kodu"); the tax
+identity panel shows and edits the tax office and shows the foreign tax identity (country + number). Editing the
+integration code and the foreign identity on the card waits for a decision (who may edit, and how).
 
 ## Grup şirketi bağlantısı (WP14, YOL-D31)
 

@@ -50,6 +50,7 @@ function detail(over: Record<string, unknown> = {}) {
         roles: PARTY_ROLE_FLAG.Customer | PARTY_ROLE_FLAG.Supplier,
         isActive: true,
         version: '2',
+        externalIntegrationCode: null,
       },
     ],
     ...over,
@@ -179,7 +180,9 @@ describe('C-03 core summary (spec §5.1)', () => {
     // One Party is shared by every authorized company; the account under it belongs to
     // one of them. A fact filed under the wrong one is misinformation, not layout.
     expect(labels(identity)).toEqual(['Cari kodu', 'Hukuki unvan', 'Ticari unvan', 'Tür', 'Taraf durumu'])
-    expect(labels(account)).toEqual(['Aktif şirket', 'Şirket hesabı durumu', 'Geçmiş ticari sınıflandırma'])
+    expect(labels(account)).toEqual([
+      'Aktif şirket', 'Şirket hesabı durumu', 'Geçmiş ticari sınıflandırma', 'Muhasebe programı (Mikro) cari kodu',
+    ])
 
     // The global state stays out of the company section and vice versa: a passive
     // account must never be readable as a passive counterparty.
@@ -196,7 +199,7 @@ describe('C-03 core summary (spec §5.1)', () => {
           detail({
             isActive: true,
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: false, version: '2' },
+              { id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: false, version: '2', externalIntegrationCode: null },
             ],
           }),
         ),
@@ -205,6 +208,29 @@ describe('C-03 core summary (spec §5.1)', () => {
     await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
     expect(factValue('Taraf durumu')).toBe('Aktif')
     expect(factValue('Şirket hesabı durumu')).toBe('Pasif')
+  })
+
+  it('shows the KIM-D60 accounting program code on the company account and says when none is entered', async () => {
+    installFetch({
+      detail: () => json(detail({
+        companyAccounts: [{ id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '2',
+          externalIntegrationCode: 'SENTETIK-120.01.001' }],
+      })),
+    })
+    renderAt(`/cari/${PARTY}`)
+    await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
+    expect(factValue('Muhasebe programı (Mikro) cari kodu')).toBe('SENTETIK-120.01.001')
+    const account = document.querySelector('[data-section="account"]')
+    expect(account?.querySelector('[data-integration-code="present"]')).toBeTruthy()
+    expect(document.querySelector('[data-section="identity"]')?.textContent).not.toContain('SENTETIK-120.01.001')
+  })
+
+  it('states an absent accounting program code instead of leaving the line empty', async () => {
+    installFetch({ detail: () => json(detail()) })
+    renderAt(`/cari/${PARTY}`)
+    await screen.findByRole('heading', { name: /Örnek Metal/ }, CHAIN)
+    expect(factValue('Muhasebe programı (Mikro) cari kodu')).toBe('Girilmemiş')
+    expect(document.querySelector('[data-integration-code="absent"]')).toBeTruthy()
   })
 
   it('draws the FNS-D121 IBAN panel only with its read control and never asks for the list without it', async () => {
@@ -311,6 +337,7 @@ describe('C-03 core summary (spec §5.1)', () => {
           roles: PARTY_ROLE_FLAG.Customer,
           isActive: true,
           version: '2',
+          externalIntegrationCode: null,
         }],
       })),
     })
@@ -368,7 +395,7 @@ describe('C-03 non-disclosure (spec §6)', () => {
         json(
           detail({
             companyAccounts: [
-              { id: ACC, companyId: B_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '2' },
+              { id: ACC, companyId: B_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '2', externalIntegrationCode: null },
             ],
           }),
         ),
@@ -451,7 +478,7 @@ describe('C-03 accessibility', () => {
           detail({
             isActive: false,
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: false, version: '2' },
+              { id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: false, version: '2', externalIntegrationCode: null },
             ],
           }),
         ),
@@ -534,7 +561,7 @@ describe('C-03 a counterparty with no commercial role (ILK_DILIM §7)', () => {
         json(
           detail({
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: 0, isActive: true, version: '2' },
+              { id: ACC, companyId: A_ID, roles: 0, isActive: true, version: '2', externalIntegrationCode: null },
             ],
           }),
         ),
@@ -553,7 +580,7 @@ describe('C-03 a counterparty with no commercial role (ILK_DILIM §7)', () => {
         json(
           detail({
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: 0, isActive: true, version: '2' },
+              { id: ACC, companyId: A_ID, roles: 0, isActive: true, version: '2', externalIntegrationCode: null },
             ],
           }),
         ),
@@ -574,7 +601,7 @@ describe('C-03 a counterparty with no commercial role (ILK_DILIM §7)', () => {
         json(
           detail({
             companyAccounts: [
-              { id: ACC, companyId: A_ID, roles: 16, isActive: true, version: '2' },
+              { id: ACC, companyId: A_ID, roles: 16, isActive: true, version: '2', externalIntegrationCode: null },
             ],
           }),
         ),

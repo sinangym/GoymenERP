@@ -23,6 +23,8 @@ namespace GoymenERP.Api.Endpoints;
 /// <item><c>PUT …/{partyId}/tax-identity/change-request</c> — propose a change (204); it stays pending.</item>
 /// <item><c>PUT …/{partyId}/tax-identity/change-request/decision</c> — another person approves or rejects (204); the
 /// proposer is refused 409 <c>tax_identity_self_decision</c> (maker-checker).</item>
+/// <item><c>PUT …/{partyId}/tax-office</c> — KIM-D62: set, change or clear the tax office directly with the update
+/// permission (204, audited); without a VKN/TCKN a tax office is refused 409 <c>tax_office_requires_tax_identity</c>.</item>
 /// </list>
 /// Commands carry one Idempotency-Key and the PARTY version as decimal text; the stored terminal answers (204, 404,
 /// 409) replay for the same key and body.
@@ -167,6 +169,11 @@ public static partial class CounterpartyEndpoints
             ],
             (service, partyId, command, metadata, cancellationToken) =>
                 service.DecideTaxIdentityChangeAsync(partyId, command, metadata, cancellationToken));
+        MapTaxIdentityCommand<UpdateCounterpartyTaxOffice>(group, "/{partyId:guid}/tax-office",
+            "UpdateCounterpartyTaxOfficeV1", CounterpartyTaxIdentityPermissionsV1.Update, takesNumber: false,
+            [CounterpartyProblemCodesV1.TaxOfficeRequiresTaxIdentity],
+            (service, partyId, command, metadata, cancellationToken) =>
+                service.UpdateTaxOfficeAsync(partyId, command, metadata, cancellationToken));
     }
 
     private static void MapTaxIdentityCommand<TCommand>(

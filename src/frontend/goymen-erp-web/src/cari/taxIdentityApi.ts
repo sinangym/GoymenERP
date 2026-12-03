@@ -194,6 +194,24 @@ export function decideTaxIdentityChange(
   )
 }
 
+/** KIM-D62: set, change or clear (null) the tax office; `expectedVersion` is the PARTY version of the read. */
+export function updateTaxOffice(
+  context: CommandContext,
+  partyId: string,
+  expectedVersion: string,
+  taxOffice: string | null,
+  signal?: AbortSignal,
+): Promise<CommandOutcome<null>> {
+  return putVersionedCommand(
+    `/counterparties/${encodeURIComponent(partyId)}/tax-office`,
+    context,
+    expectedVersion,
+    { taxOffice },
+    signal,
+    replayable(TAX_PROBLEM_CODE.taxOfficeRequiresTaxIdentity),
+  )
+}
+
 /** Native pre-create warning read; no Party id exists and no card is selected or linked. */
 export function checkCreateTaxIdentityDuplicates(companyId:string,number:string,signal?:AbortSignal):Promise<TaxReadOutcome<TaxDuplicateCheck>> {
   return postJson('/counterparties/tax-identity/duplicates',companyId,{taxIdentityNumber:number},raw=>{

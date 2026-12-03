@@ -9,6 +9,8 @@
  *  - REQUEST A CHANGE of an existing number, with a reason. It is never applied here: it waits until a DIFFERENT
  *    person with the approve permission decides it. The proposer sees that it is pending and is offered no decision.
  *  - DECIDE (approve / reject) someone else's pending request.
+ *  - KIM-D62/D65: READ the tax office and a foreign Cari's country + tax number; with the update permission and a stored
+ *    number, SET, CHANGE or CLEAR the tax office directly (no maker-checker: it is not a CARI-DEC-004 critical field).
  *
  * What is offered comes from the read's `viewer` block, measured by the server for this actor and company; the server
  * re-authorizes every command anyway. Every command carries one Idempotency-Key per attempt: an answer the client
@@ -25,6 +27,7 @@ import type { ContractContext } from './clientContract'
 import {
   KIND_LABEL,
   TAX_IDENTITY_TEXT as T,
+  TAX_OFFICE_MAXIMUM_LENGTH,
   TAX_PROBLEM_CODE,
   checkTaxIdentity,
   taxProblemCodeOf,
@@ -38,6 +41,7 @@ import {
   enterTaxIdentity,
   fetchTaxIdentity,
   requestTaxIdentityChange,
+  updateTaxOffice,
 } from './taxIdentityApi'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { useShellDispatch } from '../shell/shellContext'
@@ -77,6 +81,7 @@ const REFETCH_CODES = new Set<string>([
   TAX_PROBLEM_CODE.changePending,
   TAX_PROBLEM_CODE.requiresApproval,
   TAX_PROBLEM_CODE.notSet,
+  TAX_PROBLEM_CODE.taxOfficeRequiresTaxIdentity,
 ])
 
 function refusalText(status: number, body: unknown): string {
@@ -92,7 +97,7 @@ function canRetryWithFreshView(attempt: FrozenTaxIdentityAttempt, view: TaxIdent
   // so its new-command state preconditions must not hide the only safe replay.
   // The current operation authority still fences the resend; the server
   // revalidates the two-person and version rules and returns the stored answer.
-  return attempt.operation === 'enter' || attempt.operation === 'request'
+  return attempt.operation === 'enter' || attempt.operation === 'request' || attempt.operation === 'tax-office'
     ? view.viewer.canUpdate
     : view.viewer.canApprove
 }
@@ -307,6 +312,26 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
         )}
       </p>
 
+      {/* A tax office is written only beside a number (KIM-D62), so a party without one has no tax office line. */}
+      {view.taxIdentityNumber !== null || view.taxOffice !== null ? (
+        <p>
+          <span className={styles.muted}>{T.taxOfficeLabel}: </span>
+          {view.taxOffice === null ? (
+            <span data-tax-office="none">{T.none}</span>
+          ) : (
+            <span className={styles.value} data-tax-office={view.taxOffice}>{view.taxOffice}</span>
+          )}
+        </p>
+      ) : null}
+      {view.foreignTaxCountryCode !== null && view.foreignTaxNumber !== null ? (
+        <p>
+          <span className={styles.muted}>{T.foreignIdentityLabel}: </span>
+          <span className={styles.value} data-foreign-tax-identity={view.foreignTaxCountryCode}>
+            {view.foreignTaxCountryCode} {view.foreignTaxNumber}
+          </span>
+        </p>
+      ) : null}
+
       {view.duplicates.length > 0 ? (
         <DuplicateWarning title={T.duplicateTitle} duplicates={view.duplicates} state="tax-identity-duplicate" />
       ) : null}
@@ -368,6 +393,26 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
             }
           />
         )
+      ) : null}
+
+      {view.viewer.canUpdate && view.taxIdentityNumber !== null ? (
+        <TaxOfficeForm
+          key={`tax-office:${formKey}:${view.version}`}
+          stored={view.taxOffice}
+          busy={attempt.phase === 'submitting'}
+          locked={unresolved}
+          partyId={partyId}
+          onSend={(taxOffice) =>
+            run(
+              'tax-office',
+              `tax-office:${taxOffice ?? ''}:${view.version}`,
+              (context) => updateTaxOffice(context, partyId, view.version, taxOffice),
+              T.taxOfficeSaved,
+            )
+          }
+        />
+      ) : view.viewer.canUpdate ? (
+        <p className={styles.muted} data-state="tax-office-needs-number">{T.taxOfficeNeedsNumber}</p>
       ) : null}
 
       {visibleNotice !== null ? (
@@ -597,6 +642,58 @@ function NumberForm({
       <div className={styles.actions}>
         <button type="submit" className={styles.button} disabled={busy || locked || field.checking}>
           {field.checking ? T.checking : busy ? T.sending : field.warning !== null ? T.saveAnyway : T.save}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/** KIM-D62: one text field; blank clears. The value is trimmed as the server stores it; too long never leaves the form. */
+function TaxOfficeForm({
+  stored,
+  busy,
+  locked,
+  partyId,
+  onSend,
+}: {
+  readonly stored: string | null
+  readonly busy: boolean
+  readonly locked: boolean
+  readonly partyId: string
+  readonly onSend: (taxOffice: string | null) => Promise<boolean>
+}) {
+  const [text, setText] = useState(stored ?? '')
+  const [fieldError, setFieldError] = useState<string | null>(null)
+  const inputId = `tax-office-${partyId}`
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const value = text.trim()
+    if (value.length > TAX_OFFICE_MAXIMUM_LENGTH) {
+      setFieldError(T.taxOfficeTooLong)
+      return
+    }
+    setFieldError(null)
+    await onSend(value === '' ? null : value)
+  }
+  return (
+    <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate>
+      <label htmlFor={inputId}>{T.taxOfficeInputLabel}</label>
+      <input
+        id={inputId}
+        autoComplete="off"
+        value={text}
+        aria-invalid={fieldError !== null}
+        aria-describedby={fieldError !== null ? `${inputId}-error` : undefined}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {fieldError !== null ? (
+        <p id={`${inputId}-error`} className={styles.error} role="alert">
+          {fieldError}
+        </p>
+      ) : null}
+      <div className={styles.actions}>
+        <button type="submit" className={styles.button} disabled={busy || locked || text.trim() === (stored ?? '')}>
+          {busy ? T.sending : T.taxOfficeSave}
         </button>
       </div>
     </form>
