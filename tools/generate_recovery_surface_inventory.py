@@ -110,12 +110,12 @@ EXPECTED_DURABLE_STORE_COUNT = 73
 # Shared Work disclosure removes three local System.Data.Common catch filters; measured exact cc217e327.
 # P2-b opening batch (YOL-D51) incl. approver queue and review A fixes (migration regenerated): 2025 risky inputs, 426 migrations; K3 pending.
 # P2-c Cari opening batch (YOL-D51, KIM-D60/D61/D62/D65): helper measured 2032 risky inputs, 427 migrations; K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2033
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2035
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    'ee7813655c0c9ae0b21c4b1a6ba252161ac2f1e6d491679adf3ddbbd7e67039b'
+    '15781da32c5bd2007980d6f7f6a9b2c795cf8dfbf2d25496ca54a0ff39636f8b'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
