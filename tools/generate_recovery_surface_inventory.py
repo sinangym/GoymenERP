@@ -59,9 +59,10 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # YOL-D45: native cancellation economic-date migration, no backfill; SQL/K3 pending.
 # B3 native supplier confirmation migration; measured from committed 06db20d0a, SQL/K3 pending.
 # KIM-D77 AllowForeignTaxCountryWithoutNumber (Down THROW 52542); helper measured 428 migrations; K3 pending.
-EXPECTED_MIGRATION_COUNT = 428
+# KIM-D79 RequireSingleTaxIdentityKind (Up THROW 52543); helper measured 429 migrations; K3 pending.
+EXPECTED_MIGRATION_COUNT = 429
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    '0ad4b359eaf8bcb4c88af17415f29426637ec50014a1e7838884008ea180e82c'
+    'eaa332ff352f608743a87d03c184f15474e33f2c4e04f024b34a80cb9cc9d71c'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -113,12 +114,13 @@ EXPECTED_DURABLE_STORE_COUNT = 73
 # P2-c Cari opening batch (YOL-D51, KIM-D60/D61/D62/D65): helper measured 2032 risky inputs, 427 migrations; K3 pending.
 # P2-c2 + KIM-D77 (lone foreign country, +1 migration and its designer): helper measured 2037 risky inputs, 428 migrations; K3 pending.
 # #1214 B2 race: company-opening same-key applock (+1 risky input, OrganizationCompanyOpeningV1.KeyLock.cs): helper measured 2038; K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2038
+# KIM-D79 single tax identity kind (+1 migration and its designer): helper measured 2040 risky inputs, 429 migrations; K3 pending.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2040
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '1ea1ced2a8bbd7b573c46d8d455f95238baaab8437f47cf6e654026044ce9faa'
+    '89f4d01ebec399ea60c2f17d2de4bd50e7ae1131b6941cd8d8df0f95364a8397'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
