@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "0358f9849e1449dafeeb8b2996dc8da15c035b33c3facfce07b208a97be326ba",
+ "source_set_sha256": "9417beb69dc8c27461b1743b0a850f03197ed88af332ea64f787d09dd2d408dd",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -953,17 +953,17 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1.md",
    "kind": "sinan_kararlari",
-   "sha256": "6a31bd7039942435253951f7d3891a26a0ddc485d9b6a9aee83346c6311d0b85"
+   "sha256": "dfdf095ca6b2701a6f7c023a3f6560fac2c3421626be64fd5c5acf587ef31419"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
    "kind": "sinan_kararlari",
-   "sha256": "49430f841d6f7922daadcc924214ba20b0f447333d136a6780d4089c321ad3f2"
+   "sha256": "e781558047b29b3ae964d49428d35bbc005e7a294273295e238ce2d0949efbac"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3.md",
    "kind": "sinan_kararlari",
-   "sha256": "467d21a1ccb045d94379bd9b62f198ede05c42f18e447ab3112d2137916e812e"
+   "sha256": "896081335031cc8deb83df5548c7b989603b0cf87e83e1197edb4bae60661bc6"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -983,7 +983,7 @@
  "statistics": {
   "record_count": 1602,
   "conflict_count": 0,
-  "ambiguous_relation_count": 25,
+  "ambiguous_relation_count": 26,
   "status_counts": {
    "kilitli": 1573,
    "gecici": 7,
@@ -999,11 +999,11 @@
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 222,
-  "masked_record_count": 222,
+  "personal_data_candidate_count": 223,
+  "masked_record_count": 223,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1362,
-   "yerel_kalir": 240
+   "bulut_uygun_aday": 1361,
+   "yerel_kalir": 241
   }
  },
  "records": [
@@ -48870,7 +48870,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "KIM-D92",
+     "type": "belirsiz",
+     "confidence": "belirsiz",
+     "extent": "tam_veya_belirsiz"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -50826,7 +50833,7 @@
    "id": "KIM-D82",
    "kind": "sinan_karari",
    "title": "Vergi kimliği türünün değişimi (KLN-D38/1, KLN-D38/2, KIM-D79, KIM-D80)",
-   "text": "Yanlış türle açılmış caride kimlik türü onaylı değişiklik talebiyle düzeltilir: talep yeni değer olarak öbür türü önerebilir (VKN/TCKN yerine yurt dışı kimlik ya da tersi). Gerekçe zorunludur, talebi hazırlayan onaylayamaz, onaylayan eski ve yeni değeri birlikte görür. Değişim tek onayla, tek adımda olur; fatura ve mükerrer kontrolü her an tek kimliğe bakar (KIM-D79). Gerçek tüzel kişi değişikliği bu yolla yapılmaz; KLN-D38/2'deki gibi yeni cari açılır ve eski cariye öncül/halef bağıyla bağlanır. Onay, vergi kimliği değişiklik talebinin mevcut onay izniyle yapılır (KIM-D76; yeni izin kaydedilmez). Uygulama ayrıntısı (geri alınabilir): talep türü, ret kodları ve ekran metinleri dilimde belirlenir.",
+   "text": "Yanlış türle açılmış caride kimlik türü onaylı değişiklik talebiyle düzeltilir: talep yeni değer olarak öbür türü önerebilir (VKN/TCKN yerine yurt dışı kimlik ya da tersi). Gerekçe zorunludur, talebi hazırlayan onaylayamaz, onaylayan eski ve yeni değeri birlikte görür. Değişim tek onayla, tek adımda olur; fatura ve mükerrer kontrolü her an tek kimliğe bakar (KIM-D79). Gerçek tüzel kişi değişikliği bu yolla yapılmaz; KLN-D38/2'deki gibi yeni cari açılır ve eski cariye öncül/halef bağıyla bağlanır. Uygulama ayrıntısı (geri alınabilir; [KİŞİ]'ın cevabında yok, KIM-D76'dan türetildi): onay, vergi kimliği değişiklik talebinin mevcut onay izniyle yapılır ve yeni izin kaydedilmez; izin K3 diliminin review'unda yeniden bakılır. Talep türü, ret kodları ve ekran metinleri de dilimde belirlenir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
@@ -50847,12 +50854,14 @@
    ],
    "relations": [],
    "superseded_by": [],
-   "data_class_candidate": "kisisel_veri_isareti_yok",
-   "personal_data_signals": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
    "commercial_signals": [],
-   "masked": false,
-   "cloud_eligibility": "bulut_uygun_aday",
-   "cloud_data_class": "internal",
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
@@ -50900,7 +50909,7 @@
    "also_seen_in": [],
    "scope": {
     "area": "Kayıtlı ülkeye numara eklemede tek yol (KIM-D78'i netleştirir)",
-    "affected": "Yurt dışı kimlik değişiklik talebi komutu ve cari kartı formu (PR #1216'dan sonraki dilim)"
+    "affected": "Yurt dışı kimlik değişiklik talebi komutu ve cari kartı formu (PR #1217, P2-c4a)"
    },
    "references": [
     "KIM-D78",
@@ -50952,7 +50961,7 @@
    "id": "SAT-D483",
    "kind": "sinan_karari",
    "title": "İhraç kayıtlı satışta ihracat takibi (SAT-D140, SAT-D147, SAT-D148)",
-   "text": "İhraç kayıtlı fatura veya sevkiyatın altında ihracatçının bildirdiği gümrük beyannamesi numarası, tarihi ve varış ülkesi girilir. İhraç süresi dolmadan Work'te uyarı çıkar. Süre ve uyarı günü mali müşavir teyidiyle Ayarlar'da tutulur; sabit kod olmaz ve teyit edilmemiş değer girilmez. Ayrı bir dilimde yapılır.",
+   "text": "İhraç kayıtlı fatura veya sevkiyatın altında ihracatçının bildirdiği gümrük beyannamesi numarası, tarihi ve varış ülkesi girilir. İhraç süresi dolmadan Work'te uyarı çıkar. Süre ve uyarı günü mali müşavir teyidiyle Ayarlar'da tutulur; sabit kod olmaz. Uygulama ayrıntısı (geri alınabilir; cevaptaki \"teyidiyle\" ifadesinden türetildi): teyit edilmemiş değer girilmez. Ayrı bir dilimde yapılır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
@@ -50988,7 +50997,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
-    "line": 27
+    "line": 30
    },
    "also_seen_in": [],
    "scope": {
@@ -51010,14 +51019,14 @@
    "id": "KIM-D86",
    "kind": "sinan_karari",
    "title": "Açık belgeli caride kimlik türü değişimi (KIM-D82'nin ayrıntısı)",
-   "text": "Açık siparişi, irsaliyesi veya ödenmemiş faturası olan caride tür değişimi talebi engellenmez. Onaylayan, onay ekranında carinin açık belgelerini görür ve uyarıyı kabul ederek onaylar. Onaydan sonra yeni belgeler yeni kimlikle açılır; mevcut belgeler kendi tarihindeki kimlikle kalır (KIM-D83). Uygulama ayrıntısı (geri alınabilir; cari pasife alma açıklığındaki NEEDS-PORT ilkesiyle aynı): açık belge listesi her modülün kendi okuma sözleşmesinden gelir; okunamayan kaynak \"bilinmiyor\" uyarısıdır, \"açık belge yok\" sayılmaz.",
+   "text": "Açık siparişi, irsaliyesi veya ödenmemiş faturası olan caride tür değişimi talebi engellenmez. Onaylayan, onay ekranında carinin açık belgelerini görür ve uyarıyı kabul ederek onaylar. Onaydan sonra yeni belgeler yeni kimlikle açılır; mevcut belgeler kendi tarihindeki kimlikle kalır (KIM-D83). Uygulama ayrıntısı (geri alınabilir; cari pasife alma uyarısındaki ilkeyle aynı: ALS-D99, NEEDS-PORT): açık belge listesi her modülün kendi okuma sözleşmesinden gelir; okunamayan kaynak \"bilinmiyor\" uyarısıdır, \"açık belge yok\" sayılmaz.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
-    "line": 28
+    "line": 31
    },
    "also_seen_in": [],
    "scope": {
@@ -51025,7 +51034,8 @@
     "affected": "Kimlik türü değişimi talebi ve onay ekranı; Satış, Satınalma ve Finans okuma portları (modüller arası sözleşme, K3)"
    },
    "references": [
-    "KIM-D83"
+    "KIM-D83",
+    "ALS-D99"
    ],
    "relations": [],
    "superseded_by": [],
@@ -51041,14 +51051,14 @@
    "id": "KIM-D87",
    "kind": "sinan_karari",
    "title": "GTİP (gümrük tarife kodu)",
-   "text": "GTİP ürün kartında tutulur. Satış belgesi satırı kartın GTİP'ini alır ve belgede değiştirilebilir. Kodların doğruluğunu mali müşavir veya gümrük müşaviri teyit eder; ERP kod listesi veya doğrulama kuralı seçmez. Ürün kartı hazırlık Excel'inde GTİP kolonu bulunur.",
+   "text": "GTİP ürün kartında tutulur. Satış belgesi satırı kartın GTİP'ini alır ve belgede değiştirilebilir. Kodların doğruluğunu mali müşavir veya gümrük müşaviri teyit eder; Uygulama ayrıntısı (geri alınabilir): ERP kod listesi veya doğrulama kuralı seçmez. Ürün kartı hazırlık Excel'inde GTİP kolonu bulunur.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
-    "line": 29
+    "line": 32
    },
    "also_seen_in": [],
    "scope": {
@@ -51069,23 +51079,24 @@
   {
    "id": "KIM-D88",
    "kind": "sinan_karari",
-   "title": "Ürün kartı hazırlık dosyasında varsayılan satış birimi ön değeri (S-11'in açık kalan kısmı; KIM-D66)",
-   "text": "Ürün kartı hazırlık Excel'inde bütün ailelerde varsayılan satış birimi kg olarak ön doldurulur; adetle satılan ürünlerde dolduran kişi \"adet\" seçer. Kartın varsayılan satış birimi sipariş satırında değiştirilebilir (KIM-D66). Bu karar bir ön değerdir; kartta kesinleşen birim ana veri yetkilisinin onayıyla yayımlanır (KIM-D46).",
+   "title": "Ürün kartı hazırlık dosyasında varsayılan satış birimi ön değeri (KIM-D66; KIM-D71 ile ilişkisi açık)",
+   "text": "Ürün kartı hazırlık Excel'inde bütün ailelerde varsayılan satış birimi kg olarak ön doldurulur; adetle satılan ürünlerde dolduran kişi \"adet\" seçer. Kartın varsayılan satış birimi sipariş satırında değiştirilebilir (KIM-D66). Bu karar bir ön değerdir. KIM-D71'deki kart varsayılanının (boru ve kutu profil adet, diğerleri kg) bu kararla değişip değişmediği cevapta yok: `NEEDS-SINAN` (Issue #1189). Uygulama ayrıntısı (geri alınabilir): cevap gelene kadar KIM-D71 kart için geçerli kalır; Excel'de kg ön değeri durur ve dolduran boru/kutu profilde \"adet\" seçebilir; kart içe aktarımı ana veri yetkilisinin onayından geçer (KIM-D46'daki kg/m içe aktarma onayına benzetildi).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
-    "line": 30
+    "line": 33
    },
    "also_seen_in": [],
    "scope": {
-    "area": "Ürün kartı hazırlık dosyasında varsayılan satış birimi ön değeri (S-11'in açık kalan kısmı; KIM-D66)",
+    "area": "Ürün kartı hazırlık dosyasında varsayılan satış birimi ön değeri (KIM-D66; KIM-D71 ile ilişkisi açık)",
     "affected": "Ürün kartı hazırlık Excel'i, ürün kartı içe aktarma"
    },
    "references": [
     "KIM-D66",
+    "KIM-D71",
     "KIM-D46"
    ],
    "relations": [],
@@ -51109,7 +51120,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
-    "line": 31
+    "line": 34
    },
    "also_seen_in": [],
    "scope": {
@@ -51141,7 +51152,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
-    "line": 32
+    "line": 35
    },
    "also_seen_in": [],
    "scope": {
@@ -51165,7 +51176,7 @@
    "id": "KIM-D89",
    "kind": "sinan_karari",
    "title": "Ürün kodu grupları ve ön ekleri (DEC-PRD-004)",
-   "text": "Ürün kodu dört ana gruptan birinin ön eki ve sıra numarasıyla verilir: SAC = sac (sıcak/soğuk haddelenmiş rulo, kesilmiş sac/levha, dilinmiş bant; galvaniz ve boyalı dahil); BRP = boru ve profil (yuvarlak boru, kare ve dikdörtgen kutu profil); INS = inşaat demiri ve çelik hasır; HAD = hadde profili (HEA, HEB, IPE, NPU, NPI, köşebent, lama, silme, kare demir). [KİŞİ] \"ıns\" yazdı; kod ön ekleri yalnız Latin büyük harf kullandığı için INS olarak uygulanır. Aile → grup eşlemesi ürün kartı hazırlık Excel'inde ön doldurulur. Kod grubu tanımları (SAC dışındaki üçü) ana veri yetkilisinin onayıyla açılır; sıra numarasının biçimi mevcut kod grubu kuralıyla aynıdır.",
+   "text": "Ürün kartı hazırlık Excel'indeki ürünlerin kodu dört ana gruptan birinin ön eki ve sıra numarasıyla verilir: SAC = sac; BRP = boru ve profil; INS = inşaat demiri ve çelik hasır; HAD = hadde profili (HEA, HEB, IPE, NPU, NPI, köşebent, lama, silme, kare). [KİŞİ] \"ıns\" yazdı; kod ön ekleri yalnız Latin büyük harf kullandığı için INS olarak uygulanır. Uygulama ayrıntısı (geri alınabilir; cevapta yok): SAC sıcak/soğuk haddelenmiş rulo, kesilmiş sac/levha ve dilinmiş bantı (galvaniz ve boyalı dahil), BRP yuvarlak boru ile kare ve dikdörtgen kutu profili kapsar; \"kare\" kare demir olarak okunur; aile → grup eşlemesi hazırlık Excel'inde ön doldurulur; SAC dışındaki üç kod grubu ana veri yetkilisinin onayıyla açılır ve sıra numarasının biçimi mevcut kod grubu kuralıyla aynıdır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
@@ -51227,7 +51238,7 @@
    "id": "KIM-D91",
    "kind": "sinan_karari",
    "title": "Sac kartlarının hazırlanması (KIM-D66, S-12)",
-   "text": "Ürün kartı hazırlık Excel'inde sac aileleri yaygın kalınlık ve standart en/plaka ölçüleriyle aday satırlar olarak ön doldurulur; dolduran tutulmayanları H ile işaretler, eksik ölçüyü ekler. Ölçü listesi adaydır, ana veri yetkilisinin onayıyla kartlaşır (KIM-D46).",
+   "text": "Ürün kartı hazırlık Excel'inde sac aileleri yaygın kalınlık ve standart en/plaka ölçüleriyle aday satırlar olarak ön doldurulur; dolduran tutulmayanları H ile işaretler, eksik ölçüyü ekler. Ölçü listesi adaydır. Uygulama ayrıntısı (geri alınabilir): kartlar içe aktarılırken ana veri yetkilisi onaylar (KIM-D46'daki kg/m içe aktarma onayına benzetildi).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
@@ -51258,7 +51269,7 @@
    "id": "KIM-D92",
    "kind": "sinan_karari",
    "title": "Mikro satış ve alış cari kodu (KIM-D60, KIM-D61, KIM-D72'yi genişletir)",
-   "text": "ERP'de bir firma tek caridir. Cari hesabında (şirket bazında) iki Mikro kodu alanı bulunur: mevcut Mikro cari kodu alanı Mikro satış (müşteri) kodu olur, yanına Mikro alış (tedarikçi) kodu eklenir. Mikro aktarımı satış belgesini satış koduyla, alış belgesini alış koduyla gönderir. Yalnız tek rolü olan caride öbür alan boş kalabilir. Açılış dosyasında satırın rolü (Customer/Supplier) kodun hangi alana gideceğini belirler. Her alan şirket içinde tekildir (KIM-D60); düzenleme KIM-D72'deki gibi doğrudan ve audit'lidir. Uygulama ayrıntısı (geri alınabilir): her iki rolü tek satırda taşıyan açılış satırının kodu, izin adı ve ekran metinleri dilimde belirlenir. Ayrı bir cari diliminde yapılır (migration, K3).",
+   "text": "ERP'de bir firma tek caridir. Cari hesabında (şirket bazında) iki Mikro kodu alanı bulunur: mevcut Mikro cari kodu alanı Mikro satış (müşteri) kodu olur, yanına Mikro alış (tedarikçi) kodu eklenir. Mikro aktarımı satış belgesini satış koduyla, alış belgesini alış koduyla gönderir. Yalnız tek rolü olan caride öbür alan boş kalabilir. Açılış dosyasında satırın rolü (Customer/Supplier) kodun hangi alana gideceğini belirler. Uygulama ayrıntısı (geri alınabilir; cevapta yok, K3 diliminin review'unda yeniden bakılır): her alan şirket içinde tekildir (KIM-D60'tan genişletildi); düzenleme KIM-D72'deki gibi doğrudan ve audit'lidir; her iki rolü tek satırda taşıyan açılış satırının kodu, izin adı ve ekran metinleri dilimde belirlenir. Ayrı bir cari diliminde yapılır (migration, K3).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
@@ -51276,7 +51287,16 @@
     "KIM-D60",
     "KIM-D72"
    ],
-   "relations": [],
+   "relations": [
+    {
+     "type": "belirsiz",
+     "target": "KIM-D60",
+     "confidence": "belirsiz",
+     "extent": "tam_veya_belirsiz",
+     "line": 38,
+     "target_known": true
+    }
+   ],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
