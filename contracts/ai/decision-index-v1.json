@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "d3be97db141ba28c27f85b1122f7e61f48df3c0fce58a5667eb198605652007f",
+ "source_set_sha256": "0358f9849e1449dafeeb8b2996dc8da15c035b33c3facfce07b208a97be326ba",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -961,6 +961,11 @@
    "sha256": "49430f841d6f7922daadcc924214ba20b0f447333d136a6780d4089c321ad3f2"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3.md",
+   "kind": "sinan_kararlari",
+   "sha256": "467d21a1ccb045d94379bd9b62f198ede05c42f18e447ab3112d2137916e812e"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -976,11 +981,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1597,
+  "record_count": 1602,
   "conflict_count": 0,
   "ambiguous_relation_count": 25,
   "status_counts": {
-   "kilitli": 1568,
+   "kilitli": 1573,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -989,16 +994,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1452,
+   "sinan_karari": 1457,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 220,
-  "masked_record_count": 220,
+  "personal_data_candidate_count": 222,
+  "masked_record_count": 222,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1359,
-   "yerel_kalir": 238
+   "bulut_uygun_aday": 1362,
+   "yerel_kalir": 240
   }
  },
  "records": [
@@ -51154,6 +51159,165 @@
    "masked": false,
    "cloud_eligibility": "bulut_uygun_aday",
    "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D89",
+   "kind": "sinan_karari",
+   "title": "Ürün kodu grupları ve ön ekleri (DEC-PRD-004)",
+   "text": "Ürün kodu dört ana gruptan birinin ön eki ve sıra numarasıyla verilir: SAC = sac (sıcak/soğuk haddelenmiş rulo, kesilmiş sac/levha, dilinmiş bant; galvaniz ve boyalı dahil); BRP = boru ve profil (yuvarlak boru, kare ve dikdörtgen kutu profil); INS = inşaat demiri ve çelik hasır; HAD = hadde profili (HEA, HEB, IPE, NPU, NPI, köşebent, lama, silme, kare demir). [KİŞİ] \"ıns\" yazdı; kod ön ekleri yalnız Latin büyük harf kullandığı için INS olarak uygulanır. Aile → grup eşlemesi ürün kartı hazırlık Excel'inde ön doldurulur. Kod grubu tanımları (SAC dışındaki üçü) ana veri yetkilisinin onayıyla açılır; sıra numarasının biçimi mevcut kod grubu kuralıyla aynıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3.md",
+    "line": 35
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ürün kodu grupları ve ön ekleri (DEC-PRD-004)",
+    "affected": "Ürün kod grupları, ürün kartı içe aktarma, ürün kartı hazırlık Excel'i"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D90",
+   "kind": "sinan_karari",
+   "title": "Açılış sayımında ERP kartı (DEC-STK-007, YOL-D51, YOL-D54)",
+   "text": "Mikro'daki bir stok kodu ERP'de birden çok karta karşılık gelebildiği için açılış sayım dosyasında her etiket ERP ürün kartıyla yazılır. Mikro stok kodu satırda yalnız karşılaştırma için kalır. Mikro ile toplam kg mutabakatı Mikro kodu bazında yapılır. Uygulama ayrıntısı (geri alınabilir, YOL-D54): sayım şablonuna ERP ürün kodu kolonu eklenir, eski kod kolonu karşılaştırma kolonu olur; mutabakat anahtarı dilimde belirlenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3.md",
+    "line": 36
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış sayımında ERP kartı (DEC-STK-007, YOL-D51, YOL-D54)",
+    "affected": "`contracts/migration/opening-templates-v1.json` (stock-opening-count), stok açılış partisi, mutabakat raporu"
+   },
+   "references": [
+    "YOL-D54"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D91",
+   "kind": "sinan_karari",
+   "title": "Sac kartlarının hazırlanması (KIM-D66, S-12)",
+   "text": "Ürün kartı hazırlık Excel'inde sac aileleri yaygın kalınlık ve standart en/plaka ölçüleriyle aday satırlar olarak ön doldurulur; dolduran tutulmayanları H ile işaretler, eksik ölçüyü ekler. Ölçü listesi adaydır, ana veri yetkilisinin onayıyla kartlaşır (KIM-D46).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3.md",
+    "line": 37
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Sac kartlarının hazırlanması (KIM-D66, S-12)",
+    "affected": "Ürün kartı hazırlık Excel'i"
+   },
+   "references": [
+    "KIM-D46"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D92",
+   "kind": "sinan_karari",
+   "title": "Mikro satış ve alış cari kodu (KIM-D60, KIM-D61, KIM-D72'yi genişletir)",
+   "text": "ERP'de bir firma tek caridir. Cari hesabında (şirket bazında) iki Mikro kodu alanı bulunur: mevcut Mikro cari kodu alanı Mikro satış (müşteri) kodu olur, yanına Mikro alış (tedarikçi) kodu eklenir. Mikro aktarımı satış belgesini satış koduyla, alış belgesini alış koduyla gönderir. Yalnız tek rolü olan caride öbür alan boş kalabilir. Açılış dosyasında satırın rolü (Customer/Supplier) kodun hangi alana gideceğini belirler. Her alan şirket içinde tekildir (KIM-D60); düzenleme KIM-D72'deki gibi doğrudan ve audit'lidir. Uygulama ayrıntısı (geri alınabilir): her iki rolü tek satırda taşıyan açılış satırının kodu, izin adı ve ekran metinleri dilimde belirlenir. Ayrı bir cari diliminde yapılır (migration, K3).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3.md",
+    "line": 38
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mikro satış ve alış cari kodu (KIM-D60, KIM-D61, KIM-D72'yi genişletir)",
+    "affected": "Cari hesabı, cari kartı (C-03), cari açılış partisi, Mikro aktarımı (İP-17, S-3)"
+   },
+   "references": [
+    "KIM-D60",
+    "KIM-D72"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D93",
+   "kind": "sinan_karari",
+   "title": "Çelik hasır ailesi (KIM-D66 ve KIM-D69'u genişletir)",
+   "text": "Çelik hasır ilk kullanım ürünlerine eklenir. Aile alanları, değer listeleri ve standart ağırlıklar KIM-D66'daki gibi araştırılıp taslak olarak hazırlanır; üretim/satış sorumlusu düzeltir, [KİŞİ] onaylayıp yayımlar; onaysız yayımlanmaz. Kod grubu INS'tir (KIM-D89). Stok kg + adet tutulur (KIM-D66).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK3.md",
+    "line": 39
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Çelik hasır ailesi (KIM-D66 ve KIM-D69'u genişletir)",
+    "affected": "Ürün aile tanımları (S-2 eki), ürün kartı hazırlık Excel'i"
+   },
+   "references": [
+    "KIM-D66",
+    "KIM-D89"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
    "has_conflict": false
   },
   {
