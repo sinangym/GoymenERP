@@ -180,8 +180,10 @@ internal sealed partial class CounterpartyOpeningBatchService
             issues.Add(new(lineNumber, "taxOffice", CounterpartyOpeningBatchCodesV1.TaxOfficeRequiresTaxIdentity));
 
         // KIM-D77: the country is required for a foreign identity and its number optional (an unknown number stays empty);
-        // a number without a country is incomplete and a placeholder is refused as in the VKN column.
+        // a number without a country is incomplete. KIM-D81: a placeholder number counts as blank (a warning) and the line
+        // keeps its country alone.
         string? foreignCountry = null, foreignNumber = null;
+        var foreignPlaceholderIgnored = false;
         var countryText = Cell(8).ToUpperInvariant();
         var foreignText = Cell(9);
         if (countryText.Length > 0 || foreignText.Length > 0)
@@ -193,8 +195,13 @@ internal sealed partial class CounterpartyOpeningBatchService
             else if (foreignText.Length > Party.ForeignTaxNumberMaximumLength || foreignText.Any(char.IsControl))
                 issues.Add(new(lineNumber, "foreignTaxNumber", CounterpartyOpeningBatchCodesV1.TooLong));
             else if (IsTaxIdentityPlaceholder(foreignText))
-                issues.Add(new(lineNumber, "foreignTaxNumber", CounterpartyOpeningBatchCodesV1.TaxIdentityPlaceholder));
+                (foreignCountry, foreignPlaceholderIgnored) = (countryText, true);
             else (foreignCountry, foreignNumber) = (countryText, foreignText.Length == 0 ? null : foreignText);
+
+            // KIM-D79: one kind of tax identity per Cari. A placeholder VKN is already its own issue; blanking it leaves
+            // the foreign identity.
+            if (taxText.Length > 0 && !IsTaxIdentityPlaceholder(taxText))
+                issues.Add(new(lineNumber, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.TaxIdentityKindConflict));
         }
 
         var roles = PartyRole.None;
@@ -239,7 +246,10 @@ internal sealed partial class CounterpartyOpeningBatchService
         if (issues.Count > before || kind is null) return null;
         var line = new FileLine(lineNumber, sourceSystem, sourceId, integrationCode, kind.Value,
             Party.NormalizeLegalName(legalName), tradeName, taxNumber, taxOffice, foreignCountry, foreignNumber, roles,
-            purpose, line1, line2, district, city, postalCode, countryCode, phone, email, GroupNumber: lineNumber);
+            purpose, line1, line2, district, city, postalCode, countryCode, phone, email, GroupNumber: lineNumber)
+        {
+            ForeignPlaceholderIgnored = foreignPlaceholderIgnored,
+        };
         // The editor that later stores the account's contact information checks the same values now (preview = command).
         try
         {
@@ -353,11 +363,11 @@ internal sealed partial class CounterpartyOpeningBatchService
                 if (loaded.TryGetValue((line.SourceSystem, line.SourceId), out var loadedOn))
                     groupIssues.Add(new(line.LineNumber, "sourceId", CounterpartyOpeningBatchCodesV1.SourceAlreadyLoaded,
                         PartyId: loadedOn));
-            // KIM-D77: a line stored before placeholders were refused never gives a Cari a placeholder foreign number.
+            // KIM-D79: a line stored before the rule may give both kinds; it is not applied (the parser refuses it now).
             foreach (var line in members)
-                if (line.ForeignTaxNumber is { } storedForeign && IsTaxIdentityPlaceholder(storedForeign))
-                    groupIssues.Add(new(line.LineNumber, "foreignTaxNumber",
-                        CounterpartyOpeningBatchCodesV1.TaxIdentityPlaceholder));
+                if (line.TaxIdentityNumber is not null && line.ForeignTaxCountryCode is not null)
+                    groupIssues.Add(new(line.LineNumber, "foreignCountryCode",
+                        CounterpartyOpeningBatchCodesV1.TaxIdentityKindConflict));
             var roles = members.Aggregate(PartyRole.None, (all, line) => all | line.Roles);
             var code = members.Select(line => line.IntegrationCode).OfType<string>().FirstOrDefault();
             var taxOffice = members.Select(line => line.TaxOffice).OfType<string>().FirstOrDefault();
@@ -380,6 +390,10 @@ internal sealed partial class CounterpartyOpeningBatchService
             int action;
             Guid partyId, accountId;
             var linePlanWarnings = new List<Finding>();
+            // KIM-D81: the placeholder foreign number was left out; the reviewer sees that the card gets its country alone.
+            foreach (var line in members.Where(line => line.ForeignPlaceholderIgnored))
+                linePlanWarnings.Add(new(line.LineNumber, "foreignTaxNumber",
+                    CounterpartyOpeningBatchCodesV1.ForeignTaxNumberPlaceholderIgnored));
             var candidates = first.TaxIdentityNumber is null ? []
                 : matches.Where(party => party.TaxIdentityNumber == first.TaxIdentityNumber).ToArray();
             var active = candidates.Where(party => party.IsActive).ToArray();
@@ -657,9 +671,17 @@ internal sealed partial class CounterpartyOpeningBatchService
     private static string LegalNameKey(string legalName) =>
         new([.. legalName.ToUpper(Turkish).Where(char.IsLetterOrDigit)]);
 
+    /// <summary>
+    /// KIM-D81: a stored foreign number as a Cari may carry it. A line stored before KIM-D81 may hold a placeholder; it
+    /// counts as blank there too, so the card gets its country alone.
+    /// </summary>
+    private static string? StoredForeignNumber(string? number) =>
+        number is not null && IsTaxIdentityPlaceholder(number) ? null : number;
+
     private static FileLine ToFileLine(CounterpartyOpeningBatchLineRow row) =>
         new(row.LineNumber, row.SourceSystem, row.SourceId, row.IntegrationCode, (PartyKind)row.PartyKind, row.LegalName,
-            row.TradeName, row.TaxIdentityNumber, row.TaxOffice, row.ForeignTaxCountryCode, row.ForeignTaxNumber, row.Roles,
+            row.TradeName, row.TaxIdentityNumber, row.TaxOffice, row.ForeignTaxCountryCode,
+            StoredForeignNumber(row.ForeignTaxNumber), row.Roles,
             row.AddressPurpose, row.AddressLine1, row.AddressLine2, row.District, row.City, row.PostalCode, row.CountryCode,
             row.Phone, row.Email, row.GroupNumber);
 
@@ -755,7 +777,11 @@ internal sealed partial class CounterpartyOpeningBatchService
         PartyKind Kind, string LegalName, string? TradeName, string? TaxIdentityNumber, string? TaxOffice,
         string? ForeignTaxCountryCode, string? ForeignTaxNumber, PartyRole Roles, string? AddressPurpose,
         string? AddressLine1, string? AddressLine2, string? District, string? City, string? PostalCode, string? CountryCode,
-        string? Phone, string? Email, int GroupNumber);
+        string? Phone, string? Email, int GroupNumber)
+    {
+        /// <summary>KIM-D81: the file's placeholder foreign number was left out (preview only; never stored).</summary>
+        public bool ForeignPlaceholderIgnored { get; init; }
+    }
 
     private sealed record LinePlan(int LineNumber, int GroupNumber, int Action, Guid PartyId, Guid AccountId,
         IReadOnlyList<string> Warnings);

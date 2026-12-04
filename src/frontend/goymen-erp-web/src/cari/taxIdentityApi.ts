@@ -155,7 +155,7 @@ export function enterTaxIdentity(
     expectedVersion,
     { taxIdentityNumber },
     signal,
-    replayable(TAX_PROBLEM_CODE.requiresApproval),
+    replayable(TAX_PROBLEM_CODE.requiresApproval, TAX_PROBLEM_CODE.kindConflict),
   )
 }
 
@@ -262,6 +262,6 @@ export function enterForeignTaxIdentity(
     expectedVersion,
     { countryCode, taxNumber },
     signal,
-    replayable(TAX_PROBLEM_CODE.foreignRequiresApproval),
+    replayable(TAX_PROBLEM_CODE.foreignRequiresApproval, TAX_PROBLEM_CODE.kindConflict),
   )
 }

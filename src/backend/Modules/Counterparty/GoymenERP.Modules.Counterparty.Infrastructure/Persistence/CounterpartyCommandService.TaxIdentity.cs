@@ -172,6 +172,14 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
                 keyHash, requestHash, metadata, null, cancellationToken, beforeSave);
         }
 
+        if (party.ForeignTaxCountryCode is not null)
+        {
+            // KIM-D79: a foreign Cari never gets a VKN/TCKN as a first entry; changing the kind is an approved change.
+            return await CompleteCommandAsync(EnterTaxIdentityCommandName,
+                TaxResponses.Refused(CounterpartyCommandResult.TaxIdentityKindConflict),
+                keyHash, requestHash, metadata, null, cancellationToken, beforeSave);
+        }
+
         var beforeVersion = party.Version;
         var enteredAt = DateTimeOffset.UtcNow;
         party.EnterTaxIdentityNumber(number, enteredAt);
@@ -659,6 +667,9 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
             CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval => Problem(result, 409,
                 "Kayıtlı yurt dışı vergi kimliği var.",
                 "Bu carinin kayıtlı bir yurt dışı vergi kimliği var; doğrudan değiştirilemez. Değişiklik başka bir yetkilinin onayını gerektirir."),
+            CounterpartyCommandResult.TaxIdentityKindConflict => Problem(result, 409,
+                "Cari diğer türde vergi kimliği taşıyor.",
+                "Bir cari ya yurt içi VKN/TCKN ya da yurt dışı vergi kimliği taşır; ikisi birlikte girilemez. Kimlik türünü değiştirmek başka bir yetkilinin onayını gerektirir."),
             _ => throw new InvalidOperationException($"AT-009 ret sonucu değil: {result}."),
         };
 

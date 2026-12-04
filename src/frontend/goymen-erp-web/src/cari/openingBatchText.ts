@@ -166,6 +166,8 @@ export const CARI_OPENING_ISSUE_TEXT: Readonly<Record<string, string>> = {
   tax_office_requires_tax_identity: 'Vergi dairesi yalnız vergi kimliği olan satırda yazılır.',
   foreign_identity_incomplete: 'Yabancı vergi numarası ülkesiz yazılamaz; önce yabancı vergi ülkesini yazın.',
   foreign_country_invalid: 'Yabancı vergi ülkesi geçerli bir iki harfli ülke kodu değil (TR yazılamaz).',
+  tax_identity_kind_conflict:
+    'Satırda hem VKN/TCKN hem yurt dışı vergi kimliği var; bir cari yalnız birini taşır. Birini silin.',
   roles_invalid: 'Roller Customer, Supplier, Tolling, Service değerlerinden oluşmalı.',
   address_incomplete: 'Adres amacı, adres satırı 1 ve ülke birlikte yazılmalı.',
   contact_invalid: 'Telefon veya e-posta geçersiz.',
@@ -183,6 +185,8 @@ export const CARI_OPENING_ISSUE_TEXT: Readonly<Record<string, string>> = {
   tax_office_differs: 'Dosyadaki vergi dairesi mevcut cariden farklı; mevcut değer korunur.',
   similar_legal_name: 'Benzer unvanlı başka bir cari var; mükerrer olmadığını kontrol edin.',
   foreign_identity_duplicate: 'Aynı yabancı vergi kimliği başka bir caride de var.',
+  foreign_tax_number_placeholder_ignored:
+    'Yabancı vergi numarası yer tutucu (1111111111 gibi); boş sayıldı, cari yalnız ülkeyle açılır.',
   integration_code_not_kept: 'Carinin bu şirkette zaten entegrasyon kodu var; dosyadaki kod yazılmaz.',
   contact_not_applied: 'Mevcut cariye adres ve iletişim bilgisi yazılmaz.',
   roles_added: 'Mevcut hesaba dosyadaki eksik roller eklenir.',

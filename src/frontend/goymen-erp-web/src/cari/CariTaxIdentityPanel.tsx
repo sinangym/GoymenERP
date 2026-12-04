@@ -96,6 +96,7 @@ const REFETCH_CODES = new Set<string>([
   TAX_PROBLEM_CODE.notSet,
   TAX_PROBLEM_CODE.taxOfficeRequiresTaxIdentity,
   TAX_PROBLEM_CODE.foreignRequiresApproval,
+  TAX_PROBLEM_CODE.kindConflict,
 ])
 
 function refusalText(status: number, body: unknown): string {
@@ -391,7 +392,10 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
 
       {!view.viewer.canUpdate && unavailableUpdateText !== undefined ? <p>{unavailableUpdateText}</p> : null}
 
-      {view.viewer.canUpdate && pending === null ? (
+      {/* KIM-D79: one kind of tax identity per Cari; a foreign Cari takes no VKN/TCKN as a first entry. */}
+      {view.viewer.canUpdate && pending === null && view.taxIdentityNumber === null && view.foreignTaxCountryCode !== null ? (
+        <p className={styles.muted} data-state="tax-identity-kind-foreign">{T.kindNoteForeign}</p>
+      ) : view.viewer.canUpdate && pending === null ? (
         view.taxIdentityNumber === null ? (
           <NumberForm
             key={`enter:${formKey}`}
@@ -444,11 +448,13 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
             )
           }
         />
-      ) : view.viewer.canUpdate ? (
+      ) : view.viewer.canUpdate && view.foreignTaxCountryCode === null ? (
         <p className={styles.muted} data-state="tax-office-needs-number">{T.taxOfficeNeedsNumber}</p>
       ) : null}
 
-      {view.viewer.canUpdate && view.foreignTaxNumber === null ? (
+      {view.viewer.canUpdate && view.taxIdentityNumber !== null && view.foreignTaxCountryCode === null ? (
+        <p className={styles.muted} data-state="tax-identity-kind-domestic">{T.kindNoteDomestic}</p>
+      ) : view.viewer.canUpdate && view.foreignTaxNumber === null ? (
         <ForeignIdentityForm
           key={`foreign:${formKey}`}
           busy={attempt.phase === 'submitting'}

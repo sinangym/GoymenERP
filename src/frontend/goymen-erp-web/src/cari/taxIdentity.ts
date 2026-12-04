@@ -32,6 +32,8 @@ export const TAX_PROBLEM_CODE = {
   taxOfficeRequiresTaxIdentity: 'tax_office_requires_tax_identity',
   /** KIM-D73: a stored foreign identity is never replaced by the first-entry command. */
   foreignRequiresApproval: 'foreign_tax_identity_change_requires_approval',
+  /** KIM-D79: the party carries the other kind of tax identity (VKN/TCKN or foreign). */
+  kindConflict: 'tax_identity_kind_conflict',
   versionConflict: 'version_conflict',
   notFound: 'not_found',
   idempotencyConflict: 'idempotency_conflict',
@@ -444,6 +446,10 @@ export const TAX_IDENTITY_TEXT = {
   foreignDuplicateTitle: 'Aynı yabancı vergi kimliği bu şirketin başka cari kartında da kayıtlı',
   foreignChangeNote:
     'Kayıtlı yabancı vergi kimliği doğrudan değiştirilemez; değişikliği ikinci bir yetkilinin onayını gerektirir.',
+  kindNoteForeign:
+    'Bu caride yurt dışı vergi kimliği kayıtlı; bir cari tek tür vergi kimliği taşır, VKN/TCKN girilemez.',
+  kindNoteDomestic:
+    'Bu caride VKN/TCKN kayıtlı; bir cari tek tür vergi kimliği taşır, yurt dışı vergi kimliği girilemez.',
   forbidden: 'Bu işlem için yetkiniz yok.',
   refusal: {
     tax_identity_invalid: 'Numara geçersiz; sunucu kaydetmedi.',
@@ -459,6 +465,8 @@ export const TAX_IDENTITY_TEXT = {
     tax_office_requires_tax_identity: 'Vergi dairesi yalnız vergi/kimlik numarası olan cariye yazılır.',
     foreign_tax_identity_change_requires_approval:
       'Bu carinin kayıtlı bir yabancı vergi kimliği var; doğrudan değiştirilemez, değişiklik ikinci bir yetkilinin onayını gerektirir.',
+    tax_identity_kind_conflict:
+      'Bir cari ya VKN/TCKN ya da yurt dışı vergi kimliği taşır; ikisi birlikte girilemez. Güncel bilgi yüklendi.',
     version_conflict: 'Cari kart başka bir işlemle değişmiş. Güncel bilgi yüklendi; tekrar deneyin.',
     not_found: 'Cari bu şirkette bulunamadı.',
     idempotency_conflict: 'İşlem anahtarı başka bir istek için kullanılmış; işlemi yeniden başlatın.',

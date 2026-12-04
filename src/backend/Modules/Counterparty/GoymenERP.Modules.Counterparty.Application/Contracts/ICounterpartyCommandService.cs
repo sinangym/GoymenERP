@@ -205,6 +205,11 @@ public enum CounterpartyCommandResult
     /// KIM-D73: the party already carries a foreign tax identity; replacing it needs a second person's approval (409).
     /// </summary>
     ForeignTaxIdentityChangeRequiresApproval = 38,
+
+    /// <summary>
+    /// KIM-D79: a Cari carries either a VKN/TCKN or a foreign tax identity, never both; the other kind is not entered (409).
+    /// </summary>
+    TaxIdentityKindConflict = 39,
 }
 
 public static class CounterpartyProblemCodesV1
@@ -304,6 +309,9 @@ public static class CounterpartyProblemCodesV1
     /// <summary>KIM-D73: a stored foreign tax identity is not replaced by the first-entry command.</summary>
     public const string ForeignTaxIdentityChangeRequiresApproval = "foreign_tax_identity_change_requires_approval";
 
+    /// <summary>KIM-D79: the party carries the other tax identity kind (VKN/TCKN or foreign), so this one is not entered.</summary>
+    public const string TaxIdentityKindConflict = "tax_identity_kind_conflict";
+
     public static string RequiredForProblem(CounterpartyCommandResult result)
     {
         return result switch
@@ -345,6 +353,7 @@ public static class CounterpartyProblemCodesV1
             CounterpartyCommandResult.TaxOfficeRequiresTaxIdentity => TaxOfficeRequiresTaxIdentity,
             CounterpartyCommandResult.IntegrationCodeTaken => IntegrationCodeTaken,
             CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval => ForeignTaxIdentityChangeRequiresApproval,
+            CounterpartyCommandResult.TaxIdentityKindConflict => TaxIdentityKindConflict,
             _ => throw new InvalidOperationException(
                 $"Cari terminal sonucu stable ProblemDetails koduyla eşleşmiyor: {result}."),
         };

@@ -103347,6 +103347,7 @@
               "idempotency_conflict",
               "organization.company.setup_pending",
               "tax_identity_change_requires_approval",
+              "tax_identity_kind_conflict",
               "version_conflict"
             ]
           },
@@ -105283,6 +105284,7 @@
               "foreign_tax_identity_change_requires_approval",
               "idempotency_conflict",
               "organization.company.setup_pending",
+              "tax_identity_kind_conflict",
               "version_conflict"
             ]
           },

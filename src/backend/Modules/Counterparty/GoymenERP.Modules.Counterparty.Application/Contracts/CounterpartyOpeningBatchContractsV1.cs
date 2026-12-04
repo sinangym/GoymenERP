@@ -105,6 +105,9 @@ public static class CounterpartyOpeningBatchCodesV1
     public const string TaxOfficeRequiresTaxIdentity = "tax_office_requires_tax_identity";
     public const string ForeignIdentityIncomplete = "foreign_identity_incomplete";
     public const string ForeignCountryInvalid = "foreign_country_invalid";
+
+    /// <summary>KIM-D79: the line gives both a VKN/TCKN and a foreign identity; a Cari carries one kind.</summary>
+    public const string TaxIdentityKindConflict = "tax_identity_kind_conflict";
     public const string RolesInvalid = "roles_invalid";
     public const string AddressIncomplete = "address_incomplete";
     public const string ContactInvalid = "contact_invalid";
@@ -131,6 +134,9 @@ public static class CounterpartyOpeningBatchCodesV1
     public const string TaxOfficeDiffers = "tax_office_differs";
     public const string SimilarLegalName = "similar_legal_name";
     public const string ForeignIdentityDuplicate = "foreign_identity_duplicate";
+
+    /// <summary>KIM-D81: a placeholder foreign number counts as blank; the Cari is created with its country alone.</summary>
+    public const string ForeignTaxNumberPlaceholderIgnored = "foreign_tax_number_placeholder_ignored";
     public const string IntegrationCodeNotKept = "integration_code_not_kept";
     public const string ContactNotApplied = "contact_not_applied";
     public const string RolesAdded = "roles_added";

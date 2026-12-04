@@ -364,13 +364,15 @@ public sealed partial class CounterpartyPersistenceModelTests
             dbContext.Database.GetMigrations());
         // FNS-D121 and WP14 (YOL-D31) retain their order; the forward evidence fix follows both.
         var migrations = dbContext.Database.GetMigrations().ToArray();
-        Assert.Equal("20261123075528_AddPartyIbans", migrations[^5]);
-        Assert.Equal("20261123075942_AddPartyGroupCompanyLink", migrations[^4]);
-        Assert.Equal("20261129171245_RequireInactivePartyIbanEvidence", migrations[^3]);
+        Assert.Equal("20261123075528_AddPartyIbans", migrations[^6]);
+        Assert.Equal("20261123075942_AddPartyGroupCompanyLink", migrations[^5]);
+        Assert.Equal("20261129171245_RequireInactivePartyIbanEvidence", migrations[^4]);
         // P2-c (YOL-D51): the Cari opening batch follows.
-        Assert.Equal("20261203073540_AddCounterpartyOpeningBatches", migrations[^2]);
+        Assert.Equal("20261203073540_AddCounterpartyOpeningBatches", migrations[^3]);
         // KIM-D77: the foreign country may stand without its number.
-        Assert.Equal("20261203203019_AllowForeignTaxCountryWithoutNumber", migrations[^1]);
+        Assert.Equal("20261203203019_AllowForeignTaxCountryWithoutNumber", migrations[^2]);
+        // KIM-D79: one kind of tax identity per Cari.
+        Assert.Equal("20261204050432_RequireSingleTaxIdentityKind", migrations[^1]);
         Assert.False(dbContext.Database.HasPendingModelChanges());
     }
 

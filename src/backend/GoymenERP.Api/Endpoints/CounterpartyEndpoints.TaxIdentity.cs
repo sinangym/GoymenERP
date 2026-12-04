@@ -19,7 +19,8 @@ namespace GoymenERP.Api.Endpoints;
 /// <item><c>POST …/{partyId}/tax-identity/duplicates</c> — the same warning for a candidate before saving; the number
 /// travels only in the JSON body and an invalid number is 400 <c>tax_identity_invalid</c>.</item>
 /// <item><c>PUT …/{partyId}/tax-identity</c> — first entry (204). A party that already has a number answers 409
-/// <c>tax_identity_change_requires_approval</c>.</item>
+/// <c>tax_identity_change_requires_approval</c>; KIM-D79: a party with a foreign tax identity answers 409
+/// <c>tax_identity_kind_conflict</c>.</item>
 /// <item><c>PUT …/{partyId}/tax-identity/change-request</c> — propose a change (204); it stays pending.</item>
 /// <item><c>PUT …/{partyId}/tax-identity/change-request/decision</c> — another person approves or rejects (204); the
 /// proposer is refused 409 <c>tax_identity_self_decision</c> (maker-checker).</item>
@@ -28,8 +29,9 @@ namespace GoymenERP.Api.Endpoints;
 /// 400.</item>
 /// <item><c>PUT …/{partyId}/foreign-tax-identity</c> — KIM-D73 first entry of the foreign identity; KIM-D77: the country
 /// is required and the number optional (null or blank when unknown, a placeholder is 400), and the number may later be
-/// added to the stored country (204, audited with the number masked). Replacing a stored country or number answers 409
-/// <c>foreign_tax_identity_change_requires_approval</c>.</item>
+/// added to the stored country (204, audited with the number masked; KIM-D78). Replacing a stored country or number
+/// answers 409 <c>foreign_tax_identity_change_requires_approval</c>; KIM-D79: a party with a VKN/TCKN answers 409
+/// <c>tax_identity_kind_conflict</c>.</item>
 /// <item><c>PUT …/{partyId}/tax-office</c> — KIM-D62: set, change or clear the tax office directly with the update
 /// permission (204, audited); without a VKN/TCKN a tax office is refused 409 <c>tax_office_requires_tax_identity</c>.</item>
 /// </list>
@@ -154,7 +156,7 @@ public static partial class CounterpartyEndpoints
 
         MapTaxIdentityCommand<EnterCounterpartyTaxIdentity>(group, "/{partyId:guid}/tax-identity",
             "EnterCounterpartyTaxIdentityV1", CounterpartyTaxIdentityPermissionsV1.Update, takesNumber: true,
-            [CounterpartyProblemCodesV1.TaxIdentityChangeRequiresApproval],
+            [CounterpartyProblemCodesV1.TaxIdentityChangeRequiresApproval, CounterpartyProblemCodesV1.TaxIdentityKindConflict],
             (service, partyId, command, metadata, cancellationToken) =>
                 service.EnterTaxIdentityAsync(partyId, command, metadata, cancellationToken));
         MapTaxIdentityCommand<RequestCounterpartyTaxIdentityChange>(group, "/{partyId:guid}/tax-identity/change-request",
@@ -214,7 +216,8 @@ public static partial class CounterpartyEndpoints
 
         MapTaxIdentityCommand<EnterCounterpartyForeignTaxIdentity>(group, "/{partyId:guid}/foreign-tax-identity",
             "EnterCounterpartyForeignTaxIdentityV1", CounterpartyTaxIdentityPermissionsV1.Update, takesNumber: false,
-            [CounterpartyProblemCodesV1.ForeignTaxIdentityChangeRequiresApproval],
+            [CounterpartyProblemCodesV1.ForeignTaxIdentityChangeRequiresApproval,
+                CounterpartyProblemCodesV1.TaxIdentityKindConflict],
             (service, partyId, command, metadata, cancellationToken) =>
                 service.EnterForeignTaxIdentityAsync(partyId, command, metadata, cancellationToken));
         MapTaxIdentityCommand<UpdateCounterpartyTaxOffice>(group, "/{partyId:guid}/tax-office",

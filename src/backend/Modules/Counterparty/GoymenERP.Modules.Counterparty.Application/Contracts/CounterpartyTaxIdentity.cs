@@ -69,7 +69,8 @@ public interface ICounterpartyTaxIdentityService
     /// the tax identity update permission while the party carries no foreign number and no other country (as the first
     /// VKN/TCKN entry); the number may later be added to the stored country the same way. Replacing a stored country or
     /// number answers 409 <c>foreign_tax_identity_change_requires_approval</c>: that change needs a second person's
-    /// approval. The stored country again without a number is a no-op (200, the version unchanged).
+    /// approval. The stored country again without a number is a no-op (200, the version unchanged). KIM-D79: a party with
+    /// a VKN/TCKN answers 409 <c>tax_identity_kind_conflict</c> (one kind of tax identity per Cari).
     /// </summary>
     Task<CounterpartyCommandExecution> EnterForeignTaxIdentityAsync(
         Guid partyId, EnterCounterpartyForeignTaxIdentity command,

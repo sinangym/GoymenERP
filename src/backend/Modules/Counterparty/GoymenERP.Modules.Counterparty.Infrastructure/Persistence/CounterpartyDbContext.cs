@@ -32,6 +32,9 @@ public sealed partial class CounterpartyDbContext(
         + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' "
         + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')";
 
+    /// <summary>KIM-D79: one kind of tax identity per Cari, a VKN/TCKN or a foreign identity, never both.</summary>
+    internal const string PartySingleTaxIdentityCheck = "[TaxIdentityNumber] IS NULL OR [ForeignTaxCountryCode] IS NULL";
+
     /// <summary>KIM-D65 (P2-c), as it stood before KIM-D77: both foreign identity columns or neither.</summary>
     internal const string PartyForeignTaxIdentityPairCheck =
         "([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL "
@@ -181,6 +184,8 @@ public sealed partial class CounterpartyDbContext(
             // with its number, or nothing.
             table.HasCheckConstraint("CK_Parties_TaxOffice", PartyTaxOfficeCheck);
             table.HasCheckConstraint("CK_Parties_ForeignTaxIdentity", PartyForeignTaxIdentityCheck);
+            // KIM-D79: a Cari carries a VKN/TCKN or a foreign identity, never both.
+            table.HasCheckConstraint("CK_Parties_SingleTaxIdentity", PartySingleTaxIdentityCheck);
         });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Code)

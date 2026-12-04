@@ -574,6 +574,8 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Parties_MergedInto", "[MergedIntoPartyId] IS NULL OR ([MergedIntoPartyId] <> [Id] AND [IsActive] = 0)");
 
+                            t.HasCheckConstraint("CK_Parties_SingleTaxIdentity", "[TaxIdentityNumber] IS NULL OR [ForeignTaxCountryCode] IS NULL");
+
                             t.HasCheckConstraint("CK_Parties_TaxIdentityNumber", "[TaxIdentityNumber] IS NULL OR (LEN([TaxIdentityNumber]) IN (10, 11) AND DATALENGTH([TaxIdentityNumber]) = LEN([TaxIdentityNumber]) AND [TaxIdentityNumber] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%')");
 
                             t.HasCheckConstraint("CK_Parties_TaxOffice", "[TaxOffice] IS NULL OR LEN(LTRIM(RTRIM([TaxOffice]))) > 0");

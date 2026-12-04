@@ -103,7 +103,8 @@ public sealed class Party
 
     /// <summary>
     /// AT-009 first entry: allowed only while the party has no number. Replacing an existing number is never done here:
-    /// it is a change request a second person approves (<see cref="ApplyApprovedTaxIdentityChange"/>).
+    /// it is a change request a second person approves (<see cref="ApplyApprovedTaxIdentityChange"/>). KIM-D79: a party
+    /// carrying a foreign tax identity gets no VKN/TCKN here; one Cari carries one kind of tax identity.
     /// </summary>
     internal void EnterTaxIdentityNumber(TaxIdentityNumber number, DateTimeOffset utcNow)
     {
@@ -113,6 +114,8 @@ public sealed class Party
             throw new InvalidOperationException(
                 "Kayıtlı vergi/kimlik numarası doğrudan değiştirilemez; değişiklik ikinci kişi onayı gerektirir.");
         }
+
+        RequireNoForeignTaxIdentity();
 
         TaxIdentityNumber = number.Value;
         Touch(utcNow);
@@ -128,6 +131,7 @@ public sealed class Party
         DateTimeOffset utcNow)
     {
         RequireParsed(proposed);
+        RequireNoForeignTaxIdentity();
         if (!string.Equals(TaxIdentityNumber, expectedCurrentNumber, StringComparison.Ordinal))
         {
             throw new InvalidOperationException("Vergi/kimlik numarası talepten sonra değişmiş; talep güncel değil.");
@@ -227,7 +231,8 @@ public sealed class Party
     /// the party carries no foreign number and either no country or the same country: the country alone, or the number
     /// added to the country already stored, is a first entry (nothing stored is replaced). Replacing a stored country or
     /// number is never done here: it needs a second person's approval (<see cref="CanEnterForeignTaxIdentity"/> is the
-    /// test). Returns false and leaves the version untouched when nothing new is entered. Values are normalized as
+    /// test). KIM-D79: a party with a VKN/TCKN gets no foreign identity. Returns false and leaves the version untouched
+    /// when nothing new is entered. Values are normalized as
     /// <see cref="NormalizeForeignTaxIdentity"/> stores them.
     /// </summary>
     internal bool EnterForeignTaxIdentity(string? countryCode, string? number, DateTimeOffset utcNow)
@@ -236,6 +241,12 @@ public sealed class Party
         if (country is null)
         {
             throw new ArgumentException("Yurt dışı vergi kimliğinde ülke zorunludur.", nameof(countryCode));
+        }
+
+        if (TaxIdentityNumber is not null)
+        {
+            throw new InvalidOperationException(
+                "VKN/TCKN'si olan cariye yurt dışı vergi kimliği girilemez; bir cari tek tür vergi kimliği taşır.");
         }
 
         if (!CanEnterForeignTaxIdentity(country))
@@ -262,6 +273,15 @@ public sealed class Party
     internal bool CanEnterForeignTaxIdentity(string countryCode) =>
         ForeignTaxNumber is null
         && (ForeignTaxCountryCode is null || string.Equals(ForeignTaxCountryCode, countryCode, StringComparison.Ordinal));
+
+    private void RequireNoForeignTaxIdentity()
+    {
+        if (ForeignTaxCountryCode is not null)
+        {
+            throw new InvalidOperationException(
+                "Yurt dışı vergi kimliği olan cariye VKN/TCKN girilemez; bir cari tek tür vergi kimliği taşır.");
+        }
+    }
 
     /// <summary>The tax office as stored (trimmed, blank as null, at most <see cref="TaxOfficeMaximumLength"/>, no control).</summary>
     public static string? NormalizeTaxOffice(string? taxOffice)

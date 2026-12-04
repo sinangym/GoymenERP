@@ -47,9 +47,13 @@ public sealed class CounterpartyProblemCodesV1Tests
             CounterpartyProblemCodesV1.LegalNameChangeNotPending,
             CounterpartyProblemCodesV1.LegalNameChangeStale,
             CounterpartyProblemCodesV1.LegalNameSelfDecision,
+            CounterpartyProblemCodesV1.TaxOfficeRequiresTaxIdentity,
+            CounterpartyProblemCodesV1.IntegrationCodeTaken,
+            CounterpartyProblemCodesV1.ForeignTaxIdentityChangeRequiresApproval,
+            CounterpartyProblemCodesV1.TaxIdentityKindConflict,
         };
 
-        Assert.Equal(38, codes.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(42, codes.Distinct(StringComparer.Ordinal).Count());
         Assert.All(codes, code => Assert.Matches("^[a-z]+(?:_[a-z]+)*$", code));
     }
 
@@ -113,6 +117,14 @@ public sealed class CounterpartyProblemCodesV1Tests
         CounterpartyProblemCodesV1.LegalNameChangeNotPending)]
     [InlineData(CounterpartyCommandResult.LegalNameChangeStale, CounterpartyProblemCodesV1.LegalNameChangeStale)]
     [InlineData(CounterpartyCommandResult.LegalNameSelfDecision, CounterpartyProblemCodesV1.LegalNameSelfDecision)]
+    [InlineData(
+        CounterpartyCommandResult.TaxOfficeRequiresTaxIdentity,
+        CounterpartyProblemCodesV1.TaxOfficeRequiresTaxIdentity)]
+    [InlineData(CounterpartyCommandResult.IntegrationCodeTaken, CounterpartyProblemCodesV1.IntegrationCodeTaken)]
+    [InlineData(
+        CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval,
+        CounterpartyProblemCodesV1.ForeignTaxIdentityChangeRequiresApproval)]
+    [InlineData(CounterpartyCommandResult.TaxIdentityKindConflict, CounterpartyProblemCodesV1.TaxIdentityKindConflict)]
     public void RequiredForProblem_MapsEveryPersistedTerminalFailure(
         CounterpartyCommandResult result,
         string expectedCode)

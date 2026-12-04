@@ -722,3 +722,50 @@ describe('KIM-D73 foreign tax identity entry on the Cari card', () => {
     expect(screen.queryByText(T.foreignChangeNote)).toBeNull()
   })
 })
+
+describe('KIM-D79 one kind of tax identity on the Cari card', () => {
+  const T = TAX_IDENTITY_TEXT
+
+  it('offers no foreign entry beside a VKN/TCKN and says why', async () => {
+    install(() => json(taxView({ version: '2', taxIdentityNumber: '1234567890', kind: 'vkn' })))
+    renderPanel()
+    expect(await screen.findByText(T.kindNoteDomestic)).toBeTruthy()
+    expect(document.querySelector('[data-state="tax-identity-kind-domestic"]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: T.foreignOpen })).toBeNull()
+    expect(screen.queryByText(T.foreignChangeNote)).toBeNull()
+  })
+
+  it('offers no VKN/TCKN entry beside a foreign identity, nor the tax office note, and says why', async () => {
+    install(() => json(taxView({ version: '2', foreignTaxCountryCode: 'GB', foreignTaxNumber: null })))
+    renderPanel()
+    expect(await screen.findByText(T.kindNoteForeign)).toBeTruthy()
+    expect(screen.queryByLabelText('VKN (10 hane) veya TCKN (11 hane)')).toBeNull()
+    expect(document.querySelector('[data-state="tax-office-needs-number"]')).toBeNull()
+    // KIM-D78: the number may still be added to the stored country.
+    expect(screen.getByRole('button', { name: T.foreignAddNumberOpen })).toBeTruthy()
+  })
+
+  it('re-reads after a tax_identity_kind_conflict refusal and names it in Turkish', async () => {
+    let reads = 0
+    const calls = install((call) => {
+      if (call.method === 'GET') {
+        reads += 1
+        return json(taxView(reads === 1 ? {} : { version: '2', taxIdentityNumber: '1234567890', kind: 'vkn' }))
+      }
+      if (call.method === 'POST') return json({ countryCode: 'DE', taxNumber: 'SENTETIK-DE-9', duplicates: [] })
+      return json({ code: 'tax_identity_kind_conflict', status: 409 }, 409)
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: T.foreignOpen }))
+    await user.type(screen.getByLabelText(T.foreignCountryLabel), 'DE')
+    await user.type(screen.getByLabelText(T.foreignNumberLabel), 'SENTETIK-DE-9')
+    await user.click(screen.getByRole('button', { name: T.foreignSave }))
+
+    expect(await screen.findByText(T.refusal.tax_identity_kind_conflict)).toBeTruthy()
+    await waitFor(() => expect(reads).toBeGreaterThan(1))
+    expect(await screen.findByText(T.kindNoteDomestic)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: T.foreignOpen })).toBeNull()
+    expect(puts(calls)).toHaveLength(1)
+  })
+})

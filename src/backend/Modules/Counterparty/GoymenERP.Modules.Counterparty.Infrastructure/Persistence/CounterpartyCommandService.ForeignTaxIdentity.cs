@@ -15,7 +15,9 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
 /// stays empty). While the party carries no foreign number, its country (with or without the number), or the number for
 /// the country it already carries, is entered directly under the tax identity update permission plus Cari read; a stored
 /// country or number is never replaced here (409 <c>foreign_tax_identity_change_requires_approval</c>: the change needs a
-/// second person's approval, a separate path). The same country + number on another Cari card of the ACTIVE company is a
+/// second person's approval, a separate path). KIM-D78 (Sinan 2026-12-04): the number added to the stored country alone
+/// is that first entry. KIM-D79: a party with a VKN/TCKN gets no foreign identity here (409
+/// <c>tax_identity_kind_conflict</c>; changing the kind is an approved change). The same country + number on another Cari card of the ACTIVE company is a
 /// warning (the duplicate probe and the read), never a refusal; a country without a number warns about nothing. The Counterparty command shape: permissions measured first
 /// and re-validated before the single save, one Idempotency-Key (stored terminal answers replay), the PARTY version as
 /// the fence, the company's account as the existence fence (no account in the active company = 404), and one audit event.
@@ -72,9 +74,11 @@ internal sealed partial class CounterpartyCommandService
             ? Responses.NotFound()
             : party.Version != expectedVersion
                 ? Responses.VersionConflict(expectedVersion, party.Version)
-                : !party.CanEnterForeignTaxIdentity(country)
-                    ? TaxResponses.Refused(CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval)
-                    : null;
+                : party.TaxIdentityNumber is not null
+                    ? TaxResponses.Refused(CounterpartyCommandResult.TaxIdentityKindConflict)
+                    : !party.CanEnterForeignTaxIdentity(country)
+                        ? TaxResponses.Refused(CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval)
+                        : null;
         if (refusal is not null)
         {
             return await CompleteCommandAsync(EnterForeignTaxIdentityCommandName, refusal,

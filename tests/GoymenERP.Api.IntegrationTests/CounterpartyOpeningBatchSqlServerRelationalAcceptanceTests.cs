@@ -18,7 +18,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// permission answers are the test's (the approve name is registered, never granted to a role: human gate). SENTETIK
 /// names and synthetic tax numbers only.
 /// </summary>
-public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
+public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
 {
     private const string MappedTaxNumber = "1234567890";
     private const string LinkedTaxNumber = "9876543217";
@@ -79,7 +79,8 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
                 "MIKRO,R-4,,Company,SENTETIK ROL,,,,,,Buyer,,,,,,,,,",
                 "MIKRO,R-5,,Company,SENTETIK ADRES,,,,,,Customer,billing,,,,,,,,",
                 "MIKRO,R-7,,Person,SENTETIK KISI A,,,,,,Customer,,,,,,,,,",
-                "MIKRO,R-7,,Person,SENTETIK KISI B,,,,,,Customer,,,,,,,,,");
+                "MIKRO,R-7,,Person,SENTETIK KISI B,,,,,,Customer,,,,,,,,,",
+                "MIKRO,R-8,,Company,SENTETIK IKI KIMLIK,,4567890128,,DE,DE1,Customer,,,,,,,,,");
             await using (var scope = Service(factory, Preparer))
             {
                 var bad = await scope.Service.PreviewAsync("SENTETIK-hatali.csv", refused, default);
@@ -90,7 +91,9 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
                         (5, "roles", CounterpartyOpeningBatchCodesV1.RolesInvalid),
                         (6, "addressLine1", CounterpartyOpeningBatchCodesV1.AddressIncomplete),
                         (6, "countryCode", CounterpartyOpeningBatchCodesV1.AddressIncomplete),
-                        (8, "sourceId", CounterpartyOpeningBatchCodesV1.Duplicate)],
+                        (8, "sourceId", CounterpartyOpeningBatchCodesV1.Duplicate),
+                        // KIM-D79: a VKN/TCKN and a foreign identity on one line are refused.
+                        (9, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.TaxIdentityKindConflict)],
                     bad.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
                 Assert.Equal(422, (await Assert.ThrowsAsync<CounterpartyOpeningBatchException>(() => scope.Service.SubmitAsync(
                     "SENTETIK-hatali.csv", refused, bad.ContentSha256, Metadata(Preparer, "bad"), default))).Status);
@@ -99,7 +102,8 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
             }
 
             // KIM-D65: the same country and foreign number twice is a warning, never a refusal. KIM-D77: the country alone
-            // is accepted and warns about nothing (twice here); a placeholder number or a number without a country is refused.
+            // is accepted and warns about nothing (twice here); a number without a country is refused. KIM-D81: a placeholder
+            // number counts as blank and warns.
             var foreign = Csv(
                 "STOKERP,W-1,,Company,SENTETIK ALMAN BIR,,,,DE,DE999,Customer,,,,,,,,,",
                 "STOKERP,W-2,,Company,SENTETIK ALMAN IKI,,,,DE,de999,Customer,,,,,,,,,",
@@ -110,11 +114,12 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
             await using (var scope = Service(factory, Preparer))
             {
                 var duplicates = await scope.Service.PreviewAsync("SENTETIK-yabanci.csv", foreign, default);
-                Assert.Equal([
-                        (4, "foreignTaxNumber", CounterpartyOpeningBatchCodesV1.TaxIdentityPlaceholder),
-                        (7, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.ForeignIdentityIncomplete)],
+                Assert.Equal([(7, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.ForeignIdentityIncomplete)],
                     duplicates.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
-                Assert.Equal(4, duplicates.GroupCount);
+                Assert.Equal(5, duplicates.GroupCount);
+                Assert.Equal([(4, "foreignTaxNumber", (string?)null)], duplicates.Warnings
+                    .Where(warning => warning.Code == CounterpartyOpeningBatchCodesV1.ForeignTaxNumberPlaceholderIgnored)
+                    .Select(warning => (warning.LineNumber, warning.Field, warning.PartyCode)));
                 Assert.Equal([(3, "foreignTaxNumber", (string?)null)], duplicates.Warnings
                     .Where(warning => warning.Code == CounterpartyOpeningBatchCodesV1.ForeignIdentityDuplicate)
                     .Select(warning => (warning.LineNumber, warning.Field, warning.PartyCode)));
