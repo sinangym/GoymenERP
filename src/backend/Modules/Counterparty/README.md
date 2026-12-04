@@ -341,8 +341,8 @@ identity panel shows and edits the tax office and shows the foreign tax identity
 one). KIM-D72: the integration code is edited on the card with `PUT /api/v1/counterparties/{partyId}/integration-code`
 under `counterparty.accounts.integration-code.update` (registered, not granted). KIM-D92: that code is the Mikro sales
 (customer) code; the account also carries `externalPurchaseIntegrationCode`, the Mikro purchase (supplier) code, edited
-with `PUT /api/v1/counterparties/{partyId}/purchase-integration-code` under the same permissions and with the same
-answers. Each field is unique in the company; a code another account holds in either field is refused 409
+with `PUT /api/v1/counterparties/{partyId}/purchase-integration-code` under the same permissions (KIM-D105, Sinan
+2026-12-04, Issue #1189 7427393815) and with the same answers. Each field is unique in the company; a code another account holds in either field is refused 409
 `integration_code_taken`, while one account may hold the same code in both (KIM-D101). KIM-D73/KIM-D77: the foreign identity
 is entered on the card as in the "Foreign tax identity" row above; KIM-D80 (P2-c3): a stored one is changed or removed
 by the maker-checker request in the "Foreign tax identity change or removal" row.
