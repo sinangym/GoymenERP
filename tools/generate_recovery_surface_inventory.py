@@ -63,7 +63,7 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # KIM-D80 AddForeignTaxIdentityChangeRequests (Down THROW 52544); helper measured 430 migrations; K3 pending.
 EXPECTED_MIGRATION_COUNT = 430
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
-    'eaa332ff352f608743a87d03c184f15474e33f2c4e04f024b34a80cb9cc9d71c'
+    '07bc48f4fb0dcd24e117ca110928e02f667644762f7dcdedf2f774bc6a2b1f20'
 )
 # tren-1 wave 3 integration: +7 durable stores from platform/alis_cari/uretim/finans/kimlik and
 # +1 from stok_lojistik (product.profile-weight-attempts); every new classification is
@@ -117,12 +117,13 @@ EXPECTED_DURABLE_STORE_COUNT = 73
 # #1214 B2 race: company-opening same-key applock (+1 risky input, OrganizationCompanyOpeningV1.KeyLock.cs): helper measured 2038; K3 pending.
 # KIM-D79 single tax identity kind (+1 migration and its designer): helper measured 2040 risky inputs, 429 migrations; K3 pending.
 # KIM-D72 review fix (integration-code catch names its index; same file set): helper measured 2040 risky inputs; K3 pending.
-EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2040
+# P2-c3 KIM-D80 foreign identity change requests (+1 migration, its designer, the command service): helper measured 2043 risky inputs, 430 migrations; K3 pending.
+EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2043
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '4e7db4635ad4f700183f5f6da0b7512397dcb5f0d19728cdfec7ea4202aad7a6'
+    'f35425b6173a2517bd5ba9e017a6f1f6fd207bb317b1dc79e668995965577460'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
