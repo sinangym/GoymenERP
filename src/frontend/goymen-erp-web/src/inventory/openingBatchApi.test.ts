@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   INVENTORY_OPENING_BATCHES_PATH,
   decideOpeningBatch,
+  excludeOpeningBatchLines,
+  fetchOpeningBatchPendingLines,
   fetchOpeningBatchQueue,
   previewOpeningBatch,
   readFileAsBase64,
@@ -17,7 +19,7 @@ function view(overrides: Record<string, unknown> = {}) {
   return {
     batchId: BATCH, status: 'Submitted', fileName: FILE.fileName, contentSha256: SHA, countedOn: FILE.countedOn,
     lineCount: 2, totalKg: '10.500', submittedBy: 'SENTETIK-a', submittedAtUtc: '2026-12-02T17:00:00+00:00',
-    decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, applyFailureCode: null, ...overrides,
+    decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, excludedPieces: 0, applyFailureCode: null, ...overrides,
   }
 }
 
@@ -107,6 +109,31 @@ describe('opening batch API client (P2-b)', () => {
     expect(await decideOpeningBatch(COMPANY, BATCH, { ...decision, approve: false, reason: 'x' }, 'k-3')).toEqual({ type: 'unknown', reason: 'undecodable' })
     vi.stubGlobal('fetch', respond(403, null))
     expect(await decideOpeningBatch(COMPANY, BATCH, decision, 'k-4')).toMatchObject({ type: 'failed', status: 403 })
+  })
+
+  it('excludes lines on the exclusions route at the shown version and reads pending lines on their route (YOL-D55)', async () => {
+    const after = { batch: view({ status: 'Approved', decidedBy: 'SENTETIK-b', decidedAtUtc: '2026-12-02T18:00:00Z', version: 3, appliedPieces: 1,
+      excludedPieces: 1 }), recordedPieces: 1, totalPieces: 1 }
+    const fetchMock = respond(200, after)
+    vi.stubGlobal('fetch', fetchMock)
+    const exclusion = { expectedVersion: 2, contentSha256: SHA, lineNumbers: [3], reason: 'SENTETIK' }
+    expect(await excludeOpeningBatchLines(COMPANY, BATCH, exclusion, 'k-x')).toMatchObject({ type: 'applied', replayed: false })
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe(`${INVENTORY_OPENING_BATCHES_PATH}/${BATCH}/exclusions`)
+    expect(JSON.parse(init.body as string)).toEqual(exclusion)
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe('k-x')
+    // An answer that did not move past the shown version is not this exclusion.
+    vi.stubGlobal('fetch', respond(200, { ...after, batch: { ...after.batch, version: 2 } }))
+    expect(await excludeOpeningBatchLines(COMPANY, BATCH, exclusion, 'k-y')).toEqual({ type: 'unknown', reason: 'undecodable' })
+    vi.stubGlobal('fetch', respond(422, { code: 'inventory_opening_batch_lines_invalid', issues: [{ lineNumber: 9, field: 'lineNumbers', code: 'line_not_pending' }] }))
+    expect(await excludeOpeningBatchLines(COMPANY, BATCH, exclusion, 'k-z')).toMatchObject({ type: 'failed', status: 422,
+      issues: [{ lineNumber: 9, field: 'lineNumbers', code: 'line_not_pending' }] })
+
+    const pending = respond(200, { batchId: BATCH, version: 2, items: [{ lineNumber: 2, sourceSystem: 'STOKERP', sourceId: 'S-1',
+      locationId: BATCH, labelCode: 'SENTETIK-1', productId: BATCH, quantityKg: '1.000', blocks: [] }] })
+    vi.stubGlobal('fetch', pending)
+    expect((await fetchOpeningBatchPendingLines(COMPANY, BATCH)).type).toBe('ok-single')
+    expect((pending.mock.calls[0] as [string])[0]).toBe(`${INVENTORY_OPENING_BATCHES_PATH}/${BATCH}/pending-lines`)
   })
 
   it('reads the approver queue on its own route and fails closed on a completed approval', async () => {

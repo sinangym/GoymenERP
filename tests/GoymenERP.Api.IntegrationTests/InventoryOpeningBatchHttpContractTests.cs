@@ -13,7 +13,8 @@ namespace GoymenERP.Api.IntegrationTests;
 /// P2-b review A P2-2 on the real routes (a stubbed owner proves the HTTP shape, not SQL or authority acceptance): the first
 /// submit is 201 without replay headers and a replay of the same key is 200 with <c>Idempotency-Replayed</c> and the original
 /// correlation; a decision replay carries the same headers; a refused approval names its closed code and lines instead of a
-/// code-less 503. SENTETIK values only.
+/// code-less 503; YOL-D55's exclusion replays with the same headers and a line that is not pending is 422 naming it, and
+/// the pending-line read refuses a batch that is not incomplete with its closed code. SENTETIK values only.
 /// </summary>
 public sealed class InventoryOpeningBatchHttpContractTests(GoymenErpApiFactory factory) : IClassFixture<GoymenErpApiFactory>
 {
@@ -59,6 +60,42 @@ public sealed class InventoryOpeningBatchHttpContractTests(GoymenErpApiFactory f
         Assert.Contains(InventoryOpeningCodesV1.ProductIneligible, body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_exclusion_replay_carries_the_replay_headers_and_a_line_not_pending_is_422_naming_it()
+    {
+        var stub = new Stub { ReplayDecision = true }; using var host = Host(stub);
+        using var client = Client(host);
+
+        using var replay = await client.SendAsync(Exclude("SENTETIK-exclude"));
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal("true", replay.Headers.GetValues("Idempotency-Replayed").Single());
+        Assert.Equal("SENTETIK-original-decide", replay.Headers.GetValues("Idempotency-Original-Correlation-Id").Single());
+
+        stub.Refusal = new InventoryOpeningBatchException(422, InventoryOpeningBatchCodesV1.LinesInvalid,
+            [new InventoryOpeningBatchIssueV1(3, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotPending),
+                new InventoryOpeningBatchIssueV1(4, "lineNumbers", InventoryOpeningBatchCodesV1.LineNotBlocked)]);
+        using var refused = await client.SendAsync(Exclude("SENTETIK-exclude-2"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        var body = await refused.Content.ReadAsStringAsync();
+        Assert.Contains(InventoryOpeningBatchCodesV1.LinesInvalid, body, StringComparison.Ordinal);
+        Assert.Contains(InventoryOpeningBatchCodesV1.LineNotPending, body, StringComparison.Ordinal);
+        Assert.Contains(InventoryOpeningBatchCodesV1.LineNotBlocked, body, StringComparison.Ordinal);
+
+        stub.Refusal = new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.NotIncomplete);
+        using var complete = await client.GetAsync($"{InventoryOpeningBatchHttpCodesV1.Path}/{BatchId:D}/pending-lines");
+        Assert.Equal(HttpStatusCode.Conflict, complete.StatusCode);
+        Assert.Contains(InventoryOpeningBatchCodesV1.NotIncomplete, await complete.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    private static HttpRequestMessage Exclude(string key)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{InventoryOpeningBatchHttpCodesV1.Path}/{BatchId:D}/exclusions");
+        request.Headers.Add("Idempotency-Key", key);
+        request.Content = new StringContent($"{{\"expectedVersion\":2,\"contentSha256\":\"{Sha}\",\"lineNumbers\":[3],\"reason\":\"SENTETIK\"}}",
+            Encoding.UTF8, "application/json");
+        return request;
+    }
+
     private static HttpClient Client(WebApplicationFactory<Program> host)
     {
         var client = host.CreateClient();
@@ -100,7 +137,7 @@ public sealed class InventoryOpeningBatchHttpContractTests(GoymenErpApiFactory f
         1, "1.000", "SENTETIK-preparer", DateTimeOffset.Parse("2026-12-02T17:00:00Z"),
         status == InventoryOpeningBatchStatusesV1.Submitted ? null : "SENTETIK-approver",
         status == InventoryOpeningBatchStatusesV1.Submitted ? null : DateTimeOffset.Parse("2026-12-02T18:00:00Z"), null,
-        status == InventoryOpeningBatchStatusesV1.Submitted ? 1 : 2, status == InventoryOpeningBatchStatusesV1.Approved ? 1 : 0, null);
+        status == InventoryOpeningBatchStatusesV1.Submitted ? 1 : 2, status == InventoryOpeningBatchStatusesV1.Approved ? 1 : 0, 0, null);
 
     private sealed class HttpAuthority : IErpAuthorizationService
     {
@@ -147,5 +184,12 @@ public sealed class InventoryOpeningBatchHttpContractTests(GoymenErpApiFactory f
 
         public Task<InventoryOpeningBatchQueueV1> ListForDecisionAsync(CancellationToken cancellationToken) =>
             throw new InvalidOperationException("not used");
+
+        public Task<InventoryOpeningBatchPendingLinesV1> ReadPendingLinesAsync(Guid batchId, CancellationToken cancellationToken) =>
+            throw (Exception?)Refusal ?? new InvalidOperationException("not used");
+
+        public Task<InventoryOpeningBatchDecisionOutcomeV1> ExcludeLinesAsync(Guid batchId, ExcludeInventoryOpeningBatchLinesV1 request,
+            InventoryCommandMetadata metadata, CancellationToken cancellationToken) => DecideAsync(batchId,
+            new DecideInventoryOpeningBatchV1(true, request.ExpectedVersion, request.ContentSha256, null), metadata, cancellationToken);
     }
 }

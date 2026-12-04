@@ -8,6 +8,12 @@ public sealed class Party
     /// <summary>Upper bound of the optional trade name (ticari ad), as the persisted column.</summary>
     public const int TradeNameMaximumLength = 200;
 
+    /// <summary>KIM-D62: upper bound of the optional tax office (vergi dairesi), as the persisted column.</summary>
+    public const int TaxOfficeMaximumLength = 100;
+
+    /// <summary>KIM-D65: upper bound of a foreign Cari's own tax or company number, as the persisted column.</summary>
+    public const int ForeignTaxNumberMaximumLength = 50;
+
     private Party()
     {
     }
@@ -17,13 +23,18 @@ public sealed class Party
         PartyCode partyCode,
         PartyKind kind,
         string legalName,
-        string? tradeName = null)
+        string? tradeName = null,
+        string? taxOffice = null,
+        string? foreignTaxCountryCode = null,
+        string? foreignTaxNumber = null)
     {
         Id = RequireId(id, nameof(id));
         Code = PartyCode.Parse(partyCode.Value);
         Kind = RequireKnownKind(kind);
         LegalName = RequireText(legalName, nameof(legalName), LegalNameMaximumLength);
         TradeName = NormalizeOptionalText(tradeName, nameof(tradeName), TradeNameMaximumLength);
+        TaxOffice = NormalizeTaxOffice(taxOffice);
+        (ForeignTaxCountryCode, ForeignTaxNumber) = NormalizeForeignTaxIdentity(foreignTaxCountryCode, foreignTaxNumber);
         var now = DateTimeOffset.UtcNow;
         CreatedAtUtc = now;
         UpdatedAtUtc = now;
@@ -44,6 +55,22 @@ public sealed class Party
     /// per party: the party is the legal counterparty shared by every Göymen company (DEC-CAR-001).
     /// </summary>
     public string? TaxIdentityNumber { get; private set; }
+
+    /// <summary>
+    /// KIM-D62: the tax office (vergi dairesi) of the party's VKN/TCKN, or null. Not in CARI-DEC-004's critical list, so it
+    /// is not a maker-checker field; group-wide like the number itself.
+    /// </summary>
+    public string? TaxOffice { get; private set; }
+
+    /// <summary>
+    /// KIM-D65: a foreign Cari's country (ISO 3166-1 alpha-2, never TR) and that country's tax or company number, or both
+    /// null. A placeholder number never goes into <see cref="TaxIdentityNumber"/>; document placeholders are produced at
+    /// document time only.
+    /// </summary>
+    public string? ForeignTaxCountryCode { get; private set; }
+
+    /// <summary>KIM-D65: see <see cref="ForeignTaxCountryCode"/>.</summary>
+    public string? ForeignTaxNumber { get; private set; }
 
     public bool IsActive { get; private set; } = true;
 
@@ -147,6 +174,61 @@ public sealed class Party
         GroupCompanyId = groupCompanyId;
         Touch(utcNow);
         return true;
+    }
+
+    /// <summary>
+    /// KIM-D62 (P2-c): an opening batch linking this party to another company fills a blank tax office from its file; a
+    /// stored tax office is never replaced here (a difference is the batch's warning). Returns false and leaves the version
+    /// untouched when nothing is filled.
+    /// </summary>
+    internal bool FillBlankTaxOffice(string? taxOffice, DateTimeOffset utcNow)
+    {
+        var normalized = NormalizeTaxOffice(taxOffice);
+        if (normalized is null || TaxOffice is not null)
+        {
+            return false;
+        }
+
+        TaxOffice = normalized;
+        Touch(utcNow);
+        return true;
+    }
+
+    /// <summary>The tax office as stored (trimmed, blank as null, at most <see cref="TaxOfficeMaximumLength"/>, no control).</summary>
+    public static string? NormalizeTaxOffice(string? taxOffice)
+    {
+        var normalized = NormalizeOptionalText(taxOffice, nameof(taxOffice), TaxOfficeMaximumLength);
+        return normalized is not null && normalized.Any(char.IsControl)
+            ? throw new ArgumentException("Vergi dairesi kontrol karakteri içeremez.", nameof(taxOffice))
+            : normalized;
+    }
+
+    /// <summary>
+    /// KIM-D65: both null, or a two-letter upper-case country other than TR with a number of at most
+    /// <see cref="ForeignTaxNumberMaximumLength"/> characters (trimmed, no control characters).
+    /// </summary>
+    public static (string? CountryCode, string? Number) NormalizeForeignTaxIdentity(string? countryCode, string? number)
+    {
+        var country = NormalizeOptionalText(countryCode, nameof(countryCode), 2)?.ToUpperInvariant();
+        var value = NormalizeOptionalText(number, nameof(number), ForeignTaxNumberMaximumLength);
+        if (country is null && value is null)
+        {
+            return (null, null);
+        }
+
+        if (country is null || value is null)
+        {
+            throw new ArgumentException("Yabancı vergi kimliği ülke ve numarayla birlikte girilir.", nameof(number));
+        }
+
+        if (country.Length != 2 || country.Any(character => character is < 'A' or > 'Z') || country == "TR")
+        {
+            throw new ArgumentOutOfRangeException(nameof(countryCode), "Ülke kodu TR dışında iki Latin harfi olmalıdır.");
+        }
+
+        return value.Any(char.IsControl)
+            ? throw new ArgumentException("Yabancı vergi numarası kontrol karakteri içeremez.", nameof(number))
+            : (country, value);
     }
 
     /// <summary>The trade name as <see cref="ChangeTradeName"/> would store it (trimmed, blank as null, bounded).</summary>

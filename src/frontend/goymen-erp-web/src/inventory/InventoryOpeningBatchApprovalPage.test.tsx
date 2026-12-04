@@ -4,11 +4,18 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { InventoryOpeningBatchApprovalPage } from './InventoryOpeningBatchApprovalPage'
-import { decideOpeningBatch, fetchOpeningBatchForReview, fetchOpeningBatchQueue } from './openingBatchApi'
-import type { OpeningBatchView } from './openingBatchContract'
+import {
+  decideOpeningBatch,
+  excludeOpeningBatchLines,
+  fetchOpeningBatchForReview,
+  fetchOpeningBatchPendingLines,
+  fetchOpeningBatchQueue,
+} from './openingBatchApi'
+import type { OpeningBatchPendingLines, OpeningBatchView } from './openingBatchContract'
 
 const scenario = vi.hoisted(() => ({ namespace: 'SENTETIK-a' as string | null, report: vi.fn() }))
-vi.mock('./openingBatchApi', () => ({ fetchOpeningBatchQueue: vi.fn(), fetchOpeningBatchForReview: vi.fn(), decideOpeningBatch: vi.fn() }))
+vi.mock('./openingBatchApi', () => ({ fetchOpeningBatchQueue: vi.fn(), fetchOpeningBatchForReview: vi.fn(), decideOpeningBatch: vi.fn(),
+  fetchOpeningBatchPendingLines: vi.fn(), excludeOpeningBatchLines: vi.fn() }))
 vi.mock('../shell/shellContext', () => ({
   useShellState: () => ({ sessionEpoch: 1, routeEntryGeneration: 1,
     activeContext: { userId: 'SENTETIK-approver', companyId: COMPANY, scopeMode: 'single', capabilities: [] } }),
@@ -25,8 +32,17 @@ const SHA = 'e'.repeat(64)
 const waiting: OpeningBatchView = {
   batchId: BATCH, status: 'Submitted', fileName: 'SENTETIK-acilis.csv', contentSha256: SHA, countedOn: '2026-12-31',
   lineCount: 3, totalKg: '2242.625', submittedBy: 'SENTETIK-preparer', submittedAtUtc: '2026-12-02T17:00:00+00:00',
-  decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, applyFailureCode: null,
+  decidedBy: null, decidedAtUtc: null, decisionReason: null, version: 1, appliedPieces: 0, excludedPieces: 0, applyFailureCode: null,
 }
+const LABEL = '22222222-3333-4444-8555-666666666666'
+const stoppedBatch: OpeningBatchView = { ...waiting, status: 'Approved', decidedBy: 'SENTETIK-first-approver',
+  decidedAtUtc: '2026-12-02T18:00:00Z', version: 2, appliedPieces: 0, applyFailureCode: 'inventory_label_code_taken' }
+const pendingLines: OpeningBatchPendingLines = { batchId: BATCH, version: 2, items: [
+  { lineNumber: 2, sourceSystem: 'STOKERP', sourceId: 'X-1', locationId: COMPANY, labelCode: 'SENTETIK-1', productId: BATCH,
+    quantityKg: '10.000', blocks: [] },
+  { lineNumber: 3, sourceSystem: 'STOKERP', sourceId: 'X-2', locationId: COMPANY, labelCode: 'SENTETIK-2', productId: BATCH,
+    quantityKg: '20.000', blocks: [{ field: 'labelCode', code: 'label_code_taken', conflictLabelId: LABEL }] },
+] }
 const clients: QueryClient[] = []
 
 function mount() {
@@ -42,6 +58,8 @@ beforeEach(() => {
   vi.mocked(fetchOpeningBatchQueue).mockReset().mockResolvedValue({ type: 'ok-single', data: { items: [waiting] } })
   vi.mocked(fetchOpeningBatchForReview).mockReset().mockResolvedValue({ type: 'ok-single', data: waiting })
   vi.mocked(decideOpeningBatch).mockReset()
+  vi.mocked(excludeOpeningBatchLines).mockReset()
+  vi.mocked(fetchOpeningBatchPendingLines).mockReset().mockResolvedValue({ type: 'ok-single', data: pendingLines })
 })
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.clear()) })
 
@@ -116,6 +134,36 @@ describe('InventoryOpeningBatchApprovalPage (P2-b approver queue)', () => {
     await user.click(screen.getByRole('button', { name: 'Uygulamayı sürdür' }))
     expect(await screen.findByText('Parti onaylandı; 3 parça açılış stoku olarak kaydedildi.')).toBeTruthy()
     expect(vi.mocked(decideOpeningBatch).mock.calls[0][2]).toEqual({ approve: true, expectedVersion: 2, contentSha256: SHA, reason: null })
+  })
+
+  it('lists the pending lines of a stopped approval with the label holding a taken code and excludes the selected line with a reason', async () => {
+    vi.mocked(fetchOpeningBatchQueue).mockResolvedValue({ type: 'ok-single', data: { items: [stoppedBatch] } })
+    vi.mocked(fetchOpeningBatchForReview).mockResolvedValue({ type: 'ok-single', data: stoppedBatch })
+    vi.mocked(excludeOpeningBatchLines)
+      .mockResolvedValueOnce({ type: 'unknown', reason: 'network-error' })
+      .mockResolvedValueOnce({ type: 'applied', replayed: true, response: {
+        batch: { ...stoppedBatch, version: 3, appliedPieces: 2, excludedPieces: 1, applyFailureCode: null }, recordedPieces: 2, totalPieces: 2 } })
+    const user = mount()
+    await user.click(await screen.findByRole('button', { name: 'İncele' }))
+    const table = await screen.findByRole('table', { name: 'Kaydedilmemiş satırlar' })
+    expect(table.textContent).toContain('Etiket kodu başka bir etikette kullanılıyor.')
+    expect(screen.getByRole('link', { name: 'Kodu tutan etiketi aç' }).getAttribute('href')).toBe(`/stok/etiket/${LABEL}`)
+    expect(fetchOpeningBatchPendingLines).toHaveBeenCalledWith(COMPANY, BATCH, expect.any(AbortSignal))
+    // A line nothing blocks waits for its location's count and cannot be selected.
+    expect((screen.getByRole('checkbox', { name: 'Satır 2 seç' }) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByRole('checkbox', { name: 'Satır 3 seç' }) as HTMLInputElement).disabled).toBe(false)
+    // Nothing is sent without a selected line and a reason.
+    await user.click(screen.getByRole('button', { name: 'Seçili satırları çıkar ve kalanı uygula' }))
+    expect(screen.getByText('Çıkarmak için en az bir satır seçin ve gerekçe yazın.')).toBeTruthy()
+    expect(excludeOpeningBatchLines).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('checkbox', { name: 'Satır 3 seç' }))
+    await user.type(screen.getByLabelText('Çıkarma gerekçesi'), ' SENTETIK kod tekil sayımda ')
+    await user.click(screen.getByRole('button', { name: 'Seçili satırları çıkar ve kalanı uygula' }))
+    await user.click(await screen.findByRole('button', { name: 'Aynı anahtarla yeniden gönder' }))
+    expect(await screen.findByText(/1 satır gerekçeyle çıkarıldı; parti tamamlandı \(2 parça stoka kayıtlı\)\./)).toBeTruthy()
+    const [first, second] = vi.mocked(excludeOpeningBatchLines).mock.calls
+    expect([first[0], first[1], first[2]]).toEqual([COMPANY, BATCH, { expectedVersion: 2, contentSha256: SHA, lineNumbers: [3], reason: 'SENTETIK kod tekil sayımda' }])
+    expect(second[3]).toBe(first[3])
   })
 
   it('rejects with the typed reason and resends a lost answer with the same key', async () => {

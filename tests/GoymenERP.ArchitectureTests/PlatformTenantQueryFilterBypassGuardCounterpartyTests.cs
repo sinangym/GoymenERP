@@ -23,7 +23,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Re-fingerprinted for tren-1 W5 (integration): ALC-SC47 legal-name change requests; values from the guard output (55069c28… -> 6d51033c…).
         // W8 SQL repair: nvarchar revision digits use two-byte length; tenant/group scopes unchanged. K3 review pending.
         // Train-2 source measured; independent K3 acceptance pending.
-        "acd0d1e82aeb87e15ddc5554cb017d85d12124cd2753daf8d4811f5955ac8619";
+        // P2-c (YOL-D51, KIM-D62/D65): + the opening batch sets and write guard, tax office / foreign identity checks and
+        // the company integration-code index; tenant filters unchanged; value from the guard output (acd0d1e8… -> 5ca33ae1…).
+        "5ca33ae185a4e3e26599085c24513b1b2a49207944596231ee51c9a402ba825f";
     private const string ReviewedCounterpartyPurchasingRecordPartyDisplaySourcePath =
         "src/backend/Modules/Counterparty/"
         + "GoymenERP.Modules.Counterparty.Infrastructure/Persistence/"

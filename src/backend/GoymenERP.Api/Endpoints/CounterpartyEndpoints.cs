@@ -385,6 +385,7 @@ public static partial class CounterpartyEndpoints
         MapCustomerGroupEndpoints(group);
         MapEDocumentProfileEndpoints(group);
         MapIdentityHistoryEndpoints(group);
+        MapOpeningBatchEndpoints(group);
         return endpoints;
     }
 

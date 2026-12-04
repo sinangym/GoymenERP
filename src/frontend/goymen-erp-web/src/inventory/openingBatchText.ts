@@ -59,8 +59,24 @@ export const OPENING_BATCH_TEXT = {
   applyFailureLabel: 'Uygulama durdu',
   incompleteTitle: 'Uygulama tamamlanmadı',
   incompleteDetail: (applied: number, total: number) =>
-    `Parti onaylandı ancak ${total} parçanın ${applied} tanesi stoka kaydedildi. Engel giderildikten sonra uygulamayı sürdürün.`,
+    `Parti onaylandı ancak ${total} parçanın ${applied} tanesi stoka kaydedildi. Engeli giderip uygulamayı sürdürün ya da engelli satırları gerekçeyle çıkarın.`,
   continueAction: 'Uygulamayı sürdür',
+  excludedLabel: 'Çıkarılan satır',
+  pendingTitle: 'Kaydedilmemiş satırlar',
+  pendingIntro: 'Engeli olan satırı ilgili kaydı açarak giderip uygulamayı sürdürebilir ya da satırı gerekçe yazarak partiden çıkarabilirsiniz. Yalnız engelli satır çıkarılabilir. Çıkarılan satır stoka yazılmaz; düzeltilmiş dosyayla yeniden yüklenebilir.',
+  pendingSubject: 'kaydedilmemiş satırlar',
+  selectColumn: 'Seç',
+  labelCodeColumn: 'Etiket kodu',
+  sourceColumn: 'Kaynak',
+  blockColumn: 'Engel',
+  noBlock: 'Engel görünmüyor (aynı lokasyondaki başka bir satırı bekliyor olabilir; çıkarılamaz).',
+  openLabel: 'Kodu tutan etiketi aç',
+  selectLine: (line: number) => `Satır ${line} seç`,
+  excludeReasonLabel: 'Çıkarma gerekçesi',
+  excludeAction: 'Seçili satırları çıkar ve kalanı uygula',
+  excludeNeedsSelection: 'Çıkarmak için en az bir satır seçin ve gerekçe yazın.',
+  excludedResult: (recorded: number, excluded: number) =>
+    `${excluded} satır gerekçeyle çıkarıldı; parti tamamlandı (${recorded} parça stoka kayıtlı).`,
   refusedLinesTitle: 'Engel olan satırlar',
   subjectBatch: 'açılış partisi',
   subjectQueue: 'açılış partisi onayları',
@@ -116,6 +132,7 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   inventory_opening_conflict: 'Aynı sayım farklı içerikle kaydedilmiş.',
   inventory_duplicate_source: 'Aynı kaynak hareketi daha önce kaydedilmiş.',
   inventory_label_already_in_stock: 'Etiket zaten stokta.',
+  line_not_pending: 'Satır kaydedilmiş, çıkarılmış veya partide yok.',
 }
 
 /** Whole-request refusal codes (`InventoryOpeningBatchHttpCodesV1`). */
@@ -132,6 +149,9 @@ export const OPENING_BATCH_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   inventory_opening_batch_already_decided: 'Bu partiye zaten karar verilmiş.',
   inventory_opening_batch_self_decision: 'Kendi gönderdiğiniz partiye karar veremezsiniz.',
   inventory_opening_batch_stale: 'Dosya gönderildikten sonra bazı satırlar artık kaydedilemez; partiyi reddedin ve düzeltilmiş dosyayı yükletin.',
+  inventory_opening_batch_not_incomplete: 'Bu partinin uygulaması yarım değil; listeyi yenileyin.',
+  inventory_opening_batch_lines_required: 'Çıkarmak için en az bir satır seçin.',
+  inventory_opening_batch_lines_invalid: 'Seçilen satırlardan bazıları artık kaydedilmemiş durumda değil; listeyi yenileyin.',
   inventory_opening_batch_apply_refused: 'Parti onaylandı ancak stoka kaydedilirken bir lokasyonda engel çıktı; engel giderilince uygulamayı sürdürün.',
   source_already_loaded: 'Dosyadaki bir kaynak kaydı bu arada yüklendi; yeniden önizleyin.',
   idempotency_conflict: 'Aynı istek anahtarı farklı içerikle kullanılmış; formu yenileyin.',

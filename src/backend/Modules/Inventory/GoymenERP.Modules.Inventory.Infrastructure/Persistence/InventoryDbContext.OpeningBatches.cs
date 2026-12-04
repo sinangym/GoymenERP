@@ -55,8 +55,9 @@ internal sealed class InventoryOpeningBatchLineRow : IInventoryTenantRow
     public decimal QuantityKg { get; set; }
 
     /// <summary>
-    /// Set when the batch is rejected: the line no longer holds its source record or label code, so the corrected file can
-    /// carry the same source identities again (design "Ortak akış" step 2). Lines of a waiting or approved batch hold both.
+    /// Set when the batch is rejected, or when an approver excludes the pending line from an approved batch with a reason
+    /// (YOL-D55): the line no longer holds its source record or label code, so the corrected file can carry the same source
+    /// identities again (design "Ortak akış" step 2), and an approved batch never records it. Other lines hold both.
     /// </summary>
     public bool Released { get; set; }
 }

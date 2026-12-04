@@ -405,7 +405,10 @@ internal static class C01E2eStagedDeclarations
                     or CounterpartyShellCapabilityProvider.PartyIbansManageCapabilityId
                     or CounterpartyShellCapabilityProvider.TaxIdentityWorkDecisionCapabilityId
                     or CounterpartyShellCapabilityProvider.LegalNameWorkDecisionCapabilityId
-                    or CounterpartyShellCapabilityProvider.PartyMergeCapabilityId => declaration with
+                    or CounterpartyShellCapabilityProvider.PartyMergeCapabilityId
+                    // P2-c (Counterparty 1.10): the opening batch screens are closed too; neither envelope is about opening data.
+                    or CounterpartyShellCapabilityProvider.OpeningBatchPrepareCapabilityId
+                    or CounterpartyShellCapabilityProvider.OpeningBatchApproveCapabilityId => declaration with
                 {
                     ImplementationAvailable = false,
                 },

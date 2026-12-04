@@ -58,6 +58,24 @@ public static class InventoryOpeningBatchCodesV1
 
     /// <summary>Applying the approved batch stopped at a location the opening-count core refused; the batch shows the code.</summary>
     public const string ApplyRefused = "inventory_opening_batch_apply_refused";
+
+    /// <summary>Lines are excluded only from an approved batch whose application has not completed.</summary>
+    public const string NotIncomplete = "inventory_opening_batch_not_incomplete";
+
+    /// <summary>An exclusion names no line, or a line twice.</summary>
+    public const string LinesRequired = "inventory_opening_batch_lines_required";
+
+    /// <summary>
+    /// An exclusion names a line that is not pending (already recorded, already excluded or unknown) or a pending line that
+    /// nothing blocks now (YOL-D55: only blocked lines are excluded); issues name each.
+    /// </summary>
+    public const string LinesInvalid = "inventory_opening_batch_lines_invalid";
+
+    /// <summary>The issue code of a named line that is not pending.</summary>
+    public const string LineNotPending = "line_not_pending";
+
+    /// <summary>The issue code of a named pending line that nothing blocks now (it waits for its location's count).</summary>
+    public const string LineNotBlocked = "line_not_blocked";
 }
 
 /// <summary>One refused cell of the file: its line (1 = header), column and reason code.</summary>
@@ -72,12 +90,42 @@ public sealed record InventoryOpeningBatchPreviewV1(string FileName, string Cont
 
 /// <summary>
 /// A stored batch as read back. <paramref name="AppliedPieces"/> counts the lines whose opening count is recorded (derived
-/// from the recorded counts, never stored); <paramref name="ApplyFailureCode"/> is the core's refusal code when applying an
-/// approved batch stopped.
+/// from the recorded counts, never stored); <paramref name="ExcludedPieces"/> counts the lines an approver excluded from an
+/// approved batch with a reason (0 otherwise); the application is complete when the two together reach
+/// <paramref name="LineCount"/>. <paramref name="ApplyFailureCode"/> is the core's refusal code when applying an approved
+/// batch stopped.
 /// </summary>
 public sealed record InventoryOpeningBatchViewV1(Guid BatchId, string Status, string FileName, string ContentSha256,
     DateOnly CountedOn, int LineCount, string TotalKg, string SubmittedBy, DateTimeOffset SubmittedAtUtc, string? DecidedBy,
-    DateTimeOffset? DecidedAtUtc, string? DecisionReason, long Version, int AppliedPieces, string? ApplyFailureCode);
+    DateTimeOffset? DecidedAtUtc, string? DecisionReason, long Version, int AppliedPieces, int ExcludedPieces, string? ApplyFailureCode);
+
+/// <summary>
+/// Sinan 7357891411 (YOL-D55): an approver (never the submitter) excludes pending lines of an approved batch whose
+/// application stopped, with a reason, at the version and hash shown. The excluded lines release their source records and
+/// label codes (a corrected file carries them again) and the remaining lines are applied at once.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ExcludeInventoryOpeningBatchLinesV1(
+    [property: JsonRequired] long ExpectedVersion,
+    [property: JsonRequired] string ContentSha256,
+    [property: JsonRequired] IReadOnlyList<int> LineNumbers,
+    [property: JsonRequired] string Reason);
+
+/// <summary>
+/// What blocks a pending line now: the field, the reason code and, for a label code another label holds, that label (so the
+/// approver opens it). An empty list means the line waits for another line of its location or for a passing condition.
+/// </summary>
+public sealed record InventoryOpeningBatchLineBlockV1(string Field, string Code, Guid? ConflictLabelId);
+
+/// <summary>A pending line of an approved batch (its opening count not recorded, not excluded) with what blocks it now.</summary>
+public sealed record InventoryOpeningBatchPendingLineV1(int LineNumber, string SourceSystem, string SourceId, Guid LocationId,
+    string LabelCode, Guid ProductId, string QuantityKg, IReadOnlyList<InventoryOpeningBatchLineBlockV1> Blocks);
+
+/// <summary>
+/// The pending lines of an approved batch whose application has not completed, re-checked now (location, product
+/// eligibility at the stored version, label codes), at the batch version the answer was read from.
+/// </summary>
+public sealed record InventoryOpeningBatchPendingLinesV1(Guid BatchId, long Version, IReadOnlyList<InventoryOpeningBatchPendingLineV1> Items);
 
 /// <summary>
 /// The approver's queue: batches still waiting for a decision and approved ones whose application has not completed,
@@ -156,7 +204,8 @@ public static class InventoryOpeningBatchHttpCodesV1
     public static IReadOnlyList<string> Status400Codes { get; } =
     [
         InventoryOpeningBatchCodesV1.Empty, InventoryOpeningBatchCodesV1.FileInvalid, InventoryOpeningBatchCodesV1.HeaderInvalid,
-        InventoryOpeningBatchCodesV1.ReasonRequired, InventoryOpeningBatchCodesV1.TooLarge, InventoryOpeningCodesV1.ValidationFailed,
+        InventoryOpeningBatchCodesV1.LinesRequired, InventoryOpeningBatchCodesV1.ReasonRequired, InventoryOpeningBatchCodesV1.TooLarge,
+        InventoryOpeningCodesV1.ValidationFailed,
     ];
 
     public static IReadOnlyList<string> Status404Codes { get; } = [InventoryOpeningBatchCodesV1.NotFound];
@@ -164,12 +213,12 @@ public static class InventoryOpeningBatchHttpCodesV1
     public static IReadOnlyList<string> Status409Codes { get; } =
     [
         InventoryOpeningBatchCodesV1.AlreadyDecided, InventoryOpeningBatchCodesV1.ApplyRefused,
-        InventoryOpeningBatchCodesV1.HashMismatch, InventoryOpeningBatchCodesV1.SelfDecision,
+        InventoryOpeningBatchCodesV1.HashMismatch, InventoryOpeningBatchCodesV1.NotIncomplete, InventoryOpeningBatchCodesV1.SelfDecision,
         InventoryOpeningBatchCodesV1.SourceAlreadyLoaded, InventoryOpeningBatchCodesV1.Stale,
         InventoryOpeningBatchCodesV1.VersionConflict, InventoryOpeningCodesV1.IdempotencyConflict,
     ];
 
-    public static IReadOnlyList<string> Status422Codes { get; } = [InventoryOpeningBatchCodesV1.HasIssues];
+    public static IReadOnlyList<string> Status422Codes { get; } = [InventoryOpeningBatchCodesV1.HasIssues, InventoryOpeningBatchCodesV1.LinesInvalid];
 
     public static IReadOnlyList<string> Status503Codes { get; } =
     [
@@ -180,7 +229,7 @@ public static class InventoryOpeningBatchHttpCodesV1
 
 /// <summary>
 /// The decision's answer: the batch and how many of its pieces are recorded after it (all of them once an approval completes;
-/// 0 on a rejection).
+/// 0 on a rejection). <paramref name="TotalPieces"/> is the lines to record: the file's lines less the excluded ones.
 /// </summary>
 public sealed record InventoryOpeningBatchDecisionResultV1(InventoryOpeningBatchViewV1 Batch, int RecordedPieces, int TotalPieces);
 
@@ -192,9 +241,10 @@ public sealed record InventoryOpeningBatchDecisionOutcomeV1(InventoryOpeningBatc
 public sealed record InventoryOpeningBatchSubmitResultV1(InventoryOpeningBatchViewV1 View, bool Replayed, string? OriginalCorrelationId);
 
 /// <summary>
-/// P2-b (YOL-D51, YOL-D54): the opening batch owner's commands and reads as the routes call them. Preview, submit and the
-/// preparer's read measure <see cref="InventoryPermissionManifestV1.OpeningStockRecord"/>; the queue, the review read and
-/// the decision measure <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>.
+/// P2-b (YOL-D51, YOL-D54, YOL-D55): the opening batch owner's commands and reads as the routes call them. Preview, submit
+/// and the preparer's read measure <see cref="InventoryPermissionManifestV1.OpeningStockRecord"/>; the queue, the review
+/// read, the decision, the pending-line read and the exclusion measure
+/// <see cref="InventoryPermissionManifestV1.OpeningStockApprove"/>.
 /// </summary>
 public interface IInventoryOpeningBatchServiceV1
 {
@@ -209,4 +259,11 @@ public interface IInventoryOpeningBatchServiceV1
     Task<InventoryOpeningBatchViewV1> ReadAsync(Guid batchId, bool forDecision, CancellationToken cancellationToken);
 
     Task<InventoryOpeningBatchQueueV1> ListForDecisionAsync(CancellationToken cancellationToken);
+
+    /// <summary>YOL-D55: the pending lines of an approved, incomplete batch and what blocks each now (approve name).</summary>
+    Task<InventoryOpeningBatchPendingLinesV1> ReadPendingLinesAsync(Guid batchId, CancellationToken cancellationToken);
+
+    /// <summary>YOL-D55: excludes pending lines with a reason and applies the rest (approve name, never the submitter).</summary>
+    Task<InventoryOpeningBatchDecisionOutcomeV1> ExcludeLinesAsync(Guid batchId, ExcludeInventoryOpeningBatchLinesV1 request,
+        InventoryCommandMetadata metadata, CancellationToken cancellationToken);
 }

@@ -151,6 +151,9 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'accounting.purchase-cost-differences.approve',
   'inventory.opening-stock.record',
   'inventory.opening-stock.approve',
+  // P2-c: the Cari opening file closes the same "İlk kurulum ve veri aktarımı" section as the opening stock.
+  'cari.opening-batches.prepare',
+  'cari.opening-batches.approve',
   'inventory.stock-positions.list',
   'inventory.subcontract-allocations.release-unused',
   'inventory.stock-transfer.write',
@@ -397,6 +400,8 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'inventory.opening-cost.work-decision': '',
   'inventory.opening-stock.record': 'Açılış stokları',
   'inventory.opening-stock.approve': 'Açılış partisi onayları',
+  'cari.opening-batches.prepare': 'Cari açılış dosyası',
+  'cari.opening-batches.approve': 'Cari açılış onayları',
   'inventory.stock-positions.list': 'Stok / Malzeme Pozisyonu',
   'inventory.subcontract-allocations.release-unused': 'Kullanılmayan fason ayırmayı bırak',
   'inventory.stock-transfer.write': 'Depo transferi planlama',
@@ -701,6 +706,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'settings.login-rate-limit.manage',
       'inventory.opening-stock.record',
       'inventory.opening-stock.approve',
+      // P2-c (YOL-D51): the Cari opening file and its approver queue, after the opening stock in the same section.
+      'cari.opening-batches.prepare',
+      'cari.opening-batches.approve',
     ],
     subheadings: {
       'organization.sites.list': 'Ana Veriler',

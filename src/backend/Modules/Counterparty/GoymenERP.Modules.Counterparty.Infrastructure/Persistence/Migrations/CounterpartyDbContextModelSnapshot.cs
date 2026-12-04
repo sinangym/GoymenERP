@@ -233,11 +233,14 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("CompanyId", "Id");
-
                     b.HasIndex("PartyId");
 
                     b.HasIndex("CompanyId", "CustomerGroupId");
+
+                    b.HasIndex("CompanyId", "ExternalIntegrationCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CompanyPartyAccounts_ExternalIntegrationCode")
+                        .HasFilter("[ExternalIntegrationCode] IS NOT NULL");
 
                     b.HasIndex("CompanyId", "IsActive");
 
@@ -485,6 +488,16 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("ForeignTaxCountryCode")
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("char(2)")
+                        .IsFixedLength();
+
+                    b.Property<string>("ForeignTaxNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<Guid?>("GroupCompanyId")
                         .HasColumnType("uniqueidentifier");
 
@@ -515,6 +528,10 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(11)");
 
+                    b.Property<string>("TaxOffice")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("TradeName")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -543,15 +560,23 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                     b.HasIndex("TaxIdentityNumber")
                         .HasFilter("[TaxIdentityNumber] IS NOT NULL");
 
+                    b.HasIndex("ForeignTaxCountryCode", "ForeignTaxNumber")
+                        .HasDatabaseName("IX_Parties_ForeignTaxIdentity")
+                        .HasFilter("[ForeignTaxCountryCode] IS NOT NULL");
+
                     b.ToTable("Parties", "counterparty", t =>
                         {
                             t.HasCheckConstraint("CK_Parties_Code_Format", "LEFT([Code], 4) COLLATE Latin1_General_100_BIN2 = N'CAR-' AND SUBSTRING([Code], 5, 28) COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND TRY_CONVERT(bigint, SUBSTRING([Code], 5, 28)) IS NOT NULL AND ((LEN([Code]) = 10 AND TRY_CONVERT(bigint, SUBSTRING([Code], 5, 28)) BETWEEN 1 AND 999999) OR (LEN([Code]) > 10 AND SUBSTRING([Code], 5, 1) <> N'0' AND TRY_CONVERT(bigint, SUBSTRING([Code], 5, 28)) >= 1000000))");
+
+                            t.HasCheckConstraint("CK_Parties_ForeignTaxIdentity", "([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL AND [ForeignTaxNumber] IS NOT NULL AND LEN(LTRIM(RTRIM([ForeignTaxNumber]))) > 0 AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')");
 
                             t.HasCheckConstraint("CK_Parties_Kind", "[Kind] IN (N'LegalEntity', N'NaturalPerson')");
 
                             t.HasCheckConstraint("CK_Parties_MergedInto", "[MergedIntoPartyId] IS NULL OR ([MergedIntoPartyId] <> [Id] AND [IsActive] = 0)");
 
                             t.HasCheckConstraint("CK_Parties_TaxIdentityNumber", "[TaxIdentityNumber] IS NULL OR (LEN([TaxIdentityNumber]) IN (10, 11) AND DATALENGTH([TaxIdentityNumber]) = LEN([TaxIdentityNumber]) AND [TaxIdentityNumber] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%')");
+
+                            t.HasCheckConstraint("CK_Parties_TaxOffice", "[TaxOffice] IS NULL OR LEN(LTRIM(RTRIM([TaxOffice]))) > 0");
 
                             t.HasCheckConstraint("CK_Parties_Version", "[Version] >= 1");
                         });
@@ -877,6 +902,234 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyOpeningBatchLineRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AddressLine1")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("AddressLine2")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("AddressPurpose")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("char(2)")
+                        .IsFixedLength();
+
+                    b.Property<string>("District")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<string>("ForeignTaxCountryCode")
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("char(2)")
+                        .IsFixedLength();
+
+                    b.Property<string>("ForeignTaxNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("GroupNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IntegrationCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("LegalName")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("PartyKind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("Released")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Roles")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SourceSystem")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("TaxIdentityNumber")
+                        .HasMaxLength(11)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(11)");
+
+                    b.Property<string>("TaxOffice")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("TradeName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Warnings")
+                        .HasMaxLength(400)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(400)");
+
+                    b.HasKey("CompanyId", "BatchId", "LineNumber");
+
+                    b.HasIndex("CompanyId", "BatchId", "GroupNumber");
+
+                    b.HasIndex("CompanyId", "SourceSystem", "SourceId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OpeningBatchLines_ActiveSource")
+                        .HasFilter("[Released] = 0");
+
+                    b.ToTable("OpeningBatchLines", "counterparty", t =>
+                        {
+                            t.HasCheckConstraint("CK_OpeningBatchLines_Identity", "[LineNumber] > 1 AND [GroupNumber] > 1 AND [GroupNumber] <= [LineNumber] AND [Action] IN (1, 2, 3) AND [PartyKind] IN (1, 2) AND [Roles] BETWEEN 1 AND 15 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [AccountId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_OpeningBatchLines_TaxIdentityNumber", "[TaxIdentityNumber] IS NULL OR (LEN([TaxIdentityNumber]) IN (10, 11) AND DATALENGTH([TaxIdentityNumber]) = LEN([TaxIdentityNumber]) AND [TaxIdentityNumber] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%')");
+
+                            t.HasCheckConstraint("CK_OpeningBatchLines_Text", "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN(LTRIM(RTRIM([LegalName]))) > 0 AND ([TaxOffice] IS NULL OR [TaxIdentityNumber] IS NOT NULL) AND (([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL AND [ForeignTaxNumber] IS NOT NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyOpeningBatchRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApplyFailureCode")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ContentSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int>("CreateCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<int>("GroupCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LineCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LinkCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MapCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("SubmittedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SubmittedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("WarningCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "ContentSha256");
+
+                    b.ToTable("OpeningBatches", "counterparty", t =>
+                        {
+                            t.HasCheckConstraint("CK_OpeningBatches_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_OpeningBatches_State", "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [LineCount] > 0 AND [GroupCount] > 0 AND [CreateCount] >= 0 AND [LinkCount] >= 0 AND [MapCount] >= 0 AND [WarningCount] >= 0 AND [CreateCount] + [LinkCount] + [MapCount] = [GroupCount] AND [GroupCount] <= [LineCount] AND (([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [SubmittedBy] COLLATE Latin1_General_100_BIN2)) AND ([ApplyFailureCode] IS NULL OR [Status] = 2)");
+
+                            t.HasCheckConstraint("CK_OpeningBatches_Text", "LEN([ContentSha256]) = 64 AND LEN(LTRIM(RTRIM([FileName]))) > 0 AND LEN([SubmittedBy]) > 0 AND LEN([CorrelationId]) > 0");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyOutboxRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1065,6 +1318,64 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_PartyIbans_Content", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND LEN([Iban]) BETWEEN 15 AND 34 AND LEFT([Iban], 2) NOT LIKE '%[^A-Z]%' AND SUBSTRING([Iban], 3, 2) NOT LIKE '%[^0-9]%' AND [Iban] NOT LIKE '%[^A-Z0-9]%' AND (LEFT([Iban], 2) <> 'TR' OR (LEN([Iban]) = 26 AND SUBSTRING([Iban], 3, 24) NOT LIKE '%[^0-9]%')) AND LEN([BankName]) > 0 AND LEN([AddedBy]) > 0");
 
                             t.HasCheckConstraint("CK_PartyIbans_State", "([IsActive] = 1 AND [Version] = 1 AND [DeactivatedBy] IS NULL AND [DeactivatedAtUtc] IS NULL AND [DeactivationReason] IS NULL) OR ([IsActive] = 0 AND [Version] = 2 AND [DeactivatedBy] IS NOT NULL AND LEN([DeactivatedBy]) > 0 AND [DeactivatedAtUtc] IS NOT NULL AND [DeactivationReason] IS NOT NULL AND LEN([DeactivationReason]) > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyPartySourceIdentityRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceSystem")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SourceId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyPartyAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("IntegrationCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.HasKey("CompanyId", "SourceSystem", "SourceId");
+
+                    b.HasIndex("CompanyId", "CompanyPartyAccountId");
+
+                    b.HasIndex("CompanyId", "BatchId", "LineNumber")
+                        .IsUnique();
+
+                    b.ToTable("PartySourceIdentities", "counterparty", t =>
+                        {
+                            t.HasCheckConstraint("CK_PartySourceIdentities_Text", "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0 AND [LineNumber] > 1");
                         });
                 });
 
@@ -1307,11 +1618,45 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyOpeningBatchLineRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyOpeningBatchRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyOpeningBatchRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyDbContext+OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyOutboxRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyDbContext+OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyPartySourceIdentityRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Counterparty.Domain.Accounts.CompanyPartyAccount", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CompanyPartyAccountId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyOpeningBatchLineRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "BatchId", "LineNumber")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

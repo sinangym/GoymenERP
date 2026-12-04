@@ -44,13 +44,43 @@ export interface OpeningBatchView {
   readonly version: number
   /** Lines whose opening count is recorded (derived on the server from the recorded counts). */
   readonly appliedPieces: number
+  /** YOL-D55: lines an approver excluded from an approved batch with a reason (0 otherwise); never recorded. */
+  readonly excludedPieces: number
   /** The opening-count core's refusal code when applying an approved batch stopped; only an approved batch carries it. */
   readonly applyFailureCode: string | null
 }
 
-/** An approved batch whose application has not recorded every line yet; any approver but the submitter continues it. */
+/**
+ * An approved batch whose application has not recorded every line it still holds (the excluded ones never are); any
+ * approver but the submitter continues it or excludes blocked lines.
+ */
 export function isApplicationIncomplete(batch: OpeningBatchView): boolean {
-  return batch.status === 'Approved' && batch.appliedPieces < batch.lineCount
+  return batch.status === 'Approved' && batch.appliedPieces + batch.excludedPieces < batch.lineCount
+}
+
+/** What blocks a pending line now; a taken label code names the label that holds it. */
+export interface OpeningBatchLineBlock {
+  readonly field: string
+  readonly code: string
+  readonly conflictLabelId: string | null
+}
+
+/** A pending line of an approved batch (not recorded, not excluded) and what blocks it now. */
+export interface OpeningBatchPendingLine {
+  readonly lineNumber: number
+  readonly sourceSystem: string
+  readonly sourceId: string
+  readonly locationId: string
+  readonly labelCode: string
+  readonly productId: string
+  readonly quantityKg: string
+  readonly blocks: readonly OpeningBatchLineBlock[]
+}
+
+export interface OpeningBatchPendingLines {
+  readonly batchId: string
+  readonly version: number
+  readonly items: readonly OpeningBatchPendingLine[]
 }
 
 export interface OpeningBatchQueue {
@@ -157,7 +187,8 @@ export function decodeOpeningBatchView(value: unknown): OpeningBatchView | null 
   const source = record(value)
   if (source === null || !exact(source, [
     'batchId', 'status', 'fileName', 'contentSha256', 'countedOn', 'lineCount', 'totalKg', 'submittedBy',
-    'submittedAtUtc', 'decidedBy', 'decidedAtUtc', 'decisionReason', 'version', 'appliedPieces', 'applyFailureCode',
+    'submittedAtUtc', 'decidedBy', 'decidedAtUtc', 'decisionReason', 'version', 'appliedPieces', 'excludedPieces',
+    'applyFailureCode',
   ])) return null
   if (!guid(source.batchId) || !STATUSES.includes(source.status as OpeningBatchStatus) || !text(source.fileName) ||
     typeof source.contentSha256 !== 'string' || !SHA256.test(source.contentSha256) || !isDateOnly(source.countedOn) ||
@@ -172,13 +203,16 @@ export function decodeOpeningBatchView(value: unknown): OpeningBatchView | null 
   // Only an approved batch records pieces or carries an apply failure; never more pieces than lines.
   if (!count(source.appliedPieces, 0) || source.appliedPieces > source.lineCount) return null
   if (status !== 'Approved' && source.appliedPieces !== 0) return null
+  // Only an approved batch excludes lines; applied and excluded lines together never exceed the file's lines.
+  if (!count(source.excludedPieces, 0) || (status !== 'Approved' && source.excludedPieces !== 0)
+    || source.appliedPieces + source.excludedPieces > source.lineCount) return null
   if (source.applyFailureCode !== null && (status !== 'Approved' || !text(source.applyFailureCode))) return null
   return {
     batchId: source.batchId, status, fileName: source.fileName, contentSha256: source.contentSha256,
     countedOn: source.countedOn, lineCount: source.lineCount, totalKg: source.totalKg, submittedBy: source.submittedBy,
     submittedAtUtc: source.submittedAtUtc, decidedBy: (source.decidedBy as string | null), decidedAtUtc: (source.decidedAtUtc as string | null),
     decisionReason: (source.decisionReason as string | null), version: source.version, appliedPieces: source.appliedPieces,
-    applyFailureCode: (source.applyFailureCode as string | null),
+    excludedPieces: source.excludedPieces, applyFailureCode: (source.applyFailureCode as string | null),
   }
 }
 
@@ -197,10 +231,42 @@ export function decodeOpeningBatchDecisionResult(value: unknown): OpeningBatchDe
   if (source === null || !exact(source, ['batch', 'recordedPieces', 'totalPieces'])) return null
   const batch = decodeOpeningBatchView(source.batch)
   if (batch === null || batch.status === 'Submitted' || !count(source.recordedPieces, 0) || !count(source.totalPieces, 0)) return null
-  // A completed approval has recorded every piece of the batch; a rejection records none.
+  // A completed approval has recorded every piece it still holds (the file's lines less the excluded ones); a rejection none.
   if (batch.status === 'Approved'
-    ? source.recordedPieces !== source.totalPieces || source.totalPieces !== batch.lineCount || batch.appliedPieces !== batch.lineCount
-      || batch.applyFailureCode !== null
+    ? source.recordedPieces !== source.totalPieces || source.totalPieces !== batch.lineCount - batch.excludedPieces
+      || batch.appliedPieces !== source.totalPieces || batch.applyFailureCode !== null
     : source.recordedPieces !== 0 || source.totalPieces !== 0) return null
   return { batch, recordedPieces: source.recordedPieces, totalPieces: source.totalPieces }
+}
+
+function lineBlock(value: unknown): OpeningBatchLineBlock | null {
+  const source = record(value)
+  if (source === null || !exact(source, ['field', 'code', 'conflictLabelId']) || !text(source.field) || !text(source.code) ||
+    (source.conflictLabelId !== null && !guid(source.conflictLabelId))) return null
+  // Only a taken label code names the label holding it.
+  if (source.conflictLabelId !== null && source.code !== 'label_code_taken') return null
+  return { field: source.field, code: source.code, conflictLabelId: source.conflictLabelId as string | null }
+}
+
+function pendingLine(value: unknown): OpeningBatchPendingLine | null {
+  const source = record(value)
+  if (source === null || !exact(source, ['lineNumber', 'sourceSystem', 'sourceId', 'locationId', 'labelCode', 'productId',
+    'quantityKg', 'blocks']) || !count(source.lineNumber, 2) || !text(source.sourceSystem) || !text(source.sourceId) ||
+    !guid(source.locationId) || !text(source.labelCode) || !guid(source.productId) || !kilograms(source.quantityKg)) return null
+  const blocks = list(source.blocks, lineBlock)
+  if (blocks === null) return null
+  return {
+    lineNumber: source.lineNumber, sourceSystem: source.sourceSystem, sourceId: source.sourceId, locationId: source.locationId,
+    labelCode: source.labelCode, productId: source.productId, quantityKg: source.quantityKg, blocks,
+  }
+}
+
+/** YOL-D55: the pending lines of an approved, incomplete batch, distinct and in line order. */
+export function decodeOpeningBatchPendingLines(value: unknown): OpeningBatchPendingLines | null {
+  const source = record(value)
+  if (source === null || !exact(source, ['batchId', 'version', 'items']) || !guid(source.batchId) || !count(source.version, 2)) return null
+  const items = list(source.items, pendingLine)
+  if (items === null || items.length === 0) return null
+  if (items.some((item, index) => index > 0 && item.lineNumber <= items[index - 1].lineNumber)) return null
+  return { batchId: source.batchId, version: source.version, items }
 }

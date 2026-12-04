@@ -147,6 +147,18 @@ public static class ErpPermissions
     public const string CounterpartyPartyIbansManage = "counterparty.party-ibans.manage";
 
     /// <summary>
+    /// W5-MIGRASYON/CUTOVER P2-c (YOL-D51, KIM-D60–KIM-D62): approve or reject one submitted Cari opening batch (an
+    /// opening-data file of Cari cards) as a whole, bound to its content hash; approval opens, links or maps one Cari per tax
+    /// number group in this company, continues an incomplete application and excludes blocked lines with a reason
+    /// (YOL-D55/YOL-D61). The Counterparty owner's name (CounterpartyOpeningBatchPermissionsV1). Separate from
+    /// <see cref="CounterpartyPartiesCreate"/>, which prepares the file; the service also refuses the submitter's own
+    /// decision (hazırlayan ≠ onaylayan). Registration grants nothing: no seeded role or real user receives it, and the role
+    /// proposal is left empty for Sinan's decision. Company-wide only, as every Counterparty name. Not Critical: no
+    /// approved source adds grant-time dual control.
+    /// </summary>
+    public const string CounterpartyOpeningBatchesApprove = "counterparty.opening-batches.approve";
+
+    /// <summary>
     /// The narrow operational product-selection read (K-1(a), Sinan's decision relayed in Business
     /// #66 5719251344; registration asked for in 5720016574 §3). Registering the name makes it
     /// KNOWN, not granted: no role and no user receives it here, and an actor without an explicit
@@ -1905,6 +1917,7 @@ public static class ErpPermissions
             CounterpartyPartiesGroupDeactivate,
             CounterpartyPartyIbansRead,
             CounterpartyPartyIbansManage,
+            CounterpartyOpeningBatchesApprove,
             ProductOperationalSelectionRead,
             ProductPriceListsRead,
             ProductPriceListsWrite,
@@ -2239,6 +2252,7 @@ public static class ErpPermissions
             CounterpartyPartiesGroupDeactivate,
             CounterpartyPartyIbansRead,
             CounterpartyPartyIbansManage,
+            CounterpartyOpeningBatchesApprove,
             ProductOperationalSelectionRead,
             ProductPriceListsRead,
             ProductPriceListsWrite,

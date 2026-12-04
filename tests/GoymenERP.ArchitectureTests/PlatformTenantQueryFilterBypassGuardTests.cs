@@ -313,7 +313,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Re-fingerprinted for tren-1 W5 (integration): +1 fact(s) from the W5 team merges; value from guard_fingerprint.py (02d8add9… -> 0f10d031…).
                 // Source candidate cf039b3eb: measured d4974bbf -> 1dd61527; semantic K3 acceptance remains pending.
                 // PR #1210 YOL-D46: 4 unbound-delegation facts renamed, ordinal-sorted (d9a78cff -> 2cda4c26).
-                "2cda4c26ab4c357f3f1e22a2aaa63840dabcce7381dc59c4631bc8df18f46605",
+                // P2-c (YOL-D51): +3 Cari opening batch SQL facts, ordinal-sorted; value from guard_fingerprint.py (2cda4c26 -> 3182783c).
+                "3182783c1d71f4b2bd8ce17e1055ab866dd9f81e91fadc6af6f03ee2af4e7714",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -429,7 +430,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // PR #1210 YOL-D46: 2 unbound-delegation facts renamed, ordinal-sorted (753e795c -> c7fb13cf).
                 // PR #1209 review P2-1 (YOL-D45): +1 base-unit stock-aging coverage fact, ordinal-sorted (c7fb13cf -> c4562b8c).
                 // P2-b (YOL-D51): +1 opening batch fact, ordinal-sorted (c4562b8c -> 4b528996).
-                "4b52899655a325a6246cc4d506be3ee618148f6820f2e78b5fd2cd824961a88d",
+                // YOL-D55: +1 pending-lines/exclusion fact, ordinal-sorted (4b528996 -> d75634eb).
+                "2ba504b4991d772a16893a00ce8532dbdb73cf1e22d258bbea480960a8fd4d6f",
 
             // logistics
             // AT-053: +4 weighbridge SQL facts (81c1ff0b… -> 264898d7…).
@@ -2397,7 +2399,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-b (YOL-D51): the approved-batch entry reuses the same core under the approve permission; SqlClient count stays 1 (fd384d4c -> e3c412ec).
                 ["src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/InventoryOpeningCommandService.cs"] =
                     new(
-                        "e3c412ec57afe85ae4bff4ee321a89f2543ba4a26acd38ecfd4f74e9127c6a96",
+                        "826671929b23725e7e426ace03bdc1c2aa476b0873acf7654e4d20e75c5cb1e9",
                         new Dictionary<string, int>(StringComparer.Ordinal)
                         {
                             ["Microsoft.Data.SqlClient"] = 1
@@ -6946,6 +6948,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Same NULL/UNKNOWN family: preserve inactive IBAN who/why evidence; no historical rewrite (52495/52496). SQL/K3 pending.
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261129171245_RequireInactivePartyIbanEvidence.cs"] =
                     new("4df8c0cd98e479b8f33bb5df519fba77eaa57c09c330d9b86e6e5e141040ecc7", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
+                // P2-c (YOL-D51): Down refuses while opening batches, source identities, tax offices or foreign identities exist (52541). K3 pending.
+                ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs"] =
+                    new("5c3693dc83bd02c2f1900af78939ef564d3ca9cdadec13d88aca81217b7bc6dd", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.
@@ -7364,7 +7369,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                      ReviewedCounterpartyIdentityRevisionRepairMigrationPath,
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261123075528_AddPartyIbans.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261123075942_AddPartyGroupCompanyLink.cs",
-                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261129171245_RequireInactivePartyIbanEvidence.cs"
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261129171245_RequireInactivePartyIbanEvidence.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs"
                  })
             migrationSources.Add(path, File.ReadAllText(Path.Combine(repositoryRoot,
                 path.Replace('/', Path.DirectorySeparatorChar))));

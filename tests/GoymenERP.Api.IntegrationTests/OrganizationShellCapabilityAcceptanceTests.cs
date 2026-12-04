@@ -34,13 +34,13 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         var providers = container.GetServices<IShellCapabilityProvider>().ToArray();
         var registry = new ShellCapabilityRegistry(providers, new ShellCapabilityAuthorityCatalog([authority]));
         Assert.Equal(authority, registry.Revision);
-        // Counterparty has nine declarations: list/create/detail, the staged company-link route,
-        // merge, both IBAN controls and both native WP8 decisions. Organization has fourteen:
+        // Counterparty has eleven declarations: list/create/detail, the staged company-link route,
+        // merge, both IBAN controls, both native WP8 decisions and the two P2-c opening batch screens. Organization has fourteen:
         // its existing master/calendar controls, native tax-id route and its WP8 decision.
         // These exact owner counts include unavailable declarations; none is an authorization grant.
-        Assert.Equal(9, registry.Registrations.Count(item => item.Owner == CounterpartyShellCapabilityProvider.OwnerId));
+        Assert.Equal(11, registry.Registrations.Count(item => item.Owner == CounterpartyShellCapabilityProvider.OwnerId));
         Assert.Equal(14, registry.Registrations.Count(item => item.Owner == OrganizationShellCapabilityProvider.OwnerId));
-        Assert.Equal(23, registry.Registrations.Count);
+        Assert.Equal(25, registry.Registrations.Count);
         Assert.Throws<InvalidOperationException>(() => new ShellCapabilityRegistry(
             providers, new ShellCapabilityAuthorityCatalog(
                 [ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail])));

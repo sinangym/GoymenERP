@@ -86,6 +86,7 @@ public static class CounterpartyModuleExtensions
             ICounterpartyAccountIdentityAsOfSourceV1,
             CounterpartyAccountIdentityAsOfSourceV1>();
         services.AddScoped<ICounterpartyLinkCandidateReadService, CounterpartyLinkCandidateReadService>();
+        services.AddScoped<ICounterpartyOpeningBatchServiceV1, CounterpartyOpeningBatchService>();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ICounterpartyReadSqlObserver, NullCounterpartyReadSqlObserver>();
         services.TryAddSingleton<

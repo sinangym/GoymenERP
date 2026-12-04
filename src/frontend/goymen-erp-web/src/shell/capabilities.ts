@@ -53,6 +53,13 @@ export const CAPABILITY = {
    */
   cariAccountsContactUpdate: 'cari.accounts.contact.update',
   /**
+   * P2-c (YOL-D51): the Cari opening file. The preparer's upload and stored batch (`/cari/acilis`, `counterparty.parties.create`
+   * + `counterparty.parties.read`) and the approver's queue (`/cari/acilis/toplu-onaylar`, `counterparty.opening-batches.approve`,
+   * registered only: no role receives it without a human grant). Maker and checker are separate screens.
+   */
+  cariOpeningBatchesPrepare: 'cari.opening-batches.prepare',
+  cariOpeningBatchesApprove: 'cari.opening-batches.approve',
+  /**
    * U-01 Ürünler listesi. Route `/urun`, owner CLAUDE-FRONTEND-URUN.
    *
    * Declared here by the shared-integration owner from that lane's handover
@@ -527,6 +534,8 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.cariAccountsLink]: '/cari/sirkete-bagla',
   [CAPABILITY.cariPartiesDetail]: '/cari/:partyId',
   [CAPABILITY.cariAccountsContactUpdate]: '/cari/:partyId/bilgiler',
+  [CAPABILITY.cariOpeningBatchesPrepare]: '/cari/acilis',
+  [CAPABILITY.cariOpeningBatchesApprove]: '/cari/acilis/toplu-onaylar',
   [CAPABILITY.productItemsList]: '/urun',
   // Static before the parameter route, the same rule /cari/yeni follows: a deeper
   // static segment must never be readable as a record id.

@@ -19,6 +19,16 @@ public sealed partial class CounterpartyDbContext(
     internal const string PartyMergedIntoCheck =
         "[MergedIntoPartyId] IS NULL OR ([MergedIntoPartyId] <> [Id] AND [IsActive] = 0)";
 
+    /// <summary>KIM-D62 (P2-c): a stored tax office is not blank.</summary>
+    internal const string PartyTaxOfficeCheck = "[TaxOffice] IS NULL OR LEN(LTRIM(RTRIM([TaxOffice]))) > 0";
+
+    /// <summary>KIM-D65 (P2-c): both foreign identity columns or neither; the country is two upper-case letters, never TR.</summary>
+    internal const string PartyForeignTaxIdentityCheck =
+        "([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL "
+        + "AND [ForeignTaxNumber] IS NOT NULL AND LEN(LTRIM(RTRIM([ForeignTaxNumber]))) > 0 "
+        + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' "
+        + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')";
+
     /// <summary>EK-18 #76: a merge names two different parties and the approving company.</summary>
     internal const string PartyMergeIdentityCheck =
         "[Id] <> '00000000-0000-0000-0000-000000000000' "
@@ -105,6 +115,7 @@ public sealed partial class CounterpartyDbContext(
         ConfigureOutboxMessages(modelBuilder);
         ConfigureOrganizationCompanyReference(modelBuilder);
         ConfigurePartyIbans(modelBuilder);
+        ConfigureOpeningBatches(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -156,6 +167,10 @@ public sealed partial class CounterpartyDbContext(
                 TaxIdentityNumberFormatSql("TaxIdentityNumber", nullable: true));
             // EK-18 #76: a merged party points at another party and is passive for good.
             table.HasCheckConstraint("CK_Parties_MergedInto", PartyMergedIntoCheck);
+            // KIM-D62 / KIM-D65 (P2-c): a stored tax office is never blank; a foreign identity is a country other than TR
+            // with its number, or nothing.
+            table.HasCheckConstraint("CK_Parties_TaxOffice", PartyTaxOfficeCheck);
+            table.HasCheckConstraint("CK_Parties_ForeignTaxIdentity", PartyForeignTaxIdentityCheck);
         });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Code)
@@ -179,6 +194,13 @@ public sealed partial class CounterpartyDbContext(
             .HasForeignKey(x => x.GroupCompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.Property(x => x.TaxIdentityNumber).HasMaxLength(11).IsUnicode(false);
+        entity.Property(x => x.TaxOffice).HasMaxLength(Party.TaxOfficeMaximumLength);
+        entity.Property(x => x.ForeignTaxCountryCode).HasMaxLength(2).IsUnicode(false).IsFixedLength();
+        entity.Property(x => x.ForeignTaxNumber).HasMaxLength(Party.ForeignTaxNumberMaximumLength);
+        // KIM-D65: the duplicate warning's lookup for foreign Caris (same country + number). NOT unique, like the VKN.
+        entity.HasIndex(x => new { x.ForeignTaxCountryCode, x.ForeignTaxNumber })
+            .HasFilter("[ForeignTaxCountryCode] IS NOT NULL")
+            .HasDatabaseName("IX_Parties_ForeignTaxIdentity");
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.RowVersion).IsRowVersion();
         entity.HasIndex(x => x.Code).IsUnique();
@@ -369,6 +391,11 @@ public sealed partial class CounterpartyDbContext(
         entity.HasIndex(x => new { x.CompanyId, x.PartyId }).IsUnique();
         entity.HasIndex(x => new { x.CompanyId, x.IsActive });
         entity.HasIndex(x => x.PartyId);
+        // KIM-D60 (P2-c): the integration program's Cari code is unique within the company.
+        entity.HasIndex(x => new { x.CompanyId, x.ExternalIntegrationCode })
+            .IsUnique()
+            .HasFilter("[ExternalIntegrationCode] IS NOT NULL")
+            .HasDatabaseName("UX_CompanyPartyAccounts_ExternalIntegrationCode");
 
         entity.HasOne<Party>()
             .WithMany()
@@ -662,6 +689,7 @@ public sealed partial class CounterpartyDbContext(
     {
         CounterpartyAuditEventTenantGuard.Validate(this, companyContext);
         GuardPartyIbans();
+        GuardOpeningBatches();
 
         foreach (var entry in ChangeTracker.Entries<Party>())
         {
@@ -679,6 +707,7 @@ public sealed partial class CounterpartyDbContext(
             if (entry.State == EntityState.Modified
                 && !IsTaxIdentityOnlyPartyChange(entry)
                 && !IsTradeNameOnlyPartyChange(entry)
+                && !IsTaxOfficeFillPartyChange(entry)
                 && !IsGroupCompanyOnlyPartyChange(entry)
                 && !IsLegalNameOnlyPartyChange(entry)
                 && !IsMergedPartyChange(entry)
@@ -1013,6 +1042,15 @@ public sealed partial class CounterpartyDbContext(
         nameof(Party.RowVersion),
     ];
 
+    /// <summary>KIM-D62 (P2-c): an opening batch fills a blank tax office and touches only these.</summary>
+    private static readonly string[] MutableTaxOfficePartyProperties =
+    [
+        nameof(Party.TaxOffice),
+        nameof(Party.Version),
+        nameof(Party.UpdatedAtUtc),
+        nameof(Party.RowVersion),
+    ];
+
     /// <summary>
     /// ALS-D111/D113 (approved legal-name change; formerly ALS-D95 19.22): the legal name change touches only these. The trade name and the tax identity never ride along,
     /// so each name change is fenced and audited under its own permission.
@@ -1102,6 +1140,21 @@ public sealed partial class CounterpartyDbContext(
             .ToArray();
         return modified.Contains(nameof(Party.TradeName), StringComparer.Ordinal)
             && modified.All(name => MutableTradeNamePartyProperties.Contains(name, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// KIM-D62 (P2-c): an opening batch fills a blank tax office (<see cref="Party.FillBlankTaxOffice"/>); a stored value is
+    /// never replaced through this path.
+    /// </summary>
+    private static bool IsTaxOfficeFillPartyChange(
+        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry)
+    {
+        var modified = entry.Properties.Where(property => property.IsModified)
+            .Select(property => property.Metadata.Name)
+            .ToArray();
+        return modified.Contains(nameof(Party.TaxOffice), StringComparer.Ordinal)
+            && entry.Property(x => x.TaxOffice).OriginalValue is null
+            && modified.All(name => MutableTaxOfficePartyProperties.Contains(name, StringComparer.Ordinal));
     }
 
     private static bool IsLegalNameOnlyPartyChange(

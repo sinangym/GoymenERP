@@ -43,6 +43,9 @@ public sealed class InventoryOpeningBatchService(
     private const int SourceSystemMaximumLength = 32;
     private const int KilogramScale = 3;
 
+    /// <summary>How many times one count is read and offered again after an exclusion changed its lines meanwhile.</summary>
+    private const int CountFenceAttempts = 3;
+
     /// <summary>The stored kilogram columns are decimal(18,3): a line, and the running file total, never exceed this.</summary>
     private const decimal MaximumKg = 999_999_999_999_999.999m;
 
@@ -94,7 +97,11 @@ public sealed class InventoryOpeningBatchService(
         {
             await RequireStillAsync(scope, cancellationToken);
             var stale = await RevalidateAsync(scope, waiting.View, waiting.Lines, cancellationToken);
-            if (stale.Count > 0) throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.Stale, stale);
+            // A concurrent approval may have applied the batch meanwhile (its labels then hold the codes): that is not a
+            // stale file but a decided batch, so the store answers it (version conflict) instead.
+            if (stale.Count > 0 && (await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken))?.View.Status
+                    == InventoryOpeningBatchStatusesV1.Submitted)
+                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.Stale, stale);
         }
 
         var (answer, lines) = await store.DecideOpeningBatchAsync(batchId, request, authorized,
@@ -105,7 +112,72 @@ public sealed class InventoryOpeningBatchService(
         var current = (await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken))?.View
             ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
         await RequireStillAsync(scope, cancellationToken);
-        return new(new(current, current.AppliedPieces, current.LineCount), answer.Replayed, answer.OriginalCorrelationId);
+        return new(new(current, current.AppliedPieces, current.LineCount - current.ExcludedPieces), answer.Replayed, answer.OriginalCorrelationId);
+    }
+
+    /// <summary>
+    /// YOL-D55 (Sinan 7357891411): the pending lines of an approved batch whose application has not completed, each with what
+    /// blocks it now (the approval's own checks, plus the label holding a taken code). Any other batch is
+    /// <see cref="InventoryOpeningBatchCodesV1.NotIncomplete"/>.
+    /// </summary>
+    public async Task<InventoryOpeningBatchPendingLinesV1> ReadPendingLinesAsync(Guid batchId, CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(InventoryPermissionManifestV1.OpeningStockApprove, cancellationToken);
+        var found = await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        var view = found?.View ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
+        if (view.Status != InventoryOpeningBatchStatusesV1.Approved || view.AppliedPieces + view.ExcludedPieces >= view.LineCount)
+            throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.NotIncomplete);
+        var pending = await store.ReadPendingOpeningBatchLinesAsync(batchId, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        var blocks = await InspectAsync(scope, view, pending, cancellationToken);
+        var holders = await store.ReadLabelCodeHoldersAsync([.. pending.Select(line => line.LabelCode).Distinct(StringComparer.OrdinalIgnoreCase)],
+            cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        return new(view.BatchId, view.Version, [.. pending.Select(line => new InventoryOpeningBatchPendingLineV1(line.LineNumber, line.SourceSystem,
+            line.SourceId, line.LocationId, line.LabelCode, line.ProductId, line.QuantityKg.ToString("0.000", CultureInfo.InvariantCulture),
+            [.. blocks.Where(block => block.LineNumber == line.LineNumber).Select(block => new InventoryOpeningBatchLineBlockV1(block.Field, block.Code,
+                block.Code == InventoryOpeningBatchCodesV1.LabelCodeTaken && holders.TryGetValue(line.LabelCode, out var holder) ? holder : null))]))]);
+    }
+
+    /// <summary>
+    /// YOL-D55 (Sinan 7357891411): an approver, never the submitter, excludes blocked pending lines of an approved, incomplete
+    /// batch with a reason at the version and hash shown; the remaining lines are applied at once under this command's key
+    /// (its replay replays the core's answers). A line is blocked when the pending lines' re-check (the approval's own checks,
+    /// <see cref="ReadPendingLinesAsync"/>) names it now; a pending line nothing blocks is refused (<c>line_not_blocked</c>).
+    /// The answer is the batch and its recorded pieces of the lines left to record.
+    /// </summary>
+    public async Task<InventoryOpeningBatchDecisionOutcomeV1> ExcludeLinesAsync(Guid batchId, ExcludeInventoryOpeningBatchLinesV1 request,
+        InventoryCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(metadata);
+        const string permission = InventoryPermissionManifestV1.OpeningStockApprove;
+        var scope = await RequireAsync(permission, cancellationToken);
+        var authorized = Authorized(metadata, scope, permission);
+        Func<CancellationToken, Task> fence = token => RequireStillAsync(scope, token);
+        var stored = await store.FindOpeningBatchExclusionReplayAsync(batchId, request, authorized, fence, cancellationToken);
+        if (stored is null)
+        {
+            // The re-check before the store's transaction: the store refuses a named pending line outside this set.
+            var blocked = new HashSet<int>();
+            if (await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken) is
+                { View.Status: InventoryOpeningBatchStatusesV1.Approved } found)
+            {
+                var pending = await store.ReadPendingOpeningBatchLinesAsync(batchId, cancellationToken);
+                await RequireStillAsync(scope, cancellationToken);
+                blocked.UnionWith((await InspectAsync(scope, found.View, pending, cancellationToken)).Select(issue => issue.LineNumber));
+            }
+
+            stored = await store.ExcludeOpeningBatchLinesAsync(batchId, request, blocked, authorized, fence, cancellationToken);
+        }
+
+        var (answer, lines) = stored.Value;
+        await RecordCountsAsync(answer.View, lines, authorized, cancellationToken);
+        var current = (await store.ReadOpeningBatchAsync(batchId, withLines: false, cancellationToken))?.View
+            ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
+        await RequireStillAsync(scope, cancellationToken);
+        return new(new(current, current.AppliedPieces, current.LineCount - current.ExcludedPieces), answer.Replayed, answer.OriginalCorrelationId);
     }
 
     /// <summary>
@@ -113,7 +185,12 @@ public sealed class InventoryOpeningBatchService(
     /// stored card version through the core's stock eligibility port on the counted-on date, and each label code against the
     /// company's labels. A refused line is an issue; an unavailable owner is 503 (the core's own answer).
     /// </summary>
-    private async Task<IReadOnlyList<InventoryOpeningBatchIssueV1>> RevalidateAsync(Scope scope, InventoryOpeningBatchViewV1 view,
+    private Task<IReadOnlyList<InventoryOpeningBatchIssueV1>> RevalidateAsync(Scope scope, InventoryOpeningBatchViewV1 view,
+        IReadOnlyList<InventoryOpeningBatchLineRow> lines, CancellationToken cancellationToken) =>
+        InspectAsync(scope, view, lines, cancellationToken);
+
+    /// <summary>The checks of <see cref="RevalidateAsync"/> over any stored lines (the approval, and YOL-D55's pending lines).</summary>
+    private async Task<IReadOnlyList<InventoryOpeningBatchIssueV1>> InspectAsync(Scope scope, InventoryOpeningBatchViewV1 view,
         IReadOnlyList<InventoryOpeningBatchLineRow> lines, CancellationToken cancellationToken)
     {
         var issues = new List<InventoryOpeningBatchIssueV1>();
@@ -195,39 +272,54 @@ public sealed class InventoryOpeningBatchService(
     /// Idempotency-Key: the decision's replay replays the core's answers, while a new continuation (any approver but the
     /// submitter) is evaluated afresh, so a refusal the core keeps for good under one key never blocks the next attempt
     /// (ADR-011 §7). The count ids stay derived, so a count already recorded is skipped, and the core answers the same count
-    /// under another key as a replay (book = count, recorded once). A core refusal stops the run: if another approver recorded
-    /// that count meanwhile it is skipped; otherwise the code is kept on the batch (audited) and answered 409
-    /// <see cref="InventoryOpeningBatchCodesV1.ApplyRefused"/> naming that location's lines. A completed run clears it.
+    /// under another key as a replay (book = count, recorded once). YOL-D55: each count carries the location's lines that are
+    /// not excluded, read just before it, and the core records it only while exactly those lines are not excluded
+    /// (<see cref="InventoryStore.StageOpeningBatchCountFenceAsync"/>); a count an exclusion changed meanwhile is refused
+    /// with nothing recorded and read again, at most <see cref="CountFenceAttempts"/> times. A core refusal stops the run:
+    /// if another approver recorded that count meanwhile it is skipped; otherwise the code is kept on the batch (audited)
+    /// and answered 409 <see cref="InventoryOpeningBatchCodesV1.ApplyRefused"/> naming that location's lines. A completed
+    /// run clears it.
     /// </summary>
     private async Task RecordCountsAsync(InventoryOpeningBatchViewV1 view, IReadOnlyList<InventoryOpeningBatchLineRow> lines,
         InventoryCommandMetadata metadata, CancellationToken cancellationToken)
     {
-        var recorded = await store.ReadRecordedOpeningCountIdsAsync([.. lines.Select(line => line.CountId).Distinct()], cancellationToken);
+        // YOL-D55: an excluded line is never recorded; its location's count carries the other lines.
+        var countIds = lines.Where(line => !line.Released).Select(line => line.CountId).Distinct().Order().ToArray();
+        var recorded = await store.ReadRecordedOpeningCountIdsAsync(countIds, cancellationToken);
         var attempt = Derive(view.BatchId, "apply", metadata.IdempotencyKey.Trim());
-        foreach (var location in lines.GroupBy(line => (line.LocationId, line.CountId)).Where(group => !recorded.Contains(group.Key.CountId))
-                     .OrderBy(group => group.Key.CountId))
+        foreach (var countId in countIds.Where(id => !recorded.Contains(id)))
         {
-            var request = new OpeningCountRequestV1(location.Key.CountId, location.Key.LocationId, view.CountedOn,
-                Truncate($"{view.FileName} · {view.BatchId:N}", 200),
-                [.. location.OrderBy(line => line.LineNumber).Select(line => new OpeningCountLineRequestV1(
-                    Derive(view.BatchId, "line", line.LineNumber), line.LabelId, line.LabelCode, line.LotId, line.HeatNumber,
-                    line.CoilNumber, line.ProductId, line.ProductVersion,
-                    line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture)))]);
-            try
+            for (var round = 1; ; round++)
             {
-                await counts.RecordForApprovedBatchAsync(request, metadata with
+                var location = await store.ReadOpeningBatchCountLinesAsync(view.BatchId, countId, cancellationToken);
+                if (location.Count == 0) break;
+                var request = new OpeningCountRequestV1(countId, location[0].LocationId, view.CountedOn,
+                    Truncate($"{view.FileName} · {view.BatchId:N}", 200),
+                    [.. location.Select(line => new OpeningCountLineRequestV1(
+                        Derive(view.BatchId, "line", line.LineNumber), line.LabelId, line.LabelCode, line.LotId, line.HeatNumber,
+                        line.CoilNumber, line.ProductId, line.ProductVersion,
+                        line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture)))]);
+                int[] numbers = [.. location.Select(line => line.LineNumber)];
+                try
                 {
-                    IdempotencyKey = $"opening-batch:{view.BatchId:N}:{location.Key.CountId:N}:{attempt:N}",
-                }, cancellationToken);
-            }
-            catch (InventoryOpeningServiceException refusal) when (refusal.Status is 409 or 422)
-            {
-                if ((await store.ReadRecordedOpeningCountIdsAsync([location.Key.CountId], CancellationToken.None)).Contains(location.Key.CountId))
-                    continue;
-                await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, refusal.Code, metadata, CancellationToken.None);
-                throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.ApplyRefused,
-                    [.. location.OrderBy(line => line.LineNumber).Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "*", refusal.Code))],
-                    refusal);
+                    await counts.RecordForApprovedBatchAsync(request, metadata with
+                    {
+                        IdempotencyKey = $"opening-batch:{view.BatchId:N}:{countId:N}:{attempt:N}",
+                    }, token => store.StageOpeningBatchCountFenceAsync(view.BatchId, countId, numbers, token), cancellationToken);
+                    break;
+                }
+                catch (InventoryOpeningServiceException refusal) when (refusal.Status is 409 or 422)
+                {
+                    if ((await store.ReadRecordedOpeningCountIdsAsync([countId], CancellationToken.None)).Contains(countId))
+                        break;
+                    // The fence's refusal records nothing under the key: the count is read again and offered once more.
+                    if (refusal.Status == 409 && refusal.Code == InventoryStoreCodes.ConcurrentChange && round < CountFenceAttempts)
+                        continue;
+                    await store.RecordOpeningBatchApplyOutcomeAsync(view.BatchId, refusal.Code, metadata, CancellationToken.None);
+                    throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.ApplyRefused,
+                        [.. location.Select(line => new InventoryOpeningBatchIssueV1(line.LineNumber, "*", refusal.Code))],
+                        refusal);
+                }
             }
         }
 

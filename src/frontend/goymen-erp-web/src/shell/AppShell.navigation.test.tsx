@@ -699,8 +699,10 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     expect(NAV_CAPABILITIES.filter((entry) => entry === OPENING)).toHaveLength(1)
     const owners = NAV_GROUPS.filter((group) => group.entries.includes(OPENING))
     expect(owners.map((group) => group.label)).toEqual(['Ayarlar'])
-    // P2-b (YOL-D51): the opening batch approver's queue closes the same "İlk kurulum ve veri aktarımı" section.
-    expect(owners[0].entries.slice(-2)).toEqual([OPENING, CAPABILITY.inventoryOpeningBatchApprove])
+    // P2-b (YOL-D51): the opening batch approver's queue follows the opening stock; P2-c's Cari opening file and its
+    // approver queue close the same "İlk kurulum ve veri aktarımı" section.
+    expect(owners[0].entries.slice(-4)).toEqual([OPENING, CAPABILITY.inventoryOpeningBatchApprove,
+      CAPABILITY.cariOpeningBatchesPrepare, CAPABILITY.cariOpeningBatchesApprove])
     expect(NAV_GROUPS.find((group) => group.id === 'product')?.entries)
       .toEqual([CAPABILITY.productItemsList, CAPABILITY.productPaintMemberships])
     expect(NAV_GROUPS.find((group) => group.id === 'stock-logistics')?.entries)

@@ -101,7 +101,7 @@ public static class AcceptanceProfile
     public const string ReadOnlyActor = "company-a-user";
     // Offline canonical fingerprint for these six exact, single-company declarations.
     // The real registry checks it. It is NOT derived from arbitrary providers at runtime.
-    public const string Revision = "sha256:SFIXpiyF2HENkuI8GBAt5H92aT16Qq7D3dAWsuBrs44"; // Counterparty 1.9, exact six-card C006 profile.
+    public const string Revision = "sha256:BlytP-OC--2iUo7aJMmCibcuhnxPUfLCcnvMyC7N2OY"; // Counterparty 1.10 (P2-c), exact six-card C006 profile, re-derived in place.
     public static void Configure(IServiceCollection services, string environment, RunSettings identity)
     {
         identity.Validate(environment);
