@@ -154,14 +154,8 @@ public sealed class CounterpartyReadAcceptanceTests(GoymenErpApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, companyResponse.StatusCode);
         AssertPrivateNoStore(companyResponse);
         var companyBody = await companyResponse.Content.ReadAsStringAsync();
-        Assert.DoesNotContain(
-            "externalIntegrationCode",
-            companyBody,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(
-            CompanyAIntegrationSecret,
-            companyBody,
-            StringComparison.Ordinal);
+        // KIM-D60 (Sinan 2026-12-02): the Cari card shows each authorized company account's integration code to a
+        // Cari reader; another company's code stays out of the body.
         Assert.DoesNotContain(
             CompanyBIntegrationSecret,
             companyBody,
@@ -184,11 +178,15 @@ public sealed class CounterpartyReadAcceptanceTests(GoymenErpApiFactory factory)
         AssertExactProperties(
             companyAccount,
             "companyId",
+            "externalIntegrationCode",
             "id",
             "isActive",
             "roles",
             "version");
         Assert.Equal(TestCompanyIds.CompanyA, companyAccount.GetProperty("companyId").GetGuid());
+        Assert.Equal(
+            CompanyAIntegrationSecret,
+            companyAccount.GetProperty("externalIntegrationCode").GetString());
         Assert.Equal(JsonValueKind.String, companyAccount.GetProperty("version").ValueKind);
         Assert.Equal("1", companyAccount.GetProperty("version").GetString());
 
@@ -198,18 +196,6 @@ public sealed class CounterpartyReadAcceptanceTests(GoymenErpApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, groupResponse.StatusCode);
         AssertPrivateNoStore(groupResponse);
         var groupBody = await groupResponse.Content.ReadAsStringAsync();
-        Assert.DoesNotContain(
-            "externalIntegrationCode",
-            groupBody,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(
-            CompanyAIntegrationSecret,
-            groupBody,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            CompanyBIntegrationSecret,
-            groupBody,
-            StringComparison.Ordinal);
         using var groupJson = JsonDocument.Parse(groupBody);
         var groupAccounts = groupJson.RootElement
             .GetProperty("companyAccounts")
@@ -219,6 +205,10 @@ public sealed class CounterpartyReadAcceptanceTests(GoymenErpApiFactory factory)
         Assert.Equal(
             [TestCompanyIds.CompanyA, TestCompanyIds.CompanyB],
             groupAccounts.Select(account => account.GetProperty("companyId").GetGuid()));
+        // A group reader authorized in both companies sees each account's own code on the card (KIM-D60).
+        Assert.Equal(
+            [CompanyAIntegrationSecret, CompanyBIntegrationSecret],
+            groupAccounts.Select(account => account.GetProperty("externalIntegrationCode").GetString()));
         Assert.All(groupAccounts, account =>
         {
             Assert.Equal(JsonValueKind.String, account.GetProperty("version").ValueKind);

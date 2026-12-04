@@ -732,7 +732,7 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
             // A previously recorded key cannot bypass reauthorization.
             using (var deniedReplay = await PutAsync(reader, true, 1, staleKey, NewIdentity()))
                 Assert.Equal(HttpStatusCode.Forbidden, deniedReplay.StatusCode);
-            using (var detail = await GetJsonAsync(reader, $"{PartiesUrl}/{created.PartyId:D}"))
+            using (var detail = await GetJsonAsync(reader, $"{PartiesUrl}/{created.PartyId:D}", cardDetail: true))
             {
                 var account = Assert.Single(detail.RootElement.GetProperty("companyAccounts").EnumerateArray());
                 Assert.Equal(0, account.GetProperty("roles").GetInt32());
@@ -902,7 +902,7 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
 
     private static async Task AssertDetailAsync(HttpClient client, MutationReceipt expected)
     {
-        using var document = await GetJsonAsync(client, $"{PartiesUrl}/{expected.PartyId:D}");
+        using var document = await GetJsonAsync(client, $"{PartiesUrl}/{expected.PartyId:D}", cardDetail: true);
         Assert.Equal(expected.PartyId, document.RootElement.GetProperty("id").GetGuid());
         var account = Assert.Single(document.RootElement.GetProperty("companyAccounts").EnumerateArray());
         Assert.Equal(expected.AccountId, account.GetProperty("id").GetGuid());
@@ -911,15 +911,23 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
         Assert.Equal("1", account.GetProperty("version").GetString());
     }
 
-    private static async Task<JsonDocument> GetJsonAsync(HttpClient client, string url)
+    /// <summary>
+    /// Lists and candidates never carry integration codes. KIM-D60 (Sinan 2026-12-02) shows the code on the Cari card
+    /// (<paramref name="cardDetail"/>): every account carries the field, and these accounts were opened without a code.
+    /// </summary>
+    private static async Task<JsonDocument> GetJsonAsync(HttpClient client, string url, bool cardDetail = false)
     {
         using var response = await client.GetAsync(url);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.Private);
         Assert.True(response.Headers.CacheControl?.NoStore);
         var body = await response.Content.ReadAsStringAsync();
-        Assert.DoesNotContain("externalIntegrationCode", body, StringComparison.OrdinalIgnoreCase);
-        return JsonDocument.Parse(body);
+        if (!cardDetail) Assert.DoesNotContain("externalIntegrationCode", body, StringComparison.OrdinalIgnoreCase);
+        var document = JsonDocument.Parse(body);
+        if (cardDetail)
+            Assert.All(document.RootElement.GetProperty("companyAccounts").EnumerateArray(), account =>
+                Assert.Equal(JsonValueKind.Null, account.GetProperty("externalIntegrationCode").ValueKind));
+        return document;
     }
 
     private static async Task AssertInjectedFailureAsync(

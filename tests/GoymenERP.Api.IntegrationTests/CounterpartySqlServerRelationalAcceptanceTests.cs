@@ -187,8 +187,10 @@ public sealed class CounterpartySqlServerRelationalAcceptanceTests
 
         using var groupResponse = await groupClient.GetAsync("/api/v1/counterparties");
         Assert.Equal(HttpStatusCode.OK, groupResponse.StatusCode);
-        using var groupJson = JsonDocument.Parse(
-            await groupResponse.Content.ReadAsStringAsync());
+        var groupBody = await groupResponse.Content.ReadAsStringAsync();
+        // The list never carries integration codes; KIM-D60 shows them on the Cari card (detail) only.
+        AssertRedacted(groupBody);
+        using var groupJson = JsonDocument.Parse(groupBody);
         var groupParties = groupJson.RootElement
             .GetProperty("items")
             .EnumerateArray()
@@ -206,7 +208,6 @@ public sealed class CounterpartySqlServerRelationalAcceptanceTests
         Assert.Equal(HttpStatusCode.OK, groupDetailResponse.StatusCode);
         AssertPrivateNoStore(groupDetailResponse);
         var groupDetailBody = await groupDetailResponse.Content.ReadAsStringAsync();
-        AssertRedacted(groupDetailBody);
         using var groupDetail = JsonDocument.Parse(groupDetailBody);
         Assert.Equal(JsonValueKind.String, groupDetail.RootElement.GetProperty("version").ValueKind);
         Assert.Equal(PartyVersion.ToString(), groupDetail.RootElement.GetProperty("version").GetString());
@@ -222,14 +223,20 @@ public sealed class CounterpartySqlServerRelationalAcceptanceTests
             [CompanyAAccountVersion.ToString(), CompanyBAccountVersion.ToString()],
             groupDetailAccounts.Select(account =>
                 account.GetProperty("version").GetString()));
+        // KIM-D60 (Sinan 2026-12-02): the card shows each authorized company's account with its own integration code.
+        Assert.Equal(
+            [CompanyAIntegrationSecret, CompanyBIntegrationSecret],
+            groupDetailAccounts.Select(account =>
+                account.GetProperty("externalIntegrationCode").GetString()));
 
         using var companyClient = factory.CreateClientFor(
             TestUsers.GroupAdmin,
             TestCompanyIds.CompanyA);
         using var companyResponse = await companyClient.GetAsync("/api/v1/counterparties");
         Assert.Equal(HttpStatusCode.OK, companyResponse.StatusCode);
-        using var companyJson = JsonDocument.Parse(
-            await companyResponse.Content.ReadAsStringAsync());
+        var companyBody = await companyResponse.Content.ReadAsStringAsync();
+        AssertRedacted(companyBody);
+        using var companyJson = JsonDocument.Parse(companyBody);
         var companyParties = companyJson.RootElement
             .GetProperty("items")
             .EnumerateArray()
@@ -249,7 +256,8 @@ public sealed class CounterpartySqlServerRelationalAcceptanceTests
         Assert.Equal(HttpStatusCode.OK, companyDetailResponse.StatusCode);
         AssertPrivateNoStore(companyDetailResponse);
         var companyDetailBody = await companyDetailResponse.Content.ReadAsStringAsync();
-        AssertRedacted(companyDetailBody);
+        // Company A's card shows company A's code only: company B's code never reaches it.
+        Assert.DoesNotContain(CompanyBIntegrationSecret, companyDetailBody, StringComparison.Ordinal);
         using var companyDetail = JsonDocument.Parse(companyDetailBody);
         var companyDetailAccount = Assert.Single(
             companyDetail.RootElement.GetProperty("companyAccounts").EnumerateArray());
@@ -259,6 +267,9 @@ public sealed class CounterpartySqlServerRelationalAcceptanceTests
         Assert.Equal(
             CompanyAAccountVersion.ToString(),
             companyDetailAccount.GetProperty("version").GetString());
+        Assert.Equal(
+            CompanyAIntegrationSecret,
+            companyDetailAccount.GetProperty("externalIntegrationCode").GetString());
         Assert.DoesNotContain(
             TestCompanyIds.CompanyB.ToString("D"),
             companyDetailBody,
@@ -274,8 +285,9 @@ public sealed class CounterpartySqlServerRelationalAcceptanceTests
         using var companyBDetailResponse = await companyBClient.GetAsync(
             $"/api/v1/counterparties/{partyId}");
         Assert.Equal(HttpStatusCode.OK, companyBDetailResponse.StatusCode);
-        using var companyBDetail = JsonDocument.Parse(
-            await companyBDetailResponse.Content.ReadAsStringAsync());
+        var companyBDetailBody = await companyBDetailResponse.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(CompanyAIntegrationSecret, companyBDetailBody, StringComparison.Ordinal);
+        using var companyBDetail = JsonDocument.Parse(companyBDetailBody);
         var companyBDetailAccount = Assert.Single(
             companyBDetail.RootElement.GetProperty("companyAccounts").EnumerateArray());
         Assert.Equal(
@@ -284,6 +296,9 @@ public sealed class CounterpartySqlServerRelationalAcceptanceTests
         Assert.Equal(
             CompanyBAccountVersion.ToString(),
             companyBDetailAccount.GetProperty("version").GetString());
+        Assert.Equal(
+            CompanyBIntegrationSecret,
+            companyBDetailAccount.GetProperty("externalIntegrationCode").GetString());
 
         using var explicitCompanyDetailResponse = await groupClient.GetAsync(
             $"/api/v1/counterparties/{partyId}?companyId={TestCompanyIds.CompanyA:D}");
