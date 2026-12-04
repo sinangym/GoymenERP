@@ -10,7 +10,7 @@ internal sealed partial class CounterpartyCommandService
 {
     private IdentityDecisionState? identityDecision;
 
-    // Only the existing tax-identity/legal-name decision commands enter this boundary. All other
+    // Only the tax-identity, foreign-tax-identity (KIM-D80) and legal-name decision commands enter this boundary. All other
     // Counterparty commands retain their native save/refusal behavior and receipt schema.
     private async Task<CounterpartyCommandExecution> RunIdentityDecisionAsync(string commandName, string permission,
         Guid partyId, string expectedVersion, CounterpartyCommandMetadata metadata,

@@ -319,7 +319,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // KIM-D77: +1 lone foreign country SQL fact, ordinal-sorted; value from the guard output (641840f4 -> f509120e).
                 // KIM-D79/D81: +2 tax identity kind SQL facts, ordinal-sorted; value from the guard output (f509120e -> 706af5fa).
                 // KIM-D72 review: +1 concurrent integration-code writer SQL fact, ordinal-sorted; value from the guard output (706af5fa -> 4e9b904b).
-                "4e9b904b8cc106f1d08c8689c39ce5f834e73f38680ce6fea2edc2df04926812",
+                // P2-c3 (KIM-D80): +4 foreign tax identity change SQL facts, ordinal-sorted; value from guard_fingerprint.py (4e9b904b -> df0e60b4).
+                // P2-c3 review round 1: +1 legacy placeholder SQL fact, ordinal-sorted; value from guard_fingerprint.py (df0e60b4 -> 9ce28009).
+                "9ce280094de2dce183f696a2f12f3cd001fe3a0a878394bdb925d6e56fd1abd0",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -6970,6 +6972,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // KIM-D79: Up refuses while a Cari carries both a VKN/TCKN and a foreign tax identity (52543); Down only drops the check. K3 pending.
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs"] =
                     new("a58f6d12bced05bda4f20fcc684618f45e6ac5d04421fc21a155f346fa8f2e4b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // P2-c3 (KIM-D80): Down refuses while a foreign tax identity change request exists (52544, used by no other migration). K3 pending.
+                // Review round 1: the Differs check no longer passes on UNKNOWN (a lone country proposed again); a8dfda52 -> 75a8b65d.
+                ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204123404_AddForeignTaxIdentityChangeRequests.cs"] =
+                    new("75a8b65d0ba57d85b9463cadf706e583f959ffd45a489c2c92f1921bb138dac5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.
@@ -7391,7 +7397,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261129171245_RequireInactivePartyIbanEvidence.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203203019_AllowForeignTaxCountryWithoutNumber.cs",
-                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs"
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204123404_AddForeignTaxIdentityChangeRequests.cs"
                  })
             migrationSources.Add(path, File.ReadAllText(Path.Combine(repositoryRoot,
                 path.Replace('/', Path.DirectorySeparatorChar))));

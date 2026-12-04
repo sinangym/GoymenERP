@@ -7,6 +7,8 @@
  *    invalid number on its own (`tax_identity_invalid`), and that answer is what counts.
  *  - DUPLICATE: the same number on another card of the SAME company is a warning; the save still goes through.
  *  - CHANGE: an existing number is never overwritten; a change is a request another person decides.
+ *  - KIM-D80 (P2-c3): a stored foreign tax identity is changed or removed the same way: a request with a reason that
+ *    another person approves once; the stored identity does not move until then.
  *
  * The decoders are strict: an unknown shape is `null`, never a partly trusted object.
  */
@@ -106,6 +108,31 @@ export interface TaxChange {
   readonly proposedDuplicates: readonly TaxDuplicate[]
 }
 
+/** KIM-D80: what a foreign tax identity request asks for: a new country (with or without a number), or removal. */
+export const FOREIGN_CHANGE_OPERATION = { change: 'change', remove: 'remove' } as const
+export type ForeignChangeOperation = (typeof FOREIGN_CHANGE_OPERATION)[keyof typeof FOREIGN_CHANGE_OPERATION]
+
+/**
+ * KIM-D80: a change or removal request of the stored foreign tax identity. `current*` is the identity the request was
+ * made against; a removal proposes neither a country nor a number.
+ */
+export interface ForeignTaxChange {
+  readonly id: string
+  readonly status: TaxChangeStatus
+  readonly operation: ForeignChangeOperation
+  readonly currentCountryCode: string
+  readonly currentTaxNumber: string | null
+  readonly proposedCountryCode: string | null
+  readonly proposedTaxNumber: string | null
+  readonly reason: string
+  readonly requestedBy: string
+  readonly requestedAtUtc: string
+  readonly decidedBy: string | null
+  readonly decidedAtUtc: string | null
+  readonly decisionNote: string | null
+  readonly proposedDuplicates: readonly TaxDuplicate[]
+}
+
 export interface TaxIdentityView {
   readonly partyId: string
   readonly companyId: string
@@ -119,6 +146,8 @@ export interface TaxIdentityView {
     readonly canUpdate: boolean
     readonly canApprove: boolean
     readonly isRequesterOfPending: boolean
+    /** KIM-D80: the reader opened the pending foreign identity request (false when there is none). */
+    readonly isRequesterOfPendingForeignChange: boolean
   }
   /** KIM-D62: the party's tax office, or null; changed directly with the update permission. */
   readonly taxOffice: string | null
@@ -130,6 +159,10 @@ export interface TaxIdentityView {
   readonly foreignTaxNumber: string | null
   /** KIM-D73: other cards of the ACTIVE company carrying the same country + number (a warning; empty without a number). */
   readonly foreignDuplicates: readonly TaxDuplicate[]
+  /** KIM-D80: the pending foreign identity request of the active company, or null. */
+  readonly pendingForeignChange: ForeignTaxChange | null
+  /** KIM-D80: the last decided foreign identity request of the active company, or null. */
+  readonly lastDecidedForeignChange: ForeignTaxChange | null
 }
 
 /** The longest tax office the server stores (Party.TaxOfficeMaximumLength). */
@@ -261,6 +294,88 @@ function decodeChange(raw: unknown): TaxChange | null {
   }
 }
 
+const FOREIGN_CHANGE_KEYS = [
+  'currentCountryCode',
+  'currentTaxNumber',
+  'decidedAtUtc',
+  'decidedBy',
+  'decisionNote',
+  'id',
+  'operation',
+  'proposedCountryCode',
+  'proposedDuplicates',
+  'proposedTaxNumber',
+  'reason',
+  'requestedAtUtc',
+  'requestedBy',
+  'status',
+].join(',')
+
+const isForeignCountry = (raw: unknown): raw is string =>
+  typeof raw === 'string' && /^[A-Z]{2}$/.test(raw) && raw !== 'TR'
+const isForeignNumber = (raw: unknown): raw is string | null =>
+  raw === null || (isStoredText(raw, FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH) && !TAX_IDENTITY_PLACEHOLDERS.includes(raw))
+/** The number a request was made against, as stored: a placeholder saved before KIM-D77 is what the change replaces. */
+const isStoredForeignNumber = (raw: unknown): raw is string | null =>
+  raw === null || isStoredText(raw, FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH)
+
+/**
+ * KIM-D80, the server's own shape (`PartyForeignTaxIdentityChangeRequest`): exact keys; a removal proposes neither a
+ * country nor a number, a change proposes a valid country (never a placeholder number; the stored number it was made
+ * against may be one saved before KIM-D77); the proposal differs from the identity it was made against;
+ * duplicates only beside a proposed number and never the party itself; decided fields only on a decided request.
+ */
+function decodeForeignChange(raw: unknown, partyId: string): ForeignTaxChange | null {
+  if (!isObject(raw) || Object.keys(raw).sort().join(',') !== FOREIGN_CHANGE_KEYS) return null
+  const proposedDuplicates = decodeDuplicates(raw.proposedDuplicates)
+  const removal = raw.operation === FOREIGN_CHANGE_OPERATION.remove
+  if (
+    !isBoundUuid(raw.id) ||
+    !isStatus(raw.status) ||
+    !(removal || raw.operation === FOREIGN_CHANGE_OPERATION.change) ||
+    !isForeignCountry(raw.currentCountryCode) ||
+    !isStoredForeignNumber(raw.currentTaxNumber) ||
+    (removal
+      ? raw.proposedCountryCode !== null || raw.proposedTaxNumber !== null
+      : !isForeignCountry(raw.proposedCountryCode) || !isForeignNumber(raw.proposedTaxNumber)) ||
+    (raw.proposedCountryCode === raw.currentCountryCode && raw.proposedTaxNumber === raw.currentTaxNumber) ||
+    !isString(raw.reason) ||
+    !isString(raw.requestedBy) ||
+    !isString(raw.requestedAtUtc) ||
+    !isNullableString(raw.decidedBy) ||
+    !isNullableString(raw.decidedAtUtc) ||
+    !isNullableString(raw.decisionNote) ||
+    proposedDuplicates === null ||
+    (raw.proposedTaxNumber === null && proposedDuplicates.length > 0) ||
+    proposedDuplicates.some((row) => row.partyId === partyId)
+  ) {
+    return null
+  }
+  const pending = raw.status === TAX_CHANGE_STATUS.pending
+  if (
+    (pending && (raw.decidedBy !== null || raw.decidedAtUtc !== null || raw.decisionNote !== null)) ||
+    (!pending && (raw.decidedBy === null || raw.decidedAtUtc === null))
+  ) {
+    return null
+  }
+  return {
+    id: raw.id,
+    status: raw.status,
+    operation: removal ? FOREIGN_CHANGE_OPERATION.remove : FOREIGN_CHANGE_OPERATION.change,
+    currentCountryCode: raw.currentCountryCode,
+    currentTaxNumber: raw.currentTaxNumber,
+    proposedCountryCode: raw.proposedCountryCode as string | null,
+    proposedTaxNumber: raw.proposedTaxNumber as string | null,
+    reason: raw.reason,
+    requestedBy: raw.requestedBy,
+    requestedAtUtc: raw.requestedAtUtc,
+    decidedBy: raw.decidedBy,
+    decidedAtUtc: raw.decidedAtUtc,
+    decisionNote: raw.decisionNote,
+    proposedDuplicates,
+  }
+}
+
 /** The GET body, bound to the party and company it was asked for; anything else is `null`. */
 export function decodeTaxIdentityView(
   raw: unknown,
@@ -271,6 +386,10 @@ export function decodeTaxIdentityView(
   const pendingChange = raw.pendingChange === null ? null : decodeChange(raw.pendingChange)
   const lastDecidedChange = raw.lastDecidedChange === null ? null : decodeChange(raw.lastDecidedChange)
   const foreignDuplicates = decodeDuplicates(raw.foreignDuplicates)
+  const pendingForeignChange =
+    raw.pendingForeignChange === null ? null : decodeForeignChange(raw.pendingForeignChange, expected.partyId)
+  const lastDecidedForeignChange =
+    raw.lastDecidedForeignChange === null ? null : decodeForeignChange(raw.lastDecidedForeignChange, expected.partyId)
   const viewer = raw.viewer
   if (
     raw.partyId !== expected.partyId ||
@@ -296,7 +415,13 @@ export function decodeTaxIdentityView(
     ) ||
     foreignDuplicates === null ||
     (raw.foreignTaxNumber === null && foreignDuplicates.length > 0) ||
-    foreignDuplicates.some((row) => row.partyId === expected.partyId)
+    foreignDuplicates.some((row) => row.partyId === expected.partyId) ||
+    (raw.pendingForeignChange !== null &&
+      (pendingForeignChange === null || pendingForeignChange.status !== TAX_CHANGE_STATUS.pending)) ||
+    (raw.lastDecidedForeignChange !== null &&
+      (lastDecidedForeignChange === null || lastDecidedForeignChange.status === TAX_CHANGE_STATUS.pending)) ||
+    typeof viewer.isRequesterOfPendingForeignChange !== 'boolean' ||
+    (viewer.isRequesterOfPendingForeignChange && pendingForeignChange === null)
   ) {
     return null
   }
@@ -313,11 +438,14 @@ export function decodeTaxIdentityView(
       canUpdate: viewer.canUpdate,
       canApprove: viewer.canApprove,
       isRequesterOfPending: viewer.isRequesterOfPending,
+      isRequesterOfPendingForeignChange: viewer.isRequesterOfPendingForeignChange,
     },
     taxOffice: raw.taxOffice as string | null,
     foreignTaxCountryCode: raw.foreignTaxCountryCode as string | null,
     foreignTaxNumber: raw.foreignTaxNumber as string | null,
     foreignDuplicates,
+    pendingForeignChange,
+    lastDecidedForeignChange,
   }
 }
 
@@ -446,6 +574,29 @@ export const TAX_IDENTITY_TEXT = {
   foreignDuplicateTitle: 'Aynı yurt dışı vergi kimliği bu şirketin başka cari kartında da kayıtlı',
   foreignChangeNote:
     'Kayıtlı yurt dışı vergi kimliği doğrudan değiştirilemez; değişikliği ikinci bir yetkilinin onayını gerektirir.',
+  foreignRequestOpen: 'Yurt dışı vergi kimliği değişikliği talep et',
+  foreignOperationLegend: 'Talep',
+  foreignOperationChange: 'Yeni ülke / numara öner',
+  foreignOperationRemove: 'Yurt dışı vergi kimliğini kaldır',
+  foreignProposedCountryLabel: 'Yeni ülke kodu (iki harf, ör. DE)',
+  foreignProposedNumberLabel: 'Yeni yurt dışı vergi numarası (bilinmiyorsa boş bırakın)',
+  foreignRemovalNote:
+    'Onaylanırsa cari yurt dışı vergi kimliksiz kalır; kimlik daha sonra yeniden girilebilir.',
+  foreignUnchanged: 'Önerilen yurt dışı vergi kimliği kayıtlı kimlikle aynı.',
+  foreignRequested:
+    'Yurt dışı vergi kimliği talebi onaya gönderildi. Başka bir yetkili onaylayana kadar kayıtlı kimlik geçerlidir.',
+  foreignApproved: 'Talep onaylandı; yurt dışı vergi kimliği güncellendi.',
+  foreignRemovalApproved: 'Talep onaylandı; yurt dışı vergi kimliği kaldırıldı.',
+  foreignRejected: 'Talep reddedildi; kayıtlı yurt dışı vergi kimliği aynı kaldı.',
+  foreignPendingTitle: 'Onay bekleyen yurt dışı vergi kimliği talebi',
+  foreignPendingCurrent: 'Kayıtlı kimlik',
+  foreignPendingProposed: 'Önerilen',
+  foreignRemovalProposed: 'Kimlik kaldırılsın',
+  foreignRemovalShort: 'kaldırma',
+  foreignProposedDuplicateTitle: 'Önerilen yurt dışı vergi kimliği bu şirketin başka cari kartında da kayıtlı',
+  foreignPendingNoApprover: 'Bu talebi onaylama yetkiniz yok; yetkili bir kişi karara bağlayacak.',
+  foreignLastApproved: 'Son yurt dışı vergi kimliği talebi onaylandı',
+  foreignLastRejected: 'Son yurt dışı vergi kimliği talebi reddedildi',
   kindNoteForeign:
     'Bu caride yurt dışı vergi kimliği kayıtlı; bir cari tek tür vergi kimliği taşır, VKN/TCKN girilemez.',
   kindNoteDomestic:
@@ -473,6 +624,14 @@ export const TAX_IDENTITY_TEXT = {
     validation_failed: 'İstek geçersiz.',
     client_contract_required: 'Bu ekran sürümü sunucuyla uyumlu değil. Sayfayı yenileyin.',
     client_contract_unsupported: 'Bu ekran sürümü sunucuyla uyumlu değil. Sayfayı yenileyin.',
+  } as Record<string, string>,
+  /** KIM-D80: the same stable codes, said of the foreign identity request (they override `refusal` there). */
+  foreignRefusal: {
+    tax_identity_not_set: 'Bu caride kayıtlı yurt dışı vergi kimliği yok; kimlik doğrudan girilir. Güncel bilgi yüklendi.',
+    tax_identity_unchanged: 'Önerilen yurt dışı vergi kimliği kayıtlı kimlikle aynı.',
+    tax_identity_change_pending: 'Bu cari için onay bekleyen bir yurt dışı vergi kimliği talebi zaten var.',
+    tax_identity_change_stale:
+      'Yurt dışı vergi kimliği talepten sonra değişmiş; talep onaylanamaz. Reddedip yeni talep açılmalı.',
   } as Record<string, string>,
   genericRefusal: 'İşlem tamamlanamadı.',
 } as const

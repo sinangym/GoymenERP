@@ -32,6 +32,12 @@ namespace GoymenERP.Api.Endpoints;
 /// added to the stored country (204, audited with the number masked; KIM-D78). Replacing a stored country or number
 /// answers 409 <c>foreign_tax_identity_change_requires_approval</c>; KIM-D79: a party with a VKN/TCKN answers 409
 /// <c>tax_identity_kind_conflict</c>.</item>
+/// <item><c>PUT …/{partyId}/foreign-tax-identity/change-request</c> — KIM-D80: propose a change (<c>operation</c>
+/// <c>change</c>: a new country with an optional number) or the removal (<c>remove</c>) of the stored foreign identity,
+/// with a required reason (204); it stays pending. No stored foreign identity answers 409 <c>tax_identity_not_set</c>, a
+/// VKN/TCKN 409 <c>tax_identity_kind_conflict</c>.</item>
+/// <item><c>PUT …/{partyId}/foreign-tax-identity/change-request/decision</c> — KIM-D76/D80: another person with the
+/// approve permission approves or rejects (204); the requester is refused 409 <c>tax_identity_self_decision</c>.</item>
 /// <item><c>PUT …/{partyId}/tax-office</c> — KIM-D62: set, change or clear the tax office directly with the update
 /// permission (204, audited); without a VKN/TCKN a tax office is refused 409 <c>tax_office_requires_tax_identity</c>.</item>
 /// </list>
@@ -220,6 +226,29 @@ public static partial class CounterpartyEndpoints
                 CounterpartyProblemCodesV1.TaxIdentityKindConflict],
             (service, partyId, command, metadata, cancellationToken) =>
                 service.EnterForeignTaxIdentityAsync(partyId, command, metadata, cancellationToken));
+        MapTaxIdentityCommand<RequestCounterpartyForeignTaxIdentityChange>(group,
+            "/{partyId:guid}/foreign-tax-identity/change-request",
+            "RequestCounterpartyForeignTaxIdentityChangeV1", CounterpartyTaxIdentityPermissionsV1.Update,
+            takesNumber: false,
+            [
+                CounterpartyProblemCodesV1.TaxIdentityNotSet,
+                CounterpartyProblemCodesV1.TaxIdentityKindConflict,
+                CounterpartyProblemCodesV1.TaxIdentityUnchanged,
+                CounterpartyProblemCodesV1.TaxIdentityChangePending,
+            ],
+            (service, partyId, command, metadata, cancellationToken) =>
+                service.RequestForeignTaxIdentityChangeAsync(partyId, command, metadata, cancellationToken));
+        MapTaxIdentityCommand<DecideCounterpartyTaxIdentityChange>(group,
+            "/{partyId:guid}/foreign-tax-identity/change-request/decision",
+            "DecideCounterpartyForeignTaxIdentityChangeV1", CounterpartyTaxIdentityPermissionsV1.Approve,
+            takesNumber: false,
+            [
+                CounterpartyProblemCodesV1.TaxIdentityChangeNotPending,
+                CounterpartyProblemCodesV1.TaxIdentityChangeStale,
+                CounterpartyProblemCodesV1.TaxIdentitySelfDecision,
+            ],
+            (service, partyId, command, metadata, cancellationToken) =>
+                service.DecideForeignTaxIdentityChangeAsync(partyId, command, metadata, cancellationToken));
         MapTaxIdentityCommand<UpdateCounterpartyTaxOffice>(group, "/{partyId:guid}/tax-office",
             "UpdateCounterpartyTaxOfficeV1", CounterpartyTaxIdentityPermissionsV1.Update, takesNumber: false,
             [CounterpartyProblemCodesV1.TaxOfficeRequiresTaxIdentity],

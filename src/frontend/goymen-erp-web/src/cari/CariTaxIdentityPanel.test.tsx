@@ -72,8 +72,9 @@ function taxView(over: Record<string, unknown> = {}) {
     duplicates: [],
     pendingChange: null,
     lastDecidedChange: null,
-    viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false },
+    viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false },
     taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null, foreignDuplicates: [],
+    pendingForeignChange: null, lastDecidedForeignChange: null,
     ...over,
   }
 }
@@ -262,8 +263,9 @@ describe('AT-009 VKN/TCKN on the Cari card', () => {
           taxIdentityNumber: '1234567890',
           kind: 'vkn',
           pendingChange,
-          viewer: { canUpdate: true, canApprove: true, isRequesterOfPending: true },
+          viewer: { canUpdate: true, canApprove: true, isRequesterOfPending: true, isRequesterOfPendingForeignChange: false },
           taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null, foreignDuplicates: [],
+          pendingForeignChange: null, lastDecidedForeignChange: null,
         }),
       ),
     )
@@ -286,8 +288,9 @@ describe('AT-009 VKN/TCKN on the Cari card', () => {
             taxIdentityNumber: '1234567890',
             kind: 'vkn',
             pendingChange,
-            viewer: { canUpdate: false, canApprove: true, isRequesterOfPending: false },
+            viewer: { canUpdate: false, canApprove: true, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false },
             taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null, foreignDuplicates: [],
+            pendingForeignChange: null, lastDecidedForeignChange: null,
           }),
         )
       }
@@ -381,7 +384,7 @@ describe('AT-009 VKN/TCKN on the Cari card', () => {
 
   it('offers no form to a reader without the grant', async () => {
     install(() =>
-      json(taxView({ viewer: { canUpdate: false, canApprove: false, isRequesterOfPending: false } })),
+      json(taxView({ viewer: { canUpdate: false, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false } })),
     )
     renderPanel()
     expect(await screen.findByText('Girilmemiş')).toBeTruthy()
@@ -484,7 +487,7 @@ describe('KIM-D62/D65 tax office and foreign identity on the Cari card', () => {
 
     install(() => json(taxView({
       taxIdentityNumber: '1234567890', kind: 'vkn', taxOffice: 'SENTETIK VD',
-      viewer: { canUpdate: false, canApprove: false, isRequesterOfPending: false },
+      viewer: { canUpdate: false, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false },
     })))
     renderPanel()
     await waitFor(() => expect(document.querySelector('[data-tax-office="SENTETIK VD"]')).not.toBeNull())
@@ -639,9 +642,11 @@ describe('KIM-D73 foreign tax identity entry on the Cari card', () => {
     await waitFor(() =>
       expect(document.querySelector('[data-foreign-tax-identity="GB"]')?.textContent).toBe(`GB (${T.foreignNumberUnknown})`))
     expect(document.querySelector('[data-foreign-tax-number="none"]')).not.toBeNull()
-    // The card now offers only to add the number, never to change the country.
+    // The card now offers to add the number directly; the stored country changes only by a request (KIM-D80).
     expect(screen.getByRole('button', { name: T.foreignAddNumberOpen })).toBeTruthy()
-    expect(screen.queryByText(T.foreignChangeNote)).toBeNull()
+    expect(screen.queryByLabelText(T.foreignCountryLabel)).toBeNull()
+    expect(screen.getByRole('button', { name: T.foreignRequestOpen })).toBeTruthy()
+    expect(screen.getByText(T.foreignChangeNote)).toBeTruthy()
   })
 
   it('KIM-D77: a card with a lone country adds only the number, looked up first, under the stored country', async () => {
@@ -715,7 +720,7 @@ describe('KIM-D73 foreign tax identity entry on the Cari card', () => {
   })
 
   it('offers no foreign entry to a reader without the update grant', async () => {
-    install(() => json(taxView({ viewer: { canUpdate: false, canApprove: false, isRequesterOfPending: false } })))
+    install(() => json(taxView({ viewer: { canUpdate: false, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false } })))
     renderPanel()
     expect(await screen.findByText(T.none)).toBeTruthy()
     expect(screen.queryByRole('button', { name: T.foreignOpen })).toBeNull()
@@ -767,5 +772,214 @@ describe('KIM-D79 one kind of tax identity on the Cari card', () => {
     expect(await screen.findByText(T.kindNoteDomestic)).toBeTruthy()
     expect(screen.queryByRole('button', { name: T.foreignOpen })).toBeNull()
     expect(puts(calls)).toHaveLength(1)
+  })
+})
+
+describe('KIM-D80 change or removal of a stored foreign tax identity on the Cari card', () => {
+  const T = TAX_IDENTITY_TEXT
+  const PROBE_URL = '/api/v1/counterparties/foreign-tax-identity/duplicates'
+  const REQUEST_URL = `/api/v1/counterparties/${PARTY}/foreign-tax-identity/change-request`
+  const FOREIGN_REQUEST = '44444444-4444-4444-4444-444444444444'
+  const duplicate = { partyId: OTHER, code: 'CAR-000002', legalName: 'SENTETIK Diger Cari', accountIsActive: false }
+  const stored = { version: '3', foreignTaxCountryCode: 'DE', foreignTaxNumber: 'SENTETIK-DE-1' }
+  const probes = (calls: readonly Call[]) => calls.filter((call) => call.method === 'POST' && call.url === PROBE_URL)
+  const viewer = (over: Record<string, boolean> = {}) => ({
+    canUpdate: true, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false, ...over,
+  })
+  function foreignChange(over: Record<string, unknown> = {}) {
+    return {
+      id: FOREIGN_REQUEST,
+      status: 'pending',
+      operation: 'change',
+      currentCountryCode: 'DE',
+      currentTaxNumber: 'SENTETIK-DE-1',
+      proposedCountryCode: 'FR',
+      proposedTaxNumber: 'SENTETIK-FR-1',
+      reason: 'Yanlış ülke girilmiş',
+      requestedBy: 'maker',
+      requestedAtUtc: '2026-12-04T10:00:00+00:00',
+      decidedBy: null,
+      decidedAtUtc: null,
+      decisionNote: null,
+      proposedDuplicates: [],
+      ...over,
+    }
+  }
+  const removal = { operation: 'remove', proposedCountryCode: null, proposedTaxNumber: null }
+
+  it('asks for a reason, refuses the stored identity again, looks the new pair up and sends the change for approval', async () => {
+    let requested: Record<string, unknown> | null = null
+    const calls = install((call) => {
+      if (call.method === 'GET') {
+        return json(taxView(requested === null
+          ? stored
+          : { ...stored, version: '3', pendingForeignChange: foreignChange(), viewer: viewer({ isRequesterOfPendingForeignChange: true }) }))
+      }
+      if (call.method === 'POST') return json({ countryCode: 'FR', taxNumber: 'SENTETIK-FR-1', duplicates: [] })
+      requested = call.body as Record<string, unknown>
+      return noContent()
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    expect(await screen.findByText(T.foreignChangeNote)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: T.foreignRequestOpen }))
+    const country = screen.getByLabelText(T.foreignProposedCountryLabel)
+    const number = screen.getByLabelText(T.foreignProposedNumberLabel)
+    // The form opens on the stored identity; sending it unchanged, or without a reason, never leaves the form.
+    expect((country as HTMLInputElement).value).toBe('DE')
+    expect((number as HTMLInputElement).value).toBe('SENTETIK-DE-1')
+    await user.click(screen.getByRole('button', { name: T.sendRequest }))
+    expect(await screen.findByText(T.reasonRequired)).toBeTruthy()
+    await user.type(screen.getByLabelText(T.reasonLabel), '  Yanlış ülke girilmiş ')
+    await user.click(screen.getByRole('button', { name: T.sendRequest }))
+    expect(await screen.findByText(T.foreignUnchanged)).toBeTruthy()
+    await user.clear(country)
+    await user.type(country, 'tr')
+    await user.click(screen.getByRole('button', { name: T.sendRequest }))
+    expect(await screen.findByText(T.foreignCountryInvalid)).toBeTruthy()
+    expect(puts(calls)).toHaveLength(0)
+    expect(probes(calls)).toHaveLength(0)
+
+    await user.clear(country)
+    await user.type(country, ' fr ')
+    await user.clear(number)
+    await user.type(number, ' SENTETIK-FR-1 ')
+    await user.click(screen.getByRole('button', { name: T.sendRequest }))
+
+    expect(await screen.findByText(T.foreignRequested)).toBeTruthy()
+    expect(probes(calls)[0].body).toEqual({ countryCode: 'FR', taxNumber: 'SENTETIK-FR-1' })
+    const [put] = puts(calls)
+    expect(put.url).toBe(REQUEST_URL)
+    expect(put.body).toEqual({
+      expectedVersion: '3', operation: 'change', countryCode: 'FR', taxNumber: 'SENTETIK-FR-1', reason: 'Yanlış ülke girilmiş',
+    })
+    expect(put.headers['Idempotency-Key']).toMatch(/\S/)
+    // The stored identity does not move; the proposer sees the pending request and no decision control.
+    await waitFor(() => expect(document.querySelector('[data-state="foreign-tax-identity-own-request"]')).not.toBeNull())
+    expect(document.querySelector('[data-foreign-tax-identity="DE"]')?.textContent).toBe('DE SENTETIK-DE-1')
+    expect(document.querySelector('[data-proposed-foreign-tax-identity="FR"]')?.textContent).toBe('FR SENTETIK-FR-1')
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull()
+    expect(screen.queryByRole('button', { name: T.foreignRequestOpen })).toBeNull()
+  })
+
+  it('asks for a removal with neither a country nor a number and no look-up', async () => {
+    const calls = install((call) => (call.method === 'GET' ? json(taxView(stored)) : noContent()))
+    renderPanel()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: T.foreignRequestOpen }))
+    await user.click(screen.getByLabelText(T.foreignOperationRemove))
+    expect(screen.queryByLabelText(T.foreignProposedCountryLabel)).toBeNull()
+    expect(screen.getByText(T.foreignRemovalNote)).toBeTruthy()
+    await user.type(screen.getByLabelText(T.reasonLabel), 'Kimlik yanlış cariye girilmiş')
+    await user.click(screen.getByRole('button', { name: T.sendRequest }))
+
+    expect(await screen.findByText(T.foreignRequested)).toBeTruthy()
+    expect(probes(calls)).toHaveLength(0)
+    expect(puts(calls)[0].body).toEqual({
+      expectedVersion: '3', operation: 'remove', countryCode: null, taxNumber: null, reason: 'Kimlik yanlış cariye girilmiş',
+    })
+  })
+
+  it('warns about the proposed pair on another card and sends only after the explicit second click', async () => {
+    const calls = install((call) => {
+      if (call.method === 'GET') return json(taxView({ ...stored, foreignTaxNumber: null }))
+      if (call.method === 'POST') return json({ countryCode: 'DE', taxNumber: 'SENTETIK-DE-2', duplicates: [duplicate] })
+      return noContent()
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    // KIM-D77/D80: a lone stored country still adds its number directly, and changes only by a request.
+    expect(await screen.findByRole('button', { name: T.foreignAddNumberOpen })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: T.foreignRequestOpen }))
+    await user.type(screen.getByLabelText(T.foreignProposedNumberLabel), 'SENTETIK-DE-2')
+    await user.type(screen.getByLabelText(T.reasonLabel), 'Numara belgeyle doğrulandı')
+    await user.click(screen.getByRole('button', { name: T.sendRequest }))
+    expect(await screen.findByText(T.foreignDuplicateTitle)).toBeTruthy()
+    expect(document.querySelector('[data-state="foreign-tax-identity-duplicate-before-save"]')).not.toBeNull()
+    expect(puts(calls)).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: T.sendAnyway }))
+    await waitFor(() => expect(puts(calls)).toHaveLength(1))
+    expect(probes(calls)).toHaveLength(1)
+    expect(puts(calls)[0].body).toEqual({
+      expectedVersion: '3', operation: 'change', countryCode: 'DE', taxNumber: 'SENTETIK-DE-2', reason: 'Numara belgeyle doğrulandı',
+    })
+  })
+
+  it('lets another person approve a removal with a note, then shows the decision on the re-read card', async () => {
+    let decided = false
+    const calls = install((call) => {
+      if (call.method === 'GET') {
+        return json(taxView(decided
+          ? {
+              version: '4',
+              lastDecidedForeignChange: foreignChange({
+                ...removal, status: 'approved', decidedBy: 'checker', decidedAtUtc: '2026-12-04T11:00:00+00:00', decisionNote: 'Belge görüldü',
+              }),
+              viewer: viewer({ canUpdate: false, canApprove: true }),
+            }
+          : {
+              ...stored,
+              pendingForeignChange: foreignChange({ ...removal, proposedDuplicates: [] }),
+              viewer: viewer({ canUpdate: false, canApprove: true }),
+            }))
+      }
+      decided = true
+      return noContent()
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    expect(await screen.findByText(T.foreignPendingTitle)).toBeTruthy()
+    expect(document.querySelector('[data-proposed-foreign-tax-identity="remove"]')?.textContent).toBe(T.foreignRemovalProposed)
+    await user.type(screen.getByLabelText(T.noteLabel), ' Belge görüldü ')
+    await user.click(screen.getByRole('button', { name: 'Onayla' }))
+
+    expect(await screen.findByText(T.foreignRemovalApproved)).toBeTruthy()
+    const [put] = puts(calls)
+    expect(put.url).toBe(`${REQUEST_URL}/decision`)
+    expect(put.body).toEqual({ expectedVersion: '3', changeRequestId: FOREIGN_REQUEST, decision: 'approve', note: 'Belge görüldü' })
+    await waitFor(() =>
+      expect(document.querySelector('[data-state="foreign-tax-identity-last-approved"]')?.textContent)
+        .toBe(`${T.foreignLastApproved}: DE SENTETIK-DE-1 → ${T.foreignRemovalShort} (Belge görüldü)`))
+    expect(document.querySelector('[data-foreign-tax-identity]')).toBeNull()
+  })
+
+  it('says a stale approval in the foreign identity words and re-reads; a proposed duplicate warns in the request', async () => {
+    let reads = 0
+    const calls = install((call) => {
+      if (call.method === 'GET') {
+        reads += 1
+        return json(taxView({
+          ...stored,
+          pendingForeignChange: foreignChange({ proposedDuplicates: [duplicate] }),
+          viewer: viewer({ canApprove: true }),
+        }))
+      }
+      return json({ code: 'tax_identity_change_stale', status: 409 }, 409)
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    expect(await screen.findByText(T.foreignProposedDuplicateTitle)).toBeTruthy()
+    expect(document.querySelector('[data-state="foreign-tax-identity-proposed-duplicate"]')).not.toBeNull()
+    // While a request is pending, no second request or direct entry is offered.
+    expect(screen.queryByRole('button', { name: T.foreignRequestOpen })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Reddet' }))
+
+    expect(await screen.findByText(T.foreignRefusal.tax_identity_change_stale)).toBeTruthy()
+    expect(screen.queryByText(T.refusal.tax_identity_change_stale)).toBeNull()
+    await waitFor(() => expect(reads).toBeGreaterThan(1))
+    expect(puts(calls)[0].body).toEqual({ expectedVersion: '3', changeRequestId: FOREIGN_REQUEST, decision: 'reject', note: null })
+  })
+
+  it('tells a reader without the approve grant who decides, and offers a reader without the update grant no request', async () => {
+    install(() => json(taxView({ ...stored, pendingForeignChange: foreignChange(), viewer: viewer({ canUpdate: false }) })))
+    renderPanel()
+    expect(await screen.findByText(T.foreignPendingNoApprover)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull()
+    cleanup()
+    install(() => json(taxView({ ...stored, viewer: viewer({ canUpdate: false }) })))
+    renderPanel()
+    expect(await screen.findByText('DE SENTETIK-DE-1')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: T.foreignRequestOpen })).toBeNull()
+    expect(screen.queryByText(T.foreignChangeNote)).toBeNull()
   })
 })

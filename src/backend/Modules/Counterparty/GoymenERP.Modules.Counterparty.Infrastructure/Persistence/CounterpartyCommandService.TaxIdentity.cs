@@ -69,6 +69,23 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
             ? []
             : await FindForeignDuplicatesAsync(
                 companyId, partyId, party.ForeignTaxCountryCode, party.ForeignTaxNumber, cancellationToken);
+        // KIM-D80: the pending foreign identity change (with the duplicate warning for its proposal) and the last decided.
+        var foreignRequests = dbContext.PartyForeignTaxIdentityChangeRequests.AsNoTracking()
+            .Where(request => request.CompanyId == companyId && request.PartyId == partyId);
+        var pendingForeign = await foreignRequests
+            .Where(request => request.Status == PartyForeignTaxIdentityChangeStatus.Pending)
+            .SingleOrDefaultAsync(cancellationToken);
+        var lastDecidedForeign = await foreignRequests
+            .Where(request => request.Status != PartyForeignTaxIdentityChangeStatus.Pending)
+            .OrderByDescending(request => request.DecidedAtUtc)
+            .ThenByDescending(request => request.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        var pendingForeignView = pendingForeign is null
+            ? null
+            : await ToForeignChangeViewAsync(pendingForeign, companyId, withDuplicates: true, cancellationToken);
+        var lastDecidedForeignView = lastDecidedForeign is null
+            ? null
+            : await ToForeignChangeViewAsync(lastDecidedForeign, companyId, withDuplicates: false, cancellationToken);
         await RequireTaxIdentityReadStillAsync(companyId, actorId, additionalPermission: null, cancellationToken);
         return new CounterpartyTaxIdentityView(
             party.Id,
@@ -82,11 +99,14 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
             new CounterpartyTaxIdentityViewer(
                 canUpdate,
                 canApprove,
-                pending is not null && pending.IsRequestedBy(actorId)),
+                pending is not null && pending.IsRequestedBy(actorId),
+                pendingForeign is not null && pendingForeign.IsRequestedBy(actorId)),
             party.TaxOffice,
             party.ForeignTaxCountryCode,
             party.ForeignTaxNumber,
-            foreignDuplicates);
+            foreignDuplicates,
+            pendingForeignView,
+            lastDecidedForeignView);
     }
 
     public async Task<CounterpartyTaxIdentityDuplicateCheck> CheckCreateTaxIdentityDuplicatesAsync(
@@ -669,7 +689,7 @@ internal sealed partial class CounterpartyCommandService : ICounterpartyTaxIdent
                 "Bu carinin kayıtlı bir yurt dışı vergi kimliği var; doğrudan değiştirilemez. Değişiklik başka bir yetkilinin onayını gerektirir."),
             CounterpartyCommandResult.TaxIdentityKindConflict => Problem(result, 409,
                 "Cari diğer türde vergi kimliği taşıyor.",
-                "Bir cari ya yurt içi VKN/TCKN ya da yurt dışı vergi kimliği taşır; ikisi birlikte girilemez. Kimlik türünü değiştirmek başka bir yetkilinin onayını gerektirir."),
+                "Bir cari ya yurt içi VKN/TCKN ya da yurt dışı vergi kimliği taşır; ikisi birlikte girilemez."),
             _ => throw new InvalidOperationException($"AT-009 ret sonucu değil: {result}."),
         };
 
