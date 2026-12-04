@@ -161,7 +161,10 @@ public sealed class InventoryParentRollCandidateHttpAcceptanceTests(GoymenErpApi
         using var cancellation = new CancellationTokenSource();
 
         var request = client.GetAsync(InventoryParentRollApiV1.CandidatesPath, cancellation.Token);
-        await owner.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // The first request starts a fresh host and runs the whole pipeline before it reaches the owner; under a full
+        // api batch that took longer than 5 s (PR #1217 api-2). The repository's other "request reached the stub"
+        // waits allow 20 s; a request that never arrives still fails here.
+        await owner.Entered.Task.WaitAsync(TimeSpan.FromSeconds(20));
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
