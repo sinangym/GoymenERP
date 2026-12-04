@@ -31,15 +31,19 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
         var party = await CreateAsync(maker, "Yurt Disi Degisim");
         await EnterForeignAsync(maker, party, "1", "DE", "DE123456789");
 
-        // Nothing to change: a party without a foreign identity (its first entry is direct) or with a VKN (KIM-D79).
+        // Nothing to change: a party without a foreign identity (its first entry is direct) or with a VKN (KIM-D79). KIM-D84:
+        // the number of a stored lone country is its direct first entry too (KIM-D78), never a request.
         var bare = await CreateAsync(maker, "Yurt Disi Kimliksiz");
         var domestic = await CreateAsync(maker, "Yurt Ici Kimlikli");
         await EnterAsync(maker, domestic, Vkn);
+        var lone = await CreateAsync(maker, "Yurt Disi Yalniz Ulke");
+        await EnterForeignAsync(maker, lone, "1", "DE", null);
         foreach (var (target, version, code) in new[]
                  {
                      (bare, "1", "tax_identity_not_set"),
                      (domestic, "2", "tax_identity_kind_conflict"),
                      (party, "2", "tax_identity_unchanged"),
+                     (lone, "2", "foreign_tax_number_entry_is_direct"),
                  })
         {
             NewKey(maker);
@@ -67,6 +71,10 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
         }
 
         Assert.Equal(0, await CountForeignRequestsAsync(test, party));
+        Assert.Equal(0, await CountForeignRequestsAsync(test, lone));
+        Assert.Equal(1, await test.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM [counterparty].[Parties] WHERE [Id]=@Party AND [ForeignTaxCountryCode]=N'DE' AND [ForeignTaxNumber] IS NULL AND [Version]=2;",
+            lone));
 
         // The request is stored pending with its reason; the party does not move. The same key replays.
         NewKey(maker);

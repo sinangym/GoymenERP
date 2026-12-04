@@ -12,7 +12,8 @@ public enum PartyForeignTaxIdentityChangeStatus
 /// KIM-D73 + KIM-D76 + KIM-D80 (Sinan 2026-12-04): a stored foreign tax identity (country + optional number) is changed
 /// or removed only when a DIFFERENT person approves it; one approval is enough. Until then the party keeps its foreign
 /// identity. A change proposes a new country (required) and, when known, its number (KIM-D77); a removal proposes neither,
-/// so the party is left with no foreign identity. Both carry a reason. The request is company-scoped, raised and decided
+/// so the party is left with no foreign identity. KIM-D84: a number added to the stored lone country is not a change; it
+/// is entered directly (KIM-D78). Both carry a reason. The request is company-scoped, raised and decided
 /// inside the company whose Cari card it was raised on, and records the identity and the party version that were current
 /// when it was made, so an approval can tell that the party moved in the meantime (stale). The requester never decides
 /// their own request, not even to reject it; the database enforces the same rule.
@@ -57,6 +58,16 @@ public sealed class PartyForeignTaxIdentityChangeRequest
             && string.Equals(currentNumber, proposedNumber, StringComparison.Ordinal))
         {
             throw new ArgumentException("Önerilen yurt dışı vergi kimliği kayıtlı kimlikle aynı.", nameof(proposedCountryCode));
+        }
+
+        // KIM-D84 (Sinan 2026-12-04): a number added to the stored lone country is its direct first entry (KIM-D78); a
+        // request never carries it, so the same work never has two routes.
+        if (currentNumber is null && proposedNumber is not null
+            && string.Equals(currentCountry, proposedCountry, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "Kayıtlı ülkeye numara eklemek ilk giriştir; numara değişiklik talebiyle değil doğrudan girilir.",
+                nameof(proposedTaxNumber));
         }
 
         if (partyVersionAtRequest < 1)

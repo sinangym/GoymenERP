@@ -51,9 +51,10 @@ public sealed class CounterpartyProblemCodesV1Tests
             CounterpartyProblemCodesV1.IntegrationCodeTaken,
             CounterpartyProblemCodesV1.ForeignTaxIdentityChangeRequiresApproval,
             CounterpartyProblemCodesV1.TaxIdentityKindConflict,
+            CounterpartyProblemCodesV1.ForeignTaxNumberEntryIsDirect,
         };
 
-        Assert.Equal(42, codes.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(43, codes.Distinct(StringComparer.Ordinal).Count());
         Assert.All(codes, code => Assert.Matches("^[a-z]+(?:_[a-z]+)*$", code));
     }
 
@@ -125,6 +126,9 @@ public sealed class CounterpartyProblemCodesV1Tests
         CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval,
         CounterpartyProblemCodesV1.ForeignTaxIdentityChangeRequiresApproval)]
     [InlineData(CounterpartyCommandResult.TaxIdentityKindConflict, CounterpartyProblemCodesV1.TaxIdentityKindConflict)]
+    [InlineData(
+        CounterpartyCommandResult.ForeignTaxNumberEntryIsDirect,
+        CounterpartyProblemCodesV1.ForeignTaxNumberEntryIsDirect)]
     public void RequiredForProblem_MapsEveryPersistedTerminalFailure(
         CounterpartyCommandResult result,
         string expectedCode)

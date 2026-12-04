@@ -104,6 +104,7 @@ const REFETCH_CODES = new Set<string>([
   TAX_PROBLEM_CODE.taxOfficeRequiresTaxIdentity,
   TAX_PROBLEM_CODE.foreignRequiresApproval,
   TAX_PROBLEM_CODE.kindConflict,
+  TAX_PROBLEM_CODE.foreignNumberEntryIsDirect,
 ])
 
 /** KIM-D80: the foreign identity request and its decision say the shared codes of the foreign identity. */
@@ -1195,6 +1196,12 @@ function ForeignChangeRequest({
     }
     if (check.countryCode === storedCountry && check.taxNumber === storedNumber) {
       setFieldError({ field: 'country', message: T.foreignUnchanged })
+      pairCheck.clear()
+      return
+    }
+    // KIM-D84: the number of the stored lone country is its direct first entry (KIM-D78), never a request.
+    if (storedNumber === null && check.countryCode === storedCountry && check.taxNumber !== null) {
+      setFieldError({ field: 'number', message: T.foreignNumberEntryIsDirect })
       pairCheck.clear()
       return
     }

@@ -36,6 +36,8 @@ export const TAX_PROBLEM_CODE = {
   foreignRequiresApproval: 'foreign_tax_identity_change_requires_approval',
   /** KIM-D79: the party carries the other kind of tax identity (VKN/TCKN or foreign). */
   kindConflict: 'tax_identity_kind_conflict',
+  /** KIM-D84: the number of the stored lone foreign country is entered directly (KIM-D78), never requested. */
+  foreignNumberEntryIsDirect: 'foreign_tax_number_entry_is_direct',
   versionConflict: 'version_conflict',
   notFound: 'not_found',
   idempotencyConflict: 'idempotency_conflict',
@@ -583,6 +585,8 @@ export const TAX_IDENTITY_TEXT = {
   foreignRemovalNote:
     'Onaylanırsa cari yurt dışı vergi kimliksiz kalır; kimlik daha sonra yeniden girilebilir.',
   foreignUnchanged: 'Önerilen yurt dışı vergi kimliği kayıtlı kimlikle aynı.',
+  foreignNumberEntryIsDirect:
+    'Kayıtlı ülkeye numara eklemek ilk giriştir ve onay istemez; numarayı "Yurt dışı vergi numarasını ekle" ile doğrudan girin. Talep yalnız ülkeyi değiştirmek veya kimliği kaldırmak içindir.',
   foreignRequested:
     'Yurt dışı vergi kimliği talebi onaya gönderildi. Başka bir yetkili onaylayana kadar kayıtlı kimlik geçerlidir.',
   foreignApproved: 'Talep onaylandı; yurt dışı vergi kimliği güncellendi.',
@@ -618,6 +622,8 @@ export const TAX_IDENTITY_TEXT = {
       'Bu carinin kayıtlı bir yurt dışı vergi kimliği var; doğrudan değiştirilemez, değişiklik ikinci bir yetkilinin onayını gerektirir.',
     tax_identity_kind_conflict:
       'Bir cari ya VKN/TCKN ya da yurt dışı vergi kimliği taşır; ikisi birlikte girilemez. Güncel bilgi yüklendi.',
+    foreign_tax_number_entry_is_direct:
+      'Kayıtlı ülkeye numara eklemek ilk giriştir; talep açılmaz, numara doğrudan girilir. Güncel bilgi yüklendi.',
     version_conflict: 'Cari kart başka bir işlemle değişmiş. Güncel bilgi yüklendi; tekrar deneyin.',
     not_found: 'Cari bu şirkette bulunamadı.',
     idempotency_conflict: 'İşlem anahtarı başka bir istek için kullanılmış; işlemi yeniden başlatın.',

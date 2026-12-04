@@ -297,6 +297,7 @@ export function requestForeignTaxIdentityChange(
       TAX_PROBLEM_CODE.kindConflict,
       TAX_PROBLEM_CODE.unchanged,
       TAX_PROBLEM_CODE.changePending,
+      TAX_PROBLEM_CODE.foreignNumberEntryIsDirect,
     ),
   )
 }

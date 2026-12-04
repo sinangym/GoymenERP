@@ -88,6 +88,24 @@ public sealed class PartyForeignTaxIdentityChangeRequestTests
     }
 
     [Fact]
+    public void A_number_added_to_the_stored_lone_country_is_never_a_request_but_a_new_country_with_its_number_is()
+    {
+        // KIM-D84: the number of the stored lone country is its direct first entry (KIM-D78), whatever its spelling.
+        Assert.ThrowsAny<ArgumentException>(() => NewRequest("DE", null, "DE", "DE123456789"));
+        Assert.ThrowsAny<ArgumentException>(() => NewRequest(" de ", "  ", " DE ", " DE123456789 "));
+
+        // Changing the country (with or without its number) and removing the identity stay requests.
+        var otherCountry = NewRequest("DE", null, "FR", "FR12345678901");
+        Assert.Equal("FR", otherCountry.ProposedCountryCode);
+        Assert.Equal("FR12345678901", otherCountry.ProposedTaxNumber);
+        Assert.True(NewRequest("DE", null, null, null).IsRemoval);
+
+        // A stored number (a placeholder saved before KIM-D77 included) is replaced only by a request.
+        Assert.Equal("DE987654321", NewRequest("DE", "DE123456789", "DE", "DE987654321").ProposedTaxNumber);
+        Assert.Equal("DE123456789", NewRequest("DE", "1111111111", "DE", "DE123456789").ProposedTaxNumber);
+    }
+
+    [Fact]
     public void Another_person_approves_once_and_the_request_never_moves_again()
     {
         var request = NewRequest("DE", "DE123456789", "FR", null);

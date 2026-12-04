@@ -16,7 +16,9 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
 /// <item><b>Request</b> (tax identity update permission): a new country with an optional number (KIM-D77), or the removal
 /// of the foreign identity, with a required reason, is stored as a pending request; the party does NOT change. One
 /// pending foreign request per party in a company (database index). A party without a foreign identity has nothing to
-/// change (its first entry is direct, KIM-D73/D78); a party with a VKN/TCKN carries no foreign identity (KIM-D79).</item>
+/// change (its first entry is direct, KIM-D73/D78); a party with a VKN/TCKN carries no foreign identity (KIM-D79).
+/// KIM-D84 (Sinan 2026-12-04): a number added to the stored lone country is that direct first entry too, so a request
+/// for it is refused; the same work never has two routes.</item>
 /// <item><b>Decide</b> (approve permission): a DIFFERENT person approves (one approval is enough) or rejects it. The
 /// requester cannot decide their own request, not even to reject it. Approval re-checks that the party is still at the
 /// version and the foreign identity the request was made against (otherwise stale) and only then writes the proposal,
@@ -80,9 +82,12 @@ internal sealed partial class CounterpartyCommandService
                         : string.Equals(party.ForeignTaxCountryCode, country, StringComparison.Ordinal)
                             && string.Equals(party.ForeignTaxNumber, number, StringComparison.Ordinal)
                             ? ForeignTaxResponses.Refused(CounterpartyCommandResult.TaxIdentityUnchanged)
-                            : await HasPendingForeignTaxIdentityChangeAsync(metadata.CompanyId, partyId, cancellationToken)
-                                ? ForeignTaxResponses.Refused(CounterpartyCommandResult.TaxIdentityChangePending)
-                                : null;
+                            : party.ForeignTaxNumber is null && number is not null
+                                && string.Equals(party.ForeignTaxCountryCode, country, StringComparison.Ordinal)
+                                ? ForeignTaxResponses.Refused(CounterpartyCommandResult.ForeignTaxNumberEntryIsDirect)
+                                : await HasPendingForeignTaxIdentityChangeAsync(metadata.CompanyId, partyId, cancellationToken)
+                                    ? ForeignTaxResponses.Refused(CounterpartyCommandResult.TaxIdentityChangePending)
+                                    : null;
         if (refusal is not null)
         {
             var refused = await CompleteCommandAsync(RequestForeignTaxIdentityChangeCommandName, refusal,
@@ -374,6 +379,9 @@ internal sealed partial class CounterpartyCommandService
             CounterpartyCommandResult.TaxIdentityUnchanged => Problem(result,
                 "Yurt dışı vergi kimliği aynı.",
                 "Önerilen ülke ve numara kayıtlı yurt dışı vergi kimliğiyle aynı."),
+            CounterpartyCommandResult.ForeignTaxNumberEntryIsDirect => Problem(result,
+                "Numarayı doğrudan girin.",
+                "Bu caride ülke kayıtlı, numara boş. Aynı ülkeye numara eklemek ilk giriştir ve onay istemez; numarayı yurt dışı vergi kimliği alanından doğrudan girin."),
             CounterpartyCommandResult.TaxIdentityChangePending => Problem(result,
                 "Onay bekleyen talep var.",
                 "Bu cari için onay bekleyen bir yurt dışı vergi kimliği değişiklik talebi zaten var."),

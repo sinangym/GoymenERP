@@ -35,7 +35,8 @@ namespace GoymenERP.Api.Endpoints;
 /// <item><c>PUT …/{partyId}/foreign-tax-identity/change-request</c> — KIM-D80: propose a change (<c>operation</c>
 /// <c>change</c>: a new country with an optional number) or the removal (<c>remove</c>) of the stored foreign identity,
 /// with a required reason (204); it stays pending. No stored foreign identity answers 409 <c>tax_identity_not_set</c>, a
-/// VKN/TCKN 409 <c>tax_identity_kind_conflict</c>.</item>
+/// VKN/TCKN 409 <c>tax_identity_kind_conflict</c>; KIM-D84: a number added to the stored lone country answers 409
+/// <c>foreign_tax_number_entry_is_direct</c> (it is the direct first entry).</item>
 /// <item><c>PUT …/{partyId}/foreign-tax-identity/change-request/decision</c> — KIM-D76/D80: another person with the
 /// approve permission approves or rejects (204); the requester is refused 409 <c>tax_identity_self_decision</c>.</item>
 /// <item><c>PUT …/{partyId}/tax-office</c> — KIM-D62: set, change or clear the tax office directly with the update
@@ -235,6 +236,7 @@ public static partial class CounterpartyEndpoints
                 CounterpartyProblemCodesV1.TaxIdentityKindConflict,
                 CounterpartyProblemCodesV1.TaxIdentityUnchanged,
                 CounterpartyProblemCodesV1.TaxIdentityChangePending,
+                CounterpartyProblemCodesV1.ForeignTaxNumberEntryIsDirect,
             ],
             (service, partyId, command, metadata, cancellationToken) =>
                 service.RequestForeignTaxIdentityChangeAsync(partyId, command, metadata, cancellationToken));
