@@ -268,7 +268,8 @@ public sealed class StatusJourneyEvidenceTests
                 conflict ? 409 : 204, conflict ? "Conflict" : null, conflict ? "Read current" : null, null,
                 conflict ? new CounterpartyVersionConflict(7, 8) : null)), 1);
         string State(bool active, long version) => JsonSerializer.Serialize(new
-        { Id = account, CompanyId = a, PartyId = party, Roles = 0, ExternalIntegrationCode = (string?)null, IsActive = active, Version = version });
+        { Id = account, CompanyId = a, PartyId = party, Roles = 0, ExternalIntegrationCode = (string?)null,
+            ExternalPurchaseIntegrationCode = (string?)null, IsActive = active, Version = version });
         StatusAuditRow Audit(StatusJourneyAttempt attempt) => new(Guid.NewGuid(), a, account.ToString("D"), actor,
             ErpPermissions.CounterpartyAccountsStatusUpdate, IdempotencyHash.ComputeKey(attempt.IdempotencyKey),
             attempt.Command.IsActive ? "Activate" : "Deactivate", attempt.Command.ExpectedVersion, attempt.Command.ExpectedVersion + 1,

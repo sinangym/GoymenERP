@@ -3,7 +3,12 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { CariIntegrationCodeEditor } from './CariIntegrationCodeEditor'
-import { INTEGRATION_CODE_TEXT as T, checkIntegrationCode } from './integrationCode'
+import {
+  INTEGRATION_CODE_TEXT as T,
+  PURCHASE_INTEGRATION_CODE_TEXT as P,
+  checkIntegrationCode,
+  type IntegrationCodeField,
+} from './integrationCode'
 import { ShellDispatchContext } from '../shell/shellContext'
 import {
   COUNTERPARTY_CONTRACT_HEADER,
@@ -60,7 +65,15 @@ function install(handler: (call: Call) => Response | Promise<Response>) {
 }
 
 /** Plays the card: `onChanged` re-reads it, which here moves the version and adopts what the server stored. */
-function Card({ initial, onRead }: { readonly initial: string | null; readonly onRead: () => { version: string; code: string | null } }) {
+function Card({
+  initial,
+  onRead,
+  field,
+}: {
+  readonly initial: string | null
+  readonly onRead: () => { version: string; code: string | null }
+  readonly field?: IntegrationCodeField
+}) {
   const [state, setState] = useState({ version: '3', code: initial })
   return (
     <ShellDispatchContext.Provider value={() => undefined}>
@@ -72,6 +85,7 @@ function Card({ initial, onRead }: { readonly initial: string | null; readonly o
         stored={state.code}
         contractContext={CONTRACT}
         onChanged={() => setState(onRead())}
+        field={field}
       />
     </ShellDispatchContext.Provider>
   )
@@ -240,5 +254,54 @@ describe('KIM-D72 Mikro code editor on the Cari card', () => {
     await user.click(saveButton())
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', T.forbidden)
     expect(authBoundary.report).toHaveBeenCalledWith(403, authBoundary.snapshot)
+  })
+})
+
+describe('KIM-D92 Mikro purchase (supplier) code editor', () => {
+  const purchaseInput = () => screen.getByLabelText(P.inputLabel) as HTMLInputElement
+  const purchaseSave = () => screen.getByRole('button', { name: P.save }) as HTMLButtonElement
+
+  it('names its own field and sends the purchase code on its own route with the account version and one key', async () => {
+    let stored: string | null = null
+    const calls = install((call) => {
+      stored = (call.body as { purchaseIntegrationCode: string | null }).purchaseIntegrationCode
+      return noContent()
+    })
+    render(<Card field="purchase" initial={null} onRead={() => ({ version: '4', code: stored })} />)
+    expect(screen.queryByLabelText(T.inputLabel)).toBeNull()
+    expect(document.querySelector('[data-testid="cari-purchase-integration-code-editor"]')).toBeTruthy()
+    expect(document.querySelector('[data-testid="cari-integration-code-editor"]')).toBeNull()
+
+    const user = userEvent.setup()
+    await user.type(purchaseInput(), ' 320.01.001 ')
+    await user.click(purchaseSave())
+
+    expect(await screen.findByText(P.saved)).toBeTruthy()
+    const [put] = puts(calls)
+    expect(put.url).toBe(`/api/v1/counterparties/${PARTY}/purchase-integration-code`)
+    expect(put.body).toEqual({ purchaseIntegrationCode: '320.01.001', expectedVersion: '3' })
+    expect(put.headers['Idempotency-Key']).toMatch(/^[0-9a-f]{32}$/)
+    expect(put.headers['X-Company-Id']).toBe(COMPANY)
+    await waitFor(() => expect(screen.getByTestId('stored').textContent).toBe('320.01.001'))
+  })
+
+  it('clears only the purchase code with an explicit null', async () => {
+    const calls = install(() => noContent())
+    render(<Card field="purchase" initial="320.01.001" onRead={() => ({ version: '4', code: null })} />)
+    const user = userEvent.setup()
+    await user.clear(purchaseInput())
+    await user.click(purchaseSave())
+    expect(await screen.findByText(P.cleared)).toBeTruthy()
+    expect(puts(calls)[0].body).toEqual({ purchaseIntegrationCode: null, expectedVersion: '3' })
+  })
+
+  it('names a code held by another Cari in either field and keeps what the user typed', async () => {
+    install(() => problem(409, 'integration_code_taken'))
+    render(<Card field="purchase" initial={null} onRead={() => ({ version: '4', code: null })} />)
+    const user = userEvent.setup()
+    await user.type(purchaseInput(), '120.01.001')
+    await user.click(purchaseSave())
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', P.taken)
+    expect(purchaseInput().value).toBe('120.01.001')
   })
 })

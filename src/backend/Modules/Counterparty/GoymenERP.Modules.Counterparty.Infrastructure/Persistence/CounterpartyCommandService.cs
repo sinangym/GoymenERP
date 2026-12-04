@@ -825,6 +825,7 @@ internal sealed partial class CounterpartyCommandService(
                 account.PartyId,
                 account.Roles,
                 account.ExternalIntegrationCode,
+                account.ExternalPurchaseIntegrationCode,
                 account.IsActive,
                 account.Version,
             },
@@ -843,6 +844,7 @@ internal sealed partial class CounterpartyCommandService(
             account.PartyId,
             account.Roles,
             account.ExternalIntegrationCode,
+            account.ExternalPurchaseIntegrationCode,
             IsActive = isActive,
             Version = version,
         });
@@ -865,6 +867,7 @@ internal sealed partial class CounterpartyCommandService(
             account.PartyId,
             account.Roles,
             account.ExternalIntegrationCode,
+            account.ExternalPurchaseIntegrationCode,
             account.IsActive,
             account.Version,
             DeactivationWarning = new
