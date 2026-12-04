@@ -706,7 +706,7 @@ describe('KIM-D73 foreign tax identity entry on the Cari card', () => {
     await user.type(screen.getByLabelText(T.foreignNumberLabel), 'SENTETIK-DE-8')
     await user.click(screen.getByRole('button', { name: T.foreignSave }))
 
-    expect(await screen.findByText(/kayıtlı bir yabancı vergi kimliği var/)).toBeTruthy()
+    expect(await screen.findByText(/kayıtlı bir yurt dışı vergi kimliği var/)).toBeTruthy()
     await waitFor(() => expect(reads).toBeGreaterThan(1))
     expect(await screen.findByText(T.foreignDuplicateTitle)).toBeTruthy()
     expect(document.querySelector('[data-state="foreign-tax-identity-duplicate"]')).not.toBeNull()

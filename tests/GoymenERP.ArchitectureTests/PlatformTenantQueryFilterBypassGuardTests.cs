@@ -318,7 +318,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-c2 (KIM-D73): +1 foreign tax identity SQL fact, ordinal-sorted; value from the guard output (83a99178 -> 641840f4).
                 // KIM-D77: +1 lone foreign country SQL fact, ordinal-sorted; value from the guard output (641840f4 -> f509120e).
                 // KIM-D79/D81: +2 tax identity kind SQL facts, ordinal-sorted; value from the guard output (f509120e -> 706af5fa).
-                "706af5fae5254be44aa17e46720cc9469f0a109b212344772abeb154fe9bedf1",
+                // KIM-D72 review: +1 concurrent integration-code writer SQL fact, ordinal-sorted; value from the guard output (706af5fa -> 4e9b904b).
+                "4e9b904b8cc106f1d08c8689c39ce5f834e73f38680ce6fea2edc2df04926812",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -1587,8 +1588,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingStore.OwnedCommandKeyLock.cs"] = new("15e0e02151495cd75925b6a3943c66f1f448bd51c9aaa5a77ffc58c8fc61c671",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["CreateCommand"] = 1 }),
                 // Company-opening same-key serialization (#1214 B2 race); K3 review pending. One fixed parameterized
-                // sp_getapplock (Exclusive, Transaction owner) first in the opening transaction, on its own connection,
-                // before the original-key read; key-hash resource, no business write, no session lock, released with it.
+                // sp_getapplock (Exclusive, Transaction owner) first in the opening transaction, on that transaction's
+                // DbContext connection, before the original-key read; key-hash resource, no business write, no session
+                // lock, released with it.
                 ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanyOpeningV1.KeyLock.cs"] = new("9e9dc5fd0cf451edeb4b3be0ad180fbd1aafe0616eed38214e31392289f45c06",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["CreateCommand"] = 1 }),
                 // Native delegation source pin only; SQL and final K3 pending. Work-owned read-only Serializable session; one actual context plus one native view DTO; locks retained to disposal.

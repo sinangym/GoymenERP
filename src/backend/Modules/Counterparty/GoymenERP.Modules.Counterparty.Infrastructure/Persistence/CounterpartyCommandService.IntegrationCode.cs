@@ -106,10 +106,15 @@ internal sealed partial class CounterpartyCommandService
             result = await CompleteCommandAsync(UpdateIntegrationCodeCommandName, Responses.Succeeded(),
                 keyHash, requestHash, metadata, concurrency, cancellationToken, beforeSave);
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 } sql
+                                                  && sql.Message.Contains(
+                                                      "'UX_CompanyPartyAccounts_ExternalIntegrationCode'",
+                                                      StringComparison.Ordinal))
         {
             // A concurrent writer took the code between the check and the save: the filtered unique index refused this
             // one; answer it as the same terminal refusal (the audit interceptor drops the draft with the failed save).
+            // Only that index's violation is a taken code: a same-key race on the command receipt is replayed inside
+            // CompleteCommandAsync, and any other duplicate stays an error rather than a wrong 409.
             dbContext.ChangeTracker.Clear();
             result = await CompleteCommandAsync(UpdateIntegrationCodeCommandName, IntegrationCodeTakenResponse(),
                 keyHash, requestHash, metadata, null, cancellationToken, beforeSave);

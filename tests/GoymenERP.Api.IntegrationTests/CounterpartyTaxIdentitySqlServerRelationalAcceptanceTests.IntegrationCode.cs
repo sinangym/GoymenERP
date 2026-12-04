@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Data.SqlClient;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -162,6 +163,86 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
 
         Assert.Equal(("4", null), Tail(await ReadAccountAsync(maker, first)));
         Assert.Equal(3, await CountIntegrationCodeEventsAsync(test, firstAccount));
+    }
+
+    /// <summary>
+    /// KIM-D72's concurrent writer made deterministic. Another session holds account A's new code in an open transaction.
+    /// Under RCSI the check before the save reads the committed value and lets account B's same code through; the save
+    /// then waits on the filtered unique index until the holder commits, fails on
+    /// <c>UX_CompanyPartyAccounts_ExternalIntegrationCode</c> and answers the same stored, replayed 409
+    /// <c>integration_code_taken</c>. Account B keeps no code, no new version and no audit event.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_concurrent_writer_of_the_same_integration_code_waits_on_the_unique_index_and_is_refused_as_taken()
+    {
+        await using var test = new TaxTest();
+        using var maker = test.Client();
+        var first = await CreateAsync(maker, "Mikro yaris A");
+        var second = await CreateAsync(maker, "Mikro yaris B");
+        var (firstAccount, _, _) = await ReadAccountAsync(maker, first);
+        var (secondAccount, _, _) = await ReadAccountAsync(maker, second);
+
+        await using var holder = new SqlConnection(test.Factory.DatabaseConnectionString);
+        await holder.OpenAsync();
+        Assert.True(1 == await ScalarIntAsync(holder, null,
+                "SELECT CONVERT(int, is_read_committed_snapshot_on) FROM sys.databases WHERE database_id = DB_ID();"),
+            "The race needs READ_COMMITTED_SNAPSHOT ON: the check before the save must read past the uncommitted code.");
+        var holderSession = await ScalarIntAsync(holder, null, "SELECT @@SPID;");
+        await using var transaction = (SqlTransaction)await holder.BeginTransactionAsync();
+        await using (var take = holder.CreateCommand())
+        {
+            take.Transaction = transaction;
+            take.CommandText =
+                "UPDATE [counterparty].[CompanyPartyAccounts] SET [ExternalIntegrationCode]=N'SENTETIK-YARIS' WHERE [Id]=@Account;";
+            take.Parameters.AddWithValue("@Account", firstAccount);
+            Assert.Equal(1, await take.ExecuteNonQueryAsync());
+        }
+
+        NewKey(maker);
+        var body = Body(new { expectedVersion = "1", integrationCode = "SENTETIK-YARIS" });
+        var racing = PutAsync(maker, IntegrationCodePathFor(second), body);
+        await using (var observer = new SqlConnection(test.Factory.DatabaseConnectionString))
+        {
+            await observer.OpenAsync();
+            for (var attempt = 0; ; attempt++)
+            {
+                Assert.False(racing.IsCompleted, "The second writer finished while the first writer's code was uncommitted.");
+                Assert.True(attempt < 1200, "The second writer never waited on the first writer's uncommitted code.");
+                await using var blocked = new SqlCommand(
+                    "SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @Holder;", observer);
+                blocked.Parameters.AddWithValue("@Holder", holderSession);
+                if (Convert.ToInt32(await blocked.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) > 0)
+                    break;
+                await Task.Delay(25);
+            }
+        }
+
+        await transaction.CommitAsync();
+        using (var refused = await racing)
+        {
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal("integration_code_taken", (await JsonAsync(refused)).GetProperty("code").GetString());
+        }
+
+        using (var replayed = await PutAsync(maker, IntegrationCodePathFor(second), body))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, replayed.StatusCode);
+            Assert.True(replayed.Headers.Contains("Idempotency-Replayed"));
+        }
+
+        Assert.Equal(("1", null), Tail(await ReadAccountAsync(maker, second)));
+        Assert.Equal(0, await CountIntegrationCodeEventsAsync(test, secondAccount));
+        Assert.Equal(1, await test.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM [counterparty].[CompanyPartyAccounts] WHERE [ExternalIntegrationCode]=N'SENTETIK-YARIS';",
+            first));
+    }
+
+    private static async Task<int> ScalarIntAsync(SqlConnection connection, SqlTransaction? transaction, string sql)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        return Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static string IntegrationCodePathFor(Guid party) => $"/api/v1/counterparties/{party}/integration-code";
