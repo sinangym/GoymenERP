@@ -115,12 +115,13 @@ EXPECTED_DURABLE_STORE_COUNT = 73
 # P2-c2 + KIM-D77 (lone foreign country, +1 migration and its designer): helper measured 2037 risky inputs, 428 migrations; K3 pending.
 # #1214 B2 race: company-opening same-key applock (+1 risky input, OrganizationCompanyOpeningV1.KeyLock.cs): helper measured 2038; K3 pending.
 # KIM-D79 single tax identity kind (+1 migration and its designer): helper measured 2040 risky inputs, 429 migrations; K3 pending.
+# KIM-D72 review fix (integration-code catch names its index; same file set): helper measured 2040 risky inputs; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FILE_COUNT = 2040
 # AK-2b remaining-movement piece counts (KLN-D119): producer re-measured; 1484 inputs, 349 migrations; K3 pending.
 # AK-1..AK-8 + AK-3b/4b/7b/8b and golden EK1 switches: producer re-measured; 1505 inputs, 357 migrations; K3 pending.
 # (earlier) AK-1..AK-8 integration (piece/kg package): producer re-measured; 1498 inputs, 354 migrations; K3 pending.
 EXPECTED_RISKY_SOURCE_SURFACE_FINGERPRINT = (
-    '89f4d01ebec399ea60c2f17d2de4bd50e7ae1131b6941cd8d8df0f95364a8397'
+    '4e7db4635ad4f700183f5f6da0b7512397dcb5f0d19728cdfec7ea4202aad7a6'
 )
 RISKY_SOURCE_TOKENS = (
     "DbContext",
