@@ -100,7 +100,7 @@ public sealed partial class PurchasingUnorderedCommercialReviewsHttpAcceptanceTe
     {
         const string permission = PurchaseUnorderedCommercialReviewContractV1.Permission;
         Assert.Equal(ErpPermissions.PurchasingUnorderedCommercialReviewDecide, permission);
-        Assert.Equal(318, ErpPermissions.All.Count); Assert.Equal(17, ErpPermissions.Critical.Count);
+        Assert.Equal(319, ErpPermissions.All.Count); Assert.Equal(17, ErpPermissions.Critical.Count);
         Assert.Contains(permission, ErpPermissions.All); Assert.True(ErpPermissions.RequiresCompanyWideScope(permission));
         Assert.False(ErpPermissions.IsCritical(permission));
         var root = new DirectoryInfo(AppContext.BaseDirectory);

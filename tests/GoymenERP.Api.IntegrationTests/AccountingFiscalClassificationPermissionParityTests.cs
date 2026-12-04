@@ -12,7 +12,7 @@ public sealed class AccountingFiscalClassificationPermissionParityTests
     [Fact]
     public void Registry_and_proposal_preserve_316_permissions_17_critical_and_no_automatic_assignment()
     {
-        Assert.Equal(318, ErpPermissions.All.Count);
+        Assert.Equal(319, ErpPermissions.All.Count);
         Assert.Equal(17, ErpPermissions.Critical.Count);
         const string name = AccountingFiscalClassificationPermissionNamesV1.Manage;
         Assert.Equal(ErpPermissions.AccountingFiscalClassificationsManage, name);
