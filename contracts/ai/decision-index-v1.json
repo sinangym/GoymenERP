@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "cd29a121235f11a8093272d7ec789f6e5fd802dbf99532d153ca3b79df0992dc",
+ "source_set_sha256": "d3be97db141ba28c27f85b1122f7e61f48df3c0fce58a5667eb198605652007f",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -951,6 +951,16 @@
    "sha256": "66bcade990958c23dabf50bfe81bfc5cd233a0e0fa8dbc55f094476db647b3d2"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1.md",
+   "kind": "sinan_kararlari",
+   "sha256": "6a31bd7039942435253951f7d3891a26a0ddc485d9b6a9aee83346c6311d0b85"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
+   "kind": "sinan_kararlari",
+   "sha256": "49430f841d6f7922daadcc924214ba20b0f447333d136a6780d4089c321ad3f2"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -966,11 +976,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1586,
+  "record_count": 1597,
   "conflict_count": 0,
   "ambiguous_relation_count": 25,
   "status_counts": {
-   "kilitli": 1557,
+   "kilitli": 1568,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -979,7 +989,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1441,
+   "sinan_karari": 1452,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -987,7 +997,7 @@
   "personal_data_candidate_count": 220,
   "masked_record_count": 220,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1348,
+   "bulut_uygun_aday": 1359,
    "yerel_kalir": 238
   }
  },
@@ -50796,6 +50806,345 @@
    },
    "references": [
     "KIM-D65"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D82",
+   "kind": "sinan_karari",
+   "title": "Vergi kimliği türünün değişimi (KLN-D38/1, KLN-D38/2, KIM-D79, KIM-D80)",
+   "text": "Yanlış türle açılmış caride kimlik türü onaylı değişiklik talebiyle düzeltilir: talep yeni değer olarak öbür türü önerebilir (VKN/TCKN yerine yurt dışı kimlik ya da tersi). Gerekçe zorunludur, talebi hazırlayan onaylayamaz, onaylayan eski ve yeni değeri birlikte görür. Değişim tek onayla, tek adımda olur; fatura ve mükerrer kontrolü her an tek kimliğe bakar (KIM-D79). Gerçek tüzel kişi değişikliği bu yolla yapılmaz; KLN-D38/2'deki gibi yeni cari açılır ve eski cariye öncül/halef bağıyla bağlanır. Onay, vergi kimliği değişiklik talebinin mevcut onay izniyle yapılır (KIM-D76; yeni izin kaydedilmez). Uygulama ayrıntısı (geri alınabilir): talep türü, ret kodları ve ekran metinleri dilimde belirlenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1.md",
+    "line": 38
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Vergi kimliği türünün değişimi (KLN-D38/1, KLN-D38/2, KIM-D79, KIM-D80)",
+    "affected": "Cari aggregate'i, VKN ve yurt dışı kimlik değişiklik talepleri, cari kartı; ayrı K3 dilimi"
+   },
+   "references": [
+    "KIM-D79",
+    "KLN-D38",
+    "KIM-D76"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D83",
+   "kind": "sinan_karari",
+   "title": "Yurt dışı vergi kimliğinin tarihli tutulması (KLN-D38/4, KIM-D77, KIM-D80)",
+   "text": "Onaylı yurt dışı kimlik değişikliği ve kaldırma, VKN gibi tarihli kimlik geçmişine yazılır. Geçmiş tarihli bir belge kendi tarihindeki ülkeyi ve numarayı gösterir. Ayrı bir K3 diliminde (migration) yapılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1.md",
+    "line": 39
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Yurt dışı vergi kimliğinin tarihli tutulması (KLN-D38/4, KIM-D77, KIM-D80)",
+    "affected": "Cari tarihli kimlik geçmişi (PartyIdentityRevision / PartyIdentityAsOf), fatura ve e-Belge kimlik okuması"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D84",
+   "kind": "sinan_karari",
+   "title": "Kayıtlı ülkeye numara eklemede tek yol (KIM-D78'i netleştirir)",
+   "text": "Ülkesi kayıtlı, numarası boş yurt dışı caride numara yalnız doğrudan girişle (KIM-D78) eklenir. Değişiklik talebi yalnız numara eklemeyi kabul etmez ve kullanıcıya numarayı doğrudan girmesini söyler. Talep yalnız ülkeyi değiştirmek, kayıtlı numarayı değiştirmek veya silmek, kimliği kaldırmak ve yanlış girilmiş türü düzeltmek (KIM-D82) için kalır. Uygulama ayrıntısı (geri alınabilir): ret kodu ve metin dilimde belirlenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1.md",
+    "line": 40
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kayıtlı ülkeye numara eklemede tek yol (KIM-D78'i netleştirir)",
+    "affected": "Yurt dışı kimlik değişiklik talebi komutu ve cari kartı formu (PR #1216'dan sonraki dilim)"
+   },
+   "references": [
+    "KIM-D78",
+    "KIM-D82"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D482",
+   "kind": "sinan_karari",
+   "title": "Belgede varış ülkesi (cari kart ülkesinden ayrı)",
+   "text": "Malın gideceği varış ülkesi sipariş, irsaliye ve fatura üzerinde, siparişteki teslim adresinin yanında tutulur; her belgede serbestçe seçilir, onay gerekmez. Doğrudan ihracatta zorunludur; varsayılanı carinin ülkesidir ve değiştirilebilir. Yurt içi ve ihraç kayıtlı satışta boş kalabilir. Cari kartındaki yurt dışı kimlik ülkesi alıcının vergi kaydının ülkesidir; yalnız gerçek düzeltmede, onayla değişir (KIM-D80, KIM-D83). Tasarım ve kod ayrı bir dilimde (Satış + e-Belge temeli) yapılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1.md",
+    "line": 41
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Belgede varış ülkesi (cari kart ülkesinden ayrı)",
+    "affected": "Satış siparişi, irsaliye, fatura; e-Belge temeli (İP-23)"
+   },
+   "references": [
+    "KIM-D80",
+    "KIM-D83"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D483",
+   "kind": "sinan_karari",
+   "title": "İhraç kayıtlı satışta ihracat takibi (SAT-D140, SAT-D147, SAT-D148)",
+   "text": "İhraç kayıtlı fatura veya sevkiyatın altında ihracatçının bildirdiği gümrük beyannamesi numarası, tarihi ve varış ülkesi girilir. İhraç süresi dolmadan Work'te uyarı çıkar. Süre ve uyarı günü mali müşavir teyidiyle Ayarlar'da tutulur; sabit kod olmaz ve teyit edilmemiş değer girilmez. Ayrı bir dilimde yapılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK1.md",
+    "line": 42
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İhraç kayıtlı satışta ihracat takibi (SAT-D140, SAT-D147, SAT-D148)",
+    "affected": "Satış (ihraç kayıtlı fatura/sevkiyat), Ayarlar, Work uyarısı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D85",
+   "kind": "sinan_karari",
+   "title": "Kimlik türü değişiminde vergi dairesi ve e-Fatura mükellefiyeti (KIM-D82'nin ayrıntısı; KLN-D38/4)",
+   "text": "Onaylı taleple VKN/TCKN'den yurt dışı kimliğe geçişte carinin vergi dairesi ve e-Fatura mükellefiyet kaydı kapanır; ikisi de tarihli geçmişte kalır, silinmez. Yurt dışı kimlikten VKN/TCKN'ye geçişte talepte vergi dairesi zorunludur; e-Fatura mükellefiyet durumu \"bilinmiyor\" olarak başlar ve e-Belge katmanında (İP-23) sorgulanır. Onaylayanın alan alan seçimi yoktur. Uygulama ayrıntısı (geri alınabilir): ret kodları ve ekran metinleri dilimde belirlenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
+    "line": 27
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kimlik türü değişiminde vergi dairesi ve e-Fatura mükellefiyeti (KIM-D82'nin ayrıntısı; KLN-D38/4)",
+    "affected": "Cari aggregate'i, kimlik türü değişimi talebi (KIM-D82 dilimi), tarihli kimlik geçmişi, e-Belge temeli"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D86",
+   "kind": "sinan_karari",
+   "title": "Açık belgeli caride kimlik türü değişimi (KIM-D82'nin ayrıntısı)",
+   "text": "Açık siparişi, irsaliyesi veya ödenmemiş faturası olan caride tür değişimi talebi engellenmez. Onaylayan, onay ekranında carinin açık belgelerini görür ve uyarıyı kabul ederek onaylar. Onaydan sonra yeni belgeler yeni kimlikle açılır; mevcut belgeler kendi tarihindeki kimlikle kalır (KIM-D83). Uygulama ayrıntısı (geri alınabilir; cari pasife alma açıklığındaki NEEDS-PORT ilkesiyle aynı): açık belge listesi her modülün kendi okuma sözleşmesinden gelir; okunamayan kaynak \"bilinmiyor\" uyarısıdır, \"açık belge yok\" sayılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
+    "line": 28
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açık belgeli caride kimlik türü değişimi (KIM-D82'nin ayrıntısı)",
+    "affected": "Kimlik türü değişimi talebi ve onay ekranı; Satış, Satınalma ve Finans okuma portları (modüller arası sözleşme, K3)"
+   },
+   "references": [
+    "KIM-D83"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D87",
+   "kind": "sinan_karari",
+   "title": "GTİP (gümrük tarife kodu)",
+   "text": "GTİP ürün kartında tutulur. Satış belgesi satırı kartın GTİP'ini alır ve belgede değiştirilebilir. Kodların doğruluğunu mali müşavir veya gümrük müşaviri teyit eder; ERP kod listesi veya doğrulama kuralı seçmez. Ürün kartı hazırlık Excel'inde GTİP kolonu bulunur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
+    "line": 29
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "GTİP (gümrük tarife kodu)",
+    "affected": "Ürün kartı, satış belgesi satırı, ihracat faturası (e-Belge temeli İP-23), ürün kartı hazırlık Excel'i"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D88",
+   "kind": "sinan_karari",
+   "title": "Ürün kartı hazırlık dosyasında varsayılan satış birimi ön değeri (S-11'in açık kalan kısmı; KIM-D66)",
+   "text": "Ürün kartı hazırlık Excel'inde bütün ailelerde varsayılan satış birimi kg olarak ön doldurulur; adetle satılan ürünlerde dolduran kişi \"adet\" seçer. Kartın varsayılan satış birimi sipariş satırında değiştirilebilir (KIM-D66). Bu karar bir ön değerdir; kartta kesinleşen birim ana veri yetkilisinin onayıyla yayımlanır (KIM-D46).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
+    "line": 30
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Ürün kartı hazırlık dosyasında varsayılan satış birimi ön değeri (S-11'in açık kalan kısmı; KIM-D66)",
+    "affected": "Ürün kartı hazırlık Excel'i, ürün kartı içe aktarma"
+   },
+   "references": [
+    "KIM-D66",
+    "KIM-D46"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D484",
+   "kind": "sinan_karari",
+   "title": "Siparişte satış türü (SAT-D482'nin ayrıntısı; SAT-D147)",
+   "text": "Satış siparişinde satış türü alanı bulunur: Yurt içi, İhraç kayıtlı, Doğrudan ihracat. Yurt dışı kimlikli caride varsayılan Doğrudan ihracattır, değiştirilebilir. Tür irsaliye ve faturaya geçer. Bugünkü \"ihraç kayıtlı\" işareti (SAT-D147) bu alanın bir değeri olur. Varış ülkesinin zorunluluğu (SAT-D482) bu alana bakar.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
+    "line": 31
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Siparişte satış türü (SAT-D482'nin ayrıntısı; SAT-D147)",
+    "affected": "Satış siparişi, irsaliye, fatura; e-Belge temeli (İP-23)"
+   },
+   "references": [
+    "SAT-D147",
+    "SAT-D482"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D485",
+   "kind": "sinan_karari",
+   "title": "İhraç kayıtlı satışta süre aşımı (SAT-D483'ün açık bıraktığı nokta)",
+   "text": "Süre dolduğu hâlde ihracatçı ihracatı bildirmezse Work'te satış ve muhasebe sorumlusuna görev açılır; görev kapatılana kadar listede kalır. ERP kendiliğinden KDV farkı faturası kesmez veya taslak hazırlamaz ve yeni satışı engellemez; KDV farkı faturası mali müşavirle elle kararlaştırılır. Süre ve uyarı günü SAT-D483'teki gibi mali müşavir teyidiyle Ayarlar'da tutulur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK2.md",
+    "line": 32
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "İhraç kayıtlı satışta süre aşımı (SAT-D483'ün açık bıraktığı nokta)",
+    "affected": "Satış (ihraç kayıtlı fatura/sevkiyat), Work görevi, Ayarlar"
+   },
+   "references": [
+    "SAT-D483"
    ],
    "relations": [],
    "superseded_by": [],
