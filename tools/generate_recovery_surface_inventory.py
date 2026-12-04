@@ -60,7 +60,8 @@ EXPECTED_DB_CONTEXT_DECLARATION_FINGERPRINT = (
 # B3 native supplier confirmation migration; measured from committed 06db20d0a, SQL/K3 pending.
 # KIM-D77 AllowForeignTaxCountryWithoutNumber (Down THROW 52542); helper measured 428 migrations; K3 pending.
 # KIM-D79 RequireSingleTaxIdentityKind (Up THROW 52543); helper measured 429 migrations; K3 pending.
-EXPECTED_MIGRATION_COUNT = 429
+# KIM-D80 AddForeignTaxIdentityChangeRequests (Down THROW 52544); helper measured 430 migrations; K3 pending.
+EXPECTED_MIGRATION_COUNT = 430
 EXPECTED_MIGRATION_DECLARATION_FINGERPRINT = (
     'eaa332ff352f608743a87d03c184f15474e33f2c4e04f024b34a80cb9cc9d71c'
 )

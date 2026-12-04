@@ -274,6 +274,43 @@ public sealed class Party
         ForeignTaxNumber is null
         && (ForeignTaxCountryCode is null || string.Equals(ForeignTaxCountryCode, countryCode, StringComparison.Ordinal));
 
+    /// <summary>
+    /// KIM-D80 approved change or removal: the approved request's proposal (a country with an optional number, or neither
+    /// for a removal) replaces the foreign identity that was current when the request was made. A party whose foreign
+    /// identity moved since then is not changed (the request is stale). KIM-D79: a party with a VKN/TCKN carries no foreign
+    /// identity, so it has none to change.
+    /// </summary>
+    internal void ApplyApprovedForeignTaxIdentityChange(
+        string expectedCurrentCountryCode,
+        string? expectedCurrentNumber,
+        string? proposedCountryCode,
+        string? proposedNumber,
+        DateTimeOffset utcNow)
+    {
+        var (country, value) = NormalizeForeignTaxIdentity(proposedCountryCode, proposedNumber);
+        if (TaxIdentityNumber is not null)
+        {
+            throw new InvalidOperationException(
+                "VKN/TCKN'si olan caride yurt dışı vergi kimliği yoktur; bir cari tek tür vergi kimliği taşır.");
+        }
+
+        if (!string.Equals(ForeignTaxCountryCode, expectedCurrentCountryCode, StringComparison.Ordinal)
+            || !string.Equals(ForeignTaxNumber, expectedCurrentNumber, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Yurt dışı vergi kimliği talepten sonra değişmiş; talep güncel değil.");
+        }
+
+        if (string.Equals(ForeignTaxCountryCode, country, StringComparison.Ordinal)
+            && string.Equals(ForeignTaxNumber, value, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Önerilen yurt dışı vergi kimliği kayıtlı kimlikle aynı.");
+        }
+
+        ForeignTaxCountryCode = country;
+        ForeignTaxNumber = value;
+        Touch(utcNow);
+    }
+
     private void RequireNoForeignTaxIdentity()
     {
         if (ForeignTaxCountryCode is not null)

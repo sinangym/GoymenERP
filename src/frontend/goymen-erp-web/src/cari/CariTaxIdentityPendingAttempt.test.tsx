@@ -129,8 +129,9 @@ describe('Cari tax identity pending attempt across the real shell boundary', () 
         duplicates: [],
         pendingChange: null,
         lastDecidedChange: null,
-        viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false },
+        viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false },
         taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null, foreignDuplicates: [],
+        pendingForeignChange: null, lastDecidedForeignChange: null,
       },
     },
     {
@@ -158,8 +159,9 @@ describe('Cari tax identity pending attempt across the real shell boundary', () 
           proposedDuplicates: [],
         },
         lastDecidedChange: null,
-        viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: true },
+        viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: true, isRequesterOfPendingForeignChange: false },
         taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null, foreignDuplicates: [],
+        pendingForeignChange: null, lastDecidedForeignChange: null,
       },
     },
     {
@@ -187,8 +189,9 @@ describe('Cari tax identity pending attempt across the real shell boundary', () 
           decisionNote: null,
           proposedDuplicates: [],
         },
-        viewer: { canUpdate: false, canApprove: true, isRequesterOfPending: false },
+        viewer: { canUpdate: false, canApprove: true, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false },
         taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null, foreignDuplicates: [],
+        pendingForeignChange: null, lastDecidedForeignChange: null,
       },
     },
   ])('replays a committed $name response-lost attempt after remount even when the fresh view already changed', async ({ operation, view }) => {
@@ -280,8 +283,9 @@ describe('Cari tax identity pending attempt across the real shell boundary', () 
             duplicates: [],
             pendingChange: null,
             lastDecidedChange: null,
-            viewer: { canUpdate: viewerAuthorized, canApprove: false, isRequesterOfPending: false },
+            viewer: { canUpdate: viewerAuthorized, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false },
             taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null, foreignDuplicates: [],
+            pendingForeignChange: null, lastDecidedForeignChange: null,
           }), {
             status: 200,
             headers: { 'Content-Type': 'application/json', [COUNTERPARTY_CONTRACT_HEADER]: COUNTERPARTY_CONTRACT_VERSION },

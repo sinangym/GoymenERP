@@ -584,6 +584,107 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Counterparty.Domain.Parties.PartyForeignTaxIdentityChangeRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CurrentCountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("char(2)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CurrentTaxNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("PartyVersionAtRequest")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProposedCountryCode")
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("char(2)")
+                        .IsFixedLength();
+
+                    b.Property<string>("ProposedTaxNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("RequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartyId");
+
+                    b.HasIndex("CompanyId", "PartyId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PartyForeignTaxIdentityChangeRequests_Pending")
+                        .HasFilter("[Status] = N'Pending'");
+
+                    b.HasIndex("CompanyId", "PartyId", "RequestedAtUtc");
+
+                    b.ToTable("PartyForeignTaxIdentityChangeRequests", "counterparty", t =>
+                        {
+                            t.HasCheckConstraint("CK_PartyForeignTaxIdentityChangeRequests_Current", "[CurrentCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' AND [CurrentCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR' AND ([CurrentTaxNumber] IS NULL OR LEN(LTRIM(RTRIM([CurrentTaxNumber]))) > 0)");
+
+                            t.HasCheckConstraint("CK_PartyForeignTaxIdentityChangeRequests_Decision", "([Status] = N'Pending' AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionNote] IS NULL) OR ([Status] <> N'Pending' AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2)");
+
+                            t.HasCheckConstraint("CK_PartyForeignTaxIdentityChangeRequests_Differs", "[ProposedCountryCode] IS NULL OR [ProposedCountryCode] COLLATE Latin1_General_100_BIN2 <> [CurrentCountryCode] COLLATE Latin1_General_100_BIN2 OR ([ProposedTaxNumber] IS NULL AND [CurrentTaxNumber] IS NOT NULL) OR ([ProposedTaxNumber] IS NOT NULL AND [CurrentTaxNumber] IS NULL) OR [ProposedTaxNumber] COLLATE Latin1_General_100_BIN2 <> [CurrentTaxNumber] COLLATE Latin1_General_100_BIN2");
+
+                            t.HasCheckConstraint("CK_PartyForeignTaxIdentityChangeRequests_Proposed", "([ProposedCountryCode] IS NULL AND [ProposedTaxNumber] IS NULL) OR ([ProposedCountryCode] IS NOT NULL AND ([ProposedTaxNumber] IS NULL OR LEN(LTRIM(RTRIM([ProposedTaxNumber]))) > 0) AND [ProposedCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' AND [ProposedCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')");
+
+                            t.HasCheckConstraint("CK_PartyForeignTaxIdentityChangeRequests_Status", "[Status] IN (N'Pending', N'Approved', N'Rejected')");
+
+                            t.HasCheckConstraint("CK_PartyForeignTaxIdentityChangeRequests_Text", "LEN([Reason]) > 0 AND LEN([RequestedBy]) > 0 AND [Version] >= 1 AND [PartyVersionAtRequest] >= 1");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Counterparty.Domain.Parties.PartyIdentityRevision", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1547,6 +1648,21 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("MergedIntoPartyId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Counterparty.Domain.Parties.PartyForeignTaxIdentityChangeRequest", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyDbContext+OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Counterparty.Domain.Parties.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Counterparty.Domain.Parties.PartyIdentityRevision", b =>

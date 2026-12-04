@@ -1,6 +1,7 @@
 /**
  * AT-009 transport — `…/counterparties/{partyId}/tax-identity` (GET view, POST duplicate probe, PUT enter,
- * PUT change-request, PUT change-request/decision).
+ * PUT change-request, PUT change-request/decision), and the foreign identity commands beside it (KIM-D73 entry,
+ * KIM-D80 change-request and its decision).
  *
  * Same thin hand-written shape as ./contactInformationApi.ts. The reads send the client-contract declaration and the
  * selected company, and deliberately do NOT move the command-readiness slot: the card's own detail read owns that,
@@ -18,6 +19,7 @@ import {
   decodeTaxIdentityView,
   taxIdentityPath,
   taxProblemCodeOf,
+  type ForeignChangeOperation,
   type ForeignTaxDuplicateCheck,
   type TaxDuplicateCheck,
   type TaxIdentityView,
@@ -141,6 +143,9 @@ const replayable = (...codes: string[]): ReplayableFailures =>
     [409, new Set<string>([TAX_PROBLEM_CODE.versionConflict, ...codes])],
   ])
 
+const foreignTaxIdentityPath = (partyId: string) =>
+  `/counterparties/${encodeURIComponent(partyId)}/foreign-tax-identity`
+
 /** First entry; `expectedVersion` is the PARTY version of the read the form opened on. */
 export function enterTaxIdentity(
   context: CommandContext,
@@ -257,11 +262,61 @@ export function enterForeignTaxIdentity(
   signal?: AbortSignal,
 ): Promise<CommandOutcome<null>> {
   return putVersionedCommand(
-    `/counterparties/${encodeURIComponent(partyId)}/foreign-tax-identity`,
+    foreignTaxIdentityPath(partyId),
     context,
     expectedVersion,
     { countryCode, taxNumber },
     signal,
     replayable(TAX_PROBLEM_CODE.foreignRequiresApproval, TAX_PROBLEM_CODE.kindConflict),
+  )
+}
+
+/**
+ * KIM-D80: ask for a change (`countryCode` required, `taxNumber` null when unknown) or a removal (both null) of the
+ * stored foreign identity, with a reason; `expectedVersion` is the PARTY version of the read. Nothing moves until
+ * another person approves it.
+ */
+export function requestForeignTaxIdentityChange(
+  context: CommandContext,
+  partyId: string,
+  expectedVersion: string,
+  operation: ForeignChangeOperation,
+  countryCode: string | null,
+  taxNumber: string | null,
+  reason: string,
+  signal?: AbortSignal,
+): Promise<CommandOutcome<null>> {
+  return putVersionedCommand(
+    `${foreignTaxIdentityPath(partyId)}/change-request`,
+    context,
+    expectedVersion,
+    { operation, countryCode, taxNumber, reason },
+    signal,
+    replayable(
+      TAX_PROBLEM_CODE.notSet,
+      TAX_PROBLEM_CODE.kindConflict,
+      TAX_PROBLEM_CODE.unchanged,
+      TAX_PROBLEM_CODE.changePending,
+    ),
+  )
+}
+
+/** KIM-D80: another person approves or rejects the pending foreign identity request once. */
+export function decideForeignTaxIdentityChange(
+  context: CommandContext,
+  partyId: string,
+  expectedVersion: string,
+  changeRequestId: string,
+  decision: 'approve' | 'reject',
+  note: string | null,
+  signal?: AbortSignal,
+): Promise<CommandOutcome<null>> {
+  return putVersionedCommand(
+    `${foreignTaxIdentityPath(partyId)}/change-request/decision`,
+    context,
+    expectedVersion,
+    { changeRequestId, decision, note },
+    signal,
+    replayable(TAX_PROBLEM_CODE.changeNotPending, TAX_PROBLEM_CODE.changeStale, TAX_PROBLEM_CODE.selfDecision),
   )
 }

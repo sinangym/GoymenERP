@@ -74,6 +74,50 @@ public sealed partial class CounterpartyDbContext(
     internal const string PartyLegalNameChangeTextCheck =
         "LEN([Reason]) > 0 AND LEN([RequestedBy]) > 0 AND [Version] >= 1 AND [PartyVersionAtRequest] >= 1";
 
+    /// <summary>KIM-D80: a foreign tax identity change request names one status of three.</summary>
+    internal const string PartyForeignTaxIdentityChangeStatusCheck = "[Status] IN (N'Pending', N'Approved', N'Rejected')";
+
+    /// <summary>
+    /// KIM-D80 with KIM-D77: the identity the request was made against is a stored foreign identity: a two-letter
+    /// upper-case country other than TR, and a non-blank number when there is one.
+    /// </summary>
+    internal const string PartyForeignTaxIdentityChangeCurrentCheck =
+        "[CurrentCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' "
+        + "AND [CurrentCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR' "
+        + "AND ([CurrentTaxNumber] IS NULL OR LEN(LTRIM(RTRIM([CurrentTaxNumber]))) > 0)";
+
+    /// <summary>
+    /// KIM-D80 with KIM-D77: a change proposes a country (two upper-case letters, never TR) with an optional non-blank
+    /// number; a removal proposes neither. A number never comes without a country.
+    /// </summary>
+    internal const string PartyForeignTaxIdentityChangeProposedCheck =
+        "([ProposedCountryCode] IS NULL AND [ProposedTaxNumber] IS NULL) OR ([ProposedCountryCode] IS NOT NULL "
+        + "AND ([ProposedTaxNumber] IS NULL OR LEN(LTRIM(RTRIM([ProposedTaxNumber]))) > 0) "
+        + "AND [ProposedCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' "
+        + "AND [ProposedCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')";
+
+    /// <summary>KIM-D80: a proposal never repeats the stored identity (values compared byte-wise).</summary>
+    internal const string PartyForeignTaxIdentityChangeDiffersCheck =
+        "[ProposedCountryCode] IS NULL"
+        + " OR [ProposedCountryCode] COLLATE Latin1_General_100_BIN2 <> [CurrentCountryCode] COLLATE Latin1_General_100_BIN2"
+        + " OR ([ProposedTaxNumber] IS NULL AND [CurrentTaxNumber] IS NOT NULL)"
+        + " OR ([ProposedTaxNumber] IS NOT NULL AND [CurrentTaxNumber] IS NULL)"
+        + " OR [ProposedTaxNumber] COLLATE Latin1_General_100_BIN2 <> [CurrentTaxNumber] COLLATE Latin1_General_100_BIN2";
+
+    /// <summary>
+    /// KIM-D80 maker-checker in the database too: a decision names its decider, who is never the requester (actor ids
+    /// compared byte-wise, so a case or accent variant of the requester is not a second person).
+    /// </summary>
+    internal const string PartyForeignTaxIdentityChangeDecisionCheck =
+        "([Status] = N'Pending' AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionNote] IS NULL)"
+        + " OR ([Status] <> N'Pending' AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL"
+        + " AND LEN([DecidedBy]) > 0"
+        + " AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2)";
+
+    /// <summary>KIM-D80: the reason is required for a change and for a removal.</summary>
+    internal const string PartyForeignTaxIdentityChangeTextCheck =
+        "LEN([Reason]) > 0 AND LEN([RequestedBy]) > 0 AND [Version] >= 1 AND [PartyVersionAtRequest] >= 1";
+
     public DbSet<Party> Parties => Set<Party>();
 
     public DbSet<CompanyPartyAccount> CompanyPartyAccounts => Set<CompanyPartyAccount>();
@@ -83,6 +127,10 @@ public sealed partial class CounterpartyDbContext(
 
     /// <summary>ALS-D111/D113: proposed legal-name changes awaiting (or carrying) a second person's decision.</summary>
     public DbSet<PartyLegalNameChangeRequest> PartyLegalNameChangeRequests => Set<PartyLegalNameChangeRequest>();
+
+    /// <summary>KIM-D80: proposed foreign tax identity changes and removals awaiting (or carrying) a second person's decision.</summary>
+    public DbSet<PartyForeignTaxIdentityChangeRequest> PartyForeignTaxIdentityChangeRequests =>
+        Set<PartyForeignTaxIdentityChangeRequest>();
 
     /// <summary>SAT-D57: each company's customer (price) group list.</summary>
     public DbSet<CustomerGroup> CustomerGroups => Set<CustomerGroup>();
@@ -119,6 +167,7 @@ public sealed partial class CounterpartyDbContext(
         ConfigureCompanyPartyAccount(modelBuilder);
         ConfigurePartyTaxIdentityChangeRequest(modelBuilder);
         ConfigurePartyLegalNameChangeRequest(modelBuilder);
+        ConfigurePartyForeignTaxIdentityChangeRequest(modelBuilder);
         ConfigureCustomerGroup(modelBuilder);
         ConfigureCustomerEDocumentProfile(modelBuilder);
         ConfigurePartyMerge(modelBuilder);
@@ -356,6 +405,60 @@ public sealed partial class CounterpartyDbContext(
             .IsUnique()
             .HasFilter("[Status] = N'Pending'")
             .HasDatabaseName("UX_PartyLegalNameChangeRequests_Pending");
+        entity.HasIndex(x => new { x.CompanyId, x.PartyId, x.RequestedAtUtc });
+
+        entity.HasOne<Party>()
+            .WithMany()
+            .HasForeignKey(x => x.PartyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        entity.HasOne<OrganizationCompanyReference>()
+            .WithMany()
+            .HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
+    private void ConfigurePartyForeignTaxIdentityChangeRequest(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<PartyForeignTaxIdentityChangeRequest>();
+        entity.ToTable("PartyForeignTaxIdentityChangeRequests", "counterparty", table =>
+        {
+            table.HasCheckConstraint(
+                "CK_PartyForeignTaxIdentityChangeRequests_Status", PartyForeignTaxIdentityChangeStatusCheck);
+            table.HasCheckConstraint(
+                "CK_PartyForeignTaxIdentityChangeRequests_Current", PartyForeignTaxIdentityChangeCurrentCheck);
+            table.HasCheckConstraint(
+                "CK_PartyForeignTaxIdentityChangeRequests_Proposed", PartyForeignTaxIdentityChangeProposedCheck);
+            table.HasCheckConstraint(
+                "CK_PartyForeignTaxIdentityChangeRequests_Differs", PartyForeignTaxIdentityChangeDiffersCheck);
+            table.HasCheckConstraint(
+                "CK_PartyForeignTaxIdentityChangeRequests_Decision", PartyForeignTaxIdentityChangeDecisionCheck);
+            table.HasCheckConstraint(
+                "CK_PartyForeignTaxIdentityChangeRequests_Text", PartyForeignTaxIdentityChangeTextCheck);
+        });
+        entity.HasKey(x => x.Id);
+        entity.Property(x => x.Id).ValueGeneratedNever();
+        entity.Property(x => x.CurrentCountryCode).HasMaxLength(2).IsUnicode(false).IsFixedLength().IsRequired();
+        entity.Property(x => x.CurrentTaxNumber).HasMaxLength(Party.ForeignTaxNumberMaximumLength);
+        entity.Property(x => x.ProposedCountryCode).HasMaxLength(2).IsUnicode(false).IsFixedLength();
+        entity.Property(x => x.ProposedTaxNumber).HasMaxLength(Party.ForeignTaxNumberMaximumLength);
+        entity.Property(x => x.Reason)
+            .HasMaxLength(PartyForeignTaxIdentityChangeRequest.ReasonMaximumLength).IsRequired();
+        entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
+        entity.Property(x => x.RequestedBy)
+            .HasMaxLength(PartyForeignTaxIdentityChangeRequest.ActorMaximumLength).IsRequired();
+        entity.Property(x => x.DecidedBy).HasMaxLength(PartyForeignTaxIdentityChangeRequest.ActorMaximumLength);
+        entity.Property(x => x.DecisionNote).HasMaxLength(PartyForeignTaxIdentityChangeRequest.NoteMaximumLength);
+        entity.Property(x => x.Version).IsConcurrencyToken();
+        entity.Property(x => x.RowVersion).IsRowVersion();
+        entity.Ignore(x => x.IsRemoval);
+        // One pending foreign identity change per party per company; a concurrent second request loses on this index.
+        entity.HasIndex(x => new { x.CompanyId, x.PartyId })
+            .IsUnique()
+            .HasFilter("[Status] = N'Pending'")
+            .HasDatabaseName("UX_PartyForeignTaxIdentityChangeRequests_Pending");
         entity.HasIndex(x => new { x.CompanyId, x.PartyId, x.RequestedAtUtc });
 
         entity.HasOne<Party>()
@@ -750,6 +853,7 @@ public sealed partial class CounterpartyDbContext(
                 && !IsTradeNameOnlyPartyChange(entry)
                 && !IsTaxOfficeOnlyPartyChange(entry, taxOfficeEditPermits > 0)
                 && !IsForeignTaxIdentityFirstEntry(entry)
+                && !IsApprovedForeignTaxIdentityChange(entry)
                 && !IsGroupCompanyOnlyPartyChange(entry)
                 && !IsLegalNameOnlyPartyChange(entry)
                 && !IsMergedPartyChange(entry)
@@ -1000,6 +1104,34 @@ public sealed partial class CounterpartyDbContext(
             }
         }
 
+        foreach (var entry in ChangeTracker.Entries<PartyForeignTaxIdentityChangeRequest>())
+        {
+            if (entry.State == EntityState.Unchanged)
+            {
+                continue;
+            }
+
+            if (entry.State == EntityState.Deleted)
+            {
+                throw new InvalidOperationException(
+                    "Yurt dışı vergi kimliği değişiklik talebi silinemez; karar geçmişi korunur.");
+            }
+
+            if (entry.State == EntityState.Modified
+                && ImmutableForeignTaxIdentityChangeRequestProperties.Any(name => entry.Property(name).IsModified))
+            {
+                throw new InvalidOperationException(
+                    "Yurt dışı vergi kimliği değişiklik talebinin kimlik, şirket, cari, kimlik değerleri ve talep eden bilgisi değiştirilemez.");
+            }
+
+            if (!companyContext.IsResolved
+                || entry.Entity.CompanyId != companyContext.CompanyId)
+            {
+                throw new InvalidOperationException(
+                    "Yurt dışı vergi kimliği değişiklik talebi aktif şirket bağlamıyla eşleşmelidir.");
+            }
+        }
+
         foreach (var entry in ChangeTracker.Entries<PartyMerge>())
         {
             if (entry.State == EntityState.Unchanged)
@@ -1093,7 +1225,7 @@ public sealed partial class CounterpartyDbContext(
         nameof(Party.RowVersion),
     ];
 
-    /// <summary>KIM-D73: the foreign tax identity first entry touches only these.</summary>
+    /// <summary>KIM-D73: the foreign tax identity first entry (and the KIM-D80 approved change) touches only these.</summary>
     private static readonly string[] MutableForeignTaxIdentityPartyProperties =
     [
         nameof(Party.ForeignTaxCountryCode),
@@ -1149,6 +1281,21 @@ public sealed partial class CounterpartyDbContext(
         nameof(PartyLegalNameChangeRequest.Reason),
         nameof(PartyLegalNameChangeRequest.RequestedBy),
         nameof(PartyLegalNameChangeRequest.RequestedAtUtc),
+    ];
+
+    private static readonly string[] ImmutableForeignTaxIdentityChangeRequestProperties =
+    [
+        nameof(PartyForeignTaxIdentityChangeRequest.Id),
+        nameof(PartyForeignTaxIdentityChangeRequest.CompanyId),
+        nameof(PartyForeignTaxIdentityChangeRequest.PartyId),
+        nameof(PartyForeignTaxIdentityChangeRequest.CurrentCountryCode),
+        nameof(PartyForeignTaxIdentityChangeRequest.CurrentTaxNumber),
+        nameof(PartyForeignTaxIdentityChangeRequest.ProposedCountryCode),
+        nameof(PartyForeignTaxIdentityChangeRequest.ProposedTaxNumber),
+        nameof(PartyForeignTaxIdentityChangeRequest.PartyVersionAtRequest),
+        nameof(PartyForeignTaxIdentityChangeRequest.Reason),
+        nameof(PartyForeignTaxIdentityChangeRequest.RequestedBy),
+        nameof(PartyForeignTaxIdentityChangeRequest.RequestedAtUtc),
     ];
 
     /// <summary>
@@ -1230,6 +1377,42 @@ public sealed partial class CounterpartyDbContext(
             && country is not null
             && (originalCountry is null || string.Equals(originalCountry, country, StringComparison.Ordinal))
             && modified.All(name => MutableForeignTaxIdentityPartyProperties.Contains(name, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// KIM-D80: the approved change or removal of a stored foreign tax identity. Only the foreign identity columns move,
+    /// and the same save decides (Pending -> Approved) a request of this party in the active company that was made against
+    /// exactly the stored values and proposes exactly the new ones. Without that approval in the save, a stored foreign
+    /// identity is never replaced or cleared.
+    /// </summary>
+    private bool IsApprovedForeignTaxIdentityChange(
+        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry)
+    {
+        var modified = entry.Properties.Where(property => property.IsModified)
+            .Select(property => property.Metadata.Name)
+            .ToArray();
+        if (!(modified.Contains(nameof(Party.ForeignTaxCountryCode), StringComparer.Ordinal)
+                || modified.Contains(nameof(Party.ForeignTaxNumber), StringComparer.Ordinal))
+            || !modified.All(name => MutableForeignTaxIdentityPartyProperties.Contains(name, StringComparer.Ordinal))
+            || !companyContext.IsResolved)
+        {
+            return false;
+        }
+
+        var party = entry.Entity;
+        var originalCountry = entry.Property(x => x.ForeignTaxCountryCode).OriginalValue;
+        var originalNumber = entry.Property(x => x.ForeignTaxNumber).OriginalValue;
+        return ChangeTracker.Entries<PartyForeignTaxIdentityChangeRequest>().Any(request =>
+            request.State == EntityState.Modified
+            && request.Property(x => x.Status).IsModified
+            && request.Property(x => x.Status).OriginalValue == PartyForeignTaxIdentityChangeStatus.Pending
+            && request.Entity.Status == PartyForeignTaxIdentityChangeStatus.Approved
+            && request.Entity.PartyId == party.Id
+            && request.Entity.CompanyId == companyContext.CompanyId
+            && string.Equals(request.Entity.CurrentCountryCode, originalCountry, StringComparison.Ordinal)
+            && string.Equals(request.Entity.CurrentTaxNumber, originalNumber, StringComparison.Ordinal)
+            && string.Equals(request.Entity.ProposedCountryCode, party.ForeignTaxCountryCode, StringComparison.Ordinal)
+            && string.Equals(request.Entity.ProposedTaxNumber, party.ForeignTaxNumber, StringComparison.Ordinal));
     }
 
     private static bool IsLegalNameOnlyPartyChange(

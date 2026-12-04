@@ -8,7 +8,14 @@ import type { ContractContext } from './clientContract'
 export type TaxIdentitySender = (context: CommandContext) => Promise<CommandOutcome<null>>
 
 export interface FrozenTaxIdentityAttempt {
-  readonly operation: 'enter' | 'request' | 'tax-office' | 'foreign-enter' | `decide:${string}`
+  readonly operation:
+    | 'enter'
+    | 'request'
+    | 'tax-office'
+    | 'foreign-enter'
+    | 'foreign-request'
+    | `decide:${string}`
+    | `foreign-decide:${string}`
   readonly fingerprint: string
   readonly key: string
   readonly binding: string

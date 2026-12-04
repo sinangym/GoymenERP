@@ -139,7 +139,7 @@ it('a fresh native 403 revokes the create entry and never announces or selects a
 
 function taxView(over: Record<string,unknown>={}) {
  return {partyId:PARTY,companyId:A_ID,version:'1',taxIdentityNumber:null,kind:null,duplicates:[],pendingChange:null,lastDecidedChange:null,
-  viewer:{canUpdate:true,canApprove:false,isRequesterOfPending:false},taxOffice:null,foreignTaxCountryCode:null,foreignTaxNumber:null,foreignDuplicates:[],...over}
+  viewer:{canUpdate:true,canApprove:false,isRequesterOfPending: false, isRequesterOfPendingForeignChange: false},taxOffice:null,foreignTaxCountryCode:null,foreignTaxNumber:null,foreignDuplicates:[],pendingForeignChange:null,lastDecidedForeignChange:null,...over}
 }
 const emptyPage=()=>json({items:[],nextCursor:null,hasMore:false,totalCount:null,countScope:null})
 async function createThenOpenTax() {
@@ -197,7 +197,7 @@ it('create-only authority shows the missing tax-read explanation without fetchin
 
 it('uses fresh owner viewer authority for tax update and keeps a read-only missing-information note',async()=>{
  const log=installFetch({create:()=>json(mutationView(),201),counterparties:call=>call.url.endsWith('/tax-identity')
-  ?json(taxView({viewer:{canUpdate:false,canApprove:false,isRequesterOfPending:false}})):emptyPage()})
+  ?json(taxView({viewer:{canUpdate:false,canApprove:false,isRequesterOfPending: false, isRequesterOfPendingForeignChange: false}})):emptyPage()})
  mount();const dialog=await createThenOpenTax();await within(dialog).findByText(T.taxUpdateUnavailable)
  expect(within(dialog).queryByLabelText(TAX.inputLabel)).toBeNull()
  expect(log.calls.filter(c=>c.method==='PUT')).toHaveLength(0)

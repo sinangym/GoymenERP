@@ -75,6 +75,24 @@ public interface ICounterpartyTaxIdentityService
     Task<CounterpartyCommandExecution> EnterForeignTaxIdentityAsync(
         Guid partyId, EnterCounterpartyForeignTaxIdentity command,
         CounterpartyCommandMetadata metadata, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// KIM-D80: propose a change (a new country with an optional number) or the removal of the party's stored foreign tax
+    /// identity, with a required reason and the tax identity update permission. Held pending until a different person
+    /// with the approve permission (KIM-D76) decides it. A party without a foreign identity answers 409
+    /// <c>tax_identity_not_set</c> (its first entry is direct), a party with a VKN/TCKN 409 <c>tax_identity_kind_conflict</c>.
+    /// </summary>
+    Task<CounterpartyCommandExecution> RequestForeignTaxIdentityChangeAsync(
+        Guid partyId, RequestCounterpartyForeignTaxIdentityChange command,
+        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// KIM-D80: approve or reject a pending foreign tax identity change or removal (never the requester's own). Approval
+    /// re-checks that the party still carries the identity the request was made against (otherwise stale).
+    /// </summary>
+    Task<CounterpartyCommandExecution> DecideForeignTaxIdentityChangeAsync(
+        Guid partyId, DecideCounterpartyTaxIdentityChange command,
+        CounterpartyCommandMetadata metadata, CancellationToken cancellationToken);
 }
 
 /// <summary>First entry. <c>expectedVersion</c> is the PARTY version (decimal text) from the read the form opened on.</summary>
@@ -130,6 +148,25 @@ public sealed record CheckCounterpartyForeignTaxIdentityDuplicates(
     [property: JsonRequired] string CountryCode,
     [property: JsonRequired] string TaxNumber);
 
+/// <summary>
+/// KIM-D80: a change or removal of the stored foreign tax identity, held pending until another person decides it.
+/// <c>operation</c> is <c>change</c> (a <c>countryCode</c> other than TR is required, <c>taxNumber</c> optional as in
+/// KIM-D77) or <c>remove</c> (both sent as null). <c>reason</c> is required for both.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record RequestCounterpartyForeignTaxIdentityChange(
+    [property: JsonRequired] string ExpectedVersion,
+    [property: JsonRequired] string Operation,
+    [property: JsonRequired] string? CountryCode,
+    [property: JsonRequired] string? TaxNumber,
+    [property: JsonRequired] string Reason);
+
+public static class CounterpartyForeignTaxIdentityChangeOperationsV1
+{
+    public const string Change = "change";
+    public const string Remove = "remove";
+}
+
 public static class CounterpartyTaxIdentityDecisionsV1
 {
     public const string Approve = "approve";
@@ -174,8 +211,33 @@ public sealed record CounterpartyTaxIdentityChangeView(
     string? DecisionNote,
     IReadOnlyList<CounterpartyTaxIdentityDuplicate> ProposedDuplicates);
 
-/// <summary>What the reader may do here, measured by the server for this actor and company at read time.</summary>
-public sealed record CounterpartyTaxIdentityViewer(bool CanUpdate, bool CanApprove, bool IsRequesterOfPending);
+/// <summary>
+/// KIM-D80: a foreign tax identity change (<c>operation</c> <c>change</c>) or removal (<c>remove</c>; no proposed
+/// country or number). <paramref name="ProposedDuplicates"/> is the KIM-D77 warning for a pending change that proposes a
+/// number: the other Cari cards of the active company with the same country + number.
+/// </summary>
+public sealed record CounterpartyForeignTaxIdentityChangeView(
+    Guid Id,
+    string Status,
+    string Operation,
+    string CurrentCountryCode,
+    string? CurrentTaxNumber,
+    string? ProposedCountryCode,
+    string? ProposedTaxNumber,
+    string Reason,
+    string RequestedBy,
+    DateTimeOffset RequestedAtUtc,
+    string? DecidedBy,
+    DateTimeOffset? DecidedAtUtc,
+    string? DecisionNote,
+    IReadOnlyList<CounterpartyTaxIdentityDuplicate> ProposedDuplicates);
+
+/// <summary>
+/// What the reader may do here, measured by the server for this actor and company at read time.
+/// <paramref name="IsRequesterOfPendingForeignChange"/> is the same for the pending foreign identity change (KIM-D80).
+/// </summary>
+public sealed record CounterpartyTaxIdentityViewer(
+    bool CanUpdate, bool CanApprove, bool IsRequesterOfPending, bool IsRequesterOfPendingForeignChange);
 
 /// <summary>
 /// The card's tax identity. KIM-D62: <paramref name="TaxOffice"/> is the party's tax office (changed with the update
@@ -185,7 +247,9 @@ public sealed record CounterpartyTaxIdentityViewer(bool CanUpdate, bool CanAppro
 /// and entered on the card while no number is stored (KIM-D73,
 /// <see cref="ICounterpartyTaxIdentityService.EnterForeignTaxIdentityAsync"/>). <paramref name="ForeignDuplicates"/> is
 /// the KIM-D73 warning: the other Cari cards of the active company with the same country + number (empty without a
-/// number).
+/// number). KIM-D80: <paramref name="PendingForeignChange"/> and <paramref name="LastDecidedForeignChange"/> are the
+/// approved change/removal path of a stored foreign identity
+/// (<see cref="ICounterpartyTaxIdentityService.RequestForeignTaxIdentityChangeAsync"/>).
 /// </summary>
 public sealed record CounterpartyTaxIdentityView(
     Guid PartyId,
@@ -200,7 +264,9 @@ public sealed record CounterpartyTaxIdentityView(
     string? TaxOffice,
     string? ForeignTaxCountryCode,
     string? ForeignTaxNumber,
-    IReadOnlyList<CounterpartyTaxIdentityDuplicate> ForeignDuplicates);
+    IReadOnlyList<CounterpartyTaxIdentityDuplicate> ForeignDuplicates,
+    CounterpartyForeignTaxIdentityChangeView? PendingForeignChange,
+    CounterpartyForeignTaxIdentityChangeView? LastDecidedForeignChange);
 
 /// <summary>AT-009: the submitted number fails the VKN/TCKN rules. Answered 400 <c>tax_identity_invalid</c>; never stored.</summary>
 public sealed class CounterpartyTaxIdentityInvalidException(string message) : ArgumentException(message);

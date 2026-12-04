@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkCreateTaxIdentityDuplicates, checkForeignTaxIdentityDuplicates } from './taxIdentityApi'
+import {
+  checkCreateTaxIdentityDuplicates,
+  checkForeignTaxIdentityDuplicates,
+  decideForeignTaxIdentityChange,
+  requestForeignTaxIdentityChange,
+} from './taxIdentityApi'
 import {
   checkForeignTaxIdentity,
   checkTaxIdentity,
@@ -12,6 +17,13 @@ import {
   TAX_IDENTITY_TEXT,
   taxProblemCodeOf,
 } from './taxIdentity'
+import {
+  COUNTERPARTY_CONTRACT_HEADER,
+  COUNTERPARTY_CONTRACT_VERSION,
+  beginContractRead,
+  recordContractRead,
+  resetContractReadiness,
+} from './clientContract'
 
 const PARTY = '11111111-1111-1111-1111-111111111111'
 const COMPANY = 'aaaaaaaa-0000-0000-0000-000000000001'
@@ -27,8 +39,9 @@ function view(over: Record<string, unknown> = {}) {
     duplicates: [{ partyId: OTHER, code: 'CAR-000002', legalName: 'Şube', accountIsActive: true }],
     pendingChange: null,
     lastDecidedChange: null,
-    viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false },
+    viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: false },
     taxOffice: null, foreignTaxCountryCode: null, foreignTaxNumber: null, foreignDuplicates: [],
+    pendingForeignChange: null, lastDecidedForeignChange: null,
     ...over,
   }
 }
@@ -251,5 +264,120 @@ describe('KIM-D73 foreign tax identity rule and decoders', () => {
     expect(init.method).toBe('POST')
     expect(JSON.parse(init.body as string)).toEqual({ countryCode: 'DE', taxNumber: 'SENTETIK-DE-1' })
     expect((init.headers as Record<string, string>)['X-Company-Id']).toBe(COMPANY)
+  })
+})
+
+describe('KIM-D80 foreign tax identity change requests', () => {
+  const OTHER_ROW = { partyId: OTHER, code: 'CAR-000002', legalName: 'SENTETIK Diger Cari', accountIsActive: true }
+  const foreign = { taxIdentityNumber: null, kind: null, duplicates: [], foreignTaxCountryCode: 'DE', foreignTaxNumber: 'SENTETIK-DE-1' }
+  const bound = { partyId: PARTY, companyId: COMPANY }
+  function foreignChange(over: Record<string, unknown> = {}) {
+    return {
+      id: '44444444-4444-4444-4444-444444444444',
+      status: 'pending',
+      operation: 'change',
+      currentCountryCode: 'DE',
+      currentTaxNumber: 'SENTETIK-DE-1',
+      proposedCountryCode: 'FR',
+      proposedTaxNumber: 'SENTETIK-FR-1',
+      reason: 'Yanlış ülke girilmiş',
+      requestedBy: 'maker',
+      requestedAtUtc: '2026-12-04T10:00:00+00:00',
+      decidedBy: null,
+      decidedAtUtc: null,
+      decisionNote: null,
+      proposedDuplicates: [],
+      ...over,
+    }
+  }
+  const decided = { status: 'approved', decidedBy: 'checker', decidedAtUtc: '2026-12-04T11:00:00+00:00' }
+
+  it('decodes a pending change, a pending removal and the last decided request with the requester flag', () => {
+    const pending = decodeTaxIdentityView(
+      view({
+        ...foreign,
+        pendingForeignChange: foreignChange({ proposedDuplicates: [OTHER_ROW] }),
+        viewer: { canUpdate: true, canApprove: true, isRequesterOfPending: false, isRequesterOfPendingForeignChange: true },
+      }),
+      bound,
+    )
+    expect(pending?.pendingForeignChange).toMatchObject({ operation: 'change', proposedCountryCode: 'FR', proposedDuplicates: [OTHER_ROW] })
+    expect(pending?.viewer.isRequesterOfPendingForeignChange).toBe(true)
+    const removal = decodeTaxIdentityView(
+      view({ ...foreign, pendingForeignChange: foreignChange({ operation: 'remove', proposedCountryCode: null, proposedTaxNumber: null }) }),
+      bound,
+    )
+    expect(removal?.pendingForeignChange).toMatchObject({ operation: 'remove', proposedCountryCode: null, proposedTaxNumber: null })
+    // KIM-D77: a lone proposed country is a change with an unknown number.
+    const lone = decodeTaxIdentityView(view({ ...foreign, pendingForeignChange: foreignChange({ proposedTaxNumber: null }) }), bound)
+    expect(lone?.pendingForeignChange?.proposedTaxNumber).toBeNull()
+    const last = decodeTaxIdentityView(view({ ...foreign, lastDecidedForeignChange: foreignChange({ ...decided, decisionNote: 'Belge görüldü' }) }), bound)
+    expect(last?.lastDecidedForeignChange).toMatchObject({ status: 'approved', decidedBy: 'checker', decisionNote: 'Belge görüldü' })
+  })
+
+  it('refuses a foreign request shape the server never sends', () => {
+    for (const malformed of [
+      foreignChange({ extra: true }),
+      foreignChange({ operation: 'replace' }),
+      foreignChange({ operation: 'remove' }),
+      foreignChange({ operation: 'change', proposedCountryCode: null, proposedTaxNumber: null }),
+      foreignChange({ operation: 'remove', proposedCountryCode: null, proposedTaxNumber: 'SENTETIK-1' }),
+      foreignChange({ proposedCountryCode: 'TR' }),
+      foreignChange({ proposedCountryCode: 'fr' }),
+      foreignChange({ currentCountryCode: 'TR' }),
+      foreignChange({ proposedTaxNumber: '1111111111' }),
+      foreignChange({ proposedTaxNumber: ' SENTETIK ' }),
+      foreignChange({ proposedTaxNumber: 'S'.repeat(51) }),
+      foreignChange({ proposedCountryCode: 'DE', proposedTaxNumber: 'SENTETIK-DE-1' }),
+      foreignChange({ proposedTaxNumber: null, proposedDuplicates: [OTHER_ROW] }),
+      foreignChange({ proposedDuplicates: [{ ...OTHER_ROW, partyId: PARTY }] }),
+      foreignChange({ decidedBy: 'checker' }),
+      foreignChange({ status: 'approved' }),
+      foreignChange({ id: 'not-a-uuid' }),
+    ]) {
+      expect(decodeTaxIdentityView(view({ ...foreign, pendingForeignChange: malformed }), bound)).toBeNull()
+    }
+    // A decided request is never the pending one, and the pending one is never the last decided.
+    expect(decodeTaxIdentityView(view({ ...foreign, pendingForeignChange: foreignChange(decided) }), bound)).toBeNull()
+    expect(decodeTaxIdentityView(view({ ...foreign, lastDecidedForeignChange: foreignChange() }), bound)).toBeNull()
+    // The new members are required, and no requester flag stands without a pending request.
+    expect(decodeTaxIdentityView(view({ pendingForeignChange: undefined }), bound)).toBeNull()
+    expect(decodeTaxIdentityView(view({ lastDecidedForeignChange: undefined }), bound)).toBeNull()
+    expect(
+      decodeTaxIdentityView(view({ viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false } }), bound),
+    ).toBeNull()
+    expect(
+      decodeTaxIdentityView(
+        view({ viewer: { canUpdate: true, canApprove: false, isRequesterOfPending: false, isRequesterOfPendingForeignChange: true } }),
+        bound,
+      ),
+    ).toBeNull()
+  })
+
+  it('sends the request and the decision to the foreign identity routes with the party version', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(null, { status: 204, headers: { [COUNTERPARTY_CONTRACT_HEADER]: COUNTERPARTY_CONTRACT_VERSION } }))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('navigator', { onLine: true })
+    const contract = { origin: '/api/v1', namespace: 'ns-foreign' }
+    resetContractReadiness()
+    beginContractRead(contract)
+    recordContractRead(contract, { status: 200, bodyValidated: true, ack: COUNTERPARTY_CONTRACT_VERSION })
+    const context = { companyId: COMPANY, idempotencyKey: 'key-1', contract }
+    await requestForeignTaxIdentityChange(context, PARTY, '7', 'remove', null, null, 'Kimlik yanlış cariye girilmiş')
+    await decideForeignTaxIdentityChange(context, PARTY, '7', '44444444-4444-4444-4444-444444444444', 'approve', null)
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][]
+    expect(calls.map(([url]) => url)).toEqual([
+      `/api/v1/counterparties/${PARTY}/foreign-tax-identity/change-request`,
+      `/api/v1/counterparties/${PARTY}/foreign-tax-identity/change-request/decision`,
+    ])
+    expect(calls.map(([, init]) => init.method)).toEqual(['PUT', 'PUT'])
+    expect(JSON.parse(calls[0][1].body as string)).toEqual({
+      expectedVersion: '7', operation: 'remove', countryCode: null, taxNumber: null, reason: 'Kimlik yanlış cariye girilmiş',
+    })
+    expect(JSON.parse(calls[1][1].body as string)).toEqual({
+      expectedVersion: '7', changeRequestId: '44444444-4444-4444-4444-444444444444', decision: 'approve', note: null,
+    })
+    resetContractReadiness()
   })
 })

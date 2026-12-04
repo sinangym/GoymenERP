@@ -120,3 +120,29 @@
   font-size: 0.85rem;
   margin: 0;
 }
+
+/* KIM-D80: the change / removal choice of a foreign identity request. */
+.choice {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.choice legend {
+  font-size: 0.85rem;
+  color: #1a2233;
+  padding: 0;
+  margin-bottom: 2px;
+}
+.choice label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.form .choice input {
+  width: auto;
+  padding: 0;
+  margin: 0;
+}

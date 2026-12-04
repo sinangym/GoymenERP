@@ -34,7 +34,10 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // output (cef5a4b6… -> 8ad96c97…).
         // KIM-D79: the single tax identity kind check (VKN/TCKN or foreign identity, never both); tenant filters
         // unchanged; value from the guard output (8ad96c97… -> 40f927d7…).
-        "40f927d7d59999f1187f4ab1810b80641469b9ceda43d15d34d72e85f8963475";
+        // P2-c3 (KIM-D80): the foreign tax identity change request set, its checks and the write guard's approved-change
+        // permit (the same save approves a matching request); tenant filters unchanged; value from guard_fingerprint.py
+        // (40f927d7… -> ee149a27…).
+        "ee149a2782cdbaf0a7ab7866c7abe86af2fc9781750b7a7a8556cefd348230be";
     private const string ReviewedCounterpartyPurchasingRecordPartyDisplaySourcePath =
         "src/backend/Modules/Counterparty/"
         + "GoymenERP.Modules.Counterparty.Infrastructure/Persistence/"

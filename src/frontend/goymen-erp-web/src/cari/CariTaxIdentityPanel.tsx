@@ -14,8 +14,10 @@
  *  - KIM-D73: with the update permission and NO stored foreign number, ENTER a foreign country + tax number "as the
  *    VKN": the same company's other cards carrying the pair are looked up first and shown as a WARNING that never
  *    blocks. KIM-D77: the country is required and the number optional (blank when unknown, never a placeholder); a card
- *    carrying a lone country may add its number here. A stored country or number is never changed here (its change
- *    needs a second person's approval).
+ *    carrying a lone country may add its number here. A stored country or number is never changed by that entry.
+ *  - KIM-D80 (P2-c3): with the update permission, REQUEST A CHANGE (a new country, with or without a number) or the
+ *    REMOVAL of the stored foreign identity, with a reason; a proposed pair is looked up first and a duplicate only
+ *    warns. Like the VKN request it waits until a DIFFERENT person with the approve permission DECIDES it.
  *
  * What is offered comes from the read's `viewer` block, measured by the server for this actor and company; the server
  * re-authorizes every command anyway. Every command carries one Idempotency-Key per attempt: an answer the client
@@ -32,12 +34,15 @@ import type { ContractContext } from './clientContract'
 import {
   KIND_LABEL,
   TAX_IDENTITY_TEXT as T,
+  FOREIGN_CHANGE_OPERATION,
   FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH,
   TAX_OFFICE_MAXIMUM_LENGTH,
   TAX_PROBLEM_CODE,
   checkForeignTaxIdentity,
   checkTaxIdentity,
   taxProblemCodeOf,
+  type ForeignChangeOperation,
+  type ForeignTaxChange,
   type TaxChange,
   type TaxDuplicate,
   type TaxIdentityView,
@@ -45,10 +50,12 @@ import {
 import {
   checkForeignTaxIdentityDuplicates,
   checkTaxIdentityDuplicates,
+  decideForeignTaxIdentityChange,
   decideTaxIdentityChange,
   enterForeignTaxIdentity,
   enterTaxIdentity,
   fetchTaxIdentity,
+  requestForeignTaxIdentityChange,
   requestTaxIdentityChange,
   updateTaxOffice,
 } from './taxIdentityApi'
@@ -99,8 +106,13 @@ const REFETCH_CODES = new Set<string>([
   TAX_PROBLEM_CODE.kindConflict,
 ])
 
-function refusalText(status: number, body: unknown): string {
+/** KIM-D80: the foreign identity request and its decision say the shared codes of the foreign identity. */
+const isForeignChangeOperation = (operation: FrozenTaxIdentityAttempt['operation']) =>
+  operation === 'foreign-request' || operation.startsWith('foreign-decide:')
+
+function refusalText(status: number, body: unknown, foreign: boolean): string {
   const code = taxProblemCodeOf(body)
+  if (code !== null && foreign && code in T.foreignRefusal) return T.foreignRefusal[code]
   if (code !== null && code in T.refusal) return T.refusal[code]
   if (status === 403) return T.forbidden
   return T.genericRefusal
@@ -113,7 +125,7 @@ function canRetryWithFreshView(attempt: FrozenTaxIdentityAttempt, view: TaxIdent
   // The current operation authority still fences the resend; the server
   // revalidates the two-person and version rules and returns the stored answer.
   return attempt.operation === 'enter' || attempt.operation === 'request' || attempt.operation === 'tax-office' ||
-    attempt.operation === 'foreign-enter'
+    attempt.operation === 'foreign-enter' || attempt.operation === 'foreign-request'
     ? view.viewer.canUpdate
     : view.viewer.canApprove
 }
@@ -231,7 +243,10 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
       attemptRef.current = idle
       setAttempt(idle)
       if (outcome.type === 'http') {
-        setNotice({ tone: 'error', text: refusalText(outcome.status, outcome.body) })
+        setNotice({
+          tone: 'error',
+          text: refusalText(outcome.status, outcome.body, isForeignChangeOperation(frozen.operation)),
+        })
         const code = taxProblemCodeOf(outcome.body)
         if (code !== null && REFETCH_CODES.has(code)) refresh()
         return false
@@ -312,6 +327,7 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
 
   const view = outcome.data
   const pending = view.pendingChange
+  const foreignPending = view.pendingForeignChange
   const retainedAttempt = attempt.phase === 'idle' ? null : attempt.snapshot.payload
   const retryAllowed = retainedAttempt !== null && canRetryWithFreshView(retainedAttempt, view)
   const visibleNotice = unresolved && retainedAttempt !== null
@@ -390,6 +406,31 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
         />
       ) : null}
 
+      {foreignPending !== null ? (
+        <ForeignPendingChange
+          key={`${foreignPending.id}:${formKey}`}
+          view={view}
+          change={foreignPending}
+          busy={attempt.phase === 'submitting'}
+          locked={unresolved}
+          onDecide={(decision, note) =>
+            run(
+              `foreign-decide:${foreignPending.id}`,
+              `foreign-decide:${foreignPending.id}:${decision}:${note ?? ''}:${view.version}`,
+              (context) =>
+                decideForeignTaxIdentityChange(context, partyId, view.version, foreignPending.id, decision, note),
+              decision === 'reject'
+                ? T.foreignRejected
+                : foreignPending.operation === FOREIGN_CHANGE_OPERATION.remove
+                  ? T.foreignRemovalApproved
+                  : T.foreignApproved,
+            )
+          }
+        />
+      ) : view.lastDecidedForeignChange !== null ? (
+        <ForeignLastDecision change={view.lastDecidedForeignChange} />
+      ) : null}
+
       {!view.viewer.canUpdate && unavailableUpdateText !== undefined ? <p>{unavailableUpdateText}</p> : null}
 
       {/* KIM-D79: one kind of tax identity per Cari; a foreign Cari takes no VKN/TCKN as a first entry. */}
@@ -454,25 +495,49 @@ export function CariTaxIdentityPanel({ partyId, companyId, namespace, contractCo
 
       {view.viewer.canUpdate && view.taxIdentityNumber !== null && view.foreignTaxCountryCode === null ? (
         <p className={styles.muted} data-state="tax-identity-kind-domestic">{T.kindNoteDomestic}</p>
-      ) : view.viewer.canUpdate && view.foreignTaxNumber === null ? (
-        <ForeignIdentityForm
-          key={`foreign:${formKey}`}
-          busy={attempt.phase === 'submitting'}
-          locked={unresolved}
-          partyId={partyId}
-          storedCountry={view.foreignTaxCountryCode}
-          probeDuplicates={probeForeignDuplicates}
-          onSend={(countryCode, taxNumber) =>
-            run(
-              'foreign-enter',
-              `foreign-enter:${countryCode}:${taxNumber ?? ''}:${view.version}`,
-              (context) => enterForeignTaxIdentity(context, partyId, view.version, countryCode, taxNumber),
-              T.foreignSaved,
-            )
-          }
-        />
-      ) : view.viewer.canUpdate ? (
-        <p className={styles.muted} data-state="foreign-tax-identity-change-note">{T.foreignChangeNote}</p>
+      ) : view.viewer.canUpdate && foreignPending === null ? (
+        <>
+          {view.foreignTaxNumber === null ? (
+            <ForeignIdentityForm
+              key={`foreign:${formKey}`}
+              busy={attempt.phase === 'submitting'}
+              locked={unresolved}
+              partyId={partyId}
+              storedCountry={view.foreignTaxCountryCode}
+              probeDuplicates={probeForeignDuplicates}
+              onSend={(countryCode, taxNumber) =>
+                run(
+                  'foreign-enter',
+                  `foreign-enter:${countryCode}:${taxNumber ?? ''}:${view.version}`,
+                  (context) => enterForeignTaxIdentity(context, partyId, view.version, countryCode, taxNumber),
+                  T.foreignSaved,
+                )
+              }
+            />
+          ) : null}
+          {/* KIM-D80: a stored foreign identity (a lone country included) changes or goes only by an approved request. */}
+          {view.foreignTaxCountryCode !== null ? (
+            <ForeignChangeRequest
+              key={`foreign-request:${formKey}`}
+              busy={attempt.phase === 'submitting'}
+              locked={unresolved}
+              partyId={partyId}
+              storedCountry={view.foreignTaxCountryCode}
+              storedNumber={view.foreignTaxNumber}
+              probeDuplicates={probeForeignDuplicates}
+              onSend={(operation, countryCode, taxNumber, reason) =>
+                run(
+                  'foreign-request',
+                  `foreign-request:${operation}:${countryCode ?? ''}:${taxNumber ?? ''}:${reason}:${view.version}`,
+                  (context) =>
+                    requestForeignTaxIdentityChange(
+                      context, partyId, view.version, operation, countryCode, taxNumber, reason),
+                  T.foreignRequested,
+                )
+              }
+            />
+          ) : null}
+        </>
       ) : null}
 
       {visibleNotice !== null ? (
@@ -548,10 +613,6 @@ function PendingChange({
   readonly locked: boolean
   readonly onDecide: (decision: 'approve' | 'reject', note: string | null) => Promise<boolean>
 }) {
-  const [note, setNote] = useState('')
-  const noteId = `tax-identity-note-${change.id}`
-  const mayDecide = view.viewer.canApprove && !view.viewer.isRequesterOfPending
-  const trimmed = note.trim()
   return (
     <div className={styles.pending} data-state="tax-identity-pending">
       <strong>{T.pendingTitle}</strong>
@@ -574,40 +635,150 @@ function PendingChange({
           state="tax-identity-proposed-duplicate"
         />
       ) : null}
-      {view.viewer.isRequesterOfPending ? (
-        <p className={styles.muted} data-state="tax-identity-own-request">
-          {T.pendingBySelf}
-        </p>
-      ) : mayDecide ? (
-        <>
-          <p className={styles.muted}>{T.pendingByOther}</p>
-          <div className={styles.form}>
-            <label htmlFor={noteId}>{T.noteLabel}</label>
-            <textarea id={noteId} value={note} maxLength={1000} rows={2} onChange={(e) => setNote(e.target.value)} />
-          </div>
-          <div className={styles.actions}>
-            <button
-              type="button"
-              className={styles.button}
-              disabled={busy || locked}
-              onClick={() => void onDecide('approve', trimmed.length > 0 ? trimmed : null)}
-            >
-              {T.approve}
-            </button>
-            <button
-              type="button"
-              className={styles.button}
-              disabled={busy || locked}
-              onClick={() => void onDecide('reject', trimmed.length > 0 ? trimmed : null)}
-            >
-              {T.reject}
-            </button>
-          </div>
-        </>
-      ) : (
-        <p className={styles.muted}>{T.pendingNoApprover}</p>
-      )}
+      <DecisionControls
+        noteId={`tax-identity-note-${change.id}`}
+        ownRequestState="tax-identity-own-request"
+        isRequester={view.viewer.isRequesterOfPending}
+        canApprove={view.viewer.canApprove}
+        noApproverText={T.pendingNoApprover}
+        busy={busy}
+        locked={locked}
+        onDecide={onDecide}
+      />
     </div>
+  )
+}
+
+/**
+ * The decision part of a pending request: the requester is told to wait for someone else, a different person with the
+ * approve permission gets the note and the two decisions, anyone else is told who decides.
+ */
+function DecisionControls({
+  noteId,
+  ownRequestState,
+  isRequester,
+  canApprove,
+  noApproverText,
+  busy,
+  locked,
+  onDecide,
+}: {
+  readonly noteId: string
+  readonly ownRequestState: string
+  readonly isRequester: boolean
+  readonly canApprove: boolean
+  readonly noApproverText: string
+  readonly busy: boolean
+  readonly locked: boolean
+  readonly onDecide: (decision: 'approve' | 'reject', note: string | null) => Promise<boolean>
+}) {
+  const [note, setNote] = useState('')
+  const trimmed = note.trim()
+  if (isRequester) {
+    return (
+      <p className={styles.muted} data-state={ownRequestState}>
+        {T.pendingBySelf}
+      </p>
+    )
+  }
+  if (!canApprove) return <p className={styles.muted}>{noApproverText}</p>
+  return (
+    <>
+      <p className={styles.muted}>{T.pendingByOther}</p>
+      <div className={styles.form}>
+        <label htmlFor={noteId}>{T.noteLabel}</label>
+        <textarea id={noteId} value={note} maxLength={1000} rows={2} onChange={(e) => setNote(e.target.value)} />
+      </div>
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={busy || locked}
+          onClick={() => void onDecide('approve', trimmed.length > 0 ? trimmed : null)}
+        >
+          {T.approve}
+        </button>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={busy || locked}
+          onClick={() => void onDecide('reject', trimmed.length > 0 ? trimmed : null)}
+        >
+          {T.reject}
+        </button>
+      </div>
+    </>
+  )
+}
+
+const foreignIdentityText = (countryCode: string, taxNumber: string | null) =>
+  `${countryCode} ${taxNumber ?? `(${T.foreignNumberUnknown})`}`
+
+/** KIM-D80: the pending foreign identity request; decided once by another person, as the VKN request. */
+function ForeignPendingChange({
+  view,
+  change,
+  busy,
+  locked,
+  onDecide,
+}: {
+  readonly view: TaxIdentityView
+  readonly change: ForeignTaxChange
+  readonly busy: boolean
+  readonly locked: boolean
+  readonly onDecide: (decision: 'approve' | 'reject', note: string | null) => Promise<boolean>
+}) {
+  return (
+    <div className={styles.pending} data-state="foreign-tax-identity-pending">
+      <strong>{T.foreignPendingTitle}</strong>
+      <dl>
+        <dt>{T.foreignPendingCurrent}</dt>
+        <dd>{foreignIdentityText(change.currentCountryCode, change.currentTaxNumber)}</dd>
+        <dt>{T.foreignPendingProposed}</dt>
+        <dd data-proposed-foreign-tax-identity={change.proposedCountryCode ?? FOREIGN_CHANGE_OPERATION.remove}>
+          {change.proposedCountryCode === null
+            ? T.foreignRemovalProposed
+            : foreignIdentityText(change.proposedCountryCode, change.proposedTaxNumber)}
+        </dd>
+        <dt>{T.pendingReason}</dt>
+        <dd>{change.reason}</dd>
+        <dt>{T.pendingRequestedAt}</dt>
+        <dd>{change.requestedAtUtc}</dd>
+      </dl>
+      {change.operation === FOREIGN_CHANGE_OPERATION.remove ? (
+        <p className={styles.muted} data-state="foreign-tax-identity-removal-note">{T.foreignRemovalNote}</p>
+      ) : null}
+      {change.proposedDuplicates.length > 0 ? (
+        <DuplicateWarning
+          title={T.foreignProposedDuplicateTitle}
+          duplicates={change.proposedDuplicates}
+          state="foreign-tax-identity-proposed-duplicate"
+        />
+      ) : null}
+      <DecisionControls
+        noteId={`foreign-tax-identity-note-${change.id}`}
+        ownRequestState="foreign-tax-identity-own-request"
+        isRequester={view.viewer.isRequesterOfPendingForeignChange}
+        canApprove={view.viewer.canApprove}
+        noApproverText={T.foreignPendingNoApprover}
+        busy={busy}
+        locked={locked}
+        onDecide={onDecide}
+      />
+    </div>
+  )
+}
+
+function ForeignLastDecision({ change }: { readonly change: ForeignTaxChange }) {
+  return (
+    <p className={styles.muted} data-state={`foreign-tax-identity-last-${change.status}`}>
+      {change.status === 'approved' ? T.foreignLastApproved : T.foreignLastRejected}:{' '}
+      {foreignIdentityText(change.currentCountryCode, change.currentTaxNumber)} →{' '}
+      {change.proposedCountryCode === null
+        ? T.foreignRemovalShort
+        : foreignIdentityText(change.proposedCountryCode, change.proposedTaxNumber)}
+      {change.decisionNote !== null ? ` (${change.decisionNote})` : ''}
+    </p>
   )
 }
 
@@ -761,6 +932,59 @@ function TaxOfficeForm({
 }
 
 /**
+ * The look-up of a foreign country + number in front of a send. A duplicate never blocks: it asks for one more, explicit
+ * click on the same pair; a failed look-up is said out loud and asks for the same click. `invalid` is the server refusing
+ * the pair itself.
+ */
+function useForeignDuplicateWarning(probeDuplicates: ForeignDuplicateProbe) {
+  const [warning, setWarning] = useState<{
+    readonly pair: string
+    readonly duplicates: readonly TaxDuplicate[] | null
+  } | null>(null)
+  const [checking, setChecking] = useState(false)
+  const check = async (countryCode: string, taxNumber: string): Promise<'send' | 'invalid' | 'wait'> => {
+    const pair = `${countryCode} ${taxNumber}`
+    if (warning !== null && warning.pair === pair) return 'send'
+    setChecking(true)
+    const outcome = await probeDuplicates(countryCode, taxNumber).finally(() => setChecking(false))
+    if (outcome.type === 'aborted') return 'wait'
+    if (outcome.type === 'http' && outcome.code === TAX_PROBLEM_CODE.validationFailed) return 'invalid'
+    if (outcome.type !== 'ok') {
+      setWarning({ pair, duplicates: null })
+      return 'wait'
+    }
+    if (outcome.data.duplicates.length > 0) {
+      setWarning({ pair, duplicates: outcome.data.duplicates })
+      return 'wait'
+    }
+    return 'send'
+  }
+  return { warning, checking, check, clear: () => setWarning(null) }
+}
+
+function ForeignCheckWarning({
+  warning,
+}: {
+  readonly warning: { readonly pair: string; readonly duplicates: readonly TaxDuplicate[] | null } | null
+}) {
+  if (warning === null) return null
+  if (warning.duplicates === null) {
+    return (
+      <div className={styles.warning} role="status" data-state="foreign-tax-identity-check-failed">
+        <p>{FOREIGN_CHECK_FAILED}</p>
+      </div>
+    )
+  }
+  return (
+    <DuplicateWarning
+      title={T.foreignDuplicateTitle}
+      duplicates={warning.duplicates}
+      state="foreign-tax-identity-duplicate-before-save"
+    />
+  )
+}
+
+/**
  * KIM-D73 with KIM-D77: the country (required) and, when known, the number, checked as the server stores them; with a
  * number the same company's other cards carrying the pair are looked up first (a country alone warns about nothing). A
  * warning never blocks: it asks for one more, explicit click; a failed look-up is said out loud and asks for the same
@@ -788,11 +1012,7 @@ function ForeignIdentityForm({
   const [fieldError, setFieldError] = useState<{ readonly field: 'country' | 'number'; readonly message: string } | null>(
     null,
   )
-  const [warning, setWarning] = useState<{
-    readonly pair: string
-    readonly duplicates: readonly TaxDuplicate[] | null
-  } | null>(null)
-  const [checking, setChecking] = useState(false)
+  const pairCheck = useForeignDuplicateWarning(probeDuplicates)
   const countryId = `foreign-tax-country-${partyId}`
   const numberId = `foreign-tax-number-${partyId}`
   if (!open) {
@@ -807,19 +1027,19 @@ function ForeignIdentityForm({
   const edit = (apply: () => void) => {
     apply()
     setFieldError(null)
-    setWarning(null)
+    pairCheck.clear()
   }
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const check = checkForeignTaxIdentity(storedCountry ?? country, number)
     if (!check.ok) {
       setFieldError({ field: check.field, message: check.message })
-      setWarning(null)
+      pairCheck.clear()
       return
     }
     if (storedCountry !== null && check.taxNumber === null) {
       setFieldError({ field: 'number', message: T.foreignNumberRequired })
-      setWarning(null)
+      pairCheck.clear()
       return
     }
     setFieldError(null)
@@ -827,25 +1047,12 @@ function ForeignIdentityForm({
       await onSend(check.countryCode, null)
       return
     }
-    const pair = `${check.countryCode} ${check.taxNumber}`
-    if (warning === null || warning.pair !== pair) {
-      setChecking(true)
-      const outcome = await probeDuplicates(check.countryCode, check.taxNumber).finally(() => setChecking(false))
-      if (outcome.type === 'aborted') return
-      if (outcome.type === 'http' && outcome.code === TAX_PROBLEM_CODE.validationFailed) {
-        setFieldError({ field: 'country', message: T.foreignInvalid })
-        return
-      }
-      if (outcome.type !== 'ok') {
-        setWarning({ pair, duplicates: null })
-        return
-      }
-      if (outcome.data.duplicates.length > 0) {
-        setWarning({ pair, duplicates: outcome.data.duplicates })
-        return
-      }
+    const verdict = await pairCheck.check(check.countryCode, check.taxNumber)
+    if (verdict === 'invalid') {
+      setFieldError({ field: 'country', message: T.foreignInvalid })
+      return
     }
-    await onSend(check.countryCode, check.taxNumber)
+    if (verdict === 'send') await onSend(check.countryCode, check.taxNumber)
   }
   const countryError = fieldError?.field === 'country' ? fieldError.message : null
   const numberError = fieldError?.field === 'number' ? fieldError.message : null
@@ -890,24 +1097,14 @@ function ForeignIdentityForm({
           {numberError}
         </p>
       ) : null}
-      {warning === null ? null : warning.duplicates === null ? (
-        <div className={styles.warning} role="status" data-state="foreign-tax-identity-check-failed">
-          <p>{FOREIGN_CHECK_FAILED}</p>
-        </div>
-      ) : (
-        <DuplicateWarning
-          title={T.foreignDuplicateTitle}
-          duplicates={warning.duplicates}
-          state="foreign-tax-identity-duplicate-before-save"
-        />
-      )}
+      <ForeignCheckWarning warning={pairCheck.warning} />
       <div className={styles.actions}>
-        <button type="submit" className={styles.button} disabled={busy || locked || checking}>
-          {checking
+        <button type="submit" className={styles.button} disabled={busy || locked || pairCheck.checking}>
+          {pairCheck.checking
             ? T.checking
             : busy
               ? T.sending
-              : warning !== null
+              : pairCheck.warning !== null
                 ? T.saveAnyway
                 : storedCountry === null
                   ? T.foreignSave
@@ -923,6 +1120,202 @@ function ForeignIdentityForm({
 
 const FOREIGN_CHECK_FAILED =
   'Mükerrer kontrolü yapılamadı. Kimliği yine de kaydedebilirsiniz; kayıttan sonra kart uyarıyı gösterir.'
+
+type ForeignRequestField = 'country' | 'number' | 'reason'
+
+/**
+ * KIM-D80: the request to change (a new country, with or without a number) or remove the stored foreign identity, with
+ * a required reason. The proposal is checked as the server stores it, a proposal equal to the stored identity never
+ * leaves the form, and a proposed pair is looked up first (a duplicate only warns). Collapsed until opened.
+ */
+function ForeignChangeRequest({
+  busy,
+  locked,
+  partyId,
+  storedCountry,
+  storedNumber,
+  probeDuplicates,
+  onSend,
+}: {
+  readonly busy: boolean
+  readonly locked: boolean
+  readonly partyId: string
+  readonly storedCountry: string
+  readonly storedNumber: string | null
+  readonly probeDuplicates: ForeignDuplicateProbe
+  readonly onSend: (
+    operation: ForeignChangeOperation,
+    countryCode: string | null,
+    taxNumber: string | null,
+    reason: string,
+  ) => Promise<boolean>
+}) {
+  const [open, setOpen] = useState(false)
+  const [operation, setOperation] = useState<ForeignChangeOperation>(FOREIGN_CHANGE_OPERATION.change)
+  const [country, setCountry] = useState(storedCountry)
+  const [number, setNumber] = useState(storedNumber ?? '')
+  const [reason, setReason] = useState('')
+  const [fieldError, setFieldError] = useState<{ readonly field: ForeignRequestField; readonly message: string } | null>(
+    null,
+  )
+  const pairCheck = useForeignDuplicateWarning(probeDuplicates)
+  const baseId = `foreign-tax-request-${partyId}`
+  if (!open) {
+    return (
+      <div className={styles.actions}>
+        <p className={styles.muted} data-state="foreign-tax-identity-change-note">{T.foreignChangeNote}</p>
+        <button type="button" className={styles.button} disabled={locked} onClick={() => setOpen(true)}>
+          {T.foreignRequestOpen}
+        </button>
+      </div>
+    )
+  }
+  const edit = (apply: () => void) => {
+    apply()
+    setFieldError(null)
+    pairCheck.clear()
+  }
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const trimmedReason = reason.trim()
+    if (trimmedReason.length === 0 || trimmedReason.length > 1000) {
+      setFieldError({ field: 'reason', message: T.reasonRequired })
+      return
+    }
+    if (operation === FOREIGN_CHANGE_OPERATION.remove) {
+      setFieldError(null)
+      await onSend(FOREIGN_CHANGE_OPERATION.remove, null, null, trimmedReason)
+      return
+    }
+    const check = checkForeignTaxIdentity(country, number)
+    if (!check.ok) {
+      setFieldError({ field: check.field, message: check.message })
+      pairCheck.clear()
+      return
+    }
+    if (check.countryCode === storedCountry && check.taxNumber === storedNumber) {
+      setFieldError({ field: 'country', message: T.foreignUnchanged })
+      pairCheck.clear()
+      return
+    }
+    setFieldError(null)
+    if (check.taxNumber !== null) {
+      const verdict = await pairCheck.check(check.countryCode, check.taxNumber)
+      if (verdict === 'invalid') {
+        setFieldError({ field: 'country', message: T.foreignInvalid })
+        return
+      }
+      if (verdict === 'wait') return
+    }
+    await onSend(FOREIGN_CHANGE_OPERATION.change, check.countryCode, check.taxNumber, trimmedReason)
+  }
+  const errorOf = (field: ForeignRequestField) => (fieldError?.field === field ? fieldError.message : null)
+  const countryId = `${baseId}-country`
+  const numberId = `${baseId}-number`
+  const reasonId = `${baseId}-reason`
+  return (
+    <form
+      className={styles.form}
+      onSubmit={(event) => void submit(event)}
+      noValidate
+      data-state="foreign-tax-identity-change-form"
+    >
+      <p className={styles.muted}>{T.foreignChangeNote}</p>
+      <fieldset className={styles.choice}>
+        <legend>{T.foreignOperationLegend}</legend>
+        <label>
+          <input
+            type="radio"
+            name={`${baseId}-operation`}
+            value={FOREIGN_CHANGE_OPERATION.change}
+            checked={operation === FOREIGN_CHANGE_OPERATION.change}
+            onChange={() => edit(() => setOperation(FOREIGN_CHANGE_OPERATION.change))}
+          />
+          {T.foreignOperationChange}
+        </label>
+        <label>
+          <input
+            type="radio"
+            name={`${baseId}-operation`}
+            value={FOREIGN_CHANGE_OPERATION.remove}
+            checked={operation === FOREIGN_CHANGE_OPERATION.remove}
+            onChange={() => edit(() => setOperation(FOREIGN_CHANGE_OPERATION.remove))}
+          />
+          {T.foreignOperationRemove}
+        </label>
+      </fieldset>
+      {operation === FOREIGN_CHANGE_OPERATION.change ? (
+        <>
+          <label htmlFor={countryId}>{T.foreignProposedCountryLabel}</label>
+          <input
+            id={countryId}
+            autoComplete="off"
+            maxLength={8}
+            value={country}
+            aria-invalid={errorOf('country') !== null}
+            aria-describedby={errorOf('country') !== null ? `${countryId}-error` : undefined}
+            onChange={(e) => edit(() => setCountry(e.target.value))}
+          />
+          {errorOf('country') !== null ? (
+            <p id={`${countryId}-error`} className={styles.error} role="alert">
+              {errorOf('country')}
+            </p>
+          ) : null}
+          <label htmlFor={numberId}>{T.foreignProposedNumberLabel}</label>
+          <input
+            id={numberId}
+            autoComplete="off"
+            maxLength={FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH + 16}
+            value={number}
+            aria-invalid={errorOf('number') !== null}
+            aria-describedby={errorOf('number') !== null ? `${numberId}-error` : undefined}
+            onChange={(e) => edit(() => setNumber(e.target.value))}
+          />
+          {errorOf('number') !== null ? (
+            <p id={`${numberId}-error`} className={styles.error} role="alert">
+              {errorOf('number')}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className={styles.muted} data-state="foreign-tax-identity-removal-note">{T.foreignRemovalNote}</p>
+      )}
+      <label htmlFor={reasonId}>{T.reasonLabel}</label>
+      <textarea
+        id={reasonId}
+        value={reason}
+        rows={2}
+        maxLength={1000}
+        aria-invalid={errorOf('reason') !== null}
+        aria-describedby={errorOf('reason') !== null ? `${reasonId}-error` : undefined}
+        onChange={(e) => {
+          setReason(e.target.value)
+          if (fieldError?.field === 'reason') setFieldError(null)
+        }}
+      />
+      {errorOf('reason') !== null ? (
+        <p id={`${reasonId}-error`} className={styles.error} role="alert">
+          {errorOf('reason')}
+        </p>
+      ) : null}
+      {operation === FOREIGN_CHANGE_OPERATION.change ? <ForeignCheckWarning warning={pairCheck.warning} /> : null}
+      <div className={styles.actions}>
+        <button type="submit" className={styles.button} disabled={busy || locked || pairCheck.checking}>
+          {pairCheck.checking
+            ? T.checking
+            : busy
+              ? T.sending
+              : pairCheck.warning !== null && operation === FOREIGN_CHANGE_OPERATION.change
+                ? T.sendAnyway
+                : T.sendRequest}
+        </button>
+        <button type="button" className={styles.button} disabled={busy || locked} onClick={() => setOpen(false)}>
+          {T.cancel}
+        </button>
+      </div>
+    </form>
+  )
+}
 
 function ChangeRequest({
   busy,
