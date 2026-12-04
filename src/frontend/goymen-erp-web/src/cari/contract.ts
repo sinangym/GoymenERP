@@ -322,6 +322,11 @@ export const PROBLEM_CODE = {
    * resent WITH the acknowledgement is a new request the server evaluates afresh.
    */
   deactivationWarningAcknowledgementRequired: 'deactivation_warning_acknowledgement_required',
+  /**
+   * KIM-D72: the Mikro code is already held by another Cari account of the same company. A STORED terminal 409 of the
+   * integration code command, so it is known here: only a known code lets the transport verify a lost answer's replay.
+   */
+  integrationCodeTaken: 'integration_code_taken',
 } as const
 
 export type ProblemCode = (typeof PROBLEM_CODE)[keyof typeof PROBLEM_CODE]

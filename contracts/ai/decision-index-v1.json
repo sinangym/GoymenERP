@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "f7cd8402153ed0854d3b78fb2a3c3a7434b60338ee286045c35b73ea31870553",
+ "source_set_sha256": "cd29a121235f11a8093272d7ec789f6e5fd802dbf99532d153ca3b79df0992dc",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -931,9 +931,24 @@
    "sha256": "6991e02f8ea3570f288d70c2f276ec1e65f1876f0de34b460b8df1b6894dd052"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_CARI_KART.md",
+   "kind": "sinan_kararlari",
+   "sha256": "f8a08cfaa1d55463accb316678626ddc7028435d961a8584b32e124bde6dc991"
+  },
+  {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_VERGI_DAIRESI.md",
    "kind": "sinan_kararlari",
    "sha256": "2316624f6c96f90018faa240c388ed9aa645e04ce484f0c8619898ee19e478a1"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM.md",
+   "kind": "sinan_kararlari",
+   "sha256": "da1bf88fad40c87f8fa79e57915cc87dfd38b13f43a6a95b4c12b367f6df5fdb"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK.md",
+   "kind": "sinan_kararlari",
+   "sha256": "66bcade990958c23dabf50bfe81bfc5cd233a0e0fa8dbc55f094476db647b3d2"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -951,11 +966,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1571,
+  "record_count": 1586,
   "conflict_count": 0,
   "ambiguous_relation_count": 25,
   "status_counts": {
-   "kilitli": 1542,
+   "kilitli": 1557,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -964,16 +979,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1426,
+   "sinan_karari": 1441,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 219,
-  "masked_record_count": 219,
+  "personal_data_candidate_count": 220,
+  "masked_record_count": 220,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1334,
-   "yerel_kalir": 237
+   "bulut_uygun_aday": 1348,
+   "yerel_kalir": 238
   }
  },
  "records": [
@@ -50281,6 +50296,95 @@
    "has_conflict": false
   },
   {
+   "id": "KIM-D72",
+   "kind": "sinan_karari",
+   "title": "Mikro cari kodunun kartta düzenlenmesi",
+   "text": "Seçili şirketin cari hesabındaki Mikro cari kodu kartta doğrudan (ikinci kişi onayı olmadan) girilir, değiştirilir veya silinir; her gerçek değişiklik audit'lenir. Bunun için ayrı izin kaydedilir: `counterparty.accounts.integration-code.update`; temel cari düzenleme izni bunu açmaz. Kod şirket içinde tekildir: aynı kod aynı şirketin başka carisinde varsa kayıt reddedilir (409 `integration_code_taken`). İzin yalnız kaydedilir; bir role, persona veya kullanıcıya verilmesi [KİŞİ] kararıdır. Uygulama ayrıntısı (geri alınabilir): değer kırpılır, boş değer silme sayılır, en çok 128 karakter, kontrol karakteri içermez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_CARI_KART kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_CARI_KART.md",
+    "line": 22
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mikro cari kodunun kartta düzenlenmesi",
+    "affected": "Cari kartı (C-03), `PUT /api/v1/counterparties/{partyId}/integration-code`, shell kontrol yeteneği `cari.accounts.integration-code.update`, rol/yetki taslağı (kayıtlı, rol önerisi yok)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D73",
+   "kind": "sinan_karari",
+   "title": "Yurt dışı vergi kimliğinin kartta girilmesi ve değiştirilmesi",
+   "text": "VKN/TCKN kuralının yurt dışı karşılığıdır. Carinin yurt dışı vergi kimliği yokken ülke + numara, vergi kimliği güncelleme izni ve cari okuma izniyle kartta doğrudan girilir (audit'li). Kayıtlı yurt dışı kimlik bu yolla değiştirilemez veya silinemez (409 `foreign_tax_identity_change_requires_approval`); değişikliği ikinci bir yetkilinin onayını gerektirir. Aynı ülke + numara seçili şirketin başka cari kartında varsa uyarı gösterilir; kayıt engellenmez. Uygulama ayrıntısı (geri alınabilir): audit kaydında numaranın yalnız son dört karakteri okunur; ülke kodu büyük harfe çevrilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_CARI_KART kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_CARI_KART.md",
+    "line": 23
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Yurt dışı vergi kimliğinin kartta girilmesi ve değiştirilmesi",
+    "affected": "Cari kartı vergi/kimlik bölümü, `PUT /api/v1/counterparties/{partyId}/foreign-tax-identity`, `POST /api/v1/counterparties/foreign-tax-identity/duplicates`, okuma `foreignDuplicates`"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D74",
+   "kind": "sinan_karari",
+   "title": "Elle oluşturmada yurt dışı kimlik",
+   "text": "Hızlı oluşturma ve cari oluşturma ekranında \"Yurt içi VKN/TCKN\" veya \"Yurt dışı (ülke + numara)\" seçilir; ikisi birden girilemez. Aynı ülke + numara seçili şirketin başka carisinde varsa uyarı gösterilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_CARI_KART kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_CARI_KART.md",
+    "line": 24
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Elle oluşturmada yurt dışı kimlik",
+    "affected": "Cari oluşturma ve hızlı oluşturma ekranları, atomik oluşturma komutu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
    "id": "KIM-D75",
    "kind": "sinan_karari",
    "title": "Vergi dairesinin düzeyi ve düzenleme izni (KIM-D62'deki çelişkinin kapanışı)",
@@ -50330,6 +50434,369 @@
     "affected": "P2-c3 PR'ı (yurt dışı kimlik değişiklik talebi ve onayı)"
    },
    "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ALS-D140",
+   "kind": "sinan_karari",
+   "title": "Karma siparişte satır onayı (YOL-D72, ALS-D129)",
+   "text": "Onaycı satır türüne göre belirlenir. Stok/hammadde satırını Satın Alma Müdürü onaylar. Sarf, bakım ve depo satırını ALS-D136'daki bölüm sorumlusu onaylar (üretim/depo için Operasyon Müdürü). Yatırım/bütçe dışı satırı GM onaylar. Limit üstü onaylar ALS-D136'daki gibidir; limitler Ayarlar'dadır. Sipariş, satırların hepsi karara bağlanınca yürür; reddedilen satır siparişten düşer. Hazırlayan kendi satırını onaylayamaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM.md",
+    "line": 28
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Karma siparişte satır onayı (YOL-D72, ALS-D129)",
+    "affected": "Satınalma onay rotaları (İP-15)"
+   },
+   "references": [
+    "ALS-D136"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D144",
+   "kind": "sinan_karari",
+   "title": "Tedarikçi avansının mahsubu (YOL-D72, ALS-D50)",
+   "text": "Avans tedarikçi carisinde açık kalem olarak durur. Aynı siparişe/proformaya bağlı fatura kaydedilince sistem mahsubu önerir; muhasebe onaylar. Kısmi mahsup mümkündür. Mahsup edilmeyen avans yaşlandırmada görünür. Mahsup yeni para hareketi üretmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM.md",
+    "line": 29
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Tedarikçi avansının mahsubu (YOL-D72, ALS-D50)",
+    "affected": "Finans avans ve cari kapama (İP-15, İP-17)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D145",
+   "kind": "sinan_karari",
+   "title": "Masraf merkezi / proje boyutu (YOL-D72)",
+   "text": "Masraf merkezi şirket bazında Ayarlar'da iki seviyelidir: bölüm (Üretim, Depo, Satış, Satınalma, Finans/Muhasebe, Yönetim, Bakım) ve altında hat/tesis. Gider satırında zorunlu, stok alımında boştur. Proje ayrı ve isteğe bağlı bir alandır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM.md",
+    "line": 30
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Masraf merkezi / proje boyutu (YOL-D72)",
+    "affected": "Ayarlar, satınalma ve gider satırları, Mikro aktarımı (İP-15, İP-17)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D146",
+   "kind": "sinan_karari",
+   "title": "Demirbaş / sabit kıymet kartı (YOL-D72)",
+   "text": "Kart alanları: demirbaş no, ad, sınıf/grup, şirket, tesis/lokasyon, sorumlu kişi, alış faturası bağı, alış tarihi ve tutarı, seri no, durum (kullanımda / arızalı / elden çıkarılmış). Amortisman ve resmî defter Mikro'da kalır (YOL-D3); kartta amortisman alanı yoktur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM.md",
+    "line": 31
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Demirbaş / sabit kıymet kartı (YOL-D72)",
+    "affected": "Demirbaş kartı (İP-15)"
+   },
+   "references": [
+    "YOL-D3"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D147",
+   "kind": "sinan_karari",
+   "title": "Müşteri çekinin cirosu (FNS-D8)",
+   "text": "Ciro tek kayıttır. Müşteri borcu ve tedarikçi borcu ciro anında çek tutarı kadar kapanır; ikinci para hareketi oluşmaz. Çek karşılıksız dönerse iki kapama da ters kayıtla açılır ve tedarikçi rücu eder.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM.md",
+    "line": 32
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Müşteri çekinin cirosu (FNS-D8)",
+    "affected": "Finans çek/senet (`CustomerInstrumentV1` ciro), cari kapama"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "FNS-D148",
+   "kind": "sinan_karari",
+   "title": "Verilen çek/senet (FNS-D8)",
+   "text": "Kendi çek/senedimiz verildiğinde tedarikçi borcu kapanır. Çek \"verilen çekler\" listesinde vadesiyle izlenir. Vade günü banka çıkışı kaydedilir ve nakit planı vadeyi görür. İade veya karşılıksız durumda tedarikçi borcu ters kayıtla açılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM.md",
+    "line": 33
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Verilen çek/senet (FNS-D8)",
+    "affected": "Finans verilen çek/senet, nakit planı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "SAT-D481",
+   "kind": "sinan_karari",
+   "title": "Kg dışı satırın stoktan kaynak planı (KIM-D66, izlenebilirlik P15-03)",
+   "text": "Uzun üründe adet/metre fiyatlı satır stoktan satırın biriminde (etiket/paket adedi veya metre) ayrılır. Kg, etiketlerin gerçek kg'ından gelir ve risk, maliyet ve sevk için yanında tutulur. Kg fiyatlı satır kg ile ayrılır. Aynı ton iki satıra ayrılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM.md",
+    "line": 34
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kg dışı satırın stoktan kaynak planı (KIM-D66, izlenebilirlik P15-03)",
+    "affected": "Satış kaynak planı, stok tahsisi (İP-18)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D77",
+   "kind": "sinan_karari",
+   "title": "Yurt dışı vergi numarası (KIM-D65 ve KIM-D63'ü netleştirir)",
+   "text": "Yurt dışı caride ülke zorunludur; ülkenin vergi/şirket numarası isteğe bağlıdır. Yabancı numara alanına yer tutucu (KIM-D65 listesi, ör. 1111111111) yazılamaz; bilinmeyen numara boş kalır. Numara varsa resmî belgede alıcı bölümüne yazılır. Belgenin VKN alanı senaryoya göre belge anında üretilir: ihracat e-Faturasında Gümrük ve Ticaret Bakanlığı VKN'si, yurt dışı alıcıya e-Arşivde 2222222222. KIM-D63'ün resmî belge ve ödeme kapısı yurt dışı caride ülkeyi yeterli sayar. Aynı ülke + numara başka kartta varsa uyarı verilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM kullanıcı kararı tablosu",
+   "effective_date": "2026-12-03",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-03_YOL_D72_CEK_BIRIM.md",
+    "line": 35
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Yurt dışı vergi numarası (KIM-D65 ve KIM-D63'ü netleştirir)",
+    "affected": "Cari kartı ve oluşturma (KIM-D73/D74), açılış partisi, e-Belge katmanı (İP-23)"
+   },
+   "references": [
+    "KIM-D65",
+    "KIM-D63"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D78",
+   "kind": "sinan_karari",
+   "title": "Kayıtlı tek başına ülkeye numara eklemek (KIM-D73 ve KIM-D77'yi netleştirir)",
+   "text": "Yurt dışı caride yalnız ülke kayıtlıyken aynı ülkeye numara eklemek ilk giriş sayılır: vergi kimliği güncelleme izni ve cari okuma izniyle kartta doğrudan yapılır, audit'lenir, ikinci kişi onayı istemez. Kayıtlı numarayı ya da ülkeyi değiştirmek veya kaldırmak ilk giriş değildir; KIM-D80'deki onaylı akışa gider.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK.md",
+    "line": 32
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kayıtlı tek başına ülkeye numara eklemek (KIM-D73 ve KIM-D77'yi netleştirir)",
+    "affected": "`PUT /api/v1/counterparties/{partyId}/foreign-tax-identity`, cari kartı yurt dışı kimlik formu"
+   },
+   "references": [
+    "KIM-D80"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D79",
+   "kind": "sinan_karari",
+   "title": "Tek vergi kimliği türü",
+   "text": "Bir cari ya yurt içi VKN/TCKN ya da yurt dışı kimlik (ülke + isteğe bağlı numara) taşır; ikisi birlikte bulunamaz. Fatura ve mükerrer kontrolü tek kimliğe bakar. Kural kartta ilk girişte, elle oluşturmada (KIM-D74) ve cari açılış dosyasında uygulanır: VKN/TCKN'si olan cariye yurt dışı kimlik, yurt dışı kimliği olan cariye VKN/TCKN ilk giriş olarak yazılamaz; açılış dosyasında aynı cari için ikisini birlikte veren satır aktarılmaz. Uygulama ayrıntısı (geri alınabilir): ret kodu `409 tax_identity_kind_conflict`, açılış satırı sorunu `tax_identity_kind_conflict`.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK.md",
+    "line": 33
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Tek vergi kimliği türü",
+    "affected": "Cari aggregate'i, vergi kimliği ve yurt dışı kimlik komutları, cari açılış partisi, cari kartı, elle oluşturma ekranları (P2-c2b)"
+   },
+   "references": [
+    "KIM-D74"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D80",
+   "kind": "sinan_karari",
+   "title": "Kayıtlı yurt dışı kimliğin onaylı değişim akışının kapsamı (KIM-D73, KIM-D76)",
+   "text": "Onaylı akış kayıtlı yurt dışı kimliği değiştirmeyi ve kaldırmayı kapsar; ikisinde de talep eden gerekçe yazmak zorundadır. Talebi hazırlayan onaylayamaz. Onay izni KIM-D76'daki `counterparty.parties.tax-identity.approve` iznidir. Dayanak belge zorunlu değildir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK.md",
+    "line": 34
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kayıtlı yurt dışı kimliğin onaylı değişim akışının kapsamı (KIM-D73, KIM-D76)",
+    "affected": "P2-c3 PR'ı (yurt dışı kimlik değişiklik talebi ve onayı)"
+   },
+   "references": [
+    "KIM-D76"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D81",
+   "kind": "sinan_karari",
+   "title": "Cari açılış dosyasında yer tutucu yabancı numara (KIM-D65, KIM-D77)",
+   "text": "Açılış dosyasında yabancı numara alanındaki yer tutucu (KIM-D65 listesi, ör. 1111111111) boş sayılır: satır engellenmez, uyarı verilir ve cari yalnız ülkeyle aktarılır. Yer tutucu hiçbir carinin numarası olarak saklanmaz; mükerrer kontrolüne girmez. Ülkesi olmayan satırda numara yine ülkesiz numara sorunudur. Uygulama ayrıntısı (geri alınabilir): uyarı kodu `foreign_tax_number_placeholder_ignored`.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK.md",
+    "line": 35
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Cari açılış dosyasında yer tutucu yabancı numara (KIM-D65, KIM-D77)",
+    "affected": "Cari açılış partisi önizleme ve uygulama"
+   },
+   "references": [
+    "KIM-D65"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",

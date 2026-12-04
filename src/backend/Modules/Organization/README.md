@@ -104,6 +104,11 @@ only the Organization consumer completes the lifecycle. Dispatcher/production ac
 partition an idempotency key. Fresh group authority fences every owner read and replay. Its owner write proof
 binds company, actor and transaction; ordinary direct company creation, journal mutation and deletion remain closed.
 This deliberate global-key read scope requires K3 review rather than an automatic tenant-bypass allowlist entry.
+Same-key attempts are serialized on a transaction-owned `sp_getapplock` (Exclusive, 30 s,
+`goymen:organization:company-opening-key:<key hash>`) taken first in the opening transaction, so a second attempt
+reads the key only after the first transaction ended and replays its committed terminal. Without it the deadlock loser
+read the key outside any transaction; under RCSI that read missed a winner that had not committed and answered 503.
+A refused lock is 503 and writes nothing.
 
 EF-generated `20261116205304_AddAuthorizedCompanyOpening` creates only the journal (DDL-only Up, no seed).
 Down first refuses with **THROW 51948** while any terminal history exists. The group setup UI has its own server

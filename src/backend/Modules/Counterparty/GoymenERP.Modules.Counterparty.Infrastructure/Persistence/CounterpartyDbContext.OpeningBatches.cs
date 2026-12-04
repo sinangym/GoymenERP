@@ -104,6 +104,22 @@ internal sealed class CounterpartyPartySourceIdentityRow
 
 public sealed partial class CounterpartyDbContext
 {
+    /// <summary>
+    /// A line's text facts. KIM-D77: a foreign number never comes without a country; the country alone (number unknown) is
+    /// allowed.
+    /// </summary>
+    internal const string OpeningBatchLineTextCheck =
+        "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN(LTRIM(RTRIM([LegalName]))) > 0 "
+        + "AND ([TaxOffice] IS NULL OR [TaxIdentityNumber] IS NOT NULL) "
+        + "AND ([ForeignTaxNumber] IS NULL OR [ForeignTaxCountryCode] IS NOT NULL)";
+
+    /// <summary>The line's text facts as they stood before KIM-D77: both foreign identity columns or neither.</summary>
+    internal const string OpeningBatchLineTextPairCheck =
+        "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN(LTRIM(RTRIM([LegalName]))) > 0 "
+        + "AND ([TaxOffice] IS NULL OR [TaxIdentityNumber] IS NOT NULL) "
+        + "AND (([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) "
+        + "OR ([ForeignTaxCountryCode] IS NOT NULL AND [ForeignTaxNumber] IS NOT NULL))";
+
     internal const string OpeningBatchStateCheck =
         "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [LineCount] > 0 AND [GroupCount] > 0 "
         + "AND [CreateCount] >= 0 AND [LinkCount] >= 0 AND [MapCount] >= 0 AND [WarningCount] >= 0 "
@@ -152,11 +168,7 @@ public sealed partial class CounterpartyDbContext
                 + "AND [PartyKind] IN (1, 2) AND [Roles] BETWEEN 1 AND 15 "
                 + "AND [PartyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [AccountId] <> '00000000-0000-0000-0000-000000000000'");
-            table.HasCheckConstraint("CK_OpeningBatchLines_Text",
-                "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN(LTRIM(RTRIM([LegalName]))) > 0 "
-                + "AND ([TaxOffice] IS NULL OR [TaxIdentityNumber] IS NOT NULL) "
-                + "AND (([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) "
-                + "OR ([ForeignTaxCountryCode] IS NOT NULL AND [ForeignTaxNumber] IS NOT NULL))");
+            table.HasCheckConstraint("CK_OpeningBatchLines_Text", OpeningBatchLineTextCheck);
             table.HasCheckConstraint("CK_OpeningBatchLines_TaxIdentityNumber",
                 TaxIdentityNumberFormatSql("TaxIdentityNumber", nullable: true));
         });

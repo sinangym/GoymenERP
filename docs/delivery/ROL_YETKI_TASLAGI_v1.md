@@ -13,7 +13,7 @@
 
 ## 29 Kasım 2026 hizmet kabul kontrolü eki
 
-Kayıtlı izin sayısı 318, Critical sayısı 17'dir. ALS-D133 kapsamında `purchasing.unordered-service-control.decide` yalnız şirket kapsamındaki bağımsız ihtiyaç/teslim kontrolüdür. İlgili bölümün gerçek yetkilisi insan tarafından atanır; hiçbir rol veya kişiye otomatik öneri/grant verilmez. Kabulü kaydeden kendi kontrolünü yapamaz; kontrol kısmi faturalar için tekrar istenmez.
+Kayıtlı izin sayısı 319, Critical sayısı 17'dir. ALS-D133 kapsamında `purchasing.unordered-service-control.decide` yalnız şirket kapsamındaki bağımsız ihtiyaç/teslim kontrolüdür. İlgili bölümün gerçek yetkilisi insan tarafından atanır; hiçbir rol veya kişiye otomatik öneri/grant verilmez. Kabulü kaydeden kendi kontrolünü yapamaz; kontrol kısmi faturalar için tekrar istenmez.
 
 ## 29 Kasım 2026 C7 eki
 
@@ -228,7 +228,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `identity.assignments.read` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | IK | IK | Critical. Aday: Sistem Yöneticisi. |
 | `identity.users.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | ÖNERİ | Kullanıcı yönetimi sistem yönetimidir (SAT-D190: GM almaz). Kayıtta Critical değil. |
 
-### Cari (17 izin)
+### Cari (18 izin)
 
 | İzin | GM | SAT | SATM | ALM | ALMM | OPM | DEPO | KNT | UPL | UOP | KAL | FIN | FINM | MUH | MUHM | SYS | Durum | Gerekçe |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -249,6 +249,7 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `counterparty.party-ibans.manage` | · | · | · | · | · | · | · | · | · | · | · | + | · | · | · | · | ÖNERİ | ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz. |
 | `counterparty.parties.group-company-link.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | + | · | ÖNERİ | ROL-D24: yalnız rol taslağı önerisi; hiçbir role/seed veya kişiye atanmaz. |
 | `counterparty.opening-batches.approve` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | YOL-D51: cari açılış dosyasının toplu onayı; hazırlayan ≠ onaylayan. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır. |
+| `counterparty.accounts.integration-code.update` | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | YOK | KIM-D72: Mikro (muhasebe programı) cari kodunu karttan doğrudan değiştirme; temel cari düzenleme izni bunu açmaz. Kayıtlı; rol önerisi yok, persona ataması Sinan kararıdır. |
 
 ### counterparties (2 izin)
 

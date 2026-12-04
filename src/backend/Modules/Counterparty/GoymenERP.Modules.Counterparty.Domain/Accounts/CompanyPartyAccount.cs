@@ -5,6 +5,9 @@ public sealed class CompanyPartyAccount
     private const PartyRole KnownRoles =
         PartyRole.Customer | PartyRole.Supplier | PartyRole.Tolling | PartyRole.Service;
 
+    /// <summary>KIM-D60: the integration code column's width.</summary>
+    public const int ExternalIntegrationCodeMaximumLength = 128;
+
     private CompanyPartyAccount()
     {
     }
@@ -23,7 +26,7 @@ public sealed class CompanyPartyAccount
         ExternalIntegrationCode = NormalizeOptionalText(
             externalIntegrationCode,
             nameof(externalIntegrationCode),
-            128);
+            ExternalIntegrationCodeMaximumLength);
         var now = DateTimeOffset.UtcNow;
         CreatedAtUtc = now;
         UpdatedAtUtc = now;
@@ -97,19 +100,25 @@ public sealed class CompanyPartyAccount
         return true;
     }
 
-    public void SetExternalIntegrationCode(string? externalIntegrationCode)
+    /// <summary>
+    /// KIM-D60/KIM-D72: sets, replaces or (with null or blank) clears the integration (accounting program) code. False when
+    /// the stored value is unchanged (no version move). Uniqueness in the company is the caller's check plus the filtered
+    /// unique index.
+    /// </summary>
+    public bool SetExternalIntegrationCode(string? externalIntegrationCode)
     {
         var normalized = NormalizeOptionalText(
             externalIntegrationCode,
             nameof(externalIntegrationCode),
-            128);
+            ExternalIntegrationCodeMaximumLength);
         if (string.Equals(ExternalIntegrationCode, normalized, StringComparison.Ordinal))
         {
-            return;
+            return false;
         }
 
         ExternalIntegrationCode = normalized;
         Touch(DateTimeOffset.UtcNow);
+        return true;
     }
 
     public void Deactivate()

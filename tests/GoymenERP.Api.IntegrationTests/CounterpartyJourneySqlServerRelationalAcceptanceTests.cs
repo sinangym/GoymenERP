@@ -61,7 +61,7 @@ public sealed class CounterpartyJourneySqlServerRelationalAcceptanceTests(ITestO
             var listItemA = AssertSingleListItem(pageA, partyId, code, TestCompanyIds.CompanyA);
             Assert.Equal(accountA.GetProperty("id").GetGuid(),
                 listItemA.GetProperty("companyAccounts")[0].GetProperty("id").GetGuid());
-            var detailA = await GetJsonAsync(companyA, detailRoute);
+            var detailA = await GetJsonAsync(companyA, detailRoute, cardDetail: true);
             AssertIdentity(detailA, partyId, code, JsonValueKind.String);
             Assert.Equal(accountA.GetProperty("id").GetGuid(),
                 AssertSingleAccount(detailA, TestCompanyIds.CompanyA, JsonValueKind.String)
@@ -100,14 +100,14 @@ public sealed class CounterpartyJourneySqlServerRelationalAcceptanceTests(ITestO
 
             var pageB = await GetJsonAsync(companyB, listRoute);
             AssertSingleListItem(pageB, partyId, code, TestCompanyIds.CompanyB);
-            var detailB = await GetJsonAsync(companyB, detailRoute);
+            var detailB = await GetJsonAsync(companyB, detailRoute, cardDetail: true);
             AssertIdentity(detailB, partyId, code, JsonValueKind.String);
             Assert.Equal(accountB.GetProperty("id").GetGuid(),
                 AssertSingleAccount(detailB, TestCompanyIds.CompanyB, JsonValueKind.String)
                     .GetProperty("id").GetGuid());
             AssertEmptyPage(await GetJsonAsync(companyB, candidateRoute), hasCount: false);
             AssertSingleListItem(await GetJsonAsync(companyA, listRoute), partyId, code, TestCompanyIds.CompanyA);
-            var accountAAfterLink = AssertSingleAccount(await GetJsonAsync(companyA, detailRoute),
+            var accountAAfterLink = AssertSingleAccount(await GetJsonAsync(companyA, detailRoute, cardDetail: true),
                 TestCompanyIds.CompanyA, JsonValueKind.String);
             Assert.Equal(accountA.GetProperty("id").GetGuid(), accountAAfterLink.GetProperty("id").GetGuid());
             Assert.Equal(accountA.GetProperty("roles").GetInt32(), accountAAfterLink.GetProperty("roles").GetInt32());
@@ -115,7 +115,7 @@ public sealed class CounterpartyJourneySqlServerRelationalAcceptanceTests(ITestO
 
             using var group = factory.CreateClient();
             group.DefaultRequestHeaders.Add("X-Development-User", TestUsers.GroupAdmin);
-            var groupDetail = await GetJsonAsync(group, detailRoute);
+            var groupDetail = await GetJsonAsync(group, detailRoute, cardDetail: true);
             AssertIdentity(groupDetail, partyId, code, JsonValueKind.String);
             var groupAccounts = groupDetail.GetProperty("companyAccounts").EnumerateArray().ToArray();
             Assert.Equal(2, groupAccounts.Length);
@@ -147,23 +147,39 @@ public sealed class CounterpartyJourneySqlServerRelationalAcceptanceTests(ITestO
         }
     }
 
-    private async Task<JsonElement> GetJsonAsync(HttpClient client, string route)
+    private async Task<JsonElement> GetJsonAsync(HttpClient client, string route, bool cardDetail = false)
     {
         using var response = await client.GetAsync(route);
-        var result = await ReadJsonAsync(response, HttpStatusCode.OK);
+        var result = await ReadJsonAsync(response, HttpStatusCode.OK, cardDetail);
         Assert.True(response.Headers.CacheControl?.Private);
         Assert.True(response.Headers.CacheControl?.NoStore);
         return result;
     }
 
-    private async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response, HttpStatusCode expected)
+    /// <summary>
+    /// Lists, candidates, command results and problems never carry integration codes. KIM-D60 (Sinan 2026-12-02)
+    /// shows the code on the Cari card (<paramref name="cardDetail"/>): every visible account carries the field, and
+    /// this journey opens its accounts without a code.
+    /// </summary>
+    private async Task<JsonElement> ReadJsonAsync(
+        HttpResponseMessage response, HttpStatusCode expected, bool cardDetail = false)
     {
         var body = await response.Content.ReadAsStringAsync();
         // Only synthetic fixture responses are recorded; no authorization or connection headers.
         output.WriteLine($"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri?.PathAndQuery} -> {(int)response.StatusCode}\n{body}");
         Assert.Equal(expected, response.StatusCode);
-        Assert.DoesNotContain("externalIntegrationCode", body, StringComparison.Ordinal);
+        if (!cardDetail)
+        {
+            Assert.DoesNotContain("externalIntegrationCode", body, StringComparison.Ordinal);
+        }
+
         using var document = JsonDocument.Parse(body);
+        if (cardDetail)
+        {
+            Assert.All(document.RootElement.GetProperty("companyAccounts").EnumerateArray(), account =>
+                Assert.Equal(JsonValueKind.Null, account.GetProperty("externalIntegrationCode").ValueKind));
+        }
+
         return document.RootElement.Clone();
     }
 

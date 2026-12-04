@@ -408,7 +408,9 @@ internal static class C01E2eStagedDeclarations
                     or CounterpartyShellCapabilityProvider.PartyMergeCapabilityId
                     // P2-c (Counterparty 1.10): the opening batch screens are closed too; neither envelope is about opening data.
                     or CounterpartyShellCapabilityProvider.OpeningBatchPrepareCapabilityId
-                    or CounterpartyShellCapabilityProvider.OpeningBatchApproveCapabilityId => declaration with
+                    or CounterpartyShellCapabilityProvider.OpeningBatchApproveCapabilityId
+                    // KIM-D72 (Counterparty 1.11): the integration code control is closed too; neither envelope edits it.
+                    or CounterpartyShellCapabilityProvider.IntegrationCodeUpdateCapabilityId => declaration with
                 {
                     ImplementationAvailable = false,
                 },

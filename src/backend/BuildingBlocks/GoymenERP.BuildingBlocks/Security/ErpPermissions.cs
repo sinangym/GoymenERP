@@ -159,6 +159,17 @@ public static class ErpPermissions
     public const string CounterpartyOpeningBatchesApprove = "counterparty.opening-batches.approve";
 
     /// <summary>
+    /// KIM-D72 (Sinan, 2026-12-03, Issue #1189 7376170493): set, change or clear the accounting program (Mikro) Cari code
+    /// (KIM-D60's integration code) on a Cari card's account in the active company, directly and audited, unique in the
+    /// company (a code another account holds is refused). The Counterparty owner's name
+    /// (CounterpartyIntegrationCodePermissionsV1). Registered, not granted: no role, seed or user receives it here; the
+    /// decision names the accounting specialist as the intended holder and the grant is a human gate. Company-wide only,
+    /// as every Counterparty name. Not Critical. Deliberately not counterparty.parties.update.basic, so existing basic-edit
+    /// grants are not widened.
+    /// </summary>
+    public const string CounterpartyAccountsIntegrationCodeUpdate = "counterparty.accounts.integration-code.update";
+
+    /// <summary>
     /// The narrow operational product-selection read (K-1(a), Sinan's decision relayed in Business
     /// #66 5719251344; registration asked for in 5720016574 §3). Registering the name makes it
     /// KNOWN, not granted: no role and no user receives it here, and an actor without an explicit
@@ -1918,6 +1929,7 @@ public static class ErpPermissions
             CounterpartyPartyIbansRead,
             CounterpartyPartyIbansManage,
             CounterpartyOpeningBatchesApprove,
+            CounterpartyAccountsIntegrationCodeUpdate,
             ProductOperationalSelectionRead,
             ProductPriceListsRead,
             ProductPriceListsWrite,
@@ -2253,6 +2265,7 @@ public static class ErpPermissions
             CounterpartyPartyIbansRead,
             CounterpartyPartyIbansManage,
             CounterpartyOpeningBatchesApprove,
+            CounterpartyAccountsIntegrationCodeUpdate,
             ProductOperationalSelectionRead,
             ProductPriceListsRead,
             ProductPriceListsWrite,

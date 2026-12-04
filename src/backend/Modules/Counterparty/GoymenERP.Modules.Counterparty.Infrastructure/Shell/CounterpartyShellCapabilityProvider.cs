@@ -7,7 +7,7 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Shell;
 public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/CARI";
-    public const string OwnerContractVersion = "1.10";
+    public const string OwnerContractVersion = "1.11";
     public const string ListCapabilityId = "cari.parties.list";
     public const string ListRouteId = "cari.list";
     public const string ListRoutePath = "/cari";
@@ -53,6 +53,14 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
     public const string OpeningBatchApproveRouteId = "cari.opening-batches.approve";
     public const string OpeningBatchApproveRoutePath = "/cari/acilis/toplu-onaylar";
     public const string OpeningBatchApproveScreenId = "CARI-OPEN-BATCH-APPROVE";
+
+    /// <summary>
+    /// KIM-D72 (Counterparty 1.11): a control inside the C-03 detail. <c>cari.accounts.integration-code.update</c> shows
+    /// the edit form of the accounting program (Mikro) Cari code on the active company's account; it needs
+    /// <c>counterparty.accounts.integration-code.update</c> (registered, held by nobody until a human grants it) and
+    /// <c>counterparty.parties.read</c>. A declaration grants nothing; the API re-checks each permission per request.
+    /// </summary>
+    public const string IntegrationCodeUpdateCapabilityId = "cari.accounts.integration-code.update";
 
     public string Owner => OwnerId;
 
@@ -136,6 +144,16 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
                 CapabilityId = PartyIbansReadCapabilityId,
                 ParentCapabilityId = DetailCapabilityId,
                 RequiredPermissions = [ErpPermissions.CounterpartyPartiesRead, ErpPermissions.CounterpartyPartyIbansRead],
+            },
+            detail with
+            {
+                CapabilityId = IntegrationCodeUpdateCapabilityId,
+                ParentCapabilityId = DetailCapabilityId,
+                RequiredPermissions =
+                [
+                    ErpPermissions.CounterpartyPartiesRead,
+                    ErpPermissions.CounterpartyAccountsIntegrationCodeUpdate,
+                ],
             },
             detail with
             {

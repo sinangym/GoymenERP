@@ -22,6 +22,19 @@ import { ALL_SALES, COMPANY_A, HARNESS_USER_ID, installFetch, json, renderSalesA
 import { FINANCE_CAPABILITY } from '../finance/capabilities'
 import { CAPABILITY } from '../shell/capabilities'
 
+/**
+ * The notice reads `T.submitting` from the click until the answer arrives, and `findByTestId` resolves on that first
+ * text. Read the notice only once it has left the submitting text, so a slow run never asserts the in-flight state.
+ */
+async function settledNotice(scope: HTMLElement): Promise<string | null> {
+  let text: string | null = null
+  await waitFor(() => {
+    text = within(scope).getByTestId('sales-risk-exception-notice').textContent
+    expect(text).not.toBe(T.submitting)
+  })
+  return text
+}
+
 const DRAFT = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 const SHIPMENT = 'e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1'
 const PATH = `/satis/siparisler/${DRAFT}`
@@ -225,7 +238,7 @@ describe('S-04 single-shipment risk exceptions (API-07)', () => {
 
     fireEvent.change(within(decision).getByLabelText(T.rejectionReason), { target: { value: ' SENTETIK risk çok yüksek ' } })
     fireEvent.click(within(decision).getByRole('button', { name: T.reject }))
-    expect((await within(section).findByTestId('sales-risk-exception-notice')).textContent)
+    expect(await settledNotice(section))
       .toContain(T.problem.sales_risk_exception_self_decision)
     const post = exceptionCalls(harness.calls).find((call) => call.method === 'POST')
     expect(post?.url).toMatch(/\/risk-exceptions\/1\/rejection$/)
@@ -295,7 +308,7 @@ describe('S-04 risk exception withdrawal and retries (EK56 SAT-D284/D286)', () =
     renderSalesApp(PATH)
     const again = await panel()
     fireEvent.click(within(await within(again).findByTestId('sales-risk-exception-1-withdrawal')).getByRole('button', { name: T.withdraw }))
-    expect((await within(again).findByTestId('sales-risk-exception-notice')).textContent)
+    expect(await settledNotice(again))
       .toBe(`${T.problem.sales_risk_exception_not_requester} · ${T.supportCode('corr-risk-exception-1')}`)
     expect(within(again).queryByTestId('sales-risk-exception-retry')).toBeNull()
   })
@@ -312,7 +325,7 @@ describe('S-04 risk exception withdrawal and retries (EK56 SAT-D284/D286)', () =
     fireEvent.change(within(form).getByLabelText(T.shipment), { target: { value: SHIPMENT } })
     fireEvent.change(within(form).getByLabelText(T.reason), { target: { value: 'r' } })
     fireEvent.click(within(form).getByRole('button', { name: T.request }))
-    expect((await within(section).findByTestId('sales-risk-exception-notice')).textContent)
+    expect(await settledNotice(section))
       .toContain(T.problem.sales_risk_exception_within_limit)
     expect(within(section).queryByTestId('sales-risk-exception-retry')).toBeNull()
     expect((within(form).getByRole('button', { name: T.request }) as HTMLButtonElement).disabled).toBe(false)
@@ -335,7 +348,7 @@ describe('S-04 risk exception withdrawal and retries (EK56 SAT-D284/D286)', () =
     fireEvent.change(within(form).getByLabelText(T.reason), { target: { value: 'SENTETIK müşteri ödeme sözü verdi' } })
     fireEvent.click(within(form).getByRole('button', { name: T.request }))
 
-    expect((await within(section).findByTestId('sales-risk-exception-notice')).textContent)
+    expect(await settledNotice(section))
       .toBe(`${T.retryPending} · ${T.supportCode('corr-gateway')}`)
     expect((within(form).getByRole('button', { name: T.request }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(within(section).getByTestId('sales-risk-exception-retry'))
@@ -358,7 +371,7 @@ describe('S-04 risk exception withdrawal and retries (EK56 SAT-D284/D286)', () =
     fireEvent.change(within(form).getByLabelText(T.shipment), { target: { value: SHIPMENT } })
     fireEvent.change(within(form).getByLabelText(T.reason), { target: { value: 'r' } })
     fireEvent.click(within(form).getByRole('button', { name: T.request }))
-    expect((await within(section).findByTestId('sales-risk-exception-notice')).textContent).toContain(T.serviceUnavailable)
+    expect(await settledNotice(section)).toContain(T.serviceUnavailable)
     expect(within(section).queryByTestId('sales-risk-exception-retry')).toBeNull()
   })
 })

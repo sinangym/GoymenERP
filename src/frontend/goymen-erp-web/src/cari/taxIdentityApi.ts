@@ -13,10 +13,12 @@ import { API_BASE, contractRequestHeader } from './clientContract'
 import { putVersionedCommand, type CommandContext, type CommandOutcome, type ReplayableFailures } from './commandApi'
 import {
   TAX_PROBLEM_CODE,
+  decodeForeignTaxDuplicateCheck,
   decodeTaxDuplicateCheck,
   decodeTaxIdentityView,
   taxIdentityPath,
   taxProblemCodeOf,
+  type ForeignTaxDuplicateCheck,
   type TaxDuplicateCheck,
   type TaxIdentityView,
 } from './taxIdentity'
@@ -153,7 +155,7 @@ export function enterTaxIdentity(
     expectedVersion,
     { taxIdentityNumber },
     signal,
-    replayable(TAX_PROBLEM_CODE.requiresApproval),
+    replayable(TAX_PROBLEM_CODE.requiresApproval, TAX_PROBLEM_CODE.kindConflict),
   )
 }
 
@@ -194,6 +196,24 @@ export function decideTaxIdentityChange(
   )
 }
 
+/** KIM-D62: set, change or clear (null) the tax office; `expectedVersion` is the PARTY version of the read. */
+export function updateTaxOffice(
+  context: CommandContext,
+  partyId: string,
+  expectedVersion: string,
+  taxOffice: string | null,
+  signal?: AbortSignal,
+): Promise<CommandOutcome<null>> {
+  return putVersionedCommand(
+    `/counterparties/${encodeURIComponent(partyId)}/tax-office`,
+    context,
+    expectedVersion,
+    { taxOffice },
+    signal,
+    replayable(TAX_PROBLEM_CODE.taxOfficeRequiresTaxIdentity),
+  )
+}
+
 /** Native pre-create warning read; no Party id exists and no card is selected or linked. */
 export function checkCreateTaxIdentityDuplicates(companyId:string,number:string,signal?:AbortSignal):Promise<TaxReadOutcome<TaxDuplicateCheck>> {
   return postJson('/counterparties/tax-identity/duplicates',companyId,{taxIdentityNumber:number},raw=>{
@@ -203,4 +223,45 @@ export function checkCreateTaxIdentityDuplicates(companyId:string,number:string,
     return result!==null && result.duplicates.length<=20 && new Set(result.duplicates.map(row=>row.partyId.toLowerCase())).size===result.duplicates.length
       && result.duplicates.every(row=>row.partyId.length===36)?result:null
   },signal)
+}
+
+/**
+ * KIM-D73 warning read for a foreign country + number (on the card before saving, or before a party exists): other
+ * cards of the selected company carrying the same pair. The pair travels only in the JSON body.
+ */
+export function checkForeignTaxIdentityDuplicates(
+  companyId: string,
+  countryCode: string,
+  taxNumber: string,
+  signal?: AbortSignal,
+): Promise<TaxReadOutcome<ForeignTaxDuplicateCheck>> {
+  return postJson(
+    '/counterparties/foreign-tax-identity/duplicates',
+    companyId,
+    { countryCode, taxNumber },
+    (raw) => decodeForeignTaxDuplicateCheck(raw, { countryCode, taxNumber }),
+    signal,
+  )
+}
+
+/**
+ * KIM-D73 first entry while the party carries no foreign number; `expectedVersion` is the PARTY version of the read.
+ * KIM-D77: `taxNumber` is null when unknown (the country alone), and may later be added to the stored country.
+ */
+export function enterForeignTaxIdentity(
+  context: CommandContext,
+  partyId: string,
+  expectedVersion: string,
+  countryCode: string,
+  taxNumber: string | null,
+  signal?: AbortSignal,
+): Promise<CommandOutcome<null>> {
+  return putVersionedCommand(
+    `/counterparties/${encodeURIComponent(partyId)}/foreign-tax-identity`,
+    context,
+    expectedVersion,
+    { countryCode, taxNumber },
+    signal,
+    replayable(TAX_PROBLEM_CODE.foreignRequiresApproval, TAX_PROBLEM_CODE.kindConflict),
+  )
 }

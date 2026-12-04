@@ -29,7 +29,7 @@ public sealed class CounterpartyPurchasingPartyAccountPortTests
     [InlineData(PartyRole.None, false, false)]
     public async Task V2_exposes_the_actual_tolling_flag_and_order_specific_terms_without_a_party_default(PartyRole roles, bool supplier, bool tolling)
     {
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, roles, true, "7")));
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, roles, true, "7", null)));
         var answer = await ((IPurchasingPartyAccountPortV2)Port(owner)).GetAuthorizedAsync(Party, Account);
         var account = Assert.IsType<PurchasingPartyAccountV2>(answer.Account);
         Assert.Equal(PurchasingPartyAccountOutcomeV1.Found, answer.Outcome);
@@ -43,13 +43,13 @@ public sealed class CounterpartyPurchasingPartyAccountPortTests
     [Fact]
     public async Task V2_keeps_foreign_accounts_hidden_and_refuses_lost_company_access_or_changed_actor_before_releasing_role_flags()
     {
-        var foreign = new Owner(Detail(new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Tolling, true, "1")));
+        var foreign = new Owner(Detail(new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Tolling, true, "1", null)));
         Assert.Equal(new PurchasingPartyAccountAnswerV2(PurchasingPartyAccountOutcomeV1.NotFound, null),
             await ((IPurchasingPartyAccountPortV2)Port(foreign)).GetAuthorizedAsync(Party, Account));
         foreach (var changeActor in new[] { false, true })
         {
             var user = new User(Company); var company = Context(Company);
-            var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Tolling, true, "1")))
+            var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Tolling, true, "1", null)))
             { DuringRead = () => { if (changeActor) user.SwapTo("SENTETIK-other"); else user.Revoke(); } };
             var port = (IPurchasingPartyAccountPortV2)new CounterpartyPurchasingPartyAccountPortV1(company, user, owner);
             Assert.Equal(new PurchasingPartyAccountAnswerV2(PurchasingPartyAccountOutcomeV1.Denied, null),
@@ -71,7 +71,7 @@ public sealed class CounterpartyPurchasingPartyAccountPortTests
     public async Task The_partys_own_account_in_the_server_company_is_found_with_the_owners_facts(PartyRole roles,
         bool supplier)
     {
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, roles, false, "7")));
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, roles, false, "7", null)));
 
         var answer = await Port(owner).GetAuthorizedAsync(Party, Account);
 
@@ -83,8 +83,8 @@ public sealed class CounterpartyPurchasingPartyAccountPortTests
     [Fact]
     public async Task An_account_of_the_party_in_another_company_or_another_account_is_not_found()
     {
-        var elsewhere = new Owner(Detail(new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Customer, true, "1")));
-        var another = new Owner(Detail(new CounterpartyDetailAccountView(Guid.NewGuid(), Company, PartyRole.Customer, true, "1")));
+        var elsewhere = new Owner(Detail(new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Customer, true, "1", null)));
+        var another = new Owner(Detail(new CounterpartyDetailAccountView(Guid.NewGuid(), Company, PartyRole.Customer, true, "1", null)));
 
         Assert.Equal(new PurchasingPartyAccountAnswerV1(PurchasingPartyAccountOutcomeV1.NotFound, null),
             await Port(elsewhere).GetAuthorizedAsync(Party, Account));
@@ -113,7 +113,7 @@ public sealed class CounterpartyPurchasingPartyAccountPortTests
     [Fact]
     public async Task Without_a_usable_context_or_ids_nothing_is_read()
     {
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1")));
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null)));
         var unresolved = new CounterpartyPurchasingPartyAccountPortV1(new CompanyContext(), new User(Company), owner);
         var foreign = new CounterpartyPurchasingPartyAccountPortV1(Context(Company), new User(OtherCompany), owner);
 
@@ -135,7 +135,7 @@ public sealed class CounterpartyPurchasingPartyAccountPortTests
     public async Task A_company_the_caller_lost_while_the_owner_answered_releases_nothing()
     {
         var user = new User(Company);
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1")))
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null)))
         {
             DuringRead = () => user.Revoke(),
         };
@@ -153,7 +153,7 @@ public sealed class CounterpartyPurchasingPartyAccountPortTests
     public async Task An_actor_swapped_while_the_owner_answered_releases_nothing()
     {
         var user = new User(Company);
-        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1")))
+        var owner = new Owner(Detail(new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "1", null)))
         {
             DuringRead = () => user.SwapTo("synthetic-purchasing-other-buyer"),
         };

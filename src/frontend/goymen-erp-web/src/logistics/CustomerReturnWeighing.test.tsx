@@ -67,6 +67,27 @@ it('keeps its original weighing id, version and key through unknown remount and 
   expect(sent[0]!.body).toEqual(sent[1]!.body); expect(sent[0]!.headers['Idempotency-Key']).toBe(sent[1]!.headers['Idempotency-Key'])
 })
 
+it('sends a restored retry clicked in the same commit that shows it, before any passive effect could run', async () => {
+  // CI shard 4 (2026-12-04): under load the restored retry was clicked before the hook marked itself mounted, and the
+  // click was dropped without a request. The observer clicks as soon as the button is in the DOM.
+  Object.assign(IDENTITY, { authenticationSessionBinding: 'SENTETIK-weigh-session' }); let posts = 0
+  const calls = installFetch({ capabilities: caps, respond: (url, init) => {
+    if (!url.includes(path)) return undefined
+    const request = JSON.parse(String(init?.body)) as RecordCustomerReturnWeighingV1
+    return ++posts === 1 ? problem(503) : json(measured(request, true), 200, { 'Idempotency-Replayed': 'true', 'Idempotency-Original-Correlation-Id': 'original' })
+  } }); mount(); const form = await fill(); fireEvent.click(within(form).getByRole('button', { name: T.weighingRecord })); await screen.findByText(T.unknown)
+  cleanup(); let clicked = false
+  const observer = new MutationObserver(() => {
+    const button = screen.queryByRole('button', { name: T.retry })
+    if (button !== null && !clicked) { clicked = true; fireEvent.click(button) }
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  try { mount(); await waitFor(() => expect(clicked).toBe(true)) } finally { observer.disconnect() }
+  expect(await screen.findByText(T.weighingReplay)).toBeTruthy()
+  const sent = calls.filter(call => call.url.includes(path)); expect(sent).toHaveLength(2)
+  expect(sent[0]!.headers['Idempotency-Key']).toBe(sent[1]!.headers['Idempotency-Key'])
+})
+
 it('does not restore an unresolved command from another authenticated session', async () => {
   Object.assign(IDENTITY, { authenticationSessionBinding: 'SENTETIK-original-session' })
   const calls = installFetch({ capabilities: caps, respond: url => url.includes(path) ? problem(503) : undefined })

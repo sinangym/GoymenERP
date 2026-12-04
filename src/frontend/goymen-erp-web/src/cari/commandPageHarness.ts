@@ -102,6 +102,7 @@ export function mutationView(over: Record<string, unknown> = {}) {
         roles: PARTY_ROLE_FLAG.Customer | PARTY_ROLE_FLAG.Supplier,
         isActive: true,
         version: '1',
+        externalIntegrationCode: null,
       },
     ],
     ...over,
@@ -111,7 +112,7 @@ export function mutationView(over: Record<string, unknown> = {}) {
 /** The same Party linked into B: same id/code, only the B account. */
 export function linkedView(roles: number = PARTY_ROLE_FLAG.Supplier, over: Record<string, unknown> = {}) {
   return mutationView({
-    companyAccounts: [{ id: ACC_B, companyId: B_ID, roles, isActive: true, version: '1' }],
+    companyAccounts: [{ id: ACC_B, companyId: B_ID, roles, isActive: true, version: '1', externalIntegrationCode: null }],
     ...over,
   })
 }

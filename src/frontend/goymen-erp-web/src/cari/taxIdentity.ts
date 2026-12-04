@@ -29,6 +29,11 @@ export const TAX_PROBLEM_CODE = {
   changeNotPending: 'tax_identity_change_not_pending',
   changeStale: 'tax_identity_change_stale',
   selfDecision: 'tax_identity_self_decision',
+  taxOfficeRequiresTaxIdentity: 'tax_office_requires_tax_identity',
+  /** KIM-D73: a stored foreign identity is never replaced by the first-entry command. */
+  foreignRequiresApproval: 'foreign_tax_identity_change_requires_approval',
+  /** KIM-D79: the party carries the other kind of tax identity (VKN/TCKN or foreign). */
+  kindConflict: 'tax_identity_kind_conflict',
   versionConflict: 'version_conflict',
   notFound: 'not_found',
   idempotencyConflict: 'idempotency_conflict',
@@ -115,6 +120,63 @@ export interface TaxIdentityView {
     readonly canApprove: boolean
     readonly isRequesterOfPending: boolean
   }
+  /** KIM-D62: the party's tax office, or null; changed directly with the update permission. */
+  readonly taxOffice: string | null
+  /**
+   * KIM-D65/KIM-D77: a foreign Cari's country (ISO alpha-2, never TR) and, when known, its tax number; never a number
+   * without a country, both null for a domestic Cari.
+   */
+  readonly foreignTaxCountryCode: string | null
+  readonly foreignTaxNumber: string | null
+  /** KIM-D73: other cards of the ACTIVE company carrying the same country + number (a warning; empty without a number). */
+  readonly foreignDuplicates: readonly TaxDuplicate[]
+}
+
+/** The longest tax office the server stores (Party.TaxOfficeMaximumLength). */
+export const TAX_OFFICE_MAXIMUM_LENGTH = 100
+/** The longest foreign tax number the server stores (Party.ForeignTaxNumberMaximumLength). */
+export const FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH = 50
+
+const isStoredText = (value: unknown, maximum: number): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= maximum && value === value.trim() &&
+  !/\p{Cc}/u.test(value)
+
+/** KIM-D73: the probe's answer for a foreign country + number, as the party would store it. */
+export interface ForeignTaxDuplicateCheck {
+  readonly countryCode: string
+  readonly taxNumber: string
+  readonly duplicates: readonly TaxDuplicate[]
+}
+
+export type ForeignTaxIdentityCheck =
+  | { readonly ok: true; readonly countryCode: string; readonly taxNumber: string | null }
+  | { readonly ok: false; readonly field: 'country' | 'number'; readonly message: string }
+
+/** KIM-D65/KIM-D77: numbers that stand in for a buyer on a document; never a Cari's (foreign) tax number. */
+export const TAX_IDENTITY_PLACEHOLDERS: readonly string[] = ['1111111111', '2222222222', '11111111111']
+
+/**
+ * KIM-D73 with KIM-D77, the server's own rule (`Party.NormalizeForeignTaxIdentity`): the country is required, two Latin
+ * letters other than TR (upper-cased); the number is optional (blank = unknown, sent as null), trimmed, at most 50
+ * characters, no control character and never a placeholder. The client check only saves a round trip; the server
+ * refuses on its own (`validation_failed`).
+ */
+export function checkForeignTaxIdentity(country: string, number: string): ForeignTaxIdentityCheck {
+  const countryCode = country.trim().toUpperCase()
+  const taxNumber = number.trim()
+  if (countryCode === '') return { ok: false, field: 'country', message: TAX_IDENTITY_TEXT.foreignCountryRequired }
+  if (!/^[A-Z]{2}$/.test(countryCode) || countryCode === 'TR') {
+    return { ok: false, field: 'country', message: TAX_IDENTITY_TEXT.foreignCountryInvalid }
+  }
+  if (taxNumber === '') return { ok: true, countryCode, taxNumber: null }
+  if (taxNumber.length > FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH) {
+    return { ok: false, field: 'number', message: TAX_IDENTITY_TEXT.foreignNumberTooLong }
+  }
+  if (/\p{Cc}/u.test(taxNumber)) return { ok: false, field: 'number', message: TAX_IDENTITY_TEXT.foreignNumberControl }
+  if (TAX_IDENTITY_PLACEHOLDERS.includes(taxNumber)) {
+    return { ok: false, field: 'number', message: TAX_IDENTITY_TEXT.foreignNumberPlaceholder }
+  }
+  return { ok: true, countryCode, taxNumber }
 }
 
 export interface TaxDuplicateCheck {
@@ -208,6 +270,7 @@ export function decodeTaxIdentityView(
   const duplicates = decodeDuplicates(raw.duplicates)
   const pendingChange = raw.pendingChange === null ? null : decodeChange(raw.pendingChange)
   const lastDecidedChange = raw.lastDecidedChange === null ? null : decodeChange(raw.lastDecidedChange)
+  const foreignDuplicates = decodeDuplicates(raw.foreignDuplicates)
   const viewer = raw.viewer
   if (
     raw.partyId !== expected.partyId ||
@@ -223,7 +286,17 @@ export function decodeTaxIdentityView(
       (lastDecidedChange === null || lastDecidedChange.status === TAX_CHANGE_STATUS.pending)) ||
     typeof viewer.canUpdate !== 'boolean' ||
     typeof viewer.canApprove !== 'boolean' ||
-    typeof viewer.isRequesterOfPending !== 'boolean'
+    typeof viewer.isRequesterOfPending !== 'boolean' ||
+    !(raw.taxOffice === null || isStoredText(raw.taxOffice, TAX_OFFICE_MAXIMUM_LENGTH)) ||
+    !(
+      (raw.foreignTaxCountryCode === null && raw.foreignTaxNumber === null) ||
+      (typeof raw.foreignTaxCountryCode === 'string' && /^[A-Z]{2}$/.test(raw.foreignTaxCountryCode) &&
+        raw.foreignTaxCountryCode !== 'TR' &&
+        (raw.foreignTaxNumber === null || isStoredText(raw.foreignTaxNumber, FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH)))
+    ) ||
+    foreignDuplicates === null ||
+    (raw.foreignTaxNumber === null && foreignDuplicates.length > 0) ||
+    foreignDuplicates.some((row) => row.partyId === expected.partyId)
   ) {
     return null
   }
@@ -241,7 +314,30 @@ export function decodeTaxIdentityView(
       canApprove: viewer.canApprove,
       isRequesterOfPending: viewer.isRequesterOfPending,
     },
+    taxOffice: raw.taxOffice as string | null,
+    foreignTaxCountryCode: raw.foreignTaxCountryCode as string | null,
+    foreignTaxNumber: raw.foreignTaxNumber as string | null,
+    foreignDuplicates,
   }
+}
+
+/** KIM-D73 probe answer, bound to the pair as the client normalized it; anything else is `null`. */
+export function decodeForeignTaxDuplicateCheck(
+  raw: unknown,
+  expected: { readonly countryCode: string; readonly taxNumber: string },
+): ForeignTaxDuplicateCheck | null {
+  if (!isObject(raw) || Object.keys(raw).sort().join(',') !== 'countryCode,duplicates,taxNumber') return null
+  const duplicates = decodeDuplicates(raw.duplicates)
+  if (
+    raw.countryCode !== expected.countryCode ||
+    raw.taxNumber !== expected.taxNumber ||
+    duplicates === null ||
+    duplicates.length > 20 ||
+    new Set(duplicates.map((row) => row.partyId.toLowerCase())).size !== duplicates.length
+  ) {
+    return null
+  }
+  return { countryCode: expected.countryCode, taxNumber: expected.taxNumber, duplicates }
 }
 
 export function decodeTaxDuplicateCheck(raw: unknown, expectedNumber: string): TaxDuplicateCheck | null {
@@ -321,6 +417,39 @@ export const TAX_IDENTITY_TEXT = {
   unknownOutcome:
     'Sunucudan kesin yanıt alınamadı. İşlem uygulanmış olabilir; aynı işlem anahtarıyla yeniden deneyin.',
   retrySame: 'Aynı işlemi yeniden gönder',
+  taxOfficeLabel: 'Vergi dairesi',
+  taxOfficeInputLabel: 'Vergi dairesi (boş bırakılırsa silinir)',
+  taxOfficeSave: 'Vergi dairesini kaydet',
+  taxOfficeSaved: 'Vergi dairesi kaydedildi.',
+  taxOfficeTooLong: 'Vergi dairesi en çok 100 karakter olabilir.',
+  taxOfficeNeedsNumber: 'Vergi dairesi, vergi/kimlik numarası girildikten sonra yazılabilir.',
+  foreignIdentityLabel: 'Yurt dışı vergi kimliği',
+  foreignNumberUnknown: 'numara yok',
+  foreignOpen: 'Yurt dışı vergi kimliği gir',
+  foreignAddNumberOpen: 'Yurt dışı vergi numarasını ekle',
+  foreignCountryLabel: 'Ülke kodu (iki harf, ör. DE)',
+  foreignStoredCountryLabel: 'Kayıtlı ülke',
+  foreignNumberLabel: 'Yurt dışı vergi numarası (bilinmiyorsa boş bırakın)',
+  foreignNumberToAddLabel: 'Yurt dışı vergi numarası',
+  foreignSave: 'Yurt dışı vergi kimliğini kaydet',
+  foreignAddNumberSave: 'Numarayı kaydet',
+  foreignSaved: 'Yurt dışı vergi kimliği kaydedildi.',
+  foreignCountryRequired: 'Ülke kodunu girin.',
+  foreignCountryInvalid: 'Ülke kodu TR dışında iki Latin harfi olmalıdır (ör. DE, FR).',
+  foreignNumberRequired: 'Eklenecek yurt dışı vergi numarasını girin.',
+  foreignNumberTooLong: 'Yurt dışı vergi numarası en çok 50 karakter olabilir.',
+  foreignNumberControl: 'Yurt dışı vergi numarasında sekme veya satır sonu gibi görünmeyen karakter olamaz.',
+  foreignNumberPlaceholder:
+    'Yer tutucu numara (1111111111 gibi) yazılamaz; numara bilinmiyorsa alanı boş bırakın.',
+  foreignInvalid:
+    'Ülke kodu veya numara kabul edilmedi: ülke TR dışında iki harf, numara en çok 50 karakter olmalı ve yer tutucu olmamalıdır.',
+  foreignDuplicateTitle: 'Aynı yurt dışı vergi kimliği bu şirketin başka cari kartında da kayıtlı',
+  foreignChangeNote:
+    'Kayıtlı yurt dışı vergi kimliği doğrudan değiştirilemez; değişikliği ikinci bir yetkilinin onayını gerektirir.',
+  kindNoteForeign:
+    'Bu caride yurt dışı vergi kimliği kayıtlı; bir cari tek tür vergi kimliği taşır, VKN/TCKN girilemez.',
+  kindNoteDomestic:
+    'Bu caride VKN/TCKN kayıtlı; bir cari tek tür vergi kimliği taşır, yurt dışı vergi kimliği girilemez.',
   forbidden: 'Bu işlem için yetkiniz yok.',
   refusal: {
     tax_identity_invalid: 'Numara geçersiz; sunucu kaydetmedi.',
@@ -333,6 +462,11 @@ export const TAX_IDENTITY_TEXT = {
     tax_identity_change_stale:
       'Kayıtlı numara talepten sonra değişmiş; talep onaylanamaz. Reddedip yeni talep açılmalı.',
     tax_identity_self_decision: 'Kendi açtığınız talebi onaylayamaz veya reddedemezsiniz.',
+    tax_office_requires_tax_identity: 'Vergi dairesi yalnız vergi/kimlik numarası olan cariye yazılır.',
+    foreign_tax_identity_change_requires_approval:
+      'Bu carinin kayıtlı bir yurt dışı vergi kimliği var; doğrudan değiştirilemez, değişiklik ikinci bir yetkilinin onayını gerektirir.',
+    tax_identity_kind_conflict:
+      'Bir cari ya VKN/TCKN ya da yurt dışı vergi kimliği taşır; ikisi birlikte girilemez. Güncel bilgi yüklendi.',
     version_conflict: 'Cari kart başka bir işlemle değişmiş. Güncel bilgi yüklendi; tekrar deneyin.',
     not_found: 'Cari bu şirkette bulunamadı.',
     idempotency_conflict: 'İşlem anahtarı başka bir istek için kullanılmış; işlemi yeniden başlatın.',

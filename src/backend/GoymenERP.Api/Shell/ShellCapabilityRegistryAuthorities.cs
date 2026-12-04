@@ -53,6 +53,9 @@ namespace GoymenERP.Api.Shell;
 // P2-c (YOL-D51): Counterparty 1.10 adds the Cari opening batch prepare and approve routes; every live row carrying Counterparty,
 // including the two disposable C-01 envelopes (both screens stay closed there), re-derived in place by
 // ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+// P2-c2 (KIM-D72): Counterparty 1.11 adds the integration code control of the C-03 detail; every live row carrying
+// Counterparty, including the two disposable C-01 envelopes (the control stays closed there), re-derived in place by
+// ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal static class ShellCapabilityRegistryAuthorities
 {
     // Produced by the exact actual-host tuple test, including STK-S13's separate provider.
@@ -67,11 +70,11 @@ internal static class ShellCapabilityRegistryAuthorities
     // Work row below re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // WP15: Settings 1.22 (merged after WP-A5 1.21) adds the legal deadline calendar and upcoming legal deadlines screens;
     // re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:pmWckiR11QNO4kTBRexkreK0jN-7_EL88bIxjVUCzV8";
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:6dlqernF2ywqvVJS1MHJ_is1nOY2m4kTB3GeL71CUPU";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:Mv9Qazi-REs9fUvD_fQkJTa1WwGPHcl2_8sm3hSFHHM";
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:QUX3ErR64QiVGovMSyF2bXxWBjmw6kwuMNcJlhpWJ38";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -91,7 +94,7 @@ internal static class ShellCapabilityRegistryAuthorities
     // and Organization 1.5 provider bumps combined; rows re-derived in place by
     // ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     internal const string CounterpartyV15PublishedListCreateAndDetailAndOrganizationV13 =
-        "sha256:DTGCZNNveLbeoDgYffCNeKyXAkwt0KYIRHGvkGtVJyI";
+        "sha256:l7s71NIMab1U_a67KZOju9666paAahREFCNqqJQd4ro";
 
     // Counterparty 1.5 + Organization 1.1 + Product 1.1 (U-01-360): the normal host's set once Product
     // publishes its four screens.
@@ -107,7 +110,7 @@ internal static class ShellCapabilityRegistryAuthorities
     // W8 SAT-D419/D422: Counterparty 1.5 + Organization 1.5 + Product 1.3 (COGS control); the missed reduced-host row
     // is re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision's real provider test. No grant or flag changes.
     internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13AndProductV12 =
-        "sha256:AuwzhTOFhhtUkooHmiYd0tyCMx46TJWTljiVzuvJYNM";
+        "sha256:TzjFpJiYqc7RH0qLQdT81nx5ubgVohh6eCsdgRzGQgM";
 
     // Counterparty 1.5 + Organization 1.0 + Product 1.0 + Sales 1.0 (#321): the normal host while Sales'
     // draft screens were staged. Superseded by the published set below (#328); no host serves it now.
@@ -162,7 +165,7 @@ internal static class ShellCapabilityRegistryAuthorities
     // and Organization 1.5 provider bumps combined; rows re-derived in place by
     // ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12AndPublishedSalesV15 =
-        "sha256:hJ-mw2qqxflK0DGdKcyFCTOUokl-KEu1RMK32pZM_Rk";
+        "sha256:nAxgqcWYtVUXPdkZVyGjuT-WOlPeEeHiKqHAaSqco5s";
 
     // ... + Finance 1.0 (#325, FIN-UI-1a) beside the STAGED Sales screens. Superseded when Sales was published
     // (#328, below); no host serves it now. Computed by the ComputeRevision reproduction and,
@@ -236,7 +239,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15AndPublishedFinanceV15 =
-        "sha256:azzeTasLT-d_ldrw8HjuqzWdYmyMPOVywgvioX6W8c0";
+        "sha256:P2R-2iUxai2-WFUcKe2B6HeBa7xxnKzNn9Po4LORz1s";
 
     // FIN-UI-1c: ... + Manufacturing 1.0 staged: the normal host (C+O+P+S(published)+F(published)+M(staged)).
     // Computed by the ComputeRevision reproduction and, independently, by ORG (DATA ONLY); pinned by test.
@@ -297,7 +300,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15PublishedFinanceV15AndPublishedManufacturingV15 =
-        "sha256:_FUQuS6WX3At6EYTXNSz_y_I-HhbmYzF4gIaUjlsTtA";
+        "sha256:c0qHnxpH0nMggJ4J9wQophNxn9S_fax_n8KWgeb4JuI";
 
     // LOG-PUBLISH: ... + Logistics 1.1 PUBLISHED (the loading-instruction routes plus shipment/delivery actions,
     // master v3 §27.8): the normal host (C+O+P+S(published)+F(published)+M(published)+L(published)). Computed by
@@ -579,7 +582,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15AndPublishedLogisticsV13 =
-        "sha256:i_g8DKZld6KOoW7_tPB3z1KVXwUX1wjCTuoBxFReM2A";
+        "sha256:t-XrxHM4gS1DOK3fGuCeZseyK-wAyurTXCgzuW8fC6g";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -608,7 +611,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13AndPublishedPurchasingV14 =
-        "sha256:u2hC2sjeUO4UM8iP4Kls1tWFPoWi_Qvz4UvU-zGrG5s";
+        "sha256:njQNa9cBD8j1MRvcdsnReXltGkwe_3Ug4l18-ia6wE8";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -637,7 +640,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14AndPublishedAccountingV13 =
-        "sha256:ENmHn7i70yqjAaCDC459dUJo5t6zKGfddEKxe642hMA";
+        "sha256:SOhVKZXmo5ilQhoy4-qqN8SujZPFEFSL-i5_YP8wJFI";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -666,7 +669,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13AndPublishedInventoryV17 =
-        "sha256:uMydRZyy3rN6VRv9TgHYGlWsrJhS6oXRDu65EiXGU0Y";
+        "sha256:dXVsrQ0loOPC19KDxkx7X0DvrTA44j82FB1Em1g4dnA";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -698,7 +701,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13PublishedInventoryV17AndPublishedIdentityV10 =
-        "sha256:yCcWZtq7SjndXJKN2uNdcDsojKhFrRQdgT_4YZyBRvo";
+        "sha256:AVN3UyrVNaE40R6ANKDK2CUIt67m0GeATU1WK8U7d24";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -730,7 +733,7 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // Tren-1 wave 5 integration: Settings 1.6 provider bump and the merged team branches' provider/permission changes;
     // rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string FullNormalHostWithProductPriceListsAndSalesReports =
-        "sha256:xSdD4p6BtPwPdm_gSaSTbPs4MGAn3RsxrKKA62ywRoE";
+        "sha256:agsA6pD5-T-7uFVX6qAdPseCpcDdpWtjpJH6ZP5hHTg";
     internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV10 =
         "sha256:CosLQ4Vlzw2OXN6VA89loeIwQJUX0gJR2KITZaVuNMs";
     // Merged over MOD-03 (#866, Settings 1.1): the full normal host with Sales 1.11 and the Settings 1.1 provider, derived by
@@ -775,19 +778,19 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
 // including the two disposable C-01 envelopes (their contract version follows the owner; the IBAN controls stay closed there),
 // IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:3MtdPgRNy2SwykUVFb_fmjlRRkp-OPalq5Q0R9v8C9o"; // WP15: Settings 1.22, re-derived in place.
+        "sha256:QL30y0r1VI2rla8-L4uvsGizsxM-LekTazRg6D76zvk"; // WP15: Settings 1.22, re-derived in place.
 
     internal const string CounterpartyV15PublishedListCreateAndDetail =
-        "sha256:4Nqka8Hy9fd0cR-2sCgN6NSXdpvjRQ7p-IMHMGjta5g";
+        "sha256:JHrcJa51sixijqN_80MC9HWzUcno2dOVwegxFMuKyvk";
 
     internal const string C01DisposableListOnlyV1 =
-        "sha256:fydjLBYHqn6xV1IH6LaJiFqNDrA3G4yOzxXKnfL0rok";
+        "sha256:eHQwnjWiJuaY7AZy3GGVvGdg_0bvGzOhJEx35I36JKI";
 
     // The disposable "cari-list-detail" profile (BROWSER-CI stage 2, C-03): Counterparty 1.5 with
     // list (as C-01) and detail available. Computed by reproducing ComputeRevision (which yields the
     // three accepted constants exactly) and pinned by a test against ComputeCandidateRevision.
     internal const string C01DisposableCariListDetailV1 =
-        "sha256:ZK8i0HeTtIPFNZE1VjGkG_52UQSq-fzrSjNJGF0TDkA";
+        "sha256:Pbkgf0r6LZKNxr4zVVE5kJi-6SuNvc378zvM4KyN8_c";
 
     // The disposable "logistics-instructions" profile (log-staged, LOG-4b, sha256:G6ic5Cbh...) is
     // retired: Logistics is published on the normal host and l04 runs there.

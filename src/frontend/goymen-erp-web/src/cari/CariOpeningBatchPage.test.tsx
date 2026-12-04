@@ -147,7 +147,7 @@ describe('CariOpeningBatchStatusPage (P2-c preparer read)', () => {
         partyCode: null, state: 'Pending', warnings: [] }] } })
     mount()
     expect(await screen.findByText('SENTETIK Ticaret A.Ş.')).toBeTruthy()
-    expect(screen.getByText('Yabancı vergi kimliği (DE)')).toBeTruthy()
+    expect(screen.getByText('Yurt dışı vergi kimliği (DE)')).toBeTruthy()
     expect(screen.getByText('Yeni cari')).toBeTruthy()
     expect(screen.getByText('3 satırdan 1–1')).toBeTruthy()
     expect(fetchCariOpeningBatch).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', BATCH, expect.anything())

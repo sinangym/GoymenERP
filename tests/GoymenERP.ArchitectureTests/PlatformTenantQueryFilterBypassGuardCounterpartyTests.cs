@@ -25,7 +25,16 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // Train-2 source measured; independent K3 acceptance pending.
         // P2-c (YOL-D51, KIM-D62/D65): + the opening batch sets and write guard, tax office / foreign identity checks and
         // the company integration-code index; tenant filters unchanged; value from the guard output (acd0d1e8… -> 5ca33ae1…).
-        "5ca33ae185a4e3e26599085c24513b1b2a49207944596231ee51c9a402ba825f";
+        // P2-c2 (KIM-D62): the scoped tax office edit permit in the write guard; tenant filters unchanged; value from the
+        // guard output (5ca33ae1… -> ec8e8846…).
+        // P2-c2 (KIM-D73): the foreign tax identity first-entry rule in the write guard; tenant filters unchanged; value
+        // from the guard output (ec8e8846… -> cef5a4b6…).
+        // KIM-D77: the foreign identity checks admit a country without a number (the pair checks stay for Down) and
+        // the first-entry rule lets a number join a stored lone country; tenant filters unchanged; value from the guard
+        // output (cef5a4b6… -> 8ad96c97…).
+        // KIM-D79: the single tax identity kind check (VKN/TCKN or foreign identity, never both); tenant filters
+        // unchanged; value from the guard output (8ad96c97… -> 40f927d7…).
+        "40f927d7d59999f1187f4ab1810b80641469b9ceda43d15d34d72e85f8963475";
     private const string ReviewedCounterpartyPurchasingRecordPartyDisplaySourcePath =
         "src/backend/Modules/Counterparty/"
         + "GoymenERP.Modules.Counterparty.Infrastructure/Persistence/"

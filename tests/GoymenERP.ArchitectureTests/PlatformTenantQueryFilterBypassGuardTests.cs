@@ -314,7 +314,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Source candidate cf039b3eb: measured d4974bbf -> 1dd61527; semantic K3 acceptance remains pending.
                 // PR #1210 YOL-D46: 4 unbound-delegation facts renamed, ordinal-sorted (d9a78cff -> 2cda4c26).
                 // P2-c (YOL-D51): +3 Cari opening batch SQL facts, ordinal-sorted; value from guard_fingerprint.py (2cda4c26 -> 3182783c).
-                "3182783c1d71f4b2bd8ce17e1055ab866dd9f81e91fadc6af6f03ee2af4e7714",
+                // P2-c2 (KIM-D62): +1 tax office SQL fact, ordinal-sorted; value from the guard output (3182783c -> 83a99178).
+                // P2-c2 (KIM-D73): +1 foreign tax identity SQL fact, ordinal-sorted; value from the guard output (83a99178 -> 641840f4).
+                // KIM-D77: +1 lone foreign country SQL fact, ordinal-sorted; value from the guard output (641840f4 -> f509120e).
+                // KIM-D79/D81: +2 tax identity kind SQL facts, ordinal-sorted; value from the guard output (f509120e -> 706af5fa).
+                // KIM-D72 review: +1 concurrent integration-code writer SQL fact, ordinal-sorted; value from the guard output (706af5fa -> 4e9b904b).
+                "4e9b904b8cc106f1d08c8689c39ce5f834e73f38680ce6fea2edc2df04926812",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -384,11 +389,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             // ID-1: +5 IdentityLocalCredentialSqlServerRelationalAcceptanceTests facts, ordinal-sorted (12e280b9… -> aa5edfd7…).
             // Re-fingerprinted for tren-1 wave 2 (trial integration): +6 facts, ordinal-sorted (aa5edfd7… -> cb7cf51d…).
             // W8 source repairs: added SQL regressions, ordinal sorted; producer-recomputed fingerprint.
+            // #1214 B2 race: +1 same-key company-opening lock fact, ordinal-sorted (1bb0a811 -> 1f112a4e).
             ["tools/relational_inventory/identity.txt"] =
                 // Tren-1 W6: +3 source facts, ordinal-sorted; SQL execution NOT_RUN.
                 // Re-fingerprinted for tren-1 W7: source facts kept ordinal-sorted; SQL execution NOT_RUN.
                 // Source candidate cf039b3eb: measured 0f22ab17 -> 1bb0a811; semantic K3 acceptance remains pending.
-                "1bb0a811ad77b730e3253b638d84561038158e29cd254b7206227f2716fb6fa7",
+                "1f112a4e899174ecb598764572b0a04b13727ce836641c65a957a646ad20f765",
 
             // inventory
             // AT-037: +3 stock-count SQL facts (d709faf1… -> 4e783c62…).
@@ -1581,6 +1587,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // read; company-resolved resource, no business write, no session lock, released with the transaction.
                 ["src/backend/Modules/Accounting/GoymenERP.Modules.Accounting.Infrastructure/Persistence/AccountingStore.OwnedCommandKeyLock.cs"] = new("15e0e02151495cd75925b6a3943c66f1f448bd51c9aaa5a77ffc58c8fc61c671",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["CreateCommand"] = 1 }),
+                // Company-opening same-key serialization (#1214 B2 race); K3 review pending. One fixed parameterized
+                // sp_getapplock (Exclusive, Transaction owner) first in the opening transaction, on that transaction's
+                // DbContext connection, before the original-key read; key-hash resource, no business write, no session
+                // lock, released with it.
+                ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanyOpeningV1.KeyLock.cs"] = new("9e9dc5fd0cf451edeb4b3be0ad180fbd1aafe0616eed38214e31392289f45c06",
+                    new Dictionary<string, int>(StringComparer.Ordinal) { ["GetDbConnection"] = 1, ["CreateCommand"] = 1 }),
                 // Native delegation source pin only; SQL and final K3 pending. Work-owned read-only Serializable session; one actual context plus one native view DTO; locks retained to disposal.
                 ["src/backend/Modules/Work/GoymenERP.Modules.Work.Infrastructure/Delegations/WorkDelegationReadSessionV1.cs"] = new("5931937754ad1568043ea5c705b9439762ec0229c23fdef8ae0afa2defe9474b",
                     new Dictionary<string, int>(StringComparer.Ordinal) { ["System.Data.Common"] = 1, ["DbConnection"] = 3, ["GetDbConnection"] = 1 }),
@@ -2012,7 +2024,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // committed-winner replay path after rollback; no raw SQL, new connection or query-filter bypass.
                 ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationCompanyOpeningV1.cs"] =
                 // Source candidate cf039b3eb: measured 8285a3f8 -> ca610ba6; semantic K3 acceptance remains pending.
-                    new("ca610ba6233dbea7440c294f76c53bc3718a0e6b5c834bbe308fcca284ef0ac9",
+                // #1214 B2 race: OpenAsync takes the same-key applock first (KeyLock.cs); same SqlClient count (ca610ba6 -> cc29d6af).
+                    new("cc29d6af1366b2589146bfd00bfeb35bcabd31998a3f7f9c09e7f114a2714c4e",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Tren-1 W7; K3 review pending. FNS-D102: namespace only for DbException and borrowed SERIALIZABLE isolation/rollback; no connection creation, command text or filter bypass.
                 // W8 measured SQL repair: SqlClient only classifies the exact EF-wrapped 1205 refusal; no new SQL access.
@@ -6951,6 +6964,12 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-c (YOL-D51): Down refuses while opening batches, source identities, tax offices or foreign identities exist (52541). K3 pending.
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs"] =
                     new("5c3693dc83bd02c2f1900af78939ef564d3ca9cdadec13d88aca81217b7bc6dd", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // KIM-D77: Down refuses while a Cari or an opening batch line keeps a foreign country without a tax number (52542). K3 pending.
+                ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203203019_AllowForeignTaxCountryWithoutNumber.cs"] =
+                    new("669534a6f302a68a2d2415789e9ece558e8fd9165dbd1259fca754f654f0429d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // KIM-D79: Up refuses while a Cari carries both a VKN/TCKN and a foreign tax identity (52543); Down only drops the check. K3 pending.
+                ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs"] =
+                    new("a58f6d12bced05bda4f20fcc684618f45e6ac5d04421fc21a155f346fa8f2e4b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.
@@ -7370,7 +7389,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261123075528_AddPartyIbans.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261123075942_AddPartyGroupCompanyLink.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261129171245_RequireInactivePartyIbanEvidence.cs",
-                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs"
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203203019_AllowForeignTaxCountryWithoutNumber.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs"
                  })
             migrationSources.Add(path, File.ReadAllText(Path.Combine(repositoryRoot,
                 path.Replace('/', Path.DirectorySeparatorChar))));

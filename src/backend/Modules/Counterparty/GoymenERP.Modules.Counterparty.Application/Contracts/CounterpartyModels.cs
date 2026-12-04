@@ -24,17 +24,20 @@ public sealed record PartyCoreView(
 /// <summary>
 /// Read-only C-03 projection. Version values are opaque decimal strings so a
 /// JavaScript client cannot silently round an Int64 concurrency token.
+/// <paramref name="ExternalIntegrationCode"/> is the account's integration (accounting program) code in that company,
+/// or null: KIM-D60 shows it on the Cari card with the Cari read permission, for each authorized company's account.
 /// </summary>
 public sealed record CounterpartyDetailAccountView(
     Guid Id,
     Guid CompanyId,
     PartyRole Roles,
     bool IsActive,
-    string Version);
+    string Version,
+    string? ExternalIntegrationCode);
 
 /// <summary>
-/// Authorized Cari 360 core summary. Integration-owner fields are deliberately
-/// absent until a dedicated read permission and redaction contract exist.
+/// Authorized Cari 360 core summary. KIM-D60: each account carries its integration code; the party's tax identity, tax
+/// office and foreign tax identity are read from the tax identity route (<c>…/{partyId}/tax-identity</c>).
 /// </summary>
 public sealed record CounterpartyDetailView(
     Guid Id,

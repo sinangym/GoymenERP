@@ -148,7 +148,7 @@ public sealed class CounterpartyManufacturingPartyAccountSourceV1Tests
         var read = new ReadService
         {
             Detail = new CounterpartyDetailView(Party, "CR-001", PartyKind.LegalEntity, "Cari", null,
-                true, "17", [new CounterpartyDetailAccountView(Account, Company, PartyRole.Tolling, false, "23")]),
+                true, "17", [new CounterpartyDetailAccountView(Account, Company, PartyRole.Tolling, false, "23", null)]),
         };
 
         var answer = await Create(read).GetAuthorizedAsync(Party, Account);
@@ -166,7 +166,7 @@ public sealed class CounterpartyManufacturingPartyAccountSourceV1Tests
         var read = new ReadService
         {
             Detail = new CounterpartyDetailView(Party, "CR-001", PartyKind.LegalEntity, "Cari", null,
-                true, "1", [new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Customer, true, "1")]),
+                true, "1", [new CounterpartyDetailAccountView(Account, OtherCompany, PartyRole.Customer, true, "1", null)]),
         };
 
         var answer = await Create(read).GetAuthorizedAsync(Party, Account);
@@ -181,7 +181,7 @@ public sealed class CounterpartyManufacturingPartyAccountSourceV1Tests
         var read = new ReadService
         {
             Detail = new CounterpartyDetailView(Party, "CR-001", PartyKind.LegalEntity, "Cari", null,
-                true, "01", [new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "vNext:002")]),
+                true, "01", [new CounterpartyDetailAccountView(Account, Company, PartyRole.Customer, true, "vNext:002", null)]),
         };
 
         var answer = await Create(read).GetAuthorizedAsync(Party, Account);

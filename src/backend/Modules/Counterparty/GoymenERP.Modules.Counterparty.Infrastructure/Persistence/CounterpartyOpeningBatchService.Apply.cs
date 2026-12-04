@@ -107,7 +107,7 @@ internal sealed partial class CounterpartyOpeningBatchService
                 {
                     var code = await CounterpartyOpeningPartyCodeSequence.NextAsync(dbContext, cancellationToken);
                     var party = new Party(first.PartyId, code, (PartyKind)first.PartyKind, first.LegalName, first.TradeName,
-                        taxOffice, first.ForeignTaxCountryCode, first.ForeignTaxNumber);
+                        taxOffice, first.ForeignTaxCountryCode, StoredForeignNumber(first.ForeignTaxNumber));
                     if (first.TaxIdentityNumber is { } number)
                     {
                         party.EnterTaxIdentityNumber(TaxIdentityNumber.Parse(number), now);

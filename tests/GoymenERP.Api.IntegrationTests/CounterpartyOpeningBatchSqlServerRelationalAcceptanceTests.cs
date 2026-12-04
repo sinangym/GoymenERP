@@ -18,7 +18,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// permission answers are the test's (the approve name is registered, never granted to a role: human gate). SENTETIK
 /// names and synthetic tax numbers only.
 /// </summary>
-public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
+public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
 {
     private const string MappedTaxNumber = "1234567890";
     private const string LinkedTaxNumber = "9876543217";
@@ -41,10 +41,12 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
     /// its key replays as a replay; the preparer cannot decide it; a stale version is refused; another approver approves
     /// it at the version and hash they saw and every tax number group is recorded once: a new card with merged roles and
     /// the later address as a delivery address (KIM-D61/D62), the registered card of another company linked to this one,
-    /// the existing account mapped with the missing role added (none removed), foreign and identity-free cards opened; the
+    /// the existing account mapped with the missing role added (none removed), a foreign card with its number and a foreign
+    /// person with the country alone opened (KIM-D77); the
     /// ERP codes come from the sequence and the old codes stay as unique integration codes (KIM-D60); each source record is
     /// stored once (DEC-MIG-001) and cannot be loaded again in this company, while company B neither sees the batch nor is
-    /// blocked by its source records; and the migration's Down refuses (52541) once a batch exists.
+    /// blocked by its source records; and the migrations' Down refuse (52541 once a batch exists, 52542 while a country
+    /// stands without its number).
     /// </summary>
     [SqlServerFact]
     public async Task Opening_batch_is_previewed_submitted_approved_by_another_person_and_opens_links_and_maps_once()
@@ -60,7 +62,7 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
                 "MIKRO,M-3,ESKI-003,Company,SENTETIK ESKI MUSTERI A.S.,,1234567890,,,,Supplier,,,,,,,,,",
                 "MIKRO,M-4,,Company,SENTETIK GRUP TEDARIKCI LTD,,9876543217,,,,Customer,,,,,,,,,",
                 "STOKERP,S-1,ESKI-Y1,Company,SENTETIK YABANCI GMBH,,,,DE,DE123456789,Customer,,,,,,,,,",
-                "STOKERP,S-2,,Person,SENTETIK KISI,,,,,,Customer,,,,,,,,,");
+                "STOKERP,S-2,,Person,SENTETIK KISI,,,,us,,Customer,,,,,,,,,");
 
             CounterpartyOpeningBatchPreviewV1 preview;
             await using (var scope = Service(factory, Preparer))
@@ -77,7 +79,8 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
                 "MIKRO,R-4,,Company,SENTETIK ROL,,,,,,Buyer,,,,,,,,,",
                 "MIKRO,R-5,,Company,SENTETIK ADRES,,,,,,Customer,billing,,,,,,,,",
                 "MIKRO,R-7,,Person,SENTETIK KISI A,,,,,,Customer,,,,,,,,,",
-                "MIKRO,R-7,,Person,SENTETIK KISI B,,,,,,Customer,,,,,,,,,");
+                "MIKRO,R-7,,Person,SENTETIK KISI B,,,,,,Customer,,,,,,,,,",
+                "MIKRO,R-8,,Company,SENTETIK IKI KIMLIK,,4567890128,,DE,DE1,Customer,,,,,,,,,");
             await using (var scope = Service(factory, Preparer))
             {
                 var bad = await scope.Service.PreviewAsync("SENTETIK-hatali.csv", refused, default);
@@ -88,7 +91,9 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
                         (5, "roles", CounterpartyOpeningBatchCodesV1.RolesInvalid),
                         (6, "addressLine1", CounterpartyOpeningBatchCodesV1.AddressIncomplete),
                         (6, "countryCode", CounterpartyOpeningBatchCodesV1.AddressIncomplete),
-                        (8, "sourceId", CounterpartyOpeningBatchCodesV1.Duplicate)],
+                        (8, "sourceId", CounterpartyOpeningBatchCodesV1.Duplicate),
+                        // KIM-D79: a VKN/TCKN and a foreign identity on one line are refused.
+                        (9, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.TaxIdentityKindConflict)],
                     bad.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
                 Assert.Equal(422, (await Assert.ThrowsAsync<CounterpartyOpeningBatchException>(() => scope.Service.SubmitAsync(
                     "SENTETIK-hatali.csv", refused, bad.ContentSha256, Metadata(Preparer, "bad"), default))).Status);
@@ -96,16 +101,25 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
                     () => scope.Service.PreviewAsync("SENTETIK-baslik.csv", Encoding.UTF8.GetBytes("sourceSystem,sourceId,code\nMIKRO,1,X\n"), default))));
             }
 
-            // KIM-D65: the same country and foreign number twice is a warning, never a refusal; placeholders are left out.
+            // KIM-D65: the same country and foreign number twice is a warning, never a refusal. KIM-D77: the country alone
+            // is accepted and warns about nothing (twice here); a number without a country is refused. KIM-D81: a placeholder
+            // number counts as blank and warns.
             var foreign = Csv(
                 "STOKERP,W-1,,Company,SENTETIK ALMAN BIR,,,,DE,DE999,Customer,,,,,,,,,",
                 "STOKERP,W-2,,Company,SENTETIK ALMAN IKI,,,,DE,de999,Customer,,,,,,,,,",
                 "STOKERP,W-3,,Company,SENTETIK INGILIZ BIR,,,,GB,1111111111,Customer,,,,,,,,,",
-                "STOKERP,W-4,,Company,SENTETIK INGILIZ IKI,,,,GB,1111111111,Customer,,,,,,,,,");
+                "STOKERP,W-4,,Company,SENTETIK INGILIZ IKI,,,,gb,,Customer,,,,,,,,,",
+                "STOKERP,W-5,,Company,SENTETIK INGILIZ UC,,,,GB,,Customer,,,,,,,,,",
+                "STOKERP,W-6,,Company,SENTETIK ULKESIZ,,,,,GB123,Customer,,,,,,,,,");
             await using (var scope = Service(factory, Preparer))
             {
                 var duplicates = await scope.Service.PreviewAsync("SENTETIK-yabanci.csv", foreign, default);
-                Assert.Empty(duplicates.Issues);
+                Assert.Equal([(7, "foreignCountryCode", CounterpartyOpeningBatchCodesV1.ForeignIdentityIncomplete)],
+                    duplicates.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+                Assert.Equal(5, duplicates.GroupCount);
+                Assert.Equal([(4, "foreignTaxNumber", (string?)null)], duplicates.Warnings
+                    .Where(warning => warning.Code == CounterpartyOpeningBatchCodesV1.ForeignTaxNumberPlaceholderIgnored)
+                    .Select(warning => (warning.LineNumber, warning.Field, warning.PartyCode)));
                 Assert.Equal([(3, "foreignTaxNumber", (string?)null)], duplicates.Warnings
                     .Where(warning => warning.Code == CounterpartyOpeningBatchCodesV1.ForeignIdentityDuplicate)
                     .Select(warning => (warning.LineNumber, warning.Field, warning.PartyCode)));
@@ -180,6 +194,11 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
             Assert.Equal(("DE", "DE123456789"), (await ScalarAsync<string>(connection,
                     "SELECT ForeignTaxCountryCode FROM counterparty.Parties WHERE LegalName = N'SENTETIK YABANCI GMBH'"),
                 await ScalarAsync<string>(connection, "SELECT ForeignTaxNumber FROM counterparty.Parties WHERE LegalName = N'SENTETIK YABANCI GMBH'")));
+            // KIM-D77: the foreign person came with the country alone; the line and the card keep the number empty.
+            Assert.Equal(1, await ScalarAsync<int>(connection,
+                "SELECT COUNT(*) FROM counterparty.Parties WHERE LegalName = N'SENTETIK KISI' AND ForeignTaxCountryCode = 'US' AND ForeignTaxNumber IS NULL"));
+            Assert.Equal(1, await ScalarAsync<int>(connection,
+                "SELECT COUNT(*) FROM counterparty.OpeningBatchLines WHERE SourceId = N'S-2' AND ForeignTaxCountryCode = 'US' AND ForeignTaxNumber IS NULL"));
             // The mapped account keeps its role and gains the file's (none removed); its old code is now the integration code.
             Assert.Equal((3, "ESKI-003"), (await ScalarAsync<int>(connection, "SELECT Roles FROM counterparty.CompanyPartyAccounts WHERE Id = @id", ("@id", MappedAccount)),
                 await ScalarAsync<string>(connection, "SELECT ExternalIntegrationCode FROM counterparty.CompanyPartyAccounts WHERE Id = @id", ("@id", MappedAccount))));
@@ -208,6 +227,9 @@ public sealed class CounterpartyOpeningBatchSqlServerRelationalAcceptanceTests
             var refusedDown = await Assert.ThrowsAsync<SqlException>(() => ExecuteAsync(connection, guard));
             Assert.Equal(52541, refusedDown.Number);
             Assert.Equal(1, await CountAsync(connection, "counterparty.OpeningBatches"));
+            // KIM-D77: the lone country cannot go back under the pair rule either (52542).
+            var relaxGuard = Assert.IsType<SqlOperation>(new AllowForeignTaxCountryWithoutNumber().DownOperations[0]).Sql;
+            Assert.Equal(52542, (await Assert.ThrowsAsync<SqlException>(() => ExecuteAsync(connection, relaxGuard))).Number);
         });
     }
 

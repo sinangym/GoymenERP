@@ -5,7 +5,7 @@
  * changing or cancelling the form cannot turn an unresolved attempt into a new command.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useShellState } from '../shell/shellContext'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import type { CommandOutcome } from './discountLimitApi'
@@ -91,7 +91,9 @@ export function useCommandAttempt<T>(journal?: Journal<T>) {
   const mounted = useRef(false)
   const binding = useRef(journal?.storeKey)
   const originalBinding = useRef(journal?.storeKey)
-  useEffect(() => {
+  // A layout effect runs in the same commit that shows the form, before the browser can deliver an event to it. A
+  // passive effect could still be waiting when a restored "retry" is clicked; the click was then dropped as unmounted.
+  useLayoutEffect(() => {
     mounted.current = true
     binding.current = journal?.storeKey
     return () => { mounted.current = false }

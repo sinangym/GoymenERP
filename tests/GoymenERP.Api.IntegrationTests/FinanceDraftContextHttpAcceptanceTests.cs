@@ -169,7 +169,7 @@ public sealed class FinanceDraftContextHttpAcceptanceTests(
         companyContext.Set(TestCompanyIds.CompanyA);
         var owner = new StubCounterpartyReadService(new(PartyId, "CARI-001",
             PartyKind.LegalEntity, "Rol Gerektirmeyen Cari", null, true, "party-v7",
-            [new(CompanyAccountId, TestCompanyIds.CompanyA, PartyRole.None, true, "account-v11")]));
+            [new(CompanyAccountId, TestCompanyIds.CompanyA, PartyRole.None, true, "account-v11", null)]));
         var adapter = new CounterpartyFinancePartyAccountPort(companyContext,
             new StubCurrentUser("finance-reader", TestCompanyIds.CompanyA), owner);
 
@@ -218,7 +218,7 @@ public sealed class FinanceDraftContextHttpAcceptanceTests(
         var currentUser = new StubCurrentUser("finance-reader", TestCompanyIds.CompanyA);
         var owner = new StubCounterpartyReadService(completion == "found"
             ? new(PartyId, "CARI-001", PartyKind.LegalEntity, "Rol Gerektirmeyen Cari", null, true, "party-v7",
-                [new(CompanyAccountId, TestCompanyIds.CompanyA, PartyRole.None, true, "account-v11")])
+                [new(CompanyAccountId, TestCompanyIds.CompanyA, PartyRole.None, true, "account-v11", null)])
             : null)
         {
             During = () => currentUser.Revoke(TestCompanyIds.CompanyA),

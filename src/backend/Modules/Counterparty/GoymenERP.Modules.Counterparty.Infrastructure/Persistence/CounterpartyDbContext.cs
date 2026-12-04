@@ -22,8 +22,21 @@ public sealed partial class CounterpartyDbContext(
     /// <summary>KIM-D62 (P2-c): a stored tax office is not blank.</summary>
     internal const string PartyTaxOfficeCheck = "[TaxOffice] IS NULL OR LEN(LTRIM(RTRIM([TaxOffice]))) > 0";
 
-    /// <summary>KIM-D65 (P2-c): both foreign identity columns or neither; the country is two upper-case letters, never TR.</summary>
+    /// <summary>
+    /// KIM-D65 (P2-c) with KIM-D77: no foreign number without a country; the country is two upper-case letters, never TR;
+    /// a stored number is not blank. The country alone (number unknown) is allowed.
+    /// </summary>
     internal const string PartyForeignTaxIdentityCheck =
+        "([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL "
+        + "AND ([ForeignTaxNumber] IS NULL OR LEN(LTRIM(RTRIM([ForeignTaxNumber]))) > 0) "
+        + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' "
+        + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')";
+
+    /// <summary>KIM-D79: one kind of tax identity per Cari, a VKN/TCKN or a foreign identity, never both.</summary>
+    internal const string PartySingleTaxIdentityCheck = "[TaxIdentityNumber] IS NULL OR [ForeignTaxCountryCode] IS NULL";
+
+    /// <summary>KIM-D65 (P2-c), as it stood before KIM-D77: both foreign identity columns or neither.</summary>
+    internal const string PartyForeignTaxIdentityPairCheck =
         "([ForeignTaxCountryCode] IS NULL AND [ForeignTaxNumber] IS NULL) OR ([ForeignTaxCountryCode] IS NOT NULL "
         + "AND [ForeignTaxNumber] IS NOT NULL AND LEN(LTRIM(RTRIM([ForeignTaxNumber]))) > 0 "
         + "AND [ForeignTaxCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' "
@@ -171,6 +184,8 @@ public sealed partial class CounterpartyDbContext(
             // with its number, or nothing.
             table.HasCheckConstraint("CK_Parties_TaxOffice", PartyTaxOfficeCheck);
             table.HasCheckConstraint("CK_Parties_ForeignTaxIdentity", PartyForeignTaxIdentityCheck);
+            // KIM-D79: a Cari carries a VKN/TCKN or a foreign identity, never both.
+            table.HasCheckConstraint("CK_Parties_SingleTaxIdentity", PartySingleTaxIdentityCheck);
         });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Code)
@@ -685,6 +700,32 @@ public sealed partial class CounterpartyDbContext(
         entity.HasKey(x => x.Id);
     }
 
+    private int taxOfficeEditPermits;
+
+    /// <summary>
+    /// KIM-D62: the tax office edit command opens this scope around its single save; only inside it may a stored tax office
+    /// be replaced or cleared. Every other path (the opening batch) only fills a blank one.
+    /// </summary>
+    internal IDisposable PermitTaxOfficeEdit()
+    {
+        taxOfficeEditPermits++;
+        return new TaxOfficeEditPermit(this);
+    }
+
+    private sealed class TaxOfficeEditPermit(CounterpartyDbContext owner) : IDisposable
+    {
+        private bool disposed;
+
+        public void Dispose()
+        {
+            if (!disposed)
+            {
+                disposed = true;
+                owner.taxOfficeEditPermits--;
+            }
+        }
+    }
+
     private void ApplyWriteGuards()
     {
         CounterpartyAuditEventTenantGuard.Validate(this, companyContext);
@@ -707,7 +748,8 @@ public sealed partial class CounterpartyDbContext(
             if (entry.State == EntityState.Modified
                 && !IsTaxIdentityOnlyPartyChange(entry)
                 && !IsTradeNameOnlyPartyChange(entry)
-                && !IsTaxOfficeFillPartyChange(entry)
+                && !IsTaxOfficeOnlyPartyChange(entry, taxOfficeEditPermits > 0)
+                && !IsForeignTaxIdentityFirstEntry(entry)
                 && !IsGroupCompanyOnlyPartyChange(entry)
                 && !IsLegalNameOnlyPartyChange(entry)
                 && !IsMergedPartyChange(entry)
@@ -1042,10 +1084,20 @@ public sealed partial class CounterpartyDbContext(
         nameof(Party.RowVersion),
     ];
 
-    /// <summary>KIM-D62 (P2-c): an opening batch fills a blank tax office and touches only these.</summary>
+    /// <summary>KIM-D62: the opening batch fill and the tax office edit touch only these.</summary>
     private static readonly string[] MutableTaxOfficePartyProperties =
     [
         nameof(Party.TaxOffice),
+        nameof(Party.Version),
+        nameof(Party.UpdatedAtUtc),
+        nameof(Party.RowVersion),
+    ];
+
+    /// <summary>KIM-D73: the foreign tax identity first entry touches only these.</summary>
+    private static readonly string[] MutableForeignTaxIdentityPartyProperties =
+    [
+        nameof(Party.ForeignTaxCountryCode),
+        nameof(Party.ForeignTaxNumber),
         nameof(Party.Version),
         nameof(Party.UpdatedAtUtc),
         nameof(Party.RowVersion),
@@ -1143,18 +1195,41 @@ public sealed partial class CounterpartyDbContext(
     }
 
     /// <summary>
-    /// KIM-D62 (P2-c): an opening batch fills a blank tax office (<see cref="Party.FillBlankTaxOffice"/>); a stored value is
-    /// never replaced through this path.
+    /// KIM-D62: a tax-office-only change. An opening batch fills a blank tax office (<see cref="Party.FillBlankTaxOffice"/>);
+    /// a stored value is replaced or cleared only inside <see cref="PermitTaxOfficeEdit"/> (the audited edit command).
     /// </summary>
-    private static bool IsTaxOfficeFillPartyChange(
-        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry)
+    private static bool IsTaxOfficeOnlyPartyChange(
+        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry, bool editPermitted)
     {
         var modified = entry.Properties.Where(property => property.IsModified)
             .Select(property => property.Metadata.Name)
             .ToArray();
         return modified.Contains(nameof(Party.TaxOffice), StringComparer.Ordinal)
-            && entry.Property(x => x.TaxOffice).OriginalValue is null
+            && (editPermitted || entry.Property(x => x.TaxOffice).OriginalValue is null)
             && modified.All(name => MutableTaxOfficePartyProperties.Contains(name, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// KIM-D73 with KIM-D77: the first entry of a foreign tax identity. A party that carried no foreign number may receive
+    /// here its country (with or without a number), or a number for the country it already carries (the unchanged country
+    /// alone is the command's no-op, guarded by the version predicate); a stored country or number is never replaced or
+    /// cleared in this slice (its change needs a second person's approval, which is a separate path), and a number never
+    /// comes without a country.
+    /// </summary>
+    private static bool IsForeignTaxIdentityFirstEntry(
+        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry)
+    {
+        var modified = entry.Properties.Where(property => property.IsModified)
+            .Select(property => property.Metadata.Name)
+            .ToArray();
+        var originalCountry = entry.Property(x => x.ForeignTaxCountryCode).OriginalValue;
+        var country = entry.Entity.ForeignTaxCountryCode;
+        return (modified.Contains(nameof(Party.ForeignTaxCountryCode), StringComparer.Ordinal)
+                || modified.Contains(nameof(Party.ForeignTaxNumber), StringComparer.Ordinal))
+            && entry.Property(x => x.ForeignTaxNumber).OriginalValue is null
+            && country is not null
+            && (originalCountry is null || string.Equals(originalCountry, country, StringComparison.Ordinal))
+            && modified.All(name => MutableForeignTaxIdentityPartyProperties.Contains(name, StringComparer.Ordinal));
     }
 
     private static bool IsLegalNameOnlyPartyChange(

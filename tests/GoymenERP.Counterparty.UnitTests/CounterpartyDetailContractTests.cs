@@ -32,16 +32,13 @@ public sealed class CounterpartyDetailContractTests
                 [nameof(CounterpartyDetailAccountView.Roles)] = typeof(PartyRole),
                 [nameof(CounterpartyDetailAccountView.IsActive)] = typeof(bool),
                 [nameof(CounterpartyDetailAccountView.Version)] = typeof(string),
+                // KIM-D60: the account's integration code is shown on the card with the Cari read permission.
+                [nameof(CounterpartyDetailAccountView.ExternalIntegrationCode)] = typeof(string),
             });
 
+        // The party itself carries no integration code; it is per company account.
         Assert.DoesNotContain(
             typeof(CounterpartyDetailView).GetProperties(),
-            property => string.Equals(
-                property.Name,
-                "ExternalIntegrationCode",
-                StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(
-            typeof(CounterpartyDetailAccountView).GetProperties(),
             property => string.Equals(
                 property.Name,
                 "ExternalIntegrationCode",

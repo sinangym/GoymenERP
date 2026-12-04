@@ -14,6 +14,12 @@ public sealed class Party
     /// <summary>KIM-D65: upper bound of a foreign Cari's own tax or company number, as the persisted column.</summary>
     public const int ForeignTaxNumberMaximumLength = 50;
 
+    /// <summary>
+    /// KIM-D65/KIM-D77: numbers that stand in for a foreign or unregistered buyer on a document. They are never a Cari's tax
+    /// number nor its foreign tax number; a foreign Cari whose number is unknown carries its country alone.
+    /// </summary>
+    public static IReadOnlyList<string> TaxIdentityPlaceholders { get; } = ["1111111111", "2222222222", "11111111111"];
+
     private Party()
     {
     }
@@ -97,7 +103,8 @@ public sealed class Party
 
     /// <summary>
     /// AT-009 first entry: allowed only while the party has no number. Replacing an existing number is never done here:
-    /// it is a change request a second person approves (<see cref="ApplyApprovedTaxIdentityChange"/>).
+    /// it is a change request a second person approves (<see cref="ApplyApprovedTaxIdentityChange"/>). KIM-D79: a party
+    /// carrying a foreign tax identity gets no VKN/TCKN here; one Cari carries one kind of tax identity.
     /// </summary>
     internal void EnterTaxIdentityNumber(TaxIdentityNumber number, DateTimeOffset utcNow)
     {
@@ -107,6 +114,8 @@ public sealed class Party
             throw new InvalidOperationException(
                 "Kayıtlı vergi/kimlik numarası doğrudan değiştirilemez; değişiklik ikinci kişi onayı gerektirir.");
         }
+
+        RequireNoForeignTaxIdentity();
 
         TaxIdentityNumber = number.Value;
         Touch(utcNow);
@@ -122,6 +131,7 @@ public sealed class Party
         DateTimeOffset utcNow)
     {
         RequireParsed(proposed);
+        RequireNoForeignTaxIdentity();
         if (!string.Equals(TaxIdentityNumber, expectedCurrentNumber, StringComparison.Ordinal))
         {
             throw new InvalidOperationException("Vergi/kimlik numarası talepten sonra değişmiş; talep güncel değil.");
@@ -194,6 +204,85 @@ public sealed class Party
         return true;
     }
 
+    /// <summary>
+    /// KIM-D62: the tax office edit (set, change or clear). A tax office belongs to a VKN/TCKN, so a non-null value needs
+    /// the party's number. Returns false and leaves the version untouched when the value is the stored one.
+    /// </summary>
+    internal bool ChangeTaxOffice(string? taxOffice, DateTimeOffset utcNow)
+    {
+        var normalized = NormalizeTaxOffice(taxOffice);
+        if (normalized is not null && TaxIdentityNumber is null)
+        {
+            throw new InvalidOperationException("Vergi dairesi yalnız vergi/kimlik numarası olan cariye yazılır.");
+        }
+
+        if (string.Equals(TaxOffice, normalized, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        TaxOffice = normalized;
+        Touch(utcNow);
+        return true;
+    }
+
+    /// <summary>
+    /// KIM-D73 first entry, with KIM-D77: a foreign Cari's country (required) and, when known, its tax number. Allowed while
+    /// the party carries no foreign number and either no country or the same country: the country alone, or the number
+    /// added to the country already stored, is a first entry (nothing stored is replaced). Replacing a stored country or
+    /// number is never done here: it needs a second person's approval (<see cref="CanEnterForeignTaxIdentity"/> is the
+    /// test). KIM-D79: a party with a VKN/TCKN gets no foreign identity. Returns false and leaves the version untouched
+    /// when nothing new is entered. Values are normalized as
+    /// <see cref="NormalizeForeignTaxIdentity"/> stores them.
+    /// </summary>
+    internal bool EnterForeignTaxIdentity(string? countryCode, string? number, DateTimeOffset utcNow)
+    {
+        var (country, value) = NormalizeForeignTaxIdentity(countryCode, number);
+        if (country is null)
+        {
+            throw new ArgumentException("Yurt dışı vergi kimliğinde ülke zorunludur.", nameof(countryCode));
+        }
+
+        if (TaxIdentityNumber is not null)
+        {
+            throw new InvalidOperationException(
+                "VKN/TCKN'si olan cariye yurt dışı vergi kimliği girilemez; bir cari tek tür vergi kimliği taşır.");
+        }
+
+        if (!CanEnterForeignTaxIdentity(country))
+        {
+            throw new InvalidOperationException(
+                "Kayıtlı yurt dışı vergi kimliği doğrudan değiştirilemez; değişiklik ikinci kişi onayı gerektirir.");
+        }
+
+        if (ForeignTaxCountryCode is not null && value is null)
+        {
+            return false;
+        }
+
+        ForeignTaxCountryCode = country;
+        ForeignTaxNumber = value;
+        Touch(utcNow);
+        return true;
+    }
+
+    /// <summary>
+    /// KIM-D73/KIM-D77: whether a first entry for <paramref name="countryCode"/> (already normalized) replaces nothing
+    /// stored: no foreign number yet, and no country or the same one.
+    /// </summary>
+    internal bool CanEnterForeignTaxIdentity(string countryCode) =>
+        ForeignTaxNumber is null
+        && (ForeignTaxCountryCode is null || string.Equals(ForeignTaxCountryCode, countryCode, StringComparison.Ordinal));
+
+    private void RequireNoForeignTaxIdentity()
+    {
+        if (ForeignTaxCountryCode is not null)
+        {
+            throw new InvalidOperationException(
+                "Yurt dışı vergi kimliği olan cariye VKN/TCKN girilemez; bir cari tek tür vergi kimliği taşır.");
+        }
+    }
+
     /// <summary>The tax office as stored (trimmed, blank as null, at most <see cref="TaxOfficeMaximumLength"/>, no control).</summary>
     public static string? NormalizeTaxOffice(string? taxOffice)
     {
@@ -204,8 +293,10 @@ public sealed class Party
     }
 
     /// <summary>
-    /// KIM-D65: both null, or a two-letter upper-case country other than TR with a number of at most
-    /// <see cref="ForeignTaxNumberMaximumLength"/> characters (trimmed, no control characters).
+    /// KIM-D65 with KIM-D77: both null, or a two-letter upper-case country other than TR with an optional number of at most
+    /// <see cref="ForeignTaxNumberMaximumLength"/> characters (trimmed, blank as null, no control characters). A number
+    /// without a country is refused, and so is a placeholder (<see cref="TaxIdentityPlaceholders"/>): an unknown number
+    /// stays empty.
     /// </summary>
     public static (string? CountryCode, string? Number) NormalizeForeignTaxIdentity(string? countryCode, string? number)
     {
@@ -216,9 +307,9 @@ public sealed class Party
             return (null, null);
         }
 
-        if (country is null || value is null)
+        if (country is null)
         {
-            throw new ArgumentException("Yabancı vergi kimliği ülke ve numarayla birlikte girilir.", nameof(number));
+            throw new ArgumentException("Yurt dışı vergi numarası ülkeyle birlikte girilir.", nameof(countryCode));
         }
 
         if (country.Length != 2 || country.Any(character => character is < 'A' or > 'Z') || country == "TR")
@@ -226,8 +317,20 @@ public sealed class Party
             throw new ArgumentOutOfRangeException(nameof(countryCode), "Ülke kodu TR dışında iki Latin harfi olmalıdır.");
         }
 
-        return value.Any(char.IsControl)
-            ? throw new ArgumentException("Yabancı vergi numarası kontrol karakteri içeremez.", nameof(number))
+        if (value is null)
+        {
+            return (country, null);
+        }
+
+        if (value.Any(char.IsControl))
+        {
+            throw new ArgumentException("Yabancı vergi numarası kontrol karakteri içeremez.", nameof(number));
+        }
+
+        return TaxIdentityPlaceholders.Contains(value, StringComparer.Ordinal)
+            ? throw new ArgumentException(
+                "Yer tutucu numara yurt dışı vergi numarası olarak yazılamaz; numara bilinmiyorsa boş bırakılır.",
+                nameof(number))
             : (country, value);
     }
 

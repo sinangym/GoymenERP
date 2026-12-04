@@ -36,7 +36,7 @@ interface AccountFixture {
 
 function accountView(account: AccountFixture) {
   return mutationView({
-    companyAccounts: [{ id: ACC_A, companyId: A_ID, roles: 0, isActive: account.isActive, version: account.version }],
+    companyAccounts: [{ id: ACC_A, companyId: A_ID, roles: 0, isActive: account.isActive, version: account.version, externalIntegrationCode: null }],
   })
 }
 

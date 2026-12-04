@@ -8,7 +8,7 @@ const PARTY_1 = '11111111-1111-1111-1111-111111111111'
 const ACCOUNT_1 = 'cccccccc-1111-1111-1111-111111111111'
 const ACCOUNT_2 = 'dddddddd-2222-2222-2222-222222222222'
 
-/** The shape the merged API actually returns, including the sensitive field. */
+/** The shape the API returns, the KIM-D60 integration code included. */
 function account(over: Record<string, unknown> = {}) {
   return {
     id: ACCOUNT_1,
@@ -63,24 +63,18 @@ describe('decodeCounterpartyDetail — happy path', () => {
   })
 })
 
-describe('decodeCounterpartyDetail — unknown server fields stay out of the model (§5.2)', () => {
+describe('decodeCounterpartyDetail — the KIM-D60 integration code and unknown server fields', () => {
   /**
-   * The boundary these tests prove, stated precisely: the field does not enter the
-   * decoded business model, anything derived from it, or JSON.stringify(decoded).
-   *
-   * It DOES reach the browser — it is in the fetch response, in transport memory
-   * and visible in the Network panel. This is model hygiene and defense in depth.
-   * It is NOT a substitute for the real boundary: a narrow server projection that
-   * does not emit the field until a dedicated read permission and a redaction
-   * owner exist (§5.2).
+   * KIM-D60 (Sinan 2026-12-02): the accounting program's code of the account is shown on the Cari card with the Cari
+   * read permission, so the decoder now takes it — strictly: a string the server could have stored or null, nothing
+   * else. Anything else the server adds later still stays out of the model.
    */
-  it('is absent from the decoded account even though the server sent it', () => {
+  it('carries the integration code of the selected account', () => {
     const decoded = decodeCounterpartyDetail(detail(), COMPANY_A)
-    // Not "not rendered" — not present. A field on the view model reaches React
-    // state, devtools, a future child component and anything that serializes it.
-    expect(Object.hasOwn(decoded!.account, 'externalIntegrationCode')).toBe(false)
+    expect(decoded!.account.externalIntegrationCode).toBe('SAP-4711')
     expect(Object.keys(decoded!.account).sort()).toEqual([
       'companyId',
+      'externalIntegrationCode',
       'id',
       'isActive',
       'roles',
@@ -88,25 +82,33 @@ describe('decodeCounterpartyDetail — unknown server fields stay out of the mod
     ])
   })
 
-  it('does not survive serialization of the whole decoded object', () => {
-    // The realistic leak path: something logs or posts the decoded value.
-    const decoded = decodeCounterpartyDetail(detail(), COMPANY_A)
-    expect(JSON.stringify(decoded)).not.toContain('SAP-4711')
-    expect(JSON.stringify(decoded)).not.toContain('externalIntegrationCode')
-  })
-
-  it('is dropped whatever the server puts in it, including nested objects', () => {
+  it('takes an account with no integration code as null', () => {
     const decoded = decodeCounterpartyDetail(
-      detail({ companyAccounts: [account({ externalIntegrationCode: { erp: 'X', ref: 'Y' } })] }),
+      detail({ companyAccounts: [account({ externalIntegrationCode: null })] }),
       COMPANY_A,
     )
-    // Its VALUE is never validated, because it is never taken — a malformed
-    // sensitive field must not be a reason to reject an otherwise valid record.
-    expect(decoded).not.toBeNull()
-    expect(JSON.stringify(decoded)).not.toContain('erp')
+    expect(decoded!.account.externalIntegrationCode).toBeNull()
   })
 
-  it('an unknown extra field the server adds later is also left behind', () => {
+  it('fails closed on a missing, blank, padded, over-long or non-string integration code', () => {
+    const { externalIntegrationCode: _omitted, ...withoutCode } = account()
+    for (const companyAccounts of [
+      [withoutCode],
+      [account({ externalIntegrationCode: '' })],
+      [account({ externalIntegrationCode: '   ' })],
+      [account({ externalIntegrationCode: ' SAP-4711' })],
+      [account({ externalIntegrationCode: 'S'.repeat(129) })],
+      [account({ externalIntegrationCode: { erp: 'X', ref: 'Y' } })],
+      [account({ externalIntegrationCode: 4711 })],
+    ]) {
+      expect(decodeCounterpartyDetail(detail({ companyAccounts }), COMPANY_A)).toBeNull()
+    }
+    expect(
+      decodeCounterpartyDetail(detail({ companyAccounts: [account({ externalIntegrationCode: 'S'.repeat(128) })] }), COMPANY_A),
+    ).not.toBeNull()
+  })
+
+  it('an unknown extra field the server adds later is still left behind', () => {
     const decoded = decodeCounterpartyDetail(
       detail({ companyAccounts: [account({ creditLimit: 500000, riskScore: 'A' })] }),
       COMPANY_A,
