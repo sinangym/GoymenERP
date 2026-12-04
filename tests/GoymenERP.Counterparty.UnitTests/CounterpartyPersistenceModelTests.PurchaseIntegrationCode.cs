@@ -30,11 +30,11 @@ public sealed partial class CounterpartyPersistenceModelTests
     }
 
     [Fact]
-    public void The_purchase_integration_code_migration_is_pure_DDL_and_Down_first_refuses_with_THROW_52545()
+    public void The_purchase_integration_code_migration_moves_codes_by_role_after_the_index_and_Down_first_refuses_with_THROW_52545()
     {
         var migration = new AddCompanyPartyAccountPurchaseIntegrationCode();
-        // Up: the column and its index only; nothing is copied (no backfill: the existing code becomes the sales code).
-        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        // Up: the column, its index, then one statement that moves the stored codes by role (KIM-D102).
+        Assert.Equal(3, migration.UpOperations.Count);
         var added = Assert.IsType<AddColumnOperation>(migration.UpOperations[0]);
         Assert.Equal(("ExternalPurchaseIntegrationCode", "counterparty", "CompanyPartyAccounts", true, 128),
             (added.Name, added.Schema, added.Table, added.IsNullable, added.MaxLength));
@@ -42,6 +42,13 @@ public sealed partial class CounterpartyPersistenceModelTests
         Assert.Equal("UX_CompanyPartyAccounts_ExternalPurchaseIntegrationCode", index.Name);
         Assert.True(index.IsUnique);
         Assert.Equal("[ExternalPurchaseIntegrationCode] IS NOT NULL", index.Filter);
+        var move = Assert.IsType<SqlOperation>(migration.UpOperations[2]).Sql;
+        Assert.Single(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Contains("UPDATE [counterparty].[CompanyPartyAccounts]", move, StringComparison.Ordinal);
+        Assert.Contains("[Roles] & 2 = 2", move, StringComparison.Ordinal);
+        Assert.Contains("CASE WHEN [Roles] & 1 = 1 THEN [ExternalIntegrationCode] ELSE NULL END", move, StringComparison.Ordinal);
+        Assert.Contains("[Version] = [Version] + 1", move, StringComparison.Ordinal);
+        Assert.DoesNotContain("THROW", move, StringComparison.Ordinal);
 
         // Down: the guard first (a stored purchase code would be lost), then the drops; exactly one SQL operation.
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;

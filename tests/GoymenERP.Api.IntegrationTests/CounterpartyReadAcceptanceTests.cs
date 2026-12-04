@@ -51,6 +51,7 @@ public sealed class CounterpartyReadAcceptanceTests(GoymenErpApiFactory factory)
             TestCompanyIds.CompanyA,
             sharedAccounts[0].GetProperty("companyId").GetGuid());
         Assert.False(sharedAccounts[0].TryGetProperty("externalIntegrationCode", out _));
+        Assert.False(sharedAccounts[0].TryGetProperty("externalPurchaseIntegrationCode", out _));
 
         using var hiddenDetailResponse = await client.GetAsync(
             $"/api/v1/counterparties/{CompanyBOnlyPartyId}");
@@ -179,6 +180,7 @@ public sealed class CounterpartyReadAcceptanceTests(GoymenErpApiFactory factory)
             companyAccount,
             "companyId",
             "externalIntegrationCode",
+            "externalPurchaseIntegrationCode",
             "id",
             "isActive",
             "roles",
@@ -187,6 +189,8 @@ public sealed class CounterpartyReadAcceptanceTests(GoymenErpApiFactory factory)
         Assert.Equal(
             CompanyAIntegrationSecret,
             companyAccount.GetProperty("externalIntegrationCode").GetString());
+        // KIM-D92: the purchase (supplier) code is its own field; this fixture stores none.
+        Assert.Equal(JsonValueKind.Null, companyAccount.GetProperty("externalPurchaseIntegrationCode").ValueKind);
         Assert.Equal(JsonValueKind.String, companyAccount.GetProperty("version").ValueKind);
         Assert.Equal("1", companyAccount.GetProperty("version").GetString());
 

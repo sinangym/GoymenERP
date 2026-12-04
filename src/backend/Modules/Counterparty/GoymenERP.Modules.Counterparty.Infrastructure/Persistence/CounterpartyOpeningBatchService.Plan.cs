@@ -220,6 +220,12 @@ internal sealed partial class CounterpartyOpeningBatchService
 
                 roles |= role;
             }
+
+            // KIM-D103: Tolling and Service say what the trade is, not who invoices whom; the line also carries Customer
+            // and/or Supplier (Mikro 120 / 320).
+            if ((roles & (PartyRole.Tolling | PartyRole.Service)) != PartyRole.None
+                && (roles & (PartyRole.Customer | PartyRole.Supplier)) == PartyRole.None)
+                issues.Add(new(lineNumber, "roles", CounterpartyOpeningBatchCodesV1.DirectionRoleRequired));
         }
 
         // KIM-D62: an address is optional; once any address cell is filled, purpose, first line and country are required.
@@ -507,8 +513,9 @@ internal sealed partial class CounterpartyOpeningBatchService
                 }
             }
 
-            // KIM-D92: a line's code is kept only in the field of its role, as the field's first code; a line without the
-            // Customer or Supplier role gives no field (its code is recorded on the source alone, as for a different code).
+            // KIM-D92: a line's code is kept only in the field of its role, as the field's first code; a code that differs
+            // from its field's code is recorded on the source alone. Every stored line carries Customer or Supplier
+            // (KIM-D103); the role check below stays as a guard.
             foreach (var line in members.Where(line => line.IntegrationCode is not null))
             {
                 var customer = line.Roles.HasFlag(PartyRole.Customer);
