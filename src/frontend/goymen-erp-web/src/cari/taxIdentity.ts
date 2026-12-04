@@ -315,10 +315,14 @@ const isForeignCountry = (raw: unknown): raw is string =>
   typeof raw === 'string' && /^[A-Z]{2}$/.test(raw) && raw !== 'TR'
 const isForeignNumber = (raw: unknown): raw is string | null =>
   raw === null || (isStoredText(raw, FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH) && !TAX_IDENTITY_PLACEHOLDERS.includes(raw))
+/** The number a request was made against, as stored: a placeholder saved before KIM-D77 is what the change replaces. */
+const isStoredForeignNumber = (raw: unknown): raw is string | null =>
+  raw === null || isStoredText(raw, FOREIGN_TAX_NUMBER_MAXIMUM_LENGTH)
 
 /**
  * KIM-D80, the server's own shape (`PartyForeignTaxIdentityChangeRequest`): exact keys; a removal proposes neither a
- * country nor a number, a change proposes a valid country; the proposal differs from the identity it was made against;
+ * country nor a number, a change proposes a valid country (never a placeholder number; the stored number it was made
+ * against may be one saved before KIM-D77); the proposal differs from the identity it was made against;
  * duplicates only beside a proposed number and never the party itself; decided fields only on a decided request.
  */
 function decodeForeignChange(raw: unknown, partyId: string): ForeignTaxChange | null {
@@ -330,7 +334,7 @@ function decodeForeignChange(raw: unknown, partyId: string): ForeignTaxChange | 
     !isStatus(raw.status) ||
     !(removal || raw.operation === FOREIGN_CHANGE_OPERATION.change) ||
     !isForeignCountry(raw.currentCountryCode) ||
-    !isForeignNumber(raw.currentTaxNumber) ||
+    !isStoredForeignNumber(raw.currentTaxNumber) ||
     (removal
       ? raw.proposedCountryCode !== null || raw.proposedTaxNumber !== null
       : !isForeignCountry(raw.proposedCountryCode) || !isForeignNumber(raw.proposedTaxNumber)) ||

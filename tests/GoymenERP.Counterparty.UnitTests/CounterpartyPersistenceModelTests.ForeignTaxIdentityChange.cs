@@ -75,6 +75,25 @@ public sealed partial class CounterpartyPersistenceModelTests
         dbContext.Entry(request).State = EntityState.Deleted;
         var deleted = Assert.Throws<InvalidOperationException>(() => dbContext.SaveChanges());
         Assert.Contains("silinemez", deleted.Message, StringComparison.Ordinal);
+
+        // KIM-D80: a request is born pending, and a decided one is never decided again (nor rewritten back to pending).
+        dbContext.ChangeTracker.Clear();
+        var bornDecided = new PartyForeignTaxIdentityChangeRequest(
+            Guid.NewGuid(), companyId, Guid.NewGuid(), "DE", "DE123456789", "FR", null, 1, "Yanlış ülke",
+            "unit-maker", DateTimeOffset.UtcNow);
+        bornDecided.Approve("unit-checker", null, DateTimeOffset.UtcNow);
+        dbContext.PartyForeignTaxIdentityChangeRequests.Add(bornDecided);
+        var born = Assert.Throws<InvalidOperationException>(() => dbContext.SaveChanges());
+        Assert.Contains("bekleyen olarak açılır", born.Message, StringComparison.Ordinal);
+
+        foreach (var status in new[] { PartyForeignTaxIdentityChangeStatus.Rejected, PartyForeignTaxIdentityChangeStatus.Pending })
+        {
+            dbContext.ChangeTracker.Clear();
+            dbContext.PartyForeignTaxIdentityChangeRequests.Attach(bornDecided);
+            dbContext.Entry(bornDecided).Property(x => x.Status).CurrentValue = status;
+            var redecided = Assert.Throws<InvalidOperationException>(() => dbContext.SaveChanges());
+            Assert.Contains("bir kez karara bağlanır", redecided.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -117,6 +136,18 @@ public sealed partial class CounterpartyPersistenceModelTests
         request.Approve("unit-checker", null, DateTimeOffset.UtcNow);
         var mismatched = Assert.Throws<InvalidOperationException>(() => dbContext.SaveChanges());
         Assert.Contains("doğrudan değiştirilemez", mismatched.Message, StringComparison.Ordinal);
+
+        // An approval made against another stored identity does not carry this change.
+        dbContext.ChangeTracker.Clear();
+        party = StoredForeignParty(dbContext, 69);
+        request = new PartyForeignTaxIdentityChangeRequest(
+            Guid.NewGuid(), companyId, party.Id, "DE", "DE000000000", "FR", null, 1, "Yanlış ülke girilmiş",
+            "unit-maker", DateTimeOffset.UtcNow);
+        dbContext.PartyForeignTaxIdentityChangeRequests.Attach(request);
+        party.ApplyApprovedForeignTaxIdentityChange("DE", "DE123456789", "FR", null, DateTimeOffset.UtcNow);
+        request.Approve("unit-checker", null, DateTimeOffset.UtcNow);
+        var otherCurrent = Assert.Throws<InvalidOperationException>(() => dbContext.SaveChanges());
+        Assert.Contains("doğrudan değiştirilemez", otherCurrent.Message, StringComparison.Ordinal);
 
         // An approval of another party's request does not carry it either.
         dbContext.ChangeTracker.Clear();

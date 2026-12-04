@@ -233,7 +233,7 @@ public sealed class Party
     /// number is never done here: it needs a second person's approval (<see cref="CanEnterForeignTaxIdentity"/> is the
     /// test). KIM-D79: a party with a VKN/TCKN gets no foreign identity. Returns false and leaves the version untouched
     /// when nothing new is entered. Values are normalized as
-    /// <see cref="NormalizeForeignTaxIdentity"/> stores them.
+    /// <see cref="NormalizeForeignTaxIdentity(string?, string?)"/> stores them.
     /// </summary>
     internal bool EnterForeignTaxIdentity(string? countryCode, string? number, DateTimeOffset utcNow)
     {
@@ -335,7 +335,21 @@ public sealed class Party
     /// without a country is refused, and so is a placeholder (<see cref="TaxIdentityPlaceholders"/>): an unknown number
     /// stays empty.
     /// </summary>
-    public static (string? CountryCode, string? Number) NormalizeForeignTaxIdentity(string? countryCode, string? number)
+    public static (string? CountryCode, string? Number) NormalizeForeignTaxIdentity(string? countryCode, string? number) =>
+        NormalizeForeignTaxIdentity(countryCode, number, refusePlaceholder: true);
+
+    /// <summary>
+    /// KIM-D80: the foreign identity a party has STORED, as a change request records it (the same rules as
+    /// <see cref="NormalizeForeignTaxIdentity(string?, string?)"/> and the database check, except that a placeholder
+    /// saved before KIM-D77 is taken as it is). Such a number is what the approved change or removal replaces; refusing
+    /// it here would leave that party with no way out (its first entry is not direct either).
+    /// </summary>
+    internal static (string? CountryCode, string? Number) NormalizeStoredForeignTaxIdentity(
+        string? countryCode, string? number) =>
+        NormalizeForeignTaxIdentity(countryCode, number, refusePlaceholder: false);
+
+    private static (string? CountryCode, string? Number) NormalizeForeignTaxIdentity(
+        string? countryCode, string? number, bool refusePlaceholder)
     {
         var country = NormalizeOptionalText(countryCode, nameof(countryCode), 2)?.ToUpperInvariant();
         var value = NormalizeOptionalText(number, nameof(number), ForeignTaxNumberMaximumLength);
@@ -364,7 +378,7 @@ public sealed class Party
             throw new ArgumentException("Yabancı vergi numarası kontrol karakteri içeremez.", nameof(number));
         }
 
-        return TaxIdentityPlaceholders.Contains(value, StringComparer.Ordinal)
+        return refusePlaceholder && TaxIdentityPlaceholders.Contains(value, StringComparer.Ordinal)
             ? throw new ArgumentException(
                 "Yer tutucu numara yurt dışı vergi numarası olarak yazılamaz; numara bilinmiyorsa boş bırakılır.",
                 nameof(number))

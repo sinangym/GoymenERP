@@ -96,13 +96,18 @@ public sealed partial class CounterpartyDbContext(
         + "AND [ProposedCountryCode] COLLATE Latin1_General_100_BIN2 LIKE N'[A-Z][A-Z]' "
         + "AND [ProposedCountryCode] COLLATE Latin1_General_100_BIN2 <> N'TR')";
 
-    /// <summary>KIM-D80: a proposal never repeats the stored identity (values compared byte-wise).</summary>
+    /// <summary>
+    /// KIM-D80: a proposal never repeats the stored identity (values compared byte-wise). Every term is TRUE or FALSE
+    /// for every row (no NULL comparison), because a CHECK passes on UNKNOWN: a lone country proposed again with no
+    /// number is refused too.
+    /// </summary>
     internal const string PartyForeignTaxIdentityChangeDiffersCheck =
         "[ProposedCountryCode] IS NULL"
         + " OR [ProposedCountryCode] COLLATE Latin1_General_100_BIN2 <> [CurrentCountryCode] COLLATE Latin1_General_100_BIN2"
         + " OR ([ProposedTaxNumber] IS NULL AND [CurrentTaxNumber] IS NOT NULL)"
         + " OR ([ProposedTaxNumber] IS NOT NULL AND [CurrentTaxNumber] IS NULL)"
-        + " OR [ProposedTaxNumber] COLLATE Latin1_General_100_BIN2 <> [CurrentTaxNumber] COLLATE Latin1_General_100_BIN2";
+        + " OR ([ProposedTaxNumber] IS NOT NULL AND [CurrentTaxNumber] IS NOT NULL"
+        + " AND [ProposedTaxNumber] COLLATE Latin1_General_100_BIN2 <> [CurrentTaxNumber] COLLATE Latin1_General_100_BIN2)";
 
     /// <summary>
     /// KIM-D80 maker-checker in the database too: a decision names its decider, who is never the requester (actor ids
@@ -1122,6 +1127,16 @@ public sealed partial class CounterpartyDbContext(
             {
                 throw new InvalidOperationException(
                     "Yurt dışı vergi kimliği değişiklik talebinin kimlik, şirket, cari, kimlik değerleri ve talep eden bilgisi değiştirilemez.");
+            }
+
+            // KIM-D80: a request is born pending and decided once; no decision is written with the row or rewritten later.
+            if ((entry.State == EntityState.Added
+                    && entry.Entity.Status != PartyForeignTaxIdentityChangeStatus.Pending)
+                || (entry.State == EntityState.Modified
+                    && entry.Property(x => x.Status).OriginalValue != PartyForeignTaxIdentityChangeStatus.Pending))
+            {
+                throw new InvalidOperationException(
+                    "Yurt dışı vergi kimliği değişiklik talebi bekleyen olarak açılır ve bir kez karara bağlanır.");
             }
 
             if (!companyContext.IsResolved

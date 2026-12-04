@@ -320,7 +320,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // KIM-D79/D81: +2 tax identity kind SQL facts, ordinal-sorted; value from the guard output (f509120e -> 706af5fa).
                 // KIM-D72 review: +1 concurrent integration-code writer SQL fact, ordinal-sorted; value from the guard output (706af5fa -> 4e9b904b).
                 // P2-c3 (KIM-D80): +4 foreign tax identity change SQL facts, ordinal-sorted; value from guard_fingerprint.py (4e9b904b -> df0e60b4).
-                "df0e60b49dfe5b9636a841c7155af38120d790dd6856857cae4d29dcc5677e3f",
+                // P2-c3 review round 1: +1 legacy placeholder SQL fact, ordinal-sorted; value from guard_fingerprint.py (df0e60b4 -> 9ce28009).
+                "9ce280094de2dce183f696a2f12f3cd001fe3a0a878394bdb925d6e56fd1abd0",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -6972,8 +6973,9 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs"] =
                     new("a58f6d12bced05bda4f20fcc684618f45e6ac5d04421fc21a155f346fa8f2e4b", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // P2-c3 (KIM-D80): Down refuses while a foreign tax identity change request exists (52544, used by no other migration). K3 pending.
+                // Review round 1: the Differs check no longer passes on UNKNOWN (a lone country proposed again); a8dfda52 -> 75a8b65d.
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204123404_AddForeignTaxIdentityChangeRequests.cs"] =
-                    new("a8dfda523c11cc4b6759ce03f06fea9ce676d08c0cedf488ae249f53732fddbb", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                    new("75a8b65d0ba57d85b9463cadf706e583f959ffd45a489c2c92f1921bb138dac5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.

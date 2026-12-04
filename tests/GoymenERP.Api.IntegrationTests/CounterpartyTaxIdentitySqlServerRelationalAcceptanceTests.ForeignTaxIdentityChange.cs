@@ -82,6 +82,14 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
             Assert.True(replay.Headers.Contains("Idempotency-Replayed"));
         }
 
+        // The same key with another payload is a conflict and stores nothing new.
+        using (var reused = await PutAsync(maker, ForeignChangePathFor(party),
+                   ChangeBody("2", "change", "FR", null, "Ülke yanlış girilmiş")))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, reused.StatusCode);
+            Assert.Equal("idempotency_conflict", (await JsonAsync(reused)).GetProperty("code").GetString());
+        }
+
         var pendingView = await ReadAsync(maker, PathFor(party));
         Assert.Equal("DE", pendingView.GetProperty("foreignTaxCountryCode").GetString());
         Assert.Equal("DE123456789", pendingView.GetProperty("foreignTaxNumber").GetString());
@@ -157,6 +165,13 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
             Assert.True(replay.Headers.Contains("Idempotency-Replayed"));
         }
 
+        using (var reused = await PutAsync(checker, ForeignDecisionPathFor(party),
+                   DecisionBody("2", requestId, "reject", "Ticaret sicili görüldü")))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, reused.StatusCode);
+            Assert.Equal("idempotency_conflict", (await JsonAsync(reused)).GetProperty("code").GetString());
+        }
+
         var afterApproval = await ReadAsync(maker, PathFor(party));
         Assert.Equal("FR", afterApproval.GetProperty("foreignTaxCountryCode").GetString());
         Assert.Equal("FR12345678901", afterApproval.GetProperty("foreignTaxNumber").GetString());
@@ -178,7 +193,7 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
         }
 
         // KIM-D80 removal: a rejection leaves the identity; an approval leaves the party with none.
-        var removalId = await RequestForeignChangeAsync(maker, party, "3", "remove", null, null, "Cari yurt içine taşındı");
+        var removalId = await RequestForeignChangeAsync(maker, party, "3", "remove", null, null, "Kayıtlı kimlik geçersiz");
         NewKey(checker);
         using (var rejected = await PutAsync(checker, ForeignDecisionPathFor(party),
                    DecisionBody("3", removalId, "reject", "Belge yok")))
@@ -195,7 +210,7 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
             "SELECT COUNT(*) FROM [audit].[AuditEvents] WHERE [EntityId]=CONVERT(nvarchar(36), @Party) AND [EventType]=@Event;",
             removalId, ForeignChangeRejectedEvent));
 
-        var secondRemovalId = await RequestForeignChangeAsync(maker, party, "3", "remove", null, null, "Cari yurt içine taşındı");
+        var secondRemovalId = await RequestForeignChangeAsync(maker, party, "3", "remove", null, null, "Kayıtlı kimlik geçersiz");
         NewKey(checker);
         using (var removed = await PutAsync(checker, ForeignDecisionPathFor(party), DecisionBody("3", secondRemovalId, "approve")))
         {
@@ -299,6 +314,66 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
     }
 
     [SqlServerFact]
+    public async Task A_placeholder_number_stored_before_KIM_D77_leaves_the_card_only_by_an_approved_change()
+    {
+        await using var test = new TaxTest();
+        using var maker = test.Client();
+        using var checker = test.Client(TestCompanyIds.CompanyA, TestUsers.CompanyA);
+        var party = await CreateAsync(maker, "Yurt Disi Eski Yer Tutucu");
+        await EnterForeignAsync(maker, party, "1", "DE", "DE123456789");
+        // A card saved before KIM-D77 could hold a placeholder as its foreign number; the database check allows it.
+        await test.ExecuteAsync(
+            "UPDATE [counterparty].[Parties] SET [ForeignTaxNumber]=N'1111111111' WHERE [Id]=@Party;", party);
+
+        // The direct entry does not replace it, and a proposal never carries a placeholder.
+        NewKey(maker);
+        using (var direct = await PutAsync(maker, ForeignPathFor(party),
+                   Body(new { expectedVersion = "2", countryCode = "DE", taxNumber = (string?)null })))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, direct.StatusCode);
+        }
+
+        NewKey(maker);
+        using (var placeholder = await PutAsync(maker, ForeignChangePathFor(party),
+                   ChangeBody("2", "change", "DE", "2222222222", "Yer tutucu")))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, placeholder.StatusCode);
+        }
+
+        // The request records the stored placeholder as its current identity; the approval empties the number.
+        var requestId = await RequestForeignChangeAsync(maker, party, "2", "change", "DE", null, "Numara bilinmiyor");
+        var pending = (await ReadAsync(checker, PathFor(party))).GetProperty("pendingForeignChange");
+        Assert.Equal("1111111111", pending.GetProperty("currentTaxNumber").GetString());
+        Assert.Equal(JsonValueKind.Null, pending.GetProperty("proposedTaxNumber").ValueKind);
+        NewKey(checker);
+        using (var approved = await PutAsync(checker, ForeignDecisionPathFor(party), DecisionBody("2", requestId, "approve")))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
+        }
+
+        var after = await ReadAsync(maker, PathFor(party));
+        Assert.Equal("DE", after.GetProperty("foreignTaxCountryCode").GetString());
+        Assert.Equal(JsonValueKind.Null, after.GetProperty("foreignTaxNumber").ValueKind);
+        Assert.Equal("3", after.GetProperty("version").GetString());
+
+        // The same holds for a removal of a placeholder identity.
+        var other = await CreateAsync(maker, "Yurt Disi Eski Yer Tutucu Kaldirma");
+        await EnterForeignAsync(maker, other, "1", "FR", "FR12345678901");
+        await test.ExecuteAsync(
+            "UPDATE [counterparty].[Parties] SET [ForeignTaxNumber]=N'11111111111' WHERE [Id]=@Party;", other);
+        var removalId = await RequestForeignChangeAsync(maker, other, "2", "remove", null, null, "Kimlik bilinmiyor");
+        NewKey(checker);
+        using (var removed = await PutAsync(checker, ForeignDecisionPathFor(other), DecisionBody("2", removalId, "approve")))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        }
+
+        Assert.Equal(0, await test.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM [counterparty].[Parties] WHERE [Id]=@Party AND ([ForeignTaxCountryCode] IS NOT NULL OR [ForeignTaxNumber] IS NOT NULL);",
+            other));
+    }
+
+    [SqlServerFact]
     public async Task The_foreign_change_migrations_Down_passes_with_no_request_and_refuses_with_52544_while_one_exists()
     {
         await using var test = new TaxTest();
@@ -310,21 +385,26 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
         await test.ExecuteAsync(guard, party);
 
         // The database holds the rules a direct write would break: the requester never decides, a proposal never
-        // repeats the stored identity, no number comes without a country, and one request per party is pending.
+        // repeats the stored identity (with or without a number), no number comes without a country, and one request per
+        // party is pending.
         const string insert = """
             INSERT INTO [counterparty].[PartyForeignTaxIdentityChangeRequests]
                 ([Id],[CompanyId],[PartyId],[CurrentCountryCode],[CurrentTaxNumber],[ProposedCountryCode],[ProposedTaxNumber],
                  [PartyVersionAtRequest],[Reason],[Status],[RequestedBy],[RequestedAtUtc],[DecidedBy],[DecidedAtUtc],
                  [DecisionNote],[Version])
-            VALUES (NEWID(),@Company,@Party,'DE',N'DE123456789',{0},{1},2,
+            VALUES (NEWID(),@Company,@Party,'DE',{5},{0},{1},2,
                  N'r',N'{2}',N'maker',SYSDATETIMEOFFSET(),{3},{4},NULL,1);
             """;
-        string Row(string proposedCountry, string proposedNumber, string status, string decidedBy, string decidedAt) =>
-            string.Format(CultureInfo.InvariantCulture, insert, proposedCountry, proposedNumber, status, decidedBy, decidedAt);
+        string Row(string proposedCountry, string proposedNumber, string status, string decidedBy, string decidedAt,
+            string currentNumber = "N'DE123456789'") =>
+            string.Format(CultureInfo.InvariantCulture, insert, proposedCountry, proposedNumber, status, decidedBy, decidedAt,
+                currentNumber);
         foreach (var (sql, constraint) in new[]
                  {
                      (Row("'FR'", "NULL", "Approved", "N'maker'", "SYSDATETIMEOFFSET()"), "CK_PartyForeignTaxIdentityChangeRequests_Decision"),
                      (Row("'DE'", "N'DE123456789'", "Pending", "NULL", "NULL"), "CK_PartyForeignTaxIdentityChangeRequests_Differs"),
+                     // A lone country (KIM-D77) proposed again with no number: no NULL comparison lets it through.
+                     (Row("'DE'", "NULL", "Pending", "NULL", "NULL", currentNumber: "NULL"), "CK_PartyForeignTaxIdentityChangeRequests_Differs"),
                      (Row("NULL", "N'FR123'", "Pending", "NULL", "NULL"), "CK_PartyForeignTaxIdentityChangeRequests_Proposed"),
                      (Row("'TR'", "NULL", "Pending", "NULL", "NULL"), "CK_PartyForeignTaxIdentityChangeRequests_Proposed"),
                  })

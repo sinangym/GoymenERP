@@ -311,6 +311,16 @@ describe('KIM-D80 foreign tax identity change requests', () => {
     // KIM-D77: a lone proposed country is a change with an unknown number.
     const lone = decodeTaxIdentityView(view({ ...foreign, pendingForeignChange: foreignChange({ proposedTaxNumber: null }) }), bound)
     expect(lone?.pendingForeignChange?.proposedTaxNumber).toBeNull()
+    // A placeholder stored before KIM-D77 is the identity the change replaces; it is never proposed.
+    const legacy = decodeTaxIdentityView(
+      view({
+        ...foreign,
+        foreignTaxNumber: '1111111111',
+        pendingForeignChange: foreignChange({ currentTaxNumber: '1111111111', proposedCountryCode: 'DE', proposedTaxNumber: null }),
+      }),
+      bound,
+    )
+    expect(legacy?.pendingForeignChange).toMatchObject({ currentTaxNumber: '1111111111', proposedTaxNumber: null })
     const last = decodeTaxIdentityView(view({ ...foreign, lastDecidedForeignChange: foreignChange({ ...decided, decisionNote: 'Belge görüldü' }) }), bound)
     expect(last?.lastDecidedForeignChange).toMatchObject({ status: 'approved', decidedBy: 'checker', decisionNote: 'Belge görüldü' })
   })

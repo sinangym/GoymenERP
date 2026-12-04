@@ -67,6 +67,27 @@ public sealed class PartyForeignTaxIdentityChangeRequestTests
     }
 
     [Fact]
+    public void A_placeholder_stored_before_KIM_D77_is_taken_as_the_current_identity_but_never_proposed()
+    {
+        // The approved change or removal is how such a number leaves the card (its first entry is not direct either).
+        var change = NewRequest("DE", " 1111111111 ", "DE", null);
+        Assert.Equal("1111111111", change.CurrentTaxNumber);
+        Assert.Null(change.ProposedTaxNumber);
+        var removal = NewRequest("FR", "11111111111", null, null);
+        Assert.True(removal.IsRemoval);
+        Assert.Equal("11111111111", removal.CurrentTaxNumber);
+
+        foreach (var placeholder in Party.TaxIdentityPlaceholders)
+        {
+            Assert.ThrowsAny<ArgumentException>(() => NewRequest("DE", "1111111111", "DE", placeholder));
+        }
+
+        // The stored identity still follows the database rules.
+        Assert.ThrowsAny<ArgumentException>(() => NewRequest("TR", "1111111111", null, null));
+        Assert.ThrowsAny<ArgumentException>(() => NewRequest(null, "1111111111", null, null));
+    }
+
+    [Fact]
     public void Another_person_approves_once_and_the_request_never_moves_again()
     {
         var request = NewRequest("DE", "DE123456789", "FR", null);

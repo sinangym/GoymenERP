@@ -43,7 +43,9 @@ public sealed class PartyForeignTaxIdentityChangeRequest
         Id = RequireId(id, nameof(id));
         CompanyId = RequireId(companyId, nameof(companyId));
         PartyId = RequireId(partyId, nameof(partyId));
-        var (currentCountry, currentNumber) = Party.NormalizeForeignTaxIdentity(currentCountryCode, currentTaxNumber);
+        // The current identity is the party's stored one, a placeholder saved before KIM-D77 included: the approved
+        // change or removal is how such a number leaves the card. The proposal never carries a placeholder.
+        var (currentCountry, currentNumber) = Party.NormalizeStoredForeignTaxIdentity(currentCountryCode, currentTaxNumber);
         if (currentCountry is null)
         {
             throw new ArgumentException(
