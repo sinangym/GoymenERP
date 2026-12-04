@@ -75,6 +75,7 @@ public sealed partial class OrganizationCompanyOpeningV1(OrganizationDbContext d
         try
         {
             await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            await SerializeOpeningKeyAsync(transaction, keyHash, cancellationToken);
             await StillAsync(scope, request.CompanyId, cancellationToken);
             var previous = await FindAsync(keyHash, cancellationToken);
             await StillAsync(scope, request.CompanyId, cancellationToken);
