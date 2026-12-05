@@ -87,9 +87,13 @@ public sealed class CompanyPartyAccount
         return (Roles & role) == role;
     }
 
+    /// <summary>
+    /// Replaces the role set. KIM-D104: an edited set that carries Tolling or Service also carries Customer and/or
+    /// Supplier; an account stored before the rule keeps its roles until they are edited.
+    /// </summary>
     public void SetRoles(PartyRole roles)
     {
-        var validated = RequireRoles(roles);
+        var validated = RequireDirection(RequireRoles(roles));
         if (Roles == validated)
         {
             return;
@@ -101,7 +105,8 @@ public sealed class CompanyPartyAccount
 
     /// <summary>
     /// KIM-D61 (P2-c): adds the roles this account lacks; existing roles are never removed here. Returns false and leaves
-    /// the version untouched when nothing is added.
+    /// the version untouched when nothing is added. KIM-D104: the resulting set carries a direction role beside Tolling or
+    /// Service.
     /// </summary>
     public bool AddRoles(PartyRole roles)
     {
@@ -111,6 +116,7 @@ public sealed class CompanyPartyAccount
             return false;
         }
 
+        RequireDirection(Roles | validated);
         Roles |= validated;
         Touch(DateTimeOffset.UtcNow);
         return true;
@@ -224,6 +230,15 @@ public sealed class CompanyPartyAccount
         }
 
         return roles;
+    }
+
+    private static PartyRole RequireDirection(PartyRole roles)
+    {
+        return PartyRoleRules.LacksDirection(roles)
+            ? throw new ArgumentException(
+                "Fason veya Hizmet rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez.",
+                nameof(roles))
+            : roles;
     }
 
     private static Guid RequireId(Guid value, string parameterName)

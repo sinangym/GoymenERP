@@ -98119,6 +98119,7 @@
               "command_metadata_invalid",
               "company_context_invalid",
               "correlation_metadata_invalid",
+              "direction_role_required",
               "tax_identity_invalid",
               "validation_failed"
             ],
@@ -99090,6 +99091,7 @@
               "command_metadata_invalid",
               "company_context_invalid",
               "correlation_metadata_invalid",
+              "direction_role_required",
               "validation_failed"
             ],
             "x-erp-empty-body-possible": true

@@ -248,6 +248,12 @@ public static class CounterpartyProblemCodesV1
     /// <summary>AT-009: the number fails the VKN/TCKN format or check digits (400, never stored).</summary>
     public const string TaxIdentityInvalid = "tax_identity_invalid";
 
+    /// <summary>
+    /// KIM-D104: the roles carry Tolling or Service without Customer or Supplier (400, never stored). The same code as the
+    /// opening batch line issue (KIM-D103).
+    /// </summary>
+    public const string DirectionRoleRequired = "direction_role_required";
+
     public const string TaxIdentityChangeRequiresApproval = "tax_identity_change_requires_approval";
 
     public const string TaxIdentityNotSet = "tax_identity_not_set";

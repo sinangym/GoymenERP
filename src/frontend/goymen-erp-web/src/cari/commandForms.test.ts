@@ -78,14 +78,27 @@ describe('validateCreateForm — C-02A', () => {
 
   it('roles: optional (0) through the full flag range, nothing outside it', () => {
     // 0 is now a valid submission — "no commercial classification" — and 15 is the
-    // valid value adjacent to the first rejected one.
-    for (const roles of [0, 1, 2, 4, 8, 15, 10]) {
+    // valid value adjacent to the first rejected one. KIM-D104 takes 4, 8 and 12 out
+    // (next test).
+    for (const roles of [0, 1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15]) {
       expect(validateCreateForm({ ...VALID, roles }).ok, `roles=${roles}`).toBe(true)
     }
     for (const roles of [16, 17, 32, -1]) {
       const result = validateCreateForm({ ...VALID, roles })
       expect(!result.ok && result.errors.roles, `roles=${roles}`).toBe(CARI_CREATE_TEXT.validation.roles)
     }
+  })
+
+  it('KIM-D104: Fason or Hizmet without Müşteri or Tedarikçi is refused, and the message names the role to add', () => {
+    for (const roles of [PARTY_ROLE_FLAG.Tolling, PARTY_ROLE_FLAG.Service, PARTY_ROLE_FLAG.Tolling | PARTY_ROLE_FLAG.Service]) {
+      const result = validateCreateForm({ ...VALID, roles })
+      expect(!result.ok && result.errors, `roles=${roles}`).toEqual({ roles: CARI_CREATE_TEXT.validation.rolesDirection })
+    }
+    expect(CARI_CREATE_TEXT.validation.rolesDirection).toContain('Müşteri')
+    expect(CARI_CREATE_TEXT.validation.rolesDirection).toContain('Tedarikçi')
+    // Either direction role beside it is enough.
+    expect(validateCreateForm({ ...VALID, roles: PARTY_ROLE_FLAG.Tolling | PARTY_ROLE_FLAG.Customer }).ok).toBe(true)
+    expect(validateCreateForm({ ...VALID, roles: PARTY_ROLE_FLAG.Service | PARTY_ROLE_FLAG.Supplier }).ok).toBe(true)
   })
 
   it('kind must be one of the two numeric enum values', () => {
@@ -118,6 +131,18 @@ describe('validateLinkForm — CARI-LINK', () => {
 
     const outOfRange = validateLinkForm({ hasFreshSelection: true, roles: 16 })
     expect(!outOfRange.ok && outOfRange.errors.roles).toBe(CARI_LINK_TEXT.validation.roles)
+
+    // KIM-D104: the same direction rule as create; the selection error is reported beside it.
+    for (const roles of [4, 8, 12]) {
+      const undirected = validateLinkForm({ hasFreshSelection: true, roles })
+      expect(!undirected.ok && undirected.errors, `roles=${roles}`).toEqual({ roles: CARI_LINK_TEXT.validation.rolesDirection })
+    }
+    const both = validateLinkForm({ hasFreshSelection: false, roles: 4 })
+    expect(!both.ok && both.errors).toEqual({
+      selection: CARI_LINK_TEXT.validation.selection,
+      roles: CARI_LINK_TEXT.validation.rolesDirection,
+    })
+    expect(validateLinkForm({ hasFreshSelection: true, roles: 4 | 1 }).ok).toBe(true)
 
     // The selection is still required on its own.
     const onlySelection = validateLinkForm({ hasFreshSelection: false, roles: 0 })

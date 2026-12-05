@@ -223,8 +223,7 @@ internal sealed partial class CounterpartyOpeningBatchService
 
             // KIM-D103: Tolling and Service say what the trade is, not who invoices whom; the line also carries Customer
             // and/or Supplier (Mikro 120 / 320).
-            if ((roles & (PartyRole.Tolling | PartyRole.Service)) != PartyRole.None
-                && (roles & (PartyRole.Customer | PartyRole.Supplier)) == PartyRole.None)
+            if (PartyRoleRules.LacksDirection(roles))
                 issues.Add(new(lineNumber, "roles", CounterpartyOpeningBatchCodesV1.DirectionRoleRequired));
         }
 
@@ -394,8 +393,7 @@ internal sealed partial class CounterpartyOpeningBatchService
             // KIM-D103: a line stored before the rule may carry Tolling or Service without Customer or Supplier; it is not
             // applied (the parser refuses it now).
             foreach (var line in members)
-                if ((line.Roles & (PartyRole.Tolling | PartyRole.Service)) != PartyRole.None
-                    && (line.Roles & (PartyRole.Customer | PartyRole.Supplier)) == PartyRole.None)
+                if (PartyRoleRules.LacksDirection(line.Roles))
                     groupIssues.Add(new(line.LineNumber, "roles", CounterpartyOpeningBatchCodesV1.DirectionRoleRequired));
             var roles = members.Aggregate(PartyRole.None, (all, line) => all | line.Roles);
             // KIM-D92/KIM-D101: the file's sales and purchase codes for the account, chosen by the lines' roles.

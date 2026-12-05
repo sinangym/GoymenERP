@@ -192,6 +192,11 @@ public static partial class CounterpartyEndpoints
                     validationDetail);
             }
 
+            if (PartyRoleRules.LacksDirection(command.Roles))
+            {
+                return DirectionRoleRequired();
+            }
+
             if (!TryReadCommandMetadata(
                     httpContext,
                     currentUser,
@@ -236,7 +241,8 @@ public static partial class CounterpartyEndpoints
             .ProducesErpBadRequest(
                 CounterpartyProblemCodesV1.ValidationFailed,
                 CounterpartyProblemCodesV1.CommandMetadataInvalid,
-                CounterpartyProblemCodesV1.TaxIdentityInvalid)
+                CounterpartyProblemCodesV1.TaxIdentityInvalid,
+                CounterpartyProblemCodesV1.DirectionRoleRequired)
             .ProducesErpServiceUnavailable()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpConflict(
@@ -261,6 +267,11 @@ public static partial class CounterpartyEndpoints
                 return ValidationProblem(
                     "Cari şirket ilişkisi geçersiz.",
                     "Cari kimliği veya ticari sınıflandırma değeri geçersiz.");
+            }
+
+            if (PartyRoleRules.LacksDirection(command.Roles))
+            {
+                return DirectionRoleRequired();
             }
 
             if (!TryReadCommandMetadata(
@@ -300,7 +311,8 @@ public static partial class CounterpartyEndpoints
             .Produces<CounterpartyMutationView>(StatusCodes.Status201Created)
             .ProducesErpBadRequest(
                 CounterpartyProblemCodesV1.ValidationFailed,
-                CounterpartyProblemCodesV1.CommandMetadataInvalid)
+                CounterpartyProblemCodesV1.CommandMetadataInvalid,
+                CounterpartyProblemCodesV1.DirectionRoleRequired)
             .ProducesErpUnsupportedMediaType()
             .ProducesErpNotFound(CounterpartyProblemCodesV1.NotFound)
             .ProducesErpConflict(
@@ -685,6 +697,20 @@ public static partial class CounterpartyEndpoints
             CounterpartyProblemCodesV1.ValidationFailed,
             title,
             detail);
+    }
+
+    /// <summary>
+    /// KIM-D104: Tolling or Service without Customer or Supplier is not stored; the answer names the role to add. Checked
+    /// before the command runs, so nothing is written and no idempotency result is kept.
+    /// </summary>
+    private static IResult DirectionRoleRequired()
+    {
+        return CounterpartyProblem(
+            StatusCodes.Status400BadRequest,
+            CounterpartyProblemCodesV1.DirectionRoleRequired,
+            "Yön rolü eksik.",
+            "Fason veya Hizmet rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez. Fason müşterisi ya da hizmet "
+            + "sattığınız firma için Müşteri, fasoncu ya da hizmet aldığınız firma için Tedarikçi rolünü ekleyin.");
     }
 
     private static IResult InvalidCommandMetadata()

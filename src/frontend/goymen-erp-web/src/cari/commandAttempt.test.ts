@@ -88,6 +88,8 @@ describe('classifyCommandOutcome — branches on status + stable code only (§5)
 
   it('400 splits on the stable code: validation vs metadata vs unexpected', () => {
     expect(classifyCommandOutcome(http(400, PROBLEM_CODE.validationFailed))).toEqual({ kind: 'failed', failure: 'validation' })
+    // KIM-D104: its own failure, so the notice names the role to add.
+    expect(classifyCommandOutcome(http(400, PROBLEM_CODE.directionRoleRequired))).toEqual({ kind: 'failed', failure: 'direction-role-required' })
     expect(classifyCommandOutcome(http(400, PROBLEM_CODE.commandMetadataInvalid))).toEqual({ kind: 'failed', failure: 'metadata' })
     expect(classifyCommandOutcome(http(400, PROBLEM_CODE.correlationMetadataInvalid))).toEqual({ kind: 'failed', failure: 'metadata' })
     expect(classifyCommandOutcome(http(400, PROBLEM_CODE.companyContextInvalid))).toEqual({ kind: 'failed', failure: 'metadata' })

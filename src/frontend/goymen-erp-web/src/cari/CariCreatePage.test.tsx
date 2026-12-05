@@ -34,6 +34,7 @@ import {
   settle,
 } from './commandPageHarness'
 import { CAPABILITY } from '../shell/capabilities'
+import { CARI_CREATE_TEXT } from './cariCommandText'
 import { PROBLEM_CODE } from './contract'
 import { resetPendingTaxIdentityAttempts } from './pendingTaxIdentityAttempt'
 
@@ -194,6 +195,34 @@ describe('C-02 client validation (G-002 check 4; UX-AC-001)', () => {
 })
 
 describe('C-02 command wire (G-002 checks 4, 5)', () => {
+  it('KIM-D104: Fason or Hizmet without Müşteri or Tedarikçi stops in the form with the role to add, and sends nothing', async () => {
+    const user = userEvent.setup()
+    const fetchLog = installFetch({ capabilities: WITHOUT_DETAIL })
+    renderAt('/cari/yeni')
+    await openCreate()
+
+    await user.selectOptions(kindSelect(), '2')
+    await user.type(legalNameInput(), LEGAL_NAME)
+    await user.click(screen.getByRole('checkbox', { name: 'Fason' }))
+    await user.click(submitButton())
+
+    const summary = await waitFor(() => query('#cari-create-summary'))
+    const message = CARI_CREATE_TEXT.validation.rolesDirection
+    expect(within(summary).getAllByRole('listitem').map((li) => li.textContent)).toEqual([message])
+    expect(message).toContain('Müşteri veya Tedarikçi')
+    const fason = screen.getByRole('checkbox', { name: 'Fason' })
+    expect(fason.getAttribute('aria-invalid')).toBe('true')
+    expect(query(`#${fason.getAttribute('aria-describedby')}`).textContent).toBe(message)
+    await settle(100)
+    expect(fetchLog.creates()).toHaveLength(0)
+
+    // Adding a direction role is enough; the same form then sends Fason with it.
+    await user.click(screen.getByRole('checkbox', { name: 'Müşteri' }))
+    await user.click(submitButton())
+    await waitFor(() => expect(fetchLog.creates()).toHaveLength(1))
+    expect((fetchLog.creates()[0].body as { roles: number }).roles).toBe(5)
+  })
+
   it('sends ONE X-Company-Id from the shell, one key, and exactly the four trimmed fields', async () => {
     const user = userEvent.setup()
     const fetchLog = installFetch({ capabilities: WITHOUT_DETAIL })
@@ -203,6 +232,8 @@ describe('C-02 command wire (G-002 checks 4, 5)', () => {
     await user.selectOptions(kindSelect(), '2')
     await user.type(legalNameInput(), `  ${LEGAL_NAME}  `)
     await user.type(tradeNameInput(), '   ')
+    // KIM-D104: Fason and Hizmet go with a direction role (here Tedarikçi).
+    await user.click(screen.getByRole('checkbox', { name: 'Tedarikçi' }))
     await user.click(screen.getByRole('checkbox', { name: 'Fason' }))
     await user.click(screen.getByRole('checkbox', { name: 'Hizmet' }))
     await user.click(submitButton())
@@ -210,7 +241,7 @@ describe('C-02 command wire (G-002 checks 4, 5)', () => {
     await waitFor(() => expect(fetchLog.creates()).toHaveLength(1))
     const call = fetchLog.creates()[0]
     expect(call.url).toBe('/api/v1/counterparties')
-    expect(call.body).toEqual({ kind: 2, legalName: LEGAL_NAME, tradeName: null, roles: 12 })
+    expect(call.body).toEqual({ kind: 2, legalName: LEGAL_NAME, tradeName: null, roles: 14 })
     expect(Object.keys(call.body as object)).toEqual(['kind', 'legalName', 'tradeName', 'roles'])
     expect(call.companyId).toBe(A_ID)
     expect(Object.keys(call.headers).filter((h) => h.toLowerCase() === 'x-company-id')).toHaveLength(1)
@@ -528,6 +559,8 @@ describe('C-02 definite failures by stable code (G-002 checks 4, 7)', () => {
   it('command_metadata_invalid, idempotency_conflict and a code-less 400 are shown by code, never resent, and acknowledged', async () => {
     const cases: readonly { readonly respond: () => Response; readonly failure: string; readonly title: string }[] = [
       { respond: () => problem(400, PROBLEM_CODE.commandMetadataInvalid), failure: 'metadata', title: 'İşlem bilgisi geçersiz' },
+      // KIM-D104: a server that refuses the roles answers by code; the notice names the role to add.
+      { respond: () => problem(400, PROBLEM_CODE.directionRoleRequired), failure: 'direction-role-required', title: 'Yön rolü eksik' },
       { respond: () => problem(409, PROBLEM_CODE.idempotencyConflict), failure: 'idempotency-conflict', title: 'İşlem çakışması' },
       { respond: () => new Response(null, { status: 400 }), failure: 'unexpected', title: 'İşlem tamamlanamadı' },
     ]

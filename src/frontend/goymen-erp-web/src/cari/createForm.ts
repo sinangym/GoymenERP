@@ -5,7 +5,7 @@
  */
 
 import { checkTaxIdentity } from './taxIdentity'
-import { PARTY_KIND, type PartyKind } from './contract'
+import { PARTY_KIND, lacksDirectionRole, type PartyKind } from './contract'
 import type { CreateCounterpartyPayload } from './commandApi'
 import { CARI_CREATE_TEXT } from './cariCommandText'
 import { ALL_ROLE_FLAGS } from './wireGuards'
@@ -43,8 +43,8 @@ export function isCreateFormPristine(values: CreateFormValues): boolean {
 
 /**
  * Validate and normalize. Trim is applied exactly as the server applies it; blank
- * trade name becomes `null`; roles must carry at least one known bit and nothing
- * outside the flag range.
+ * trade name becomes `null`; roles carry nothing outside the flag range, and Fason
+ * or Hizmet comes with Müşteri and/or Tedarikçi (KIM-D104).
  */
 export function validateCreateForm(values: CreateFormValues): CreateFormValidation {
   const errors: { -readonly [K in keyof CreateFormErrors]: CreateFormErrors[K] } = {}
@@ -69,6 +69,9 @@ export function validateCreateForm(values: CreateFormValues): CreateFormValidati
    */
   if (values.roles < 0 || values.roles > ALL_ROLE_FLAGS || (values.roles & ~ALL_ROLE_FLAGS) !== 0) {
     errors.roles = CARI_CREATE_TEXT.validation.roles
+  } else if (lacksDirectionRole(values.roles)) {
+    // KIM-D104: Fason/Hizmet needs Müşteri and/or Tedarikçi beside it; no role at all is still complete.
+    errors.roles = CARI_CREATE_TEXT.validation.rolesDirection
   }
 
   const taxText=values.taxIdentityNumber?.trim()??''
