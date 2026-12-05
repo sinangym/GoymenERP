@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "e9f349d950dbd283c98ee43c8fdae3d226e8b06f27898dd22ff1b2424880ec16",
+ "source_set_sha256": "8aa53db6e54a88756bb98f27684bdddd2cfc8086de48846aab96fbf65ecbc79a",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -971,6 +971,21 @@
    "sha256": "70010ae80e869a751990fe99625fa8f32bbfb5af929f1775140949a5865ed2d3"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md",
+   "kind": "sinan_kararlari",
+   "sha256": "2d0787a410fe12157fc5f633aa138832dfe3b4d090a7a32f034ca6a577ac2e6f"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK1.md",
+   "kind": "sinan_kararlari",
+   "sha256": "4959731b5c471cb3364277c445a5e7e0846f91514febaafe58432ccc8f1efabe"
+  },
+  {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2.md",
+   "kind": "sinan_kararlari",
+   "sha256": "40abfba81242bcc8e228ff3e0da27c0fbb25c8f2f85ec0718cb4f841c061cc52"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -986,11 +1001,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1616,
+  "record_count": 1635,
   "conflict_count": 0,
   "ambiguous_relation_count": 28,
   "status_counts": {
-   "kilitli": 1587,
+   "kilitli": 1606,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -999,16 +1014,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1471,
+   "sinan_karari": 1490,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 225,
-  "masked_record_count": 225,
+  "personal_data_candidate_count": 229,
+  "masked_record_count": 229,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1373,
-   "yerel_kalir": 243
+   "bulut_uygun_aday": 1388,
+   "yerel_kalir": 247
   }
  },
  "records": [
@@ -51814,6 +51829,587 @@
    "references": [
     "KIM-D96"
    ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D108",
+   "kind": "sinan_karari",
+   "title": "Hurda ve hizmet kartlarının kod grupları (KIM-D89, KIM-D106, KIM-D67)",
+   "text": "Hurda kartlarının ürün kodu HRD, hizmet kartlarının (fason işçilik, nakliye vb.) ürün kodu HZM grubuyla başlar. İki grup BRP, INS ve HAD gibi migration'la açılır (KIM-D106); yeni izin veya yönetim ekranı açılmaz. Hurda kg ile, hizmet kendi birimiyle (saat, sefer, adet) tutulur (KIM-D67).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md",
+    "line": 41
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hurda ve hizmet kartlarının kod grupları (KIM-D89, KIM-D106, KIM-D67)",
+    "affected": "Ürün kod grupları (ürün dilimi, migration, K3), ürün kartı hazırlık Excel'i"
+   },
+   "references": [
+    "KIM-D106",
+    "KIM-D67"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D109",
+   "kind": "sinan_karari",
+   "title": "Cari açılış dosyasının kapsamı (YOL-D54, KIM-D92)",
+   "text": "Cari açılış dosyasına yalnız Mikro'nun 120 (alıcılar) ve 320 (satıcılar) hesaplarındaki cariler girer: cari kartı müşteri ve tedarikçi içindir. Diğer hesap kodları cari kartına alınmaz; ilgili modülde izlenir ([KİŞİ]'ın örneği: personel, personel kartında).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md",
+    "line": 42
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Cari açılış dosyasının kapsamı (YOL-D54, KIM-D92)",
+    "affected": "Cari açılış şablonu ve doldurma kılavuzu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D110",
+   "kind": "sinan_karari",
+   "title": "Hareketsiz cariler (KIM-D109, YOL-D52, YOL-D58)",
+   "text": "Kapsamdaki carilerden son 2 yılda hareketi olan ya da açık bakiyesi olanlar açılış dosyasına girer. Diğerleri Mikro'da kalır; gerekince kartı elle açılır ya da geç devir penceresinde eklenir (YOL-D58). Uygulama ayrıntısı (geri alınabilir): ERP bu süzmeyi denetlemez; liste Mikro dökümü hazırlanırken süzülür.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md",
+    "line": 43
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hareketsiz cariler (KIM-D109, YOL-D52, YOL-D58)",
+    "affected": "Cari açılış doldurma kılavuzu"
+   },
+   "references": [
+    "YOL-D58"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D111",
+   "kind": "sinan_karari",
+   "title": "Müşteri (fiyat) grubunun açılışı (SAT-D57)",
+   "text": "Müşteri grubu cari açılış dosyasıyla taşınmaz; şablona kolon eklenmez. ERP'de gruplar tanımlandıktan sonra cari kartında atanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md",
+    "line": 44
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Müşteri (fiyat) grubunun açılışı (SAT-D57)",
+    "affected": "Cari açılış şablonu (değişmez), cari kartı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D76",
+   "kind": "sinan_karari",
+   "title": "Müşteri kredi limitlerinin açılışı (FNS-D27, FNS-D30, FNS-D56, YOL-D51)",
+   "text": "Müşteri kredi limitleri açılışta listeyle toplu yüklenir: müşteri bazında limit dosyası hazırlanır, yetkili dosyanın tamamını onaylar; hazırlayan onaylayamaz (YOL-D51). Bunun için yeni bir açılış dosyası türü geliştirilir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md",
+    "line": 45
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Müşteri kredi limitlerinin açılışı (FNS-D27, FNS-D30, FNS-D56, YOL-D51)",
+    "affected": "`contracts/migration/opening-templates-v1.json` (yeni tür), Finans kredi limiti (ayrı dilim)"
+   },
+   "references": [
+    "YOL-D51"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D77",
+   "kind": "sinan_karari",
+   "title": "Doldurma dosyalarının ilk teslimi (YOL-D54, YOL-D64)",
+   "text": "Cari ve ürün dosyaları önce küçük bir örnekle (20–30 cari, 20–30 ürün) verilir; önizleme hataları düzeltildikten sonra tam döküm gelir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md",
+    "line": 46
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Doldurma dosyalarının ilk teslimi (YOL-D54, YOL-D64)",
+    "affected": "Prova-1 hazırlığı, doldurma kılavuzları"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D31",
+   "kind": "sinan_karari",
+   "title": "Mikro kodu düzenleme izninin rolleri (KIM-D72, KIM-D105, ROL-D30)",
+   "text": "`counterparty.accounts.integration-code.update` izni Muhasebe (MUH) ve Muhasebe Müdürü (MUHM) rollerine verilir. Karar ilk atama paketine (ROL-D30) yazılır; izin [KİŞİ] paketi onayladığında uygulanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md",
+    "line": 47
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mikro kodu düzenleme izninin rolleri (KIM-D72, KIM-D105, ROL-D30)",
+    "affected": "Kişi–rol şablonu (S-1), ilk atama paketi, `docs/delivery/ROL_YETKI_TASLAGI_v1.md`"
+   },
+   "references": [
+    "ROL-D30"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D32",
+   "kind": "sinan_karari",
+   "title": "Açılış dosyalarının onay rolü (YOL-D51, ROL-D3, ROL-D30)",
+   "text": "Cari açılış dosyasının onayı (`counterparty.opening-batches.approve`) ve açılış stok sayımı dosyasının onayı (`inventory.opening-stock.approve`) Genel Müdür (GM) rolüne verilir. Karar ilk atama paketine (ROL-D30) yazılır; izin [KİŞİ] paketi onayladığında uygulanır. Hazırlayan onaylayamaz kuralı aynen sürer (YOL-D51).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI.md",
+    "line": 48
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış dosyalarının onay rolü (YOL-D51, ROL-D3, ROL-D30)",
+    "affected": "Kişi–rol şablonu (S-1), ilk atama paketi, `docs/delivery/ROL_YETKI_TASLAGI_v1.md`"
+   },
+   "references": [
+    "ROL-D30",
+    "YOL-D51"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D78",
+   "kind": "sinan_karari",
+   "title": "Müşteri limitinin para birimi (YOL-D76, FNS-D27)",
+   "text": "Toplu limit listesinde limit müşteri bazında kendi para birimiyle yazılır; dövizle çalışılan müşterinin limiti dövizledir. Para birimi her satırda zorunludur; sistem varsayılan seçmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK1.md",
+    "line": 28
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Müşteri limitinin para birimi (YOL-D76, FNS-D27)",
+    "affected": "YOL-D76 limit açılış dosyası (yeni tür), Finans toplu limit yükleme"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D79",
+   "kind": "sinan_karari",
+   "title": "Teminatların açılışta girişi (FNS-D27, ROL-D11, YOL-D62)",
+   "text": "Müşteri teminatları açılış hafta sonunda cari kartındaki Finans panelinden tek tek girilir. Toplu teminat dosyası ve yeni onay adımı yazılmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK1.md",
+    "line": 29
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Teminatların açılışta girişi (FNS-D27, ROL-D11, YOL-D62)",
+    "affected": "Cari kartı teminat paneli, geçiş runbook'u"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D80",
+   "kind": "sinan_karari",
+   "title": "Stok açılış maliyetinin kaynağı (SAT-D304, KIM-D100, SAT-D256, SAT-D257)",
+   "text": "Açılış maliyet dosyasına yazılan kg maliyeti, açılış tarihinde o Mikro kodunun Mikro'daki ortalama maliyetidir (envanter değeri ÷ kg). Mikro maliyeti depo bazında tutmuyorsa aynı değer o kodun her depo satırına yazılır. Giren ≠ onaylayan kuralı (SAT-D304) aynen geçerlidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK1.md",
+    "line": 30
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Stok açılış maliyetinin kaynağı (SAT-D304, KIM-D100, SAT-D256, SAT-D257)",
+    "affected": "Stok açılış maliyet dosyası, stok değeri mutabakatı"
+   },
+   "references": [
+    "SAT-D304"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D81",
+   "kind": "sinan_karari",
+   "title": "Açılışta avans ve ters bakiye (YOL-D52, YOL-D64)",
+   "text": "Açılış tarihinde faturaya bağlanmamış tutarlar (müşteriden alınan avans, tedarikçiye verilen avans, fazla ödeme) açık alacak ve açık borç dosyalarında fatura satırlarından ayrı satır olarak, carisi ve tutarıyla gelir; ERP'de açık kalır ve sonraki faturayla mahsup edilir. Uygulama ayrıntısı (geri alınabilir, YOL-D54): şablona \"kalem türü\" kolonu eklenir; kolon adı ve değerleri P2-e diliminde kesinleşir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK1 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK1.md",
+    "line": 31
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılışta avans ve ters bakiye (YOL-D52, YOL-D64)",
+    "affected": "Açılış şablonları (receivables, payables), Finans açık kalem açılışı (P2-e)"
+   },
+   "references": [
+    "YOL-D54"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D112",
+   "kind": "sinan_karari",
+   "title": "Rolün kendiliğinden eklenmesi (KIM-D92)",
+   "text": "Cari tek karttır. Müşteri ya da tedarikçi rolü olmayan bir cari ilgili yöndeki ilk belgede kullanıldığında rol kendiliğinden eklenir: alış tarafında Tedarikçi, satış tarafında Müşteri. Uygulama ayrıntısı (geri alınabilir, cevapta yok): hangi belge adımının rolü eklediği (taslak, onay ya da kesinleşme), ekleme audit'e \"kendiliğinden\" işaretiyle yazılır, rol Counterparty'nin kendi komutuyla eklenir (başka modül cari tablosuna yazmaz).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2.md",
+    "line": 31
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Rolün kendiliğinden eklenmesi (KIM-D92)",
+    "affected": "Cari hesabı, satış ve satınalma cari seçimleri, audit"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D113",
+   "kind": "sinan_karari",
+   "title": "Kartta rol ekleme (KIM-D112)",
+   "text": "Cari kartına sonradan rol ekleme komutu ve ekranı yazılır. Uygulama ayrıntısı (geri alınabilir, cevapta yok): izin, ikinci onay gerekip gerekmediği ve rol çıkarmanın olup olmayacağı dilimde sorulur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2.md",
+    "line": 32
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kartta rol ekleme (KIM-D112)",
+    "affected": "Cari kartı (C-03), cari komut servisi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D114",
+   "kind": "sinan_karari",
+   "title": "Hizmet rolünün kaldırılması (KIM-D103 ve KIM-D104'ün hizmet kısmını değiştirir)",
+   "text": "Hizmet (Service) cari rolü kaldırılır; cari rolleri Müşteri, Tedarikçi ve Fason'dur. Hizmet alınan firma Tedarikçi, hizmet satılan firma Müşteri'dir. Fason rolünün yön kuralı (KIM-D103, KIM-D104) aynen geçerlidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2.md",
+    "line": 33
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hizmet rolünün kaldırılması (KIM-D103 ve KIM-D104'ün hizmet kısmını değiştirir)",
+    "affected": "Cari hesabı rolleri, açılış şablonu (`roles`), cari ekranları, OpenAPI"
+   },
+   "references": [
+    "KIM-D103",
+    "KIM-D104"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D115",
+   "kind": "sinan_karari",
+   "title": "Kendiliğinden rol eklemenin adımı (KIM-D112)",
+   "text": "Rol, belge onaylandığında ya da kesinleştiğinde eklenir; taslakta eklenmez. Vazgeçilen taslak cariye rol bırakmaz.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2.md",
+    "line": 34
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kendiliğinden rol eklemenin adımı (KIM-D112)",
+    "affected": "Satış ve satınalma belge onayı, cari rol komutu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D116",
+   "kind": "sinan_karari",
+   "title": "Fason rolünün kendiliğinden eklenmesi (KIM-D112)",
+   "text": "Cari ilk fason iş emrinde ya da fason siparişinde kullanıldığında Fason rolü de kendiliğinden eklenir. Fason rolünün yön kuralı (KIM-D103, KIM-D104) geçerlidir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2.md",
+    "line": 35
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Fason rolünün kendiliğinden eklenmesi (KIM-D112)",
+    "affected": "Üretim fason işleri, fason siparişi, cari rol komutu"
+   },
+   "references": [
+    "KIM-D103",
+    "KIM-D104"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D117",
+   "kind": "sinan_karari",
+   "title": "Kartta rol ekleme ve çıkarma (KIM-D113, YOL-D62)",
+   "text": "Rol kartta mevcut cari düzenleme izniyle tek adımda eklenir ve audit'e yazılır; yeni izin ve ikinci onay yoktur. Rol çıkarılamaz; kullanılmayacak cari pasife alınır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2.md",
+    "line": 36
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Kartta rol ekleme ve çıkarma (KIM-D113, YOL-D62)",
+    "affected": "Cari kartı (C-03), cari komut servisi"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D118",
+   "kind": "sinan_karari",
+   "title": "Hizmet işaretinin geçişi (KIM-D114)",
+   "text": "Hizmet işareti silinir; carinin müşteri ya da tedarikçi rolü olduğu gibi kalır. Yalnız hizmet rolü olan (yönsüz) cari varsa geçiş durur ve liste verilir; yönünü [KİŞİ] söyler, sistem tahmin etmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-05",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2.md",
+    "line": 37
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hizmet işaretinin geçişi (KIM-D114)",
+    "affected": "KIM-D114 migration'ı (forward-fix guard)"
+   },
+   "references": [],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_adayi",
