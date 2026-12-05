@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "7945efcac39ee6aed6f4d3f149ff8f7c59554ce499c6d99fcca8406d0d22701d",
+ "source_set_sha256": "e9f349d950dbd283c98ee43c8fdae3d226e8b06f27898dd22ff1b2424880ec16",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -968,7 +968,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
    "kind": "sinan_kararlari",
-   "sha256": "359b975d1ace93ebd266ed63fce99ff2b0c6ad4016e5fe42846246ee0c51bb8a"
+   "sha256": "70010ae80e869a751990fe99625fa8f32bbfb5af929f1775140949a5865ed2d3"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -51481,7 +51481,7 @@
    "id": "KIM-D97",
    "kind": "sinan_karari",
    "title": "Hasır levha ölçüsü",
-   "text": "Bütün çelik hasır kartları standart levha 2150 × 5000 mm ölçüsündedir. Özel ölçülü (proje) hasır kartı açılmaz; gerekirse ileride ayrı bir kararla \"Özel\" tip eklenir.",
+   "text": "Bütün çelik hasır kartları standart levha 2150 × 5000 mm ölçüsündedir. Özel ölçülü (proje) hasır kartı açılmaz; ileride gerekirse \"Özel\" tip eklenir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
@@ -51571,7 +51571,7 @@
    "id": "KIM-D100",
    "kind": "sinan_karari",
    "title": "Açılış maliyetinin ERP kartlarına dağılımı (KIM-D90, YOL-D54)",
-   "text": "Mikro'da tek kodu olan ürün ERP'de birden çok karta düştüğünde, açılış maliyet dosyasındaki o Mikro kodunun lokasyondaki kg başına maliyeti, o koda düşen her ERP kartına aynen uygulanır. Maliyet dosyası Mikro kodu bazında kalır; kart bazında ayrı maliyet girilmez. Toplam stok değeri Mikro kodu bazında Mikro ile karşılaştırılır.",
+   "text": "Mikro'da tek kodu olan ürün ERP'de birden çok karta düştüğünde, açılış maliyet dosyasındaki o Mikro kodunun lokasyondaki kg başına maliyeti, o koda düşen her ERP kartına aynen uygulanır. Maliyet dosyası Mikro kodu bazında kalır; kart bazında ayrı maliyet girilmez. Böylece toplam stok değeri Mikro ile birebir tutar; ek dosya gerekmez.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
@@ -51631,7 +51631,7 @@
    "id": "KIM-D102",
    "kind": "sinan_karari",
    "title": "Mevcut Mikro kodlarının taşınması (KIM-D92 migration'ı, EK3 Sınırlar)",
-   "text": "KIM-D92 migration'ı bugünkü tek alandaki Mikro kodlarını açılış dosyasıyla aynı rol kuralıyla taşır: yalnız Customer rolü olan hesapta kod satış kodu olarak kalır; Supplier rolü olup Customer rolü olmayan hesapta kod alış koduna taşınır ve satış kodu boşalır; hem Customer hem Supplier rolü olan hesapta kod iki alana da yazılır (KIM-D101). Bir alış kodu yazıldıktan sonra migration geri alınmaz (ileri düzeltme). Uygulama ayrıntısı (geri alınabilir): seçilen seçenek yalnız Fason/Hizmet rolü olan hesaba 10. sorunun kuralını uygular; o kural (KIM-D103, satırı reddetmek) migration'da uygulanamadığından bu hesapta kod EK3'teki gibi satış kodu olarak kalır; kart kuralı KIM-D104'tür (ayrı dilim). Taşıma tek bir SQL ifadesidir ve alış kodu tekil indeksinden sonra çalışır; taşınan hesabın sürümü artar; migration'ın aktörü olmadığı için audit kaydı yazılmaz, kayıt migration ve PR'dır (BackfillDraftBuyerTax örneği).",
+   "text": "KIM-D92 migration'ı bugünkü tek alandaki Mikro kodlarını açılış dosyasıyla aynı rol kuralıyla taşır: yalnız Customer rolü olan hesapta kod satış kodu olarak kalır; Supplier rolü olup Customer rolü olmayan hesapta kod alış koduna taşınır ve satış kodu boşalır; hem Customer hem Supplier rolü olan hesapta kod iki alana da yazılır (KIM-D101). Bir alış kodu yazıldıktan sonra migration geri alınmaz (ileri düzeltme). Uygulama ayrıntısı (geri alınabilir): seçilen seçenek yalnız Fason/Hizmet rolü olan hesaba 10. sorunun kuralını uygular; o kural (KIM-D103, satırı reddetmek) migration'da uygulanamadığından bu hesapta kod EK3'teki gibi satış kodu olarak kalır (12. sorunun seçilen seçeneği de bu hesapların \"kendiliğinden değişmez\" olduğunu söyler); kart kuralı KIM-D104'tür (ayrı dilim). Taşıma tek bir SQL ifadesidir ve alış kodu tekil indeksinden sonra çalışır; taşınan hesabın sürümü artar; migration'ın aktörü olmadığı için audit kaydı yazılmaz, kayıt migration ve PR'dır (BackfillDraftBuyerTax örneği).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
