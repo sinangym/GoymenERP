@@ -98,8 +98,11 @@ public sealed partial class OrganizationCompanyTaxIdApprovalSafetySqlServerRelat
     {
         await using var run = new Run();
         foreach (var error in new[] { "concurrency", "2601", "2627", "1205", "wrapped1205", "strategy1205", "strategywrapped1205", "completed1205" })
-        foreach (var publishWinner in new[] { false, true })
+        foreach (var winnerKey in new[] { "none", "same", "other" })
         {
+            // A winner under another key leaves no receipt for this key: only the reconcile that receives the failed save can answer.
+            if (winnerKey == "other" && error is not ("wrapped1205" or "strategywrapped1205")) continue;
+            var publishWinner = winnerKey != "none";
             var prepared = await run.Prepare(); var save = new SaveProbe { Failure = error }; await using var scope = new Scope(run, save);
             var transactions = new HashSet<Guid>(); CommandExecutionResult? winner = null;
             save.BeforeFailure = () => scope.Collector.Enqueue(Draft());
@@ -109,13 +112,18 @@ public sealed partial class OrganizationCompanyTaxIdApprovalSafetySqlServerRelat
                 transactions.Add(tx.TransactionId);
                 if (transactions.Count != 2 || !publishWinner || winner is not null) return;
                 Assert.Empty(scope.Db.ChangeTracker.Entries()); Assert.False(scope.Writer.HasPendingDrafts); Assert.Equal(1, save.Attempts);
-                await using var other = new Scope(run); winner = await other.Decide(prepared, true, scope.Key);
+                await using var other = new Scope(run); winner = winnerKey == "same" ? await other.Decide(prepared, true, scope.Key) : await other.Decide(prepared, true);
                 Assert.Equal(CommandResult.Succeeded, winner.Result);
             };
             var result = await scope.Decide(prepared, true);
             Assert.Equal(2, transactions.Count); Assert.Equal(1, save.Attempts); scope.AssertClean();
             if (error == "completed1205") Assert.True(save.CompletedConnectionWasNull);
-            if (publishWinner)
+            if (winnerKey == "other")
+            {
+                Assert.NotNull(winner); Assert.False(result.IsReplay); Assert.Equal(CommandResult.TaxIdChangeNotPending, result.Result);
+                await run.AssertDurable(prepared, true, winner.OriginalCorrelationId, true);
+            }
+            else if (publishWinner)
             { Assert.NotNull(winner); Assert.True(result.IsReplay); Assert.Equal(winner.Response, result.Response); Assert.Equal(winner.OriginalCorrelationId, result.OriginalCorrelationId); await run.AssertDurable(prepared, true, winner.OriginalCorrelationId, true); }
             else
             {
