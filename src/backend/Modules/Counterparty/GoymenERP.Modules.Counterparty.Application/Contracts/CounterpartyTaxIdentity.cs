@@ -81,6 +81,8 @@ public interface ICounterpartyTaxIdentityService
     /// identity, with a required reason and the tax identity update permission. Held pending until a different person
     /// with the approve permission (KIM-D76) decides it. A party without a foreign identity answers 409
     /// <c>tax_identity_not_set</c> (its first entry is direct), a party with a VKN/TCKN 409 <c>tax_identity_kind_conflict</c>.
+    /// KIM-D84: a number added to the stored lone country (same country, no stored number) answers 409
+    /// <c>foreign_tax_number_entry_is_direct</c>; it is the direct first entry (KIM-D78).
     /// </summary>
     Task<CounterpartyCommandExecution> RequestForeignTaxIdentityChangeAsync(
         Guid partyId, RequestCounterpartyForeignTaxIdentityChange command,

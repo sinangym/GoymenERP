@@ -210,6 +210,12 @@ public enum CounterpartyCommandResult
     /// KIM-D79: a Cari carries either a VKN/TCKN or a foreign tax identity, never both; the other kind is not entered (409).
     /// </summary>
     TaxIdentityKindConflict = 39,
+
+    /// <summary>
+    /// KIM-D84: a number added to the stored lone foreign country is its direct first entry (KIM-D78), never a change
+    /// request (409).
+    /// </summary>
+    ForeignTaxNumberEntryIsDirect = 40,
 }
 
 public static class CounterpartyProblemCodesV1
@@ -312,6 +318,9 @@ public static class CounterpartyProblemCodesV1
     /// <summary>KIM-D79: the party carries the other tax identity kind (VKN/TCKN or foreign), so this one is not entered.</summary>
     public const string TaxIdentityKindConflict = "tax_identity_kind_conflict";
 
+    /// <summary>KIM-D84: the number of the stored lone foreign country is entered directly, not requested.</summary>
+    public const string ForeignTaxNumberEntryIsDirect = "foreign_tax_number_entry_is_direct";
+
     public static string RequiredForProblem(CounterpartyCommandResult result)
     {
         return result switch
@@ -354,6 +363,7 @@ public static class CounterpartyProblemCodesV1
             CounterpartyCommandResult.IntegrationCodeTaken => IntegrationCodeTaken,
             CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval => ForeignTaxIdentityChangeRequiresApproval,
             CounterpartyCommandResult.TaxIdentityKindConflict => TaxIdentityKindConflict,
+            CounterpartyCommandResult.ForeignTaxNumberEntryIsDirect => ForeignTaxNumberEntryIsDirect,
             _ => throw new InvalidOperationException(
                 $"Cari terminal sonucu stable ProblemDetails koduyla eşleşmiyor: {result}."),
         };

@@ -880,20 +880,34 @@ describe('KIM-D80 change or removal of a stored foreign tax identity on the Cari
     })
   })
 
-  it('warns about the proposed pair on another card and sends only after the explicit second click', async () => {
+  it('sends the number of a lone stored country to the direct entry, and warns about a new pair before the second click', async () => {
     const calls = install((call) => {
       if (call.method === 'GET') return json(taxView({ ...stored, foreignTaxNumber: null }))
-      if (call.method === 'POST') return json({ countryCode: 'DE', taxNumber: 'SENTETIK-DE-2', duplicates: [duplicate] })
+      if (call.method === 'POST') return json({ countryCode: 'FR', taxNumber: 'SENTETIK-FR-2', duplicates: [duplicate] })
       return noContent()
     })
     renderPanel()
     const user = userEvent.setup()
-    // KIM-D77/D80: a lone stored country still adds its number directly, and changes only by a request.
+    // KIM-D78/D84: a lone stored country adds its number only directly; the request never carries it.
     expect(await screen.findByRole('button', { name: T.foreignAddNumberOpen })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: T.foreignRequestOpen }))
-    await user.type(screen.getByLabelText(T.foreignProposedNumberLabel), 'SENTETIK-DE-2')
-    await user.type(screen.getByLabelText(T.reasonLabel), 'Numara belgeyle doğrulandı')
+    const country = screen.getByLabelText(T.foreignProposedCountryLabel)
+    const number = screen.getByLabelText(T.foreignProposedNumberLabel)
+    await user.type(number, 'SENTETIK-DE-2')
+    await user.type(screen.getByLabelText(T.reasonLabel), 'Ülke yanlış girilmiş')
     await user.click(screen.getByRole('button', { name: T.sendRequest }))
+    expect(await screen.findByText(T.foreignNumberEntryIsDirect)).toBeTruthy()
+    expect(number.getAttribute('aria-invalid')).toBe('true')
+    expect(probes(calls)).toHaveLength(0)
+    expect(puts(calls)).toHaveLength(0)
+
+    // A new country with its number stays a request: looked up, warned, sent only after the explicit second click.
+    await user.clear(country)
+    await user.type(country, 'FR')
+    await user.clear(number)
+    await user.type(number, 'SENTETIK-FR-2')
+    await user.click(screen.getByRole('button', { name: T.sendRequest }))
+    expect(screen.queryByText(T.foreignNumberEntryIsDirect)).toBeNull()
     expect(await screen.findByText(T.foreignDuplicateTitle)).toBeTruthy()
     expect(document.querySelector('[data-state="foreign-tax-identity-duplicate-before-save"]')).not.toBeNull()
     expect(puts(calls)).toHaveLength(0)
@@ -901,8 +915,32 @@ describe('KIM-D80 change or removal of a stored foreign tax identity on the Cari
     await waitFor(() => expect(puts(calls)).toHaveLength(1))
     expect(probes(calls)).toHaveLength(1)
     expect(puts(calls)[0].body).toEqual({
-      expectedVersion: '3', operation: 'change', countryCode: 'DE', taxNumber: 'SENTETIK-DE-2', reason: 'Numara belgeyle doğrulandı',
+      expectedVersion: '3', operation: 'change', countryCode: 'FR', taxNumber: 'SENTETIK-FR-2', reason: 'Ülke yanlış girilmiş',
     })
+  })
+
+  it('re-reads after a foreign_tax_number_entry_is_direct refusal and names it in Turkish', async () => {
+    let refused = false
+    const calls = install((call) => {
+      if (call.method === 'GET') return json(taxView(refused ? { ...stored, foreignTaxNumber: null, version: '4' } : stored))
+      if (call.method === 'POST') return json({ countryCode: 'DE', taxNumber: 'SENTETIK-DE-3', duplicates: [] })
+      refused = true
+      return json({ code: 'foreign_tax_number_entry_is_direct', status: 409 }, 409)
+    })
+    renderPanel()
+    const user = userEvent.setup()
+    // The card read a stored number; meanwhile it was emptied, so the server sees a number added to a lone country.
+    await user.click(await screen.findByRole('button', { name: T.foreignRequestOpen }))
+    const number = screen.getByLabelText(T.foreignProposedNumberLabel)
+    await user.clear(number)
+    await user.type(number, 'SENTETIK-DE-3')
+    await user.type(screen.getByLabelText(T.reasonLabel), 'Numara düzeltildi')
+    await user.click(screen.getByRole('button', { name: T.sendRequest }))
+
+    expect(await screen.findByText(T.refusal.foreign_tax_number_entry_is_direct)).toBeTruthy()
+    expect(puts(calls)).toHaveLength(1)
+    // The fresh read offers the direct entry of the number.
+    expect(await screen.findByRole('button', { name: T.foreignAddNumberOpen })).toBeTruthy()
   })
 
   it('lets another person approve a removal with a note, then shows the decision on the re-read card', async () => {

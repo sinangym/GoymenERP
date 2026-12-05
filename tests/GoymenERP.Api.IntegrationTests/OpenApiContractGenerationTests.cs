@@ -8175,7 +8175,7 @@ public sealed partial class OpenApiContractGenerationTests
             ["ReopenPurchaseOrderLineV1:422"] = ["purchasing_line_closure_on_technical_line", "purchasing_line_reopen_reason_required", "purchasing_line_reopen_reason_too_long", "validation_failed"],
             ["RequestCounterpartyForeignTaxIdentityChangeV1:400"] = ["command_metadata_invalid", "validation_failed"],
             ["RequestCounterpartyForeignTaxIdentityChangeV1:404"] = ["not_found"],
-            ["RequestCounterpartyForeignTaxIdentityChangeV1:409"] = ["client_contract_required", "client_contract_unsupported", "idempotency_conflict", "tax_identity_change_pending", "tax_identity_kind_conflict", "tax_identity_not_set", "tax_identity_unchanged", "version_conflict"],
+            ["RequestCounterpartyForeignTaxIdentityChangeV1:409"] = ["client_contract_required", "client_contract_unsupported", "foreign_tax_number_entry_is_direct", "idempotency_conflict", "tax_identity_change_pending", "tax_identity_kind_conflict", "tax_identity_not_set", "tax_identity_unchanged", "version_conflict"],
             ["RequestCounterpartyTaxIdentityChangeV1:400"] = ["command_metadata_invalid", "tax_identity_invalid", "validation_failed"],
             ["RequestCounterpartyTaxIdentityChangeV1:404"] = ["not_found"],
             ["RequestCounterpartyTaxIdentityChangeV1:409"] = ["client_contract_required", "client_contract_unsupported", "idempotency_conflict", "tax_identity_change_pending", "tax_identity_not_set", "tax_identity_unchanged", "version_conflict"],

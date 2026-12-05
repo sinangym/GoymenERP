@@ -105698,6 +105698,7 @@
             "x-erp-problem-codes": [
               "client_contract_required",
               "client_contract_unsupported",
+              "foreign_tax_number_entry_is_direct",
               "idempotency_conflict",
               "organization.company.setup_pending",
               "tax_identity_change_pending",
