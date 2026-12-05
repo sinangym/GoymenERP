@@ -123,7 +123,7 @@ internal sealed partial class OrganizationMasterDataService
                 if (!replayOnly && !committed && (deadlock || state.SaveAttempted && !state.Saved && IsCompanyTaxIdDecisionRace(failure)))
                 {
                     recovery = state.Recover;
-                    raceFailure = failure as DbUpdateException;
+                    raceFailure = failure as DbUpdateException ?? failure.InnerException as DbUpdateException;
                     throw new CompanyTaxIdDecisionRace();
                 }
                 throw;

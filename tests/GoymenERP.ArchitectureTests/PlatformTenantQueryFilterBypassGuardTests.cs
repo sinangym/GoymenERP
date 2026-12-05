@@ -1896,7 +1896,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. SqlClient provider error classification only; no connection creation, raw command or tenant-filter bypass.
                 ["src/backend/Modules/Organization/GoymenERP.Modules.Organization.Infrastructure/Persistence/OrganizationMasterDataService.CompanyTaxIdApprovalSafety.cs"] =
-                    new("a6c37565f244de5a2ff724a4ca4e65cc450c84786385a9c6597d3503bbf6c5c8",
+                    new("83ebf5d651ddddfe826eafb3e73c3cefb801f488f93669e810dcb4a02084e2f3",
                         new Dictionary<string, int>(StringComparer.Ordinal) { ["Microsoft.Data.SqlClient"] = 1 }),
                 // Train-2 source pin only; semantic K3 acceptance pending. Existing owner-checked audit proof/approval transaction contract; no new connection or raw command.
                 ["src/backend/Modules/Purchasing/GoymenERP.Modules.Purchasing.Infrastructure/Persistence/PurchaseUnorderedAcceptanceStoreV1.cs"] =

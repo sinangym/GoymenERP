@@ -97,7 +97,7 @@ public sealed partial class OrganizationCompanyTaxIdApprovalSafetySqlServerRelat
     public async Task Tax_failed_final_save_cleans_before_one_original_key_pass_and_never_retries_a_mutation()
     {
         await using var run = new Run();
-        foreach (var error in new[] { "concurrency", "2601", "2627", "1205", "wrapped1205", "completed1205" })
+        foreach (var error in new[] { "concurrency", "2601", "2627", "1205", "wrapped1205", "strategy1205", "strategywrapped1205", "completed1205" })
         foreach (var publishWinner in new[] { false, true })
         {
             var prepared = await run.Prepare(); var save = new SaveProbe { Failure = error }; await using var scope = new Scope(run, save);
@@ -311,8 +311,12 @@ public sealed partial class OrganizationCompanyTaxIdApprovalSafetySqlServerRelat
             Attempts++; if (Failure is null) return result; BeforeFailure?.Invoke();
             if (Failure == "concurrency") throw new DbUpdateConcurrencyException("SENTETIK tax final save");
             if (Failure == "completed1205") { var actual = (SqlTransaction)db.Database.CurrentTransaction!.GetDbTransaction(); await actual.RollbackAsync(token); CompletedConnectionWasNull = actual.Connection is null; }
-            var sql = SqlConcurrencyWrapperPolicyTests.SqlFailure(Failure is "1205" or "wrapped1205" or "completed1205" ? 1205 : int.Parse(Failure, System.Globalization.CultureInfo.InvariantCulture));
+            var sql = SqlConcurrencyWrapperPolicyTests.SqlFailure(Failure is "1205" or "wrapped1205" or "strategy1205" or "strategywrapped1205" or "completed1205" ? 1205 : int.Parse(Failure, System.Globalization.CultureInfo.InvariantCulture));
             if (Failure == "1205" || Failure == "completed1205") throw sql;
+            // EF's non-retrying execution strategy adds this wrapper when the statement or the save fails while it starts.
+            if (Failure == "strategy1205") throw new InvalidOperationException("SENTETIK strategy wrapper", sql);
+            if (Failure == "strategywrapped1205")
+                throw new InvalidOperationException("SENTETIK strategy wrapper", new DbUpdateException("SENTETIK injected provider failure", sql));
             throw new DbUpdateException("SENTETIK injected provider failure", sql);
         }
         public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData data, int result, CancellationToken token = default) { if (Attempts > 0) { Saved = true; AfterSave?.Invoke(); } return ValueTask.FromResult(result); }
