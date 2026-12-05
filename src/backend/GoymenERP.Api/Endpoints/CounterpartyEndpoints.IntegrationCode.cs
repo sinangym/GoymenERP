@@ -15,6 +15,9 @@ namespace GoymenERP.Api.Endpoints;
 /// is refused 409 <c>integration_code_taken</c>. Under the Counterparty group, so the client-contract filter, company
 /// context and private no-store apply as for every Cari route. One Idempotency-Key and the ACCOUNT version as decimal
 /// text; the stored terminal answers (204, 404, 409) replay for the same key and body.
+/// KIM-D92 (Sinan, 2026-12-04): this code is the account's Mikro sales (customer) code;
+/// <c>PUT …/{partyId}/purchase-integration-code</c> edits the Mikro purchase (supplier) code the same way, under the same
+/// permissions, with the same answers.
 /// </summary>
 public static partial class CounterpartyEndpoints
 {
@@ -61,6 +64,60 @@ public static partial class CounterpartyEndpoints
             .WithIdempotencyContract(StatusCodes.Status204NoContent, StatusCodes.Status404NotFound,
                 StatusCodes.Status409Conflict)
             .Accepts<UpdateCounterpartyIntegrationCode>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesErpBadRequest(CounterpartyProblemCodesV1.ValidationFailed,
+                CounterpartyProblemCodesV1.CommandMetadataInvalid)
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpNotFound(CounterpartyProblemCodesV1.NotFound)
+            .ProducesErpConflict(
+                CounterpartyProblemCodesV1.IdempotencyConflict,
+                CounterpartyClientContract.RequiredCode,
+                CounterpartyClientContract.UnsupportedCode,
+                CounterpartyProblemCodesV1.VersionConflict,
+                CounterpartyProblemCodesV1.IntegrationCodeTaken)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapPut("/{partyId:guid}/purchase-integration-code", async (
+            Guid partyId, UpdateCounterpartyPurchaseIntegrationCode command, ICounterpartyCommandService service,
+            ICurrentUser user, ICompanyContext company, ICorrelationContext correlation, HttpContext context,
+            CancellationToken cancellationToken) =>
+        {
+            if (context.Request.Query.Count != 0)
+            {
+                return ValidationProblem("Cari kodu isteği geçersiz.",
+                    "Sorgu parametresi kabul edilmez; şirket kapsamı sunucu tarafından belirlenir.");
+            }
+
+            if (!TryReadCommandMetadata(context, user, company, correlation, out var metadata))
+            {
+                return InvalidCommandMetadata();
+            }
+
+            CounterpartyCommandExecution execution;
+            try
+            {
+                execution = await service.UpdatePurchaseIntegrationCodeAsync(partyId, command, metadata, cancellationToken);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden);
+            }
+            catch (ArgumentException exception)
+            {
+                return ValidationProblem("Cari kodu isteği geçersiz.", exception.Message);
+            }
+
+            ApplyReplayHeaders(context, execution);
+            return ToIntegrationCodeHttpResult(execution.Response);
+        })
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.CounterpartyPartiesRead)
+            .RequireAuthorization(CounterpartyIntegrationCodePermissionsV1.Update)
+            .RequiresNonEmptyGuidPathParameter("partyId")
+            .WithName("UpdateCounterpartyPurchaseIntegrationCodeV1")
+            .WithIdempotencyContract(StatusCodes.Status204NoContent, StatusCodes.Status404NotFound,
+                StatusCodes.Status409Conflict)
+            .Accepts<UpdateCounterpartyPurchaseIntegrationCode>("application/json")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesErpBadRequest(CounterpartyProblemCodesV1.ValidationFailed,
                 CounterpartyProblemCodesV1.CommandMetadataInvalid)

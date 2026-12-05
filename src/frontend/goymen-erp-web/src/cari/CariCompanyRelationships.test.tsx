@@ -45,9 +45,9 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-const ACCOUNT_A = { id: ACC_A, companyId: A_ID, roles: 1, isActive: true, version: '2', externalIntegrationCode: null }
-const ACCOUNT_B = { id: ACC_B, companyId: B_ID, roles: 0, isActive: false, version: '5', externalIntegrationCode: null }
-const ACCOUNT_C = { id: ACC_C, companyId: C_ID, roles: 2, isActive: true, version: '1', externalIntegrationCode: null }
+const ACCOUNT_A = { id: ACC_A, companyId: A_ID, roles: 1, isActive: true, version: '2', externalIntegrationCode: null, externalPurchaseIntegrationCode: null }
+const ACCOUNT_B = { id: ACC_B, companyId: B_ID, roles: 0, isActive: false, version: '5', externalIntegrationCode: null, externalPurchaseIntegrationCode: null }
+const ACCOUNT_C = { id: ACC_C, companyId: C_ID, roles: 2, isActive: true, version: '1', externalIntegrationCode: null, externalPurchaseIntegrationCode: null }
 
 function party(accounts: unknown[]) {
   return {

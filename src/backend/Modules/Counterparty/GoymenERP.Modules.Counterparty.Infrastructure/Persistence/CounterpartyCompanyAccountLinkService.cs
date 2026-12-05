@@ -382,6 +382,7 @@ internal sealed class CounterpartyCompanyAccountLinkService(
             account.PartyId,
             account.Roles,
             account.ExternalIntegrationCode,
+            account.ExternalPurchaseIntegrationCode,
             account.IsActive,
             account.Version,
         });

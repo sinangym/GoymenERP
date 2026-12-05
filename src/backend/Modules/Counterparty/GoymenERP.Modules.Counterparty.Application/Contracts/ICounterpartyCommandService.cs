@@ -28,6 +28,17 @@ public interface ICounterpartyCommandService
         UpdateCounterpartyIntegrationCode command,
         CounterpartyCommandMetadata metadata,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// KIM-D92: set, change or clear the Mikro purchase (supplier) code of the party's account in the active company, the
+    /// same way and under the same permission as the sales code. A code another account of the company holds in either
+    /// field is refused 409 <c>integration_code_taken</c>.
+    /// </summary>
+    Task<CounterpartyCommandExecution> UpdatePurchaseIntegrationCodeAsync(
+        Guid partyId,
+        UpdateCounterpartyPurchaseIntegrationCode command,
+        CounterpartyCommandMetadata metadata,
+        CancellationToken cancellationToken);
 }
 
 public interface ICounterpartyCompanyAccountLinkService

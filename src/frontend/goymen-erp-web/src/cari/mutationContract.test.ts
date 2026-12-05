@@ -111,9 +111,12 @@ describe('decodeCounterpartyMutation — C-02 create (spec §3.3)', () => {
     expect(decodeCounterpartyMutation(view(), { activeCompanyId: NIL })).toBeNull()
   })
 
-  it('carries nothing the contract does not name (externalIntegrationCode stays out)', () => {
+  it('carries nothing the contract does not name (both Mikro codes stay out)', () => {
     const decoded = decodeCounterpartyMutation(
-      view({ externalIntegrationCode: 'SAP-1', companyAccounts: [account({ externalIntegrationCode: 'SAP-2' })] }),
+      view({
+        externalIntegrationCode: 'SAP-1',
+        companyAccounts: [account({ externalIntegrationCode: 'SAP-2', externalPurchaseIntegrationCode: 'SAP-3' })],
+      }),
       { activeCompanyId: COMPANY_A },
     )
     expect(decoded).not.toBeNull()

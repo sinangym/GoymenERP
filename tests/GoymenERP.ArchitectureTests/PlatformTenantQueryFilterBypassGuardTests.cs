@@ -321,7 +321,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // KIM-D72 review: +1 concurrent integration-code writer SQL fact, ordinal-sorted; value from the guard output (706af5fa -> 4e9b904b).
                 // P2-c3 (KIM-D80): +4 foreign tax identity change SQL facts, ordinal-sorted; value from guard_fingerprint.py (4e9b904b -> df0e60b4).
                 // P2-c3 review round 1: +1 legacy placeholder SQL fact, ordinal-sorted; value from guard_fingerprint.py (df0e60b4 -> 9ce28009).
-                "9ce280094de2dce183f696a2f12f3cd001fe3a0a878394bdb925d6e56fd1abd0",
+                // KIM-D92: +4 Mikro purchase code SQL facts (card, Down guard, opening batch, KIM-D102 role move), ordinal-sorted; value from guard_fingerprint.py (9ce28009 -> ad38b68d).
+                "ad38b68dd677affe21f2a2f15758bb8d26c291032820c6e4789f21ac615dba72",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).
@@ -6976,6 +6977,11 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // Review round 1: the Differs check no longer passes on UNKNOWN (a lone country proposed again); a8dfda52 -> 75a8b65d.
                 ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204123404_AddForeignTaxIdentityChangeRequests.cs"] =
                     new("75a8b65d0ba57d85b9463cadf706e583f959ffd45a489c2c92f1921bb138dac5", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 1 }),
+                // KIM-D92/KIM-D102: Up moves the stored Mikro codes by role after the purchase index (one UPDATE, a new version per
+                // moved account); Down refuses while an account holds a Mikro purchase integration code (52545, used by no other
+                // migration). 2 lexical Sql calls. K3 pending.
+                ["src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode.cs"] =
+                    new("56275528950497ab7834ac0d722742e50a58d0fd8b2193cdb7633d1c0a27828d", new Dictionary<string, int>(StringComparer.Ordinal) { ["Sql"] = 2 }),
                 // WP12 (tren-2, FNS-D113); K3 review pending. Down refuses while confirmed matches or reversal records exist; AddBankStatementMatches is not rolled back (forward fix, THROW 52251). 1 lexical Sql call(s). Fingerprint pinned at the tren-2 head (not produced in the package).
                 ["src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/Persistence/Migrations/20261122220335_AddBankStatementMatches.cs"] =
                 // Source candidate cf039b3eb: measured 00000000 -> 2f0055dd; semantic K3 acceptance remains pending.
@@ -7398,7 +7404,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203073540_AddCounterpartyOpeningBatches.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261203203019_AllowForeignTaxCountryWithoutNumber.cs",
                      "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204050432_RequireSingleTaxIdentityKind.cs",
-                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204123404_AddForeignTaxIdentityChangeRequests.cs"
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204123404_AddForeignTaxIdentityChangeRequests.cs",
+                     "src/backend/Modules/Counterparty/GoymenERP.Modules.Counterparty.Infrastructure/Persistence/Migrations/20261204202344_AddCompanyPartyAccountPurchaseIntegrationCode.cs"
                  })
             migrationSources.Add(path, File.ReadAllText(Path.Combine(repositoryRoot,
                 path.Replace('/', Path.DirectorySeparatorChar))));

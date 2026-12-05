@@ -96,7 +96,7 @@ internal sealed partial class CounterpartyOpeningBatchService
             var now = timeProvider.GetUtcNow();
             var first = lines[0];
             var roles = lines.Aggregate(PartyRole.None, (all, line) => all | line.Roles);
-            var integrationCode = lines.Select(line => line.IntegrationCode).OfType<string>().FirstOrDefault();
+            var (salesCode, purchaseCode) = RoleIntegrationCodes(lines.Select(line => (line.Roles, line.IntegrationCode)));
             var taxOffice = lines.Select(line => line.TaxOffice).OfType<string>().FirstOrDefault();
             var numbers = string.Join(", ", lines.Select(line => line.LineNumber));
             var reason = Bounded($"Cari açılış dosyası {current.FileName}, satır {numbers}");
@@ -117,7 +117,8 @@ internal sealed partial class CounterpartyOpeningBatchService
                             PartyIdentityRevisionKind.InitialEntry, null, null, scope.ActorId, scope.CompanyId, now));
                     }
 
-                    var account = new CompanyPartyAccount(first.AccountId, scope.CompanyId, party.Id, roles, integrationCode);
+                    var account = new CompanyPartyAccount(first.AccountId, scope.CompanyId, party.Id, roles, salesCode,
+                        purchaseCode);
                     StoreContact(account, batch.Id, lines);
                     dbContext.Parties.Add(party);
                     dbContext.CompanyPartyAccounts.Add(account);
@@ -131,7 +132,8 @@ internal sealed partial class CounterpartyOpeningBatchService
                     var party = await dbContext.Parties.SingleAsync(row => row.Id == first.PartyId, cancellationToken);
                     var partyBefore = Snapshot(party, null);
                     var partyVersion = party.Version;
-                    var account = new CompanyPartyAccount(first.AccountId, scope.CompanyId, party.Id, roles, integrationCode);
+                    var account = new CompanyPartyAccount(first.AccountId, scope.CompanyId, party.Id, roles, salesCode,
+                        purchaseCode);
                     StoreContact(account, batch.Id, lines);
                     dbContext.CompanyPartyAccounts.Add(account);
                     accountId = account.Id;
@@ -152,11 +154,18 @@ internal sealed partial class CounterpartyOpeningBatchService
                     var partyVersion = party.Version;
                     var accountBefore = Snapshot(party, account);
                     var accountVersion = account.Version;
-                    // KIM-D61: missing roles are added (none removed); the account's integration code is set only when blank.
+                    // KIM-D61/KIM-D92: missing roles are added (none removed); each of the account's Mikro codes is set only
+                    // when blank.
                     var changed = account.AddRoles(roles);
-                    if (integrationCode is not null && account.ExternalIntegrationCode is null)
+                    if (salesCode is not null && account.ExternalIntegrationCode is null)
                     {
-                        account.SetExternalIntegrationCode(integrationCode);
+                        account.SetExternalIntegrationCode(salesCode);
+                        changed = true;
+                    }
+
+                    if (purchaseCode is not null && account.ExternalPurchaseIntegrationCode is null)
+                    {
+                        account.SetExternalPurchaseIntegrationCode(purchaseCode);
                         changed = true;
                     }
 
@@ -269,6 +278,7 @@ internal sealed partial class CounterpartyOpeningBatchService
             companyId = account.CompanyId,
             roles = account.Roles.ToString(),
             integrationCode = account.ExternalIntegrationCode,
+            purchaseIntegrationCode = account.ExternalPurchaseIntegrationCode,
             hasContactInformation = account.ContactInformationJson is not null,
             version = account.Version,
         },

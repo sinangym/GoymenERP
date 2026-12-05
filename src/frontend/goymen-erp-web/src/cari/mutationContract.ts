@@ -19,8 +19,8 @@
  *    enforces the same today only because C-03 is single-company; the reason
  *    differs, so the check lives with the reason.
  *
- * `version` is an int64 DECIMAL STRING and stays one. `externalIntegrationCode` is
- * not in this projection and the field-by-field construction keeps any later
+ * `version` is an int64 DECIMAL STRING and stays one. `externalIntegrationCode` and
+ * `externalPurchaseIntegrationCode` (KIM-D92) are not in this projection and the field-by-field construction keeps any later
  * addition out of the model as well.
  *
  * A malformed 201 is NOT "the record was not created". The caller treats it as an

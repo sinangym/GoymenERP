@@ -64,7 +64,7 @@ function detailBody() {
     isActive: true,
     version: '1',
     companyAccounts: [
-      { id: ACCOUNT, companyId: COMPANY, roles: 0, isActive: true, version: '1', externalIntegrationCode: null },
+      { id: ACCOUNT, companyId: COMPANY, roles: 0, isActive: true, version: '1', externalIntegrationCode: null, externalPurchaseIntegrationCode: null },
     ],
   }
 }

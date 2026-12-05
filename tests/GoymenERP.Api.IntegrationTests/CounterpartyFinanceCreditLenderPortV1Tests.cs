@@ -60,7 +60,7 @@ public sealed class CounterpartyFinanceCreditLenderPortV1Tests
         public void Set(Guid value) => CompanyId = value;
     }
     private static CounterpartyDetailView Detail() => new(Party, "SENTETIK-1", PartyKind.LegalEntity,
-        "SENTETIK kurum", null, true, "3", [new(Account, Company, PartyRole.None, true, "4", null)]);
+        "SENTETIK kurum", null, true, "3", [new(Account, Company, PartyRole.None, true, "4", null, null)]);
     private sealed class Owner(CounterpartyDetailView? value) : ICounterpartyReadService
     {
         public Action? DuringRead { get; init; }

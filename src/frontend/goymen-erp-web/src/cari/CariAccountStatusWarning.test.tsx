@@ -33,7 +33,7 @@ const REASON = 'Bu şirket hesabındaki çalışmaya ara verildi.'
 
 function activeAccount() {
   return mutationView({
-    companyAccounts: [{ id: ACC_A, companyId: A_ID, roles: 0, isActive: true, version: '7', externalIntegrationCode: null }],
+    companyAccounts: [{ id: ACC_A, companyId: A_ID, roles: 0, isActive: true, version: '7', externalIntegrationCode: null, externalPurchaseIntegrationCode: null }],
   })
 }
 

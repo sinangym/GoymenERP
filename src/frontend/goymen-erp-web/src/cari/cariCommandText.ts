@@ -121,8 +121,12 @@ export const CARI_CARD_TEXT = {
   identityNote: 'Bütün yetkili şirketlerde aynı olan ortak taraf kimliği.',
   accountHeading: 'Bu şirketteki hesap',
   accountNote: 'Yalnız seçili şirketin hesabına ait bilgiler.',
-  /** KIM-D60: the account's code in the accounting program, readable with the Cari read permission. */
-  integrationCodeLabel: 'Muhasebe programı (Mikro) cari kodu',
+  /**
+   * KIM-D60/KIM-D92: the account's codes in the accounting program, readable with the Cari read permission. The
+   * existing code is the sales (customer) code; the purchase (supplier) code stands beside it.
+   */
+  integrationCodeLabel: 'Mikro satış (müşteri) kodu',
+  purchaseIntegrationCodeLabel: 'Mikro alış (tedarikçi) kodu',
   integrationCodeAbsent: 'Girilmemiş',
   editContact: 'İletişim ve adres bilgilerini düzenle',
   openLedger: 'Cari hesap ekstresini aç',

@@ -199,9 +199,11 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
                 "SELECT COUNT(*) FROM counterparty.Parties WHERE LegalName = N'SENTETIK KISI' AND ForeignTaxCountryCode = 'US' AND ForeignTaxNumber IS NULL"));
             Assert.Equal(1, await ScalarAsync<int>(connection,
                 "SELECT COUNT(*) FROM counterparty.OpeningBatchLines WHERE SourceId = N'S-2' AND ForeignTaxCountryCode = 'US' AND ForeignTaxNumber IS NULL"));
-            // The mapped account keeps its role and gains the file's (none removed); its old code is now the integration code.
-            Assert.Equal((3, "ESKI-003"), (await ScalarAsync<int>(connection, "SELECT Roles FROM counterparty.CompanyPartyAccounts WHERE Id = @id", ("@id", MappedAccount)),
-                await ScalarAsync<string>(connection, "SELECT ExternalIntegrationCode FROM counterparty.CompanyPartyAccounts WHERE Id = @id", ("@id", MappedAccount))));
+            // The mapped account keeps its role and gains the file's (none removed); its old code came on a Supplier line, so it
+            // is now the Mikro purchase code and the sales code stays blank (KIM-D92).
+            Assert.Equal((3, "ESKI-003", 0), (await ScalarAsync<int>(connection, "SELECT Roles FROM counterparty.CompanyPartyAccounts WHERE Id = @id", ("@id", MappedAccount)),
+                await ScalarAsync<string>(connection, "SELECT ExternalPurchaseIntegrationCode FROM counterparty.CompanyPartyAccounts WHERE Id = @id", ("@id", MappedAccount)),
+                await ScalarAsync<int>(connection, "SELECT COUNT(*) FROM counterparty.CompanyPartyAccounts WHERE Id = @id AND ExternalIntegrationCode IS NOT NULL", ("@id", MappedAccount))));
             // The registered card of company B is linked to company A; company B keeps its own account untouched.
             Assert.Equal((1, 1), (await ScalarAsync<int>(connection, "SELECT Roles FROM counterparty.CompanyPartyAccounts WHERE PartyId = @party AND CompanyId = @company",
                     ("@party", LinkedParty), ("@company", TestCompanyIds.CompanyA)),
