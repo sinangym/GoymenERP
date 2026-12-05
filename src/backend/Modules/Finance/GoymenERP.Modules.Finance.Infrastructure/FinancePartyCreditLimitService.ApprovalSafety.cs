@@ -135,8 +135,7 @@ public sealed partial class FinancePartyCreditLimitService
         }
     }
 
-    private static bool IsDecisionDeadlock(Exception error) => error is SqlException { Number: 1205 }
-        or DbUpdateException { InnerException: SqlException { Number: 1205 } };
+    private static bool IsDecisionDeadlock(Exception error) => FinanceTreasuryTransaction.IsDeadlockVictim(error);
 
     private sealed record OwnedDecision(string Command, IAuditTransactionWriterV1 Writer, bool ReplayOnly)
     { internal bool SaveAttempted; internal bool Saved; }
