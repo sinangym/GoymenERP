@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "9417beb69dc8c27461b1743b0a850f03197ed88af332ea64f787d09dd2d408dd",
+ "source_set_sha256": "83614dfbe3ef206b0a3d5d9ab523f88656cf7b9a08b8b07eea4b548e17137656",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -966,6 +966,11 @@
    "sha256": "896081335031cc8deb83df5548c7b989603b0cf87e83e1197edb4bae60661bc6"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+   "kind": "sinan_kararlari",
+   "sha256": "0a8a1a811c9189aa1e532ce9ca57bc0b8946fc5b7c85b3bba0c9baac4ee2508a"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -981,11 +986,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1602,
+  "record_count": 1616,
   "conflict_count": 0,
-  "ambiguous_relation_count": 26,
+  "ambiguous_relation_count": 28,
   "status_counts": {
-   "kilitli": 1573,
+   "kilitli": 1587,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -994,16 +999,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1457,
+   "sinan_karari": 1471,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 223,
-  "masked_record_count": 223,
+  "personal_data_candidate_count": 225,
+  "masked_record_count": 225,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1361,
-   "yerel_kalir": 241
+   "bulut_uygun_aday": 1373,
+   "yerel_kalir": 243
   }
  },
  "records": [
@@ -49207,7 +49212,14 @@
     "KIM-D46"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "KIM-D94",
+     "type": "yerine_gecer",
+     "confidence": "belirsiz",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -51100,7 +51112,14 @@
     "KIM-D46"
    ],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "KIM-D94",
+     "type": "yerine_gecer",
+     "confidence": "belirsiz",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_isareti_yok",
    "personal_data_signals": [],
    "commercial_signals": [],
@@ -51192,7 +51211,14 @@
    },
    "references": [],
    "relations": [],
-   "superseded_by": [],
+   "superseded_by": [
+    {
+     "by": "KIM-D106",
+     "type": "yerine_gecer",
+     "confidence": "acik",
+     "extent": "kismi"
+    }
+   ],
    "data_class_candidate": "kisisel_veri_adayi",
    "personal_data_signals": [
     "kisi_adi"
@@ -51327,6 +51353,464 @@
    "references": [
     "KIM-D66",
     "KIM-D89"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D94",
+   "kind": "sinan_karari",
+   "title": "Varsayılan satış biriminde aile kuralı (KIM-D71 ile KIM-D88'in ilişkisi)",
+   "text": "KIM-D88, KIM-D71'deki aile varsayılanının yerine geçer: boru ve kutu profil için \"adet\" aile kuralı kalkar. Her ürün kartının varsayılan satış birimi ürün bazında seçilir; ön değer kg'dır; adetle satılan üründe (boru ve kutu profil dahil) \"adet\" seçilir. Sipariş satırında değiştirilebilir (KIM-D66). KIM-D71'in diğer hükümleri (değer listelerinin işaretlenmesi, boyalıda galvaniz altlık, kg/m kaynağı, üretici kalite kodu) geçerli kalır. EK2'deki \"cevap gelene kadar KIM-D71 kart için geçerli kalır\" ara okuması bu kararla biter.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 48
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Varsayılan satış biriminde aile kuralı (KIM-D71 ile KIM-D88'in ilişkisi)",
+    "affected": "Ürün kartı, ürün kartı hazırlık Excel'i, ürün kartı içe aktarma"
+   },
+   "references": [
+    "KIM-D88",
+    "KIM-D71",
+    "KIM-D66"
+   ],
+   "relations": [
+    {
+     "type": "yerine_gecer",
+     "target": "KIM-D88",
+     "confidence": "belirsiz",
+     "extent": "kismi",
+     "line": 48,
+     "target_known": true
+    },
+    {
+     "type": "yerine_gecer",
+     "target": "KIM-D71",
+     "confidence": "belirsiz",
+     "extent": "kismi",
+     "line": 48,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D95",
+   "kind": "sinan_karari",
+   "title": "Çelik hasır tipleri (KIM-D93)",
+   "text": "İlk kullanımda çelik hasır kartları simetrik Q131/131, Q158/158, Q188/188, Q221/221, Q257/257 ile R131, R158, R188, R221 ve R257 tipleri için açılır. Diğer tipler talep geldikçe ana veri yetkilisince eklenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 49
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Çelik hasır tipleri (KIM-D93)",
+    "affected": "Ürün aile tanımları (mesh-welded), ürün kartı hazırlık Excel'i"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D96",
+   "kind": "sinan_karari",
+   "title": "Hasır levhasının kg kaynağı (SAT-D391, KIM-D46)",
+   "text": "Hasır levhasının kg değeri tedarikçiden bağımsız TS tipi tablodan gelir: standart çubuk sayısıyla hesaplanır (kg/levha = boyuna çubuk sayısı × levha boyu × boyuna tel kg/m + enine çubuk sayısı × levha eni × enine tel kg/m). Tablo SAT-D391'deki gibi içe aktarılır, ana veri yetkilisince onaylanır ve sürümlü tutulur; onaylı değer yoksa kg ↔ adet dönüşümü bloklanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 50
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hasır levhasının kg kaynağı (SAT-D391, KIM-D46)",
+    "affected": "Ürün kartı ağırlık tablosu, ürün kartı içe aktarma, satış/stok birim dönüşümü"
+   },
+   "references": [
+    "SAT-D391"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D97",
+   "kind": "sinan_karari",
+   "title": "Hasır levha ölçüsü",
+   "text": "Bütün çelik hasır kartları standart levha 2150 × 5000 mm ölçüsündedir. Özel ölçülü (proje) hasır kartı açılmaz; gerekirse ileride ayrı bir kararla \"Özel\" tip eklenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 51
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hasır levha ölçüsü",
+    "affected": "Ürün aile tanımları, ürün kartı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D98",
+   "kind": "sinan_karari",
+   "title": "Hasırın varsayılan satış birimi (KIM-D94, KIM-D66)",
+   "text": "Çelik hasırın varsayılan satış birimi kg'dır. Levhayla satılan durumda sipariş satırında adet seçilir; stokta kg + adet birlikte tutulur (KIM-D66, KIM-D93).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 52
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hasırın varsayılan satış birimi (KIM-D94, KIM-D66)",
+    "affected": "Ürün kartı, satış siparişi satırı"
+   },
+   "references": [
+    "KIM-D66",
+    "KIM-D93"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D99",
+   "kind": "sinan_karari",
+   "title": "Hasır kalitesi ve yüzeyi",
+   "text": "Çelik hasır kartlarında onaylı tek kalite B500A'dır. Yüzey ifadesi (nervürlü / profilli) tedarikçi sertifikasındaki ifadeyle yazılır. Uygulama ayrıntısı (geri alınabilir): yüzey kart alanında serbest metin değil, değer listesidir; liste ilk sertifikalarla ana veri yetkilisince doldurulur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 53
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hasır kalitesi ve yüzeyi",
+    "affected": "Ürün sözlükleri (çelik hasır kalitesi, yüzey), ürün kartı"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D100",
+   "kind": "sinan_karari",
+   "title": "Açılış maliyetinin ERP kartlarına dağılımı (KIM-D90, YOL-D54)",
+   "text": "Mikro'da tek kodu olan ürün ERP'de birden çok karta düştüğünde, açılış maliyet dosyasındaki o Mikro kodunun lokasyondaki kg başına maliyeti, o koda düşen her ERP kartına aynen uygulanır. Maliyet dosyası Mikro kodu bazında kalır; kart bazında ayrı maliyet girilmez. Toplam stok değeri Mikro kodu bazında Mikro ile karşılaştırılır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 54
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış maliyetinin ERP kartlarına dağılımı (KIM-D90, YOL-D54)",
+    "affected": "`contracts/migration/opening-templates-v1.json` (stock-opening-cost), stok açılış maliyeti, mutabakat raporu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D101",
+   "kind": "sinan_karari",
+   "title": "Çift rollü açılış satırının Mikro kodu (KIM-D92)",
+   "text": "Cari açılış dosyasında hem Customer hem Supplier rolü taşıyan tek satırdaki Mikro kodu, cari hesabında hem Mikro satış kodu hem Mikro alış kodu alanına yazılır; satış ve alış belgeleri Mikro'ya bu kodla gider. Firmaya sonradan ayrı alış kodu açılırsa kartta düzeltilir. Tek rollü satırın kodu yalnız kendi rolünün alanına yazılır (KIM-D92).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 55
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Çift rollü açılış satırının Mikro kodu (KIM-D92)",
+    "affected": "Cari açılış partisi, cari hesabı (KIM-D92 dilimi)"
+   },
+   "references": [
+    "KIM-D92"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D102",
+   "kind": "sinan_karari",
+   "title": "Mevcut Mikro kodlarının taşınması (KIM-D92 migration'ı, EK3 Sınırlar)",
+   "text": "KIM-D92 migration'ı bugünkü tek alandaki Mikro kodlarını açılış dosyasıyla aynı rol kuralıyla taşır: yalnız Customer rolü olan hesapta kod satış kodu olarak kalır; Supplier rolü olup Customer rolü olmayan hesapta kod alış koduna taşınır ve satış kodu boşalır; hem Customer hem Supplier rolü olan hesapta kod iki alana da yazılır (KIM-D101). Bir alış kodu yazıldıktan sonra migration geri alınmaz (ileri düzeltme). Uygulama ayrıntısı (geri alınabilir): seçilen seçenek yalnız Fason/Hizmet rolü olan hesaba 10. sorunun kuralını uygular; o kural (KIM-D103, satırı reddetmek) migration'da uygulanamadığından bu hesapta kod EK3'teki gibi satış kodu olarak kalır ve kart kuralı ayrı dilimde sorulur. Taşıma tek bir SQL ifadesidir ve alış kodu tekil indeksinden sonra çalışır; taşınan hesabın sürümü artar; migration'ın aktörü olmadığı için audit kaydı yazılmaz, kayıt migration ve PR'dır (BackfillDraftBuyerTax örneği).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 56
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mevcut Mikro kodlarının taşınması (KIM-D92 migration'ı, EK3 Sınırlar)",
+    "affected": "Cari hesabı migration'ı (`AddCompanyPartyAccountPurchaseIntegrationCode`)"
+   },
+   "references": [
+    "KIM-D92",
+    "KIM-D101",
+    "KIM-D103"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D103",
+   "kind": "sinan_karari",
+   "title": "Fason/Hizmet açılış satırının yönü (KIM-D92, DEC-CAR-001)",
+   "text": "Fason (Tolling) ve Hizmet (Service) işin türünü söyler, faturanın yönünü söylemez; 120/320 ayrımını yön belirler. Cari açılış dosyasında Fason veya Hizmet rolü taşıyan her satır Customer ve/veya Supplier rolünü de taşır: fason müşterisi ya da hizmet sattığımız firma Customer (120, Mikro satış kodu), fasoncu ya da hizmet aldığımız firma Supplier (320, Mikro alış kodu). Eksikse satır reddedilir ve mesaj hangi rolün ekleneceğini söyler. Satırın Mikro kodu KIM-D92/KIM-D101 kuralıyla alanına yazılır. Uygulama ayrıntısı (geri alınabilir): satır sorunu kodu `direction_role_required`.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 57
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Fason/Hizmet açılış satırının yönü (KIM-D92, DEC-CAR-001)",
+    "affected": "Cari açılış partisi, açılış önizleme ekranı metinleri"
+   },
+   "references": [
+    "KIM-D92",
+    "KIM-D101"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D104",
+   "kind": "sinan_karari",
+   "title": "Cari kartında yön rolü (KIM-D103'ü karta genişletir)",
+   "text": "Cari kartında yeni cari açarken, mevcut cariyi şirkete bağlarken ve rol değiştirirken Fason (Tolling) veya Hizmet (Service) rolü Customer ve/veya Supplier rolü olmadan kaydedilmez; mesaj hangi rolün ekleneceğini söyler (fason müşterisi ya da hizmet sattığımız firma Customer, fasoncu ya da hizmet aldığımız firma Supplier). Bugün yalnız Fason/Hizmet rolü olan hesaplar kendiliğinden değişmez; rolleri düzenlenirken kural uygulanır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 58
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Cari kartında yön rolü (KIM-D103'ü karta genişletir)",
+    "affected": "Cari oluşturma, şirkete bağlama, rol değişikliği komutları ve ekranları (ayrı cari dilimi)"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D105",
+   "kind": "sinan_karari",
+   "title": "Mikro alış kodunun izni (KIM-D92)",
+   "text": "Mikro alış (tedarikçi) kodu, Mikro satış koduyla aynı izinle (`counterparty.accounts.integration-code.update`) düzenlenir. İzin kayıtlıdır, kimseye verilmemiştir; kime verileceği ayrı bir [KİŞİ] kararıdır (insan kapısı).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 59
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mikro alış kodunun izni (KIM-D92)",
+    "affected": "Cari hesabı Mikro kodu komutları (KIM-D92 dilimi), izin kataloğu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D106",
+   "kind": "sinan_karari",
+   "title": "BRP, INS ve HAD kod gruplarının açılışı (KIM-D89)",
+   "text": "Üç kod grubu SAC gibi bir migration'la açılır; KIM-D89'daki ön ek ve kapsam onayı, KIM-D89'un istediği ana veri yetkilisi onayı yerine geçer. Yeni izin ve yönetim ekranı açılmaz; ileride yeni kod grubu yine migration ister.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 60
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "BRP, INS ve HAD kod gruplarının açılışı (KIM-D89)",
+    "affected": "Ürün kod grupları (ürün dilimi, migration, K3)"
+   },
+   "references": [
+    "KIM-D89"
+   ],
+   "relations": [
+    {
+     "type": "yerine_gecer",
+     "target": "KIM-D89",
+     "confidence": "acik",
+     "extent": "kismi",
+     "line": 60,
+     "target_known": true
+    }
+   ],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "KIM-D107",
+   "kind": "sinan_karari",
+   "title": "Hasır kg tablosunda çubuk sayısının teyidi (KIM-D96)",
+   "text": "TS 4559'un ilgili tablosunu [KİŞİ] sağlar ve S-2 teslimine eklenir; tablo değerleri oradan girilir, ana veri yetkilisi onaylar. Tablo gelene ve onaylanana kadar çelik hasırda kg ↔ adet dönüşümü bloklu kalır (KIM-D96).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
+   "effective_date": "2026-12-04",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
+    "line": 61
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Hasır kg tablosunda çubuk sayısının teyidi (KIM-D96)",
+    "affected": "S-2 teslim listesi, ürün kartı ağırlık tablosu"
+   },
+   "references": [
+    "KIM-D96"
    ],
    "relations": [],
    "superseded_by": [],
