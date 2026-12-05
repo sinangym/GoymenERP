@@ -322,7 +322,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 // P2-c3 (KIM-D80): +4 foreign tax identity change SQL facts, ordinal-sorted; value from guard_fingerprint.py (4e9b904b -> df0e60b4).
                 // P2-c3 review round 1: +1 legacy placeholder SQL fact, ordinal-sorted; value from guard_fingerprint.py (df0e60b4 -> 9ce28009).
                 // KIM-D92: +4 Mikro purchase code SQL facts (card, Down guard, opening batch, KIM-D102 role move), ordinal-sorted; value from guard_fingerprint.py (9ce28009 -> ad38b68d).
-                "ad38b68dd677affe21f2a2f15758bb8d26c291032820c6e4789f21ac615dba72",
+                // KIM-D92 review B: +1 KIM-D103 stored-line SQL fact, ordinal-sorted; value from guard_fingerprint.py (ad38b68d -> f87e8169).
+                "f87e816907b123e0653838e5f9216ce259bb880ea24dfc227451e40d5cb37b71",
 
             // finance
             // DEC-FIN-014: +3 POS collection SQL facts (b18c13d9… -> 7af8ecf1…).

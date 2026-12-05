@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "83614dfbe3ef206b0a3d5d9ab523f88656cf7b9a08b8b07eea4b548e17137656",
+ "source_set_sha256": "7945efcac39ee6aed6f4d3f149ff8f7c59554ce499c6d99fcca8406d0d22701d",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -968,7 +968,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
    "kind": "sinan_kararlari",
-   "sha256": "0a8a1a811c9189aa1e532ce9ca57bc0b8946fc5b7c85b3bba0c9baac4ee2508a"
+   "sha256": "359b975d1ace93ebd266ed63fce99ff2b0c6ad4016e5fe42846246ee0c51bb8a"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -51377,7 +51377,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 48
+    "line": 49
    },
    "also_seen_in": [],
    "scope": {
@@ -51395,7 +51395,7 @@
      "target": "KIM-D88",
      "confidence": "belirsiz",
      "extent": "kismi",
-     "line": 48,
+     "line": 49,
      "target_known": true
     },
     {
@@ -51403,7 +51403,7 @@
      "target": "KIM-D71",
      "confidence": "belirsiz",
      "extent": "kismi",
-     "line": 48,
+     "line": 49,
      "target_known": true
     }
    ],
@@ -51420,14 +51420,14 @@
    "id": "KIM-D95",
    "kind": "sinan_karari",
    "title": "Çelik hasır tipleri (KIM-D93)",
-   "text": "İlk kullanımda çelik hasır kartları simetrik Q131/131, Q158/158, Q188/188, Q221/221, Q257/257 ile R131, R158, R188, R221 ve R257 tipleri için açılır. Diğer tipler talep geldikçe ana veri yetkilisince eklenir.",
+   "text": "İlk kullanımda çelik hasır kartları simetrik Q131/131, Q158/158, Q188/188, Q221/221, Q257/257 ile R131, R158, R188, R221 ve R257 tipleri için açılır. Diğer tipler talep geldikçe eklenir. Uygulama ayrıntısı (geri alınabilir): seçenekteki \"Q131/131 … Q257/257\" ve \"R131 … R257\" aralıkları standart serideki ara tiplerle (158, 188, 221) okunmuştur.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 49
+    "line": 50
    },
    "also_seen_in": [],
    "scope": {
@@ -51449,14 +51449,14 @@
    "id": "KIM-D96",
    "kind": "sinan_karari",
    "title": "Hasır levhasının kg kaynağı (SAT-D391, KIM-D46)",
-   "text": "Hasır levhasının kg değeri tedarikçiden bağımsız TS tipi tablodan gelir: standart çubuk sayısıyla hesaplanır (kg/levha = boyuna çubuk sayısı × levha boyu × boyuna tel kg/m + enine çubuk sayısı × levha eni × enine tel kg/m). Tablo SAT-D391'deki gibi içe aktarılır, ana veri yetkilisince onaylanır ve sürümlü tutulur; onaylı değer yoksa kg ↔ adet dönüşümü bloklanır.",
+   "text": "Hasır levhasının kg değeri tedarikçiden bağımsız TS tipi tablodan gelir: tablodaki ağırlıklar standart çubuk sayısıyla hesaplanmış değerlerdir. ERP bu ağırlığı hesaplamaz; tablo SAT-D391'deki gibi içe aktarılır, ana veri yetkilisince onaylanır (KIM-D107) ve sürümlü tutulur; onaylı değer yoksa kg ↔ adet dönüşümü bloklanır.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 50
+    "line": 51
    },
    "also_seen_in": [],
    "scope": {
@@ -51464,7 +51464,8 @@
     "affected": "Ürün kartı ağırlık tablosu, ürün kartı içe aktarma, satış/stok birim dönüşümü"
    },
    "references": [
-    "SAT-D391"
+    "SAT-D391",
+    "KIM-D107"
    ],
    "relations": [],
    "superseded_by": [],
@@ -51487,7 +51488,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 51
+    "line": 52
    },
    "also_seen_in": [],
    "scope": {
@@ -51516,7 +51517,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 52
+    "line": 53
    },
    "also_seen_in": [],
    "scope": {
@@ -51548,7 +51549,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 53
+    "line": 54
    },
    "also_seen_in": [],
    "scope": {
@@ -51577,7 +51578,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 54
+    "line": 55
    },
    "also_seen_in": [],
    "scope": {
@@ -51606,7 +51607,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 55
+    "line": 56
    },
    "also_seen_in": [],
    "scope": {
@@ -51630,14 +51631,14 @@
    "id": "KIM-D102",
    "kind": "sinan_karari",
    "title": "Mevcut Mikro kodlarının taşınması (KIM-D92 migration'ı, EK3 Sınırlar)",
-   "text": "KIM-D92 migration'ı bugünkü tek alandaki Mikro kodlarını açılış dosyasıyla aynı rol kuralıyla taşır: yalnız Customer rolü olan hesapta kod satış kodu olarak kalır; Supplier rolü olup Customer rolü olmayan hesapta kod alış koduna taşınır ve satış kodu boşalır; hem Customer hem Supplier rolü olan hesapta kod iki alana da yazılır (KIM-D101). Bir alış kodu yazıldıktan sonra migration geri alınmaz (ileri düzeltme). Uygulama ayrıntısı (geri alınabilir): seçilen seçenek yalnız Fason/Hizmet rolü olan hesaba 10. sorunun kuralını uygular; o kural (KIM-D103, satırı reddetmek) migration'da uygulanamadığından bu hesapta kod EK3'teki gibi satış kodu olarak kalır ve kart kuralı ayrı dilimde sorulur. Taşıma tek bir SQL ifadesidir ve alış kodu tekil indeksinden sonra çalışır; taşınan hesabın sürümü artar; migration'ın aktörü olmadığı için audit kaydı yazılmaz, kayıt migration ve PR'dır (BackfillDraftBuyerTax örneği).",
+   "text": "KIM-D92 migration'ı bugünkü tek alandaki Mikro kodlarını açılış dosyasıyla aynı rol kuralıyla taşır: yalnız Customer rolü olan hesapta kod satış kodu olarak kalır; Supplier rolü olup Customer rolü olmayan hesapta kod alış koduna taşınır ve satış kodu boşalır; hem Customer hem Supplier rolü olan hesapta kod iki alana da yazılır (KIM-D101). Bir alış kodu yazıldıktan sonra migration geri alınmaz (ileri düzeltme). Uygulama ayrıntısı (geri alınabilir): seçilen seçenek yalnız Fason/Hizmet rolü olan hesaba 10. sorunun kuralını uygular; o kural (KIM-D103, satırı reddetmek) migration'da uygulanamadığından bu hesapta kod EK3'teki gibi satış kodu olarak kalır; kart kuralı KIM-D104'tür (ayrı dilim). Taşıma tek bir SQL ifadesidir ve alış kodu tekil indeksinden sonra çalışır; taşınan hesabın sürümü artar; migration'ın aktörü olmadığı için audit kaydı yazılmaz, kayıt migration ve PR'dır (BackfillDraftBuyerTax örneği).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4 kullanıcı kararı tablosu",
    "effective_date": "2026-12-04",
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 56
+    "line": 57
    },
    "also_seen_in": [],
    "scope": {
@@ -51647,7 +51648,8 @@
    "references": [
     "KIM-D92",
     "KIM-D101",
-    "KIM-D103"
+    "KIM-D103",
+    "KIM-D104"
    ],
    "relations": [],
    "superseded_by": [],
@@ -51670,7 +51672,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 57
+    "line": 58
    },
    "also_seen_in": [],
    "scope": {
@@ -51702,7 +51704,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 58
+    "line": 59
    },
    "also_seen_in": [],
    "scope": {
@@ -51731,7 +51733,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 59
+    "line": 60
    },
    "also_seen_in": [],
    "scope": {
@@ -51762,7 +51764,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 60
+    "line": 61
    },
    "also_seen_in": [],
    "scope": {
@@ -51778,7 +51780,7 @@
      "target": "KIM-D89",
      "confidence": "acik",
      "extent": "kismi",
-     "line": 60,
+     "line": 61,
      "target_known": true
     }
    ],
@@ -51802,7 +51804,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-04_CARI_KIMLIK_EK4.md",
-    "line": 61
+    "line": 62
    },
    "also_seen_in": [],
    "scope": {

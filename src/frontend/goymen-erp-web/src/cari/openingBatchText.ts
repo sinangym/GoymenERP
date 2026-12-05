@@ -190,7 +190,7 @@ export const CARI_OPENING_ISSUE_TEXT: Readonly<Record<string, string>> = {
   foreign_tax_number_placeholder_ignored:
     'Yurt dışı vergi numarası yer tutucu (1111111111 gibi); boş sayıldı, cari yalnız ülkeyle açılır.',
   integration_code_not_kept:
-    'Dosyadaki Mikro kodu yazılmaz: carinin bu rol için kayıtlı ya da dosyada önce gelen farklı bir kodu var. Kod kaynak kaydında kalır.',
+    'Dosyadaki Mikro kodu, satırın rolüne ait alanlardan en az birine yazılmaz: carinin o alan için kayıtlı ya da dosyada önce gelen farklı bir kodu var. Kod kaynak kaydında kalır.',
   contact_not_applied: 'Mevcut cariye adres ve iletişim bilgisi yazılmaz.',
   roles_added: 'Mevcut hesaba dosyadaki eksik roller eklenir.',
 }

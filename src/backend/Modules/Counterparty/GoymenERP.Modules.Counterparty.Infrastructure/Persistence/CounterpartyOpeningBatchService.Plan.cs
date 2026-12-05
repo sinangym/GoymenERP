@@ -391,6 +391,12 @@ internal sealed partial class CounterpartyOpeningBatchService
                 if (line.TaxIdentityNumber is not null && line.ForeignTaxCountryCode is not null)
                     groupIssues.Add(new(line.LineNumber, "foreignCountryCode",
                         CounterpartyOpeningBatchCodesV1.TaxIdentityKindConflict));
+            // KIM-D103: a line stored before the rule may carry Tolling or Service without Customer or Supplier; it is not
+            // applied (the parser refuses it now).
+            foreach (var line in members)
+                if ((line.Roles & (PartyRole.Tolling | PartyRole.Service)) != PartyRole.None
+                    && (line.Roles & (PartyRole.Customer | PartyRole.Supplier)) == PartyRole.None)
+                    groupIssues.Add(new(line.LineNumber, "roles", CounterpartyOpeningBatchCodesV1.DirectionRoleRequired));
             var roles = members.Aggregate(PartyRole.None, (all, line) => all | line.Roles);
             // KIM-D92/KIM-D101: the file's sales and purchase codes for the account, chosen by the lines' roles.
             var (salesCode, purchaseCode) = RoleIntegrationCodes(members.Select(line => (line.Roles, line.IntegrationCode)));
@@ -514,8 +520,8 @@ internal sealed partial class CounterpartyOpeningBatchService
             }
 
             // KIM-D92: a line's code is kept only in the field of its role, as the field's first code; a code that differs
-            // from its field's code is recorded on the source alone. Every stored line carries Customer or Supplier
-            // (KIM-D103); the role check below stays as a guard.
+            // from its field's code is recorded on the source alone. A line without Customer or Supplier never reaches a
+            // plan (KIM-D103: the parser refuses it and the check above stops a stored one); the role check stays as a guard.
             foreach (var line in members.Where(line => line.IntegrationCode is not null))
             {
                 var customer = line.Roles.HasFlag(PartyRole.Customer);

@@ -96,44 +96,100 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
     }
 
     /// <summary>
+    /// KIM-D103 (Sinan, 2026-12-04): a stored line carrying Tolling or Service without Customer or Supplier (as a line stored
+    /// before the rule could) is not applied: the approval is stale with that line and opens nothing. With its direction
+    /// back, the same batch is approved.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Opening_batch_never_applies_a_stored_line_with_tolling_or_service_alone()
+    {
+        await WithDatabaseAsync(async (factory, connection) =>
+        {
+            await SeedAsync(connection);
+            var file = Csv(
+                "MIKRO,Y-1,120.Y,Person,SENTETIK YONLU MUSTERI,,,,,,Customer,,,,,,,,,",
+                "MIKRO,Y-2,FSN.Y,Person,SENTETIK YONLU FASON,,,,,,Tolling|Customer,,,,,,,,,");
+            CounterpartyOpeningBatchViewV1 submitted;
+            await using (var scope = Service(factory, Preparer))
+            {
+                var preview = await scope.Service.PreviewAsync("SENTETIK-yon.csv", file, default);
+                Assert.Empty(preview.Issues);
+                submitted = (await scope.Service.SubmitAsync("SENTETIK-yon.csv", file, preview.ContentSha256,
+                    Metadata(Preparer, "direction-submit"), default)).View;
+            }
+
+            var parties = await CountAsync(connection, "counterparty.Parties");
+            await ExecuteAsync(connection, "UPDATE counterparty.OpeningBatchLines SET Roles = 4 WHERE SourceId = N'Y-2'");
+            var approve = new DecideCounterpartyOpeningBatchV1(true, submitted.Version, submitted.ContentSha256, null);
+            await using (var scope = Service(factory, Approver, approves: true))
+            {
+                var stale = await Assert.ThrowsAsync<CounterpartyOpeningBatchException>(
+                    () => scope.Service.DecideAsync(submitted.BatchId, approve, Metadata(Approver, "direction-approve"), default));
+                Assert.Equal((409, CounterpartyOpeningBatchCodesV1.Stale), Problem(stale));
+                Assert.Equal([(3, CounterpartyOpeningBatchCodesV1.DirectionRoleRequired)],
+                    stale.Issues.Select(issue => (issue.LineNumber, issue.Code)));
+            }
+
+            Assert.Equal((parties, 0), (await CountAsync(connection, "counterparty.Parties"),
+                await CountAsync(connection, "counterparty.PartySourceIdentities")));
+
+            await ExecuteAsync(connection, "UPDATE counterparty.OpeningBatchLines SET Roles = 5 WHERE SourceId = N'Y-2'");
+            await using (var scope = Service(factory, Approver, approves: true))
+            {
+                var approved = await scope.Service.DecideAsync(submitted.BatchId, approve,
+                    Metadata(Approver, "direction-approve-again"), default);
+                Assert.Equal((CounterpartyOpeningBatchStatusesV1.Approved, 2, 2),
+                    (approved.Result.Batch.Status, approved.Result.AppliedLines, approved.Result.TotalLines));
+            }
+
+            Assert.Equal(5, await ScalarAsync<int>(connection, """
+                SELECT a.Roles FROM counterparty.CompanyPartyAccounts a JOIN counterparty.Parties p ON p.Id = a.PartyId
+                WHERE p.LegalName = N'SENTETIK YONLU FASON' AND a.CompanyId = @company
+                """, ("@company", TestCompanyIds.CompanyA)));
+        });
+    }
+
+    /// <summary>
     /// KIM-D102 (Sinan, 2026-12-04): the migration moves each stored code by the role rule of the opening file. A Customer
     /// keeps it as the sales code; a Supplier has it moved to the purchase code; an account with both roles holds it in both
-    /// fields; an account with neither role keeps it as the sales code. Only a moved account gets a new version, and a second
-    /// run changes nothing.
+    /// fields; an account with neither role (also one with no role bit) keeps it as the sales code, and an account without a
+    /// code is not touched. Only a moved account gets a new version, and a second run changes nothing.
     /// </summary>
     [SqlServerFact]
     public async Task The_purchase_integration_code_migration_moves_each_stored_code_by_the_role_rule()
     {
         await WithDatabaseAsync(async (_, connection) =>
         {
-            (string Code, int Roles)[] accounts =
+            (string Label, string? Code, int Roles)[] accounts =
             [
-                ("120.MC", 1), ("320.MS", 2), ("100.MCS", 3), ("FSN.MT", 4), ("320.MHS", 10), ("120.MFC", 5),
+                ("120.MC", "120.MC", 1), ("320.MS", "320.MS", 2), ("100.MCS", "100.MCS", 3), ("FSN.MT", "FSN.MT", 4),
+                ("320.MHS", "320.MHS", 10), ("120.MFC", "120.MFC", 5), ("RL.M0", "RL.M0", 0), ("KODSUZ", null, 2),
             ];
             for (var index = 0; index < accounts.Length; index++)
             {
-                var (code, roles) = accounts[index];
+                var (label, code, roles) = accounts[index];
                 await ExecuteAsync(connection, """
                     DECLARE @Party uniqueidentifier = NEWID();
                     INSERT INTO [counterparty].[Parties]
                         ([Id], [Code], [Kind], [LegalName], [TradeName], [TaxIdentityNumber], [IsActive], [Version], [CreatedAtUtc], [UpdatedAtUtc])
-                    VALUES (@Party, @PartyCode, N'LegalEntity', CONCAT(N'SENTETIK GERI DOLDURMA ', @Code), NULL, NULL, 1, 1, @Now, @Now);
+                    VALUES (@Party, @PartyCode, N'LegalEntity', CONCAT(N'SENTETIK GERI DOLDURMA ', @Label), NULL, NULL, 1, 1, @Now, @Now);
                     INSERT INTO [counterparty].[CompanyPartyAccounts]
                         ([Id], [CompanyId], [PartyId], [Roles], [ExternalIntegrationCode], [ExternalPurchaseIntegrationCode], [IsActive],
                          [Version], [CreatedAtUtc], [UpdatedAtUtc])
                     VALUES (NEWID(), @CompanyA, @Party, @Roles, @Code, NULL, 1, 7, @Now, @Now);
                     """,
-                    ("@PartyCode", $"CAR-{990001 + index:D6}"), ("@Code", code), ("@Roles", roles),
+                    ("@PartyCode", $"CAR-{990001 + index:D6}"), ("@Label", label), ("@Code", (object?)code ?? DBNull.Value),
+                    ("@Roles", roles),
                     ("@CompanyA", TestCompanyIds.CompanyA),
                     ("@Now", new DateTimeOffset(2026, 12, 4, 8, 0, 0, TimeSpan.Zero)));
             }
 
             var move = Assert.IsType<SqlOperation>(new AddCompanyPartyAccountPurchaseIntegrationCode().UpOperations[2]).Sql;
-            async Task<string> StateAsync(string code) => await ScalarAsync<string>(connection, """
+            async Task<string> StateAsync(string label) => await ScalarAsync<string>(connection, """
                 SELECT CONCAT(ISNULL(a.ExternalIntegrationCode, N'-'), N'/', ISNULL(a.ExternalPurchaseIntegrationCode, N'-'), N' v', a.Version)
                 FROM counterparty.CompanyPartyAccounts a JOIN counterparty.Parties p ON p.Id = a.PartyId
-                WHERE p.LegalName = CONCAT(N'SENTETIK GERI DOLDURMA ', @code)
-                """, ("@code", code));
+                WHERE p.LegalName = CONCAT(N'SENTETIK GERI DOLDURMA ', @label)
+                """, ("@label", label));
 
             for (var run = 0; run < 2; run++)
             {
@@ -144,6 +200,8 @@ public sealed partial class CounterpartyOpeningBatchSqlServerRelationalAcceptanc
                 Assert.Equal("FSN.MT/- v7", await StateAsync("FSN.MT"));
                 Assert.Equal("-/320.MHS v8", await StateAsync("320.MHS"));
                 Assert.Equal("120.MFC/- v7", await StateAsync("120.MFC"));
+                Assert.Equal("RL.M0/- v7", await StateAsync("RL.M0"));
+                Assert.Equal("-/- v7", await StateAsync("KODSUZ"));
             }
         });
     }
