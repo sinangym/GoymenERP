@@ -100,8 +100,11 @@ internal sealed partial class OrganizationMasterDataService
             }
             catch (Exception failure)
             {
+                // EF's non-retrying strategy also wraps a query/save 1205 in InvalidOperationException; it is the same lost race.
                 var deadlock = failure is SqlException { Number: 1205 }
-                    or DbUpdateException { InnerException: SqlException { Number: 1205 } };
+                    or DbUpdateException { InnerException: SqlException { Number: 1205 } }
+                    or InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+                    or InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
                 var faults = new List<Exception>();
                 if (transaction is not null)
                 {
@@ -120,7 +123,7 @@ internal sealed partial class OrganizationMasterDataService
                 if (!replayOnly && !committed && (deadlock || state.SaveAttempted && !state.Saved && IsCompanyTaxIdDecisionRace(failure)))
                 {
                     recovery = state.Recover;
-                    raceFailure = failure as DbUpdateException;
+                    raceFailure = failure as DbUpdateException ?? failure.InnerException as DbUpdateException;
                     throw new CompanyTaxIdDecisionRace();
                 }
                 throw;

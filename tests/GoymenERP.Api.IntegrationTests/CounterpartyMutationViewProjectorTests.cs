@@ -26,6 +26,7 @@ public sealed class CounterpartyMutationViewProjectorTests
                 ValidAccount() with
                 {
                     ExternalIntegrationCode = "must-not-cross-api-boundary",
+                    ExternalPurchaseIntegrationCode = "must-not-cross-api-boundary-either",
                 },
             ],
         };
@@ -337,6 +338,7 @@ public sealed class CounterpartyMutationViewProjectorTests
             Guid.Parse("30000000-0000-0000-0000-000000000001"),
             CompanyId,
             roles,
+            null,
             null,
             true,
             1);

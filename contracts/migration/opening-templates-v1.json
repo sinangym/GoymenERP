@@ -35,7 +35,7 @@
           "name": "integrationCode",
           "type": "text",
           "required": false,
-          "description": "Eski sistemdeki cari kodu; entegrasyon kodu olarak saklanır. ERP cari kodu (CAR-…) sistemce verilir (KIM-D60)."
+          "description": "Mikro'daki cari kodu. Satırın rolüne göre saklanır: Customer rolünde Mikro satış koduna, Supplier rolünde Mikro alış koduna, ikisi birlikteyse iki alana (KIM-D92, KIM-D101). ERP cari kodu (CAR-…) sistemce verilir (KIM-D60)."
         },
         {
           "name": "partyKind",
@@ -83,7 +83,7 @@
           "name": "roles",
           "type": "enum-set:Customer|Supplier|Tolling|Service",
           "required": true,
-          "description": "Cari rolleri, | ile ayrılır."
+          "description": "Cari rolleri, | ile ayrılır. Tolling (fason) veya Service (hizmet) yazılan satırda Customer ve/veya Supplier da yazılır: fason müşterisi ya da hizmet sattığımız firma Customer, fasoncu ya da hizmet aldığımız firma Supplier (KIM-D103)."
         },
         {
           "name": "addressPurpose",

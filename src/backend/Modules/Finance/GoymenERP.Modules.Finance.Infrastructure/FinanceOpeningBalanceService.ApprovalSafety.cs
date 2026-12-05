@@ -64,8 +64,7 @@ public sealed partial class FinanceOpeningBalanceService
             }
             catch (Exception failure)
             {
-                var deadlock = failure is SqlException { Number: 1205 }
-                    or DbUpdateException { InnerException: SqlException { Number: 1205 } };
+                var deadlock = FinanceTreasuryTransaction.IsDeadlockVictim(failure);
                 var faults = new List<Exception>();
                 if (transaction is not null)
                 {

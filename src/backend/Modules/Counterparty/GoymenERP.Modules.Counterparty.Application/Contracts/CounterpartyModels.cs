@@ -8,6 +8,7 @@ public sealed record CompanyPartyAccountView(
     Guid CompanyId,
     PartyRole Roles,
     string? ExternalIntegrationCode,
+    string? ExternalPurchaseIntegrationCode,
     bool IsActive,
     long Version);
 
@@ -25,7 +26,9 @@ public sealed record PartyCoreView(
 /// Read-only C-03 projection. Version values are opaque decimal strings so a
 /// JavaScript client cannot silently round an Int64 concurrency token.
 /// <paramref name="ExternalIntegrationCode"/> is the account's integration (accounting program) code in that company,
-/// or null: KIM-D60 shows it on the Cari card with the Cari read permission, for each authorized company's account.
+/// or null: KIM-D60 shows it on the Cari card with the Cari read permission, for each authorized company's account. Since
+/// KIM-D92 it is the Mikro sales (customer) code; <paramref name="ExternalPurchaseIntegrationCode"/> is the Mikro purchase
+/// (supplier) code of the same account, or null, shown the same way.
 /// </summary>
 public sealed record CounterpartyDetailAccountView(
     Guid Id,
@@ -33,7 +36,8 @@ public sealed record CounterpartyDetailAccountView(
     PartyRole Roles,
     bool IsActive,
     string Version,
-    string? ExternalIntegrationCode);
+    string? ExternalIntegrationCode,
+    string? ExternalPurchaseIntegrationCode);
 
 /// <summary>
 /// Authorized Cari 360 core summary. KIM-D60: each account carries its integration code; the party's tax identity, tax

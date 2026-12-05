@@ -9,6 +9,9 @@
  * and after an applied 204 the card is read again (`onChanged`) — nothing is painted from what was sent. One
  * Idempotency-Key per submitted value: an answer the client could not read keeps the SAME key and body for an explicit
  * retry and blocks any other value until it is settled (./commandAttempt.ts).
+ *
+ * KIM-D92: `field` picks which of the account's two Mikro codes the editor writes — the sales (customer) code (default)
+ * or the purchase (supplier) code; both share the control capability and the command shape.
  */
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
@@ -17,10 +20,14 @@ import type { CommandOutcome } from './commandApi'
 import type { ContractContext } from './clientContract'
 import { PROBLEM_CODE } from './contract'
 import {
-  INTEGRATION_CODE_TEXT as T,
+  INTEGRATION_CODE_TEXT,
+  PURCHASE_INTEGRATION_CODE_TEXT,
   checkIntegrationCode,
   integrationCodeProblemOf,
   updateIntegrationCode,
+  updatePurchaseIntegrationCode,
+  type IntegrationCodeField,
+  type IntegrationCodeText,
 } from './integrationCode'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { useShellDispatch } from '../shell/shellContext'
@@ -36,6 +43,8 @@ interface Props {
   readonly contractContext: ContractContext | null
   /** Re-read the card: after an applied change, and after an answer that says the read is stale. */
   readonly onChanged: () => void
+  /** KIM-D92: which Mikro code this editor writes; the sales code when omitted. */
+  readonly field?: IntegrationCodeField
 }
 
 interface Frozen {
@@ -51,7 +60,7 @@ interface Notice {
   readonly text: string
 }
 
-function refusalText(outcome: CommandOutcome<null>): string {
+function refusalText(T: IntegrationCodeText, outcome: CommandOutcome<null>): string {
   if (outcome.type === 'contract-not-ready') return T.contractNotReady
   if (outcome.type !== 'http') return T.genericRefusal
   const code = integrationCodeProblemOf(outcome.body)
@@ -69,7 +78,18 @@ function needsFreshRead(outcome: CommandOutcome<null>): boolean {
   return outcome.status === 404 || integrationCodeProblemOf(outcome.body) === PROBLEM_CODE.versionConflict
 }
 
-export function CariIntegrationCodeEditor({ partyId, companyId, accountVersion, stored, contractContext, onChanged }: Props) {
+export function CariIntegrationCodeEditor({
+  partyId,
+  companyId,
+  accountVersion,
+  stored,
+  contractContext,
+  onChanged,
+  field = 'sales',
+}: Props) {
+  const T: IntegrationCodeText = field === 'purchase' ? PURCHASE_INTEGRATION_CODE_TEXT : INTEGRATION_CODE_TEXT
+  const update = field === 'purchase' ? updatePurchaseIntegrationCode : updateIntegrationCode
+  const fieldScope = field === 'purchase' ? 'purchase-integration-code' : 'integration-code'
   const boundary = useAuthBoundary()
   const shellDispatch = useShellDispatch()
   const inputId = useId()
@@ -80,7 +100,7 @@ export function CariIntegrationCodeEditor({ partyId, companyId, accountVersion, 
   const attemptRef = useRef(attempt)
   const busy = attempt.phase === 'submitting'
   const unresolved = busy || attempt.phase === 'unknown'
-  const dirtyScope = `cari.integration-code:${partyId}`
+  const dirtyScope = `cari.${fieldScope}:${partyId}`
 
   useEffect(() => {
     shellDispatch({ type: unresolved ? 'DIRTY_SET' : 'DIRTY_CLEAR', scope: dirtyScope })
@@ -99,7 +119,7 @@ export function CariIntegrationCodeEditor({ partyId, companyId, accountVersion, 
       settle(inFlight)
       setNotice(null)
       const security = boundary.capture()
-      const outcome = await updateIntegrationCode(
+      const outcome = await update(
         { companyId: frozen.companyId, idempotencyKey: inFlight.snapshot.key, contract: frozen.contract },
         frozen.partyId,
         frozen.expectedVersion,
@@ -130,10 +150,10 @@ export function CariIntegrationCodeEditor({ partyId, companyId, accountVersion, 
         return
       }
       settle({ phase: 'idle' })
-      setNotice({ tone: 'error', text: refusalText(outcome) })
+      setNotice({ tone: 'error', text: refusalText(T, outcome) })
       if (needsFreshRead(outcome)) onChanged()
     },
-    [boundary, onChanged, settle],
+    [T, boundary, onChanged, settle, update],
   )
 
   const text = draft ?? stored ?? ''
@@ -155,7 +175,7 @@ export function CariIntegrationCodeEditor({ partyId, companyId, accountVersion, 
     await dispatch(
       beginAttempt<Frozen, null>({
         key: generateAttemptKey(),
-        operation: `counterparty.integration-code:${partyId}`,
+        operation: `counterparty.${fieldScope}:${partyId}`,
         binding: `${contractContext.origin} ${contractContext.namespace} ${companyId}`,
         payload: { companyId, contract: contractContext, partyId, expectedVersion: accountVersion, integrationCode: check.value },
       }),
@@ -168,7 +188,7 @@ export function CariIntegrationCodeEditor({ partyId, companyId, accountVersion, 
   }
 
   return (
-    <div className={styles.panel} data-testid="cari-integration-code-editor">
+    <div className={styles.panel} data-testid={`cari-${fieldScope}-editor`}>
       <form className={styles.form} onSubmit={(event) => void submit(event)} aria-busy={busy} noValidate>
         <label htmlFor={inputId}>{T.inputLabel}</label>
         <input

@@ -95,11 +95,16 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
     [SqlServerFact]
     public async Task Credit_movement_failed_save_or_controlled_1205_cleans_owned_state_before_one_original_key_readonly_pass()
     {
-        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "audit-before-save", "completed-provider" })
+        // "query-start" and "save-start" raise the 1205 while a command starts, so EF's execution strategy wraps it
+        // (InvalidOperationException over SqlException, and over the save's DbUpdateException): the shapes a real victim
+        // takes when SQL Server answers before the first row. They are the same lost race as "direct" and "wrapped".
+        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "audit-before-save", "completed-provider", "query-start", "save-start" })
         foreach (var winner in new[] { false, true })
         {
             await using var run = await Run.StartAsync(); var id = await MovementSafetyPrepare(run);
-            var save = new MovementDecisionSave(id) { Fault = fault }; await using var scope = new MovementDecisionScope(run, save: save);
+            var commandFragment = fault switch { "query-start" => "FROM [finance].[CreditMovements] AS", "save-start" => "UPDATE [finance].[CreditMovements]", _ => null };
+            var save = new MovementDecisionSave(id) { Fault = commandFragment is null ? fault : null };
+            await using var scope = new MovementDecisionScope(run, save: save, extra: commandFragment is null ? null : new MovementDecisionCommandFault(save, commandFragment));
             var key = "movement-race"; var winnerDone = false; CreditMovementResultV1? original = null;
             scope.Permission.AfterRead = async () =>
             {
@@ -115,7 +120,7 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
             };
             var answer = await scope.Decide(id, key, true); Assert.True(save.Injected); Assert.True(winnerDone);
             Assert.Equal(winner ? CommandOutcome.Succeeded : CommandOutcome.VersionConflict, answer.Outcome);
-            Assert.Equal(winner, answer.IsReplay); Assert.Equal(fault == "audit-before-save" ? 0 : 1, save.Attempts);
+            Assert.Equal(winner, answer.IsReplay); Assert.Equal(fault is "audit-before-save" or "query-start" ? 0 : 1, save.Attempts);
             if (winner) { Assert.Equal(JsonSerializer.Serialize(original!.Resource, FinanceJson.CreateOptions()), JsonSerializer.Serialize(answer.Resource, FinanceJson.CreateOptions())); Assert.Equal(original.OriginalCorrelationId, answer.OriginalCorrelationId); }
             scope.AssertClean(); await MovementSafetyDurable(run, id, winner ? true : null);
             // Controlled SQL failures + an ordered native winner, NOT evidence of a simultaneous two-session deadlock.
@@ -371,6 +376,16 @@ public sealed partial class FinanceCreditAccountSqlServerRelationalAcceptanceTes
         }
         public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData data, int result, CancellationToken token = default)
         { if (Attempts > 0) Saved = true; return ValueTask.FromResult(result); }
+    }
+    /// <summary>Raises SQL1205 once while the first owned-transaction command holding the fragment starts (inside EF's execution strategy).</summary>
+    private sealed class MovementDecisionCommandFault(MovementDecisionSave save, string fragment) : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData data, InterceptionResult<DbDataReader> result, CancellationToken token = default)
+        {
+            if (!save.Injected && command.Transaction is not null && command.CommandText.Contains(fragment, StringComparison.Ordinal))
+            { save.Injected = true; throw SqlConcurrencyWrapperPolicyTests.SqlFailure(1205); }
+            return ValueTask.FromResult(result);
+        }
     }
     private sealed class MovementDecisionCleanup(bool dispose) : DbTransactionInterceptor
     {

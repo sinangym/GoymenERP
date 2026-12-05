@@ -144,8 +144,7 @@ internal sealed class GuardedManualBankPaymentService(ManualBankPaymentService c
 
     private static ManualBankPaymentCommandResult Unavailable(FinanceContext context) => new(CommandOutcome.Unavailable,
         null, false, context.CorrelationId, [new("request", "manual_bank_payment_approval_unavailable")]);
-    private static bool IsApprovalDeadlock(Exception error) => error is SqlException { Number: 1205 }
-        or DbUpdateException { InnerException: SqlException { Number: 1205 } };
+    private static bool IsApprovalDeadlock(Exception error) => FinanceTreasuryTransaction.IsDeadlockVictim(error);
     private sealed class ApprovalSaveRace : Exception;
 
     public Task<ManualBankPaymentCommandResult> DraftSaveAsync(FinanceContext c, CommandMetadata m, ManualBankPaymentDraftSaveRequest r, CancellationToken t) => core.DraftSaveAsync(c, m, r, t);

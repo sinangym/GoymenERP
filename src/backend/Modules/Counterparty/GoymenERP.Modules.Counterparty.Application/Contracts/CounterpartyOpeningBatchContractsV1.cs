@@ -109,6 +109,12 @@ public static class CounterpartyOpeningBatchCodesV1
     /// <summary>KIM-D79: the line gives both a VKN/TCKN and a foreign identity; a Cari carries one kind.</summary>
     public const string TaxIdentityKindConflict = "tax_identity_kind_conflict";
     public const string RolesInvalid = "roles_invalid";
+
+    /// <summary>
+    /// KIM-D103: a Tolling or Service line also names the direction of the trade — Customer (we invoice them; Mikro 120)
+    /// and/or Supplier (they invoice us; Mikro 320) — so its Mikro code has a field (KIM-D92).
+    /// </summary>
+    public const string DirectionRoleRequired = "direction_role_required";
     public const string AddressIncomplete = "address_incomplete";
     public const string ContactInvalid = "contact_invalid";
     public const string IntegrationCodeTaken = "integration_code_taken";

@@ -28,6 +28,17 @@ public interface ICounterpartyCommandService
         UpdateCounterpartyIntegrationCode command,
         CounterpartyCommandMetadata metadata,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// KIM-D92: set, change or clear the Mikro purchase (supplier) code of the party's account in the active company, the
+    /// same way and under the same permission as the sales code. A code another account of the company holds in either
+    /// field is refused 409 <c>integration_code_taken</c>.
+    /// </summary>
+    Task<CounterpartyCommandExecution> UpdatePurchaseIntegrationCodeAsync(
+        Guid partyId,
+        UpdateCounterpartyPurchaseIntegrationCode command,
+        CounterpartyCommandMetadata metadata,
+        CancellationToken cancellationToken);
 }
 
 public interface ICounterpartyCompanyAccountLinkService
@@ -236,6 +247,12 @@ public static class CounterpartyProblemCodesV1
 
     /// <summary>AT-009: the number fails the VKN/TCKN format or check digits (400, never stored).</summary>
     public const string TaxIdentityInvalid = "tax_identity_invalid";
+
+    /// <summary>
+    /// KIM-D104: the roles carry Tolling or Service without Customer or Supplier (400, never stored). The same code as the
+    /// opening batch line issue (KIM-D103).
+    /// </summary>
+    public const string DirectionRoleRequired = "direction_role_required";
 
     public const string TaxIdentityChangeRequiresApproval = "tax_identity_change_requires_approval";
 

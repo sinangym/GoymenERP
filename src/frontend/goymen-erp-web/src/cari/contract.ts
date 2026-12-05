@@ -34,6 +34,18 @@ export type PartyRoleName = keyof typeof PARTY_ROLE_FLAG
 const ALL_ROLE_FLAGS = 1 | 2 | 4 | 8
 
 /**
+ * KIM-D103/KIM-D104 (Sinan, 4 Aralık 2026): Fason and Hizmet name the kind of trade, not who invoices whom. The invoice
+ * direction (Mikro 120 sales code or 320 purchase code) comes from Müşteri and Tedarikçi, so a role set with Fason or
+ * Hizmet also carries Müşteri and/or Tedarikçi. No role at all stays valid. The server enforces the same rule
+ * (`direction_role_required`); this is early feedback.
+ */
+export function lacksDirectionRole(flags: number): boolean {
+  const tradeKind = PARTY_ROLE_FLAG.Tolling | PARTY_ROLE_FLAG.Service
+  const direction = PARTY_ROLE_FLAG.Customer | PARTY_ROLE_FLAG.Supplier
+  return (flags & tradeKind) !== 0 && (flags & direction) === 0
+}
+
+/**
  * Decompose the flag integer into role names. Order is stable (declaration order).
  * `0` yields an empty list — see `roleText.ts` for how a view is allowed to say that.
  */
@@ -304,6 +316,11 @@ export const PROBLEM_CODE = {
   correlationMetadataInvalid: 'correlation_metadata_invalid',
   idempotencyConflict: 'idempotency_conflict',
   alreadyLinked: 'already_linked',
+  /**
+   * KIM-D104: create and link refuse Fason/Hizmet without Müşteri/Tedarikçi (400). Branched on by code so the screen
+   * names the role to add instead of the generic validation text.
+   */
+  directionRoleRequired: 'direction_role_required',
   /**
    * The versioned-update fence. Already in the accepted contract on
    * `SetCounterpartyCompanyAccountActiveStateV1` (409 `x-erp-problem-codes`), and

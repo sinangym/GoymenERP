@@ -165,7 +165,8 @@ public static class ErpPermissions
     /// (CounterpartyIntegrationCodePermissionsV1). Registered, not granted: no role, seed or user receives it here; the
     /// decision names the accounting specialist as the intended holder and the grant is a human gate. Company-wide only,
     /// as every Counterparty name. Not Critical. Deliberately not counterparty.parties.update.basic, so existing basic-edit
-    /// grants are not widened.
+    /// grants are not widened. KIM-D92 makes that code the Mikro sales code and adds the Mikro purchase (supplier) code;
+    /// KIM-D105 (Sinan, 2026-12-04, Issue #1189 7427393815): the same name edits both codes, still registered, not granted.
     /// </summary>
     public const string CounterpartyAccountsIntegrationCodeUpdate = "counterparty.accounts.integration-code.update";
 

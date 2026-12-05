@@ -36,7 +36,7 @@ const DETAIL_PATH = `/cari/${PARTY}`
 const REASON = 'Bu şirket hesabındaki çalışmaya ara verildi.'
 
 function accountView(version: string, isActive: boolean) {
-  return mutationView({ companyAccounts: [{ id: ACC_A, companyId: A_ID, roles: 0, isActive, version, externalIntegrationCode: null }] })
+  return mutationView({ companyAccounts: [{ id: ACC_A, companyId: A_ID, roles: 0, isActive, version, externalIntegrationCode: null, externalPurchaseIntegrationCode: null }] })
 }
 
 function accountState(): string | null {

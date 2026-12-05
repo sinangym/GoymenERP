@@ -740,6 +740,14 @@ internal sealed partial class CounterpartyCommandService(
                 "Cari geçersiz ticari rol bilgisi taşıyor.");
         }
 
+        // KIM-D104: the endpoint answers 400 direction_role_required first; a caller that skips it stops here.
+        if (PartyRoleRules.LacksDirection(roles))
+        {
+            throw new ArgumentException(
+                "Fason veya Hizmet rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez.",
+                nameof(roles));
+        }
+
         return roles;
     }
 
@@ -825,6 +833,7 @@ internal sealed partial class CounterpartyCommandService(
                 account.PartyId,
                 account.Roles,
                 account.ExternalIntegrationCode,
+                account.ExternalPurchaseIntegrationCode,
                 account.IsActive,
                 account.Version,
             },
@@ -843,6 +852,7 @@ internal sealed partial class CounterpartyCommandService(
             account.PartyId,
             account.Roles,
             account.ExternalIntegrationCode,
+            account.ExternalPurchaseIntegrationCode,
             IsActive = isActive,
             Version = version,
         });
@@ -865,6 +875,7 @@ internal sealed partial class CounterpartyCommandService(
             account.PartyId,
             account.Roles,
             account.ExternalIntegrationCode,
+            account.ExternalPurchaseIntegrationCode,
             account.IsActive,
             account.Version,
             DeactivationWarning = new

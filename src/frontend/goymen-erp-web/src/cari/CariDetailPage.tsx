@@ -524,19 +524,36 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             value={account.externalIntegrationCode ?? CARD.integrationCodeAbsent}
             data-integration-code={account.externalIntegrationCode === null ? 'absent' : 'present'}
           />
+          {/* KIM-D92 (Sinan 2026-12-04): the Mikro purchase (supplier) code of the same account, shown the same way. */}
+          <Fact
+            label={CARD.purchaseIntegrationCodeLabel}
+            value={account.externalPurchaseIntegrationCode ?? CARD.integrationCodeAbsent}
+            data-purchase-integration-code={account.externalPurchaseIntegrationCode === null ? 'absent' : 'present'}
+          />
         </dl>
         {/* KIM-D72: set, change or clear that code — only under its own control capability, for the selected company's
             own account. */}
         {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId &&
         hasCapability(shell, INTEGRATION_CODE_CAPABILITY) ? (
-          <CariIntegrationCodeEditor
-            partyId={detail.id}
-            companyId={activeCompanyId}
-            accountVersion={account.version}
-            stored={account.externalIntegrationCode}
-            contractContext={contractContext}
-            onChanged={onAccountChanged}
-          />
+          <>
+            <CariIntegrationCodeEditor
+              partyId={detail.id}
+              companyId={activeCompanyId}
+              accountVersion={account.version}
+              stored={account.externalIntegrationCode}
+              contractContext={contractContext}
+              onChanged={onAccountChanged}
+            />
+            <CariIntegrationCodeEditor
+              field="purchase"
+              partyId={detail.id}
+              companyId={activeCompanyId}
+              accountVersion={account.version}
+              stored={account.externalPurchaseIntegrationCode}
+              contractContext={contractContext}
+              onChanged={onAccountChanged}
+            />
+          </>
         ) : null}
         {/**
           * Offered only where the server granted the editor's own capability.

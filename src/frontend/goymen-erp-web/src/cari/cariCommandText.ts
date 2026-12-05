@@ -7,6 +7,14 @@
 
 import type { AttemptFailure, AttemptUnknownReason } from './commandAttempt'
 
+/**
+ * KIM-D104: what the user is told when Fason or Hizmet is chosen without Müşteri or Tedarikçi. It names the role to add;
+ * the create form, the link form and the server's `direction_role_required` answer share it.
+ */
+const ROLE_DIRECTION_REQUIRED =
+  'Fason veya Hizmet rolü tek başına kaydedilmez; Müşteri veya Tedarikçi rolünü de seçin. ' +
+  'Fason müşterisi ya da hizmet sattığınız firma için Müşteri, fasoncu ya da hizmet aldığınız firma için Tedarikçi.'
+
 export const CARI_ROLE_LABEL: Record<string, string> = {
   Customer: 'Müşteri',
   Supplier: 'Tedarikçi',
@@ -44,6 +52,7 @@ export const CARI_CREATE_TEXT = {
     legalNameTooLong: 'Hukuki ad boşluklar kırpıldıktan sonra en çok 250 karakter olabilir.',
     tradeNameTooLong: 'Ticari ad boşluklar kırpıldıktan sonra en çok 200 karakter olabilir.',
     roles: 'En az bir rol seçin.',
+    rolesDirection: ROLE_DIRECTION_REQUIRED,
   },
   successTitle: 'Cari oluşturuldu',
   successCode: 'Cari kodu',
@@ -94,6 +103,7 @@ export const CARI_LINK_TEXT = {
   validation: {
     selection: 'Güncel aday listesinden bir cari seçin.',
     roles: 'Hedef şirket için en az bir rol seçin.',
+    rolesDirection: ROLE_DIRECTION_REQUIRED,
   },
   successTitle: 'Cari hedef şirkete bağlandı',
   successCode: 'Cari kodu',
@@ -121,8 +131,12 @@ export const CARI_CARD_TEXT = {
   identityNote: 'Bütün yetkili şirketlerde aynı olan ortak taraf kimliği.',
   accountHeading: 'Bu şirketteki hesap',
   accountNote: 'Yalnız seçili şirketin hesabına ait bilgiler.',
-  /** KIM-D60: the account's code in the accounting program, readable with the Cari read permission. */
-  integrationCodeLabel: 'Muhasebe programı (Mikro) cari kodu',
+  /**
+   * KIM-D60/KIM-D92: the account's codes in the accounting program, readable with the Cari read permission. The
+   * existing code is the sales (customer) code; the purchase (supplier) code stands beside it.
+   */
+  integrationCodeLabel: 'Mikro satış (müşteri) kodu',
+  purchaseIntegrationCodeLabel: 'Mikro alış (tedarikçi) kodu',
   integrationCodeAbsent: 'Girilmemiş',
   editContact: 'İletişim ve adres bilgilerini düzenle',
   openLedger: 'Cari hesap ekstresini aç',
@@ -449,6 +463,10 @@ export const CARI_COMMAND_TEXT = {
     validation: {
       title: 'Sunucu doğrulaması başarısız',
       detail: 'Alanları gözden geçirip yeniden gönderin.',
+    },
+    'direction-role-required': {
+      title: 'Yön rolü eksik',
+      detail: ROLE_DIRECTION_REQUIRED,
     },
     metadata: {
       title: 'İşlem bilgisi geçersiz',

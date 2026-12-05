@@ -15,6 +15,7 @@ function account(over: Record<string, unknown> = {}) {
     companyId: COMPANY_A,
     roles: PARTY_ROLE_FLAG.Customer,
     externalIntegrationCode: 'SAP-4711',
+    externalPurchaseIntegrationCode: 'SAP-320',
     isActive: true,
     version: '1',
     ...over,
@@ -72,9 +73,12 @@ describe('decodeCounterpartyDetail — the KIM-D60 integration code and unknown 
   it('carries the integration code of the selected account', () => {
     const decoded = decodeCounterpartyDetail(detail(), COMPANY_A)
     expect(decoded!.account.externalIntegrationCode).toBe('SAP-4711')
+    // KIM-D92: the purchase (supplier) code beside it.
+    expect(decoded!.account.externalPurchaseIntegrationCode).toBe('SAP-320')
     expect(Object.keys(decoded!.account).sort()).toEqual([
       'companyId',
       'externalIntegrationCode',
+      'externalPurchaseIntegrationCode',
       'id',
       'isActive',
       'roles',
@@ -106,6 +110,29 @@ describe('decodeCounterpartyDetail — the KIM-D60 integration code and unknown 
     expect(
       decodeCounterpartyDetail(detail({ companyAccounts: [account({ externalIntegrationCode: 'S'.repeat(128) })] }), COMPANY_A),
     ).not.toBeNull()
+  })
+
+  it('KIM-D92: takes the purchase code under the same rule — null, or a stored text; one code may stand in both fields', () => {
+    const none = decodeCounterpartyDetail(
+      detail({ companyAccounts: [account({ externalPurchaseIntegrationCode: null })] }),
+      COMPANY_A,
+    )
+    expect(none!.account.externalPurchaseIntegrationCode).toBeNull()
+    const same = decodeCounterpartyDetail(
+      detail({ companyAccounts: [account({ externalPurchaseIntegrationCode: 'SAP-4711' })] }),
+      COMPANY_A,
+    )
+    expect(same!.account.externalPurchaseIntegrationCode).toBe('SAP-4711')
+    const { externalPurchaseIntegrationCode: _omitted, ...withoutPurchase } = account()
+    for (const companyAccounts of [
+      [withoutPurchase],
+      [account({ externalPurchaseIntegrationCode: '' })],
+      [account({ externalPurchaseIntegrationCode: ' SAP-320' })],
+      [account({ externalPurchaseIntegrationCode: 'S'.repeat(129) })],
+      [account({ externalPurchaseIntegrationCode: 320 })],
+    ]) {
+      expect(decodeCounterpartyDetail(detail({ companyAccounts }), COMPANY_A)).toBeNull()
+    }
   })
 
   it('an unknown extra field the server adds later is still left behind', () => {

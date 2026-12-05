@@ -53,7 +53,8 @@ public sealed partial class FinanceCreditMovementServiceV1
             }
             catch (Exception failure)
             {
-                var deadlock = failure is SqlException { Number: 1205 } or DbUpdateException { InnerException: SqlException { Number: 1205 } };
+                // EF wraps a 1205 raised while a statement or the save starts; it is the same lost race as one raised mid-read.
+                var deadlock = FinanceTreasuryTransaction.IsDeadlockVictim(failure);
                 var faults = new List<Exception>();
                 if (transaction is not null)
                 {

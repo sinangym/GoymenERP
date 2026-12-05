@@ -41,6 +41,7 @@ import {
   type RecordedCall,
 } from './commandPageHarness'
 import { CAPABILITY } from '../shell/capabilities'
+import { CARI_LINK_TEXT } from './cariCommandText'
 import { PARTY_ROLE_FLAG, PROBLEM_CODE } from './contract'
 
 const WITHOUT_DETAIL = ALL_CARI_CAPABILITIES.filter((c) => c !== CAPABILITY.cariPartiesDetail)
@@ -855,6 +856,27 @@ describe('CARI-LINK command and success (G-002 checks 3, 5)', () => {
     expect(factValue('Geçmiş ticari sınıflandırma')).toBe('Tedarikçi')
     await settle(150)
     expect(fetchLog.links()).toHaveLength(1)
+  })
+
+  it('KIM-D104: Hizmet without Müşteri or Tedarikçi stops in the form with the role to add; with a direction role it links', async () => {
+    const user = userEvent.setup()
+    const fetchLog = installFetch({ capabilities: WITHOUT_DETAIL })
+    renderAt(ROUTE)
+    await openWorkspace()
+    await selectAndChoose(user, 'Hizmet')
+    await user.click(submitButton())
+
+    const message = CARI_LINK_TEXT.validation.rolesDirection
+    await waitFor(() => expect(roleCheckbox('Hizmet').getAttribute('aria-invalid')).toBe('true'))
+    expect(query(`#${roleCheckbox('Hizmet').getAttribute('aria-describedby')}`).textContent).toBe(message)
+    expect(message).toContain('Müşteri veya Tedarikçi')
+    await settle(100)
+    expect(fetchLog.links()).toHaveLength(0)
+
+    await user.click(roleCheckbox('Tedarikçi'))
+    await user.click(submitButton())
+    await waitFor(() => expect(fetchLog.links()).toHaveLength(1))
+    expect(fetchLog.links()[0].body).toEqual({ roles: PARTY_ROLE_FLAG.Supplier | PARTY_ROLE_FLAG.Service })
   })
 
   it('without the detail grant: the target account is summarised, candidates are re-read fresh, and the workspace resets', async () => {

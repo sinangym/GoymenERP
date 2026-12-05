@@ -88,7 +88,7 @@ function installServer(documentsStatus = 200) {
           tradeName: 'Örnek Metal',
           isActive: true,
           version: '3',
-          companyAccounts: [{ id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '2', externalIntegrationCode: null }],
+          companyAccounts: [{ id: ACC, companyId: A_ID, roles: PARTY_ROLE_FLAG.Customer, isActive: true, version: '2', externalIntegrationCode: null, externalPurchaseIntegrationCode: null }],
         })
       throw new Error(`unexpected fetch: ${url}`)
     }),

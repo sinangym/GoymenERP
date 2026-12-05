@@ -9,6 +9,7 @@
 
 import type { LinkCompanyAccountPayload } from './commandApi'
 import { CARI_LINK_TEXT } from './cariCommandText'
+import { lacksDirectionRole } from './contract'
 import { ALL_ROLE_FLAGS } from './wireGuards'
 
 export interface LinkFormValues {
@@ -31,6 +32,9 @@ export function validateLinkForm(values: LinkFormValues): LinkFormValidation {
   // Same rule as create: a classification is optional, its range is not.
   if (values.roles < 0 || values.roles > ALL_ROLE_FLAGS || (values.roles & ~ALL_ROLE_FLAGS) !== 0) {
     errors.roles = CARI_LINK_TEXT.validation.roles
+  } else if (lacksDirectionRole(values.roles)) {
+    // KIM-D104: the same direction rule as create.
+    errors.roles = CARI_LINK_TEXT.validation.rolesDirection
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors }
   // Roles only. No reason, no company, no version, no copy of the source roles.

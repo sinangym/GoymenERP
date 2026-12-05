@@ -169,7 +169,7 @@ public sealed class ProductPriceListHostCompositionTests
 
     private static CounterpartyDetailView Party(Guid accountCompany, bool partyActive = true, bool accountActive = true) =>
         new(CustomerParty, "C-0001", PartyKind.LegalEntity, "SENTETIK Müşteri A.Ş.", null, partyActive, "3",
-            [new CounterpartyDetailAccountView(CustomerAccount, accountCompany, PartyRole.Customer, accountActive, "5", null)]);
+            [new CounterpartyDetailAccountView(CustomerAccount, accountCompany, PartyRole.Customer, accountActive, "5", null, null)]);
 
     private sealed class StubParties(CounterpartyDetailView? party) : ICounterpartyReadService
     {

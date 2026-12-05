@@ -209,6 +209,10 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<string>("ExternalPurchaseIntegrationCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -241,6 +245,11 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_CompanyPartyAccounts_ExternalIntegrationCode")
                         .HasFilter("[ExternalIntegrationCode] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "ExternalPurchaseIntegrationCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CompanyPartyAccounts_ExternalPurchaseIntegrationCode")
+                        .HasFilter("[ExternalPurchaseIntegrationCode] IS NOT NULL");
 
                     b.HasIndex("CompanyId", "IsActive");
 

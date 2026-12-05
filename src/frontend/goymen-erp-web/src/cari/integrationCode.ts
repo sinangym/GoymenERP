@@ -10,6 +10,11 @@
  *
  * A CONTROL, not a route: it gates a form inside C-03 and is read straight from the server snapshot, the same shape as
  * the account status and IBAN controls, so it does not enter `shell/capabilities.ts`.
+ *
+ * KIM-D92 (Sinan 2026-12-04): the account carries two Mikro codes. The code above is the sales (customer) code; the
+ * purchase (supplier) code is edited the same way on its own route under the same permission and control. Each is unique
+ * in the company across both fields (a code another Cari holds as either code is `integration_code_taken`), while one
+ * Cari may carry the same code in both when Mikro keeps one code for the firm (KIM-D101).
  */
 
 import { putVersionedCommand, type CommandContext, type CommandOutcome, type ReplayableFailures } from './commandApi'
@@ -23,6 +28,9 @@ export const INTEGRATION_CODE_MAXIMUM_LENGTH = 128
 export const INTEGRATION_CODE_PROBLEM_CODE = {
   taken: PROBLEM_CODE.integrationCodeTaken,
 } as const
+
+/** Which of the account's two Mikro codes an editor writes (KIM-D92). */
+export type IntegrationCodeField = 'sales' | 'purchase'
 
 export type IntegrationCodeCheck =
   | { readonly ok: true; readonly value: string | null }
@@ -45,27 +53,44 @@ export function integrationCodeProblemOf(body: unknown): string | null {
 }
 
 export const INTEGRATION_CODE_TEXT = {
-  inputLabel: 'Mikro cari kodunu değiştir',
-  hint: 'Boş bırakıp kaydederseniz kod silinir. Bir kod bu şirkette yalnız bir caride kullanılabilir.',
-  save: 'Cari kodunu kaydet',
+  inputLabel: 'Mikro satış kodunu değiştir',
+  hint: 'Satış belgeleri Mikro\'ya bu kodla gider. Boş bırakıp kaydederseniz kod silinir. Bir kod bu şirkette yalnız bir caride kullanılabilir.',
+  save: 'Satış kodunu kaydet',
   saving: 'Kaydediliyor…',
-  saved: 'Mikro cari kodu kaydedildi.',
-  cleared: 'Mikro cari kodu silindi.',
-  tooLong: `Cari kodu en fazla ${INTEGRATION_CODE_MAXIMUM_LENGTH} karakter olabilir.`,
-  controlCharacter: 'Cari kodunda sekme veya satır sonu gibi görünmeyen karakter olamaz.',
-  taken: 'Bu cari kodu bu şirkette başka bir caride kullanılıyor. Önce o cariden kaldırın veya başka bir kod girin.',
+  saved: 'Mikro satış kodu kaydedildi.',
+  cleared: 'Mikro satış kodu silindi.',
+  tooLong: `Mikro kodu en fazla ${INTEGRATION_CODE_MAXIMUM_LENGTH} karakter olabilir.`,
+  controlCharacter: 'Mikro kodunda sekme veya satır sonu gibi görünmeyen karakter olamaz.',
+  taken:
+    'Bu kod bu şirkette başka bir caride (satış veya alış kodu olarak) kullanılıyor. Önce o cariden kaldırın veya başka bir kod girin.',
   versionConflict: 'Hesap siz düzenlerken değişti; güncel bilgi yeniden okundu. Kodu kontrol edip tekrar kaydedin.',
   notFound: 'Bu carinin seçili şirkette hesabı bulunamadı; bilgi yeniden okundu.',
-  validation: 'Cari kodu kabul edilmedi. Uzunluğu ve karakterleri kontrol edin.',
-  forbidden: 'Mikro cari kodunu değiştirme yetkiniz yok.',
+  validation: 'Mikro kodu kabul edilmedi. Uzunluğu ve karakterleri kontrol edin.',
+  forbidden: 'Mikro kodunu değiştirme yetkiniz yok.',
   contractNotReady: 'Sunucu uyumluluğu doğrulanamadı. Sayfayı yenileyip tekrar deneyin.',
-  genericRefusal: 'Cari kodu kaydedilemedi. Sayfayı yenileyip tekrar deneyin.',
+  genericRefusal: 'Mikro kodu kaydedilemedi. Sayfayı yenileyip tekrar deneyin.',
   unknownOutcome:
     'İşlemin sonucu belirsiz: bağlantı kesildi veya yanıt doğrulanamadı. Aynı isteği güvenle yeniden gönderebilirsiniz.',
   retrySame: 'Aynı isteği yeniden gönder',
 } as const
 
-/** `UpdateCounterpartyIntegrationCodeV1` stores 204, 404 not_found and 409 version_conflict / integration_code_taken. */
+/** KIM-D92: the purchase (supplier) code's own words; everything else reads as for the sales code. */
+export const PURCHASE_INTEGRATION_CODE_TEXT = {
+  ...INTEGRATION_CODE_TEXT,
+  inputLabel: 'Mikro alış kodunu değiştir',
+  hint:
+    'Alış belgeleri Mikro\'ya bu kodla gider. Firma Mikro\'da tek kodla tutuluyorsa satış koduyla aynı kodu girebilirsiniz. Boş bırakıp kaydederseniz alış kodu silinir.',
+  save: 'Alış kodunu kaydet',
+  saved: 'Mikro alış kodu kaydedildi.',
+  cleared: 'Mikro alış kodu silindi.',
+} as const
+
+export type IntegrationCodeText = { readonly [K in keyof typeof INTEGRATION_CODE_TEXT]: string }
+
+/**
+ * `UpdateCounterpartyIntegrationCodeV1` and `UpdateCounterpartyPurchaseIntegrationCodeV1` store 204, 404 not_found and
+ * 409 version_conflict / integration_code_taken.
+ */
 const REPLAYABLE: ReplayableFailures = new Map([
   [404, new Set<string>([PROBLEM_CODE.notFound])],
   [409, new Set<string>([PROBLEM_CODE.versionConflict, INTEGRATION_CODE_PROBLEM_CODE.taken])],
@@ -84,6 +109,24 @@ export function updateIntegrationCode(
     context,
     expectedVersion,
     { integrationCode },
+    signal,
+    REPLAYABLE,
+  )
+}
+
+/** KIM-D92: the purchase (supplier) code. `expectedVersion` is the ACCOUNT version of the card's read; `null` clears it. */
+export function updatePurchaseIntegrationCode(
+  context: CommandContext,
+  partyId: string,
+  expectedVersion: string,
+  purchaseIntegrationCode: string | null,
+  signal?: AbortSignal,
+): Promise<CommandOutcome<null>> {
+  return putVersionedCommand(
+    `/counterparties/${encodeURIComponent(partyId)}/purchase-integration-code`,
+    context,
+    expectedVersion,
+    { purchaseIntegrationCode },
     signal,
     REPLAYABLE,
   )

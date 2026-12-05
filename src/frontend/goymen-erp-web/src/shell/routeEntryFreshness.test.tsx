@@ -65,7 +65,7 @@ function party(versionAsString: boolean) {
         roles: PARTY_ROLE_FLAG.Customer,
         isActive: true,
         version,
-        externalIntegrationCode: null,
+        externalIntegrationCode: null, externalPurchaseIntegrationCode: null,
       },
     ],
   }

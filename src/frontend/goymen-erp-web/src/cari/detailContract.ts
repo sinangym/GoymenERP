@@ -78,12 +78,22 @@ export interface CounterpartyDetailAccount {
    * never arithmetic'd on — it is an opaque concurrency token.
    */
   readonly version: string
-  /** KIM-D60: the integration (accounting program) code in this company, or null. */
+  /** KIM-D60: the integration (accounting program) code in this company, or null. Since KIM-D92 the Mikro sales code. */
   readonly externalIntegrationCode: string | null
+  /** KIM-D92 (Sinan 2026-12-04): the Mikro purchase (supplier) code of this account, or null. */
+  readonly externalPurchaseIntegrationCode: string | null
 }
 
 /** The longest integration code the server stores (CompanyPartyAccount, 128). */
 const INTEGRATION_CODE_MAXIMUM_LENGTH = 128
+
+/** A Mikro code member as the server stores it: present, and null or a trimmed non-empty text of at most 128. */
+function isStoredIntegrationCode(value: unknown): boolean {
+  return (
+    value === null ||
+    (isNonEmptyString(value, INTEGRATION_CODE_MAXIMUM_LENGTH) && value === (value as string).trim())
+  )
+}
 
 export interface CounterpartyDetail {
   readonly id: string
@@ -160,13 +170,8 @@ export function decodeCounterpartyDetail(
   if ((a.roles & ~ALL_ROLE_FLAGS) !== 0) return null
   if (typeof a.isActive !== 'boolean') return null
   if (!isLosslessVersion(a.version)) return null
-  if (
-    a.externalIntegrationCode !== null &&
-    (!isNonEmptyString(a.externalIntegrationCode, INTEGRATION_CODE_MAXIMUM_LENGTH) ||
-      a.externalIntegrationCode !== a.externalIntegrationCode.trim())
-  ) {
-    return null
-  }
+  if (!isStoredIntegrationCode(a.externalIntegrationCode)) return null
+  if (!isStoredIntegrationCode(a.externalPurchaseIntegrationCode)) return null
 
   // Built field by field, never spread. Anything else the server may add stays behind — a spread would carry it
   // silently.
@@ -185,6 +190,7 @@ export function decodeCounterpartyDetail(
       isActive: a.isActive,
       version: a.version,
       externalIntegrationCode: a.externalIntegrationCode as string | null,
+      externalPurchaseIntegrationCode: a.externalPurchaseIntegrationCode as string | null,
     },
   }
 }

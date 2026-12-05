@@ -220,6 +220,11 @@ internal sealed partial class CounterpartyOpeningBatchService
 
                 roles |= role;
             }
+
+            // KIM-D103: Tolling and Service say what the trade is, not who invoices whom; the line also carries Customer
+            // and/or Supplier (Mikro 120 / 320).
+            if (PartyRoleRules.LacksDirection(roles))
+                issues.Add(new(lineNumber, "roles", CounterpartyOpeningBatchCodesV1.DirectionRoleRequired));
         }
 
         // KIM-D62: an address is optional; once any address cell is filled, purpose, first line and country are required.
@@ -293,22 +298,39 @@ internal sealed partial class CounterpartyOpeningBatchService
         foreach (var chunk in activeIds.Chunk(LookupChunkSize))
             accounts.AddRange(await dbContext.CompanyPartyAccounts.AsNoTracking().Where(account => chunk.Contains(account.PartyId))
                 .Select(account => new AccountFacts(account.Id, account.CompanyId, account.PartyId, account.Roles, account.IsActive,
-                    account.ExternalIntegrationCode))
+                    account.ExternalIntegrationCode, account.ExternalPurchaseIntegrationCode))
                 .ToListAsync(cancellationToken));
         await RequireStillAsync(scope, cancellationToken);
 
-        // KIM-D60: an integration code is unique in the company, among accounts and the lines other batches still hold.
+        // KIM-D60/KIM-D92: an integration code is unique in the company, among accounts (in either the sales or the purchase
+        // field; one account may hold it in both, KIM-D101) and the lines other batches still hold.
         var codes = lines.Select(line => line.IntegrationCode).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var codeHolders = new Dictionary<string, (Guid AccountId, Guid PartyId)>(StringComparer.OrdinalIgnoreCase);
+        var codeHolders = new Dictionary<string, List<(Guid AccountId, Guid PartyId)>>(StringComparer.OrdinalIgnoreCase);
         var pendingCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var chunk in codes.Chunk(LookupChunkSize))
         {
             foreach (var holder in await dbContext.CompanyPartyAccounts.AsNoTracking()
-                         .Where(account => account.CompanyId == scope.CompanyId && account.ExternalIntegrationCode != null
-                             && chunk.Contains(account.ExternalIntegrationCode))
-                         .Select(account => new { account.Id, account.PartyId, account.ExternalIntegrationCode })
+                         .Where(account => account.CompanyId == scope.CompanyId
+                             && ((account.ExternalIntegrationCode != null && chunk.Contains(account.ExternalIntegrationCode))
+                                 || (account.ExternalPurchaseIntegrationCode != null
+                                     && chunk.Contains(account.ExternalPurchaseIntegrationCode))))
+                         .Select(account => new
+                         {
+                             account.Id, account.PartyId, account.ExternalIntegrationCode,
+                             account.ExternalPurchaseIntegrationCode,
+                         })
                          .ToListAsync(cancellationToken))
-                codeHolders[holder.ExternalIntegrationCode!] = (holder.Id, holder.PartyId);
+            {
+                foreach (var held in new[] { holder.ExternalIntegrationCode, holder.ExternalPurchaseIntegrationCode }
+                             .OfType<string>().Where(held => chunk.Contains(held, StringComparer.OrdinalIgnoreCase))
+                             .Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!codeHolders.TryGetValue(held, out var holders))
+                        codeHolders[held] = holders = [];
+                    holders.Add((holder.Id, holder.PartyId));
+                }
+            }
+
             pendingCodes.UnionWith(await dbContext.OpeningBatchLines.AsNoTracking()
                 .Where(line => line.BatchId != batchId && !line.Released && line.IntegrationCode != null
                     && chunk.Contains(line.IntegrationCode)
@@ -368,8 +390,15 @@ internal sealed partial class CounterpartyOpeningBatchService
                 if (line.TaxIdentityNumber is not null && line.ForeignTaxCountryCode is not null)
                     groupIssues.Add(new(line.LineNumber, "foreignCountryCode",
                         CounterpartyOpeningBatchCodesV1.TaxIdentityKindConflict));
+            // KIM-D103: a line stored before the rule may carry Tolling or Service without Customer or Supplier; it is not
+            // applied (the parser refuses it now).
+            foreach (var line in members)
+                if (PartyRoleRules.LacksDirection(line.Roles))
+                    groupIssues.Add(new(line.LineNumber, "roles", CounterpartyOpeningBatchCodesV1.DirectionRoleRequired));
             var roles = members.Aggregate(PartyRole.None, (all, line) => all | line.Roles);
-            var code = members.Select(line => line.IntegrationCode).OfType<string>().FirstOrDefault();
+            // KIM-D92/KIM-D101: the file's sales and purchase codes for the account, chosen by the lines' roles.
+            var (salesCode, purchaseCode) = RoleIntegrationCodes(members.Select(line => (line.Roles, line.IntegrationCode)));
+            string? storedSalesCode = null, storedPurchaseCode = null, cardCode = null;
             var taxOffice = members.Select(line => line.TaxOffice).OfType<string>().FirstOrDefault();
             foreach (var line in members.Skip(1))
             {
@@ -478,28 +507,40 @@ internal sealed partial class CounterpartyOpeningBatchService
                     foreach (var line in members.Where(HasContact))
                         linePlanWarnings.Add(new(line.LineNumber, "*", CounterpartyOpeningBatchCodesV1.ContactNotApplied,
                             party.Code));
-                    if (own.ExternalIntegrationCode is not null)
-                    {
-                        // KIM-D61: the account's integration code stays; a different file code is only recorded on the source.
-                        foreach (var line in members.Where(line => line.IntegrationCode is not null
-                                     && !string.Equals(line.IntegrationCode, own.ExternalIntegrationCode,
-                                         StringComparison.OrdinalIgnoreCase)))
-                            linePlanWarnings.Add(new(line.LineNumber, "integrationCode",
-                                CounterpartyOpeningBatchCodesV1.IntegrationCodeNotKept, party.Code));
-                        code = null;
-                    }
+                    // KIM-D61/KIM-D92: each of the account's stored codes stays; a different file code is only recorded on the
+                    // source.
+                    storedSalesCode = own.ExternalIntegrationCode;
+                    storedPurchaseCode = own.ExternalPurchaseIntegrationCode;
+                    cardCode = party.Code;
+                    if (storedSalesCode is not null) salesCode = null;
+                    if (storedPurchaseCode is not null) purchaseCode = null;
                 }
             }
 
-            if (code is not null)
+            // KIM-D92: a line's code is kept only in the field of its role, as the field's first code; a code that differs
+            // from its field's code is recorded on the source alone. A line without Customer or Supplier never reaches a
+            // plan (KIM-D103: the parser refuses it and the check above stops a stored one); the role check stays as a guard.
+            foreach (var line in members.Where(line => line.IntegrationCode is not null))
             {
-                foreach (var line in members.Where(line => line.IntegrationCode is not null
-                             && !string.Equals(line.IntegrationCode, code, StringComparison.OrdinalIgnoreCase)))
-                    linePlanWarnings.Add(new(line.LineNumber, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeNotKept));
-                var carrier = members.First(line => string.Equals(line.IntegrationCode, code, StringComparison.OrdinalIgnoreCase));
-                if ((codeHolders.TryGetValue(code, out var holder) && holder.AccountId != accountId) || pendingCodes.Contains(code))
+                var customer = line.Roles.HasFlag(PartyRole.Customer);
+                var supplier = line.Roles.HasFlag(PartyRole.Supplier);
+                var salesKept = !customer || SameCode(line.IntegrationCode, storedSalesCode ?? salesCode);
+                var purchaseKept = !supplier || SameCode(line.IntegrationCode, storedPurchaseCode ?? purchaseCode);
+                if ((customer || supplier) && salesKept && purchaseKept) continue;
+                var againstStored = (customer && !salesKept && storedSalesCode is not null)
+                    || (supplier && !purchaseKept && storedPurchaseCode is not null);
+                linePlanWarnings.Add(new(line.LineNumber, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeNotKept,
+                    againstStored ? cardCode : null));
+            }
+
+            foreach (var code in new[] { salesCode, purchaseCode }.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var carrier = members.First(line => SameCode(line.IntegrationCode, code));
+                var holder = codeHolders.TryGetValue(code, out var holders)
+                    ? holders.FirstOrDefault(candidate => candidate.AccountId != accountId) : default;
+                if (holder.AccountId != Guid.Empty || pendingCodes.Contains(code))
                     groupIssues.Add(new(carrier.LineNumber, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeTaken,
-                        PartyId: holder.AccountId != Guid.Empty && holder.AccountId != accountId ? holder.PartyId : null));
+                        PartyId: holder.AccountId != Guid.Empty ? holder.PartyId : null));
                 else if (!keptCodes.TryAdd(code, group.Key))
                     groupIssues.Add(new(carrier.LineNumber, "integrationCode", CounterpartyOpeningBatchCodesV1.IntegrationCodeConflict));
             }
@@ -799,7 +840,29 @@ internal sealed partial class CounterpartyOpeningBatchService
         string? TaxOffice, bool IsActive);
 
     private sealed record AccountFacts(Guid Id, Guid CompanyId, Guid PartyId, PartyRole Roles, bool IsActive,
-        string? ExternalIntegrationCode);
+        string? ExternalIntegrationCode, string? ExternalPurchaseIntegrationCode);
+
+    /// <summary>
+    /// KIM-D92/KIM-D101 (Sinan, 2026-12-04): the codes a group's lines give the account's two Mikro fields. A line with the
+    /// Customer role gives the sales code, one with the Supplier role the purchase code, and a line with both roles gives
+    /// both fields its one code. The first such line of the group (in line order) gives each field (KIM-D61).
+    /// </summary>
+    private static (string? Sales, string? Purchase) RoleIntegrationCodes(
+        IEnumerable<(PartyRole Roles, string? IntegrationCode)> lines)
+    {
+        string? sales = null, purchase = null;
+        foreach (var (roles, code) in lines)
+        {
+            if (code is null) continue;
+            if (sales is null && roles.HasFlag(PartyRole.Customer)) sales = code;
+            if (purchase is null && roles.HasFlag(PartyRole.Supplier)) purchase = code;
+        }
+
+        return (sales, purchase);
+    }
+
+    private static bool SameCode(string? left, string? right) =>
+        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     private sealed record Analysis(Guid BatchId, CounterpartyOpeningBatchPreviewV1 Preview,
         IReadOnlyList<CounterpartyOpeningBatchLineRow> Lines);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   decodeCounterpartyPage,
+  lacksDirectionRole,
   problemCodeOf,
   rolesFromFlags,
   COUNT_SCOPE_FILTERED_AUTHORIZED,
@@ -52,6 +53,17 @@ describe('rolesFromFlags — PartyRole is a bit flag, not a row per role', () =>
     // One account carrying BOTH customer and supplier (Codex #145 review, JIT §3.x)
     expect(rolesFromFlags(1 | 2)).toEqual(['Customer', 'Supplier'])
     expect(rolesFromFlags(15)).toEqual(['Customer', 'Supplier', 'Tolling', 'Service'])
+  })
+})
+
+describe('lacksDirectionRole — KIM-D103/KIM-D104', () => {
+  it('is true exactly for Fason and/or Hizmet without Müşteri or Tedarikçi', () => {
+    const lacking = Array.from({ length: 16 }, (_, flags) => flags).filter(lacksDirectionRole)
+    expect(lacking).toEqual([4, 8, 12])
+  })
+
+  it('reads the server refusal as a known code', () => {
+    expect(problemCodeOf({ code: 'direction_role_required' })).toBe('direction_role_required')
   })
 })
 

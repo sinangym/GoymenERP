@@ -370,6 +370,14 @@ internal sealed class CounterpartyCompanyAccountLinkService(
                 "Cari şirket hesabı geçersiz ticari rol bilgisi taşıyor.");
         }
 
+        // KIM-D104: the endpoint answers 400 direction_role_required first; a caller that skips it stops here.
+        if (PartyRoleRules.LacksDirection(roles))
+        {
+            throw new ArgumentException(
+                "Fason veya Hizmet rolü, Müşteri veya Tedarikçi rolü olmadan kaydedilmez.",
+                nameof(roles));
+        }
+
         return roles;
     }
 
@@ -382,6 +390,7 @@ internal sealed class CounterpartyCompanyAccountLinkService(
             account.PartyId,
             account.Roles,
             account.ExternalIntegrationCode,
+            account.ExternalPurchaseIntegrationCode,
             account.IsActive,
             account.Version,
         });
