@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "8aa53db6e54a88756bb98f27684bdddd2cfc8086de48846aab96fbf65ecbc79a",
+ "source_set_sha256": "323100725137276612e088155516cc090ba3c174521c65bd131d34630abc4dc0",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -983,7 +983,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2.md",
    "kind": "sinan_kararlari",
-   "sha256": "40abfba81242bcc8e228ff3e0da27c0fbb25c8f2f85ec0718cb4f841c061cc52"
+   "sha256": "3cecfd7d71dfce9a14ca1d21e0f394ff005240f7ce1849199de6a740fe32247c"
   },
   {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
@@ -52215,7 +52215,7 @@
    "id": "KIM-D112",
    "kind": "sinan_karari",
    "title": "Rolün kendiliğinden eklenmesi (KIM-D92)",
-   "text": "Cari tek karttır. Müşteri ya da tedarikçi rolü olmayan bir cari ilgili yöndeki ilk belgede kullanıldığında rol kendiliğinden eklenir: alış tarafında Tedarikçi, satış tarafında Müşteri. Uygulama ayrıntısı (geri alınabilir, cevapta yok): hangi belge adımının rolü eklediği (taslak, onay ya da kesinleşme), ekleme audit'e \"kendiliğinden\" işaretiyle yazılır, rol Counterparty'nin kendi komutuyla eklenir (başka modül cari tablosuna yazmaz).",
+   "text": "Cari tek karttır. Müşteri ya da tedarikçi rolü olmayan bir cari ilgili yöndeki ilk belgede kullanıldığında rol kendiliğinden eklenir: alış tarafında Tedarikçi, satış tarafında Müşteri. Rolün hangi adımda eklendiği KIM-D115'te, Fason rolü KIM-D116'dadır. Uygulama ayrıntısı (geri alınabilir, cevapta yok): ekleme audit'e \"kendiliğinden\" işaretiyle yazılır, rol Counterparty'nin kendi komutuyla eklenir (başka modül cari tablosuna yazmaz).",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-05",
@@ -52229,7 +52229,10 @@
     "area": "Rolün kendiliğinden eklenmesi (KIM-D92)",
     "affected": "Cari hesabı, satış ve satınalma cari seçimleri, audit"
    },
-   "references": [],
+   "references": [
+    "KIM-D115",
+    "KIM-D116"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
@@ -52244,7 +52247,7 @@
    "id": "KIM-D113",
    "kind": "sinan_karari",
    "title": "Kartta rol ekleme (KIM-D112)",
-   "text": "Cari kartına sonradan rol ekleme komutu ve ekranı yazılır. Uygulama ayrıntısı (geri alınabilir, cevapta yok): izin, ikinci onay gerekip gerekmediği ve rol çıkarmanın olup olmayacağı dilimde sorulur.",
+   "text": "Cari kartına sonradan rol ekleme komutu ve ekranı yazılır. İzin, onay adımı ve rol çıkarma KIM-D117'dedir.",
    "status": "kilitli",
    "status_basis": "SINAN_KARARLARI_2026-12-05_ACILIS_DOSYALARI_EK2 kullanıcı kararı tablosu",
    "effective_date": "2026-12-05",
@@ -52258,7 +52261,9 @@
     "area": "Kartta rol ekleme (KIM-D112)",
     "affected": "Cari kartı (C-03), cari komut servisi"
    },
-   "references": [],
+   "references": [
+    "KIM-D117"
+   ],
    "relations": [],
    "superseded_by": [],
    "data_class_candidate": "kisisel_veri_isareti_yok",
