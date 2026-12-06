@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "323100725137276612e088155516cc090ba3c174521c65bd131d34630abc4dc0",
+ "source_set_sha256": "b618150a5e59a3ad1362a40a35903fae51e00d94af6235553e4336df59cee987",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -986,6 +986,11 @@
    "sha256": "3cecfd7d71dfce9a14ca1d21e0f394ff005240f7ce1849199de6a740fe32247c"
   },
   {
+   "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+   "kind": "sinan_kararlari",
+   "sha256": "b6e728e963afbddd8d23fa0284f8ab8b94a6a51beb50edd105ff50d2bbb686ca"
+  },
+  {
    "path": "docs/decisions/ADET_KG_FORMUL_GOLDEN_V1.md",
    "kind": "formul_golden",
    "sha256": "741997eff0fbccc65dfb7c433a73679e097c96b16349a2b4af96515704d307ac"
@@ -1001,11 +1006,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1635,
+  "record_count": 1642,
   "conflict_count": 0,
   "ambiguous_relation_count": 28,
   "status_counts": {
-   "kilitli": 1606,
+   "kilitli": 1613,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1014,16 +1019,16 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1490,
+   "sinan_karari": 1497,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
   },
-  "personal_data_candidate_count": 229,
-  "masked_record_count": 229,
+  "personal_data_candidate_count": 230,
+  "masked_record_count": 230,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1388,
-   "yerel_kalir": 247
+   "bulut_uygun_aday": 1394,
+   "yerel_kalir": 248
   }
  },
  "records": [
@@ -52425,6 +52430,235 @@
    "masked": true,
    "cloud_eligibility": "yerel_kalir",
    "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D33",
+   "kind": "sinan_karari",
+   "title": "Genel Müdür ve Sistem Yöneticisi aynı kişide (soru 15–16)",
+   "text": "GDC ilk atama paketinde Genel Müdür (GM) rolünün sahibi, Sistem Yöneticisi (SYS) rolünün de kalıcı sahibidir. SAT-D190'ın \"GM kullanıcı/rol/sistem ayarı yönetmez\" hükmü bu kişiye uygulanmaz; risk bilerek kabul edildi. ROL-D6 (SYS rolünün izin içeriği; SYS rolü iş onayı/kaydı taşımaz) ve ROL-D4 (SYS GM vekili olamaz) değişmez; bu kişinin iş onayları SYS rolünden değil GM rolünden gelir. Soru 16'daki seçenek metni \"ROL-D6'nın bu kişi için değişmesi\" diyordu; ROL-D6 bir rol içeriği hükmü olduğundan rol içeriği değişmez, kişi düzeyindeki GM + SYS birleşimi ise ROL-D28 ile (uyarı + gerekçe) kabul edilir. SYS yedeği GM olmayan ayrı bir kişidir. Atama önizlemesi GM + SYS birleşimini SoD uyarısı olarak gösterir ve gerekçe ister (ROL-D28).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 49
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Genel Müdür ve Sistem Yöneticisi aynı kişide (soru 15–16)",
+    "affected": "İlk atama paketi (ROL-D30), S-1 şablonu SoD kuralı `GM-SYS`"
+   },
+   "references": [
+    "SAT-D190",
+    "ROL-D6",
+    "ROL-D4",
+    "ROL-D28"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D34",
+   "kind": "sinan_karari",
+   "title": "Erişim onayı GM+SYS kişisinde değil (soru 18, 25; ROL-D33'ün güvencesi)",
+   "text": "ROL-D33 uygulandığında Critical `identity.access.approve` izni GM+SYS kişisine verilmez; SYS yedeğine verilir. `identity.roles.manage` yalnız GM+SYS kişisinde kalır; SYS yedeği bu izni almaz. SYS yedeğinin kendi erişim talebi için GM+SYS kişisine erişim onayı yalnız o talep için süreli acil erişimle (ROL-D29) açılır. Böylece rol kurgulama ile erişim onayı ayrı kişilerde olur (ROL-D17'nin \"SYS hem kurgular hem onaylar\" geçici istisnası bu paket için daralır). Erişim talebinde talep eden onaylayamaz kuralı sürer. İlk paket önizlemesi bu seçimi [KİŞİ]'a ayrıca gösterir. Grant insan kapısıdır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 50
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Erişim onayı GM+SYS kişisinde değil (soru 18, 25; ROL-D33'ün güvencesi)",
+    "affected": "İlk atama paketi Critical seçimleri"
+   },
+   "references": [
+    "ROL-D33",
+    "ROL-D29",
+    "ROL-D17"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_adayi",
+   "personal_data_signals": [
+    "kisi_adi"
+   ],
+   "commercial_signals": [],
+   "masked": true,
+   "cloud_eligibility": "yerel_kalir",
+   "cloud_data_class": "confidential",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D35",
+   "kind": "sinan_karari",
+   "title": "GM'nin müdür yedekliği ve GM vekilleri (soru 9–14, 26)",
+   "text": "GM bütün müdür rollerinin (Satış, Satınalma, Operasyon, Finans, Muhasebe Müdürü) yedeğidir; yedeklik yalnız onaylardadır ve GM'ye müdür rolleri ayrıca verilmez (ROL-D3 onayları GM rolünde zaten toplar). Müdürün onay dışı işleri gerektiğinde süreli acil erişimle yapılır (ROL-D29). Müdürler GM yokken kendi alanlarında GM vekilidir (ROL-D4); GM satırına yedek değil vekil yazılır, vekil GM rolü almaz. Her müdür rolünde GM'nin yanında rolü baştan taşıyan en az bir yedek de zorunludur ve UAT'ye o katılır (YOL-D67); GM yalnız onaylarda üst yedektir. Satış Müdürü ile Satınalma Müdürü rolleri aynı kişilerde birlikte taşınabilir; Finans Müdürü ve Muhasebe Müdürü ayrı kişilerdir. Uygulama ayrıntısı (geri alınabilir): şablonda yetki vermeyen \"GM yedeği\" görev değeri GM'nin üst yedekliğini gösterir; rolü taşıyan yedeğin yerine geçmez.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 51
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "GM'nin müdür yedekliği ve GM vekilleri (soru 9–14, 26)",
+    "affected": "İlk atama paketi, S-1 şablonu"
+   },
+   "references": [
+    "ROL-D3",
+    "ROL-D29",
+    "ROL-D4",
+    "YOL-D67"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D36",
+   "kind": "sinan_karari",
+   "title": "Mal kabul farkı ve fazla teslim onayı (soru 20–21)",
+   "text": "`purchasing.goods-receipts.approve-variance` ve `purchasing.goods-receipts.approve-overdelivery` izinleri Operasyon Müdürü (OPM) rolüne de önerilir; Satınalma Müdürü ve GM'deki öneri sürer. Mal kabulünü kaydeden aynı kaydın farkını veya fazla teslimini onaylayamaz. Rol–yetki taslağındaki iki satırın güncellenmesi ayrı bir doküman işidir; grant insan kapısıdır (ROL-D30).",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 52
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Mal kabul farkı ve fazla teslim onayı (soru 20–21)",
+    "affected": "`docs/delivery/ROL_YETKI_TASLAGI_v1.md`/`.csv` (ayrı iş), ilk atama paketi"
+   },
+   "references": [
+    "ROL-D30"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D37",
+   "kind": "sinan_karari",
+   "title": "Onaycı seçimi (soru 20, 22, 27)",
+   "text": "Her kayıtta ayrı seçim yapılır: alış siparişini giren sipariş onaycısını, mal kabulünü giren mal kabul farkı/fazla teslim onaycısını seçebilir; seçim listesinde yalnız o onayın iznine sahip kişiler çıkar. Onay işi seçilen kişinin iş kutusuna düşer. Seçilen kişi yoksa aynı onay iznine sahip diğer yetkililer ve GM de onaylayabilir (YOL-D62). Hazırlayan kendini seçemez ve kendi kaydını onaylayamaz. Yeni özelliktir; ana geliştirme oturumunda dilimlenir. Uygulama ayrıntısı (geri alınabilir): seçim zorunlu değildir; seçilmezse iş onay izni olan herkese görünür. Diğer onay akışlarına genişletilmesi `NEEDS-SINAN`.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 53
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Onaycı seçimi (soru 20, 22, 27)",
+    "affected": "Satınalma siparişi ve mal kabul onay akışları, Work iş kutusu"
+   },
+   "references": [
+    "YOL-D62"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D38",
+   "kind": "sinan_karari",
+   "title": "Bilerek kabul edilen görev ayrılığı riskleri (soru 19; ROL-D28'i uygular)",
+   "text": "Küçük kadro nedeniyle şu birleşimler kabul edildi: (a) Satış/Satınalma Müdürü rolünü taşıyan kişiler Finans Müdürü veya yedeği de olabilir (kendi müşterisinin kredi limiti/ödeme onayı dahil); (b) bir kişi Satış Temsilcisi, Satınalma, Depo/Sevk, Üretim Planlama ve Üretim Operatörü kayıt rollerini birlikte taşıyabilir (SoD-15 Satınalma + Depo dahil); onaylar başka kişilerdedir; (c) Muhasebe kişisi gerektiğinde Depo/Sevk rolüyle mal kabul yapabilir. Her birleşim atama önizlemesinde uyarı verir ve gerekçesi kaydedilir; kayıt düzeyinde \"hazırlayan kendi kaydını onaylayamaz\" kuralı her durumda zorunludur.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 54
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Bilerek kabul edilen görev ayrılığı riskleri (soru 19; ROL-D28'i uygular)",
+    "affected": "İlk atama paketi, SoD raporu"
+   },
+   "references": [],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "ROL-D39",
+   "kind": "sinan_karari",
+   "title": "S-1 şablonunun yapısı (soru 1–8, 24, 26)",
+   "text": "İlk atama paketi yalnız GDC'yi kapsar (YOL-D56). Kişiler ve atamalar ayrı tutulur; her atama kişi × şirket × rol × görevdir. Her zorunlu rolde 1 süreç sahibi ve en az 1 yedek bulunur; yedek rolü baştan alır ve UAT'ye katılır (YOL-D67). İstisna GM satırıdır: GM'ye yedek değil vekil yazılır ve vekil GM rolü almaz (ROL-D35). Riskli birleşim uyarı + zorunlu gerekçeyle atanabilir (ROL-D28). Critical izinler ayrı bölümde kişi bazında seçilir; boş kalan izin kimseye verilmez; `organization.companies.open` kimseye önerilmez. Kalite (KAL) listede yoktur (ROL-D20); Kantar (KNT) isteğe bağlıdır. Şirket kurulum formu mevcut tanımlarla ön doludur ve satır bazında onaylanır. İlk paketteki bütün atamalar şirket geneli kapsamdadır; tesis bazında daraltma gerekirse paket önizlemesinde sonra seçilir (soru 24). Uygulama ayrıntısı (geri alınabilir): kullanıcı adı `ad.soyad` önerisi.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ROL_ATAMA kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
+    "line": 55
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "S-1 şablonunun yapısı (soru 1–8, 24, 26)",
+    "affected": "S-1 şablonu ve kurulum formu (İP-24), ilk atama paketi (ROL-D30)"
+   },
+   "references": [
+    "YOL-D56",
+    "YOL-D67",
+    "ROL-D35",
+    "ROL-D28",
+    "ROL-D20"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
    "has_conflict": false
   },
   {

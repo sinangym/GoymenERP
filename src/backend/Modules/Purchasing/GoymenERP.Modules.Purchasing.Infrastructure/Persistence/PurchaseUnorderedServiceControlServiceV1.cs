@@ -77,9 +77,9 @@ public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext
             committing = true; await tx.CommitAsync(cancellationToken);
             return new(record, false, metadata.CorrelationId);
         }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 or 1205 })
-        { knownDeadlock = error.InnerException is SqlException { Number: 1205 }; throw Failure(409); }
-        catch (SqlException error) when (error.Number == 1205) { knownDeadlock = true; throw Failure(409); }
+        // A deadlock victim in any of its four shapes (EF's execution strategy may wrap it) is the lost race, not 503 (module classifier).
+        catch (Exception error) when (PurchasingStore.MixedDeadlock(error)) { knownDeadlock = true; throw Failure(409); }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 }) { throw Failure(409); }
         catch (Exception error) when (error is not (OperationCanceledException or PurchasingServiceException)) { throw Failure(503); }
         finally
         {

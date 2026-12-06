@@ -319,11 +319,13 @@ public sealed partial class ApprovedAccountingSourceCatalogStoreV1(
             throw Refused(AccountingStoreCodes.ConcurrentChange,
                 "Another catalog write changed the same version first; nothing was stored.", exception);
         }
-        catch (DbUpdateException exception) when (IsOwnedActivation && AccountingStore.IsPeriodTransactionDeadlock(exception))
+        catch (Exception exception) when (IsOwnedActivation && AccountingStore.IsPeriodTransactionDeadlock(exception))
         {
             throw; // Keep the provider's 1205 identity, including a server-completed transaction, for the existing runner.
         }
-        catch (DbUpdateException exception) when (exception.GetBaseException() is SqlException { Number: 2601 or 2627 or 1205 })
+        // A deadlock victim in any of its four shapes (EF's execution strategy may wrap it) is the same lost race as a unique loss.
+        catch (Exception exception) when (AccountingStore.IsPeriodTransactionDeadlock(exception)
+            || exception is DbUpdateException && exception.GetBaseException() is SqlException { Number: 2601 or 2627 })
         {
             throw Refused(AccountingStoreCodes.ConcurrentChange,
                 "A durable catalog identity was won by another write; nothing was stored.", exception);

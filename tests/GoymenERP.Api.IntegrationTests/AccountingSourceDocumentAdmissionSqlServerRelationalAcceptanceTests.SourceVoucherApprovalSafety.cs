@@ -142,7 +142,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     public async Task Source_voucher_controlled_provider_races_make_only_one_readonly_original_key_pass_after_owned_abort()
     {
         // Injected provider failures over real SQL rollback/receipts; this is not a claim of a natural two-session deadlock.
-        foreach(var fault in new[]{"direct","wrapped","audit","completed-provider","concurrency","final-2601","final-2627"})
+        foreach(var fault in new[]{"direct","wrapped","audit","completed-provider","concurrency","final-2601","final-2627","strategy","strategywrapped"})
         foreach(var winner in new[]{false,true})
         {
             if(winner&&fault=="completed-provider")continue; // ADO already-completed TX skips EF rollback callback; no invented winner timing.
@@ -250,7 +250,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                         Injected=true;if(Fault=="concurrency")throw new DbUpdateConcurrencyException("SENTETIK-source-voucher-race");
                         if(Fault is "final-2601" or "final-2627")throw new DbUpdateException("SENTETIK-source-voucher-duplicate",SqlConcurrencyWrapperPolicyTests.SqlFailure(Fault=="final-2601"?2601:2627));
                         if(Fault=="completed-provider")db.Database.CurrentTransaction!.GetDbTransaction().Rollback();
-                        var failure=SqlConcurrencyWrapperPolicyTests.SqlFailure(1205);if(Fault=="wrapped")throw new DbUpdateException("SENTETIK-source-voucher-wrapped",failure);throw failure;
+                        var failure=SqlConcurrencyWrapperPolicyTests.SqlFailure(1205);if(Fault=="wrapped")throw new DbUpdateException("SENTETIK-source-voucher-wrapped",failure); if (Fault == "strategy") throw new InvalidOperationException("SENTETIK strategy wrapper", failure); if (Fault == "strategywrapped") throw new InvalidOperationException("SENTETIK strategy wrapper", new DbUpdateException("SENTETIK-source-voucher-wrapped", failure));throw failure;
                     }
                 }
             }
