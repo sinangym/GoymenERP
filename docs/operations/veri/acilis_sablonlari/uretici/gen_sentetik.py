@@ -200,17 +200,17 @@ def pick(sheet, names):
         if row[ni] in names:
             out[row[ni]] = (row[ki], row[li])
     return out
-CARDS = [  # name, sheet, mikro code, type
-    ("SICAK RULO 3x1500 S235JR", "SAC", "153.01.SRL", "coil"), ("SICAK RULO 2x1250 S235JR", "SAC", "153.01.SRL", "coil"),
+CARDS = [  # name, sheet, mikro code (each card its own code: KIM-D90 multi-card codes cannot be loaded today), type
+    ("SICAK RULO 3x1500 S235JR", "SAC", "153.01.SRL", "coil"), ("SICAK RULO 2x1250 S235JR", "SAC", "153.01.SRL02", "coil"),
     ("SICAK RULO 5x1500 S355J2+N", "SAC", "153.01.SRL355", "coil"), ("SOĞUK RULO 1x1250 DC01", "SAC", "153.02.SGRL", "coil"),
     ("GALVANİZ RULO 0,5x1000 DX51D Z100", "SAC", "153.03.GLV", "coil"), ("SICAK SAC 3x1500x3000 S235JR", "SAC", "153.04.SSAC", "sheet"),
-    ("SICAK SAC 10x2000x6000 S275JR", "SAC", "153.04.SSAC", "sheet"), ("SOĞUK SAC 1x1250x2500 DC01", "SAC", "153.05.SGSAC", "sheet"),
+    ("SICAK SAC 10x2000x6000 S275JR", "SAC", "153.04.SSAC10", "sheet"), ("SOĞUK SAC 1x1250x2500 DC01", "SAC", "153.05.SGSAC", "sheet"),
     ("SICAK BANT 2x150 S235JR", "SAC", "151.01.BANT", "coil"), ("KUTU PROFİL 40x40x2 6 M", "BRP", "153.10.KUTU", "long"),
-    ("KUTU PROFİL 80x40x2 6 M", "BRP", "153.10.KUTU", "long"), ("BORU Ø48,3x2,5 6 M", "BRP", "153.11.BORU", "long"),
+    ("KUTU PROFİL 80x40x2 6 M", "BRP", "153.10.KUTU8040", "long"), ("BORU Ø48,3x2,5 6 M", "BRP", "153.11.BORU", "long"),
     ("BOYALI KUTU PROFİL 30x30x1,5 ANTİPAS 6 M", "BRP", "153.12.BKUTU", "long"), ("HEA 200 12 M S235JR", "HAD", "153.20.HEA", "long"),
     ("IPE 160 12 M S235JR", "HAD", "153.21.IPE", "long"), ("NPU 120 6 M S235JR", "HAD", "153.22.NPU", "long"),
     ("KÖŞEBENT 50x50x5 6 M", "HAD", "153.23.KSB", "long"), ("LAMA 40x5 6 M", "HAD", "153.24.LAMA", "long"),
-    ("İNŞAAT DEMİRİ Ø12 12 M B500C", "INS", "153.30.DMR", "long"), ("İNŞAAT DEMİRİ Ø16 12 M B500C", "INS", "153.30.DMR", "long"),
+    ("İNŞAAT DEMİRİ Ø12 12 M B500C", "INS", "153.30.DMR", "long"), ("İNŞAAT DEMİRİ Ø16 12 M B500C", "INS", "153.30.DMR16", "long"),
     ("ÇELİK HASIR Q188 2150x5000 B500A", "INS", "153.31.HSR", "mesh"), ("SAC KIRPINTI HURDASI", "HRD", "157.01.HRD", "scrap"),
 ]
 info = {}
@@ -253,7 +253,7 @@ for loc, name, mk in [("EXT-BASTUG", "SICAK SAC 3x1500x3000 S235JR", "153.04.SSA
     for col, v in enumerate(vals, start=1):
         if v not in ("", None): de.cell(dr, col, v)
     used.add((loc, mk)); dr += 1; lbl += 1
-vals = ["Emanet", "OSM-H5", f"SAY-{lbl:04d}", "SICAK RULO 2x1250 S235JR", "153.01.SRL", "", "R0001", 9500.0, None, "", customers[0]["codes"]["Customer"], "", "SENTETIK emanet: fason dilme için müşteri malı"]
+vals = ["Emanet", "OSM-H5", f"SAY-{lbl:04d}", "SICAK RULO 2x1250 S235JR", "153.01.SRL02", "", "R0001", 9500.0, None, "", customers[0]["codes"]["Customer"], "", "SENTETIK emanet: fason dilme için müşteri malı"]
 for col, v in enumerate(vals, start=1):
     if v not in ("", None): de.cell(dr, col, v)
 lbl += 1

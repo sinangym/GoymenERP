@@ -170,7 +170,7 @@ text_sheet(nsh, "Cari Açılış Dosyası (GDC) — nasıl doldurulur", [
     "• taxId: VKN 10 hane (Gelir İdaresi kontrol hanesi) veya TCKN 11 hane (NVİ kontrol haneleri); metin olarak girin (baştaki sıfır kaybolmasın). Yer tutucu yazılmaz (KIM-D65). VKN'siz satır her zaman yeni cari açar (KIM-D61).",
     "• Vergi dairesi yalnız taxId ile; ERP'de doluysa dosyadaki değer yazılmaz, fark uyarıdır (KIM-D62/D75).",
     "• Yurt dışı cari: foreignCountryCode (2 harf, TR değil) zorunlu, foreignTaxNumber isteğe bağlı; VKN/TCKN ile birlikte yazılamaz (KIM-D77, KIM-D79). Yer tutucu yabancı numara boş sayılır (KIM-D81).",
-    "• Ülke kodları (countryCode, foreignCountryCode) iki harf A–Z. E-posta tek bir @ ile geçerli bir adres olmalı (contact_invalid). taxId'nin baş/son boşluğunu sistem kırpar (turuncu bilgi).",
+    "• Ülke kodları (countryCode, foreignCountryCode) iki harf A–Z. E-posta tek bir @ ile geçerli bir adres olmalı (contact_invalid); Kontrol'deki e-posta kuralı sistem kuralının yaklaşık taklididir, son söz sistem önizlemesindedir. taxId'nin baş/son boşluğunu sistem kırpar (turuncu bilgi).",
     "• Adres: bir adres hücresi doluysa addressPurpose, addressLine1 ve countryCode zorunlu. Adresi veya kimliği eksik cari taslak kalır; fatura/irsaliye ve ödeme için tamamlanır (KIM-D63).",
     "• Kırmızı = sistem reddeder veya kararlara aykırı (ör. Hizmet rolü KIM-D114 ve MIKRO dışı sourceSystem KIM-D109: şablon kuralı, sistem uygulaması bekliyor); turuncu = uyarı/bilgi (satır yüklenir).",
     "",

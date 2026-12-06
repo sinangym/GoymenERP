@@ -52,7 +52,7 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
 | Dosya / sekme | Bugün yüklenir mi? | Nasıl |
 |---|---|---|
 | Cari (`counterparties`) | Evet | İlk sayfa CSV'ye dönüştürülür (20 kolon). |
-| Stok `Sayim` | Evet | `--hazirlik-haric` ile CSV'ye dönüştürülür (10 kolon, `InventoryOpeningBatchFormatV1`). |
+| Stok `Sayim` | Evet, yalnız 1 Mikro kodu = 1 ERP kartı olan satırlar | `--hazirlik-haric` ile CSV'ye dönüştürülür (10 kolon, `InventoryOpeningBatchFormatV1`). `productLegacyCode`, ürün kartına kayıtlı eski kod olmalıdır. Birden çok karta düşen Mikro kodlarının satırları (KIM-D90) açılış biçimine ERP ürün kodu kolonu eklenince yüklenir. |
 | Stok `Dis_Depo_Emanet` | Hayır | Hazırlık sekmesi; v1 sistem dış depo (`location_external`) ve emanet (`owner_party_not_supported`) kabul etmez. Alanlar eklenince yüklenir. |
 | Stok `Maliyet` | Hayır | Açılış maliyeti sistemde tek tek, onaylı girilir (toplu yol P2-b). |
 | Finans (bütün sekmeler) | Hayır | Dosya türleri yapılıyor (P2-d, P2-e, P2-f). Bugün banka/kasa hesabı, bakiye ve kredi tek tek girilir. `Banka_Kasa_Hesaplari` hiç CSV'ye çevrilmez: hesaplar sistemde tek tek tanımlanır. |
@@ -63,6 +63,12 @@ Sistem açılış dosyalarını yalnız CSV olarak okur: UTF-8, virgül ayraçl�
   `baseQuantity` (`base_unit_not_supported`), dolu `ownerPartyCode` (`owner_party_not_supported`),
   `EXT-` dış depo lokasyonu (`location_external`), boş veya sıfır `quantityKg` (`quantity_invalid`).
   Adet yalnız hazırlık kolonudur.
+- Sistem sayım satırının ürününü yalnız `productLegacyCode` ile bulur; bir eski kod tek bir karta
+  kayıtlıdır (ürün içe aktarımı aynı eski kodu ikinci karta vermez). `erpUrunKarti` hazırlık kolonu
+  olduğu için CSV'ye yazılmaz. Bu yüzden aynı Mikro kodu sekmede farklı ERP kartlarıyla geçiyorsa
+  (KIM-D90) Kontrol bu satırların hepsini kırmızı gösterir: bugün sistem ayıramaz, ya
+  `product_unknown` ile reddedilir ya da iki ölçünün stoğu aynı karta yazılır. Bu satırlar açılış
+  biçimine ERP ürün kodu kolonu eklenince yüklenir.
 
 ```
 cd docs/operations/veri/acilis_sablonlari/uretici

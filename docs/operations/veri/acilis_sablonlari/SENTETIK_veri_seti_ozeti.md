@@ -21,11 +21,11 @@ Bu dosyalardaki bütün firmalar, kimlikler, bakiyeler ve stoklar **uydurmadır*
 - 2 kredi.
 
 **Stok dosyası:**
-- `Sayim` (bugün yüklenir): 42 etiket, 22 S-2 kartı, 5 iç lokasyon. Hepsinde kg dolu; `baseQuantity` ve `ownerPartyCode` boş; dış depo yok. CSV'si sözleşmenin 10 kolonudur.
+- `Sayim` (bugün yüklenebilir biçimde): 42 etiket, 22 S-2 kartı, 5 iç lokasyon. Hepsinde kg dolu; `baseQuantity` ve `ownerPartyCode` boş; dış depo yok. CSV'si sözleşmenin 10 kolonudur. Her kartın kendi Mikro kodu vardır (22 kart, 22 kod).
 - `Dis_Depo_Emanet` (hazırlık, bugün yüklenmez): 2 dış depo satırı (EXT- lokasyon, ekstreyle) ve 1 emanet satırı (müşteri malı, sahip cari koduyla). v1 sistem bunları reddeder (`location_external`, `owner_party_not_supported`).
 - Uzun ürünlerde kg = kg/m × boy × adet; bu satırlar teorik kg olarak işaretli.
-- Bir Mikro kodu birden çok karta düşüyor (KIM-D90).
-- 38 lokasyon × Mikro kodu maliyet satırı.
+- Bir Mikro kodunun birden çok karta düştüğü durum (KIM-D90) bugün yüklenemediği için sette yoktur: sistem ürünü yalnız Mikro koduyla bulur ve bir eski kod tek karta bağlanır. Sayim Kontrol'ü böyle satırları kırmızı gösterir; ERP ürün kodu kolonu eklenince yüklenir.
+- 39 lokasyon × Mikro kodu maliyet satırı.
 
 **Dosyalar arası tutarlılık (denetlendi, sorun yok):**
 - Alacakların müşterisi müşteri carisi, borçların tedarikçisi tedarikçi carisi.

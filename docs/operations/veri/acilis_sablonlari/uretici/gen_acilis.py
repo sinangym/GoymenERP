@@ -50,8 +50,11 @@ def build(path, title, intro, sheets, upload_lines):
                     cell.fill = CALC_FILL
             checks = []
             names = [c[0] for c in cols]
+            handled = getattr(extra, "handles", set()) if extra else set()
             for (n, kind, typ, req, hlp, w) in cols:
                 c = f"{L[n]}{r}"
+                if n in handled:
+                    continue
                 if req:
                     checks.append(f'IF({c}="","{n} zorunlu; ","")')
                 if typ.startswith("dec"):
@@ -121,14 +124,22 @@ STOCK_COLUMNS = ["sourceSystem", "sourceId", "locationCode", "labelCode", "produ
 
 def sayim_extra(L, r, last):
     loc, kg = f"{L['locationCode']}{r}", f"{L['quantityKg']}{r}"
+    code, card = f"{L['productLegacyCode']}{r}", f"{L['erpUrunKarti']}{r}"
+    codes, cards = (f"${L[k]}$2:${L[k]}${last}" for k in ("productLegacyCode", "erpUrunKarti"))
+    # KIM-D90: the system resolves a row's product by productLegacyCode only, and an old code is registered on one card.
+    other_cards = f'COUNTIFS({codes},{code},{cards},"<>"&{card})-COUNTIFS({codes},{code},{cards},"")'
     return [
         f'IF({L["baseQuantity"]}{r}<>"","baseQuantity: v1 sistem kabul etmiyor, boş bırakın (base_unit_not_supported; bugün sistem reddeder); ","")',
         f'IF({L["ownerPartyCode"]}{r}<>"","ownerPartyCode: emanet/fason malzemeyi v1 sistem kabul etmiyor (owner_party_not_supported; bugün sistem reddeder); Dis_Depo_Emanet sekmesine yazın; ","")',
         f'IF(LEFT(UPPER({loc}),4)="EXT-","Dış depo lokasyonu (location_external; bugün sistem reddeder); Dis_Depo_Emanet sekmesine yazın; ","")',
-        f'IF(OR({kg}="",AND(ISNUMBER({kg}),{kg}<=0)),"quantityKg zorunlu ve sıfırdan büyük (quantity_invalid; bugün sistem reddeder); ","")',
+        f'IF(OR({kg}="",NOT(ISNUMBER({kg})),{kg}<=0),"quantityKg zorunlu ve sıfırdan büyük (quantity_invalid; bugün sistem reddeder); ",IF(ROUND({kg},3)<>{kg},"quantityKg en çok 3 ondalık (quantity_invalid; bugün sistem reddeder); ",""))',
+        f'IF(AND({code}<>"",{card}<>"",{other_cards}>0),"Bu Mikro kodu sekmede başka ERP kartıyla da geçiyor: bugün sistem ayıramaz, bir Mikro kodu tek karta bağlanır; ERP ürün kodu kolonu eklenince yüklenir (KIM-D90); ","")',
         f'IF(AND({L["labelCode"]}{r}<>"",COUNTIF(Dis_Depo_Emanet!$C$2:$C${last},{L["labelCode"]}{r})>0),"labelCode Dis_Depo_Emanet sekmesinde de var; ","")',
         f'IF(AND({L["teorikKg"]}{r}="E",{L["Not"]}{r}=""),"Uyarı: teorik kg — nottaki hesap yazılsın; ","")',
     ]
+
+
+sayim_extra.handles = {"quantityKg"}
 
 
 def dis_extra(L, r, last):
@@ -144,13 +155,13 @@ def dis_extra(L, r, last):
 
 
 build(f"{OUTDIR}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx", "Açılış Stok Sayımı ve Maliyeti (GDC) — nasıl doldurulur",
-      "Bu dosya açılış stok sayımının ve açılış maliyetinin hazırlık dosyasıdır. Sayım etiket bazındadır: her rulo, sac paketi, profil/boru desteği ayrı satırdır (Sinan, 6 Aralık 2026; karar kaydı bekliyor). Kaydı Operasyon Müdürü yapar, Genel Müdür onaylar; maliyet dosyasını Muhasebe hazırlar, Muhasebe Müdürü veya Genel Müdür onaylar; hazırlayan onaylayamaz (ROL-D32, ROL-D41, YOL-D51). Sayim sekmesi bugün stok açılış partisine CSV olarak yüklenir. Dış depo ve emanet stoğunu v1 sistem kabul etmez; bu satırlar Dis_Depo_Emanet sekmesinde tutulur ve açılış alanları sisteme eklenince yüklenir.",
-      [("Sayim", "Kendi lokasyonlarınızdaki, kendi stoğunuzun etiket bazında sayımı. Etiketi olmayan stoğa sayım ekibi geçici etiket kodu verir (SAY-0001 …); açılıştan sonra bu koda ERP etiketi basılır. Mavi kolonlar sistemin stok açılış CSV'sinin 10 kolonudur, sıra birebir aynıdır (InventoryOpeningBatchFormatV1). Bugün sistem şunları reddeder ve Kontrol kırmızı gösterir: dolu baseQuantity (base_unit_not_supported), dolu ownerPartyCode (owner_party_not_supported), EXT- dış depo lokasyonu (location_external), boş veya sıfır quantityKg (quantity_invalid).",
+      "Bu dosya açılış stok sayımının ve açılış maliyetinin hazırlık dosyasıdır. Sayım etiket bazındadır: her rulo, sac paketi, profil/boru desteği ayrı satırdır (Sinan, 6 Aralık 2026; karar kaydı bekliyor). Kaydı Operasyon Müdürü yapar, Genel Müdür onaylar; maliyet dosyasını Muhasebe hazırlar, Muhasebe Müdürü veya Genel Müdür onaylar; hazırlayan onaylayamaz (ROL-D32, ROL-D41, YOL-D51). Sayim sekmesi bugün stok açılış partisine CSV olarak yüklenir; yalnız bir Mikro kodunun tek bir ERP kartına karşılık geldiği satırlar için (aşağıda). Dış depo ve emanet stoğunu v1 sistem kabul etmez; bu satırlar Dis_Depo_Emanet sekmesinde tutulur ve açılış alanları sisteme eklenince yüklenir.",
+      [("Sayim", "Kendi lokasyonlarınızdaki, kendi stoğunuzun etiket bazında sayımı. Etiketi olmayan stoğa sayım ekibi geçici etiket kodu verir (SAY-0001 …); açılıştan sonra bu koda ERP etiketi basılır. Mavi kolonlar sistemin stok açılış CSV'sinin 10 kolonudur, sıra birebir aynıdır (InventoryOpeningBatchFormatV1). Bugün sistem şunları reddeder ve Kontrol kırmızı gösterir: dolu baseQuantity (base_unit_not_supported), dolu ownerPartyCode (owner_party_not_supported), EXT- dış depo lokasyonu (location_external), boş veya sıfır quantityKg (quantity_invalid). Sistem ürünü yalnız productLegacyCode ile bulur ve bir eski kod tek karta kayıtlıdır; aynı Mikro kodu sekmede farklı ERP kartlarıyla geçiyorsa (KIM-D90) bu satırlar kırmızıdır: bugün sistem ayıramaz, ERP ürün kodu kolonu açılış biçimine eklenince yüklenir.",
         [("sourceSystem", "sys", "enum:MIKRO|SAYIM", True, "Mikro'dan gelen satır MIKRO; fiziksel sayım satırı SAYIM (Sinan, 6 Aralık 2026; karar kaydı bekliyor).", 11), SID,
          ("locationCode", "sys max64", "loc", True, "Lokasyon kodu (S-1b listesi: OSM-H0…H7, GAZ-DEP). EXT- dış depolar bu sekmeye yazılmaz.", 12),
          ("labelCode", "sys max64", "code", True, "Etiket kodu; benzersiz. Etiketsizde SAY-0001 gibi geçici kod.", 14),
          ("erpUrunKarti", "prep", "text", True, "ERP ürün kartı: S-2 listesindeki önerilen ad (kartlar açılınca ERP kodu yazılır). Her etiket ERP kartıyla yazılır (KIM-D90).", 34),
-         ("productLegacyCode", "sys max64", "code", True, "Mikro stok kodu (sözleşmede zorunlu) — karşılaştırma ve maliyet eşlemesi; Mikro ile toplam kg mutabakatı bu kodla yapılır (KIM-D90).", 16),
+         ("productLegacyCode", "sys max64", "code", True, "Mikro stok kodu (sözleşmede zorunlu). Sistem ürünü bu kodla bulur: ürün kartına kayıtlı eski kod olmalıdır (ürün içe aktarımında karta yazılan kod; bir eski kod tek karta kayıtlıdır). Bir Mikro kodu birden çok karta düşüyorsa satır bugün yüklenmez (KIM-D90). Maliyet eşlemesi ve Mikro ile toplam kg mutabakatı da bu kodla yapılır.", 16),
          ("heatNumber", "sys max64", "code", False, "Döküm no.", 12),
          ("coilNumber", "sys max64", "code", False, "Bobin/rulo no.", 12),
          ("quantityKg", "sys", "dec-positive", True, "Kg (tartım veya teorik), sıfırdan büyük, en çok 3 ondalık. Sistem kg'siz satırı reddeder.", 11),
@@ -179,7 +190,8 @@ build(f"{OUTDIR}/Acilis_stok_sayim_maliyet_GDC_v1.xlsx", "Açılış Stok Sayım
          ("productLegacyCode", "sys max64", "code", True, "Mikro stok kodu.", 16),
          ("unitCostPerKg", "sys", "dec-positive", True, "Kg başına maliyet, TL (şirket para birimi), en çok 2 ondalık.", 12),
          ("Not", "prep", "text", False, "Açıklama.", 26)])],
-      ["• Bugün yüklenen: yalnız Sayim sekmesi. Sistem stok açılış partisinde yalnız CSV okur (UTF-8, virgül ayraçlı; ekran yalnız .csv kabul eder). Dönüştürme: python3 xlsx_to_csv.py <dosya.xlsx> Sayim <sayim.csv> --hazirlik-haric. Araç başlığın sözleşmedeki 10 kolonla sırası dahil birebir aynı olduğunu doğrular; değilse durur (exit 1). Kahverengi hazırlık kolonları ve Kontrol yazılmaz.",
+      ["• Bugün yüklenen: yalnız Sayim sekmesi ve yalnız 1 Mikro kodu = 1 ERP kartı olan satırlar. productLegacyCode, ürün kartına kayıtlı eski kod olmalıdır. Birden çok karta düşen Mikro kodlarının satırları (KIM-D90) açılış biçimine ERP ürün kodu kolonu eklenince yüklenir; Kontrol bu satırları kırmızı gösterir.",
+       "• Sayim dönüştürme: sistem stok açılış partisinde yalnız CSV okur (UTF-8, virgül ayraçlı; ekran yalnız .csv kabul eder): python3 xlsx_to_csv.py <dosya.xlsx> Sayim <sayim.csv> --hazirlik-haric. Araç başlığın sözleşmedeki 10 kolonla sırası dahil birebir aynı olduğunu doğrular; değilse durur (exit 1). Kahverengi hazırlık kolonları ve Kontrol yazılmaz.",
        "• Bugün yüklenmeyen: Dis_Depo_Emanet (v1 sistem dış depo ve emanet kabul etmez; alanlar eklenince yüklenir) ve Maliyet (açılış maliyeti sistemde tek tek, onaylı girilir; toplu yol P2-b)."])
 
 build(f"{OUTDIR}/Acilis_finans_GDC_v1.xlsx", "Finans Açılış Dosyaları (GDC) — nasıl doldurulur",

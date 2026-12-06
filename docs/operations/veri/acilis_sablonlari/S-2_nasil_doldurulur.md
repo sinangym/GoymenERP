@@ -25,7 +25,7 @@ Dosya: `S-2_urun_karti_hazirlik_GDC_v1.xlsx`. Standart ürün kartları bu liste
    - **Kaplama sınıfı / renk:** boyalı ERW boru ve kutu profilde sistemin yüzey alanıdır (`SurfaceFinish`, zorunlu). Diğer kesitlerde kaplama sınıfı kart özelliğidir; ölçü satırına yazılmaz.
 5. **Su/doğalgaz borusu (EN 10255):** Bu aile KIM-D69'un 19 ailesinde yoktur. 31 ölçü standart kartlara girer: KIM-D69'a ek, Sinan 6 Aralık 2026 cevabı; karar kaydı bekliyor.
 6. **Satış birimi:** "Varsayılan satış birimi" kg olarak gelir; adetle sattığınız üründe "adet" seçin (KIM-D94).
-7. **GTİP ve Mikro stok kodu:** Biliniyorsa yazın. Bir Mikro kodu birden çok satırda olabilir (KIM-D90).
+7. **GTİP ve Mikro stok kodu:** Biliniyorsa yazın. Bir Mikro kodu birden çok satırda olabilir (KIM-D90). Bugünkü stok açılış biçimi ürünü yalnız Mikro koduyla bulur; birden çok karta düşen kodların sayımı ERP ürün kodu kolonu eklenince yüklenir.
 8. **kg/m sütunu bilgi amaçlıdır** ve karta elle girilmez. Değerler aday; ana veri yetkilisi onaylar. Hasırda Q tiplerinin kg/levha değeri TS 4559 yöntemiyle hesaplanmış aday değerdir (kg/m kaynağı sütununda); R tipleri doğrulanana kadar boştur. Onaylanana kadar kg↔adet dönüşümü bloklu kalır (KIM-D96/D107).
 9. **Kod yazmayın.** Ürün kodunu sistem verir (SAC-1, BRP-1 …).
 10. **İşaretlediğiniz dosyayı geri gönderin.** Satır satır kontrol raporu çıkarırım. İlk içe aktarma, ürün grupları ve aileler sisteme eklendikten sonra yapılır.
