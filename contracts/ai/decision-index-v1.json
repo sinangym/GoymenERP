@@ -3,7 +3,7 @@
  "schema": "contracts/ai/decision-index-v1.schema.json",
  "generator": "tools/generate_ai_decision_index.py",
  "source_root": "docs/decisions",
- "source_set_sha256": "07609cc78807bb6ed353e338a4f6a7e8f758043618da0f3c3321a6eca4fa7d77",
+ "source_set_sha256": "0f7914c36ee469552346ff2c5ed8e9cbe069bb510a38d44355aac6be67960d90",
  "sources": [
   {
    "path": "docs/decisions/KARAR_SICILI.md",
@@ -988,7 +988,7 @@
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
    "kind": "sinan_kararlari",
-   "sha256": "82e20fd0d20543272bcafa820c33fbf4c7d76d99d968eaf9673ece3afc330e56"
+   "sha256": "3f06af34a66e289fbd6e63dfeab0e8c17060f2f956c005ce3e6890628897b01f"
   },
   {
    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md",
@@ -1016,11 +1016,11 @@
  "mask_policy": "ai-d36-person-name-mask-at-generation@1",
  "cloud_eligibility_basis": "AI-D34 d, AI-D49: para tutarı veya kişi adı (maskeli olsa da) içeren kayıt yerel kalır, diğer kural metinleri bulut adayıdır; belge adı kullanılmaz",
  "statistics": {
-  "record_count": 1667,
+  "record_count": 1670,
   "conflict_count": 0,
   "ambiguous_relation_count": 28,
   "status_counts": {
-   "kilitli": 1638,
+   "kilitli": 1641,
    "gecici": 7,
    "acik": 19,
    "ertelendi": 0,
@@ -1029,7 +1029,7 @@
   },
   "kind_counts": {
    "sicil_karari": 117,
-   "sinan_karari": 1522,
+   "sinan_karari": 1525,
    "varsayim": 4,
    "acik_karar": 22,
    "formul_golden": 2
@@ -1037,7 +1037,7 @@
   "personal_data_candidate_count": 239,
   "masked_record_count": 239,
   "cloud_eligibility_counts": {
-   "bulut_uygun_aday": 1410,
+   "bulut_uygun_aday": 1413,
    "yerel_kalir": 257
   }
  },
@@ -52453,7 +52453,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 129
+    "line": 133
    },
    "also_seen_in": [],
    "scope": {
@@ -52486,7 +52486,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 130
+    "line": 134
    },
    "also_seen_in": [],
    "scope": {
@@ -52517,7 +52517,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 131
+    "line": 135
    },
    "also_seen_in": [],
    "scope": {
@@ -52548,7 +52548,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 132
+    "line": 136
    },
    "also_seen_in": [],
    "scope": {
@@ -52579,7 +52579,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 133
+    "line": 137
    },
    "also_seen_in": [],
    "scope": {
@@ -52608,7 +52608,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 134
+    "line": 138
    },
    "also_seen_in": [],
    "scope": {
@@ -52642,7 +52642,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 135
+    "line": 139
    },
    "also_seen_in": [],
    "scope": {
@@ -52671,7 +52671,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 136
+    "line": 140
    },
    "also_seen_in": [],
    "scope": {
@@ -52700,7 +52700,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 137
+    "line": 141
    },
    "also_seen_in": [],
    "scope": {
@@ -52729,7 +52729,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 138
+    "line": 142
    },
    "also_seen_in": [],
    "scope": {
@@ -52762,7 +52762,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 139
+    "line": 143
    },
    "also_seen_in": [],
    "scope": {
@@ -52793,7 +52793,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 140
+    "line": 144
    },
    "also_seen_in": [],
    "scope": {
@@ -52827,7 +52827,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 141
+    "line": 145
    },
    "also_seen_in": [],
    "scope": {
@@ -52858,7 +52858,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 142
+    "line": 146
    },
    "also_seen_in": [],
    "scope": {
@@ -52889,7 +52889,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 143
+    "line": 147
    },
    "also_seen_in": [],
    "scope": {
@@ -52921,7 +52921,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 144
+    "line": 148
    },
    "also_seen_in": [],
    "scope": {
@@ -52954,7 +52954,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 145
+    "line": 149
    },
    "also_seen_in": [],
    "scope": {
@@ -52987,7 +52987,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 146
+    "line": 150
    },
    "also_seen_in": [],
    "scope": {
@@ -53020,7 +53020,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 147
+    "line": 151
    },
    "also_seen_in": [],
    "scope": {
@@ -53043,6 +53043,102 @@
    "has_conflict": false
   },
   {
+   "id": "YOL-D92",
+   "kind": "sinan_karari",
+   "title": "Açılış stok maliyetinin girişi ve mutabakatı (S81; YOL-D80, KIM-D100, SAT-D304'ü uygular)",
+   "text": "Açılışta kg başı maliyet her lokasyon × Mikro kodu için stok açılışına (stok satırına) yazılır; satış maliyeti ilk günden hesaplanabilir. 150/153 bakiyesi ayrıca muhasebe açılış fişiyle gelir ve açılış stok değeriyle karşılaştırılır (mutabakat). Kg maliyetinin kaynağı YOL-D80, kartlara dağılımı KIM-D100, giren ≠ onaylayan SAT-D304'teki gibidir. Karar bekliyor (`NEEDS-SINAN`): stok değeri ile 150/153 bakiyesi arasındaki mutabakat toleransı ve fark çıktığında yapılacak iş (düzeltme yolu, onaycı, geçişi durdurup durdurmadığı) karara bağlanmadı; tahminle etkinleştirilmez. Uygulama ayrıntısı (geri alınabilir): maliyet açılış yolu henüz kodda ve dilim planında yoktur; prova-1'e yetişmezse prova-1 maliyetsiz yapılır, maliyet prova-2'de denenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 152
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Açılış stok maliyetinin girişi ve mutabakatı (S81; YOL-D80, KIM-D100, SAT-D304'ü uygular)",
+    "affected": "Stok açılış maliyeti yolu (yeni dilim), muhasebe açılış fişi, açılış mutabakat raporu"
+   },
+   "references": [
+    "YOL-D80",
+    "KIM-D100",
+    "SAT-D304"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D93",
+   "kind": "sinan_karari",
+   "title": "Banka kredilerinin açılışı (S82; YOL-D61, FNS-D85, FNS-D108'i uygular)",
+   "text": "Banka kredilerinin açılışı toplu dosya veya ayrı açılış ekranı beklemeden canlının ilk haftasında Finans tarafından tek tek elle girilir; kredi açılış dosyası/ekranı için kod işi öncelikten çıkar. Açılış tarihli kayıt, hazırlayan ≠ onaylayan ve tek hareket kuralları sürer. Uygulama ayrıntısı (geri alınabilir): girişin mevcut kredi kayıt ekranıyla mı, YOL-D58 geç devir işaretiyle mi yapılacağı açılış kod oturumunca belirlenir.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 153
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Banka kredilerinin açılışı (S82; YOL-D61, FNS-D85, FNS-D108'i uygular)",
+    "affected": "Finans kredi alanı, açılış runbook'u"
+   },
+   "references": [
+    "YOL-D58"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
+   "id": "YOL-D94",
+   "kind": "sinan_karari",
+   "title": "Provaların sayılması ve prova-2 başarısızlığı (S83; YOL-D64'ün \"iki başarılı prova\" hükmünü bu takvime uygular, YOL-D87 ve YOL-D89'u tamamlar)",
+   "text": "SENTETIK veriyle yapılan prova-1 yükleme ve akış (teknik) provası sayılır; Mikro mutabakatlı başarılı prova olarak gerçek dökümle yapılan prova-2 şarttır. Prova-2 başarısız olursa YOL-D64 durdurma kuralları uygulanır: ya 1 Ocak 2027 açılışı ertelenir ya da düzeltilmiş bir prova-3 (28–29 Aralık 2026) yapılır. YOL-D87'deki \"kesin 1 Ocak 2027\" tarihi bu koşula bağlıdır; para ve adette fark toleransı 0 (YOL-D64) değişmez. Uygulama ayrıntısı (geri alınabilir): erteleme ile prova-3 arasındaki seçim, YOL-D87'deki \"devam/dur\" yetkisine benzetilerek GM'ye bırakılmıştır.",
+   "status": "kilitli",
+   "status_basis": "SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK kullanıcı kararı tablosu",
+   "effective_date": "2026-12-06",
+   "effective_date_basis": "dosya_adi_tarihi",
+   "source": {
+    "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
+    "line": 154
+   },
+   "also_seen_in": [],
+   "scope": {
+    "area": "Provaların sayılması ve prova-2 başarısızlığı (S83; YOL-D64'ün \"iki başarılı prova\" hükmünü bu takvime uygular, YOL-D87 ve YOL-D89'u tamamlar)",
+    "affected": "Prova planı, runbook, S-9 takvimi"
+   },
+   "references": [
+    "YOL-D64",
+    "YOL-D87"
+   ],
+   "relations": [],
+   "superseded_by": [],
+   "data_class_candidate": "kisisel_veri_isareti_yok",
+   "personal_data_signals": [],
+   "commercial_signals": [],
+   "masked": false,
+   "cloud_eligibility": "bulut_uygun_aday",
+   "cloud_data_class": "internal",
+   "has_conflict": false
+  },
+  {
    "id": "FNS-D149",
    "kind": "sinan_karari",
    "title": "Hesap planı, stok ve gider hesapları (S47–S49; FNS-D140, FNS-D145, YOL-D3'ü uygular)",
@@ -53053,7 +53149,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 148
+    "line": 155
    },
    "also_seen_in": [],
    "scope": {
@@ -53082,7 +53178,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 149
+    "line": 156
    },
    "also_seen_in": [],
    "scope": {
@@ -53111,7 +53207,7 @@
    "effective_date_basis": "dosya_adi_tarihi",
    "source": {
     "path": "docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md",
-    "line": 150
+    "line": 157
    },
    "also_seen_in": [],
    "scope": {
