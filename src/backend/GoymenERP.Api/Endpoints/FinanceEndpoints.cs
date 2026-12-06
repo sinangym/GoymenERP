@@ -50,6 +50,7 @@ public static partial class FinanceEndpoints
     public static IEndpointRouteBuilder MapFinanceEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapFinanceCollateralPolicyEndpoints();
+        endpoints.MapFinanceCreditLimitOpeningBatchEndpoints();
         var handler = endpoints.MapGet(DraftContextPath, async (
             [FromQuery] Guid treasuryAccountId,
             [FromQuery] Guid partyId,

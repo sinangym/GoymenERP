@@ -166,6 +166,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureOutgoingMoneyEventReversals(modelBuilder);
         ConfigureCashAccounts(modelBuilder);
         ConfigurePartyCreditLimits(modelBuilder);
+        ConfigureCreditLimitOpeningBatches(modelBuilder);
         ConfigurePartyCollaterals(modelBuilder);
         ConfigureOpeningBalances(modelBuilder);
         ConfigureOfficialSalesInvoices(modelBuilder);

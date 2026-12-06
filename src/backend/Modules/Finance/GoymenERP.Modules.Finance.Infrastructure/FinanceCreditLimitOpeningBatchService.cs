@@ -1,0 +1,524 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
+
+namespace GoymenERP.Modules.Finance.Infrastructure;
+
+/// <summary>
+/// W5-MIGRASYON/CUTOVER YOL-D76 (YOL-D51, YOL-D54, YOL-D55, YOL-D61, YOL-D78, DEC-MIG-001, FNS-D24, FNS-D27, FNS-D56): the
+/// customer credit limit opening file as a hash-bound batch.
+/// <list type="bullet">
+/// <item><b>Preview</b> (<c>finance.credit-limits.propose</c>): parses the <c>customer-credit-limits</c> template exactly,
+/// resolves each Cari code through the Cari owner (ERP code or the account's Mikro sales code), requires an active customer
+/// account of this company, one of Settings' money currencies by code (YOL-D78: required on every line, never defaulted)
+/// and an exact positive amount (stored as written, never rounded or converted, FNS-D24), and refuses duplicates in the file,
+/// source records and accounts another live batch holds. An account's existing limit or pending proposal is a warning (the
+/// approval replaces it, as the one-step change does). It writes nothing.</item>
+/// <item><b>Submit</b> (same permission): repeats the preview on the same bytes; only an issue-free file whose hash the
+/// preparer saw is stored, with each account's limit revision at that moment.</item>
+/// <item><b>Decide</b> (<c>finance.credit-limits.approve</c>, Critical): a different person approves or rejects the whole
+/// batch at the version and hash they saw (YOL-D51; the schema refuses a self-decision too). Before an approval every line
+/// is checked again (account, customer role, currency, the account's limit revision); any change is 409
+/// <c>credit_limit_opening_batch_stale</c> naming the lines, and nothing changes. Approval then records, per line in its own
+/// transaction, one approved direct limit record (FNS-D27, FNS-D56) under the approver, superseding the account's previous
+/// effective record and pending proposal, with the line's derived id (recorded once). A line refused during that
+/// application (a race after the re-check) is kept as the batch's failure code and answered 409
+/// <c>credit_limit_opening_batch_apply_refused</c> naming the line; the approver excludes it with a reason (YOL-D55) or
+/// continues the batch with an approve decision at the approved version. A rejection releases the lines.</item>
+/// </list>
+/// </summary>
+public sealed partial class FinanceCreditLimitOpeningBatchService(
+    FinanceDbContext dbContext,
+    IFinanceOpeningPartyCodePortV1 parties,
+    ISettingsMoneyCandidateReader currencies,
+    ICompanyContext companyContext,
+    ICurrentUser currentUser,
+    IErpAuthorityRevalidationService authority,
+    IAuditEventCollector auditEvents,
+    ICorrelationContext correlation,
+    TimeProvider timeProvider) : IFinanceCreditLimitOpeningBatchServiceV1
+{
+    private const int SourceSystemMaximumLength = 32;
+    private const int SourceIdMaximumLength = 128;
+    private const int CodeMaximumLength = 128;
+    private const int AmountMaximumLength = 64;
+    private const int ReasonMaximumLength = 1000;
+
+    public async Task<FinanceCreditLimitOpeningBatchPreviewV1> PreviewAsync(string fileName, byte[] content,
+        CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(ErpPermissions.FinanceCreditLimitsPropose, cancellationToken);
+        return (await AnalyzeAsync(scope, fileName, content, cancellationToken)).Preview;
+    }
+
+    public async Task<FinanceCreditLimitOpeningBatchSubmitResultV1> SubmitAsync(string fileName, byte[] content,
+        string expectedContentSha256, FinanceContext context, CommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var scope = await RequireCommandAsync(ErpPermissions.FinanceCreditLimitsPropose, context, metadata, cancellationToken);
+        // Each submission is its own batch (the same file may come back after a rejection); its key's replay keeps the id and
+        // answers before any validation (ADR-011), so the lines the first answer holds never refuse their own replay.
+        var key = metadata.IdempotencyKey.Trim();
+        var sha = Convert.ToHexStringLower(SHA256.HashData(content));
+        var batchId = Derive(scope.CompanyId, "batch", $"{sha}\n{key}");
+        var payloadHash = PayloadHash(new { batchId, sha, fileName = (fileName ?? "").Trim() });
+        if (await FindReplayAsync(SubmitCommand, KeyHash(key), payloadHash, scope, cancellationToken) is { } replay)
+            return new(replay.View, true, replay.CorrelationId);
+        var analysis = await AnalyzeAsync(scope, fileName ?? "", content, cancellationToken, batchId);
+        if (!string.Equals(analysis.Preview.ContentSha256, expectedContentSha256, StringComparison.Ordinal))
+            throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.HashMismatch);
+        if (analysis.Preview.Issues.Count > 0)
+            throw new FinanceCreditLimitOpeningBatchException(422, FinanceCreditLimitOpeningBatchCodesV1.HasIssues,
+                analysis.Preview.Issues);
+        var answer = await StoreSubmissionAsync(scope, context, metadata, payloadHash, batchId, analysis, cancellationToken);
+        return new(answer.View, answer.Replayed, answer.CorrelationId);
+    }
+
+    public async Task<FinanceCreditLimitOpeningBatchDecisionOutcomeV1> DecideAsync(Guid batchId,
+        DecideFinanceCreditLimitOpeningBatchV1 request, FinanceContext context, CommandMetadata metadata,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var scope = await RequireCommandAsync(ErpPermissions.FinanceCreditLimitsApprove, context, metadata, cancellationToken);
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        if (!request.Approve && reason is null || reason?.Length > ReasonMaximumLength)
+            throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.ReasonRequired);
+        var keyHash = KeyHash(metadata.IdempotencyKey.Trim());
+        var payloadHash = PayloadHash(new { batchId, request.Approve, request.ExpectedVersion, request.ContentSha256, reason });
+        var stored = await FindReplayAsync(DecideCommand, keyHash, payloadHash, scope, cancellationToken);
+        if (stored is null)
+        {
+            if (request.Approve && await ReadBatchAsync(batchId, cancellationToken) is
+                    { Status: BatchSubmitted } waiting && waiting.Version == request.ExpectedVersion
+                && string.Equals(waiting.ContentSha256, request.ContentSha256, StringComparison.Ordinal)
+                && !string.Equals(waiting.SubmittedBy, scope.ActorId, StringComparison.Ordinal))
+            {
+                var stale = await InspectAsync(scope, await LinesAsync(batchId, cancellationToken), cancellationToken);
+                if (stale.Count > 0 && (await ReadBatchAsync(batchId, cancellationToken))?.Status == BatchSubmitted)
+                    throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.Stale,
+                        [.. stale.Select(block => new FinanceCreditLimitOpeningBatchIssueV1(block.LineNumber, block.Field, block.Code))]);
+            }
+
+            stored = await StoreDecisionAsync(scope, context, metadata, keyHash, payloadHash, batchId, request, reason,
+                cancellationToken);
+        }
+
+        if (stored.View.Status != FinanceCreditLimitOpeningBatchStatusesV1.Approved)
+            return new(new(stored.View, 0, 0), stored.Replayed, stored.CorrelationId);
+        await ApplyAsync(scope, context, metadata, batchId, cancellationToken);
+        var current = await ViewAsync(batchId, cancellationToken);
+        return new(new(current, current.AppliedLines, current.LineCount - current.ExcludedLines), stored.Replayed,
+            stored.CorrelationId);
+    }
+
+    public async Task<FinanceCreditLimitOpeningBatchViewV1> ReadAsync(Guid batchId, bool forDecision,
+        CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(Reader(forDecision), cancellationToken);
+        var view = await ViewAsync(batchId, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        return view;
+    }
+
+    public async Task<FinanceCreditLimitOpeningBatchLinesV1> ReadLinesAsync(Guid batchId, bool forDecision, int offset,
+        int limit, CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(Reader(forDecision), cancellationToken);
+        if (offset < 0 || limit is < 1 or > FinanceCreditLimitOpeningBatchFormatV1.MaximumLinesPerPage)
+            throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.PageInvalid);
+        var page = await LinePageAsync(batchId, offset, limit, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        return page;
+    }
+
+    public async Task<FinanceCreditLimitOpeningBatchQueueV1> ListForDecisionAsync(CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(ErpPermissions.FinanceCreditLimitsApprove, cancellationToken);
+        var items = await ListOpenAsync(FinanceCreditLimitOpeningBatchQueueV1.MaximumItems, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        return new(items);
+    }
+
+    /// <summary>
+    /// YOL-D55: the pending lines of an approved batch whose application has not completed, each with what blocks it now
+    /// (the approval's own checks). Any other batch is <see cref="FinanceCreditLimitOpeningBatchCodesV1.NotIncomplete"/>.
+    /// </summary>
+    public async Task<FinanceCreditLimitOpeningBatchPendingLinesV1> ReadPendingLinesAsync(Guid batchId,
+        CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(ErpPermissions.FinanceCreditLimitsApprove, cancellationToken);
+        var view = await ViewAsync(batchId, cancellationToken);
+        if (view.Status != FinanceCreditLimitOpeningBatchStatusesV1.Approved || view.AppliedLines + view.ExcludedLines >= view.LineCount)
+            throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.NotIncomplete);
+        var pending = await PendingLinesAsync(batchId, int.MaxValue, cancellationToken);
+        var blocks = await InspectAsync(scope, pending, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        return new(view.BatchId, view.Version, [.. pending.Select(line => new FinanceCreditLimitOpeningBatchPendingLineV1(
+            line.LineNumber, line.SourceSystem, line.SourceId, line.PartyCode, line.LegalName, line.CurrencyCode, line.AmountText,
+            [.. blocks.Where(block => block.LineNumber == line.LineNumber)
+                .Select(block => new FinanceCreditLimitOpeningBatchLineBlockV1(block.Field, block.Code))]))]);
+    }
+
+    /// <summary>
+    /// YOL-D55/YOL-D61: an approver, never the submitter, excludes blocked pending lines of an approved, incomplete batch
+    /// with a reason at the version and hash shown; the remaining lines are applied at once. A pending line nothing blocks
+    /// now is refused (<c>line_not_blocked</c>).
+    /// </summary>
+    public async Task<FinanceCreditLimitOpeningBatchDecisionOutcomeV1> ExcludeLinesAsync(Guid batchId,
+        ExcludeFinanceCreditLimitOpeningBatchLinesV1 request, FinanceContext context, CommandMetadata metadata,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var scope = await RequireCommandAsync(ErpPermissions.FinanceCreditLimitsApprove, context, metadata, cancellationToken);
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        if (reason is null || reason.Length > ReasonMaximumLength)
+            throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.ReasonRequired);
+        var numbers = request.LineNumbers ?? [];
+        if (numbers.Count == 0 || numbers.Distinct().Count() != numbers.Count)
+            throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.LinesRequired);
+        int[] ordered = [.. numbers.Order()];
+        var keyHash = KeyHash(metadata.IdempotencyKey.Trim());
+        var payloadHash = PayloadHash(new { batchId, request.ExpectedVersion, request.ContentSha256, Lines = ordered, reason });
+        var stored = await FindReplayAsync(ExcludeCommand, keyHash, payloadHash, scope, cancellationToken);
+        if (stored is null)
+        {
+            var blocked = new HashSet<int>();
+            if (await ReadBatchAsync(batchId, cancellationToken) is { Status: BatchApproved })
+                blocked.UnionWith((await InspectAsync(scope, await PendingLinesAsync(batchId, int.MaxValue, cancellationToken),
+                    cancellationToken)).Select(block => block.LineNumber));
+            stored = await StoreExclusionAsync(scope, context, metadata, keyHash, payloadHash, batchId, request, ordered, reason,
+                blocked, cancellationToken);
+        }
+
+        await ApplyAsync(scope, context, metadata, batchId, cancellationToken);
+        var current = await ViewAsync(batchId, cancellationToken);
+        return new(new(current, current.AppliedLines, current.LineCount - current.ExcludedLines), stored.Replayed,
+            stored.CorrelationId);
+    }
+
+    /// <summary>
+    /// Records the batch's pending lines (at most <see cref="FinanceCreditLimitOpeningBatchFormatV1.MaximumLinesPerApply"/>
+    /// per call), each in its own transaction. Lines the re-check blocks are skipped; when any remains blocked the first
+    /// block's code is kept on the batch (audited) and 409 <see cref="FinanceCreditLimitOpeningBatchCodesV1.ApplyRefused"/>
+    /// names the blocked lines. A completed run clears the code.
+    /// </summary>
+    private async Task ApplyAsync(Scope scope, FinanceContext context, CommandMetadata metadata, Guid batchId,
+        CancellationToken cancellationToken)
+    {
+        var pending = await PendingLinesAsync(batchId, FinanceCreditLimitOpeningBatchFormatV1.MaximumLinesPerApply,
+            cancellationToken);
+        var blocks = (await InspectAsync(scope, pending, cancellationToken)).ToList();
+        foreach (var line in pending.Where(line => blocks.All(block => block.LineNumber != line.LineNumber)))
+        {
+            await RequireStillAsync(scope, cancellationToken);
+            if (await RecordLineAsync(scope, context, metadata, batchId, line.LineNumber, cancellationToken) is { } refused)
+                blocks.Add(new(line.LineNumber, "*", refused));
+        }
+
+        await RequireStillAsync(scope, cancellationToken);
+        var first = blocks.OrderBy(block => block.LineNumber).FirstOrDefault();
+        await RecordApplyOutcomeAsync(scope, context, metadata, batchId, first?.Code, cancellationToken);
+        if (first is not null)
+            throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.ApplyRefused,
+                [.. blocks.OrderBy(block => block.LineNumber).ThenBy(block => block.Field, StringComparer.Ordinal)
+                    .Select(block => new FinanceCreditLimitOpeningBatchIssueV1(block.LineNumber, block.Field, block.Code))]);
+    }
+
+    /// <summary>
+    /// The approval's checks over stored lines: the account answers by its ERP code as the same active customer account,
+    /// the currency is still one of Settings' money currencies, and the account's limit revision is the one stored at
+    /// submission. A failing line is a block; an unavailable owner is 503.
+    /// </summary>
+    private async Task<IReadOnlyList<LineBlock>> InspectAsync(Scope scope, IReadOnlyList<FinanceCreditLimitOpeningBatchLineRow> lines,
+        CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0) return [];
+        var resolved = await ResolvePartiesAsync(scope, [.. lines.Select(line => line.PartyCode).Distinct(StringComparer.Ordinal)],
+            cancellationToken);
+        var candidates = await CurrencyCandidatesAsync(scope, cancellationToken);
+        var revisions = await AccountRevisionsAsync([.. lines.Select(line => line.CompanyAccountId).Distinct()], cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        var blocks = new List<LineBlock>();
+        foreach (var line in lines)
+        {
+            var matches = resolved.Where(answer => answer.Code == line.PartyCode && !answer.MatchedBySalesCode).ToArray();
+            var account = matches.SingleOrDefault(answer => answer.CompanyAccountId == line.CompanyAccountId);
+            var partyCode = account is null ? FinanceCreditLimitOpeningBatchCodesV1.PartyUnknown
+                : account.PartyId != line.PartyId ? FinanceCreditLimitOpeningBatchCodesV1.PartyUnknown
+                : !account.PartyIsActive ? FinanceCreditLimitOpeningBatchCodesV1.PartyInactive
+                : !account.AccountIsActive ? FinanceCreditLimitOpeningBatchCodesV1.AccountInactive
+                : !account.IsCustomer ? FinanceCreditLimitOpeningBatchCodesV1.PartyNotCustomer
+                : null;
+            if (partyCode is not null) blocks.Add(new(line.LineNumber, "partyCode", partyCode));
+            if (!candidates.Any(candidate => candidate.CurrencyId == line.CurrencyId))
+                blocks.Add(new(line.LineNumber, "currencyCode", FinanceCreditLimitOpeningBatchCodesV1.CurrencyUnknown));
+            if (revisions.GetValueOrDefault(line.CompanyAccountId) != line.BaseRevision)
+                blocks.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.LimitChanged));
+        }
+
+        return [.. blocks.OrderBy(block => block.LineNumber).ThenBy(block => block.Field, StringComparer.Ordinal)];
+    }
+
+    private async Task<Analysis> AnalyzeAsync(Scope scope, string fileName, byte[] content, CancellationToken cancellationToken,
+        Guid? batchId = null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var name = (fileName ?? "").Trim();
+        if (name.Length is 0 or > 260 || name.Any(char.IsControl))
+            throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.FileInvalid);
+        if (content.Length == 0) throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.Empty);
+        if (content.Length > FinanceCreditLimitOpeningBatchFormatV1.MaximumFileBytes)
+            throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.TooLarge);
+        var sha = Convert.ToHexStringLower(SHA256.HashData(content));
+        var id = batchId ?? Derive(scope.CompanyId, "batch", sha);
+        var rows = FinanceOpeningCsv.Parse(content)
+            ?? throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.FileInvalid);
+        if (rows.Count == 0 || !rows[0].SequenceEqual(FinanceCreditLimitOpeningBatchFormatV1.Columns, StringComparer.Ordinal))
+            throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.HeaderInvalid);
+        if (rows.Count == 1) throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.Empty);
+        if (rows.Count - 1 > FinanceCreditLimitOpeningBatchFormatV1.MaximumLines)
+            throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.TooLarge);
+
+        var issues = new List<FinanceCreditLimitOpeningBatchIssueV1>();
+        var warnings = new List<FinanceCreditLimitOpeningBatchWarningV1>();
+        var parsed = new List<ParsedLine>();
+        for (var index = 1; index < rows.Count; index++)
+        {
+            var lineNumber = index + 1;
+            var cells = rows[index];
+            if (cells.Count != FinanceCreditLimitOpeningBatchFormatV1.Columns.Count)
+            {
+                issues.Add(new(lineNumber, "*", FinanceCreditLimitOpeningBatchCodesV1.FileInvalid));
+                continue;
+            }
+
+            string Cell(int column) => cells[column].Trim();
+            var line = new ParsedLine(lineNumber, Cell(0), Cell(1), Cell(2), Cell(3), Cell(4));
+            Require(line.SourceSystem, "sourceSystem", SourceSystemMaximumLength);
+            Require(line.SourceId, "sourceId", SourceIdMaximumLength);
+            Require(line.PartyCode, "partyCode", CodeMaximumLength);
+            Require(line.CurrencyCode, "currencyCode", CodeMaximumLength);
+            if (line.Amount.Length == 0) issues.Add(new(lineNumber, "limitAmount", FinanceCreditLimitOpeningBatchCodesV1.Required));
+            else if (line.Amount.Length > AmountMaximumLength || !FinancePartyCreditLimitService.IsExactAmount(line.Amount))
+                issues.Add(new(lineNumber, "limitAmount", FinanceCreditLimitOpeningBatchCodesV1.AmountInvalid));
+            parsed.Add(line);
+
+            void Require(string value, string field, int maximum)
+            {
+                if (value.Length == 0) issues.Add(new(lineNumber, field, FinanceCreditLimitOpeningBatchCodesV1.Required));
+                else if (value.Length > maximum || value.Any(char.IsControl))
+                    issues.Add(new(lineNumber, field, FinanceCreditLimitOpeningBatchCodesV1.TooLong));
+            }
+        }
+
+        foreach (var duplicate in parsed.Where(line => line.SourceId.Length > 0)
+                     .GroupBy(line => (line.SourceSystem, line.SourceId)).Where(group => group.Count() > 1)
+                     .SelectMany(group => group.Skip(1)))
+            issues.Add(new(duplicate.LineNumber, "sourceId", FinanceCreditLimitOpeningBatchCodesV1.Duplicate));
+
+        var usable = parsed.Where(line => line.SourceSystem.Length is > 0 and <= SourceSystemMaximumLength
+            && line.SourceId.Length is > 0 and <= SourceIdMaximumLength).ToArray();
+        var loaded = await LoadedSourcesAsync([.. usable.Select(line => line.SourceId).Distinct(StringComparer.Ordinal)],
+            cancellationToken);
+        foreach (var line in usable.Where(line => loaded.Contains((line.SourceSystem, line.SourceId))))
+            issues.Add(new(line.LineNumber, "sourceId", FinanceCreditLimitOpeningBatchCodesV1.SourceLoaded));
+
+        var codes = parsed.Select(line => line.PartyCode).Where(code => code.Length is > 0 and <= CodeMaximumLength
+            && !code.Any(char.IsControl)).Distinct(StringComparer.Ordinal).ToArray();
+        var resolved = codes.Length == 0 ? [] : await ResolvePartiesAsync(scope, codes, cancellationToken);
+        var candidates = await CurrencyCandidatesAsync(scope, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+
+        var accepted = new List<(ParsedLine Line, FinanceOpeningPartyCodeV1 Account, Guid CurrencyId, string CurrencyCode)>();
+        foreach (var line in parsed)
+        {
+            FinanceOpeningPartyCodeV1? account = null;
+            if (line.PartyCode.Length > 0)
+            {
+                var matches = resolved.Where(answer => answer.Code == line.PartyCode)
+                    .DistinctBy(answer => answer.CompanyAccountId).ToArray();
+                if (matches.Length == 0) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyUnknown));
+                else if (matches.Length > 1) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyAmbiguous));
+                else if (!matches[0].PartyIsActive) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyInactive));
+                else if (!matches[0].AccountIsActive) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.AccountInactive));
+                else if (!matches[0].IsCustomer) issues.Add(new(line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyNotCustomer));
+                else account = matches[0];
+            }
+
+            Guid? currencyId = null;
+            if (line.CurrencyCode.Length > 0)
+            {
+                var currency = candidates.Where(candidate => string.Equals(candidate.Code, line.CurrencyCode, StringComparison.Ordinal))
+                    .DistinctBy(candidate => candidate.CurrencyId).ToArray();
+                if (currency.Length == 0) issues.Add(new(line.LineNumber, "currencyCode", FinanceCreditLimitOpeningBatchCodesV1.CurrencyUnknown));
+                else if (currency.Length > 1) issues.Add(new(line.LineNumber, "currencyCode", FinanceCreditLimitOpeningBatchCodesV1.CurrencyAmbiguous));
+                else currencyId = currency[0].CurrencyId;
+            }
+
+            if (account is not null && currencyId is { } found) accepted.Add((line, account, found, line.CurrencyCode));
+        }
+
+        foreach (var duplicate in accepted.GroupBy(item => item.Account.CompanyAccountId).Where(group => group.Count() > 1)
+                     .SelectMany(group => group.Skip(1)))
+            issues.Add(new(duplicate.Line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyDuplicate));
+        var held = await HeldAccountsAsync([.. accepted.Select(item => item.Account.CompanyAccountId).Distinct()], cancellationToken);
+        foreach (var item in accepted.Where(item => held.Contains(item.Account.CompanyAccountId)))
+            issues.Add(new(item.Line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyInOpenBatch));
+
+        var states = await AccountStatesAsync([.. accepted.Select(item => item.Account.CompanyAccountId).Distinct()], cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        var lines = new List<FinanceCreditLimitOpeningBatchLineRow>();
+        foreach (var (line, account, currencyId, currencyCode) in accepted)
+        {
+            var state = states.GetValueOrDefault(account.CompanyAccountId);
+            var lineWarnings = new List<string>();
+            string? previousCode = null, previousAmount = null;
+            if (account.MatchedBySalesCode) lineWarnings.Add(FinanceCreditLimitOpeningBatchCodesV1.MatchedBySalesCode);
+            if (state?.Effective is { Kind: FinancePartyCreditLimitService.SetKind } effective)
+            {
+                lineWarnings.Add(FinanceCreditLimitOpeningBatchCodesV1.LimitReplaced);
+                previousCode = candidates.FirstOrDefault(candidate => candidate.CurrencyId == effective.CurrencyId)?.Code ?? "?";
+                previousAmount = effective.AmountText;
+            }
+
+            if (state?.HasPending == true) lineWarnings.Add(FinanceCreditLimitOpeningBatchCodesV1.ProposalSuperseded);
+            warnings.AddRange(lineWarnings.Select(code => new FinanceCreditLimitOpeningBatchWarningV1(line.LineNumber, "partyCode", code)));
+            lines.Add(new FinanceCreditLimitOpeningBatchLineRow
+            {
+                CompanyId = scope.CompanyId, BatchId = id, LineNumber = line.LineNumber, SourceSystem = line.SourceSystem,
+                SourceId = line.SourceId, PartyCodeAsWritten = line.PartyCode, PartyCode = account.PartyCode,
+                LegalName = Truncate(account.LegalName, 300), PartyId = account.PartyId, CompanyAccountId = account.CompanyAccountId,
+                CurrencyId = currencyId, CurrencyCode = currencyCode, AmountText = line.Amount, BaseRevision = state?.Revision ?? 0,
+                PreviousCurrencyCode = previousAmount is null ? null : previousCode, PreviousAmountText = previousAmount,
+                Warnings = string.Join(',', lineWarnings), LimitId = Derive(id, "limit", line.LineNumber),
+            });
+        }
+
+        var totals = Totals(parsed.Where(line => issues.All(issue => issue.LineNumber != line.LineNumber || issue.Field != "limitAmount"))
+            .Where(line => line.CurrencyCode.Length > 0 && line.Amount.Length > 0)
+            .Select(line => (line.CurrencyCode, line.Amount)));
+        var preview = new FinanceCreditLimitOpeningBatchPreviewV1(name, sha, parsed.Count, totals,
+            [.. issues.OrderBy(issue => issue.LineNumber).ThenBy(issue => issue.Field, StringComparer.Ordinal)],
+            [.. warnings.OrderBy(warning => warning.LineNumber).ThenBy(warning => warning.Code, StringComparer.Ordinal)]);
+        return new Analysis(preview, lines);
+    }
+
+    /// <summary>Lines and the exact total per currency code (decimal sums of exact texts; codes in ordinal order).</summary>
+    internal static IReadOnlyList<FinanceCreditLimitOpeningBatchCurrencyTotalV1> Totals(IEnumerable<(string CurrencyCode, string Amount)> lines) =>
+        [.. lines.GroupBy(line => line.CurrencyCode, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new FinanceCreditLimitOpeningBatchCurrencyTotalV1(group.Key, group.Count(),
+                group.Aggregate(0m, (sum, line) => decimal.TryParse(line.Amount, NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var value) ? sum + value : sum).ToString(CultureInfo.InvariantCulture)))];
+
+    private async Task<IReadOnlyList<FinanceOpeningPartyCodeV1>> ResolvePartiesAsync(Scope scope, IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<FinanceOpeningPartyCodeV1> answer;
+        try
+        {
+            answer = await parties.ResolveAsync(codes, cancellationToken);
+        }
+        catch (FinanceCreditLimitOpeningBatchException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            await RequireStillAsync(scope, cancellationToken);
+            throw new FinanceCreditLimitOpeningBatchException(503, FinanceCreditLimitOpeningBatchCodesV1.OwnerUnavailable,
+                innerException: exception);
+        }
+
+        await RequireStillAsync(scope, cancellationToken);
+        return answer;
+    }
+
+    private async Task<IReadOnlyList<MoneyCurrencyCandidateV1>> CurrencyCandidatesAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<MoneyCurrencyCandidateV1> answer;
+        try
+        {
+            answer = MoneyCurrencyCandidatesV1.EnsureWellFormed(await currencies.GetMoneyCurrencyCandidatesAsync(cancellationToken));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            await RequireStillAsync(scope, cancellationToken);
+            throw new FinanceCreditLimitOpeningBatchException(503, FinanceCreditLimitOpeningBatchCodesV1.OwnerUnavailable,
+                innerException: exception);
+        }
+
+        await RequireStillAsync(scope, cancellationToken);
+        return answer;
+    }
+
+    /// <summary>A name-based identity (RFC 4122 version 5 layout over SHA-256) for a batch part.</summary>
+    internal static Guid Derive(Guid owner, string purpose, object part)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(
+            string.Create(CultureInfo.InvariantCulture, $"goymenerp.credit-limit-opening-batch.v1|{owner:N}|{purpose}|{part}")));
+        var guid = bytes[..16];
+        guid[6] = (byte)((guid[6] & 0x0F) | 0x50);
+        guid[8] = (byte)((guid[8] & 0x3F) | 0x80);
+        return new Guid(guid, bigEndian: true);
+    }
+
+    private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
+
+    private static string Reader(bool forDecision) =>
+        forDecision ? ErpPermissions.FinanceCreditLimitsApprove : ErpPermissions.FinanceCreditLimitsPropose;
+
+    private async Task<Scope> RequireCommandAsync(string permission, FinanceContext context, CommandMetadata metadata,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(metadata);
+        var scope = await RequireAsync(permission, cancellationToken);
+        if (context.CompanyId != scope.CompanyId || !string.Equals(context.ActorId, scope.ActorId, StringComparison.Ordinal))
+            throw new FinanceCreditLimitOpeningBatchException(403, "forbidden");
+        if (string.IsNullOrWhiteSpace(metadata.IdempotencyKey) || metadata.IdempotencyKey.Trim().Length > 128
+            || string.IsNullOrWhiteSpace(context.CorrelationId))
+            throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.ValidationFailed);
+        return scope;
+    }
+
+    private async Task<Scope> RequireAsync(string permission, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.UserId))
+            throw new FinanceCreditLimitOpeningBatchException(401, "unauthenticated");
+        if (!companyContext.IsResolved || companyContext.CompanyId == Guid.Empty || !currentUser.CanAccessCompany(companyContext.CompanyId))
+            throw new FinanceCreditLimitOpeningBatchException(403, "forbidden");
+        if (!ErpPermissions.IsKnown(permission))
+            throw new FinanceCreditLimitOpeningBatchException(503, FinanceCreditLimitOpeningBatchCodesV1.PermissionUnregistered);
+        var companyId = companyContext.CompanyId;
+        var actorId = currentUser.UserId;
+        var granted = await authority.RevalidatePermissionScopeAsync(permission, companyId, cancellationToken);
+        if (!granted.IsGranted || !granted.IsCompanyWide || !companyContext.IsResolved || companyContext.CompanyId != companyId
+            || !string.Equals(currentUser.UserId, actorId, StringComparison.Ordinal))
+            throw new FinanceCreditLimitOpeningBatchException(403, "forbidden");
+        return new Scope(companyId, actorId, [.. granted.RoleCodes.Order(StringComparer.Ordinal)], permission);
+    }
+
+    private async Task RequireStillAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        var current = await RequireAsync(scope.Permission, cancellationToken);
+        if (current.CompanyId != scope.CompanyId || !string.Equals(current.ActorId, scope.ActorId, StringComparison.Ordinal))
+            throw new FinanceCreditLimitOpeningBatchException(403, "forbidden");
+    }
+
+    private sealed record Scope(Guid CompanyId, string ActorId, IReadOnlyCollection<string> RoleCodes, string Permission);
+
+    private sealed record ParsedLine(int LineNumber, string SourceSystem, string SourceId, string PartyCode, string CurrencyCode,
+        string Amount);
+
+    private sealed record Analysis(FinanceCreditLimitOpeningBatchPreviewV1 Preview, IReadOnlyList<FinanceCreditLimitOpeningBatchLineRow> Lines);
+
+    private sealed record LineBlock(int LineNumber, string Field, string Code);
+}
