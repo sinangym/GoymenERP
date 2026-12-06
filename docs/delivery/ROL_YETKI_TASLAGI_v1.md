@@ -1,6 +1,6 @@
 # Rol–Yetki Taslağı v1.4.4 (bütün modüller)
 
-- **Durum:** TASLAK v1.4.4 (ROL-D31–ROL-D38 yansıtıldı) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
+- **Durum:** TASLAK v1.4.4 (ROL-D31–ROL-D38 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_ROL_YETKI.md`) ve Y-01–Y-05 cevaplarıyla (ROL-D21–ROL-D23, AI-D36,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_EK_SORULAR.md`) güncellendi. Bu belge **karar değildir**; yeni karar kimliği
   üretmez, `KARAR_SICILI.md`'yi, `docs/decisions/**`'ı, seed'i, manifesti veya kodu değiştirmez.
@@ -207,7 +207,7 @@ GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının y
 |---|---|
 | `organization.companies.open` | Critical; şirket açma grup düzeyinde insan kararıdır (KIM-D21/KIM-D56). Aday yok. |
 | `identity.company-setup.first-admin.assign` | KIM-D56: ilk Admin seçimi açık ve insan sahipli; rol paketine konmaz. |
-| `identity.access.approve`, `identity.roles.manage` | Critical. Aday: Sistem Yöneticisi (ROL-D17 geçici istisna: aynı kişi ikisini de yapabilir; kabul edildi). |
+| `identity.access.approve`, `identity.roles.manage` | Critical. Aday: Sistem Yöneticisi (ROL-D17 geçici istisna: aynı kişi ikisini de yapabilir; kabul edildi). GM ve SYS aynı kişideyse erişim onayı SYS yedeğindedir, rol yönetimi GM+SYS kişisinde kalır (ROL-D34). |
 | `identity.audit.read`, `identity.assignments.read`, `platform.security-events.read` | Critical. Aday: Sistem Yöneticisi. Denetçiye erişim yok (ROL-D13). |
 | `finance.bank-account.propose` / `.approve` | Critical. Aday: Finans önerir, Finans Müdürü onaylar; öneren ödeme onaylamamalı (SoD-08). |
 | `finance.cash-account.*` (6 ad: öner/onayla, pasifleştir, yeniden etkinleştir) | Critical. Aday: Finans önerir, Finans Müdürü onaylar. |

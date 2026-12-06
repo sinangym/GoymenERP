@@ -1125,9 +1125,9 @@
       ],
       "source_row": 686,
       "preparer_proposal": "DEPO",
-      "approver_proposal": "ALMM, GM",
+      "approver_proposal": "ALMM, OPM, GM",
       "duration_cell": "2 iş günü",
-      "decision_note": "ÖNERİ. Kabulü kaydeden onaylayamaz.",
+      "decision_note": "KARARLI (ROL-D36: OPM de onaylar). Kabulü kaydeden onaylayamaz.",
       "candidate_inbox_sources": [],
       "candidate_tests": [
         "tests/GoymenERP.Api.IntegrationTests/PurchasingPermissionAndShellRegistrationTests.cs:39",

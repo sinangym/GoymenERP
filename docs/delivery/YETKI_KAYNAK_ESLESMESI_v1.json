@@ -6724,7 +6724,7 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "P2-b (YOL-D51): registered only; no role proposal or grant."
+      "notes": "P2-b (YOL-D51): role proposal GM K per ROL-D32 (draft v1.4.4); no grant."
     },
     {
       "permission": "inventory.average-cost.read",
@@ -15653,7 +15653,7 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "P2-c (YOL-D51): registered only; no role proposal or grant. Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+      "notes": "P2-c (YOL-D51): role proposal GM K per ROL-D32 (draft v1.4.4); no grant. Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
     },
     {
       "permission": "counterparty.accounts.integration-code.update",
@@ -15716,7 +15716,7 @@
       },
       "semantic_authorization": "NOT_VERIFIED",
       "sensitive_field_behavior": "OWNER_REVIEW_REQUIRED",
-      "notes": "P2-c2 (KIM-D72): registered only; no role proposal or grant. Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
+      "notes": "P2-c2 (KIM-D72): role proposal MUH + and MUHM + per ROL-D31 (draft v1.4.4); no grant. Lexical navigation only: a reference is not proof of an endpoint guard, grant or effective user access."
     },
     {
       "permission": "work.delegations.manage",
