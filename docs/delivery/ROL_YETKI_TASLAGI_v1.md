@@ -1,6 +1,6 @@
 # Rol–Yetki Taslağı v1.4.4 (bütün modüller)
 
-- **Durum:** TASLAK v1.4.4 (ROL-D31–ROL-D38 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
+- **Durum:** TASLAK v1.4.4 (ROL-D31–ROL-D38 ve FNS-D151 yansıtıldı; ROL-D40–ROL-D42 anıldı, rol içeriğini değiştirmez) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_ROL_YETKI.md`) ve Y-01–Y-05 cevaplarıyla (ROL-D21–ROL-D23, AI-D36,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_EK_SORULAR.md`) güncellendi. Bu belge **karar değildir**; yeni karar kimliği
   üretmez, `KARAR_SICILI.md`'yi, `docs/decisions/**`'ı, seed'i, manifesti veya kodu değiştirmez.
@@ -34,6 +34,11 @@ seed veya grant değişmez, atama insan kapısıdır (ROL-D30).
   `YOK` → `KARARLI`.
 - ROL-D40–ROL-D42 rol içeriğini değiştirmez: ROL-D41'deki açılış dosyası hazırlayıcı/onaycıları mevcut önerilerle
   karşılanır; ROL-D40 acil erişim akışı, ROL-D42 giriş politikasıdır.
+- **FNS-D151** (`docs/decisions/SINAN_KARARLARI_2026-12-06_ACILIS_HAZIRLIK.md`): hesap eşleme tablosunu Muhasebe
+  (MUH) hazırlar, Muhasebe Müdürü (MUHM) etkinleştirir. Hücreler değişmedi; `accounting.posting-mappings.activate`
+  durumu `ÖNERİ` → `KARARLI` (MUHM, GM yedek ROL-D3), `accounting.posting-mappings.prepare` durumu `ÖNERİ` → `KISMEN`
+  (MUH kararlı, MUHM öneri uzantısı). §3.1 akış 52 notu `KARARLI (FNS-D151)` oldu. Durum dağılımı yeniden sayıldı.
+  Grant yoktur (ROL-D30).
 
 ## 29 Kasım 2026 hizmet kabul kontrolü eki
 
@@ -147,7 +152,7 @@ da gerekçedeki ek koşul) · `IK` = Critical; taslak vermez, bu rol yalnız ins
 kararlı çekirdek + öneri uzantısı. **ÖNERİ** = kararlarda persona kümesi yok. **IK** = Critical, insan kapısı. **YOK** =
 hiçbir role önerilmez.
 
-**Özet sayılar (v1.4.4, CSV'den sayıldı):** 319 izinden **299**'u en az bir role önerildi (`+` veya `K`); **20**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 98 · KISMEN 12 · YOK 3 · ÖNERİ 190. Atama yapılmadı.
+**Özet sayılar (v1.4.4, CSV'den sayıldı):** 319 izinden **299**'u en az bir role önerildi (`+` veya `K`); **20**'si hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 99 · KISMEN 13 · YOK 3 · ÖNERİ 188. Atama yapılmadı.
 
 ## 1. Standart roller
 
@@ -529,9 +534,9 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `accounting.approved-source-catalog.prepare` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Kaynak kataloğu hazırlığı. |
 | `accounting.approved-source-catalog.activate` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | ÖNERİ | Hazırlayan ≠ etkinleştiren. |
 | `accounting.posting-mappings.read` | + | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Hesap eşleme okuması. |
-| `accounting.posting-mappings.prepare` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Eşleme hazırlığı. |
+| `accounting.posting-mappings.prepare` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | KISMEN | FNS-D151: eşleme tablosunu Muhasebe (MUH) hazırlar; MUHM hücresi öneri uzantısı. Hazırlayan etkinleştiremez. |
 | `accounting.fiscal-classifications.manage` | · | · | · | · | · | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | ROL-D26/ALS-D132: kesinleşmemiş mali kullanım miktar payları; fiş onayı, eşleme yayımı veya stok değerleme vermez. |
-| `accounting.posting-mappings.activate` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | ÖNERİ | Hazırlayan ≠ etkinleştiren. |
+| `accounting.posting-mappings.activate` | K | · | · | · | · | · | · | · | · | · | · | · | · | · | K | · | KARARLI | FNS-D151: Muhasebe Müdürü (MUHM) etkinleştirir, GM yedek (ROL-D3); hazırlayan etkinleştiremez. |
 | `accounting.account-plan.read` | + | · | · | · | · | · | · | · | · | · | · | + | + | + | + | · | ÖNERİ | Hesap planı okuması. |
 | `accounting.periods.reopen` | + | · | · | · | · | · | · | · | · | · | · | · | · | · | · | · | KARARLI | ROL-D12: dönem yeniden açma ayrı izin, yalnız GM (§3.1 akış 48'in kayıtlı adı). ROL-D24 kapsamında değil; tren-2'de kayıtlı bulunduğu için v1.4'te eklendi. |
 
@@ -720,7 +725,7 @@ zincirleme devredilmez, Sistem Yöneticisi vekil olamaz (YOL-D17, ROL-D4).
 | 49 | Normal fiş taslağı | `accounting.normal-journal.draft.approve` | MUH | MUHM, GM | 2 iş günü | ÖNERİ; KLN-D17. |
 | 50 | Fiş ters kaydı | `accounting.journal.reverse.approve` | MUH | MUHM, GM | 2 iş günü | ÖNERİ. |
 | 51 | Onaylı kaynak kataloğu | `accounting.approved-source-catalog.activate` | MUH | MUHM, GM | 2 iş günü | ÖNERİ. |
-| 52 | Hesap eşleme etkinleştirme | `accounting.posting-mappings.activate` | MUH | MUHM, GM | 2 iş günü | ÖNERİ. |
+| 52 | Hesap eşleme etkinleştirme | `accounting.posting-mappings.activate` | MUH | MUHM, GM | 2 iş günü | KARARLI (FNS-D151). Mali müşavir onayı sistem dışındadır. |
 | 53 | Üretim maliyet farkı | doğrulanmadı | sistem | ÖNERİ: MUHM, GM | 2 iş günü | — |
 | 54 | Fatura satırı SMM düzeltmesi | doğrulanmadı | MUH | ÖNERİ: MUHM, GM | 2 iş günü | — |
 | 55 | Stok maliyet teklifleri | doğrulanmadı | sistem, MUH | ÖNERİ: MUHM, GM | 2 iş günü | — |

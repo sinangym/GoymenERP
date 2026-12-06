@@ -225,9 +225,9 @@ accounting.journal.reverse.approve,accounting,hayır,evet,K,,,,,,,,,,,,,,K,,ÖNE
 accounting.approved-source-catalog.prepare,accounting,hayır,evet,,,,,,,,,,,,,,+,+,,ÖNERİ,Kaynak kataloğu hazırlığı.
 accounting.approved-source-catalog.activate,accounting,hayır,evet,K,,,,,,,,,,,,,,K,,ÖNERİ,Hazırlayan ≠ etkinleştiren.
 accounting.posting-mappings.read,accounting,hayır,evet,+,,,,,,,,,,,,,+,+,,ÖNERİ,Hesap eşleme okuması.
-accounting.posting-mappings.prepare,accounting,hayır,evet,,,,,,,,,,,,,,+,+,,ÖNERİ,Eşleme hazırlığı.
+accounting.posting-mappings.prepare,accounting,hayır,evet,,,,,,,,,,,,,,+,+,,KISMEN,"FNS-D151: eşleme tablosunu Muhasebe (MUH) hazırlar; MUHM hücresi öneri uzantısı. Hazırlayan etkinleştiremez."
 accounting.fiscal-classifications.manage,accounting,hayır,evet,,,,,,,,,,,,,,+,+,,ÖNERİ,ROL-D26/ALS-D132: kesinleşmemiş mali kullanım miktar payları; fiş onayı ve eşleme yayımı vermez.
-accounting.posting-mappings.activate,accounting,hayır,evet,K,,,,,,,,,,,,,,K,,ÖNERİ,Hazırlayan ≠ etkinleştiren.
+accounting.posting-mappings.activate,accounting,hayır,evet,K,,,,,,,,,,,,,,K,,KARARLI,"FNS-D151: Muhasebe Müdürü (MUHM) etkinleştirir, GM yedek (ROL-D3); hazırlayan etkinleştiremez."
 accounting.account-plan.read,accounting,hayır,evet,+,,,,,,,,,,,+,+,+,+,,ÖNERİ,Hesap planı okuması.
 settings.sales-discount-limits.manage,settings,hayır,evet,+,,,,,,,,,,,,,,,+,KARARLI,ROL-D19 sonucu (Y-02): GM + Sistem Yöneticisi; Satış Müdürü almaz (SAT-D65).
 settings.tax-master.manage,settings,hayır,evet,+,,,,,,,,,,,,,,+,,KARARLI,"SAT-D145, SAT-D188."
