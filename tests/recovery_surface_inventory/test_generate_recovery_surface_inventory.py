@@ -792,7 +792,8 @@ class RecoverySurfaceInventoryTests(unittest.TestCase):
         discovered = generator._discover_idempotency_key_tables(self.snapshot)
         self.assertEqual(generator.EXPECTED_IDEMPOTENCY_KEY_TABLES, discovered)
         # The source-bound SupplierConfirmations ledger adds one replay store; Audit remains metadata only.
-        self.assertEqual(56, len(discovered))
+        # YOL-D76: +1 CreditLimitOpeningBatchCommands.
+        self.assertEqual(57, len(discovered))
         replay_tables = set(generator._discover_replay_enforcement_tables(self.snapshot))
         specified = {
             (spec.schema, spec.table)
