@@ -135,7 +135,8 @@ public static class FinanceCreditLimitOpeningBatchCodesV1
 
     /// <summary>
     /// Sinan, 6 Aralık 2026: a 0 limit means "limit not set". The line is kept in the batch for the approver to see, but it
-    /// records nothing; a shipment with open risk goes to the exception approval (FNS-D30, CreditLimitNotSet).
+    /// records nothing; every definite shipment of such a customer then needs a one-shipment exception approval (FNS-D30,
+    /// CreditLimitNotSet).
     /// </summary>
     public const string LimitZeroNotRecorded = "limit_zero_not_recorded";
 

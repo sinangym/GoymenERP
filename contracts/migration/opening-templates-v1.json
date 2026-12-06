@@ -729,7 +729,7 @@
           "name": "creditLimit",
           "type": "decimal(≥0, en çok 2 ondalık)",
           "required": true,
-          "description": "Limit tutarı, kendi para biriminde; dönüştürülmez. 0 = limit tanımsız: satır partide görünür, kayıt yazılmaz; açık riskli sevk istisna onayına gider (Sinan 6 Aralık 2026, FNS-D30)."
+          "description": "Limit tutarı, kendi para biriminde; dönüştürülmez. 0 = limit tanımsız: satır partide görünür, kayıt yazılmaz; limiti tanımsız müşterinin her kesin sevki tek sevklik istisna onayı ister (Sinan 6 Aralık 2026, FNS-D30). Sık sevk yapılan müşterilere açılıştan önce pozitif limit yazılır."
         },
         {
           "name": "belirleyen",
