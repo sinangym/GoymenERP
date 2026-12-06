@@ -59,10 +59,12 @@ public sealed class FinanceCreditLimitOpeningBatchFormatTests
         Assert.Equal(zero, FinanceCreditLimitOpeningBatchService.IsZeroAmount(amount));
 
     [Fact]
-    public void Totals_are_exact_sums_per_currency_in_ordinal_order()
+    public void Totals_are_exact_sums_per_currency_in_ordinal_order_without_decimal_overflow()
     {
-        var totals = FinanceCreditLimitOpeningBatchService.Totals([("TRY", "1500.50"), ("EUR", "10"), ("TRY", "0.25")]);
-        Assert.Equal([("EUR", 1, "10"), ("TRY", 2, "1500.75")], totals.Select(total => (total.CurrencyCode, total.Lines, total.TotalLimit)));
+        var huge = "79228162514264337593543950335";
+        var totals = FinanceCreditLimitOpeningBatchService.Totals([("TRY", "1500.50"), ("EUR", "10"), ("TRY", "0.25"), ("USD", huge), ("USD", huge)]);
+        Assert.Equal([("EUR", 1, "10"), ("TRY", 2, "1500.75"), ("USD", 2, "158456325028528675187087900670")],
+            totals.Select(total => (total.CurrencyCode, total.Lines, total.TotalLimit)));
     }
 
     [Fact]
