@@ -203,8 +203,8 @@ purchasing.orders.cancel,purchasing,hayır,evet,+,,,,+,,,,,,,,,,,,KARARLI,ALS-D6
 purchasing.orders.price.read,purchasing,hayır,evet,+,+,,+,+,,,,,,,,,+,+,,KARARLI,ALS-D70; Depo/Sevk görmez; Satış Müdürü verilmez (EK11 yorumu).
 purchasing.orders.revise,purchasing,hayır,evet,,,,+,+,,,,,,,,,,,,ÖNERİ,Revizyonu hazırlayan; yeniden onay ister.
 purchasing.orders.close,purchasing,hayır,evet,+,,,,+,,,,,,,,,,,,ÖNERİ,Kapatma onaycılarda (ALS-D66 benzetmesi).
-purchasing.goods-receipts.approve-variance,purchasing,hayır,evet,K,,,,K,,,,,,,,,,,,ÖNERİ,Mal kabul farkı; kabulü kaydeden onaylayamaz.
-purchasing.goods-receipts.approve-overdelivery,purchasing,hayır,evet,K,,,,K,,,,,,,,,,,,ÖNERİ,Fazla teslim; kabulü kaydeden onaylayamaz.
+purchasing.goods-receipts.approve-variance,purchasing,hayır,evet,K,,,,K,K,,,,,,,,,,,KARARLI,Mal kabul farkı. ROL-D36: OPM de onaylar; kabulü kaydeden onaylayamaz.
+purchasing.goods-receipts.approve-overdelivery,purchasing,hayır,evet,K,,,,K,K,,,,,,,,,,,KARARLI,Fazla teslim. ROL-D36: OPM de onaylar; kabulü kaydeden onaylayamaz.
 purchasing.future-allocation.release,purchasing,hayır,evet,+,,,,+,,,,,,,,,,,,ÖNERİ,F017 ayırma bırakma.
 purchasing.supplier-returns.record,purchasing,hayır,evet,,,,+,+,,,,,,,,,,,,ÖNERİ,Tedarikçi iadesini satınalma hazırlar.
 purchasing.invoices.read,purchasing,hayır,evet,+,,,+,+,,,,,,,,,+,+,,ÖNERİ,Alış faturası okuması.

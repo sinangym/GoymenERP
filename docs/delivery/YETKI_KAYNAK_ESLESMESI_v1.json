@@ -8266,9 +8266,10 @@
       "company_wide_only": true,
       "role_proposals": {
         "GM": "K",
-        "ALMM": "K"
+        "ALMM": "K",
+        "OPM": "K"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 0,
@@ -8307,9 +8308,10 @@
       "company_wide_only": true,
       "role_proposals": {
         "GM": "K",
-        "ALMM": "K"
+        "ALMM": "K",
+        "OPM": "K"
       },
-      "proposal_status": "ÖNERİ",
+      "proposal_status": "KARARLI",
       "evidence": {
         "backend": {
           "occurrences": 0,

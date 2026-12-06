@@ -1,6 +1,6 @@
-# Rol–Yetki Taslağı v1.4.3 (bütün modüller)
+# Rol–Yetki Taslağı v1.4.4 (bütün modüller)
 
-- **Durum:** TASLAK v1.4.3 (WP3: ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
+- **Durum:** TASLAK v1.4.4 (ROL-D33–ROL-D38 yansıtıldı) (v1.4.3: WP3, ROL-D27 yönetim izni önerisi eklendi) (v1.4.1: ROL-D25 banka ekstresi izinleri, §2.4; v1.4: ROL-D24 izin → rol önerileri eklendi, §2.4; v1.3: yeni kayıtlı 5 izin öneri olarak eklendi, plan D12 / WP16). Sinan'ın S-01–S-20 cevaplarıyla (ROL-D1–ROL-D20,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_ROL_YETKI.md`) ve Y-01–Y-05 cevaplarıyla (ROL-D21–ROL-D23, AI-D36,
   `docs/decisions/SINAN_KARARLARI_2026-11-22_EK_SORULAR.md`) güncellendi. Bu belge **karar değildir**; yeni karar kimliği
   üretmez, `KARAR_SICILI.md`'yi, `docs/decisions/**`'ı, seed'i, manifesti veya kodu değiştirmez.
@@ -10,6 +10,24 @@
   kişi listesiyle Sinan'a yeniden sunulur (ROL kararları "Sınırlar").
 - **Makine-okunur eş:** [`ROL_YETKI_TASLAGI_v1.csv`](ROL_YETKI_TASLAGI_v1.csv) — her izin için bir satır; §2.3 matrisi o
   dosyadan üretilmiştir. Çelişki olursa CSV'deki hücre esas alınır ve belge yeniden üretilir.
+
+## v1.4.4 değişiklik özeti (6 Aralık 2026)
+
+Dayanak: `docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA.md` (ROL-D33–ROL-D39) ve
+`docs/decisions/SINAN_KARARLARI_2026-12-06_ROL_ATAMA_EK1.md` (ROL-D40–ROL-D42). Hücreler yine **öneri**dir; hiçbir rol,
+seed veya grant değişmez, atama insan kapısıdır (ROL-D30).
+
+- **ROL-D36:** `purchasing.goods-receipts.approve-variance` ve `purchasing.goods-receipts.approve-overdelivery`
+  satırlarında Operasyon Müdürü (OPM) sütununa `K` eklendi (GM ve Satınalma Müdürü önerisi sürer); kabulü kaydeden
+  onaylayamaz. İki satırın durumu `ÖNERİ` → `KARARLI` (persona kümesi ROL-D36'da yazılı). §3.1 akış 15'te OPM
+  önerilen onaylayanlara eklendi.
+- **§3.2:** SoD-01'e ROL-D33/ROL-D34 notu (GM + SYS birleşimi kabul edildi; erişim onayı SYS yedeğinde); SoD-15'e
+  ROL-D38 notu (Satınalma + Depo ve Satış/Satınalma Müdürü + Finans Müdürü birleşimi bilerek kabul edildi).
+- **§1:** GM ve SYS satırlarına ROL-D33/ROL-D35 (GM) ve ROL-D33/ROL-D34 (SYS) kısa referansı.
+- **Sayılar:** §0 özet sayıları ve §2.1 rol özeti CSV'den yeniden sayıldı (319 izin; OPM 72 öneri, 18 koşullu).
+  §2.2 listesi bu sürümde yeniden üretilmedi.
+- ROL-D40–ROL-D42 rol içeriğini değiştirmez: ROL-D41'deki açılış dosyası hazırlayıcı/onaycıları mevcut önerilerle
+  karşılanır; ROL-D40 acil erişim akışı, ROL-D42 giriş politikasıdır.
 
 ## 29 Kasım 2026 hizmet kabul kontrolü eki
 
@@ -107,7 +125,7 @@ atanmaz, seed değişmez. ROL-D21–ROL-D23 v1.2'de yansıtılmıştı; v1.3'te 
 
 | Kaynak | Ne alındı |
 |---|---|
-| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **311** (tren-2 `All` kümesi 311; **17 Critical**; 296 yalnız şirket geneli — CSV sütunu) |
+| `src/backend/BuildingBlocks/GoymenERP.BuildingBlocks/Security/ErpPermissions.cs` | Bütün izin sabitleri: **319** (`All` kümesi 319; **17 Critical**; 304 yalnız şirket geneli — CSV sütunu; v1.4.4'te CSV'den yeniden sayıldı) |
 | `src/backend/GoymenERP.Api/Seed/identity-seed.json` | Mevcut 5 sistem rolü (§6) |
 | `docs/security/PERSONA_GRANT_MATRISI_KARTI_v0.md` | Kararlı persona eşlemeleri (SAT-D141…D205, SAT-D187…D197, ALS-D53…D73, K4) |
 | `docs/delivery/SATIS_ROL_YETKI_ONERISI_v1.md` | Satış önerisi (SAT-D230 ile onaylı satırlar) |
@@ -123,7 +141,7 @@ da gerekçedeki ek koşul) · `IK` = Critical; taslak vermez, bu rol yalnız ins
 kararlı çekirdek + öneri uzantısı. **ÖNERİ** = kararlarda persona kümesi yok. **IK** = Critical, insan kapısı. **YOK** =
 hiçbir role önerilmez.
 
-**Özet sayılar (v1.4.2):** 311 izinden **293**'ü en az bir role önerildi; **18**'i hiçbir role önerilmedi. Durum dağılımı: IK 16 · KARARLI 93 · KISMEN 12 · YOK 2 · ÖNERİ 188. Atama yapılmadı.
+**Özet sayılar (v1.4.4, CSV'den sayıldı):** 319 izinden **296**'sı en az bir role önerildi (`+` veya `K`); **23**'ü hiçbir role önerilmedi (16'sı yalnız `IK` adayı taşır). Durum dağılımı: IK 16 · KARARLI 95 · KISMEN 12 · YOK 6 · ÖNERİ 190. Atama yapılmadı.
 
 ## 1. Standart roller
 
@@ -133,7 +151,7 @@ bazında** atanır (§4).
 
 | Kod | Rol | Kararlardaki karşılığı | İş tanımı | Durum |
 |---|---|---|---|---|
-| GM | Genel Müdür | SAT-D187/D188/D190, ROL-D3/D4 | Bütün modüllerde müdür onaylarının **yedek ve yükseltme** onaycısıdır (ROL-D3); kendi alanı olmayan organizasyon ve sistem dışı politika onaylarını verir. Finansta yalnız onaylar (SAT-D197). Kullanıcı/rol/sistem ayarı yönetmez (SAT-D190). Vekili ilgili izne sahip modül müdürüdür (ROL-D4). | KARARLI |
+| GM | Genel Müdür | SAT-D187/D188/D190, ROL-D3/D4, ROL-D33/D35 | Bütün modüllerde müdür onaylarının **yedek ve yükseltme** onaycısıdır (ROL-D3); kendi alanı olmayan organizasyon ve sistem dışı politika onaylarını verir. Finansta yalnız onaylar (SAT-D197). Kullanıcı/rol/sistem ayarı yönetmez (SAT-D190). Vekili ilgili izne sahip modül müdürüdür (ROL-D4). GDC ilk paketinde GM kişisi SYS rolünü de taşır; SAT-D190 bu kişiye uygulanmaz (ROL-D33). GM bütün müdür rollerinin yalnız onaylarda üst yedeğidir; müdür rolü ayrıca verilmez (ROL-D35). | KARARLI |
 | SAT | Satış Temsilcisi | Satış Uzmanı (SAT-D141) + Satış Destek (ROL-D2) | Teklif, talep ve sipariş taslağı hazırlar, fiyat ve başlık yazar, kaynak planı girer, alış talebi/siparişi açabilir. Sipariş onaylamaz; kendi talebi dışındaki risk istisnasını ve kendi sevki dışındaki fazla teslimi onaylayabilir (SAT-D153/D216). Fatura kesmez (SAT-D202). | KARARLI |
 | SATM | Satış Müdürü | SAT-D187/D188, ROL-D7/D14/D18/D21 | Satış siparişini, fiyat/iskonto istisnalarını, iptal ve zorla kapatmayı onaylar; fiyat listesini hazırlar ve yayımlar (ROL-D18); irsaliyeyi onaylayabilir (ROL-D14); kredi limiti ve cari ekstreyi okur (ROL-D7); satış marjını görür (ROL-D21); teklif politikası ve teslim toleransını yönetir. Onay eşiklerini belirlemez (ROL-D19). | KARARLI |
 | ALM | Satınalma | Satın Alma Uzmanı (ALS-D53) | Alış talebi ve siparişini hazırlar, revize eder, kendi talebini geri çeker, tedarikçi iadesini hazırlar. Onaylamaz. | KARARLI |
@@ -148,7 +166,7 @@ bazında** atanır (§4).
 | FINM | Finans Müdürü | SAT-D196 | Finans işlemlerini onaylar; banka CSV eşlemesi, teminat türleri, finans açılış dönemi, finans politika taslağı. Oluşturmaz. | KARARLI |
 | MUH | Muhasebe | SAT-D142, ROL-D8 | Satışta her şeyi görür; faturayı hazırlar, keser, eşleştirir, kesinleştirir; vergi ayarı önerir; cari e-belge; fiş taslağı ve ters kayıt önerir; dönem ve yevmiyeyi salt okur (ROL-D8). | KARARLI |
 | MUHM | Muhasebe Müdürü | SAT-D187/D188/D192, ROL-D1/D10 | Dönem, fiş, hesap eşleme/katalog etkinleştirme; gelen fatura farkı onayı (ROL-D10); vergi ana verisi, kalem tipi, kur düzeltmesi; cari kart yönetimi (SAT-D192). | KARARLI |
-| SYS | Sistem Yöneticisi | ROL-D6, ROL-D17, ROL-D22, ROL-D23 | Yalnız sistem yönetimi ve acil durum: kullanıcı yönetimi, kurulum ana verisi (organizasyon), sistem ayarları (giriş sınırı, görev ayrılığı, saklama, birim/para profili, numara serileri, referans listeleri), satış eşik/limit ayarı (ROL-D19), kritik politika yayımı (ROL-D22). Acil durum yetkisi kalıcı izin değil, süreli/gerekçeli/başka yetkilinin onayladığı ve süresi bitince kalkan atamadır (ROL-D23). Şimdilik rol kurgulama + erişim onayı adayıdır (ROL-D17, Critical, insan kapısı). İş onayı/kaydı yok. | KARARLI |
+| SYS | Sistem Yöneticisi | ROL-D6, ROL-D17, ROL-D22, ROL-D23, ROL-D33/D34 | Yalnız sistem yönetimi ve acil durum: kullanıcı yönetimi, kurulum ana verisi (organizasyon), sistem ayarları (giriş sınırı, görev ayrılığı, saklama, birim/para profili, numara serileri, referans listeleri), satış eşik/limit ayarı (ROL-D19), kritik politika yayımı (ROL-D22). Acil durum yetkisi kalıcı izin değil, süreli/gerekçeli/başka yetkilinin onayladığı ve süresi bitince kalkan atamadır (ROL-D23). Şimdilik rol kurgulama + erişim onayı adayıdır (ROL-D17, Critical, insan kapısı). GDC ilk paketinde SYS sahibi GM kişisidir; erişim onayı (`identity.access.approve`) bu kişiye değil SYS yedeğine önerilir (ROL-D33/D34). İş onayı/kaydı yok. | KARARLI |
 
 **Kaldırılan:** Salt Okunur Denetçi (v1'de DEN) — ROL-D13 gereği sisteme erişim verilmez; denetçi paketi dışa aktarılır.
 
@@ -158,12 +176,12 @@ bazında** atanır (§4).
 
 | Rol | Önerilen izin | Bunların koşullu (`K`) olanı |
 |---|---|---|
-| GM | 199 (+3 `IK` adayı) | 45 |
+| GM | 200 (+3 `IK` adayı) | 45 |
 | SAT | 55 | 3 |
 | SATM | 77 | 10 |
 | ALM | 28 | 0 |
-| ALMM | 39 | 4 |
-| OPM | 70 | 16 |
+| ALMM | 40 | 4 |
+| OPM | 72 | 18 |
 | DEPO | 52 | 0 |
 | KNT | 23 | 0 |
 | UPL | 42 | 0 |
@@ -171,9 +189,9 @@ bazında** atanır (§4).
 | KAL | 17 | 0 |
 | FIN | 61 (+4 `IK` adayı) | 0 |
 | FINM | 48 (+6 `IK` adayı) | 7 |
-| MUH | 64 | 1 |
-| MUHM | 96 (+1 `IK` adayı) | 9 |
-| SYS | 34 (+5 `IK` adayı) | 0 |
+| MUH | 65 | 1 |
+| MUHM | 97 (+1 `IK` adayı) | 9 |
+| SYS | 35 (+5 `IK` adayı) | 0 |
 
 GM'nin sayısı yüksek kalır, çünkü ROL-D3 gereği her müdür onayının yedek onaycısıdır ve müdürlerin okumalarını taşır.
 
@@ -473,8 +491,8 @@ Yalnız öneri: izin ataması veya seed değişikliği değildir. `IK` insan kap
 | `purchasing.orders.price.read` | + | + | · | + | + | · | · | · | · | · | · | · | · | + | + | · | KARARLI | ALS-D70; Depo/Sevk görmez; Satış Müdürü verilmez (EK11 yorumu). |
 | `purchasing.orders.revise` | · | · | · | + | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Revizyonu hazırlayan; yeniden onay ister. |
 | `purchasing.orders.close` | + | · | · | · | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Kapatma onaycılarda (ALS-D66 benzetmesi). |
-| `purchasing.goods-receipts.approve-variance` | K | · | · | · | K | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Mal kabul farkı; kabulü kaydeden onaylayamaz. |
-| `purchasing.goods-receipts.approve-overdelivery` | K | · | · | · | K | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Fazla teslim; kabulü kaydeden onaylayamaz. |
+| `purchasing.goods-receipts.approve-variance` | K | · | · | · | K | K | · | · | · | · | · | · | · | · | · | · | KARARLI | Mal kabul farkı. ROL-D36: OPM de onaylar; kabulü kaydeden onaylayamaz. |
+| `purchasing.goods-receipts.approve-overdelivery` | K | · | · | · | K | K | · | · | · | · | · | · | · | · | · | · | KARARLI | Fazla teslim. ROL-D36: OPM de onaylar; kabulü kaydeden onaylayamaz. |
 | `purchasing.future-allocation.release` | + | · | · | · | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | F017 ayırma bırakma. |
 | `purchasing.supplier-returns.record` | · | · | · | + | + | · | · | · | · | · | · | · | · | · | · | · | ÖNERİ | Tedarikçi iadesini satınalma hazırlar. |
 | `purchasing.invoices.read` | + | · | · | + | + | · | · | · | · | · | · | · | · | + | + | · | ÖNERİ | Alış faturası okuması. |
@@ -657,7 +675,7 @@ zincirleme devredilmez, Sistem Yöneticisi vekil olamaz (YOL-D17, ROL-D4).
 | 12 | Fason hizmet faturası | doğrulanmadı (servis `sales.invoices.write/read` kullanıyor) | MUH | ÖNERİ: MUHM, GM | 2 iş günü | 🔴 ayrı onay izni görülmedi. |
 | 13 | Alış talebi | `purchasing.requests.approve` | ALM, SAT | ALMM, GM | 2 iş günü | KARARLI (ALS-D2). |
 | 14 | Alış siparişi | `purchasing.orders.approve` | ALM, SAT | ALMM, GM | 2 iş günü | KARARLI (ALS-D3). |
-| 15 | Mal kabul partisi | `purchasing.goods-receipts.approve-variance` / `-overdelivery` (eşleme doğrulanmadı) | DEPO | ALMM, GM | 2 iş günü | ÖNERİ. Kabulü kaydeden onaylayamaz. |
+| 15 | Mal kabul partisi | `purchasing.goods-receipts.approve-variance` / `-overdelivery` (eşleme doğrulanmadı) | DEPO | ALMM, OPM, GM | 2 iş günü | KARARLI (ROL-D36: OPM de onaylar). Kabulü kaydeden onaylayamaz. |
 | 16 | Gelen fatura farkı | `purchasing.invoices.approve-variance` | MUH | MUHM, GM | 2 iş günü | KARARLI (ROL-D10); Satınalma Müdürü onaylamaz. |
 | 17 | Tedarikçi iadesi maliyet istisnası | doğrulanmadı | ALM | ÖNERİ: MUHM, GM | 2 iş günü | SAT-D454 "farklı kişi onayı". |
 | 18 | Hizmet siparişi | doğrulanmadı (servis `purchasing.orders.approve` kullanıyor) | ALM | ALMM, GM | 2 iş günü | ÖNERİ. |
@@ -719,7 +737,7 @@ ettiği risk; denetim kaydı ve raporla izlenir · ✅ **giderildi**.
 
 | Kimlik | Çakışma | Durum | İzleme / öneri |
 |---|---|---|---|
-| SoD-01 | Sistem Yöneticisi rol kurgular + erişim onaylar + denetim kaydını okur (seed `SYSTEM_ADMINISTRATOR`) | 🟡 kabul edildi (ROL-D17) — geçici istisna | Kişi sayısı artınca Yetki Yöneticisi / Yetki Onaylayıcısı ayrılır; her grant denetim kaydında |
+| SoD-01 | Sistem Yöneticisi rol kurgular + erişim onaylar + denetim kaydını okur (seed `SYSTEM_ADMINISTRATOR`); GDC ilk paketinde GM ve SYS aynı kişide | 🟡 kabul edildi (ROL-D17; ROL-D33/ROL-D34) — GM + SYS birleşimi kabul edildi | Erişim onayı (`identity.access.approve`) GM+SYS kişisinde değil SYS yedeğinde; rol yönetimi GM+SYS kişisinde (ROL-D34). Kişi sayısı artınca Yetki Yöneticisi / Yetki Onaylayıcısı ayrılır; her grant denetim kaydında |
 | SoD-02 | Admin müdürlerin yaptığı her şeyi yapıyordu (SAT-D187) | ✅ giderildi (ROL-D6) | Sistem Yöneticisi iş onayı/kaydı taşımaz |
 | SoD-03 | GM'nin ara dönem kayıt + onay hücreleri (üretim fiilîsi + tolerans dışı kapanış, açılış stoğu) | ✅ giderildi (ROL-D5) | Kayıt hücreleri OPM'ye geçti; GM yalnız yedek onaycı |
 | SoD-04 | Satış Temsilcisi risk istisnasını talep eder ve onaylar; fazla teslimi onaylar | 🟡 kabul edildi (SAT-D153/D168) | Kendi talebi/sevki komutta reddedilir (SAT-D216); karşılıklı onay raporla izlenir |
@@ -733,7 +751,7 @@ ettiği risk; denetim kaydı ve raporla izlenir · ✅ **giderildi**.
 | SoD-12 | Tek adımlı finans kayıtları (tahsilat kaydı, virman, cari bakiye virmanı, teminat, çek/senet) | 🟡 kabul edildi (ROL-D11) | Günlük finans hareket raporu ile izlenir |
 | SoD-13 | Siparişi onaylayan Satınalma Müdürü gelen fatura farkını da onaylıyordu | ✅ giderildi (ROL-D10) | Fatura farkı onayı Muhasebe Müdürü |
 | SoD-14 | Üretim fiilîsini giren düzeltmeyi de yapabilir (`manufacturing.facts.record` + `.correct` UPL/OPM'de) | 🔴 açık | Düzeltme, kaydı girenden farklı kişi; kayıt kuralı teknik doğrulama |
-| SoD-15 | Küçük kadro birleşimleri: Satış + Muhasebe, Satınalma + Depo, Satınalma + Muhasebe, Finans + Finans Müdürü, Depo + Operasyon Müdürü | 🔴 açık (atama) — istisna yok (ROL-D3) | Atama ekranında uyarı; kaçınılmazsa onay modül müdürü + GM'ye düşer |
+| SoD-15 | Küçük kadro birleşimleri: Satış + Muhasebe, Satınalma + Depo, Satınalma + Muhasebe, Finans + Finans Müdürü, Depo + Operasyon Müdürü | 🔴 açık (atama) — istisna yok (ROL-D3); ROL-D38: Satınalma + Depo ve Satış/Satınalma Müdürü + Finans Müdürü birleşimi bilerek kabul edildi | Atama ekranında uyarı + gerekçe (ROL-D28); kaçınılmazsa onay modül müdürü + GM'ye düşer; kayıt düzeyinde hazırlayan kendi kaydını onaylayamaz |
 | SoD-16 | Cari birleştirme ve unvan değişikliğinde ayrı hazırlama izni yok / kayıt kuralı doğrulanmadı | 🔴 açık (teknik) | Teknik doğrulama; ayrı öneri izni |
 | SoD-17 | Ayar politikaları ve belge şablonlarında hazırla + onayla + yayımla | 🔴 açık (teknik) — Admin kısmı giderildi (ROL-D6) | Hazırlayan ≠ onaylayan kayıt kuralı zorunlu |
 | SoD-18 | İrsaliye onayı OPM **veya** Satış Müdürü: Satış Müdürü kendi siparişinin irsaliyesini onaylayabilir | 🟡 kabul edildi (ROL-D14) | Hazırlayan ≠ onaylayan sürer; kodda doğrulanmadı (🔴 teknik) |
