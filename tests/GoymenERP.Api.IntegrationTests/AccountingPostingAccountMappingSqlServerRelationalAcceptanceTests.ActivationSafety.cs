@@ -108,7 +108,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
     [SqlServerFact]
     public async Task Mapping_activation_failed_save_and_controlled_1205_only_read_original_key_after_clean_owned_abort()
     {
-        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit" })
+        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit", "strategy", "strategywrapped" })
         foreach (var winner in new[] { false, true })
         {
             await using var run = await Run.StartAsync();
@@ -306,7 +306,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
                     if (Fault == "completed-provider") db.Database.CurrentTransaction!.GetDbTransaction().Rollback();
                     if (Fault == "concurrency") throw new DbUpdateConcurrencyException("SENTETIK mapping save race");
                     var error = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205);
-                    if (Fault == "wrapped") throw new DbUpdateException("SENTETIK mapping 1205", error);
+                    if (Fault == "wrapped") throw new DbUpdateException("SENTETIK mapping 1205", error); if (Fault == "strategy") throw new InvalidOperationException("SENTETIK strategy wrapper", error); if (Fault == "strategywrapped") throw new InvalidOperationException("SENTETIK strategy wrapper", new DbUpdateException("SENTETIK mapping 1205", error));
                     throw error;
                 }
             }

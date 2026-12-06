@@ -110,8 +110,8 @@ public sealed partial class AccountingFiscalClassificationSharesStoreV1(Accounti
         {
             // SQL Server already rolls back a deadlock victim. Preserve that original
             // error instead of replacing it with a rollback on the completed transaction.
-            var deadlock = error is Microsoft.Data.SqlClient.SqlException { Number: 1205 }
-                || error is DbUpdateException { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 1205 } };
+            // All four shapes, including EF's execution-strategy wrappers (module classifier).
+            var deadlock = AccountingStore.IsPeriodTransactionDeadlock(error);
             try
             {
                 if (!(deadlock && tx.GetDbTransaction().Connection is null))

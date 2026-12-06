@@ -55,8 +55,7 @@ public sealed partial class ManufacturingStore : IManufacturingWorkCenterQueueOr
         {
             await RollBackQueueTransactionAsync(transaction);
             dbContext.ChangeTracker.Clear();
-            if (exception is InvalidOperationException
-                { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } })
+            if (IsQueueSqlConcurrencyFailure(exception))
                 throw Refused(ManufacturingStoreCodes.ConcurrentChange,
                     "Kuyruk eşzamanlı değişti; güncel sırayı yeniden okuyun.", exception);
             throw;
@@ -171,14 +170,23 @@ public sealed partial class ManufacturingStore : IManufacturingWorkCenterQueueOr
         {
             await RollBackQueueTransactionAsync(transaction);
             dbContext.ChangeTracker.Clear();
-            if (exception is InvalidOperationException
-                { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } })
+            if (IsQueueSqlConcurrencyFailure(exception))
                 throw Refused(ManufacturingStoreCodes.ConcurrentChange,
                     "Kuyruk eşzamanlı değişti; işlem kaydedilmedi.", exception);
             throw;
         }
         finally { queueMutationMetadata = null; }
     }
+
+    /// <summary>
+    /// A deadlock victim (1205) or a bounded lock wait (1222) that reaches a queue owner raw, inside the save's
+    /// DbUpdateException (PersistChangesAsync normally refuses that one first), or inside either of the wrappers EF Core's
+    /// non-retrying execution strategy adds (statement start or save). Each is the same lost race.
+    /// </summary>
+    public static bool IsQueueSqlConcurrencyFailure(Exception error) => error is SqlException { Number: 1205 or 1222 }
+        || error is DbUpdateException { InnerException: SqlException { Number: 1205 or 1222 } }
+        || error is InvalidOperationException { InnerException: SqlException { Number: 1205 or 1222 } }
+        || error is InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 or 1222 } } };
 
     private static async Task RollBackQueueTransactionAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction)
     {

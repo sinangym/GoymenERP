@@ -14,6 +14,7 @@ using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 
@@ -186,13 +187,15 @@ public sealed partial class ManufacturingCostDifferenceStoreV1(AccountingDbConte
         catch (Exception exception)
         {
             if (owned) throw; // The whole-command owner alone aborts/disposes/cleans before a single original-key read.
-            await transaction!.RollbackAsync(CancellationToken.None);
+            // SQL Server may already have rolled back the deadlock victim; a rollback on that completed transaction
+            // must not replace the refusal with its own error.
+            var deadlock = AccountingStore.IsPeriodTransactionDeadlock(exception);
+            if (!(deadlock && transaction!.GetDbTransaction().Connection is null))
+                await transaction!.RollbackAsync(CancellationToken.None);
             db.ChangeTracker.Clear();
-            // SQL Server already selected this posting transaction as the deadlock victim. EF's SQL Server
-            // execution strategy wraps that precise save failure; no other InvalidOperationException is a conflict.
-            if (exception is InvalidOperationException
-                { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } })
-                throw Refuse(AccountingStoreCodes.ConcurrentChange, exception);
+            // A deadlock victim in any of its four shapes (raw, the save's DbUpdateException, or either inside EF's
+            // execution-strategy wrapper) is the lost race; no other InvalidOperationException is a conflict.
+            if (deadlock) throw Refuse(AccountingStoreCodes.ConcurrentChange, exception);
             throw;
         }
     }
