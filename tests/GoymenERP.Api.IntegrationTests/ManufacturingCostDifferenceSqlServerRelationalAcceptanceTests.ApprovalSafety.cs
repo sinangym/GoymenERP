@@ -111,7 +111,7 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_failed_owned_attempt_gets_one_readonly_original_key_winner_without_a_mutation_retry()
     {
-        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit" })
+        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit", "strategy", "strategywrapped" })
         foreach (var winner in new[] { false, true })
         {
             await using var run = await Run.StartAsync(); var id = await SafetyPrepare(run); var before = await SafetyCounts(run);
@@ -259,7 +259,7 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
                     if (Fault == "concurrency") throw new DbUpdateConcurrencyException("SENTETIK cost approval race");
                     if (Fault == "completed-provider") db.Database.CurrentTransaction!.GetDbTransaction().Rollback();
                     var error = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205);
-                    if (Fault == "wrapped") throw new DbUpdateException("SENTETIK cost approval 1205", error);
+                    if (Fault == "wrapped") throw new DbUpdateException("SENTETIK cost approval 1205", error); if (Fault == "strategy") throw new InvalidOperationException("SENTETIK strategy wrapper", error); if (Fault == "strategywrapped") throw new InvalidOperationException("SENTETIK strategy wrapper", new DbUpdateException("SENTETIK cost approval 1205", error));
                     throw error;
                 }
             }

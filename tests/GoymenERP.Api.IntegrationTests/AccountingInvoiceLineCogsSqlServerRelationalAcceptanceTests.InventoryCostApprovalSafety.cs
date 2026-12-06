@@ -106,7 +106,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Inventory_cost_injected_save_or_1205_failure_aborts_before_one_readonly_original_key_winner_without_mutation_retry()
     {
-        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit" })
+        foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit", "strategy", "strategywrapped" })
         foreach (var winner in new[] { false, true })
         {
             await using var run = await Run.Start(); var setup = await InventoryApprovalPrepare(run); var before = await InventoryApprovalCounts(run);
@@ -321,7 +321,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
                     if (Fault is "final-2601" or "terminal-2601" or "final-2627" or "terminal-2627")
                         throw new DbUpdateException("SENTETIK final inventory command duplicate", SqlConcurrencyWrapperPolicyTests.SqlFailure(Fault.EndsWith("2601", StringComparison.Ordinal) ? 2601 : 2627));
                     if (Fault == "completed-provider") db.Database.CurrentTransaction!.GetDbTransaction().Rollback();
-                    var failure = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205); if (Fault == "wrapped") throw new DbUpdateException("SENTETIK wrapped provider failure", failure); throw failure;
+                    var failure = SqlConcurrencyWrapperPolicyTests.SqlFailure(1205); if (Fault == "wrapped") throw new DbUpdateException("SENTETIK wrapped provider failure", failure); if (Fault == "strategy") throw new InvalidOperationException("SENTETIK strategy wrapper", failure); if (Fault == "strategywrapped") throw new InvalidOperationException("SENTETIK strategy wrapper", new DbUpdateException("SENTETIK wrapped provider failure", failure)); throw failure;
                 }
             }
             return ValueTask.FromResult(result);

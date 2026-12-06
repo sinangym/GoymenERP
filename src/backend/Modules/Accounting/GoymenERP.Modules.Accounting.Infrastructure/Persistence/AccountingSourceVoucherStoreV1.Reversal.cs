@@ -87,10 +87,8 @@ public sealed partial class AccountingSourceVoucherStoreV1
             db.ChangeTracker.Clear();
             throw Refuse(AccountingStoreCodes.ConcurrentChange);
         }
-        catch (Exception exception) when (exception is SqlException { Number: 1205 }
-            || exception is DbUpdateException { InnerException: SqlException { Number: 1205 } }
-            || exception is InvalidOperationException
-                { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } })
+        // Any of the four deadlock shapes, including EF's execution-strategy wrappers (module classifier).
+        catch (Exception exception) when (AccountingStore.IsPeriodTransactionDeadlock(exception))
         {
             db.ChangeTracker.Clear();
             throw Refuse(AccountingStoreCodes.ConcurrentChange);
